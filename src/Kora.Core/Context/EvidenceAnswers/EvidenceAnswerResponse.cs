@@ -62,7 +62,7 @@ public static class EvidenceAnswerResponse
                 }
             }
             var resolved = result with { Response = new(body.ToString(), null) };
-            _ = ConversationResponse.FromResult(resolved, provenance);
+            _ = ConversationResponse.FromResult(resolved, provenance, ModelContextEnvelope.MaximumOutputUtf8Bytes);
             return resolved;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException

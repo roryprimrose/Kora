@@ -66,8 +66,10 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
             var model = ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow());
             if (model?.Selection != provenance.Selection) { return new(ModelTurnOutcome.Unavailable); }
             var inputLimit = model.Context.Single(option => option.Id == profile.Context).InputTokenLimit;
-            if (inputLimit is null || !account.OutputLimits.TryGetValue(profile.Model, out var outputLimit))
+            if (inputLimit is null || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { return new(ModelTurnOutcome.Unavailable); }
+            var outputLimit = TurnOutputLimit(modelOutputLimit, context);
+            inputLimit = TurnInputLimit(account, profile, inputLimit.Value, context);
             var http = create();
             try
             {
@@ -95,7 +97,8 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
                     || response.Messages[0].Contents.Any(content => content is not TextContent))
                 { throw new InvalidDataException("SDK returned unsupported answer content."); }
                 var answer = response.Text;
-                if (string.IsNullOrWhiteSpace(answer) || Encoding.UTF8.GetByteCount(answer) > ModelContextEnvelope.MaximumOutputUtf8Bytes)
+                if (string.IsNullOrWhiteSpace(answer)
+                    || Encoding.UTF8.GetByteCount(answer) > ModelToolProtocol.AnswerOutputUtf8Bytes(context.Constraints))
                 { throw new InvalidDataException("Claude final answer is empty or exceeds its byte bound."); }
                 token.ThrowIfCancellationRequested();
                 return await Live(token).ConfigureAwait(false)
@@ -132,6 +135,27 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
         },
     };
 
+    /// <summary>
+    /// The turn's max_tokens: the model's own limit within the turn's byte budget. Every output token decodes to at least
+    /// one UTF-8 byte, so a token limit equal to the byte budget can always produce the whole budget; Kora still enforces
+    /// the budget on the bytes it receives.
+    /// </summary>
+    private static int TurnOutputLimit(int modelOutputLimit, ModelContextEnvelope context) =>
+        Math.Min(modelOutputLimit, ModelToolProtocol.TurnOutputUtf8Bytes(context.Constraints));
+
+    /// <summary>
+    /// The turn's input token ceiling. An ordinary conversation grows the profile's ceiling to fit its largest request at
+    /// the reply size it captured, never above the model's advertised context window; every other turn keeps the
+    /// profile's ceiling.
+    /// </summary>
+    private static int TurnInputLimit(ClaudeAccount account, ProviderProfileTuple profile, int profileCeiling,
+        ModelContextEnvelope context) =>
+        Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context)
+            && account.InputLimits.TryGetValue(profile.Model, out var advertised)
+            ? Math.Min(advertised, Math.Max(profileCeiling, ModelToolProtocol.ClaudeConversationRequestInputUtf8BytesFor(
+                ModelToolProtocol.TurnOutputUtf8Bytes(context.Constraints))))
+            : profileCeiling;
+
     private static bool HasHostedHistory(ModelContextEnvelope context) =>
         (!context.Evidence.IsEmpty || context.ToolMode == ModelToolMode.InteractiveConversation)
         && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context);
@@ -167,7 +191,8 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
         { foreach (var item in element.EnumerateArray()) { RequireUnique(item); } }
     }
 
-    internal static string ParseAnswer(byte[] bytes, ProviderProfileTuple profile, int outputLimit, int inputLimit)
+    internal static string ParseAnswer(byte[] bytes, ProviderProfileTuple profile, int outputLimit, int inputLimit,
+        int answerLimit)
     {
         using var json = Parse(bytes);
         var root = json.RootElement;
@@ -177,7 +202,7 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
         var answer = new StringBuilder();
         foreach (var block in content.EnumerateArray()) { answer.Append(block.GetProperty("text").GetString()); }
         var text = answer.ToString();
-        if (string.IsNullOrWhiteSpace(text) || Encoding.UTF8.GetByteCount(text) > ModelContextEnvelope.MaximumOutputUtf8Bytes)
+        if (string.IsNullOrWhiteSpace(text) || Encoding.UTF8.GetByteCount(text) > answerLimit)
         { throw new InvalidDataException("Claude final answer is empty or exceeds its byte bound."); }
         return text;
     }

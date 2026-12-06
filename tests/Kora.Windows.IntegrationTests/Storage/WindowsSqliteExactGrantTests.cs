@@ -196,7 +196,7 @@ public sealed class WindowsSqliteExactGrantTests
                 await f.Tasks.CommitAsync(task.Next(HostTaskState.Succeeded), task.Revision.Value, f.Token);
             }
         }
-        var disposition = await f.Store.PreviewDispositionAsync(f.Request.SessionId, new(1), 0, f.Token);
+        var disposition = await f.Store.PreviewDispositionAsync(f.Request.SessionId, new(1), (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
         f.Request = InteractionStorageFixture.NewRequest(f.Request.SessionId);
         await f.RunAsync(async () =>
         {

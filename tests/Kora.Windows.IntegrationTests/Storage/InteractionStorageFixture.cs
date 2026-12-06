@@ -40,21 +40,23 @@ internal sealed class InteractionStorageFixture : IDisposable
     internal string DatabasePath => Path.Combine(Paths.LocalRoot, HostInteractionSchema.Partition, HostInteractionSchema.FileName);
     internal CancellationToken Token => TestContext.Current.CancellationToken;
 
-    internal async Task InitializeAsync()
+    internal async Task InitializeAsync(bool named = true)
     {
         await Tasks.InitializeAsync(Token);
         await Store.InitializeAsync(Token);
-        await AdmitAsync(newSession: true);
+        await AdmitAsync(newSession: true, named);
     }
 
-    internal async Task AdmitAsync(bool newSession)
+    // Kora names every session it creates; the Sessions list hides an unnamed one without conversation content.
+    internal async Task AdmitAsync(bool newSession, bool named = true)
     {
         await RunAsync(async () =>
         {
             await Tasks.CommitAsync(new(Request, new(1), HostTaskState.IntentRecorded), 0, Token);
             if (newSession)
             {
-                await Store.CreateSessionAsync(Request, Token);
+                await (named ? Store.CreateSessionAsync(Request, new SessionName("Test conversation"), Token)
+                    : Store.CreateSessionAsync(Request, Token));
             }
         });
         Proposal = new(Request, new(Guid.NewGuid()), new(1), Binding(), HostOperationEffect.BoundedRead, Time.Now.AddHours(1));
@@ -218,6 +220,7 @@ internal sealed class InteractionStorageFixture : IDisposable
 
     internal void RestoreLegacyObservationSchema()
     {
+        RestoreLegacyConversationMessageSchema();
         DropEmptyFileAccessSchemaForLegacy();
         Mutate("ALTER TABLE host_observations RENAME TO fixture_observations; "
             + HostInteractionSchema.LegacyObservationTable
@@ -231,6 +234,16 @@ internal sealed class InteractionStorageFixture : IDisposable
         if (Count("file_access_rules") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard committed file-access rules."); }
         Mutate("DROP TABLE file_access_rules;");
+    }
+
+    /// <summary>Returns the conversation table to its version 22 shape, keeping every row and its row identity.</summary>
+    internal void RestoreLegacyConversationMessageSchema()
+    {
+        Mutate("CREATE TABLE fixture_messages AS SELECT rowid AS fixture_rowid,* FROM conversation_messages; "
+            + "DROP TABLE conversation_messages; " + HostInteractionSchema.ConversationSchema[1]
+            + "; INSERT INTO conversation_messages(rowid,request_id,session_id,sequence,revision,payload,audit_sequence)"
+            + " SELECT fixture_rowid,request_id,session_id,sequence,revision,payload,audit_sequence FROM fixture_messages;"
+            + " DROP TABLE fixture_messages;");
     }
 
     internal void DropEmptyKoraEntrySchemaForLegacy()

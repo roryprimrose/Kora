@@ -28,9 +28,9 @@ Cancellation/timeout after dispatch conservatively retains Unknown certainty;
 source/commit uncertainty cannot publish an answer and dispatched restart is
 Unknown without replay. No runtime is newly qualified or effect dispatch enabled.
 
-Unsent conversation text is memory-only input, not pending execution or a saved
-document. Existing saved text has read-only recovery; historical save/clear
-receipts do not renew authority or meaningful activity.
+Unsent conversation text is input, not pending execution or a saved document.
+It is saved when its conversation closes or Kora exits and restored when next
+opened; save/clear receipts do not renew authority or meaningful activity.
 Restart recovers an incomplete original submission as Interrupted (or Unknown
 only for actual dispatch uncertainty), retaining its content without retry,
 draft auto-submit or request replay. Uncertain commit/receipt remains held and

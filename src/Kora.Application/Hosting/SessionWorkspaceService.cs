@@ -21,6 +21,13 @@ public sealed partial class SessionWorkspaceService(
     public event Action<HostId<SessionIdentity>>? SessionRetired;
     public event Action<HostId<SessionIdentity>>? SessionLifecycleChanged;
     public event Action<HostId<SessionIdentity>>? SessionMetadataChanging;
+
+    /// <summary>Raised after any route adds, renames, finishes, resumes or removes a session, so session lists stay current.</summary>
+    public event EventHandler? SessionListChanged
+    {
+        add { if (store is ISessionListChangeSource source) { source.SessionListChanged += value; } }
+        remove { if (store is ISessionListChangeSource source) { source.SessionListChanged -= value; } }
+    }
     private SessionRetentionService? retention;
     public void BindRetention(SessionRetentionService service)
     {

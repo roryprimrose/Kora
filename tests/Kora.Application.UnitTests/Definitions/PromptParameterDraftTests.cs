@@ -154,7 +154,7 @@ public sealed class PromptParameterDraftTests
             case "host": current = false; break;
             case "reload": catalogue.ReportReloadFailure(new IOException("unavailable")); break;
             case "replacement": catalogue.Publish([source with { OwnedInstructionRevision = "replaced-native-file" }]); break;
-            case "disabled": catalogue.Publish([source with { IsUseEnabled = false, PreservesCapturedUse = true }]); catalogue.Publish([source]); break;
+            case "disabled": catalogue.Publish([source with { IsUseEnabled = false }]); catalogue.Publish([source]); break;
             case "other-source": catalogue.Publish([new ArtifactDefinition("different.id", source.Kind, source.Name, source.Description,
                 source.CommandName, source.SpokenNames, source.Source, source.Version, source.Digest, source.Content)]); break;
         }

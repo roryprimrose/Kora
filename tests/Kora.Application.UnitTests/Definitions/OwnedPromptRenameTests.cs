@@ -25,11 +25,10 @@ public sealed class OwnedPromptRenameTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RenameAndRecoveryHoldBothIdentitiesAndRequireIndependentNewUse(bool recover)
+    public async Task RenameAndRecoveryRetireTheOldIdentityAndMakeTheNewNameUsable(bool recover)
     {
         await using var f = new Fixture();
         var source = f.Files.Source!;
-        await f.Actions.Activate(source, _ => Task.FromResult(true), () => true, CancellationToken.None);
         var router = new ArtifactCommandRouter(f.Catalogue);
         router.Match("/prompt original", "Kora").Invocation.Should().NotBeNull();
         if (recover) { f.Files.Recovery = new(new OwnedPromptRename(source, "renamed"), "observed", OwnedInstructionRenamePhase.Prepared); }
@@ -56,17 +55,15 @@ public sealed class OwnedPromptRenameTests : IDisposable
         f.Files.Source.Should().BeNull();
         f.Files.Renames.Should().Be(1);
         f.Files.Recoveries.Should().Be(recover ? 1 : 0);
-        f.Catalogue.Artifacts.Should().BeEmpty();
+        f.Catalogue.Artifacts.Should().ContainSingle().Which.OwnedInstructionName.Should().Be("renamed");
         router.Match("/prompt original", "Kora").Invocation.Should().BeNull();
-        router.Match("/prompt renamed", "Kora").Invocation.Should().BeNull();
         f.Revisions.IsEnabled(source).Should().BeFalse();
-        f.Revisions.IsEnabled(saved).Should().BeFalse();
+        f.Revisions.IsEnabled(saved).Should().BeTrue();
         var action = recover ? "definition.prompt.recover-rename" : "definition.prompt.rename";
         f.Audit.Events.Where(item => string.Equals(item.ActionId, action, StringComparison.Ordinal)).Select(item => item.Outcome)
             .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         review.AuditTarget.Should().NotContain("original").And.NotContain("renamed").And.NotContain("Literal");
         (await f.Actions.Inspect("renamed", () => true, CancellationToken.None)).Should().BeSameAs(saved);
-        await f.Actions.Activate(saved, _ => Task.FromResult(true), () => true, CancellationToken.None);
         router.Match("/prompt renamed", "Kora").Invocation!.Artifact.Digest.Should().Be(saved.Document.Definition.Digest);
         router.Match("/prompt original", "Kora").Invocation.Should().BeNull();
     }
@@ -138,7 +135,6 @@ public sealed class OwnedPromptRenameTests : IDisposable
     {
         await using var f = new Fixture();
         var source = f.Files.Source!;
-        await f.Actions.Activate(source, _ => Task.FromResult(true), () => true, CancellationToken.None);
         var review = await f.Actions.ReviewRename(source, "renamed", () => true, CancellationToken.None);
         f.Files.Failure = failure;
         if (failure is "terminal-audit") { f.Audit.Failure = SecurityAuditOutcome.Succeeded; }

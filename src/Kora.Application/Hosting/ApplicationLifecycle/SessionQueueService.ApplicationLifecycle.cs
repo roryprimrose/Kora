@@ -100,7 +100,11 @@ public sealed partial class SessionQueueService
         {
             ExpireLifecycleBarrier();
             if (!Current() || lifecycleHeld || lifecycleCommands.Any(item => !item.Dispatch))
-            { throw new InvalidOperationException("Compatibility queue control is still completing or private lifecycle admission is unavailable. Review again."); }
+            {
+                LifecycleReviewRefused(logger, lifecycleHeld ? "ReviewHeld"
+                    : lifecycleCommands.Any(item => !item.Dispatch) ? "CommandRunning" : "AdmissionChanged");
+                throw new InvalidOperationException("Compatibility queue control is still completing or private lifecycle admission is unavailable. Review again.");
+            }
             lifecycleHeld = true;
             lifecycleExpiresAt = expires;
             epoch = ++lifecycleEpoch;
@@ -113,7 +117,10 @@ public sealed partial class SessionQueueService
             {
                 if (!Current() || revision != lifecycleRevision || !lifecycleHeld || epoch != lifecycleEpoch
                     || !access.CanControl && !queues.IsEmpty)
-                { throw new InvalidOperationException("Compatibility work changed while reviewing. No work was stopped."); }
+                {
+                    LifecycleReviewRefused(logger, "WorkChanged");
+                    throw new InvalidOperationException("Compatibility work changed while reviewing. No work was stopped.");
+                }
                 return review = lifecycleReview = new(queues, revision, epoch, origin, expires, Current, ReleaseLifecycleReview);
             }
         }

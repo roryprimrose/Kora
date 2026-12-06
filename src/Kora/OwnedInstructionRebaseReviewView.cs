@@ -20,17 +20,17 @@ internal sealed class OwnedInstructionRebaseReviewView : UserControl
     private bool withdrawalQueued;
     private readonly TaskCompletionSource withdrawal = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal OwnedInstructionRebaseReviewView(OwnedDraftRebase proposal, Func<bool> eligible)
+    internal OwnedInstructionRebaseReviewView(OwnedDraftRebase proposal, string details, Func<bool> eligible)
     {
         current = eligible;
         var root = new DockPanel { Margin = new(12) };
-        explanation = new() { Text = proposal.Summary, TextWrapping = TextWrapping.Wrap };
+        explanation = new() { Text = details, TextWrapping = TextWrapping.Wrap };
         var disclosure = new ScrollViewer { Content = explanation, MaxHeight = 220 };
         DockPanel.SetDock(disclosure, Dock.Top);
         root.Children.Add(disclosure);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new(0, 10) };
-        var confirm = new Button { Content = "Adopt latest baseline only" };
-        AutomationProperties.SetName(confirm, "Adopt exact latest baseline in memory; preserve raw draft; no Save or use approval");
+        var confirm = new Button { Content = "Update from saved file" };
+        AutomationProperties.SetName(confirm, "Compare future saves with the saved file now. Your changes stay as they are and nothing is saved.");
         confirm.Click += (_, _) =>
         {
             if (current is null) { return; }
@@ -42,9 +42,9 @@ internal sealed class OwnedInstructionRebaseReviewView : UserControl
         DockPanel.SetDock(buttons, Dock.Bottom);
         root.Children.Add(buttons);
         var panes = new Grid { ColumnDefinitions = new("*,*,*") };
-        AddBody(panes, 0, "Frozen old inspected baseline", proposal.Original.Document.Text);
-        AddBody(panes, 1, "Frozen latest explicitly observed source", proposal.Latest.Document.Text);
-        AddBody(panes, 2, "Exact raw unsaved draft; not merged or prepared Save bytes", proposal.Draft.Draft);
+        AddBody(panes, 0, "Saved when you opened it", proposal.Original.Document.Text);
+        AddBody(panes, 1, "Saved file now", proposal.Latest.Document.Text);
+        AddBody(panes, 2, "Your changes", proposal.Draft.Draft);
         panes.SizeChanged += (_, _) =>
         {
             var narrow = panes.Bounds.Width < 700;

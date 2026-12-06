@@ -35,10 +35,10 @@ public sealed partial class SessionWorkspaceServiceTests
             if (outcome is "known-target") { f.Draft = f.Draft with { ExpectedTarget = target }; }
         };
         using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
-        var operation = () => service.ReadLegacyUnsentAsync(target, () => true, f.Token);
+        var operation = () => service.ReadSavedUnsentAsync(target, () => true, f.Token);
         if (outcome is "success" or "known-target")
         {
-            (await operation()).Should().Be(original with { ExpectedTarget = target });
+            (await operation()).Should().Be(original.Draft.Body);
             f.DraftReads.Should().Be(1);
         }
         else if (outcome is "cancel") { await operation.Should().ThrowAsync<OperationCanceledException>(); }
@@ -138,6 +138,43 @@ public sealed partial class SessionWorkspaceServiceTests
         f.ControlCalls.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("save")]
+    [InlineData("clear")]
+    [InlineData("unchanged")]
+    [InlineData("empty-unchanged")]
+    [InlineData("changed-session")]
+    public async Task SavingUnsentTextCommitsOnlyARealChangeForTheExactSession(string change)
+    {
+        using var f = new DraftRecoveryFixture();
+        if (change is "empty-unchanged") { f.Draft = f.Draft with { Draft = f.Draft.Draft with { Revision = 0, Body = null } }; }
+        var session = change is "changed-session" ? f.Session with { Generation = new(2) } : f.Session;
+        var body = change switch { "save" => "newer unsent text", "unchanged" => "private exact saved body", _ => string.Empty };
+        var service = new SessionConversationService(f, f, f.Service, f, new RecoveryTurns(), TimeProvider.System,
+            NullLogger<SessionConversationService>.Instance);
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        var operation = () => service.SaveUnsentAsync(session, body, () => true, f.Token);
+        if (change is "changed-session")
+        {
+            await operation.Should().ThrowAsync<InvalidOperationException>();
+            f.SavedBodies.Should().BeEmpty();
+            f.TaskWrites.Should().BeEmpty();
+            return;
+        }
+        await operation();
+        if (change is "save" or "clear")
+        {
+            f.SavedBodies.Should().Equal(change is "save" ? "newer unsent text" : null);
+            f.TaskWrites.Should().ContainSingle().Which.State.Should().Be(HostTaskState.IntentRecorded,
+                "the draft store commits the terminal receipt with the draft itself");
+        }
+        else
+        {
+            f.SavedBodies.Should().BeEmpty();
+            f.TaskWrites.Should().BeEmpty();
+        }
+    }
+
     private sealed class DraftRecoveryFixture : Fixture, ISessionConversationStore
     {
         internal DraftRecoveryFixture() => Draft = new(Session, new(Session.SessionId, 1, "private exact saved body"));
@@ -155,7 +192,17 @@ public sealed partial class SessionWorkspaceServiceTests
         }
 
         public ValueTask<HostTaskRecord> RecordConversationCredentialRejectionAsync(HostRequest request, HostRevision generation, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
-        public ValueTask<ConversationDraftSnapshot> CommitConversationDraftAsync(HostRequest control, ConversationDraftSnapshot expected, string? body, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
+        internal List<string?> SavedBodies { get; } = [];
+        public ValueTask<ConversationDraftSnapshot> CommitConversationDraftAsync(HostRequest control, ConversationDraftSnapshot expected, string? body, Func<bool> admitted, CancellationToken token)
+        {
+            HostActivity.RequireCurrent().Request.Should().Be(control);
+            control.SessionId.Should().Be(Session.SessionId);
+            control.Origin.Should().Be(RequestOrigin.LocalUi);
+            expected.Should().Be(Draft);
+            admitted().Should().BeTrue();
+            SavedBodies.Add(body);
+            return ValueTask.FromResult(expected with { Draft = new(Session.SessionId, expected.Draft.Revision + 1, body) });
+        }
         public ValueTask<ConversationSubmissionReceipt> RetainConversationMessageAsync(HostRequest request, HostRevision generation, long expectedMetadataRevision, string body, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<ConversationSubmissionReceipt> CompleteConversationSubmissionAsync(HostRequest request, Kora.Core.Dependencies.ModelTurnOutcome outcome, Kora.Core.Dependencies.ModelTurnReason reason, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<ConversationPage> ReadConversationPageAsync(HostId<SessionIdentity> session, ConversationCursor? cursor, int limit, CancellationToken token) => throw new NotSupportedException();

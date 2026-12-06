@@ -52,8 +52,6 @@ public sealed partial class SessionsConversationTests
             var revisions = new InstructionRevisionCatalogue(f.Paths);
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(instructions.Sources.Select(item =>
                 item.Document.Definition with { OwnedInstructionRevision = item.Revision }).ToArray()));
-            foreach (var item in instructions.Sources)
-            { revisions.CompleteActivation(item, revisions.PrepareActivation(item), catalogue); }
             if (referenced)
             {
                 reader.Text = reader.Text.Replace("kora-agent-format: 1", "kora-agent-format: 2", StringComparison.Ordinal)
@@ -298,9 +296,9 @@ public sealed partial class SessionsConversationTests
         await workflow.ResolveAsync(review, RequestOrigin.LocalUi, f.Token);
         review.IsInvocationReady.Should().BeTrue();
         await workflow.Invoking(value => value.InvokeAsync(review, f.Token)).Should().ThrowAsync<InvalidOperationException>();
-        if (fault is "disable") { revisions.DisableExact(sources.Sources[0], catalogue); }
-        if (fault is "hold") { revisions.HoldExact(sources.Sources[0], catalogue); }
-        if (fault is "epoch") { revisions.SuspendReviewedUse(); }
+        if (fault is "disable") { OwnedUse.SwitchOff(catalogue, sources.Sources[0]); }
+        if (fault is "hold") { OwnedUse.Hold(revisions, sources.Sources[0], catalogue); }
+        if (fault is "epoch") { revisions.RetireCapturedUse(); }
         if (fault is "reload") { catalogue.ReportReloadFailure(new IOException("reload")); }
         if (fault is "profile") { reader.Text += "\nChanged"; }
         if (fault is "privacy") { composed.Access.CanControl = false; }
@@ -375,7 +373,7 @@ public sealed partial class SessionsConversationTests
         await workflow.ResolveAsync(review, RequestOrigin.LocalUi, f.Token);
         var running = workflow.InvokeAsync(review, RequestOrigin.LocalUi, f.Token);
         await adapter.Started.Task;
-        revisions.DisableExact(sources.Sources[0], catalogue);
+        OwnedUse.SwitchOff(catalogue, sources.Sources[0]);
         var stopping = workflow.RevokeAsync(review);
         running.IsCompleted.Should().BeFalse();
         stopping.IsCompleted.Should().BeFalse();
@@ -411,8 +409,6 @@ public sealed partial class SessionsConversationTests
     {
         var catalogue = new ArtifactCatalogue(revisions.Reconcile(sources.Sources.Select(item =>
             item.Document.Definition with { OwnedInstructionRevision = item.Revision }).ToArray()));
-        foreach (var item in sources.Sources)
-        { revisions.CompleteActivation(item, revisions.PrepareActivation(item), catalogue); }
         return catalogue;
     }
 

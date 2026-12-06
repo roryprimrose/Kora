@@ -193,8 +193,7 @@ public sealed class ProviderSettingsToolsTests
             original with { WebPage = new(request, address, address, DateTimeOffset.UnixEpoch, "inert", false, "text/plain") },
             original with { Mcp = new("tool", new string('a', 64), DateTimeOffset.UnixEpoch, "inert", null) },
             original with { Sessions = new([], 0, null) }, original with { Customizations = new([], 0, null) },
-            original with { Settings = new([], 0, null) },
-            original with { SessionMetrics = new(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, 0, 0, 0, 0, []) },
+           original with { SessionMetrics = new(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, 0, 0, 0, 0, []) },
         })
         { ProviderSettingsTools.Matches(mixed, ProviderSettingsTools.Refresh, input).Should().BeFalse(); }
         var metadata = new CustomizationMetadata(Guid.NewGuid().ToString("N"), Kora.Core.Customizations.CustomizationKind.Skill,
@@ -204,9 +203,7 @@ public sealed class ProviderSettingsToolsTests
         CustomizationDiscoveryTools.Matches(clean, CustomizationDiscoveryTools.List, new(null, Page: new(0, 1))).Should().BeTrue();
         CustomizationDiscoveryTools.Matches(clean with { ProviderSettings = original.ProviderSettings },
             CustomizationDiscoveryTools.List, new(null, Page: new(0, 1))).Should().BeFalse();
-        CustomizationDiscoveryTools.Matches(clean with { Settings = new([], 0, null) },
-            CustomizationDiscoveryTools.List, new(null, Page: new(0, 1))).Should().BeFalse();
-        FluentActions.Invoking(() => ModelToolProtocol.CreateToolResult(new("p", ProviderSettingsTools.Refresh, "{}"), original)).Should().Throw<InvalidDataException>();
+       FluentActions.Invoking(() => ModelToolProtocol.CreateToolResult(new("p", ProviderSettingsTools.Refresh, "{}"), original)).Should().Throw<InvalidDataException>();
         FluentActions.Invoking(() => ModelToolProtocol.CreateToolResult(new("p", ProviderSettingsTools.Refresh, """{"service":"Local"}"""),
             original with { Reason = "invented" })).Should().Throw<InvalidDataException>();
         using var json = System.Text.Json.JsonDocument.Parse("{}");

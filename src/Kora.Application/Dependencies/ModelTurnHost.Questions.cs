@@ -32,8 +32,7 @@ public sealed partial class ModelTurnHost
                         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, updateToken);
                         linked.Token.ThrowIfCancellationRequested();
                         if (update.Provenance != turn.Provenance || !turn.IsRunning || !update.Follows(previous)
-                            || System.Text.Encoding.UTF8.GetByteCount(update.Answer)
-                                > (turn.Context.Constraints?.OutputUtf8Bytes ?? ModelToolProtocol.MaximumOutputUtf8Bytes)
+                            || System.Text.Encoding.UTF8.GetByteCount(update.Answer) > AnswerLimit(turn.Context)
                             || await RevalidateAdapterContinuationAsync(turn, linked.Token).ConfigureAwait(false) != ModelTurnReason.None)
                         { throw new InvalidDataException("Exact provisional answer admission changed."); }
                         linked.Token.ThrowIfCancellationRequested();

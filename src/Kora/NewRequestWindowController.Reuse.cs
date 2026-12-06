@@ -22,10 +22,10 @@ internal sealed partial class NewRequestWindowController
         if (reuseBusy)
         {
             CancelOriginalReuse();
-            return "Original USER reuse cancelled: another handoff was already open. Review again explicitly.";
+            return "Kora was already copying a message, so it stopped. Try again.";
         }
         if (disposed || !access.CanInspect || !access.CanControl || owner is not { IsVisible: true })
-        { return "Original USER reuse unavailable: current private native New request ownership is required."; }
+        { return "Kora can't copy your message into a new request right now. Make sure the Kora window is open, then try again."; }
         var state = composer ?? create();
         var ownsPending = !ReferenceEquals(state, composer);
         reuseBusy = true;
@@ -68,20 +68,20 @@ internal sealed partial class NewRequestWindowController
                         : await new OriginalMessageReuseWindow(owner, reviewed).Open(owner);
                 if (!confirm || !reviewed.Available || !Current()
                     || !ReferenceEquals(window, originalWindow) || !ReferenceEquals(composer, originalComposer))
-                { return "Original USER reuse cancelled. Existing New request memory kept; no target, Save, Submit or replay."; }
+                { return string.Empty; }
                 // Open/activate before the final authoritative reread. Native callbacks cannot publish a
                 // seed from the earlier review, or replace a newer/closed window.
                 if (!OpenCore(state) || !Current() || !reviewed.Available)
-                { return "Original USER reuse cancelled while opening New request. No content handoff completed."; }
+                { return "Kora couldn't open New request, so your message wasn't copied. Try again."; }
                 return await reviewed.ConfirmAsync(replaceDirtyBuffer: true, token)
-                    ? "Exact original USER text copied to independent private New request memory only. Fresh Create, review, Save and Submit remain separate; no replay."
-                    : "Original USER reuse cancelled by changed source/private/buffer admission. No content handoff completed.";
+                    ? string.Empty
+                    : "Your message wasn't copied because something changed. Try again.";
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            main.ReportHostInteractionFailure("Original USER reuse refused; no replay or implicit write. Failure type: " + exception.GetType().Name);
-            return "Original USER reuse unavailable or revoked. Existing independent memory kept; explicitly refresh and review the exact source again.";
+            main.ReportHostInteractionFailure("Kora couldn't copy your earlier message into a new request. Nothing was sent.");
+            return "Kora couldn't copy your message into a new request. Nothing was sent. Try again.";
         }
         finally
         {

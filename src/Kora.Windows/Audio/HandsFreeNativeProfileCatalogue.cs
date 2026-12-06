@@ -7,7 +7,6 @@ namespace Kora.Windows.Audio;
 internal static class HandsFreeNativeProfileCatalogue
 {
     internal const double KoraKeywordThreshold = 1e30;
-
     internal static HandsFreeNativeProfile CreatePreparedProfile(ISpeechComponentFiles files)
     {
         var component = HandsFreeSetupCatalogue.Component;

@@ -8,9 +8,9 @@ those references.
 **In ordinary builds, the fixed bundled script executor can run when its exact installed protected runtime is Prepared through Runtime setup.**
 See the [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
 Exact commands run Kora's built-in actions. The reviewed AI workflows described
-below require an admitted model. Local models use the existing user-reviewed
-Ollama evaluation; Claude requires explicit account sign-in. Neither route
-claims model answer-quality qualification
+below use the on-device model chosen under **Settings > Providers**, or your Claude
+account after you sign in; every on-device answer is labelled for you to check.
+Neither route claims model answer-quality qualification
 ([provider admission](../src/Kora.Application/Dependencies/ModelProviderRegistration.cs)).
 Opening their windows, installing Ollama or selecting instructions cannot
 grant permission. Fixed workers still require protected runtime preparation
@@ -204,7 +204,7 @@ device selection, speech providers, previews, Stop and failure recovery.
 [Responses and calls](responses-and-calls.md) explains output policy and
 run-only manual call protection.
 
-**Unavailable:** production wake, automatic call detectors and general
+**Unavailable:** automatic call detectors and general
 proactive spoken/reminder workflows. Device selection and opening Settings
 never grant capture consent.
 
@@ -246,7 +246,7 @@ withdrawal. See [shared-profile commands](commands-tasks.md#inspect-shared-profi
 
 The passive inspectors retain name/description search, availability/compatibility and ordinary loaded metadata order.
 Digest query fields are retired.
-Source identity, exact digests, provenance and integrity are still displayed and validated internally; browsing does not grant execution or trust ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs), [bundled inspector](../src/Kora/SkillPackagesView.axaml.cs), [shared inspector](../src/Kora/SharedSkillSourcesView.axaml.cs)).
+Source identity, exact digests, provenance and integrity are still displayed and validated internally; browsing does not grant execution or trust ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs), [bundled inspector](../src/Kora/CustomizationWindowController.BuiltInSkills.cs), [shared inspector](../src/Kora/SharedSkillSourcesView.axaml.cs)).
 
 Both inspectors now use the shared workbench. Hide, minimize or leaving the view clears source text, selection and identity Find; return and explicitly inspect again. Shared source withdrawal uses a separate review tab, while choosing a folder remains an OS picker. Neither navigation nor restoration renews read consent or invocation authority ([inspection contract](../Design/Definition_Management.md#delivered-native-skill-metadata-navigation)).
 
@@ -338,41 +338,42 @@ The [fixed execution implementation](skill-and-task-execution-design.md#script-p
 Review includes the manifest, entry script, every shared helper and combined script-set hash; changing any declared source invalidates the exact binding.
 
 Fixed workers require protected runtime preparation and AppContainer containment; package review, content-bound grants, action confirmation and resource joins remain mandatory. Model selection or wake listening does not admit worker execution ([worker gate](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs), [runtime](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
-This admits only these fixed scripts, not arbitrary scripts or shell commands. A missing, changed or unprepared runtime keeps execution and grants unavailable, without a native fallback ([fixed worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs)).
+This admits only these fixed scripts, not arbitrary scripts or shell commands; scripts a model writes use the separate [script host](#scripts-and-their-permissions). A missing, changed or unprepared runtime keeps execution and grants unavailable, without a native fallback ([fixed worker](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs)).
 
-### Prepare an existing bundled runtime
+### Run a built-in skill
 
-Open **Settings > Skill packages**, select a bundled package, then choose
-**Runtime setup and readiness**. **Inspect installed runtime** reads only the
-host-selected protected Program Files PowerShell installation; it never
-searches PATH or runs PowerShell. Review its complete local file inventory,
-licences/notices, source limitations, byte counts and local-record effects
-before approving **Prepare**.
+Open **Customizations**, choose **Skills** and select a skill in the **Built-in**
+group (or type `open skill packages`). The editor pane shows the skill's files
+and **Run**. **Run** shows exactly what the skill will do and asks for your
+permission before anything happens. **Run again in the last session** is available
+after a run. See [Run a built-in skill](customizations.md#run-a-built-in-skill).
 
-You can also say or type `open skill runtime setup` for the selected package,
-or `open skill runtime setup for lock`, `open skill runtime setup for shutdown`
-or `open skill runtime setup for restart`. Opening only navigates; inspection
-and registration changes retain their separate review and confirmation
+The built-in skills need PowerShell prepared for them. If it isn't ready, the
+editor pane says so with a link to **Settings > Readiness**, where PowerShell is
+set up and prepared.
+
+### PowerShell for built-in skills
+
+The built-in skills run in a locked-down worker that uses the PowerShell installed
+in Program Files; Kora never searches PATH or downloads PowerShell. Before a
+built-in skill can run, prepare that PowerShell for it: open **Settings >
+Readiness** and, in the PowerShell card's actions menu, choose **Prepare for
+built-in skills**. Kora shows exactly which files it will register, then you
+choose **Approve exact registration operation** or **Decline** in the card.
+**Check built-in skill setup**, **Verify for built-in skills** and **Forget
+built-in skill registration** are in the same menu, and the
+[spoken commands](commands-window-tasks.md#window-and-application-tasks) work
+while that page is shown
+([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
+Preparing a runtime never approves a skill, grants an action or confirms a
+computer power effect.
+
+You can also say or type `open skill runtime setup`, or
+`open skill runtime setup for lock`, `open skill runtime setup for shutdown`
+or `open skill runtime setup for restart`, to open that page at the PowerShell
+card. Opening only navigates; checking and registration changes keep their own
+review and confirmation
 ([runtime voice commands](commands-window-tasks.md#window-and-application-tasks)).
-
-**Prepared** means the reviewed local inventory was re-read successfully.
-It makes that exact runtime eligible for the ordinary contained AppContainer
-profile, not approval to execute a package or effect
-([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs),
-[contained profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs)).
-No runtime download or installation occurs; a missing/unsupported/protection
-failure is reported rather than silently choosing another executable.
-
-Reopen and inspect to read back the saved registration and current native
-files. **Verify** reconciles an interrupted matching registration; changed
-files/device require a new explicit **Prepare** review, not automatic
-replacement. **Forget registration only** removes Kora's local records and
-never uninstalls or changes shared PowerShell files. Invalid saved records
-must be restored or explicitly removed from Kora's local Preferences folder;
-no default runtime is inferred. Cancel/close clears private review and waits
-for owned I/O to finish; interrupted writes can remain unconfirmed. Runtime
-preparation never approves a package, grants an action or confirms a computer
-power effect.
 
 ### Lock the machine
 
@@ -399,6 +400,93 @@ Without package admission and separate power confirmation, **No operating-system
 
 **Current when admitted:** the same power safeguards with a distinct restart task/grant.
 This is not **restart Kora** and does not promise interrupted work will resume.
+
+### Scripts and their permissions
+
+Scripts that a model writes run in Kora's script host, a restricted PowerShell 7
+session that Kora starts and stops. Built-in skills don't use it; they run as
+described above. In
+it, a script can only use a short list of commands. It can't load other code,
+call into Windows directly or start programs itself. These commands ask you
+first:
+
+- **Contact a website:** `Invoke-WebRequest`, `Invoke-RestMethod`
+- **Run a program:** `Start-KoraProgram`
+
+**Scripts can't use files or folders yet.** `Get-Content`, `Set-Content`,
+`Add-Content`, `Get-ChildItem`, `Test-Path`, `New-Item`, `Remove-Item`,
+`Copy-Item` and `Move-Item` always fail with "Scripts can't use files or folders
+yet. Kora needs a locked-down runner first." Kora doesn't ask about them, because
+this PowerShell session runs with your Windows account and Kora couldn't enforce a
+file permission ([script file access decision](../Design/Decision_Register.md#script-filesystem-access-grants---2026-12-05-d12)).
+
+Before a script runs, Kora shows it with the programs and websites it could find in the text, each with its current permission. Choose
+**Never**, **Allow once**, **Allow in this session** or **Always allow** for the
+script, or **Cancel run**. Choose **Review exact record** to see the whole script
+before you decide.
+
+While it runs, the first time the script uses a program or website, Kora asks with the same choices:
+
+- **Never** refuses it now and next time, without asking.
+- **Allow once** allows only this use.
+- **Allow in this session** allows it until this conversation ends.
+- **Always allow** allows it until you remove the permission.
+- **Cancel run** stops the script.
+
+A website permission covers every page on that website. A program you allow runs with your normal Windows
+account access, so it can do anything you can. If you refuse something, that
+command fails with a plain message and the script carries on.
+
+Kora stops a script when its time limit is reached (time spent
+waiting for your answers doesn't count), and stops it straight away if you cancel
+or close Kora. Stopping a script also stops any program it started. Anything it
+changed before it stopped stays changed.
+
+To see or remove a saved permission, open the **Permissions** view from the main
+window's side bar ([Permission grants](settings.md#permission-grants)). Always
+allow and Never permissions are listed by the program or website they cover,
+and removing one means Kora asks again next time.
+
+### Scripts the model offers to run
+
+In a conversation, Claude or the on-device model can offer to run a short
+PowerShell script when that's the clearest way to do what you asked, such as
+checking a website or running a program. Scripts can't use files or folders yet,
+so the model is told not to offer one that needs them. The script runs in the
+restricted session with the permissions described in
+[Scripts and their permissions](#scripts-and-their-permissions).
+
+What you see:
+
+1. Kora always shows the script before anything runs: the whole script (choose
+   **Review exact record**), what the model says it's for (labelled as the
+   model's own words), and the programs and websites Kora found
+   in it with their current permission. This review appears even when the
+   session's permission level is **Approve all**.
+2. Choose **Never**, **Allow once**, **Allow in this session**, **Always allow**
+   or **Cancel run**. **Always allow** covers only this exact script: if the
+   model changes anything in it, Kora asks again. **Never** or **Cancel run**
+   runs nothing, and the model is told you chose not to run it.
+3. While it runs, the first use of each program or website asks
+   in the usual way. **Approve all** answers these as it does for other
+   questions, and **Never** still refuses.
+4. The result appears in the conversation, and the start of its output goes
+   back to the model so it can answer: up to a quarter of the model's
+   longest-reply size (about 2 KB at the default Medium size). With Claude,
+   that result is part of the next request to Claude, which Kora sends and
+   records like every other Claude request.
+
+A model-written script can use up to half of the longest-reply size chosen
+for that model in **Settings > Models** (about 4 KB at Medium, 2 KB at Small,
+16 KB at Large and 32 KB at Extra large; the on-device model uses Large for
+Extra large), and the tool description tells the model that limit. The answer
+shares the same size with the script and its result. Scripts stop after two
+minutes of running (time spent waiting for your answers doesn't count), and
+can't lock, shut down or restart the computer. Stopping the conversation stops
+the script and any program it started. Kora offers this only when PowerShell 7
+is ready in **Settings > Readiness**; if it stops being ready, nothing runs
+and the model is told to point you there. The script text and its output
+aren't written to Kora's diagnostics or audit records.
 
 ### Read-only integration skill
 

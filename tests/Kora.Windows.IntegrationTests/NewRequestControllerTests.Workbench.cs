@@ -183,7 +183,7 @@ public sealed partial class NewRequestControllerTests
             var outcome = await operation.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
             if (confirm)
             {
-                outcome.Should().Contain("memory only");
+                outcome.Should().BeEmpty("a completed copy is routine and shows no status");
                 var composer = ((NewRequestViewModel)requests.View!.DataContext!).Composer;
                 composer.Body.Should().Be(original.Body);
                 composer.Target.Should().BeNull();
@@ -192,7 +192,7 @@ public sealed partial class NewRequestControllerTests
             }
             else
             {
-                outcome.Should().Contain("cancelled");
+                outcome.Should().BeEmpty("cancelling is the user's own choice and shows no status");
                 requests.View.Should().BeNull();
             }
             (await f.Interactions.ReadMetadataPageAsync(null, 50, f.Token)).Records.Should().HaveCount(before);

@@ -33,9 +33,9 @@ public sealed class SessionsRetentionViewModelTests
         var audits = fixture.Count("security_audit_events");
         await viewer.RefreshAsync();
         await viewer.SelectAsync(viewer.Sessions.Single());
-        viewer.RetentionStatus.Should().Contain(clock.LastMeaningfulActivity.ToString("O", CultureInfo.InvariantCulture))
-            .And.Contain(clock.ArchiveDue.ToString("O", CultureInfo.InvariantCulture))
-            .And.Contain(clock.DeleteDue.ToString("O", CultureInfo.InvariantCulture));
+        viewer.RetentionStatus.Should().Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.LastMeaningfulActivity))
+            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.ArchiveDue))
+            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.DeleteDue));
         fixture.Count("security_audit_events").Should().Be(audits);
         viewer.CanKeepSession.Should().BeTrue();
         viewer.PreviewRetention(keep: true);
@@ -44,16 +44,16 @@ public sealed class SessionsRetentionViewModelTests
         viewer.CanConfirmRetention.Should().BeFalse();
         viewer.PreviewRetention(keep: true);
         await viewer.ConfirmRetentionAsync();
-        viewer.Status.Should().Contain("readback committed");
+        viewer.Status.Should().BeEmpty("a confirmed retention change is routine");
         (await fixture.Store.ReadRetentionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(clock with { Perpetual = true });
         fixture.Time.Now = clock.DeleteDue.AddDays(1);
         await viewer.RefreshRetentionAsync();
         viewer.PreviewRetention(keep: false);
-        viewer.RetentionPreview.Should().Contain("already-due").And.Contain("background maintenance")
-            .And.Contain(clock.DeleteDue.ToString("O", CultureInfo.InvariantCulture));
+        viewer.RetentionPreview.Should().Contain("already due").And.Contain("archived or deleted soon")
+            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.DeleteDue));
         viewer.CanConfirmRetention.Should().BeTrue();
         await viewer.ConfirmRetentionAsync();
-        viewer.Status.Should().Contain("readback committed");
+        viewer.Status.Should().BeEmpty("a confirmed retention change is routine");
         (await fixture.Store.ReadRetentionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(clock);
         (await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token))!.IsActive.Should().BeTrue();
         viewer.Close();
@@ -106,7 +106,7 @@ public sealed class SessionsRetentionViewModelTests
         await viewer.ConfirmRetentionAsync();
         checkpoint.Callback = null;
         (await fixture.Store.ReadRetentionAsync(fixture.Request.SessionId, fixture.Token)).Perpetual.Should().BeFalse();
-        viewer.Status.Should().NotContain("readback committed");
+        viewer.Status.Should().NotBeEmpty("an unconfirmed retention change stays visible");
         viewer.CanConfirmRetention.Should().BeFalse();
         viewer.RetentionPreview.Should().NotContain(fixture.Request.SessionId.Value.ToString("D"));
         viewer.Close();
@@ -138,13 +138,13 @@ public sealed class SessionsRetentionViewModelTests
         await viewer.ReadExactRetentionAsync();
         viewer.SelectedSessionRecord.Should().BeNull();
         viewer.Detail.Should().BeEmpty();
-        viewer.RetentionStatus.Should().Contain("already due at observation");
+        viewer.RetentionStatus.Should().Contain("(already due)");
         viewer.CanDone.Should().BeFalse();
         viewer.CanResume.Should().BeFalse();
         viewer.CanKeepSession.Should().BeTrue();
         viewer.PreviewRetention(keep: true);
         await viewer.ConfirmRetentionAsync();
-        viewer.Status.Should().Contain("readback committed");
+        viewer.Status.Should().BeEmpty("a confirmed retention change is routine");
         (await fixture.Store.ReadRetentionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(clock with { Perpetual = true });
         viewer.PreviewRetention(keep: false);
         viewer.HistorySessionId = Guid.NewGuid().ToString("D");

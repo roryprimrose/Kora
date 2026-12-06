@@ -5,13 +5,15 @@ using Kora.Core.Configuration;
 namespace Kora;
 
 internal sealed class ManualStartupPresentationController(StartupPresentationConfigurationService configuration,
-    MainViewModel main, Action<Func<bool>> showWorkspace)
+    MainViewModel main, Action<bool, Func<bool>> showWorkspace)
 {
     internal const string ManualLaunchArgument = "--manual-startup";
     private bool applied;
 
-    internal static bool IsManualLaunch(IReadOnlyList<string> args) =>
-        args.Count == 1 && string.Equals(args[0], ManualLaunchArgument, StringComparison.Ordinal);
+    // The choice applies whenever Kora starts normally: the Start menu shortcut, sign-in and direct launches. Any other
+    // argument is a special launch (such as recovery) that keeps its own behavior.
+    internal static bool AppliesToLaunch(IReadOnlyList<string> args) =>
+        args.Count == 0 || args.Count == 1 && string.Equals(args[0], ManualLaunchArgument, StringComparison.Ordinal);
 
     internal async Task ApplyAsync(bool manualLaunch, CancellationToken token)
     {
@@ -29,6 +31,7 @@ internal sealed class ManualStartupPresentationController(StartupPresentationCon
         { throw new InvalidDataException("Manual startup intent changed before native publication; review it again."); }
         token.ThrowIfCancellationRequested();
         if (!Eligible()) { throw new InvalidOperationException("Manual startup presentation admission changed before native publication."); }
-        if (saved == StartupPresentation.Workspace) { showWorkspace(Eligible); }
+        if (saved is StartupPresentation.Workspace or StartupPresentation.Compact)
+        { showWorkspace(saved == StartupPresentation.Workspace, Eligible); }
     }
 }

@@ -284,6 +284,28 @@ public sealed partial class SessionWorkspaceServiceTests
         queue.IsApplicationLifecycleCurrent(confirmed).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task CompatibilityLifecycleReviewRefusesWhileAQueueCommandIsRunning()
+    {
+        using var f = new Fixture();
+        await using var queue = f.QueueService();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.BeforeEnqueue = async _ => { entered.SetResult(); await release.Task; };
+        var enqueue = queue.ExecuteCommandAsync(f.QueueCommand(SessionCommandOperation.QueueEnqueue),
+            RequestOrigin.LocalUi, () => true, f.Token);
+        await entered.Task;
+
+        await queue.Invoking(service => service.ReviewApplicationLifecycleAsync(RequestOrigin.LocalUi, () => true, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+
+        release.SetResult();
+        await enqueue;
+        f.BeforeEnqueue = null;
+        using var fresh = await queue.ReviewApplicationLifecycleAsync(RequestOrigin.LocalUi, () => true, f.Token);
+        fresh.Joined.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("origin")]
     [InlineData("private")]

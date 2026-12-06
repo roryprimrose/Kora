@@ -47,7 +47,7 @@ internal sealed partial class NativeUxFixtureSession
             using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
             var intent = new HostTaskRecord(request, new(1), HostTaskState.IntentRecorded);
             await Tasks.CommitAsync(intent, 0, Token);
-            await Interactions.CreateSessionAsync(request, Token);
+            await Interactions.CreateSessionAsync(request, new($"Grant fixture session {index + 1:00}"), Token);
             var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"synthetic-exact-grant-{index:00}")));
             var binding = new ExactOperationBinding($"fixture.inspect.{index:00}", "builtin", "synthetic",
                 digest, digest, digest, digest, digest, digest, digest, digest, digest, new(1));

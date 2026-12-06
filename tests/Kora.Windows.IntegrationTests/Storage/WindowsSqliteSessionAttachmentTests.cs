@@ -297,7 +297,7 @@ public sealed partial class WindowsSqliteSessionAttachmentTests
     {
         using var fixture = await Initialize();
         var first = await Attach(fixture, Encoding.UTF8.GetBytes("DISPOSITION_ATTACHMENT_7854"));
-        var preview = await fixture.Store.PreviewDispositionAsync(first.Session, new(1), 0, fixture.Token);
+        var preview = await fixture.Store.PreviewDispositionAsync(first.Session, new(1), (await fixture.Store.ReadMetadataAsync(first.Session, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         preview.Attachments.Should().Be(1);
         await NewControl(fixture, first.Session);
         var receipt = await fixture.RunAsync(() => fixture.Store.DisposeSessionAsync(fixture.Request, preview, () => true, fixture.Token));

@@ -1,4 +1,5 @@
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -23,10 +24,10 @@ internal sealed partial class SessionsViewModel
     public string ComposerRequestReviewText => !closed && access.CanInspect && composerRequestCurrent?.Invoke() == true
         && composerRequestReview is { } review
         ? "Review unsent message once - nothing submitted or saved.\nConversation: "
-            + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nDefault local-only request; no earlier messages or memory added."
             + "\nAny separately applied session instruction scope still applies."
-            + "\nOriginal channel: " + review.Origin + "\nExpires UTC: " + review.ExpiresAt.ToString("O")
+            + "\nOriginal channel: " + review.Origin + "\nExpires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + "\n\nComplete unchanged message:\n" + review.Body
             + "\n\nConfirm separately once, or Cancel and keep the unsent input. Direct Send remains separate."
         : string.Empty;
@@ -70,7 +71,7 @@ internal sealed partial class SessionsViewModel
                 if (!Current()) { throw new OperationCanceledException("The original composer review was retired. Nothing submitted."); }
                 composerRequestReview = result.RequestReview
                     ?? throw new InvalidDataException("The exact composer request review was not returned.");
-                conversationStatus = "Review the complete unchanged unsent message and original conversation. Confirm separately once, or Cancel without submission.";
+                conversationStatus = "Check your message below, then confirm to send it or cancel to keep editing.";
             }
             finally { preparingComposerRequest = false; NotifyComposerRequest(); }
         });
@@ -111,7 +112,8 @@ internal sealed partial class SessionsViewModel
             }
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
-            conversationStatus = receipt.Message.Outcome is null ? result.Message : TerminalConversationStatus(receipt);
+            if (receipt.Message.Outcome is null) { conversationStatus = result.Message; }
+            else { PresentTerminalConversationStatus(receipt); }
         }, submission: true);
 
     private Task CancelComposerRequest(SessionRequestReview? expected, long attempt)
@@ -119,12 +121,12 @@ internal sealed partial class SessionsViewModel
         if (composerRequestEpoch != attempt || !ReferenceEquals(composerRequestReview, expected))
         {
             Failure(logger, nameof(InvalidOperationException));
-            conversationStatus = "The earlier composer review changed. No newer review or unsent input was cancelled.";
+            conversationStatus = string.Empty;
         }
         else
         {
             RetireComposerRequest();
-            conversationStatus = "Composer request review cancelled. Unsent input retained for its original conversation; nothing submitted or saved.";
+            conversationStatus = string.Empty;
         }
         NotifyConversation();
         return Task.CompletedTask;

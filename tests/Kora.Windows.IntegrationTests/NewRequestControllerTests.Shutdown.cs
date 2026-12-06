@@ -78,11 +78,9 @@ public sealed partial class NewRequestControllerTests
     }
 
     [Theory]
-    [InlineData("discard")]
-    [InlineData("cancel")]
-    [InlineData("reopen")]
-    [InlineData("failure")]
-    public async Task ProductionShutdownGuardProtectsNewRequestAndEveryTopicAcrossHostQuiescence(string outcome)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProductionShutdownSavesEveryTopicWithoutAskingAndStillProtectsNewRequest(bool discardNewRequest)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -108,36 +106,32 @@ public sealed partial class NewRequestControllerTests
             sessions.Open();
             var state = (SessionsViewModel)workspace!.DataContext!;
             await state.RefreshAsync();
-            await state.SelectAsync(state.Sessions.First(row => row.Authority.IsActive));
+            var topic = state.Sessions.First(row => row.Authority.IsActive);
+            await state.SelectAsync(topic);
             state.ComposerBody = "topic input retained while unselected";
             await state.SelectAsync(null);
             state.ComposerBody.Should().BeEmpty();
             state.HasUnsentMessages.Should().BeTrue();
             requests.Open();
             ((NewRequestViewModel)request!.DataContext!).Composer.Body = "new request input";
-            request.DecideDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
-            var sessionDecisions = 0;
-            state.DecideComposerDraft = () =>
+            var requestDecisions = 0;
+            request.DecideDraft = () =>
             {
-                sessionDecisions++;
-                if (outcome is "failure") { throw new IOException("Synthetic session review failure."); }
-                if (outcome is "reopen")
-                {
-                    requests.Open();
-                    ((NewRequestViewModel)request!.DataContext!).Composer.Body = "newer independent input";
-                }
-                return Task.FromResult(outcome is "cancel" ? ComposerDraftDecision.Cancel : ComposerDraftDecision.Discard);
+                requestDecisions++;
+                return Task.FromResult(discardNewRequest ? ComposerDraftDecision.Discard : ComposerDraftDecision.Cancel);
             };
+            state.DecideComposerDraft = () => throw new InvalidOperationException("Saved topic text needs no discard review.");
             var closed = false;
             f.Main.WindowActionRequested += (_, action) => closed |= action == WindowAction.Close;
             await f.Main.ExitAsync();
-            sessionDecisions.Should().Be(1);
-            closed.Should().Be(outcome is "discard");
-            if (outcome is "cancel" or "failure") { state.HasUnsentMessages.Should().BeTrue(); }
-            if (outcome is "reopen")
+            requestDecisions.Should().Be(1, "the New request composer has no session to save into");
+            closed.Should().Be(discardNewRequest);
+            var saved = await f.Interactions.ReadConversationDraftAsync(topic.Authority.SessionId, CancellationToken.None);
+            if (discardNewRequest) { saved.Draft.Body.Should().Be("topic input retained while unselected"); }
+            else
             {
-                request!.IsVisible.Should().BeTrue();
-                ((NewRequestViewModel)request.DataContext!).Composer.Body.Should().Be("newer independent input");
+                saved.Draft.Body.Should().BeNull("Kora stayed open, so nothing needed saving yet");
+                state.HasUnsentMessages.Should().BeTrue();
             }
             f.Main.BindConversationShutdown(null);
         });

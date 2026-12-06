@@ -25,7 +25,7 @@ public sealed partial class MainViewModelTests
         var calls = 0;
         var result = new AllWorkStopResult(AllWorkStopOutcome.Completed, [], [], [], true);
         f.ViewModel.BindConversationShutdown(() => throw new InvalidOperationException("No unsent review."));
-        f.ViewModel.BindInstructionEditorShutdown(() => throw new InvalidOperationException("No editor discard."));
+        f.ViewModel.BindCustomizationShutdown(() => throw new InvalidOperationException("No editor discard."));
         f.ViewModel.BindAllWorkStop((actual, admitted, _) =>
         {
             actual.Should().Be(origin);

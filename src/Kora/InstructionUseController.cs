@@ -58,7 +58,7 @@ internal sealed partial class InstructionUseController(MainViewModel main, Instr
         }
         if (!active.IsCompleted)
         {
-            main.ReportHostInteractionFailure("Instruction work is still owned. Stop and join it before another operation.");
+            main.ReportHostInteractionFailure("An instruction is still running. Stop it or wait for it to finish, then try again.");
             return null;
         }
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -132,8 +132,8 @@ internal sealed partial class InstructionUseController(MainViewModel main, Instr
         {
             await Close();
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Instruction request unavailable, revoked or unconfirmed. "
-                + "Inspect the original conversation for any retained USER/task terminal; no substitute answer or automatic retry.");
+            main.ReportHostInteractionFailure("The instruction request didn't finish. "
+                + "Check the conversation to see what happened before trying again.");
             return null;
         }
         finally { submitting = false; completion.SetResult(); }
@@ -206,7 +206,7 @@ internal sealed partial class InstructionUseController(MainViewModel main, Instr
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Instruction work release is unconfirmed. No successful cancellation or rollback claimed.");
+            main.ReportHostInteractionFailure("Kora couldn't confirm the instruction stopped cleanly.");
         }
     }
 

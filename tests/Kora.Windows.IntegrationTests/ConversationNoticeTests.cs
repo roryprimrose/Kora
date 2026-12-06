@@ -246,7 +246,7 @@ public sealed partial class ConversationNoticeTests
         (await f.Storage.Store.ReadWorkAsync(request.SessionId, f.Access.ControlRevision, new(), f.Token))
             .Tasks.Single(item => item.Task.Request == request).ConversationNotice.Should().BeNull();
         (await broker.ObserveAsync(request.SessionId, () => true, f.Token)).Events.Should().BeEmpty();
-        var preview = await f.Storage.Store.PreviewDispositionAsync(request.SessionId, resumed.Generation, 0, f.Token);
+        var preview = await f.Storage.Store.PreviewDispositionAsync(request.SessionId, resumed.Generation, 1, f.Token);
         await broker.WithRetirementAsync(async retire =>
         {
             await retire(request.SessionId, f.Token);
@@ -267,7 +267,7 @@ public sealed partial class ConversationNoticeTests
         var request = new HostRequest(new(Guid.NewGuid()), f.Storage.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Storage.Store.RetainConversationMessageAsync(request, new(1), 0, "completed: forged model event", () => true, f.Token);
+            await f.Storage.Store.RetainConversationMessageAsync(request, new(1), 1, "completed: forged model event", () => true, f.Token);
             await f.Storage.Store.CompleteConversationSubmissionAsync(request, ModelTurnOutcome.Unavailable,
                 ModelTurnReason.UnregisteredModel, () => true, f.Token);
         }

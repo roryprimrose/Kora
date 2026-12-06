@@ -300,6 +300,14 @@ public sealed partial class LocalEventBrokerTests
         var observe = () => broker.ObserveAsync(f.Session, () => true, cancellation.Token);
         await observe.Should().ThrowAsync<Exception>();
         f.OnSave = null; f.OnAudit = null; f.OnConfirm = null;
+        if (boundary is "after-terminal-admission")
+        {
+            f.Pending.Should().BeFalse("a saved write audited as succeeded is confirmed even if the PC locks straight after");
+            await f.Observe(broker);
+            await using var restarted = f.Create();
+            await f.Observe(restarted);
+            return;
+        }
         await f.Reading(broker).Should().ThrowAsync<InvalidOperationException>();
         if (f.Pending)
         {

@@ -16,7 +16,7 @@ public sealed class LocalEventStateStore : ILocalEventStateStore
     {
         var marker = store.ReadText(PendingFileName, 16);
         if (marker is not null && !string.Equals(marker, "0", StringComparison.Ordinal))
-        { throw new InvalidDataException("Local event suppression state is unconfirmed; no presentation or replay is admitted."); }
+        { throw new InvalidDataException("The record of notices you've already seen wasn't saved completely, so notices stay paused."); }
         var text = store.ReadText(FileName, LocalEventBrokerState.MaximumBytes);
         if ((marker is null) != (text is null))
         { throw new InvalidDataException("Local event suppression state or its confirmed commit marker is missing."); }

@@ -21,7 +21,7 @@ public sealed class VoiceInputCompositionTests
         services.AddSingleton<ISpeechComponentFiles>(new InMemorySpeechComponentFiles());
         var store = new AudioControlTestStore();
         await using var admission = new AudioControlAdmission(store, store, new(store));
-        var preferences = new OllamaAdmissionWorkflowTests.MemoryPreferences();
+        var preferences = new WindowsOllamaModelSourceTests.MemoryPreferences();
         var audit = new Audit();
         services.AddSingleton(admission);
         services.AddSingleton<IPreferenceStore>(preferences);
@@ -50,7 +50,7 @@ public sealed class VoiceInputCompositionTests
             .Should().BeSameAs(provider.GetRequiredService<HandsFreeSetupRuntime>());
         provider.GetRequiredService<Kora.Core.Dependencies.SpeechComponentCatalogue>()
             .Should().BeSameAs(HandsFreeSetupCatalogue.Production);
-        lifecycle.IsAmbientListeningAvailable.Should().BeFalse();
+        lifecycle.IsAmbientListeningAvailable.Should().BeFalse("listening needs the wake data, which this fixture never downloads");
         await lifecycle.StartHandsFreeAsync(cancellationToken: TestContext.Current.CancellationToken);
         lifecycle.IsListening.Should().BeFalse();
         native.IsCaptureQuiescent.Should().BeTrue();

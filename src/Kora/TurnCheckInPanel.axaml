@@ -11,7 +11,7 @@
       <WrapPanel>
         <Button x:Name="KeepGoing" Content="{Binding KeepGoingCheckInLabel}"
             AutomationProperties.HelpText="Keeps this exact turn running for another check-in interval." />
-        <NumericUpDown x:Name="CheckInMinutes" Value="{Binding CheckInMinutes, Mode=TwoWay}" Increment="1" FormatString="0"
+        <controls:WholeNumberUpDown x:Name="CheckInMinutes" Value="{Binding CheckInMinutes, Mode=TwoWay}" Increment="1" FormatString="0"
             Minimum="{x:Static local:SessionsViewModel.MinimumCheckInMinutes}"
             Maximum="{x:Static local:SessionsViewModel.MaximumCheckInMinutes}" MinWidth="110"
             AutomationProperties.Name="Minutes to keep going before the next check-in" />

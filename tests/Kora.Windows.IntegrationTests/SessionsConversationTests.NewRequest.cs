@@ -46,7 +46,7 @@ public sealed partial class SessionsConversationTests
                 var target = composer.Target!;
                 target.Authority.SessionId.Should().NotBe(previous);
                 model.TargetLabel.Should().Contain(target.Authority.SessionId.Value.ToString("D"))
-                    .And.Contain("New conversation").And.Contain("generation 1").And.Contain("metadata revision 1");
+                    .And.Contain("New session").And.Contain("generation 1").And.Contain("metadata revision 1");
                 f.Count("conversation_messages").Should().Be(0);
                 (await f.Store.ReadConversationDraftAsync(target.Authority.SessionId, f.Token)).Draft.Body.Should().BeNull();
                 (await f.Store.ReadConversationDraftAsync(previous, f.Token)).Draft.Body.Should().BeNull();
@@ -100,7 +100,7 @@ public sealed partial class SessionsConversationTests
         await first.Create();
         await second.Create();
         first.Target!.Authority.SessionId.Should().NotBe(f.Request.SessionId).And.NotBe(second.Target!.Authority.SessionId);
-        first.Target.Metadata!.Name.Value.Should().Be("New conversation");
+        first.Target.Metadata!.Name.Value.Should().Be("New session");
         second.Target.Metadata!.Name.Should().Be(first.Target.Metadata.Name);
         first.Review();
         await first.Submit();
@@ -255,7 +255,7 @@ public sealed partial class SessionsConversationTests
         composer.Body = "recoverable original";
         await composer.Create();
         var id = composer.Creation!.Request.SessionId;
-        (await f.Store.ReadMetadataAsync(id, f.Token)).Metadata!.Name.Value.Should().Be("New conversation");
+        (await f.Store.ReadMetadataAsync(id, f.Token)).Metadata!.Name.Value.Should().Be("New session");
         await composer.Inspect();
         composer.Target!.Authority.SessionId.Should().Be(id);
         composer.Status.Should().Contain("IntentRecorded");

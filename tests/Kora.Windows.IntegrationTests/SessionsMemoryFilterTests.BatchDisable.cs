@@ -25,7 +25,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.CanConfirmMemoryBatch.Should().BeFalse();
         await f.Model.ReviewMemoryBatchAsync();
         f.Model.CanConfirmMemoryBatch.Should().BeTrue();
-        f.Model.MemoryBatchDetail.Should().Contain("Review 2 exact").And.Contain("private exact value")
+        f.Model.MemoryBatchDetail.Should().Contain("Check these 2 memories before you disable them.").And.Contain("private exact value")
             .And.Contain("Decision").And.Contain("not atomic-all").And.Contain("cannot be rolled back");
         foreach (var row in selection)
         {
@@ -140,7 +140,7 @@ public sealed partial class SessionsMemoryFilterTests
                 confirm.IsEnabled.Should().BeFalse();
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.MemoryBatchOperation;
-                detail.Text.Should().Contain("Review 2 exact").And.Contain("private exact value").And.Contain("Decision");
+                detail.Text.Should().Contain("Check these 2 memories before you disable them.").And.Contain("private exact value").And.Contain("Decision");
                 confirm.IsEnabled.Should().BeTrue();
                 first.Focus().Should().BeTrue();
                 window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);

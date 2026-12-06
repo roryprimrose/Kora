@@ -32,4 +32,6 @@ public sealed class ProviderCatalogueModel
 
     /// <summary>Provider-reported billing multiplier relative to its base rate; display-only.</summary>
     public decimal? CostMultiplier { get; }
+    /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
+    public override string ToString() => Label;
 }

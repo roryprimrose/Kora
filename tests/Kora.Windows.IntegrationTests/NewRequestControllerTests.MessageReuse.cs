@@ -69,7 +69,7 @@ public sealed partial class NewRequestControllerTests
             {
                 using var root = HostActivity.BeginRoot(original.Request, HostActivityLayer.Desktop, HostOperation.Request);
                 var result = await controller.ReviewOriginalReuseAsync(source, original, owner, () => true, f.Token);
-                result.Should().Contain("memory only").And.Contain("no replay");
+                result.Should().BeEmpty("copying the message into New request is routine");
                 opens.Should().Be(1);
                 var composer = ((NewRequestViewModel)target!.DataContext!).Composer;
                 composer.Body.Should().Be(original.Body);
@@ -207,7 +207,7 @@ public sealed partial class NewRequestControllerTests
             {
                 using var root = HostActivity.BeginRoot(original.Request, HostActivityLayer.Desktop, HostOperation.Request);
                 var result = await controller.ReviewOriginalReuseAsync(source, original, owner, () => true, f.Token);
-                result.Should().NotContain("copied to independent");
+                result.Should().NotBeEmpty("a copy that didn't complete stays visible");
                 state!.Body.Should().BeEmpty();
                 state.Creation.Should().BeNull();
                 state.Submission.Should().BeNull();

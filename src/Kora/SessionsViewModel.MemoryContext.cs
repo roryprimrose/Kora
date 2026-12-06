@@ -58,7 +58,7 @@ internal sealed partial class SessionsViewModel
         RetireMemoryContext();
         if (selection.Count > Kora.Core.Dependencies.ModelContextEnvelope.MaximumEvidenceItems
             || selection.Any(row => !MemoryRecords.Contains(row)))
-        { status = "Select no more than sixteen exact visible memories; nothing was read."; }
+        { status = "Choose up to 16 memories from the list."; }
         else { memoryContextSelection = selection.ToArray(); }
         NotifyMemoryContext();
     }
@@ -75,8 +75,8 @@ internal sealed partial class SessionsViewModel
         var review = await workflow.ReviewAsync(target, memoryContextSelection, memoryContextRequest, live, lifetime.Token);
         memoryContextReview = review;
         review.Retired += () => Dispatcher.UIThread.Post(NotifyMemoryContext);
-        conversationStatus = "Review complete selected memory content, classifications, scope and request. "
-            + "Separately confirm one local-only tool-free turn, or cancel. Review expires after two minutes.";
+        conversationStatus = "Check the memories you chose and your message, then confirm to send or cancel. "
+            + "This check expires after two minutes.";
     });
 
     public Task ConfirmMemoryContextAsync() => RunConversationAsync(async (_, live) =>
@@ -90,12 +90,11 @@ internal sealed partial class SessionsViewModel
             PublishConversationCompletion(receipt.Message);
             memoryContextRequest = string.Empty;
             memoryContextOutcome = receipt.Message.AssistantResponse is { } answer
-                ? "ASSISTANT\n" + answer.Body
-                : "HOST " + receipt.Message.Outcome + "/" + receipt.Message.Reason
-                    + "\nNo assistant answer was produced. Unqualified providers remain unavailable.";
-            conversationStatus = "Reviewed memory turn retained. ASSISTANT content is a genuine final answer only; "
-                + "HOST " + receipt.Message.Outcome + "/" + receipt.Message.Reason
-                + " is not an answer. No automatic remember/write, retry or hosted transmission.";
+                ? "Kora\n" + answer.Body
+                : "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
+            conversationStatus = receipt.Message.AssistantResponse is null
+                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                : string.Empty;
         }
         finally { RetireMemoryContext(clearOutcome: false); }
     }, submission: true);
@@ -103,8 +102,7 @@ internal sealed partial class SessionsViewModel
     public void CancelMemoryContext()
     {
         RetireMemoryContext();
-        conversationStatus = "Memory source review/use revoked. No late answer is admitted. "
-            + "An already retained request or terminal outcome is not rolled back; inspect exact conversation receipts.";
+        conversationStatus = "Cancelled. If your message was already sent, it stays in the conversation.";
         NotifyMemoryContext();
         NotifyConversation();
     }

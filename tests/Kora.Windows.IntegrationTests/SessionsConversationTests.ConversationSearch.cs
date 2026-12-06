@@ -99,14 +99,14 @@ public sealed partial class SessionsConversationTests
                 model.ComposerDirty.Should().BeTrue();
                 model.ConversationMessages.Single().Should().Be(original.Message);
                 model.CanNextConversationSearch.Should().BeFalse();
-                model.ConversationSearchStatus.Should().Contain("scanned 1").And.Contain("omitted 0").And.Contain("unavailable 0");
+                model.ConversationSearchStatus.Should().BeEmpty("a search with matches is routine");
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
                 (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Revision.Should().Be(0);
                 window.FindControl<TextBox>("ConversationQuery")!.Text = "%%%";
                 model.ConversationSearchMessages.Should().BeEmpty();
                 window.FindControl<Button>("SearchConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.ConversationOperation;
-                model.ConversationSearchStatus.Should().Contain("InvalidQuery");
+                model.ConversationSearchStatus.Should().Contain("Kora can't search for that");
                 model.ConversationSearchMessages.Should().BeEmpty();
                 model.ComposerBody.Should().Be("memory-only dirty buffer");
                 window.FindControl<Button>("ClearConversationSearch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

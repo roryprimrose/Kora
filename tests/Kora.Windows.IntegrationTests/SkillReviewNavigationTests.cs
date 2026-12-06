@@ -4,11 +4,13 @@ using AwesomeAssertions;
 
 using Kora.Application.Configuration;
 using Kora.Application.Skills;
+using Kora.Core.Customizations;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Skills;
 using Kora.Definitions.Skills;
 using Kora.NativeUxFixture;
+using Kora.Windows.IntegrationTests.ArtifactDiscovery;
 using Kora.Windows.IntegrationTests.Audio;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -19,7 +21,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SkillReviewNavigationTests
 {
     [WindowsFact]
-    public async Task ReviewReusesExactSingletonsAndDraftsWithOnlyExistingRegistrationMetadataRefresh()
+    public async Task BuiltInSkillsOpenOnTheCustomizationsSkillsTypeAndSharedSourcesReuseTheirWindowWithoutRegistrationChanges()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -32,38 +34,39 @@ public sealed partial class SkillReviewNavigationTests
             var reader = new NoSourceOperations();
             var discovery = new SharedSkillDiscoveryService(preferences, reader, f.SharedAdmission, f.Audit,
                 NullLogger<SharedSkillDiscoveryService>.Instance);
-            using var controller = Controller(f, discovery);
-            SkillPackagesWindow? bundled = null;
+            await using var host = CustomizationWindowTests.OwnedHost.Create(f);
+            using var sharedController = SharedController(f, discovery);
+            var navigation = new CustomizationSkillReviewNavigation(host.Controller, sharedController, static _ => false);
             SharedSkillSourcesWindow? shared = null;
-            var bundledOpens = 0;
+            var customizationOpens = 0;
             var sharedOpens = 0;
-            using var one = Window.WindowOpenedEvent.AddClassHandler<SkillPackagesWindow>((view, _) => { bundled = view; bundledOpens++; });
+            using var one = Window.WindowOpenedEvent.AddClassHandler<CustomizationWindow>((_, _) => customizationOpens++);
             using var two = Window.WindowOpenedEvent.AddClassHandler<SharedSkillSourcesWindow>((view, _) => { shared = view; sharedOpens++; });
             using var request = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
                 HostActivityLayer.Application, HostOperation.Presentation);
-            controller.TryOpen(SkillReviewSurface.BundledPackages, static () => true).Should().BeTrue();
-            var bundledView = bundled ?? throw new InvalidOperationException("The bundled inspector did not open.");
-            bundledView.FindControl<TextBox>("PackageQuery")!.Text = "unsaved bundled query";
-            controller.Open();
-            bundledOpens.Should().Be(1);
-            bundledView.FindControl<TextBox>("PackageQuery")!.Text.Should().Be("unsaved bundled query");
-            controller.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeTrue();
+            navigation.TryOpen(SkillReviewSurface.BundledPackages, static () => true).Should().BeTrue();
+            var customizations = host.Window ?? throw new InvalidOperationException("Customizations did not open.");
+            customizations.Kind.Should().Be(CustomizationKind.Skill);
+            customizations.Search.Text = "unsaved filter";
+            navigation.TryOpen(SkillReviewSurface.BundledPackages, static () => true).Should().BeTrue();
+            customizationOpens.Should().Be(1);
+            customizations.Search.Text.Should().Be("unsaved filter");
+            host.Controller.OpenSharedSkillSources = sharedController.Open;
+            customizations.View.SharedSkills.IsVisible.Should().BeTrue("the Skills type links to skills shared in profile folders");
+            customizations.View.SharedSkills.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            sharedOpens.Should().Be(1);
             var sharedView = shared ?? throw new InvalidOperationException("The shared inspector did not open.");
             await WhenEnabled(sharedView.FindControl<Button>("SearchSharedPackages")!).WaitAsync(f.Token);
             sharedView.RegisteredSources.Should().Equal(source);
             sharedView.FindControl<TextBox>("SharedQuery")!.Text = "unsaved shared query";
-            controller.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeTrue();
+            navigation.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeTrue();
             sharedOpens.Should().Be(1);
             sharedView.FindControl<TextBox>("SharedQuery")!.Text.Should().Be("unsaved shared query");
             reader.Calls.Should().Be(0);
             File.ReadAllBytes(Path.Combine(f.LocalRoot, "Preferences", "shared-skill-sources.json")).Should().Equal(before);
-            controller.Dispose();
-            bundledView.IsVisible.Should().BeFalse();
+            sharedController.Dispose();
             sharedView.IsVisible.Should().BeFalse();
-            controller.TryOpen(SkillReviewSurface.BundledPackages, static () => true).Should().BeFalse();
-            controller.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeFalse();
-            controller.Open();
-            bundledOpens.Should().Be(1);
+            navigation.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeFalse();
             sharedOpens.Should().Be(1);
         });
     }
@@ -71,51 +74,35 @@ public sealed partial class SkillReviewNavigationTests
     [Theory]
     [InlineData("host")]
     [InlineData("eligibility")]
-    [InlineData("digest")]
-    [InlineData("native")]
-    [InlineData("late-resource-revocation")]
     public async Task RequestedReviewFailureNeverOpensAnAlternateSurface(string reason)
     {
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = Fixture();
             await f.InitializeAsync();
-            var eligible = true;
-            using var controller = Controller(f, f.SharedSkills, () =>
-            {
-                if (reason is "digest") { throw new InvalidDataException("Synthetic resource verification failure"); }
-                if (reason is "native") { throw new InvalidOperationException("Synthetic native failure"); }
-                if (reason is "late-resource-revocation") { eligible = false; }
-                return EmbeddedSkillCatalogue.Load();
-            }, () => reason is not "host");
+            await using var host = CustomizationWindowTests.OwnedHost.Create(f);
+            host.OwnsHost = reason is not "host";
+            using var sharedController = SharedController(f, f.SharedSkills);
+            var navigation = new CustomizationSkillReviewNavigation(host.Controller, sharedController, static _ => false);
             var opens = 0;
-            using var one = Window.WindowOpenedEvent.AddClassHandler<SkillPackagesWindow>((_, _) => opens++);
+            using var one = Window.WindowOpenedEvent.AddClassHandler<CustomizationWindow>((_, _) => opens++);
             using var two = Window.WindowOpenedEvent.AddClassHandler<SharedSkillSourcesWindow>((_, _) => opens++);
-            controller.TryOpen(SkillReviewSurface.BundledPackages, () => eligible && reason is not "eligibility")
-                .Should().BeFalse();
+            navigation.TryOpen(SkillReviewSurface.BundledPackages, () => reason is not "eligibility").Should().BeFalse();
+            (await host.Controller.OpenBuiltInSkillAsync(EmbeddedSkillCatalogue.Load().Packages[0].Manifest.Id,
+                () => reason is not "eligibility")).Should().BeFalse();
             opens.Should().Be(0);
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DisposalDuringNativeShowCannotReviveOrReportAnOpenedWindow(bool shared)
+    [Fact]
+    public async Task DisposalDuringNativeShowCannotReviveOrReportAnOpenedSharedSourcesWindow()
     {
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = Fixture();
             await f.InitializeAsync();
-            using var controller = Controller(f, f.SharedSkills);
+            using var controller = SharedController(f, f.SharedSkills);
             Window? opened = null;
-            using var one = Window.WindowOpenedEvent.AddClassHandler<SkillPackagesWindow>((view, _) =>
-            {
-                opened = view;
-                view.FindControl<TextBox>("PackageQuery")!.Text = "private opening query";
-                controller.Dispose();
-                view.FindControl<TextBox>("PackageQuery")!.Text.Should().BeEmpty();
-                view.SelectedPackage.Should().BeNull();
-            });
             using var two = Window.WindowOpenedEvent.AddClassHandler<SharedSkillSourcesWindow>((view, _) =>
             {
                 opened = view;
@@ -123,8 +110,7 @@ public sealed partial class SkillReviewNavigationTests
                 controller.Dispose();
                 view.FindControl<TextBox>("SharedQuery")!.Text.Should().BeEmpty();
             });
-            controller.TryOpen(shared ? SkillReviewSurface.SharedSources : SkillReviewSurface.BundledPackages, static () => true)
-                .Should().BeFalse();
+            controller.TryOpen(static () => true).Should().BeFalse();
             opened.Should().NotBeNull();
             opened!.IsVisible.Should().BeFalse();
         });
@@ -146,12 +132,12 @@ public sealed partial class SkillReviewNavigationTests
             var reader = new NoSourceOperations();
             var discovery = new SharedSkillDiscoveryService(new(f), reader, f.SharedAdmission, f.Audit,
                 NullLogger<SharedSkillDiscoveryService>.Instance);
-            using var controller = Controller(f, discovery);
+            using var controller = SharedController(f, discovery);
             SharedSkillSourcesWindow? window = null;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<SharedSkillSourcesWindow>((view, _) => window = view);
             using var request = HostActivity.BeginRoot(HostRequest.Create(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
                 HostActivityLayer.Application, HostOperation.Presentation);
-            controller.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeTrue();
+            controller.TryOpen(static () => true).Should().BeTrue();
             var view = window ?? throw new InvalidOperationException("The shared inspector did not open.");
             await WhenEnabled(view.FindControl<Button>("SearchSharedPackages")!).WaitAsync(f.Token);
             view.FindControl<TextBlock>("SharedStatus")!.Text.Should().Contain("Shared source unavailable:")
@@ -168,10 +154,8 @@ public sealed partial class SkillReviewNavigationTests
         return new(parent);
     }
 
-    private static SkillPackagesWindowController Controller(NativeUxFixtureSession f, SharedSkillDiscoveryService discovery,
-        Func<SkillPackageCatalogue>? load = null, Func<bool>? host = null) =>
-        new(f.Main, host ?? (static () => true), NullLogger<SkillPackagesWindowController>.Instance,
-            new(NullLogger<NativeDetailRenderer>.Instance), discovery, NullLogger<SharedSkillSourcesWindowController>.Instance, load);
+    private static SharedSkillSourcesWindowController SharedController(NativeUxFixtureSession f, SharedSkillDiscoveryService discovery) =>
+        new(f.Main, discovery, static () => true, NullLogger<SharedSkillSourcesWindowController>.Instance);
 
     private static Task WhenEnabled(Button button)
     {

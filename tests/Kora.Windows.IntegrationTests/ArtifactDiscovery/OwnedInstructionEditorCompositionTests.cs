@@ -44,7 +44,7 @@ public sealed class OwnedInstructionEditorCompositionTests : IDisposable
     [InlineData(RequestOrigin.ActivatedVoice, ArtifactKind.Instruction)]
     [InlineData(RequestOrigin.LocalUi, ArtifactKind.Prompt)]
     [InlineData(RequestOrigin.ActivatedVoice, ArtifactKind.Prompt)]
-    public async Task NativeReviewedSaveUsesActualDurableSessionWriterReadbackAndDisabledSharedCatalogue(RequestOrigin origin, ArtifactKind kind)
+    public async Task ReviewedSaveUsesTheDurableWriterAndTheSavedItemIsUsableWhileItsSwitchIsOn(RequestOrigin origin, ArtifactKind kind)
     {
         var paths = new Paths(root);
         Directory.CreateDirectory(paths.RoamingRoot);
@@ -57,12 +57,12 @@ public sealed class OwnedInstructionEditorCompositionTests : IDisposable
         var revisions = new InstructionRevisionCatalogue(paths, kind);
         var preferences = new Preferences();
         var audit = new Audit();
+        var use = new ArtifactUsePreferences(paths);
         var bundled = new ArtifactDefinition("bundled.test", ArtifactKind.Prompt, "Bundled", "Read only", "test",
             ["test"], "bundled", "1", new string('a', 64), "Body");
-        var catalogue = new ArtifactCatalogue(revisions.Reconcile([bundled]));
+        var catalogue = new ArtifactCatalogue(revisions.Reconcile([bundled]), use);
         var actions = new OwnedInstructionEditorActions(store, admission, revisions, catalogue, audit,
             new BuiltInCommandRouter(new BuiltInCommandCatalog()), kind);
-        var workflow = new InstructionSaveWorkflow(actions);
         using var reload = new ArtifactCatalogueReloadService(catalogue, paths, preferences,
             new ArtifactDirectoryConfigurationService(preferences, audit),
             new McpServerConfigurationService(paths, preferences, Path.Combine(root, "no-profile")),
@@ -74,62 +74,41 @@ public sealed class OwnedInstructionEditorCompositionTests : IDisposable
         var text = "---\r\nkora-format: 1\r\nname: example\r\ndescription: Test\r\n---\r\nNative draft.\r\n";
         using var originalInput = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Desktop, HostOperation.Request);
         var review = new Review(text);
-        var saved = await workflow.Save("example", null, text, false, review, () => true, TestContext.Current.CancellationToken);
-        saved.Saved.Should().BeTrue();
+        var proposed = actions.PrepareSave("example", null, text);
+        var saved = await actions.Save("example", null, proposed,
+            admitted => review.Confirm("example", null, proposed, admitted), () => true, TestContext.Current.CancellationToken);
+        saved.Published.Should().BeTrue();
         review.Reviews.Should().Be(1);
         audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         audit.Events.Should().OnlyContain(item => string.Equals(item.TargetId,
             kind == ArtifactKind.Instruction ? "definition.owned-instruction" : "definition.owned-prompt", StringComparison.Ordinal));
-        reload.ReloadNow().Should().BeTrue();
-        catalogue.Candidates.Should().Contain(item => string.Equals(item.OwnedInstructionName, "example", StringComparison.Ordinal) && !item.IsUseEnabled);
         var router = new ArtifactCommandRouter(catalogue);
         var command = "/" + kind.ToString().ToLowerInvariant() + " example";
-        router.Match(command, "Kora").Invocation.Should().BeNull();
-        (await actions.Activate(saved.Current!, _ => Task.FromResult(true), () => true, TestContext.Current.CancellationToken))
-            .Should().BeTrue();
+        router.Match(command, "Kora").Invocation.Should().BeNull("the save holds the item until the catalogue reloads");
+        reload.ReloadNow().Should().BeTrue();
         router.Match(command, "Kora").Invocation!.Artifact.Digest.Should().Be(saved.Current!.Document.Definition.Digest);
-        (await actions.IsCurrent(router.Match(command, "Kora").Invocation!.Artifact, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
-        var originalBytes = saved.Current!.Document.CopyBytes();
-        var draft = text + "Unsaved changes retained in a separate draft.";
-        var copyReview = new CopyReview(saved.Current, draft);
-        var copied = await workflow.SaveCopy("separate", saved.Current, draft, copyReview, () => true,
-            TestContext.Current.CancellationToken, reload.ReconcileSavedCopy);
-        copyReview.Reviews.Should().Be(1);
-        copied.Published.Should().BeTrue();
-        copied.Current!.FileIdentity.Should().NotBe(saved.Current.FileIdentity);
-        copied.Current.DirectoryIdentity.Should().Be(saved.Current.DirectoryIdentity);
-        router.Match(command, "Kora").Invocation.Should().NotBeNull();
-        router.Match("/" + kind.ToString().ToLowerInvariant() + " separate", "Kora").Invocation.Should().BeNull();
-        File.ReadAllBytes(Path.Combine(paths.RoamingRoot, OwnedDefinitionKind.DirectoryName(kind), "example" + OwnedDefinitionKind.Extension(kind)))
-            .Should().Equal(originalBytes);
-        audit.Events.Last().ActionId.Should().Be("definition." + kind.ToString().ToLowerInvariant() + ".copy");
-        audit.Events.Last().TargetId.Should().StartWith("definition.owned-copy.");
+        var usable = router.Match(command, "Kora").Invocation!.Artifact;
+        (await actions.IsCurrent(usable, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
+        var useControl = usable.UseControlId ?? usable.Id;
+        use.SetDisabled(useControl, true);
+        router.Match(command, "Kora").Invocation.Should().BeNull("an item that is switched off is never used");
         reload.ReloadNow().Should().BeTrue();
+        router.Match(command, "Kora").Invocation.Should().BeNull("reloading keeps the switch off");
+        use.SetDisabled(useControl, false);
         router.Match(command, "Kora").Invocation.Should().NotBeNull();
-        (await actions.Activate(copied.Current, _ => Task.FromResult(true), () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
-        var disabled = await actions.Disable(saved.Current, _ => Task.FromResult(true), () => true, TestContext.Current.CancellationToken);
-        disabled.WasEnabled.Should().BeTrue();
-        router.Match(command, "Kora").Invocation.Should().BeNull();
-        router.Match("/" + kind.ToString().ToLowerInvariant() + " separate", "Kora").Invocation.Should().NotBeNull();
-        catalogue.Candidates.Should().Contain(item => item.Kind == kind && item.OwnedInstructionName == "example" && !item.IsUseEnabled);
-        reload.ReloadNow().Should().BeTrue();
-        router.Match(command, "Kora").Invocation.Should().BeNull();
-        router.Match("/" + kind.ToString().ToLowerInvariant() + " separate", "Kora").Invocation.Should().NotBeNull();
-        new InstructionRevisionCatalogue(paths, kind).Reconcile(catalogue.Candidates)
-            .Where(item => item.Kind == kind && item.OwnedInstructionName != null).Should().OnlyContain(item => !item.IsUseEnabled);
-        (await store.Read("example", TestContext.Current.CancellationToken))!.Document.CopyBytes().Should().Equal(originalBytes);
-        actions.SuspendReviewedUse();
-        router.Match(command, "Kora").Invocation.Should().BeNull();
-        (await actions.Activate(saved.Current!, _ => Task.FromResult(true), () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
+        actions.RetireCapturedUse();
+        router.Match(command, "Kora").Invocation.Should().NotBeNull("privacy closure retires captured use, not the switch");
         var target = Path.Combine(paths.RoamingRoot, OwnedDefinitionKind.DirectoryName(kind), "example" + OwnedDefinitionKind.Extension(kind));
+        (await actions.IsCurrent(usable, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
         File.WriteAllText(target, text + "External edit.");
-        reload.ReloadNow().Should().BeTrue();
+        (await actions.IsCurrent(usable, () => true, TestContext.Current.CancellationToken)).Should().BeFalse("a changed file is held");
         router.Match(command, "Kora").Invocation.Should().BeNull();
+        reload.ReloadNow().Should().BeTrue();
+        router.Match(command, "Kora").Invocation!.Artifact.Content.Should().Contain("External edit.");
         File.WriteAllText(target, "invalid");
         reload.ReloadNow().Should().BeFalse();
         catalogue.Artifacts.Should().NotContain(item => item.OwnedInstructionName != null);
     }
-
     public void Dispose()
     {
         listener.Dispose();
@@ -156,7 +135,6 @@ public sealed class OwnedInstructionEditorCompositionTests : IDisposable
     }
     private sealed class Review(string expected) : IInstructionMutationReview
     {
-        public Task<bool> ConfirmCopy(OwnedDefinitionCopy copy, CancellationToken token) => throw new NotSupportedException();
         internal int Reviews;
         public Task<bool> Confirm(string name, OwnedInstructionSnapshot? original, ArtifactFileDocument? proposed, CancellationToken token)
         {
@@ -165,24 +143,5 @@ public sealed class OwnedInstructionEditorCompositionTests : IDisposable
             Reviews++;
             return Task.FromResult(true);
         }
-        public Task<InstructionConflictChoice> Conflict(OwnedInstructionSnapshot? current, ArtifactFileDocument? proposed, CancellationToken token) =>
-            throw new InvalidOperationException("No conflict expected.");
-    }
-
-    private sealed class CopyReview(OwnedInstructionSnapshot source, string draft) : IInstructionMutationReview
-    {
-        internal int Reviews;
-        public Task<bool> ConfirmCopy(OwnedDefinitionCopy copy, CancellationToken token)
-        {
-            copy.Source.Should().BeSameAs(source);
-            copy.Draft.Text.Should().Be(draft);
-            copy.Proposed.Text.Should().Be(draft.Replace("name: example", "name: separate", StringComparison.Ordinal));
-            Reviews++;
-            return Task.FromResult(true);
-        }
-        public Task<bool> Confirm(string name, OwnedInstructionSnapshot? expected, ArtifactFileDocument? proposed, CancellationToken token) =>
-            throw new NotSupportedException();
-        public Task<InstructionConflictChoice> Conflict(OwnedInstructionSnapshot? current, ArtifactFileDocument? proposed, CancellationToken token) =>
-            throw new NotSupportedException();
     }
 }

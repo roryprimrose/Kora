@@ -215,7 +215,7 @@ public sealed class KnowledgeSourceAnswerTests : IDisposable
             if (!admitted()) { throw new InvalidOperationException("Synthetic completion denied"); }
             Message = Message! with { Revision = 3, Outcome = result.Outcome, Reason = result.Reason,
                 AssistantResponse = result.Outcome == ModelTurnOutcome.Succeeded
-                    ? ConversationResponse.FromResult(result, result.Provenance!) : null,
+                    ? ConversationResponse.FromResult(result, result.Provenance!, ConversationResponse.MaximumAnswerUtf8Bytes) : null,
                 SubmittedContext = result.SubmittedContext, Observations = result.Observations };
             var task = records[request.TaskId].Next(Message.ExpectedTaskState);
             records[request.TaskId] = task;

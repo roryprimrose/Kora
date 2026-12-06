@@ -201,7 +201,7 @@ public sealed partial class SessionsConversationTests
     private static async Task<HostRequest> RetainClarifiedTurn(InteractionStorageFixture f, string answer)
     {
         f.Request = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
-        await f.RunAsync(() => f.Store.RetainConversationMessageAsync(f.Request, new(1), 0,
+        await f.RunAsync(() => f.Store.RetainConversationMessageAsync(f.Request, new(1), 1,
             "identical original body", static () => true, f.Token));
         await f.RunAsync(() => f.Store.PublishTrustedSnapshotAsync(f.Request, f.Policy, null, 0, f.Token));
         var question = (await f.RunAsync(() => f.Questions.CreateAsync(f.Request,

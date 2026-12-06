@@ -92,8 +92,7 @@ public sealed partial class SessionsConversationTests
             audit.Events.Should().BeEmpty();
             await model.ReviewRegisteredSettingSuggestionAsync(answer);
             await model.ConfirmRegisteredSettingSuggestionAsync();
-            model.ConversationStatus.Should().Contain("saved with committed preference and audit readback")
-                .And.Contain("Running turns are unchanged");
+            model.ConversationStatus.Should().BeEmpty("a confirmed setting change is routine");
             var expected = reset ? (OrdinaryTurnDeadline?)null : new(10);
             new LocalOrdinaryTurnDeadlinePreferences(f.Paths).Load().Should().Be(expected);
             deadline.Capture().Should().Be(expected ?? OrdinaryTurnDeadline.Default);
@@ -201,7 +200,7 @@ public sealed partial class SessionsConversationTests
                 {
                     var request = new HostRequest(new(Guid.NewGuid()), answer.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
                     using var input = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
-                    var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, 0, f.Token);
+                    var preview = await f.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, (await f.Store.ReadMetadataAsync(answer.Request.SessionId, f.Token)).Metadata?.Revision.Value ?? 0, f.Token);
                     await f.Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, f.Token);
                     await f.Store.DisposeSessionAsync(request, preview, () => true, f.Token);
                 }
@@ -212,7 +211,7 @@ public sealed partial class SessionsConversationTests
                 {
                     preferences.ReadBack().Should().Be(new OrdinaryTurnDeadline(10));
                     FluentActions.Invoking(() => deadline.Capture()).Should().Throw<InvalidDataException>();
-                    model.ConversationStatus.Should().Contain("save is unconfirmed").And.Contain("No automatic retry or rollback");
+                    model.ConversationStatus.Should().Contain("isn't sure").And.Contain("Check Settings before trying again");
                 }
                 else { preferences.Load().Should().Be(transition is "disk" ? new OrdinaryTurnDeadline(7) : null); }
                 adapter.Calls.Should().Be(1);
@@ -314,7 +313,7 @@ public sealed partial class SessionsConversationTests
                 Dispatcher.UIThread.RunJobs();
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
                 model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
-                model.ConversationStatus.Should().Contain("cancelled").And.Contain("No new setting write");
+                model.ShowsConversationStatus.Should().BeFalse("cancelling a setting review is routine");
                 source = Source();
                 source.IsFocused.Should().BeTrue();
                 model.ComposerBody.Should().Be("Unsent text must remain unchanged.");
@@ -427,7 +426,7 @@ public sealed partial class SessionsConversationTests
                 await Click("AcceptModelMemoryProposal");
                 f.Count("reviewed_memory").Should().Be(0, "memory acceptance still requires separate admission");
                 await Click("AdmitModelMemoryProposal");
-                model.ConversationStatus.Should().Contain("SESSION memory admitted");
+                model.ConversationStatus.Should().BeEmpty("saving a reviewed memory is routine");
                 model.ModelMemoryProposalDescription.Should().BeEmpty();
                 f.Count("reviewed_memory").Should().Be(1);
                 preferences.LoadThemeMode().Should().Be(expected);
@@ -471,8 +470,8 @@ public sealed partial class SessionsConversationTests
             preferences.LoadThemeMode().Should().BeNull();
         }
         else { preferences.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark, "the failed terminal receipt cannot promise rollback"); }
-        model.ConversationStatus.Should().Contain("save is unconfirmed").And.Contain("a write may have persisted")
-            .And.Contain("No automatic retry or rollback");
+        model.ConversationStatus.Should().Contain("isn't sure").And.Contain("was saved")
+            .And.Contain("Check Settings before trying again");
         model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
         model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
         audit.Events.Should().HaveCount(failRequested ? 0 : 1);

@@ -29,7 +29,7 @@ internal sealed partial class AgentRunController
             or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("The proposed exact agent source is unavailable or revoked. No agent ran; make a fresh request.");
+            main.ReportHostInteractionFailure("The suggested agent isn't available anymore, so it didn't run. Ask again to get a new suggestion.");
             Close();
         }
     }

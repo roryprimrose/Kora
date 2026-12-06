@@ -47,10 +47,12 @@ public sealed class HandsFreeSetupTests : IDisposable
         profile.AcousticsQualified.Should().BeFalse();
         profile.ConfigurationFiles.Keys.Should().BeEquivalentTo(["mdef", "mean", "var", "tmat", "sendump", "fdict", "featparams"]);
         var stage = new WindowsHandsFreeAudioStage(runtime);
-        stage.IsAvailable.Should().BeFalse();
+        stage.IsAvailable.Should().BeFalse("listening can't start before the wake data is downloaded");
+        stage.SupportsProfile(SpeechInputProfileCatalogue.WakeName, SpeechInputProfileCatalogue.NativeWakeSelection)
+            .Should().BeFalse("D13 offers wake only after its data is verified in this running Kora");
         await FluentActions.Awaiting(() => stage.OpenAsync(Binding(), TestContext.Current.CancellationToken))
             .Should().ThrowAsync<InvalidOperationException>();
-        runtime.Observe(component).Detail.Should().Contain("Unavailable");
+        runtime.Observe(component).Detail.Should().Contain("does not turn on wake listening");
     }
 
     [Fact]
@@ -122,7 +124,7 @@ public sealed class HandsFreeSetupTests : IDisposable
         var prepared = await setup.ApplyAsync(plan, true, fixture.Progress, TestContext.Current.CancellationToken);
         prepared.Storage!.Verified.Should().BeTrue();
         prepared.Runtime.Functional.Should().Be(SpeechComponentFunctionalEvidence.Verified);
-        prepared.Runtime.Detail.Should().Contain("Prepared").And.Contain("Unavailable").And.Contain("No native library or model was executed");
+        prepared.Runtime.Detail.Should().Contain("Prepared").And.Contain("does not turn on wake listening").And.Contain("No native library or model was executed");
         fixture.Acquisition.Calls.Should().Be(2);
         new WindowsHandsFreeAudioStage(fixture.Runtime).IsAvailable.Should().BeFalse();
 
@@ -223,6 +225,8 @@ public sealed class HandsFreeSetupTests : IDisposable
         new WindowsHandsFreeAudioStage(unavailable).IsAvailable.Should().BeFalse();
         (await unavailable.TryAcquireExclusiveAsync(fixture.Component, TestContext.Current.CancellationToken)).State.Should().Be(SpeechComponentMutationState.Unavailable);
         var stage = new WindowsHandsFreeAudioStage(fixture.Runtime);
+        stage.IsAvailable.Should().BeFalse("the wake data isn't downloaded yet");
+        Directory.CreateDirectory(fixture.FinalPath);
         stage.IsAvailable.Should().BeTrue();
         var owner = (await fixture.Runtime.TryAcquireExclusiveAsync(fixture.Component, TestContext.Current.CancellationToken)).RequireLease();
         stage.IsAvailable.Should().BeFalse();

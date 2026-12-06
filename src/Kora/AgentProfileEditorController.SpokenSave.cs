@@ -9,7 +9,7 @@ internal sealed partial class AgentProfileEditorController
         Func<bool> current, CancellationToken token)
     {
         var questions = saveQuestions ?? throw new InvalidOperationException("The exact Save question owner is unavailable. Use native Save confirmation.");
-        var voice = main.CaptureInstructionSaveVoiceEligibility()
+        var voice = main.CaptureOwnedSaveVoiceEligibility()
             ?? throw new InvalidOperationException("Voice readiness is unavailable. Use native Save confirmation.");
         var captured = Interlocked.Read(ref revision);
         var presentation = opened.CapturePresentation();

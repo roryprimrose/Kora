@@ -28,6 +28,6 @@ internal static class ConversationShutdownGuard
             var routingCurrent = routing?.CaptureShutdownEligibility() ?? (static () => true);
             var evidenceCurrent = evidence?.CaptureShutdownEligibility() ?? (static () => true);
             return () => requestsCurrent() && sessionsCurrent() && routingCurrent() && evidenceCurrent();
-        });
+        }, sessions.ReleaseShutdown);
     }
 }

@@ -43,7 +43,7 @@ internal sealed partial class SessionsViewModel
                 var saved = await (confirmDetailPresentationSuggestion
                     ?? throw new InvalidOperationException("Details confirmation is unavailable."))(review, lifetime.Token);
                 conversationStatus = saved
-                    ? "Detail presentation saved with committed preference and audit readback. Future eligible publications only; no answer opened or replayed."
+                    ? string.Empty
                     : UnconfirmedDetailPresentationSave;
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
@@ -52,8 +52,7 @@ internal sealed partial class SessionsViewModel
         });
     }
 
-    private const string UnconfirmedDetailPresentationSave = "Detail presentation save is unconfirmed. Inspect Settings and audit receipts; "
-        + "a write may have persisted. No automatic retry or rollback.";
+    private const string UnconfirmedDetailPresentationSave = "Kora isn't sure the Details change was saved. Check Settings before trying again.";
 
     private static void RequireDetailPresentationNativeInput(HostActivity? originalInput)
     {

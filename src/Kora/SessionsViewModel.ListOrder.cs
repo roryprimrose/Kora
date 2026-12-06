@@ -13,7 +13,7 @@ internal sealed partial class SessionsViewModel
 
     public IReadOnlyList<SessionListPageOrder> ListPageOrders { get; } = Enum.GetValues<SessionListPageOrder>();
     public string ListPageOrderScope => "Order this loaded session page only: paged metadata search (including empty-text Browse), "
-        + "not the ordinary Refresh list or all sessions. Source preserves the original page. "
+        + "not the ordinary session list or all sessions. Source preserves the original page. "
         + "Names use case-sensitive ordinal order; unnamed last in both directions. "
         + "Ties use canonical session ID ascending. No read, selection, saved preference or global completeness claim; Next keeps the original scan.";
     public bool CanOrderListPage => CanRead && !refreshingWork && !conversationBusy
@@ -31,12 +31,12 @@ internal sealed partial class SessionsViewModel
                 orderedListPage = projection;
                 listPageOrder = value;
                 listPageOrderRevision++;
-                status = "Loaded session metadata page order changed only. Exact selection and unsaved buffers retained; no read or action.";
+                status = string.Empty;
             }
             catch (InvalidDataException exception)
             {
                 InvalidateListSearch();
-                status = "Session page order unavailable: " + exception.Message + " Search explicitly to recover.";
+                status = "Kora couldn't sort this page: " + exception.Message + " Search again to fix it.";
                 Failure(logger, exception.GetType().Name);
             }
             Notify();

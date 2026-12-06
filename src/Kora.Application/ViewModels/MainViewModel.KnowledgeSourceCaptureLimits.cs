@@ -18,14 +18,14 @@ public sealed partial class MainViewModel
             || !isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
         {
-            ReportHostInteractionFailure("Source capture limits require original private typed input or current-name activated voice, without a pending interaction.");
+            ReportHostInteractionFailure($"Kora can't change source limits right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking.");
             return;
         }
         if (command.Invalid || KnowledgeSourceCaptureLimitsRequested is not { } route)
         {
             ReportHostInteractionFailure(command.Invalid
-                ? "Use source capture limits get/lower/reset \"Exact source name\", or source capture limits confirm/cancel. Lower requires three positive counts in files, per-file bytes and total bytes."
-                : "Source capture limits configuration is unavailable. No preference or source changed.");
+                ? "Kora didn't recognise that. Use source capture limits get, lower or reset followed by the source name in quotes, or source capture limits confirm or cancel. Lower also needs three numbers: files, bytes per file and total bytes."
+                : "Source limits can't be changed right now. Nothing was changed.");
             return;
         }
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, () => route(command, Current)));

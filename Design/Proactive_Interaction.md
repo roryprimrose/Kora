@@ -94,7 +94,9 @@ confirmation precede delivery. Lost receipts, corrupt/obsolete formats,
 unconfirmed storage and future clock state fail closed; no rollback, default
 or automatic repair is claimed. The bounded commit marker remains `0` after
 confirmation and becomes `1` before a write; a missing member of this persisted
-pair is unknown, not a fresh-run default. Retention serializes broker-before-authority
+pair is unknown, not a fresh-run default. Once the saved state is read back and its success
+audited, the marker is confirmed even if a lock, shutdown or admission change
+follows; that change stops only the follow-on delivery (2026-12-03). Retention serializes broker-before-authority
 lock order and removes owned receipts before deletion; logical disposition
 also retires its presentation. Global fatigue budgets remain independent.
 

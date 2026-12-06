@@ -62,7 +62,7 @@ public sealed partial class SessionsConversationTests
         foreach (var entry in original)
         {
             model.PendingCancellationStatus.Should().Contain(entry.Request.TaskId.Value.ToString("D"))
-                .And.Contain(entry.ExpiresAt.ToString("O"));
+                .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(entry.ExpiresAt));
         }
         model.PendingCancellationStatus.IndexOf(original[0].Request.TaskId.Value.ToString("D"), StringComparison.Ordinal)
             .Should().BeLessThan(model.PendingCancellationStatus.IndexOf(original[1].Request.TaskId.Value.ToString("D"), StringComparison.Ordinal));
@@ -153,7 +153,7 @@ public sealed partial class SessionsConversationTests
         var count = f.Count("host_tasks");
         (await h.Model.PrepareQueueCancellationAsync(preparation, () => change is not "admission", cancel.Token)).Should().BeFalse();
         h.Model.CanConfirmPendingCancellation.Should().BeFalse();
-        h.Model.Status.Should().ContainAny("cancelled", "unconfirmed");
+        h.Model.Status.Should().ContainAny("isn't sure", "stopped");
         f.Count("host_tasks").Should().Be(count);
         (await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token)).Entries.Should().Equal(current);
         snapshot.Entries.Should().Equal(original);

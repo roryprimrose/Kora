@@ -91,7 +91,7 @@ public sealed class SessionKnowledgeSourceAnswerTests
                 var next = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
-                    if (string.Equals(window.Title, "This conversation's documentation source", StringComparison.Ordinal))
+                    if (string.Equals(window.Title, "Documentation source for this conversation", StringComparison.Ordinal))
                     { next.TrySetResult(window); }
                 });
                 var opening = controller.OpenAsync(target, () => true, native.Token);
@@ -101,10 +101,10 @@ public sealed class SessionKnowledgeSourceAnswerTests
                     var selection = window.GetVisualDescendants().OfType<ComboBox>().Single();
                     selection.SelectedIndex.Should().Be(-1);
                     selection.SelectedIndex = 0;
-                    await Press(window, "Open selected existing revision and review association");
+                    await Press(window, "Review link");
                     adapter.Calls.Should().Be(0);
                     (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
-                    await Press(window, "Confirm this exact metadata-only association");
+                    await Press(window, "Link source");
                     var binding = (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token))!;
                     binding.Source.Should().Be(revision.Reference);
                     (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
@@ -113,16 +113,16 @@ public sealed class SessionKnowledgeSourceAnswerTests
                     next = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     opening = controller.OpenAsync(target, () => true, native.Token);
                     window = await WaitForWindow(next.Task, opening, native.Token);
-                    Status(window).Text.Should().Contain("metadata reopened").And.Contain("No source body");
+                    Status(window).Text.Should().Contain("A source is linked").And.Contain("hasn't been opened");
                     using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                     adapter.Calls.Should().Be(0);
-                    await Press(window, "Explicitly open associated source with current access and integrity checks");
+                    await Press(window, "Open linked source");
                     window.GetVisualDescendants().OfType<TextBox>().Single(item =>
-                        string.Equals(AutomationProperties.GetName(item), "New question for this conversation's associated source",
+                        string.Equals(AutomationProperties.GetName(item), "Question about the linked source",
                             StringComparison.Ordinal)).Text = "  What does alpha identify?  ";
-                    await Press(window, "Review question, exact excerpts and original conversation target");
+                    await Press(window, "Find excerpts");
                     adapter.Calls.Should().Be(0);
-                    var answering = Press(window, "Confirm one LocalOnly toolsNONE answer retained in this original conversation");
+                    var answering = Press(window, "Get answer");
                     if (cancel)
                     {
                         await adapter.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30), native.Token);
@@ -154,12 +154,12 @@ public sealed class SessionKnowledgeSourceAnswerTests
                         message.AssistantResponse!.Body.Should().Contain("alpha identifies the original source")
                             .And.Contain(revision.Reference.RevisionId.ToString("D")).And.Contain(revision.Files[0].Digest);
                         var citation = window.GetVisualDescendants().OfType<Button>().Single(item =>
-                            item.Content is string text && text.StartsWith("Inspect retained citation:", StringComparison.Ordinal));
+                            item.Content is string text && text.StartsWith("Show source:", StringComparison.Ordinal));
                         await ((AsyncCommand)citation.Command!).ExecuteAsync();
                         window.GetVisualDescendants().OfType<TextBox>().Single(item => item.IsReadOnly)
                             .SelectedText.Should().Be("alpha original source");
-                        await Press(window, "Review detach association only");
-                        await Press(window, "Confirm detach this exact association only");
+                        await Press(window, "Review unlink");
+                        await Press(window, "Unlink source");
                         (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
                         (await store.ReadAsync(source, native.Token)).Reference.Should().Be(revision.Reference);
                         (await conversation.ReadPageAsync(target.Authority.SessionId, null, 50, native.Token)).Messages.Single()
@@ -181,7 +181,7 @@ public sealed class SessionKnowledgeSourceAnswerTests
         });
 
     private static TextBlock Status(Control window) => window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
-        string.Equals(AutomationProperties.GetName(item), "Conversation source review and exact outcome", StringComparison.Ordinal));
+        string.Equals(AutomationProperties.GetName(item), "Documentation source status", StringComparison.Ordinal));
 
     private static async Task<Window> WaitForWindow(Task<Window> shown, Task operation, CancellationToken token)
     {

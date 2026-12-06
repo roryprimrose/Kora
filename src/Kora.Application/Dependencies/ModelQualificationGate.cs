@@ -11,5 +11,4 @@ internal enum ModelQualificationGate
     ExecutionAccount = 16,
     UserSignedInCopilotAccount = 32,
     UserSignedInClaudeAccount = 128,
-    UserReviewedOllamaEvaluation = 256,
 }

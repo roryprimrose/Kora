@@ -17,6 +17,47 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsViewModelTests
 {
     [Fact]
+    public Task SessionsCreatedOrRenamedElsewhereAppearWithoutRefreshAndTheOpenSessionStays() => HeadlessSession.RunAsync(async () =>
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var service = new SessionWorkspaceService(f.Store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
+        var open = await service.CreateAsync(new("Open"), RequestOrigin.LocalUi, f.Token);
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var model = new SessionsViewModel(service,
+            new(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance);
+        try
+        {
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single(row => row.Authority == open.Authority));
+            var selected = model.SelectedSessionRecord;
+
+            var elsewhere = await service.CreateAsync(new("Made by voice"), RequestOrigin.ActivatedVoice, f.Token);
+            await Settle(() => model.Sessions.Any(row => row.Authority.SessionId == elsewhere.Authority.SessionId));
+            model.SelectedSessionRecord.Should().BeSameAs(selected, "a list update keeps the open session");
+            model.Sessions.Should().Contain(selected!);
+
+            await service.RenameAsync(elsewhere.Authority.SessionId, elsewhere.Authority.Generation, 1, new("Renamed by voice"),
+                RequestOrigin.ActivatedVoice, f.Token);
+            await Settle(() => model.Sessions.Any(row => string.Equals(row.Metadata?.Name.Value, "Renamed by voice", StringComparison.Ordinal)));
+        }
+        finally { model.Close(); }
+
+        static async Task Settle(Func<bool> done)
+        {
+            for (var attempt = 0; attempt < 200 && !done(); attempt++)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+            done().Should().BeTrue("the list updates itself after a committed change");
+        }
+    });
+
+    [Fact]
     public async Task PageOrderingCannotResurrectRowsAfterAnExactDispositionRetiresTheRawPage()
     {
         using var f = new InteractionStorageFixture();
@@ -41,7 +82,7 @@ public sealed partial class SessionsViewModelTests
             model.CanConfirmDisposition.Should().BeTrue("presentation order retains the exact review, not a row index");
             eligibility().Should().BeTrue();
             await model.ConfirmDispositionAsync();
-            model.Status.Should().Contain("Committed logical disposition");
+            model.Status.Should().BeEmpty("a confirmed deletion is routine");
             model.Sessions.Should().BeEmpty();
             model.SelectedSessionRecord.Should().BeNull();
             model.CanOrderListPage.Should().BeFalse();

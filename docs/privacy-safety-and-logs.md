@@ -274,10 +274,20 @@ checkpoints. Installed/native accessibility acceptance remains outstanding.
 ## Local speech
 
 Explicitly activated command recognition uses the installed Windows recognizer.
-Ambient audio never enters its command transcription pipeline; production wake
-is unavailable, not the old ambient grammar. The built-in text-to-speech provider uses installed
-Windows SAPI voices. Kora does not need a cloud account or network connection
-for these features.
+The optional [wake word](voice-and-audio.md#wake-word) listens for "Kora" on
+this PC using downloaded PocketSphinx and Silero data; audio is never sent
+anywhere and only the speech after the name reaches command transcription.
+The built-in text-to-speech provider uses installed Windows SAPI voices. Kora
+does not need a cloud account or network connection for these features, apart
+from the one-time wake word data download.
+
+### Wake word diagnostics
+
+The wake word is enabled without broad acoustic testing, so its diagnostic log
+entries help find false wakes and misses. Kora records when the wake word was
+detected, whether a command followed, how many milliseconds that took and the
+recognizer's confidence. These entries never contain audio, transcripts or
+anything you said. Share your diagnostic log if the wake word misbehaves.
 
 ## Local file inspection
 
@@ -431,7 +441,9 @@ permission/device loss and capture failure invalidate generations, clear audio
 and stop output. Normal authoritative unlock restores previously enabled PTT
 readiness only after confirmed closure and fresh consent, ownership, session,
 permission, endpoint and call-policy checks; the microphone stays closed until
-a new PTT press. Manual disablement, withdrawal and intervening failures prevent
+a new PTT press. If Kora starts while Windows is locked with saved consent, the
+first normal unlock applies the same checks and then starts listening. Manual
+disablement, withdrawal and intervening failures prevent
 automatic restoration. Disconnect/resume/hot-plug and other failures require
 explicit recovery. Native/tray controls require no model, network or speech.
 
@@ -487,17 +499,6 @@ fresh original-user admission, privacy/ownership and call policy/revision at
 COMMIT. Privacy closure clears name drafts and late content. Missing/corrupt/
 unsupported data is refused rather than replaced; validated v1-to-v2 schema
 maintenance preserves authority and never invents titles.
-
-**Settings > Readiness > Question diagnostics > Review local version (native question)** uses trusted native
-input over the durable host question service, separately from legacy
-model-action approvals. Answers retain the exact original question/session
-and request origin; window focus cannot choose their target. Review, saved
-drafts, submitted answers, exact approval and grant use are distinct.
-This entry opens no microphone and calls no model or effect handler.
-Unknown privacy/ownership, stale revisions, expiry and audit failures deny
-the affected interaction. Native record review cannot supply missing script
-bytes, containment or deployment authority, and no action-name grants are
-migrated into exact grants. General effect dispatch remains gated.
 
 ### Exact-grant history filters
 

@@ -272,7 +272,7 @@ public sealed partial class WindowsSqliteSessionQueueTests
         var workspace = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         using var root = HostActivity.BeginRoot(InteractionStorageFixture.OriginalUserRequest(entry.Request.SessionId),
             HostActivityLayer.Application, HostOperation.Request);
-        var preview = await workspace.PreviewDispositionAsync(entry.Request.SessionId, new(1), 0, fixture.Token);
+        var preview = await workspace.PreviewDispositionAsync(entry.Request.SessionId, new(1), (await fixture.Store.ReadMetadataAsync(entry.Request.SessionId, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await workspace.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);
         var denied = () => fixture.Store.ReadQueueAsync(entry.Request.SessionId, fixture.Token).AsTask();
         await denied.Should().ThrowAsync<InvalidOperationException>();

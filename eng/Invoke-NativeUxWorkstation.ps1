@@ -349,33 +349,6 @@ try {
         Close-OwnedWindow $guide
         @{ repeats = $results; staleRenderRefused = $true; clipboardOperations = 0 }
     }
-    Trial 'W04-native-bundled-package-exact-files' {
-        $window = Open-Window 'Skill packages (bundled inspection only)' 'Skill packages - inspection only'
-        $identity = (Get-NamedElement $window 'Exact package identities, unavailable invocation and transitive disclosure' -Prefix).Current.Name
-        Check-Native ($identity -cmatch '[Uu]navailable|not admitted') 'Bundled source review must disclose unavailable execution.'
-        $tabs = Get-NamedElement $window 'Every declared immutable package file including manifest and shared helper'
-        $items = @($tabs.FindAll([Windows.Automation.TreeScope]::Descendants,
-            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,
-                [Windows.Automation.ControlType]::TabItem)))
-        Check-Native ($items.Count -ge 4) 'Bundled review must include all declared manifest/instructions/entry/helper file tabs.'
-        $files = @()
-        foreach ($tab in $items) {
-            Assert-OwnedElement $tab
-            ([Windows.Automation.SelectionItemPattern]$tab.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)).Select()
-            $name = $tab.Current.Name -replace ' \(shared\)$', ''
-            $source = Wait-Native { Get-NamedElement $window "$name exact immutable source" } 'selected declared source tab'
-            $pattern = [Windows.Automation.ValuePattern]$source.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-            Check-Native $pattern.Current.IsReadOnly 'Inspection-only package source must remain read-only.'
-            $bytes = [Text.Encoding]::UTF8.GetBytes($pattern.Current.Value)
-            $identityText = (Get-NamedElement $window "$name identity, digest and byte count" -Prefix).Current.Name
-            Check-Native ($identityText -cmatch 'SHA-256: ([a-f0-9]{64}) \| ([0-9]+) original bytes') 'Exact source identity must expose digest and original byte count.'
-            $digest = [Convert]::ToHexStringLower([Security.Cryptography.SHA256]::HashData($bytes))
-            Check-Native ($digest -ceq $Matches[1] -and $bytes.Length -eq [int]$Matches[2]) 'Native bundled source bytes must match the exact declared resource digest and size.'
-            $files += @{ file = $name; originalBytes = $bytes.Length; exactDigestMatched = $true; readOnly = $true }
-        }
-        Close-OwnedWindow $window
-        @{ files = $files; executions = 0; realProfileSourcesRead = 0; clipboardOperations = 0 }
-    }
     Trial 'W05-native-evidence-explicit-links' {
         Invoke-Named $script:launcher 'Seed retained and missing explicit evidence links'
         $status = (Get-NamedElement $script:launcher 'Native fixture status' -Prefix).Current.Name

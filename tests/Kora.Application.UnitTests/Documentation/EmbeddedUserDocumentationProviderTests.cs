@@ -85,7 +85,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         guide.Title.Should().Be("Data storage and roaming profiles");
         guide.Markdown.Should().Contain("%LOCALAPPDATA%\\Kora")
             .And.Contain("%APPDATA%\\Kora")
-            .And.Contain("not autosaved")
+            .And.Contain("saved in that session's private storage")
             .And.Contain("does not run its own synchronisation service")
             .And.Contain("independent conversations and work")
             .And.Contain("Not all files or");
@@ -176,11 +176,11 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("Show Kora is bold as the default action")
             .And.Contain("Double-click: also show or activate Kora, never Settings")
             .And.Contain("There is no Stop speaking entry")
-            .And.Contain("**Voice & audio**")
+            .And.NotContain("**Voice & audio**")
             .And.Contain("**Help**")
-            .And.Contain("**Settings > Custom content**")
+            .And.Contain("**Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources")
             .And.Contain("**Sessions > Retained attachments...**")
-            .And.Contain("**Settings > Readiness > Question diagnostics**")
+            .And.NotContain("Question diagnostics")
             .And.NotContain("**Tray > Compact selected-session conversation**")
             .And.NotContain("**Tray > Preview file")
             .And.NotContain("**Tray > Return to current question**")
@@ -192,7 +192,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("**Speech & audio settings...**")
             .And.NotContain("**Evidence & diagnostics...**");
         var settings = pages.SettingsGuide();
-        settings.Should().Contain("**Settings > Approvals > Permission grants...**")
+        settings.Should().Contain("Open the **Permissions** view from the main window's side bar")
+            .And.NotContain("**Settings > Approvals")
             .And.NotContain("double-clicking the tray icon")
             .And.NotContain("bold **Settings...**");
     }
@@ -254,61 +255,50 @@ public sealed class EmbeddedUserDocumentationProviderTests
     }
 
     [Fact]
-    public void Embedded_owned_editor_guide_distinguishes_private_displayed_buffer_find_from_metadata_and_mutations()
+    public void Embedded_instructions_guide_explains_find_in_the_shown_file_without_saving()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "instruction-editor", StringComparison.Ordinal)).Markdown;
         guide.Should().Contain("## Find in the displayed owned buffer")
-            .And.Contain("**Ctrl+F**").And.Contain("**Shift+F3**").And.Contain("**no wrap**")
-            .And.Contain("complete count, current ordinal").And.Contain("including unsaved changes")
-            .And.Contain("case-sensitive ordinal literal").And.Contain("256 UTF-16 units /")
-            .And.Contain("512 UTF-8 bytes").And.Contain("never opens")
-            .And.Contain("not search the").And.Contain("metadata inventory, disk")
-            .And.Contain("queries and body text are not logged, transcribed or spoken")
-            .And.Contain("read-only sources gain no edit or use authority");
+            .And.Contain("press Ctrl+F").And.Contain("Shift+F3")
+            .And.Contain("exact text, including capital letters, on one line")
+            .And.Contain("A result is cleared when the text changes")
+            .And.Contain("built-in items you can't edit");
     }
 
     [Fact]
-    public void ConversationGuideRetiresSavedDraftManagementAndExplainsReadOnlyLegacyRecovery()
+    public void ConversationGuideRetiresSavedDraftManagementAndExplainsSavingUnsentTextOnClose()
     {
         var commands = new EmbeddedUserDocumentationProvider().GetPages()
             .CommandGuide();
-        commands.Should().Contain("Unsent input stays separately in memory for each exact session")
-            .And.Contain("no ordinary draft Save/Reload/Clear")
-            .And.Contain("Recover existing legacy text into empty input")
-            .And.Contain("cannot overwrite nonempty unsent input")
-            .And.Contain("no silent migration or purge")
-            .And.Contain("Switching topics preserves text without prompting")
+        commands.Should().Contain("Unsent input stays separately for each exact session")
+            .And.Contain("no draft Save/Reload/Clear")
+            .And.Contain("saves each conversation's unsent text in that session's private storage, without asking")
+            .And.Contain("never sends it or replaces text you're writing")
+            .And.Contain("asks before closing only when it couldn't save some text")
+            .And.NotContain("Recover existing legacy text")
             .And.NotContain("open saved conversation drafts");
     }
 
     [Fact]
-    public void Embedded_owned_editor_metadata_find_is_displayed_details_only_without_read_or_use_authority()
+    public void Embedded_instructions_guide_points_metadata_search_to_the_customizations_filter()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "instruction-editor", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("Find in selected metadata")
-            .And.Contain("never searches the")
-            .And.Contain("complete nonoverlapping sequence without wrapping")
-            .And.Contain("source editor, unsaved draft, other rows, hidden paths")
-            .And.Contain("It does not open or inspect a file")
-            .And.Contain("focus failure explicitly clears")
-            .And.Contain("not logged, persisted, copied, sent to a model or spoken")
-            .And.Contain("Ctrl+F is not");
+        guide.Should().Contain("## Search observed owned metadata")
+            .And.Contain("**Name, source or disabled state** filter")
+            .And.NotContain("Find in selected metadata");
     }
 
     [Fact]
-    public void OwnedRefinementGuideSeparatesVolatileProposalConfirmedSaveAndUnavailableQualification()
+    public void OwnedRefinementGuideKeepsTheProposalUnsavedUntilSave()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "instruction-editor", StringComparison.Ordinal)).Markdown;
         guide.Should().Contain("## Refine the current owned instruction body")
-            .And.Contain("instructions refine").And.Contain("complete prepared replacement")
-            .And.Contain("does not change the editor buffer or write a file")
-            .And.Contain("Confirm save").And.Contain("saving never enables it")
-            .And.Contain("Structural validation is not semantic harmlessness")
-            .And.Contain("not fence-stripped or truncated")
-            .And.Contain("Production local registrations remain unqualified");
+            .And.Contain("`instructions refine`").And.Contain("Review the proposal, then choose **Save**")
+            .And.Contain("Nothing is saved until you choose **Save**")
+            .And.Contain("saving never runs anything");
     }
 
     [Fact]
@@ -476,7 +466,6 @@ public sealed class EmbeddedUserDocumentationProviderTests
         page.Markdown.Should().Contain("## 14. Persistent sessions, history, and shared questions");
         page.Markdown.Should().Contain("## 15. Deferred context, knowledge, and general execution");
         page.Markdown.Should().Contain("General concurrent workers/provider scheduling remain unqualified");
-        page.Markdown.Should().Contain("combined script-set hash");
         page.Markdown.Should().Contain("retain")
             .And.Contain("applicable grants and selected policy during calls")
             .And.Contain("Off");
@@ -496,11 +485,18 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("Model selection or wake listening does not admit worker execution")
             .And.Contain("not arbitrary scripts or shell commands")
             .And.Contain("missing, changed or unprepared runtime keeps execution and grants unavailable")
-            .And.Contain("not approval to execute a package or effect")
+            .And.Contain("Preparing a runtime never approves a skill, grants an action")
             .And.NotContain("Development Preview")
             .And.NotContain("Set up development preview capabilities");
         skills.Should().Contain("Without package admission and separate power confirmation, **No operating-system shutdown request is sent.**")
             .And.Contain("Without package admission and separate power confirmation, **No operating-system restart request is sent.**");
+        skills.Should().Contain("### Scripts and their permissions")
+            .And.Contain("**Never**, **Allow once**, **Allow in this session** or **Always allow**")
+            .And.Contain("**Cancel run** stops the script.")
+            .And.Contain("runs with your normal Windows")
+            .And.Contain("removing one means Kora asks again next time")
+            .And.Contain("Scripts can't use files or folders yet.");
+        skills.Should().Contain("scripts a model writes use the separate [script host]");
         markdown.Should().Contain("Signed-in Copilot conversation turns use the same admitted governed")
             .And.Contain("tool catalogue with unchanged permissions and presentation requirements")
             .And.Contain("reviewed Copilot session requests stay tool-free");
@@ -512,11 +508,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var markdown = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "voice-and-audio", StringComparison.Ordinal)).Markdown;
 
-        markdown.Should().MatchRegex(@"Kora-name hands-free activation is available in ordinary builds after prepared,\r?\nverified assets, exact wake-profile selection and explicit listening consent")
-            .And.Contain("Acoustic accuracy remains unqualified; playback capture is unavailable")
-            .And.Contain("does not enable listening")
-            .And.Contain("does not qualify acoustic")
-            .And.Contain("quality or grant model submission or action permission")
+        markdown.Should().Contain("Turn on **Settings > Speech & audio > Listen for \"Kora\"**")
+            .And.Contain("Each time Kora starts with the setting on, it checks the speech data first.")
+            .And.Contain("Saying the name is not permission.")
+            .And.Contain("Wake accuracy hasn't been measured.")
             .And.NotContain("Development Preview")
             .And.NotContain("No production names are qualified");
     }
@@ -564,7 +559,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("read conversation \"Exact readable name\"")
             .And.Contain("Nothing is selected by default")
             .And.Contain("Open this exact").And.Contain("real retained history")
-            .And.Contain("never autosaved").And.Contain("60 seconds")
+            .And.Contain("unsent input is kept unchanged").And.Contain("60 seconds")
             .And.Contain("late confirmation cannot substitute")
             .And.Contain("never creates New");
         var namedInvocation = sections.Single(section => section.StartsWith(
@@ -632,8 +627,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
         attachment.Should().Contain("session attachment inspect <session-id>").And.Contain("inspection-only")
             .And.Contain("never answers a pending question");
         var editor = sections.Single(section => section.StartsWith("Edit an owned instruction or literal prompt without a model", StringComparison.Ordinal));
-        editor.Should().Contain("instructions editor").And.Contain("prompts editor")
-            .And.Contain("same").And.Contain("Reload/Overwrite/Cancel").And.Contain("No paths or body dictation");
+        editor.Should().Contain("open Customizations on the right type").And.Contain("**Check for problems**")
+            .And.Contain("nothing is saved without your confirmation")
+            .And.Contain("there is no separate command to turn on use").And.NotContain("`activate`");
         sections.Should().Contain(section => section.StartsWith("Explicitly select a saved revision", StringComparison.Ordinal));
         var webPage = sections.Single(section => section.StartsWith(
             "Retrieve an explicit web page", StringComparison.Ordinal));
@@ -651,8 +647,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("all tools and hosted fallback are denied").And.Contain("existing Active conversation");
         var skillSearch = sections.Single(section => section.StartsWith("Search admitted skill package metadata", StringComparison.Ordinal));
         skillSearch.Should().Contain("ordinal-ignore-case").And.Contain("256 UTF-16 units / 512 strict UTF-8 bytes")
-            .And.Contain("at most eight packages").And.Contain("at most 32 snapshots")
-            .And.Contain("All / Runtime unavailable / Runtime available")
+            .And.Contain("In **Customizations > Skills**, type in the filter").And.Contain("at most 32 snapshots")
             .And.Contain("All / Instruction-compatible / Instruction-incompatible")
             .And.Contain("requires explicit result selection").And.Contain("no model/tool/typed/voice search route");
         var sessions = sections.Single(section => section.StartsWith(

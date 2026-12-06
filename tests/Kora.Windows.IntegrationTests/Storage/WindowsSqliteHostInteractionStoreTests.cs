@@ -353,7 +353,7 @@ public sealed class WindowsSqliteHostInteractionStoreTests
                 await fixture.Tasks.CommitAsync(task.Next(HostTaskState.Succeeded), task.Revision.Value, fixture.Token);
             }
         }
-        var preview = await fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(3), 0, fixture.Token);
+        var preview = await fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(3), (await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         fixture.Request = InteractionStorageFixture.NewRequest(fixture.Request.SessionId);
         await fixture.RunAsync(async () =>
         {

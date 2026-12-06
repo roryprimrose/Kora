@@ -34,6 +34,12 @@ param(
     [ValidateRange(1, 64)]
     [int] $ThrottleLimit,
 
+    # Aborts a partition's test process after this long, so a hung test fails the run instead of holding it.
+    # The default leaves the 30-minute CI job time to report and upload the failed partition's evidence.
+    [Parameter()]
+    [ValidateRange(1, 240)]
+    [int] $PartitionTimeoutMinutes = 20,
+
     [Parameter()]
     [ValidateNotNullOrEmpty()]
     [string] $ResultsDirectory = '.net-test-artifacts\windows'
@@ -229,6 +235,8 @@ $runs = @(
             $_.Filter
             '--max-threads'
             $using:MaxThreads
+            '--timeout'
+            "$($using:PartitionTimeoutMinutes)m"
             '--results-directory'
             $shardDirectory
             '--report-trx'

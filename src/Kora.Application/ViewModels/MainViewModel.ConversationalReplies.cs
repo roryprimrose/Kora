@@ -12,9 +12,8 @@ public sealed partial class MainViewModel
     private bool conversationalReplySettingActive;
     public bool AreConversationalRepliesEnabled => conversationalReplies?.Get()?.Enabled == true;
     public string ConversationalReplyStatus => conversationalReplies?.Get() is { } state
-        ? state.Enabled ? "On. Eligible questions and voice-originated send reviews are read back before one bounded reply. Voice consent and readiness are still required."
-            : "Off. Use push-to-talk, explicit voice reply controls or native controls."
-        : "Automatic voice replies unavailable. Inspect saved preference and audit before recovery; manual/native answers remain available.";
+        ? state.Enabled ? "On." : "Off."
+        : "This setting couldn’t be read. You can still answer with the buttons.";
     public bool CanChangeConversationalReplies => conversationalReplies?.Get() is not null && !conversationalReplySettingActive
         && conversationalReplyNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand EnableConversationalRepliesCommand { get; private set; } = null!;

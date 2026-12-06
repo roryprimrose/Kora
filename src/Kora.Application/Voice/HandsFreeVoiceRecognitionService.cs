@@ -249,6 +249,9 @@ public sealed partial class HandsFreeVoiceRecognitionService(
                         PublishStateChanged(openedState);
                         firstOpen.TrySetResult();
                         wake = await opened.WaitForWakeAsync(token);
+                        var clock = timeProvider ?? TimeProvider.System;
+                        var wokeAt = clock.GetTimestamp();
+                        WakeDetected(logger);
                         AdmitWake(wake, generation, token);
                         lock (gate) { current = admission!; }
                         using var maximumDuration = new CancellationTokenSource(timing.MaximumCapture,
@@ -264,6 +267,9 @@ public sealed partial class HandsFreeVoiceRecognitionService(
                         {
                             throw new InvalidOperationException("Final command was invalid or belonged to another capture.");
                         }
+                        var elapsed = (long)clock.GetElapsedTime(wokeAt).TotalMilliseconds;
+                        if (transcript is null) { WakeWithoutCommand(logger, elapsed); }
+                        else { WakeCommandCaptured(logger, elapsed, transcript.Confidence); }
                     }
                     finally
                     {

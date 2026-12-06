@@ -3,7 +3,9 @@
     xmlns:assistant="using:Kora"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Kora"
-    xmlns:controls="using:Kora.Controls">
+    xmlns:controls="using:Kora.Controls"
+    xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core"
+    xmlns:conversation="clr-namespace:Kora.Core.Conversation;assembly=Kora.Core">
   <UserControl.Styles>
     <Style Selector="Button.icon, ToggleButton.icon">
       <Setter Property="Width" Value="28" />
@@ -135,7 +137,7 @@
     <local:ScreenshotThumbnailsConverter x:Key="ScreenshotThumbnails" />
     <DataTemplate x:Key="KoraEntry">
       <StackPanel Spacing="6" Margin="0,0,0,14" AutomationProperties.Name="Kora reply to a chat command">
-        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
+        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
           <TextBlock Text="{Binding Command}" TextWrapping="Wrap" />
         </Border>
         <StackPanel Spacing="2">
@@ -150,7 +152,7 @@
     <local:SessionAttentionConverter x:Key="SessionAttention" />
     <DataTemplate x:Key="TimelineMessage">
       <StackPanel Classes="message" Spacing="6" Margin="0,0,0,14" Background="Transparent">
-        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, StringFormat='You - {0:g}'}">
+        <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
           <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
         </Border>
         <ItemsControl Name="RetainedScreenshots" AutomationProperties.Name="Screenshots retained for this message">
@@ -177,6 +179,8 @@
           <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow" />
           <local:ChatMarkdownBlock Markdown="{Binding AssistantResponse.Body}"
               AutomationProperties.Name="Assistant answer" />
+          <TextBlock Text="{x:Static conversation:ConversationResponse.OnDeviceAnswerNotice}" IsVisible="{Binding IsOnDeviceAnswer}"
+              TextWrapping="Wrap" Classes="muted" FontSize="12" />
         </StackPanel>
         <TextBlock Text="{Binding Outcome, TargetNullValue='Waiting for a reply', StringFormat='Outcome: {0}'}"
             IsVisible="{Binding !HasAssistantResponse}" TextWrapping="Wrap" Classes="muted" FontSize="12" />
@@ -250,7 +254,6 @@
               IsLightDismissEnabled="True" IsOpen="{Binding #SessionListMenuButton.IsChecked, Mode=TwoWay}">
             <Border Classes="menu">
               <StackPanel>
-                <Button x:Name="RefreshSessions" Content="Refresh list" IsEnabled="{Binding CanRead}" />
                 <Button x:Name="NextSessions" Content="Next page" IsEnabled="{Binding CanNext}" />
                 <Separator />
                 <Button Content="Permission grants..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"
@@ -283,14 +286,14 @@
           AutomationProperties.HelpText="Positions refer to this loaded page, not all saved sessions. Background work does not reorder this list.">
         <ListBox.Styles>
           <Style Selector="ListBoxItem">
-            <Setter Property="AutomationProperties.Name" Value="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation', FallbackValue='Unnamed conversation'}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}" />
           </Style>
         </ListBox.Styles>
         <ListBox.ItemTemplate>
           <DataTemplate>
             <Grid ColumnDefinitions="*,Auto" Margin="2">
               <StackPanel Spacing="2">
-                <TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation', FallbackValue='Unnamed conversation'}"
+                <TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}"
                     TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="Done" IsVisible="{Binding !Authority.IsActive}" Classes="muted" FontSize="11" />
               </StackPanel>
@@ -322,9 +325,6 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
           <Button x:Name="ToggleSessionSidebar" Content="Sessions" IsVisible="False" Click="OnToggleSessionSidebar"
               AutomationProperties.Name="Show or hide session navigation in the narrow workbench" />
-          <Button x:Name="ShowSessionDetails" Content="Details" IsEnabled="{Binding CanShowDetails}"
-              AutomationProperties.Name="Show details available for the selected session"
-              ToolTip.Tip="{Binding DetailsAvailability}" />
           <ToggleButton x:Name="ChatMenuButton" Classes="icon" ToolTip.Tip="More chat actions"
               AutomationProperties.Name="More chat actions">
             <Path Data="M 3,8 L 3.01,8 M 8,8 L 8.01,8 M 13,8 L 13.01,8" StrokeThickness="2.5" />
@@ -333,18 +333,10 @@
               IsLightDismissEnabled="True" IsOpen="{Binding #ChatMenuButton.IsChecked, Mode=TwoWay}">
             <Border Classes="menu">
               <StackPanel>
-                <Button x:Name="ReadConversation" Content="Reload conversation" IsEnabled="{Binding CanReadConversation}" />
                 <Button x:Name="ShowActivity" Content="Activity" Click="OnShowActivity"
                     AutomationProperties.Name="Show retained activity for this session" />
                 <Button x:Name="ReadSessionLogs" Content="Session logs" IsEnabled="{Binding CanEvidence}" />
                 <Button x:Name="ReadSessionAudit" Content="Session audit" IsEnabled="{Binding CanEvidence}" />
-                <ToggleButton x:Name="ShowAnswerReviews" Content="Answer review flags" />
-                <Separator />
-                <Button x:Name="ReviewComposerRequestMenu" Content="Review message before sending..."
-                    IsEnabled="{Binding CanReviewComposerRequest}" Click="OnReviewComposerRequest" />
-                <ToggleButton x:Name="ShowTaskOutput" Content="Output for the next message..." />
-                <ToggleButton x:Name="ShowPendingQueue" Content="Message queue" />
-                <Button x:Name="DiscardMessage" Content="Discard unsent message..." IsEnabled="{Binding ComposerDirty}" />
               </StackPanel>
             </Border>
           </Popup>
@@ -362,7 +354,6 @@
         <local:SessionRequestReviewPanel x:Name="OriginalRequestReview" />
         <local:ModelMemoryProposalPanel IsVisible="{Binding IsModelMemoryProposalActive}" />
         <local:AssistantReplyPanel />
-        <local:AnswerReviewPanel IsVisible="{Binding #ShowAnswerReviews.IsChecked}" />
       </StackPanel>
       <TabControl Grid.Row="2" x:Name="ConversationTabs">
         <TabItem x:Name="ConversationTab" Header="Conversation">
@@ -376,9 +367,6 @@
                     AutomationProperties.Name="More messages" />
                 <ItemsControl x:Name="LeadingKoraEntryItems" ItemsSource="{Binding LeadingKoraEntries}" ItemTemplate="{StaticResource KoraEntry}" />
                 <ItemsControl x:Name="ConversationMessageItems" ItemsSource="{Binding ConversationMessages}" ItemTemplate="{StaticResource TimelineMessage}" />
-                <TextBlock Text="New messages since this page was loaded:"
-                    IsVisible="{Binding HasConversationUpdates}" TextWrapping="Wrap" Classes="muted" FontSize="12"
-                    AutomationProperties.Name="Separately confirmed update; the earlier page and its snapshot ceiling are unchanged. Read latest messages for a fresh coherent page." />
                 <ItemsControl x:Name="ConversationUpdateItems" ItemsSource="{Binding ConversationUpdates}" ItemTemplate="{StaticResource TimelineMessage}" />
                 <StackPanel IsVisible="{Binding HasProvisionalAnswer}" Spacing="4">
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow"
@@ -413,11 +401,13 @@
               </StackPanel>
             </ScrollViewer>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-              <TextBlock x:Name="ConversationReaderStatus" Classes="muted status" VerticalAlignment="Center"
-                  IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+              <!-- Visibility is owned by the conversation viewport: only an unrestorable reading position is shown. -->
+              <TextBlock x:Name="ConversationReaderStatus" Classes="muted status" VerticalAlignment="Center" IsVisible="False"
+                  TextWrapping="Wrap"
                   AutomationProperties.Name="Conversation reading position and exact anchor availability" />
+              <!-- Shown only while new messages are waiting and the reader has scrolled away from the end. -->
               <Button Grid.Column="1" x:Name="NewConversationUpdates" Classes="link" Content="{Binding ConversationUpdatesLabel}"
-                  IsEnabled="{Binding CanPresentConversationReader}"
+                  IsEnabled="{Binding CanPresentConversationReader}" IsVisible="False"
                   AutomationProperties.Name="New updates: deliberately read the latest bounded page of this exact conversation; keep unsent input and keyboard focus" />
             </Grid>
           </Grid>
@@ -462,28 +452,15 @@
           <!-- App-wide questions and permission prompts are moved here by the window; selection never retargets them. -->
           <ContentControl x:Name="QuestionHost" IsVisible="False" />
           <local:ComposerRequestReviewPanel x:Name="ComposerReview" ShowReviewEntry="False" />
-          <local:TaskResponseOutputPanel>
-            <local:TaskResponseOutputPanel.IsVisible>
-              <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                <Binding Path="#ShowTaskOutput.IsChecked" />
-                <Binding Path="CanConfirmTaskOutput" />
-              </MultiBinding>
-            </local:TaskResponseOutputPanel.IsVisible>
-          </local:TaskResponseOutputPanel>
+          <local:TaskResponseOutputPanel IsVisible="{Binding CanConfirmTaskOutput}" />
           <local:TurnCheckInPanel IsVisible="{Binding HasTurnCheckIn}" />
-          <local:PendingConversationPanel>
-            <local:PendingConversationPanel.IsVisible>
-              <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                <Binding Path="#ShowPendingQueue.IsChecked" />
-                <Binding Path="PendingConversationTurns" Converter="{StaticResource NonEmpty}" />
-              </MultiBinding>
-            </local:PendingConversationPanel.IsVisible>
-          </local:PendingConversationPanel>
-          <TextBlock Text="{Binding RunningConversationStatus}" Classes="muted status"
-              IsVisible="{Binding RunningConversationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-              AutomationProperties.Name="Exact conversation running, stopping or terminal outcome" />
+          <local:PendingConversationPanel IsVisible="{Binding PendingConversationTurns, Converter={StaticResource NonEmpty}}" />
+          <TextBlock Text="{Binding RunningConversationSummary}" Classes="muted status"
+              IsVisible="{Binding ShowsRunningConversationStatus}"
+              AutomationProperties.Name="Reply progress"
+              AutomationProperties.HelpText="{Binding RunningConversationStatus}" />
           <controls:NamedTextBlock x:Name="ConversationStatusMessage" Text="{Binding ConversationStatus}" Classes="muted status"
-              IsVisible="{Binding ConversationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+              IsVisible="{Binding ShowsConversationStatus}"
               AutomationProperties.Name="Selected conversation submission, source hold and recovery outcome" />
           <ContentControl x:Name="KoraActivityHost" />
           <Border IsVisible="{Binding HasComposerCommandOptions}" MaxHeight="190" Padding="5" CornerRadius="7"
@@ -519,7 +496,7 @@
           <TextBox x:Name="SessionComposer" Text="{Binding ComposerBody, Mode=TwoWay}"
               AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
               IsEnabled="{Binding CanCompose}" PlaceholderText="Message this session, or start with / for a Kora command"
-              AutomationProperties.Name="Memory-only unsent message for the selected conversation; not an answer or approval" />
+              AutomationProperties.Name="Unsent message for the selected conversation" />
           <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="4">
               <ToggleButton x:Name="PermissionChip" Classes="chip" Content="{Binding PermissionChipLabel}"
@@ -607,7 +584,7 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
               <Button x:Name="SessionPushToTalk" Classes="icon" IsVisible="False"
                   ToolTip.Tip="Push to talk (hold)" AutomationProperties.Name="Push to talk; hold while speaking">
-                <PathIcon Data="M 8,1 A 2.5,2.5 0 0 1 10.5,3.5 L 10.5,8 A 2.5,2.5 0 0 1 5.5,8 L 5.5,3.5 A 2.5,2.5 0 0 1 8,1 Z M 3,6 L 4,6 L 4,10 L 7,12 L 7,14 L 5,14 L 5,15 L 11,15 L 11,14 L 9,14 L 9,12 L 12,10 L 12,6 L 13,6 L 13,11 L 10,13 L 6,13 L 3,11 Z" />
+                <Path Data="M 8,1.75 A 2.25,2.25 0 0 1 10.25,4 L 10.25,7.5 A 2.25,2.25 0 0 1 5.75,7.5 L 5.75,4 A 2.25,2.25 0 0 1 8,1.75 Z M 3.5,7.5 A 4.5,4.5 0 0 0 12.5,7.5 M 8,12 L 8,14.25 M 5.5,14.25 L 10.5,14.25" />
               </Button>
               <Button x:Name="StopLocalAnswer" Classes="icon" ToolTip.Tip="Stop this answer"
                   IsVisible="{Binding CanCancelRunningConversation}" IsEnabled="{Binding CanCancelRunningConversation}"

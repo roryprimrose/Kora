@@ -118,7 +118,7 @@ internal sealed partial class OwnedSkillEditorController(
 #pragma warning restore VSTHRD003
             return;
         }
-        if (busy) { main.ReportHostInteractionFailure("Skill authoring is busy; cancel or wait for its owned I/O to finish."); return; }
+        if (busy) { main.ReportHostInteractionFailure("The skill editor is still busy. Wait for it to finish or cancel, then try again."); return; }
         if (window is null)
         {
             owner = ownershipRevision();
@@ -182,8 +182,8 @@ internal sealed partial class OwnedSkillEditorController(
             var capturedOwner = ownershipRevision();
             if (window.ShowForPrivateRecovery(() => authority.IsCurrent() && ownsHost() && capture()
                 && capturedOwner == ownershipRevision()))
-            { window.Report("Original skill authoring authority expired. Close/discard this draft; recovery never readmits it."); }
-            main.ReportHostInteractionFailure("Original skill authoring authority expired. Close/discard this draft; recovery never readmits it.");
+            { window.Report("This skill draft is out of date and can't be saved. Close it and start again."); }
+            main.ReportHostInteractionFailure("This skill draft is out of date and can't be saved. Close it and start again.");
             return;
         }
         if (presentWorkbench is not null) { presentWorkbench(window); }

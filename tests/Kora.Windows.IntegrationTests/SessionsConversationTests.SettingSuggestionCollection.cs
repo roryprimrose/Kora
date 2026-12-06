@@ -62,7 +62,7 @@ public sealed partial class SessionsConversationTests
             await f.Click("ConfirmRegisteredSettingSuggestion");
             new LocalOrdinaryTurnDeadlinePreferences(f.Storage.Paths).Load().Should().Be(new OrdinaryTurnDeadline(10));
             f.Deadline.Capture().Should().Be(new OrdinaryTurnDeadline(10));
-            model.ConversationStatus.Should().Contain("saved with committed preference and audit readback");
+            model.ConversationStatus.Should().BeEmpty("a confirmed setting change is routine");
             f.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
             f.AppearancePreferences.LoadThemeMode().Should().BeNull("the first confirmation cannot apply another member");
             model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
@@ -200,7 +200,7 @@ public sealed partial class SessionsConversationTests
                         new(Guid.NewGuid()), RequestOrigin.LocalUi);
                     using var input = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
                     var preview = await f.Storage.Store.PreviewDispositionAsync(source.Request.SessionId,
-                        source.Generation, 0, f.Storage.Token);
+                        source.Generation, (await f.Storage.Store.ReadMetadataAsync(source.Request.SessionId, f.Storage.Token)).Metadata?.Revision.Value ?? 0, f.Storage.Token);
                     await f.Storage.Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, f.Storage.Token);
                     await f.Storage.Store.DisposeSessionAsync(request, preview, () => true, f.Storage.Token);
                 }
@@ -233,7 +233,7 @@ public sealed partial class SessionsConversationTests
             if (transition is "uncertain")
             {
                 f.DeadlinePreferences.ReadBack().Should().Be(new OrdinaryTurnDeadline(10));
-                model.ConversationStatus.Should().Contain("save is unconfirmed").And.Contain("No automatic retry or rollback");
+                model.ConversationStatus.Should().Contain("isn't sure").And.Contain("Check Settings before trying again");
                 var before = f.Audit.Events.Count;
                 await model.ConfirmRegisteredSettingSuggestionAsync();
                 f.Audit.Events.Should().HaveCount(before);

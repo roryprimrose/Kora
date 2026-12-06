@@ -20,7 +20,9 @@ public sealed class AudioOutputConfigurationUiContractTests
             string.Equals(control.Attribute("SelectedItem")?.Value, "{Binding SelectedOutputChoice}", StringComparison.Ordinal));
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeAudioOutputDevice}");
         selector.Attribute("ItemsSource")!.Value.Should().Be("{Binding OutputDeviceChoices}");
-        foreach (var command in new[] { "SaveOutputDeviceCommand", "ResetOutputDeviceCommand", "RefreshOutputDevicesCommand" })
+        selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+            .Value.Should().Be("{Binding SaveOutputDeviceCommand}");
+        foreach (var command in new[] { "ResetOutputDeviceCommand", "RefreshOutputDevicesCommand" })
         {
             controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeAudioOutputDevice}");

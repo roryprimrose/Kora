@@ -1,4 +1,5 @@
-﻿using Kora.Core.Hosting;
+﻿using Kora.Application.Presentation;
+using Kora.Core.Hosting;
 using Kora.Core.Mcp;
 
 namespace Kora.Application.Mcp;
@@ -13,7 +14,7 @@ public sealed record McpContentContinuationReview(McpCapability Capability, McpT
             : "\nSEPARATE ONE-USE SELECTED-PROVIDER MCP CONTENT CONSENT")
         + "\nOriginal Active conversation: " + ConversationName + "\nOriginal channel: " + Origin
         + "\nUnchanged original task:\n" + Question + "\nSelected " + Capability.Kind + ": " + Capability.Name
-        + "\nObserved UTC: " + ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+        + "\nObserved: " + LocalTimeDisplay.Format(ObservedAt)
         + "\nCOMPLETE UNCHANGED TEXT BLOCKS, RESOURCE IDENTITIES AND TEMPLATE ROLES\n" + Document.Json
         + (conversation is null ? "\n" + Kora.Core.Context.LocalSourceRiskPolicy.Disclosure : string.Empty)
         + "\nThis permits one original " + (conversation is null ? "local" : "selected-provider")

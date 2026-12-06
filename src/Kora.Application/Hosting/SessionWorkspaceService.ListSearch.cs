@@ -26,7 +26,8 @@ public sealed partial class SessionWorkspaceService
                     throw new InvalidDataException("Exact metadata lookup returned another session.");
                 }
                 token.ThrowIfCancellationRequested();
-                return new(search.Matches(entry) ? [entry] : [], 1, entry.Metadata is null ? 1 : 0, false, null);
+                var hiddenExact = await HiddenAsync([entry], token).ConfigureAwait(false);
+                return new(search.Matches(entry) && hiddenExact.Count == 0 ? [entry] : [], 1, entry.Metadata is null ? 1 : 0, false, null);
             }
 
             var page = await store.ReadMetadataPageAsync(cursor?.After,
@@ -53,6 +54,7 @@ public sealed partial class SessionWorkspaceService
                 throw new InvalidDataException("Metadata continuation must identify the last validated source row.");
             }
 
+            var hidden = await HiddenAsync(page.Records, token).ConfigureAwait(false);
             var records = ImmutableArray.CreateBuilder<SessionWorkspaceEntry>();
             var scanned = 0;
             var unnamed = 0;
@@ -63,7 +65,7 @@ public sealed partial class SessionWorkspaceService
                 token.ThrowIfCancellationRequested();
                 var continuation = new SessionListSearchCursor(listSearchHost, access.ControlRevision,
                     entry.Authority.SessionId.Value, search.Digest);
-                if (search.Matches(entry))
+                if (search.Matches(entry) && !hidden.Contains(entry.Authority.SessionId.Value))
                 {
                     // Reserve the largest counters and a continuation before consuming any matching row.
                     var candidate = new SessionListSearchPage(records.ToImmutable().Add(entry),

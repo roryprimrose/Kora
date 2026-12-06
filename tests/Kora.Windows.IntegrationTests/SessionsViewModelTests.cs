@@ -55,7 +55,7 @@ public sealed partial class SessionsViewModelTests
         viewer.CanRead.Should().BeFalse();
         viewer.CanDone.Should().BeFalse();
         viewer.CanResume.Should().BeFalse();
-        viewer.Status.Should().Contain("no late content");
+        viewer.Status.Should().ContainAny("Sessions closed", "stopped before it finished");
         (await fixture.Tasks.ReadIncompleteAsync(10, fixture.Token)).Should().ContainSingle()
             .Which.Request.Should().Be(fixture.Request);
         held.ControlCalls.Should().Be(0);
@@ -128,7 +128,7 @@ public sealed partial class SessionsViewModelTests
         if (scenario is "cancel")
         {
             actual.State.Should().Be(HostTaskState.Cancelled);
-            viewer.Status.Should().Contain("committed atomically");
+            viewer.Status.Should().BeEmpty("a confirmed cancellation is routine");
         }
         else
         {

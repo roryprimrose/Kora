@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -25,14 +26,14 @@ internal sealed partial class SessionsViewModel
     public string ExpiredOrdinaryReviewText => !closed && access.CanInspect && expiredOrdinaryReview is { ExpiredSource: { } source } review
         && expiredOrdinaryCurrent?.Invoke() == true
         ? "NEW ordinary LOCAL request, not retry, replay or renewed authority.\nConversation: "
-            + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nOriginal USER source channel: " + source.Message.Request.Origin
             + " | NEW initiator: LocalUi"
             + "\nHost-confirmed before dispatch: Denied / ContextExpired; no execution record."
             + "\nOriginal path: local tool-free bare text; original model/account/profile not recorded, unknown (not inferred)."
             + "\nCURRENT provider: " + review.CurrentLocalProvider
             + "\nCURRENT profile: " + (review.RetryProviderProfile?.ToString() ?? "Unconfigured local host policy; no account/profile tuple")
-            + "\nReview expires UTC: " + review.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+            + "\nReview expires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + "\nConfirm separately once to retain the complete unchanged body as a NEW USER request/task at the normal FIFO tail."
             + " Its 15-second context begins at this NEW confirmation, not the old submission or review."
             + " No old context, instructions, memory, evidence, consent, grants, tools or hosted transfer is reused."
@@ -69,7 +70,7 @@ internal sealed partial class SessionsViewModel
         expiredOrdinaryReview = result.RequestReview;
         expiredOrdinaryCurrent = SourceLive;
         expiredOrdinaryAccepted = () => Volatile.Write(ref accepted, 1);
-        conversationStatus = "Review the complete expired source and current local request consequences. Nothing accepted, renewed or dispatched.";
+        conversationStatus = "Check the expired message and what will happen if you send it again. Nothing has been sent.";
     });
 
     internal Func<Task> CaptureExpiredOrdinaryDecision(bool confirm)
@@ -93,9 +94,7 @@ internal sealed partial class SessionsViewModel
             expiredOrdinaryAccepted: accepted);
         conversationPage = null;
         completedConversationMessage = result.RequestSubmission!.Message;
-        conversationStatus = "NEW ordinary request accepted separately: HOST " + result.RequestSubmission.Message.Outcome
-            + " / " + result.RequestSubmission.Message.Reason + " | task " + result.RequestSubmission.Task.State
-            + ". Original expired history and unsent input unchanged. A pending request has not executed; inspect submitted work.";
+        conversationStatus = string.Empty;
     }, submission: true);
 
     private Task CancelExpiredOrdinaryAsync(SessionRequestReview? expected)
@@ -107,7 +106,7 @@ internal sealed partial class SessionsViewModel
     public void CancelExpiredOrdinary()
     {
         ClearExpiredOrdinary();
-        conversationStatus = "Fresh expired-text review declined. No request accepted, authority renewed, activity extended or composer changed.";
+        conversationStatus = string.Empty;
         NotifyConversation();
     }
 

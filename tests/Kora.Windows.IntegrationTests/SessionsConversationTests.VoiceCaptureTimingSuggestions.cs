@@ -70,7 +70,7 @@ public sealed partial class SessionsConversationTests
                 audit.Events.Should().BeEmpty();
                 window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
-                model.ConversationStatus.Should().Contain("saved with committed preference and audit readback");
+                model.ConversationStatus.Should().BeEmpty("a confirmed setting change is routine");
                 new LocalVoiceCaptureTimingPreferences(storage.Paths).Load().Should().Be(expected);
                 timing.GetTiming().Should().Be(expected);
                 audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
@@ -140,7 +140,7 @@ public sealed partial class SessionsConversationTests
                     new(Guid.NewGuid()), RequestOrigin.LocalUi);
                 using (var input = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request))
                 {
-                    var preview = await storage.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, 0, storage.Token);
+                    var preview = await storage.Store.PreviewDispositionAsync(answer.Request.SessionId, answer.Generation, (await storage.Store.ReadMetadataAsync(answer.Request.SessionId, storage.Token)).Metadata?.Revision.Value ?? 0, storage.Token);
                     await storage.Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, storage.Token);
                     await storage.Store.DisposeSessionAsync(request, preview, static () => true, storage.Token);
                 }

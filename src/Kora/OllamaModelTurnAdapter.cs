@@ -13,14 +13,14 @@ namespace Kora;
 internal sealed class OllamaModelTurnAdapter : IModelTurnAdapter, IModelQuestionTurnAdapter, IModelAnswerTurnAdapter
 {
     private readonly WindowsOllamaRuntimeResolver resolver;
-    private readonly WindowsOllamaQualification receipt;
+    private readonly WindowsOllamaModelReceipt receipt;
     private readonly TimeProvider time;
     private readonly ILoggerFactory logging;
     private readonly Func<WindowsOllamaToolEndpointBinding, IModelToolTransport> createTransport;
     private volatile bool joined = true;
     public bool IsQuiescent => joined;
 
-    internal OllamaModelTurnAdapter(WindowsOllamaRuntimeResolver resolver, WindowsOllamaQualification receipt,
+    internal OllamaModelTurnAdapter(WindowsOllamaRuntimeResolver resolver, WindowsOllamaModelReceipt receipt,
         TimeProvider time, ILoggerFactory logging,
         Func<WindowsOllamaToolEndpointBinding, IModelToolTransport>? createTransport = null)
     {

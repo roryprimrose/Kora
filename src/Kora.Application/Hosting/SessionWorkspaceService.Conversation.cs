@@ -1,3 +1,5 @@
+using Kora.Application.Presentation;
+using Kora.Core.Authorization;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -42,6 +44,23 @@ public sealed partial class SessionWorkspaceService
             { throw new InvalidDataException("Legacy recovery requires the exact session generation and saved source."); }
             return draft with { ExpectedTarget = target };
         }, token);
+
+    /// <summary>Saves, or clears when empty, one session's unsent text so it survives Kora closing.</summary>
+    internal async Task SaveUnsentAsync(WorkSessionAuthorization session, string body, Func<bool> admitted, CancellationToken token)
+    {
+        var saved = await ReadAsync(() => Conversations.ReadConversationDraftAsync(session.SessionId, token), token).ConfigureAwait(false);
+        if (saved.Session != session)
+        { throw new InvalidOperationException("The session changed, so its unsent message can't be saved."); }
+        var desired = body.Length == 0 ? null : body;
+        if (string.Equals(saved.Draft.Body, desired, StringComparison.Ordinal)) { return; }
+        await ControlAsync(session.SessionId, RequestOrigin.LocalUi,
+            (request, eligible) => Conversations.CommitConversationDraftAsync(request, saved, desired, eligible, token),
+            token, admitted, existingSubject: true, terminalCommitted: true).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads the unsent text saved for a session when Kora last closed, if any.</summary>
+    internal async Task<string?> ReadSavedUnsentAsync(SessionWorkspaceEntry target, Func<bool> admitted, CancellationToken token) =>
+        (await ReadConversationDraftForRecoveryAsync(target, admitted, token).ConfigureAwait(false)).Draft.Body;
 
     public Task<ConversationPage> ReadConversationPageAsync(HostId<SessionIdentity> session,
         ConversationCursor? cursor, int limit, CancellationToken token) =>
@@ -97,7 +116,7 @@ public sealed partial class SessionWorkspaceService
             submittedContext ? "Context submitted for this answer"
                 : observation is not null ? "Observed " + observation.CapabilityId
                 : assistant ? "Retained complete ASSISTANT answer" : "Retained original USER message",
-            observation is not null ? "Original local host observation at " + observation.ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            observation is not null ? "Original local host observation at " + LocalTimeDisplay.Format(observation.ObservedAt)
                 + "; not current truth, execution, context, speech, export or clipboard authority."
                 : "Historical private immutable conversation source; not current execution, an approval or clipboard authority.",
             submittedContext ? AnswerContextInspection.Describe(actual, availability) : observation?.ResultJson ?? answer?.Body ?? actual.Body,

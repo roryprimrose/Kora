@@ -86,7 +86,7 @@ public sealed partial class MainViewModelTests
         {
             await f.RunAsync("Kora, stop mcp");
             calls.Should().Be(0);
-            f.ViewModel.ResponseBody.Should().Contain("unavailable");
+            f.ViewModel.ResponseBody.Should().Contain("can't be used for commands");
         }
         finally { f.ViewModel.Dispose(); }
     }

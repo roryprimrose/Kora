@@ -11,8 +11,7 @@ public sealed class ConversationalReplyGuideTests
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .SettingsGuide();
         guide.Should().Contain("## Conversational voice replies")
-            .And.Contain("**Enable conversational replies**")
-            .And.Contain("**Turn off**")
+            .And.Contain("**Answer questions by voice**")
             .And.Contain("**15 seconds to start**")
             .And.Contain("**60 seconds of speech**")
             .And.Contain("**Cancel reply**")

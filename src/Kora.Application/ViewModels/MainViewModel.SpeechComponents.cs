@@ -34,6 +34,7 @@ public sealed partial class MainViewModel
     {
         ArgumentNullException.ThrowIfNull(lifetime);
         speechComponentNativeLifetime = lifetime;
+        NotifyWakeWord();
     }
 
     public Task<SpeechComponentReadiness> InspectSpeechComponentAsync(SpeechComponentIdentity identity,

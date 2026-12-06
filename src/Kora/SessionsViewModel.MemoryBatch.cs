@@ -56,7 +56,7 @@ internal sealed partial class SessionsViewModel
         RetireMemorySelection();
         if (selection.Count > MemoryPolicy.MaximumEntries || selection.Any(row => !MemoryRecords.Contains(row)))
         {
-            status = "Memory batch selection is stale. List and explicitly select again.";
+            status = "The memory list changed. Refresh it and choose the memories again.";
         }
         else { memoryBatchSelection = selection.ToArray(); }
         NotifyMemories();
@@ -87,17 +87,17 @@ internal sealed partial class SessionsViewModel
         if (!Eligible()) { throw new OperationCanceledException("The selected memory subset changed."); }
         var text = new StringBuilder()
             .AppendLine(System.Globalization.CultureInfo.InvariantCulture,
-                $"Review {review.Records.Length} exact admitted session memories for {operation.ToString().ToUpperInvariant()} only.")
+                $"Check these {review.Records.Length} memories before you {operation.ToString().ToLowerInvariant()} them.")
             .AppendLine(MemoryBatchPolicy.Disclosure(operation));
         foreach (var record in review.Records)
         {
             text.AppendLine(Encoding.UTF8.GetString(MemoryCommandResult.Serialize(new("observed",
-                "Exact content and classification; inspection alone does not accept, admit, disable, forget or export.")
+                "Memory content. Looking at it doesn't change anything.")
                 { Inspected = record })));
         }
         memoryBatchReview = review;
         memoryBatchDetail = text.ToString();
-        status = $"Review every displayed exact record and classification, then separately confirm {operation.ToString().ToLowerInvariant()} or cancel. "
+        status = $"Check each memory shown, then confirm to {operation.ToString().ToLowerInvariant()} them or cancel. "
             + MemoryBatchPolicy.Disclosure(operation);
     }
 
@@ -167,8 +167,7 @@ internal sealed partial class SessionsViewModel
         memoryBatchCancellation?.Cancel();
         RetireMemoryBatch();
         memoryBatchCancelledEpoch = epoch;
-        status = "Selected memory review retired. In-flight committed outcomes are not rolled back; "
-            + "wait for the content-free per-record outcome before inspecting durable state manually.";
+        status = "Cancelled. Changes already made to some memories stay made; refresh the list to check them.";
         NotifyMemories();
         OnPropertyChanged(nameof(Status));
     }

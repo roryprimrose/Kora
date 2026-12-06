@@ -148,7 +148,7 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("Kora, summarize current web result");
-        fixture.ViewModel.ResponseBody.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.ResponseBody.Should().Contain("so no web summary was made");
         fixture.ViewModel.Dispose();
     }
 

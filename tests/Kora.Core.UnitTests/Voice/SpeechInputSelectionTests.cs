@@ -11,7 +11,7 @@ public sealed class SpeechInputSelectionTests
         var selection = SpeechInputProfileCatalogue.NativeWakeSelection;
         selection.Validate();
         selection.ProfileId.Should().Be(SpeechInputProfileCatalogue.NativeWakeProfile.Id);
-        SpeechInputProfileCatalogue.UnavailableReason(selection).Should().Contain("unavailable");
+        SpeechInputProfileCatalogue.UnavailableReason(selection).Should().Contain("isn't available").And.Contain("didn't switch");
         IHandsFreeAudioStage stage = new UnavailableStage();
         stage.SupportsProfile("Nova", selection).Should().BeFalse();
         stage.SupportsSpeechInterruption("Nova", selection).Should().BeFalse();
@@ -43,7 +43,7 @@ public sealed class SpeechInputSelectionTests
     {
         var selection = SpeechInputSelection.Default with { Resource = resource, Residency = residency };
         selection.Validate();
-        SpeechInputProfileCatalogue.UnavailableReason(selection).Should().Contain("not qualified").And.Contain("No other engine");
+        SpeechInputProfileCatalogue.UnavailableReason(selection).Should().Contain("Windows commands only work").And.Contain("Nothing else was selected");
     }
 
     [Theory]

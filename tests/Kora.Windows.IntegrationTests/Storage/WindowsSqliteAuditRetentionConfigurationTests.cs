@@ -165,7 +165,8 @@ public sealed class WindowsSqliteAuditRetentionConfigurationTests
     public async Task Legacy_migration_with_valid_variable_audit_metadata_preserves_exact_rows_citations_and_deadlines(int legacyVersion)
     {
         using var fixture = new InteractionStorageFixture();
-        await fixture.InitializeAsync();
+        // The version 1 schema predates session metadata, so its sessions are unnamed.
+        await fixture.InitializeAsync(named: legacyVersion > 1);
         await fixture.GrantAsync("perpetual");
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var policy = new AuditRetentionPolicy();

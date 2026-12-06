@@ -124,7 +124,7 @@ public sealed partial class CustomizationWindowTests
                 {
                     Choose(review, "Continue to separate save confirmation");
                     var confirm = await Review(saving);
-                    confirm.Title.Should().Be("Confirm disabled skill adaptation");
+                    confirm.Title.Should().Be("Confirm skill adaptation");
                     switch (state)
                     {
                         case "draft": editor.Editor.Text += "Changed during confirmation."; break;
@@ -156,29 +156,29 @@ public sealed partial class CustomizationWindowTests
                         case "uncertain": store.AfterComponentPublished = _ => throw new IOException("Synthetic uncertain readback"); break;
                     }
                     if (confirm.IsVisible)
-                    { Choose(confirm, state is "save-cancel" ? "Cancel" : "Save new disabled skill"); }
+                    { Choose(confirm, state is "save-cancel" ? "Cancel" : "Save new skill"); }
                 }
                 await saving.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
                 if (state is "confirmed" or "edited")
                 {
-                    editor.Status.Text.Should().Contain("reopened DISABLED");
+                    editor.Status.Text.Should().Contain("Saved the adapted skill and opened it");
                     editor.Editor.Text.Should().Contain("attribution:").And.Contain("Credit to original author.");
                     editor.Editor.Text.Should().Be(File.ReadAllText(destinationPath));
                     var destination = (await store.List(f.Token)).Single(item => item.Scope == CustomizationScope.Kora);
-                    management.IsDisabled(destination).Should().BeTrue();
+                    management.IsDisabled(destination).Should().BeFalse("an adapted copy is created in Kora, so it is switched on");
                     var reopened = await store.Read(destination, f.Token);
                     reopened.Files.Single().Text.Should().Be(editor.Editor.Text);
                     reopened.Files.Single().Text.Contains("Optional adapted guidance.", StringComparison.Ordinal).Should().Be(state is "edited");
                     await Run("show adapted skill");
                     editor.Editor.Text.Should().Be(reopened.Files.Single().Text);
-                    management.IsDisabled(destination).Should().BeTrue();
+                    management.IsDisabled(destination).Should().BeFalse();
                 }
                 else if (state is "collision" or "case-alias")
                 { File.ReadAllText(destinationPath).Should().Be("Unrelated destination, never overwrite."); }
                 else if (state is "uncertain")
                 {
                     File.Exists(destinationPath).Should().BeTrue();
-                    editor.Status.Text.Should().NotContain("reopened DISABLED");
+                    editor.Status.Text.Should().NotContain("Saved the adapted skill");
                     await Run("save skill adaptation");
                     editor.Status.Text.Should().Contain("Do not retry");
                     var destination = (await store.List(f.Token)).Single(item => item.Scope == CustomizationScope.Kora);

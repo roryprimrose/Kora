@@ -318,7 +318,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         {
             await VersionQuery.RunAsync(RequestOrigin.LocalUi, async () =>
             {
-                var created = await Interactions.CreateSessionAsync(HostActivity.RequireCurrent().Request, Token);
+                var created = await Interactions.CreateSessionAsync(HostActivity.RequireCurrent().Request,
+                    new($"Fixture session {index + 1}"), Token);
                 if (index == 0) { LifecycleTarget = created; }
             }, Token);
         }
@@ -326,7 +327,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         using (var activity = HostActivity.BeginRoot(busy, HostActivityLayer.Application, HostOperation.Request))
         {
             await Tasks.CommitAsync(new(busy, new(1), HostTaskState.IntentRecorded), 0, Token);
-            await Interactions.CreateSessionAsync(busy, Token);
+            await Interactions.CreateSessionAsync(busy, new("Busy fixture session"), Token);
             activity.Complete(HostOperationOutcome.Completed);
         }
         initialized = true;
@@ -366,7 +367,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         var request = HostRequest.Create(RequestOrigin.LocalUi);
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Presentation);
         await Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, Token);
-        await Interactions.CreateSessionAsync(request, Token);
+        await Interactions.CreateSessionAsync(request, new("Revision fixture session"), Token);
         await Interactions.PublishTrustedSnapshotAsync(request, new(true, false, false, true),
             proposal: null, expectedObservationRevision: 0, Token);
         var decision = await new HostQuestionService(Interactions, Time).CreateAsync(request,

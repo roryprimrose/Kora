@@ -2,6 +2,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Storage;
 
 using System.Diagnostics;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.Hosting;
 
@@ -39,7 +40,7 @@ public sealed class RemainingWorkManagementReview : IDisposable
     public string Question { get; }
     public ModelProviderSelection Provider => ModelProviderSelection.OllamaCandidate;
     public string Disclosure => RemainingWorkManagement.Disclosure
-        + "\nAnswer destination: " + (Destination.Metadata is { } named ? named.Name.Value : "Unnamed conversation")
+        + "\nAnswer destination: " + (Destination.Metadata is { } named ? named.Name.Value : SessionName.Default)
         + " | " + Destination.Authority.SessionId.Value.ToString("D")
         + "; generation " + Destination.Authority.Generation.Value
         + "; metadata revision " + (Destination.Metadata is { } versioned ? versioned.Revision.Value : 0)

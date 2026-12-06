@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 
+using Kora.Application.Presentation;
 using Kora.Core.Authorization;
 using Kora.Core.Mcp;
 
@@ -139,7 +140,7 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
                 + "\nOriginal Active conversation: " + continuation.ConversationName
                 + "\nOriginal channel: " + continuation.Origin
                 + "\nUnchanged original task:\n" + continuation.Question
-                + "\nObserved UTC: " + continuation.Result.ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+                + "\nObserved: " + LocalTimeDisplay.Format(continuation.Result.ObservedAt)
                 + "\nCOMPLETE UNCHANGED TEXT\n" + continuation.Result.Text
                 + "\nCOMPLETE UNCHANGED STRUCTURED JSON\n" + (continuation.Result.StructuredJson ?? "(none)")
                 + (Conversation is null ? "\n" + Kora.Core.Context.LocalSourceRiskPolicy.Disclosure : string.Empty)

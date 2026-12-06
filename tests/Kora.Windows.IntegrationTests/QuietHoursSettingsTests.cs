@@ -14,7 +14,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class QuietHoursSettingsTests
 {
     [Fact]
-    public async Task NativeFieldsReviewSeparateConfirmReloadAndResetUseTheActualAdmittedSqliteWorkflow()
+    public async Task InlineFieldsApplyAndResetTurnsOffThroughTheActualAdmittedSqliteWorkflow()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -30,32 +30,27 @@ public sealed class QuietHoursSettingsTests
             window.FindControl<TextBox>("QuietHoursDays")!.Text = "Mon,Fri";
             window.FindControl<TextBox>("QuietHoursStart")!.Text = "22:00";
             window.FindControl<TextBox>("QuietHoursEnd")!.Text = "06:00";
-            window.FindControl<TextBox>("QuietHoursZone")!.Text = "UTC";
-            window.FindControl<Button>("ReviewQuietHours")!.Command.Should().BeSameAs(f.Main.ReviewQuietHoursCommand);
-            window.FindControl<Button>("ConfirmQuietHours")!.Command.Should().BeSameAs(f.Main.ConfirmQuietHoursCommand);
-            window.FindControl<SettingActionsButton>("QuietHoursActions")!.ResetCommand.Should().BeSameAs(f.Main.ResetQuietHoursCommand);
-            await f.Main.ReviewQuietHoursCommand.ExecuteAsync();
-            preferences.Load().Should().BeNull();
-            f.Main.QuietHoursReviewText.Should().Contain("Mon,Fri 22:00 06:00 UTC");
-            window.Hide();
-            f.Main.ShowSettings();
-            await f.Main.ConfirmQuietHoursCommand.ExecuteAsync();
-            preferences.Load().Should().BeNull();
-            await f.Main.ReviewQuietHoursCommand.ExecuteAsync();
-            await f.Main.ConfirmQuietHoursCommand.ExecuteAsync();
+            f.Main.QuietHoursZone = "UTC";
+            window.FindControl<ComboBox>("QuietHoursZone")!.SelectedItem.Should().Be("UTC");
+            var on = window.FindControl<CheckBox>("QuietHoursOn")!;
+            SettingApply.GetOnCommand(on).Should().BeSameAs(f.Main.ApplyQuietHoursCommand);
+            SettingApply.GetOffCommand(on).Should().BeSameAs(f.Main.TurnQuietHoursOffCommand);
+            window.FindControl<SettingActionsButton>("QuietHoursActions")!.ResetCommand.Should().BeSameAs(f.Main.TurnQuietHoursOffCommand);
+
+            await f.Main.ApplyQuietHoursCommand.ExecuteAsync();
             var schedule = QuietHoursSchedule.Weekly("Mon,Fri", "22:00", "06:00", "UTC");
             new LocalQuietHoursPreferences(f).Load().Should().Be(schedule);
             configuration.Get().Effective.Should().Be(schedule);
-            await f.Main.ResetQuietHoursCommand.ExecuteAsync();
-            preferences.Load().Should().Be(schedule);
-            await f.Main.ConfirmQuietHoursCommand.ExecuteAsync();
+            f.Main.IsQuietHoursOn.Should().BeTrue();
+
+            await f.Main.TurnQuietHoursOffCommand.ExecuteAsync();
             preferences.Load().Should().BeNull();
             configuration.Get().Effective.Should().Be(QuietHoursSchedule.Off);
             f.Main.HasVoiceConsent.Should().BeFalse();
             f.Main.IsVoiceEnabled.Should().BeFalse();
             f.Access.SetOpen(false);
-            await f.Main.ReviewQuietHoursCommand.ExecuteAsync();
-            preferences.Load().Should().BeNull();
+            await f.Main.ApplyQuietHoursCommand.ExecuteAsync();
+            preferences.Load().Should().BeNull("a locked host saves nothing");
         });
     }
 
@@ -71,9 +66,9 @@ public sealed class QuietHoursSettingsTests
             {
                 window.Show();
                 window.UpdateLayout();
-                window.FindControl<Button>("ReviewQuietHours")!.IsEffectivelyEnabled.Should().BeFalse();
-                window.FindControl<Button>("ConfirmQuietHours")!.IsEffectivelyEnabled.Should().BeFalse();
-                window.FindControl<TextBox>("QuietHoursZone")!.IsEffectivelyEnabled.Should().BeFalse();
+                window.FindControl<CheckBox>("QuietHoursOn")!.IsEffectivelyEnabled.Should().BeFalse();
+                window.FindControl<TextBox>("QuietHoursDays")!.IsEffectivelyEnabled.Should().BeFalse();
+                window.FindControl<ComboBox>("QuietHoursZone")!.IsEffectivelyEnabled.Should().BeFalse();
             }
             finally { window.Close(); }
         });

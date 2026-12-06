@@ -206,7 +206,7 @@ public sealed partial class AdaptiveInteractionTests
                 reader.Queries.Should().BeEmpty();
                 f.Model.EvidenceDetails.Should().BeEmpty();
                 f.Window!.SessionView.DetailsVisible.Should().BeFalse();
-                f.Model.ConversationStatus.Should().Contain("unavailable or changed");
+                f.Model.ConversationStatus.Should().Contain("couldn't load this conversation");
                 return;
             }
             await f.Model.ReadRequestEvidenceAsync(message, static () => true);

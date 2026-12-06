@@ -13,8 +13,8 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed partial class WindowsSqliteMemoryTests
 {
     [Theory]
-    [InlineData(32768)]
-    [InlineData(32769)]
+    [InlineData(94_208)]
+    [InlineData(94_209)]
     public async Task ProfileAnswerCompleteCellIncludesExactMetadataAtStorageLimitAndRejectsOverflowAtomically(int bytes)
     {
         using var f = new InteractionStorageFixture();
@@ -41,6 +41,8 @@ public sealed partial class WindowsSqliteMemoryTests
         {
             Revision = 3, Outcome = ModelTurnOutcome.Succeeded, Reason = ModelTurnReason.ProviderOutcome,
             AssistantResponse = new(provenance, "a"), SubmittedContext = submitted,
+            // A retained observation fills the cell beyond what the largest answer alone can reach.
+            Observations = WindowsSqliteConversationTests.CellFiller(),
         };
         var framing = JsonSerializer.SerializeToUtf8Bytes(cell).Length - 1;
         cell = cell with { AssistantResponse = new(provenance, new string('a', bytes - framing)) };
@@ -50,7 +52,7 @@ public sealed partial class WindowsSqliteMemoryTests
         submitted.ProfileMemorySources.Should().Equal(source);
         JsonSerializer.Serialize(submitted).Should().NotContain(memory.Candidate.Value).And.NotContain("Lineage");
         var result = new ModelTurnResult(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, provenance,
-            new(cell.AssistantResponse.Body, null)) { SubmittedContext = submitted };
+            new(cell.AssistantResponse.Body, null)) { SubmittedContext = submitted, Observations = cell.Observations };
         var audit = WindowsSqliteConversationTests.AuditText(f);
         var hash = SHA256.HashData(File.ReadAllBytes(f.DatabasePath));
         if (bytes == ConversationMessage.MaximumStorageUtf8Bytes)
@@ -68,7 +70,7 @@ public sealed partial class WindowsSqliteMemoryTests
         {
             await f.Store.Invoking(store => store.CompleteConversationExecutionAsync(request, result,
                 static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>()
-                .WithMessage("The complete conversation cell exceeds 32768 UTF-8 bytes; nothing was retained partially.");
+                .WithMessage("The complete conversation cell exceeds 94208 UTF-8 bytes; nothing was retained partially.");
             (await f.Store.ReadConversationMessageAsync(request.SessionId, request.RequestId, f.Token)).Should().Be(dispatch.Message);
             (await f.Tasks.ReadTaskAsync(request.TaskId, f.Token)).Should().Be(dispatch.Task);
             WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);

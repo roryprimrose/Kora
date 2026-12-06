@@ -269,7 +269,7 @@ public sealed partial class ModelTurnHostTests
             {
                 Revision = 3, Outcome = result.Outcome, Reason = result.Reason,
                 AssistantResponse = result.Outcome == ModelTurnOutcome.Succeeded
-                    ? ConversationResponse.FromResult(result, source.Message.Execution!) : null,
+                    ? ConversationResponse.FromResult(result, source.Message.Execution!, ConversationResponse.MaximumAnswerUtf8Bytes) : null,
                 Observations = result.Observations,
                 SubmittedContext = result.SubmittedContext,
                 ResourceLineage = result.ResourceLineage,

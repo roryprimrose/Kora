@@ -19,7 +19,7 @@ internal sealed partial class SessionsViewModel
     }), exception =>
     {
         Kora.Application.Diagnostics.ApplicationLog.Error(logger, exception, "Opening session permission grants");
-        status = "Permission grants unavailable: " + exception.GetType().Name;
+        status = "Kora couldn't open this session's permissions. Try again.";
         Notify();
     });
 }

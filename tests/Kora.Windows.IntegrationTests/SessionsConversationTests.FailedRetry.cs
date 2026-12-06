@@ -161,7 +161,7 @@ public sealed partial class SessionsConversationTests
                 else
                 {
                     await model.CancelRunningConversationAsync();
-                    model.RunningConversationStatus.Should().Contain("Cancelling");
+                    model.RunningConversationStatus.Should().Contain("Stopping");
                 }
                 operation.IsCompleted.Should().BeFalse();
                 composed.Turns.IsQuiescent.Should().BeFalse();

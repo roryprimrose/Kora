@@ -13,8 +13,8 @@ retirement work and constrains future feature selection.
 and conversation views are available. Model-backed answers, hosted requests and
 reviewed tool-result workflows have implementations, but no approved runtime
 profiles are enabled in this build. Installing a model does not enable them.
-Script-backed skills, general application launching and hands-free wake remain
-unavailable. This is not a qualified release; see the
+Script-backed skills and general application launching remain unavailable.
+The "Kora" wake word is available but hasn't been broadly tested. This is not a qualified release; see the
 [feature overview](features.md) and [current roadmap](Design/Implementation_Roadmap.md).
 
 ## Start here

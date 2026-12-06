@@ -3,9 +3,11 @@
 You can use Kora without an AI account or a microphone. Type **Kora, help**
 (using your assistant name) in the chat, then configure voice only if you want it.
 
-**AI answers are unavailable in this build.** Built-in commands, speech,
-local previews and manual editors remain available. Model setup can check or
-install components, but does not enable an AI model for this release.
+**AI answers come from the on-device Ollama model or an online service you sign in to.**
+Install Ollama and a model from **Settings > Readiness**, then choose which
+installed model answers under **Settings > Providers** or in a chat's model picker. Every on-device answer is
+labelled "Answered by the on-device model; check important facts." Built-in
+commands, speech, local previews and manual editors work without a model.
 
 ## Requirements
 
@@ -36,7 +38,7 @@ Kora performs a readiness check and discovers:
 - a loopback Ollama endpoint and its model catalogue; and
 - available Windows speech dependencies.
 
-The Readiness tab lists setup tasks and their current results. The built-in
+The Readiness tab shows each requirement once, with its current status. The built-in
 **what are you currently working on** and **what do you have left to do**
 commands report blockers without requiring a language model. Kora initializes
 its own SQLite schema automatically, but preserves an existing database if an
@@ -46,8 +48,8 @@ reported as broken; Kora does not download SQLite or use an arbitrary
 machine-installed copy. If local inference is not ready at startup, Kora opens
 Settings on the Readiness tab so you can inspect the problem and decide whether
 to run setup. Ollama is never installed
-automatically: select **Review local model setup** on the Readiness tab,
-review the download and machine changes, and explicitly approve the pinned
+automatically: on the Readiness tab, open the on-device AI model's settings menu (the
+cog) and select **Install**, read the download and machine changes, and select **Install and verify** to approve the pinned
 Ollama 0.35.1 per-user install and qwen3:1.7b model (about 1.36 GB).
 Kora reuses healthy components and checks the expected model files. Passing
 setup is not permission or release approval to generate answers: this build
@@ -59,7 +61,8 @@ their separate script runtime is not approved for use.
 PowerShell 7 is a separate required setup task for script-backed
 actions. Kora checks it on startup and refresh, including after a previously
 working installation disappears or fails. If missing or unhealthy, open
-**Settings > Readiness > Review PowerShell 7 setup** and approve the
+**Settings > Readiness**, open PowerShell 7's settings menu (the cog), select
+**Install** and approve the
 per-user `Microsoft.PowerShell` installation through winget. Kora reuses a
 healthy PowerShell 7.4-or-newer runtime without installing anything, and
 verifies the executable after setup. This never approves or runs a skill
@@ -83,8 +86,8 @@ actions appear as links below the message. Select **Review voice settings** to
 open **Settings > Speech & audio** directly; Kora does not open Settings until
 you choose that action.
 With saved consent, safe startup arms push-to-talk even if
-local inference or PowerShell setup still needs attention. It does not open
-ambient capture: production wake is unavailable. If no usable
+local inference or PowerShell setup still needs attention. It listens for
+"Kora" only if you turned on the [wake word](voice-and-audio.md#wake-word). If no usable
 microphone or recognizer is available, Kora remains visual and reports what
 needs attention.
 
@@ -129,8 +132,9 @@ explain the difference between installation, permission and availability.
 To keep work in a named conversation, open [Sessions](sessions-window.md#expand-and-collapse-the-interaction-window)
 and pick or start a chat. With the current unavailable provider, a message's
 outcome is a Kora status, not an
-AI reply. Unsent text stays in memory per conversation and is lost on exit,
-forced termination or privacy clearing; it is not automatically saved.
+AI reply. Unsent text is kept per conversation and saved when you exit, so it is
+back when you next open that conversation. Forced termination or privacy clearing
+can still lose it.
 
 ## Preview speech
 

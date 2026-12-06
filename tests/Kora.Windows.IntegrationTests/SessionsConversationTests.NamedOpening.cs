@@ -169,7 +169,7 @@ public sealed partial class SessionsConversationTests
             await f.Initialize(expanded: true);
             var prior = f.Model.SelectedSessionRecord;
             await f.Start("open conversation \"Missing\"", false);
-            f.Native.Main.ResponseBody.Should().Contain("No exact readable-name match");
+            f.Native.Main.ResponseBody.Should().Contain("No conversation with that name was found");
             f.Model.SelectedSessionRecord.Should().Be(prior);
             f.Model.ComposerBody.Should().Be("other conversation memory only");
             f.Adapter.Calls.Should().Be(2);

@@ -89,7 +89,6 @@ public sealed class InstructionUseWorkflowTests
                 f.Source = (await store.Write("example", null, document, () => true, f.Native.Token)).Current!;
                 var revisions = new InstructionRevisionCatalogue(f.Native);
                 f.Native.ArtifactCatalogue.Publish(revisions.Reconcile([f.Source.Document.Definition with { OwnedInstructionRevision = f.Source.Revision }]));
-                revisions.CompleteActivation(f.Source, revisions.PrepareActivation(f.Source), f.Native.ArtifactCatalogue);
                 var runtime = new Kora.Tools.Runtime.RecordedRuntimeObservation(f.dependencies);
                 var registry = new ReadOnlyCapabilityRegistry(f.Native.Access, new(), new(), new(new Kora.Application.AssemblyApplicationInfo()),
                     new(f.dependencies), new(runtime), new(runtime), NullLogger<ReadOnlyCapabilityRegistry>.Instance);

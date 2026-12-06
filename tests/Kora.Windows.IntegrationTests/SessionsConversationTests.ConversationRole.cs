@@ -74,7 +74,7 @@ public sealed partial class SessionsConversationTests
                 Click(workspace, "SearchConversation");
                 await workspace.ConversationOperation;
                 model.ConversationSearchMessages.Should().BeEmpty("HOST must not interpret a USER's Denied word as status");
-                model.ConversationSearchStatus.Should().Contain("Observed 0 exact HOST").And.Contain("scanned 26");
+                model.ConversationSearchStatus.Should().Be("No matches found.");
                 model.ConversationQuery = "Unavailable";
                 Click(compact, "SearchConversation");
                 await compact.ConversationOperation;
@@ -96,7 +96,7 @@ public sealed partial class SessionsConversationTests
                 await model.SearchConversationAsync();
                 reader.Reads.Should().Be(reads);
                 model.ConversationSearchMessages.Should().BeEmpty();
-                model.ConversationSearchStatus.Should().Contain("InvalidRole");
+                model.ConversationSearchStatus.Should().Contain("Kora can't search for that");
                 model.ComposerBody.Should().Be("independent dirty buffer");
                 Click(compact, "ClearConversationSearch");
                 model.ConversationRole.Should().Be(ConversationSearchRole.All);

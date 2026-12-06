@@ -80,7 +80,7 @@ public sealed partial class OwnedInstructionEditorActions
                 ValidateRenameNamespace(proposal);
                 var reloadRevision = catalogue.ReloadFailureRevision;
                 var heldCandidates = review.Candidates.Select(item => Matches(item, proposal.Source.Name)
-                    ? item with { IsUseEnabled = false, PreservesCapturedUse = false } : item).ToArray();
+                    ? item with { IsUseEnabled = false } : item).ToArray();
                 bool RenameCurrent() => current() && catalogue.ReloadFailureRevision == reloadRevision
                     && catalogue.Candidates.SequenceEqual(heldCandidates);
                 HoldRevision(proposal.Source.Name);
@@ -107,7 +107,7 @@ public sealed partial class OwnedInstructionEditorActions
             catch (Exception exception)
             {
                 catalogue.Update(items => items.Select(item => Matches(item, proposal.Source.Name) || Matches(item, proposal.DestinationName)
-                    ? item with { IsUseEnabled = false, PreservesCapturedUse = false } : item).ToArray());
+                    ? item with { IsUseEnabled = false } : item).ToArray());
                 var uncertain = published || exception is InstructionRenameUnconfirmedException;
                 auditLog.Write(audit.WithOutcome(uncertain ? SecurityAuditOutcome.Unknown
                     : exception is OperationCanceledException ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed,

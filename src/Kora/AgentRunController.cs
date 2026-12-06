@@ -135,7 +135,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Agent run unavailable, revoked or unconfirmed. Inspect the exact conversation; no automatic retry.");
+            main.ReportHostInteractionFailure("The agent didn't finish, or Kora couldn't confirm it did. Check the conversation before trying again.");
         }
     }
 
@@ -165,7 +165,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
         {
             Failed(logger, exception.GetType().Name);
             opened.Status.Text = "Named agent unavailable, missing, ambiguous or revoked. No fallback agent or execution. Start a fresh command.";
-            main.ReportHostInteractionFailure("Named agent invocation unavailable. Review the registered sources and start a fresh exact command.");
+            main.ReportHostInteractionFailure("Kora couldn't find or start that agent. Check the agent's name and try again.");
         }
     }
 
@@ -393,7 +393,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Agent resource release is unconfirmed. No replay or successful cancellation claimed.");
+            main.ReportHostInteractionFailure("Kora couldn't confirm the agent stopped cleanly. It won't be run again automatically.");
         }
     }
     private async Task JoinActive()

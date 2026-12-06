@@ -277,8 +277,10 @@ public sealed class NativeTableRowInspectionTests
     private static (DetailWindow Window, DetailViewerState State, NativeTableControl Table) Open(
         string source = Source, Func<bool>? admission = null)
     {
+        // Kora's own help pages (embedded documents) show plain tables, so use a retained history document.
         var content = new AdmittedDetailContent(new(new(Guid.NewGuid()), 1), DetailContentKind.Markdown,
-            DetailContentOrigin.EmbeddedDocument, DetailSensitivity.Public, "Table", "Exact immutable test", source);
+            DetailContentOrigin.SessionHistory, DetailSensitivity.Public, "Table", "Exact immutable test", source,
+            historySession: new(Guid.NewGuid()));
         var state = new DetailViewerState(content, admission);
         var result = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance, pipeTablesAvailable: true)
             .Render(source, format: NativeDetailFormat.PipeTablesV2);

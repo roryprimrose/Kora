@@ -99,8 +99,7 @@ public sealed partial class SessionsConversationTests
                 dispatcher.Drain();
                 if (retirement is "current")
                 {
-                    model.RunningConversationStatus.Should().Contain("Running")
-                        .And.Contain(provenance.Request.TaskId.Value.ToString("D"));
+                    model.RunningConversationStatus.Should().Contain("Writing an answer");
                     model.CanCancelRunningConversation.Should().BeTrue();
                 }
                 else
@@ -134,7 +133,7 @@ public sealed partial class SessionsConversationTests
                 dispatcher.Drain();
                 if (retirement is "close")
                 {
-                    model.RunningConversationStatus.Should().Contain("cleared");
+                    model.RunningConversationStatus.Should().BeEmpty();
                     model.CanCancelRunningConversation.Should().BeFalse();
                 }
             }
@@ -216,7 +215,7 @@ public sealed partial class SessionsConversationTests
                 await deletion;
                 try { await submission; }
                 catch (ConversationSubmissionUnconfirmedException) { }
-                model.StopAndDeleteStatus.Should().Contain("logically deleted");
+                model.StopAndDeleteStatus.Should().BeEmpty("a completed stop and delete is routine");
                 (await f.Store.ReadHistoryAsync(original, null, 50, f.Token)).Disposed.Should().BeTrue();
                 dispatcher.Drain();
                 otherDispatcher.Drain();

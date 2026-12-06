@@ -6,4 +6,5 @@ public sealed record CapabilityInputResult(
     Kora.Core.Maintenance.ReleaseVersion? ReleaseVersion = null, string? SettingsQuery = null,
     Kora.Core.Screen.ScreenCaptureRequest? ScreenCapture = null, InventoryQuery? Inventory = null,
     SessionMetadataSubject? SessionSubject = null, Kora.Core.Mcp.ConversationMcpOperation? McpOperation = null,
-    SessionModelProposalInput? SessionModel = null);
+    SessionModelProposalInput? SessionModel = null,
+    Kora.Core.Scripts.ConversationScriptRequest? Script = null);

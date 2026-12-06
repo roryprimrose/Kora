@@ -36,6 +36,9 @@ public sealed partial class MainViewModel
     }
     public AsyncCommand RefreshWindowsSpeechRateCommand { get; }
     public AsyncCommand SaveWindowsSpeechRateCommand { get; }
+
+    /// <summary>Saves the slider's speed when the user lets go, only if it differs from the saved speed.</summary>
+    public AsyncCommand ApplyWindowsSpeechRateCommand { get; private set; } = null!;
     public AsyncCommand ResetWindowsSpeechRateCommand { get; }
     public bool CanInspectWindowsSpeechRate => audioPlaybackSettings.RateState is not null && IsCallMutationHostEligible
         && !rateControlActive && !IsResponseInteractionPending;

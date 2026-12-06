@@ -149,7 +149,7 @@ public sealed class SessionRetentionServiceTests : IDisposable
         fixture.Service.Start();
         fixture.Time.Timer!.Fire();
         await fixture.Dispatcher.Invoked.Task.WaitAsync(fixture.Token);
-        if (subscriber) { (await reported.Task.WaitAsync(fixture.Token)).Should().StartWith("Session retention held:"); }
+        if (subscriber) { (await reported.Task.WaitAsync(fixture.Token)).Should().StartWith("Old sessions couldn't be archived or deleted."); }
         fixture.Logger.Failures.Should().Be(1);
     }
 
@@ -178,7 +178,7 @@ public sealed class SessionRetentionServiceTests : IDisposable
         fixture.Service.Start();
         fixture.Time.Timer!.Fire();
 
-        (await reported.Task.WaitAsync(fixture.Token)).Should().StartWith("Session retention held:");
+        (await reported.Task.WaitAsync(fixture.Token)).Should().StartWith("Old sessions couldn't be archived or deleted.");
         fixture.Store.Calls.Should().Be(1);
         fixture.Logger.Failures.Should().Be(1);
         fixture.Logger.Completed.Should().Be(0);
@@ -194,6 +194,36 @@ public sealed class SessionRetentionServiceTests : IDisposable
         revoked.Should().Equal(fixture.Store.Id);
         await fixture.Service.DisposeAsync();
         fixture.Time.Timer.Disposed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Timer_shows_a_repeated_failure_once_until_a_run_succeeds()
+    {
+        await using var fixture = new Fixture();
+        fixture.Store.Failure = new IOException("Storage is unavailable.");
+        var reports = new List<string>();
+        fixture.Service.Failed += reports.Add;
+        fixture.Service.Start();
+
+        fixture.Time.Timer!.Fire();
+        await Until(() => reports.Count == 1);
+        fixture.Time.Timer.Fire();
+        await Until(() => fixture.Logger.Failures == 2);
+        fixture.Store.Failure = null;
+        fixture.Time.Timer.Fire();
+        await fixture.Logger.Completion.Task.WaitAsync(fixture.Token);
+        fixture.Store.Failure = new IOException("Storage is unavailable.");
+        fixture.Time.Timer.Fire();
+        await Until(() => reports.Count == 2);
+
+        reports.Should().HaveCount(2, "the repeated failure is shown once, and again only after a success");
+        reports.Should().OnlyContain(message => message.EndsWith("Reason: Storage is unavailable.", StringComparison.Ordinal));
+
+        async Task Until(Func<bool> done)
+        {
+            for (var attempt = 0; attempt < 500 && !done(); attempt++) { await Task.Delay(10, fixture.Token); }
+            done().Should().BeTrue();
+        }
     }
 
     private sealed class Fixture : IAsyncDisposable

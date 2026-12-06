@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Kora.Controls"
     x:Class="Kora.AnswerReviewPanel">
   <Expander Header="Answers not marked reviewed">
     <StackPanel Spacing="6">
@@ -16,7 +17,7 @@
           <DataTemplate>
             <StackPanel>
               <TextBlock Text="{Binding Sequence, StringFormat='Answer for message {0}'}" />
-              <TextBlock Text="{Binding SubmittedAt, StringFormat='Original submission UTC {0:O}'}" />
+              <TextBlock Text="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Original submission {0}'}" />
               <TextBlock Text="{Binding MarkedReviewed, StringFormat='Explicitly marked reviewed: {0}'}" />
             </StackPanel>
           </DataTemplate>

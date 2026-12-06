@@ -58,6 +58,50 @@ public sealed class SettingsSectionNavigationTests
         });
     }
 
+    [Fact]
+    public async Task HotReloadReplacesHostedSettingsWithAFreshViewOnTheSamePage()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var owner = new Avalonia.Controls.Window();
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            var shown = new List<SettingsView>();
+            owner.Show();
+            HeadlessSession.SetActivation(owner, true);
+            try
+            {
+                controller.BindWorkbench(() => owner, view =>
+                {
+                    shown.Add(view);
+                    owner.Content = view;
+                    owner.UpdateLayout();
+                });
+                controller.Navigate(SettingsSection.Calls, static () => true);
+                var stale = shown.Single();
+
+                stale.InitializeComponentState();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                shown.Should().HaveCount(2);
+                var fresh = shown[1];
+                fresh.Should().NotBeSameAs(stale);
+                fresh.IsNativePresented.Should().BeTrue();
+                fresh.SelectedPageName.Should().Be("CallsTab");
+                fresh.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedItem
+                    .Should().BeSameAs(fresh.FindControl<Kora.Controls.SettingsPage>("CallsTab"));
+                stale.IsNativePresented.Should().BeFalse();
+
+                stale.InitializeComponentState();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                shown.Should().HaveCount(2, "a replaced view no longer drives the host");
+                f.Main.IsVoiceEnabled.Should().BeFalse();
+            }
+            finally { owner.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData("settings")]
     [InlineData("readiness")]
@@ -80,7 +124,7 @@ public sealed class SettingsSectionNavigationTests
                     _ => f.Main.ShowSettings,
                 };
                 request.Should().NotThrow();
-                f.Main.ResponseBody.Should().Contain("Settings could not be opened");
+                f.Main.ResponseTitle.Should().Be("Settings can't open right now.");
                 owner.IsVisible.Should().BeFalse();
                 f.Main.IsVoiceEnabled.Should().BeFalse();
             }
@@ -102,9 +146,7 @@ public sealed class SettingsSectionNavigationTests
         {
             using var f = new NativeUxFixtureSession(Path.GetTempPath());
             await f.InitializeAsync();
-            var choose = 0;
-            using var controller = new SettingsWindowController(f.Main,
-                NullLogger<SettingsWindowController>.Instance, () => choose++);
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
             f.Main.CommandText = phrase;
             await f.Main.RunTypedCommand.ExecuteAsync();
             f.Main.Transcript.Should().StartWith("Settings section opened.");
@@ -118,7 +160,6 @@ public sealed class SettingsSectionNavigationTests
             f.Main.AssistantNameInput.Should().Be("Unsaved section draft");
             f.Main.IsManualCallActive.Should().BeFalse();
             f.Main.IsVoiceEnabled.Should().BeFalse();
-            choose.Should().Be(0);
             f.Main.ShowSettings();
             tabs.SelectedItem.Should().BeSameAs(window.FindControl<Kora.Controls.SettingsPage>(anchor));
             f.Main.ShowReadiness();

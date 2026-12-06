@@ -565,7 +565,7 @@ public sealed partial class MainViewModelTests
             RequestMessage = RequestMessage! with
             {
                 Revision = 3, Outcome = result.Outcome, Reason = result.Reason,
-                AssistantResponse = ConversationResponse.FromResult(result, RequestMessage.Execution!),
+                AssistantResponse = ConversationResponse.FromResult(result, RequestMessage.Execution!, ConversationResponse.MaximumAnswerUtf8Bytes),
             };
             TaskResult = TaskResult! with { Task = TaskResult.Task.Next(RequestMessage.ExpectedTaskState) };
             var task = SpeechTerminalReceiptFault switch

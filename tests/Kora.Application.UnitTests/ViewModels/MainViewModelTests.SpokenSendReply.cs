@@ -16,17 +16,17 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         await using var setting = new SpokenSendReplyConfigurationServiceTests.Fixture();
-        f.ViewModel.SpokenSendReplyStatus.Should().Contain("unavailable");
+        f.ViewModel.SpokenSendReplyStatus.Should().Contain("couldn’t be read");
         f.ViewModel.BindSpokenSendReplyConfiguration(setting.Service);
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeTrue();
-        f.ViewModel.SpokenSendReplyStatus.Should().Contain("On.");
+        f.ViewModel.SpokenSendReplyStatus.Should().Be("On.");
         f.ViewModel.CanChangeSpokenSendReplies.Should().BeFalse();
         await f.ViewModel.EnableSpokenSendRepliesCommand.ExecuteAsync();
         setting.Store.Writes.Should().Be(0);
         f.ViewModel.BindSpokenSendReplyNativeLifetime(static () => true);
         await f.ViewModel.EnableSpokenSendRepliesCommand.ExecuteAsync();
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeTrue();
-        f.ViewModel.SpokenSendReplyStatus.Should().Contain("On.");
+        f.ViewModel.SpokenSendReplyStatus.Should().Be("On.");
         await f.ViewModel.DisableSpokenSendRepliesCommand.ExecuteAsync();
         f.ViewModel.AreSpokenSendRepliesEnabled.Should().BeFalse();
         f.ViewModel.SpokenSendReplyStatus.Should().Contain("Off.");
@@ -297,7 +297,7 @@ public sealed partial class MainViewModelTests
                 fresh ? null : review.Candidates[0].Entry);
             await using var reply = f.ViewModel.CreateSessionRoutingSpokenSendReply(review, selection, admitted)!;
             var operation = reply.StartAsync();
-            f.TextToSpeech.SpokenText.Should().Be("Send to " + (fresh ? "New conversation" : "Presented") + ": original?");
+            f.TextToSpeech.SpokenText.Should().Be("Send to " + (fresh ? "New session" : "Presented") + ": original?");
             f.Voice.RaiseTranscript("send", 1);
             (await operation)!.Choice.Should().Be(Kora.Application.Hosting.SessionRouting.SessionRoutingVoiceReply.SessionRoutingVoiceChoice.Submit);
             f.ViewModel.ReleaseSessionRoutingVoiceReply(reply);

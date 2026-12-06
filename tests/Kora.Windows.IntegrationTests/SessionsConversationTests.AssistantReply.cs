@@ -179,7 +179,7 @@ public sealed partial class SessionsConversationTests
                 Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.HostSystem),
                 Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
             await model.ConfirmAssistantReplyAsync();
-            model.ConversationStatus.Should().Contain("original native user authority");
+            model.ConversationStatus.Should().Contain("only be done by you in the Kora window");
         }
         if (change is "wrong-row")
         {

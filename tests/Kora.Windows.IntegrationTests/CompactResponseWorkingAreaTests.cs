@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -164,6 +165,34 @@ public sealed class CompactResponseWorkingAreaTests
     }
 
     [Fact]
+    public async Task KoraStatusPushesHostedViewsDownAndMarksFailures()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
+            await fixture.InitializeAsync();
+            fixture.Main.ReportHostInteractionFailure("Microphone unavailable");
+            var window = new ResponseWindow(fixture.Main);
+            try
+            {
+                window.ShowResponse();
+                var hosted = new Border { Height = 200 };
+                window.ShowHostedView(WorkbenchActivity.Settings, hosted);
+                window.UpdateLayout();
+                var status = window.FindControl<Border>("KoraStatusLine")!;
+                status.IsEffectivelyVisible.Should().BeTrue();
+                status.Classes.Should().Contain("failure");
+                window.FindControl<Avalonia.Controls.Shapes.Path>("KoraStatusWarningIcon")!.IsVisible.Should().BeTrue();
+                window.FindControl<Avalonia.Controls.Shapes.Path>("KoraStatusInfoIcon")!.IsVisible.Should().BeFalse();
+                var statusBottom = status.TranslatePoint(new Point(0, status.Bounds.Height), window)!.Value.Y;
+                hosted.TranslatePoint(default, window)!.Value.Y.Should().BeGreaterThanOrEqualTo(statusBottom,
+                    "the status takes its own space instead of covering the top of a hosted view such as the Settings search box");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task DismissedKoraStatusReturnsOnlyForANewMessage()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -224,6 +253,32 @@ public sealed class CompactResponseWorkingAreaTests
         });
     }
 
+    [Fact]
+    public async Task MessageBoxShowsTheTextCursorOverItsPlaceholderAndText()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
+            await fixture.InitializeAsync();
+            var window = new ResponseWindow(fixture.Main);
+            try
+            {
+                window.ShowResponse();
+                window.SessionView.IsVisible = true;
+                window.UpdateLayout();
+                var composer = window.SessionView.FindControl<TextBox>("SessionComposer")!;
+                composer.ApplyTemplate();
+                var parts = composer.GetVisualDescendants().OfType<InputElement>().ToArray();
+                var placeholder = parts.OfType<TextBlock>().Single(part => string.Equals(part.Name, "PART_Placeholder", StringComparison.Ordinal));
+                placeholder.Text.Should().NotBeNullOrEmpty("the empty message box shows its placeholder over the input area");
+                new InputElement[] { placeholder, parts.OfType<TextPresenter>().Single() }.Should().OnlyContain(
+                    part => part.Cursor != null && string.Equals(part.Cursor.ToString(), "Ibeam", StringComparison.Ordinal),
+                    "window text styles must not replace the message box text cursor");
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, true, false)]
@@ -257,7 +312,7 @@ public sealed class CompactResponseWorkingAreaTests
                     title.BringIntoView();
                     window.UpdateLayout();
                     point = title.TranslatePoint(new Point(2, 2), window)!.Value;
-                    title.Cursor!.ToString().Should().Be("Arrow");
+                    title.Cursor.Should().BeNull("response text uses the default arrow; the window has no drag surface");
                 }
                 var button = rightButton ? MouseButton.Right : MouseButton.Left;
                 window.MouseDown(point, button);

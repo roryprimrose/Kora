@@ -11,9 +11,12 @@ public sealed partial class MainViewModelTests
     {
         var fixture = new Fixture();
         fixture.ViewModel.ReportHostInteractionFailure("Storage unavailable. No successful query receipt.");
-        fixture.ViewModel.ResponseTitle.Should().Be("Native question unavailable.");
+        fixture.ViewModel.ResponseTitle.Should().Be("That didn't work.");
         fixture.ViewModel.ResponseBody.Should().Contain("No successful query receipt");
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
+        fixture.ViewModel.ReportSessionRetentionFailure("Old sessions couldn't be archived or deleted.");
+        fixture.ViewModel.ResponseTitle.Should().Be("Old sessions weren't cleaned up.");
+        fixture.ViewModel.ResponseBody.Should().Contain("couldn't be archived");
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
     }
 }

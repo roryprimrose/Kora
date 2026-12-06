@@ -9,9 +9,9 @@ internal sealed partial class SessionsViewModel
         if (!CanCompose || selected?.Authority.SessionId != receipt.Message.Request.SessionId
             || selected.Authority.Generation != receipt.Message.Generation) { return; }
         if (!PublishConversationCompletion(receipt.Message)) { return; }
-        conversationStatus = "Original request: " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-            + (receipt.Message.AssistantResponse is null ? ". No assistant answer was retained." : ". Genuine ASSISTANT answer retained.")
-            + " Existing unsent input is unchanged.";
+        conversationStatus = receipt.Message.AssistantResponse is null
+            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : string.Empty;
         NotifyConversation();
     }
 }

@@ -92,8 +92,8 @@ internal sealed partial class SessionsViewModel
         selectionEpoch++;
         historySearchRevision = access.ControlRevision;
         status = LocalFileRetrievalPolicy.TryQuery(historyQuery, out _)
-            ? "Query or receipt filters changed; start a fresh exact-session search. Any adds no restriction; results are passive citations only."
-            : "Enter 1-256 characters / 512 UTF-8 bytes containing 1-32 distinct whole words of at most 64 characters. Query/results are volatile.";
+            ? string.Empty
+            : "Enter up to 32 words to search for (no more than 256 characters, and no word longer than 64 characters).";
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(Detail));
         NotifyHistory();
@@ -148,12 +148,10 @@ internal sealed partial class SessionsViewModel
             history = new(result.SessionId, result.Generation, result.Disposed, result.Snapshot, result.Records, null);
             Detail = Encoding.UTF8.GetString(SessionCommandResult.Serialize(new("observed", SessionHistorySearchPage.Scope)
                 { HistorySearch = result }));
-            status = "Passive lexical search: " + result.Records.Length.ToString(CultureInfo.InvariantCulture)
-                + " matches, " + result.Scanned.ToString(CultureInfo.InvariantCulture) + " scanned, "
-                + result.Gaps.ToString(CultureInfo.InvariantCulture) + " baseline/unavailable/redacted gaps, "
-                + result.OmittedMatches.ToString(CultureInfo.InvariantCulture) + " oversized matching receipts omitted. "
-                + (result.Next is null ? "End of snapshot." : "Continue the snapshot, including after an empty page.")
-                + " Query is volatile; no activity, authority or question target changed.";
+            status = (result.Gaps + result.OmittedMatches == 0 ? string.Empty
+                    : "Some activity couldn't be searched because it was deleted, unavailable or too large. ")
+                + (result.Records.Length != 0 ? string.Empty
+                    : result.Next is not null ? "No matches yet. Choose Next to keep searching." : "No matches found.");
         }
         finally { historySearchCancellation = null; }
     }, passive: true);

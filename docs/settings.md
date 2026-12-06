@@ -11,24 +11,22 @@ or [setup](#readiness). For named local folders, see [Knowledge sources](knowled
 Appearance, speech, response and call settings are on
 [Appearance, speech and call settings](settings-appearance-and-voice.md).
 
-**Source-specific capture limits:** in **Knowledge > Manage knowledge sources**, reload and select one source, get its desired/current-captured limits, then review lower file-count/per-file-byte/total-byte limits or reset and separately confirm/cancel. [Exact controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source) affect only its next separately reviewed refresh, never a pending/pinned capture. They are not shared generic model settings.
+**Knowledge source limits:** in **Customizations > Knowledge sources**, select one source and use **Show limits**, **Lower limits** or **Reset limits** to set how many files and bytes its next refresh can copy. See [the controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source). The new limits apply only when you next refresh that source, and only to that source.
 
-**Production-qualified local AI answers remain unavailable.** Online models are
-available after you sign in under [Accounts](#accounts).
+**AI answers come from the on-device model or an online service you sign in to.**
+On-device answers are labelled "Answered by the on-device model; check important
+facts." Online models are available after you sign in under [Accounts](#accounts).
 A saved preference is not proof that its model or service can run.
 
-Every build offers the same reviewed capabilities. Local models use the existing
-user-reviewed live evaluation with an exact installed, running Ollama model;
-evaluation downloads nothing and starts no runtime. Kora-name wake requires
-prepared, verified assets and listening consent; after restart, Verify again.
-Acoustic accuracy is not qualified and wake during playback remains unavailable.
-Fixed bundled workers require a prepared protected runtime and exact package
-grants/action confirmation. Forget runtime registration disables that worker.
-Listening Off and ending local evaluation remain available independently.
-Setup starts no listening, inference or fixed action
-([local evaluation](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs),
-[wake preparation](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs),
-[worker setup](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
+Every build offers the same features. On-device answers use the installed,
+running Ollama model you choose in Settings and are labelled for you to check;
+Kora downloads nothing and starts no runtime. Listening for "Kora" needs its
+speech data downloaded and checked, and your permission to listen; Kora checks
+the data again each time it starts. Wake accuracy isn't measured, and wake
+doesn't work while Kora is playing sound. Built-in skills need PowerShell
+prepared for them and your approval for each action. Forgetting the PowerShell
+registration turns built-in skills off. Setting things up never starts
+listening, answering or an action.
 
 Open Settings by:
 
@@ -195,35 +193,37 @@ You can also type or say (with the assistant name) **keep going**, **keep going 
 **Permission cards pause the clock.** While a permission card for a running turn is open (for example a web page, MCP or hosted-request review), the turn waits for your decision with no time limit, and its check-in interval and other time limits pause until you decide.
 Cancelling a turn does not prove a remote provider physically stopped ([lifecycle](../Design/Task_Lifecycle.md#defaults-and-bounds)).
 
-## Start Kora at Windows logon
+## Start Kora when you sign in
 
-In **Settings > Appearance > Start Kora at Windows user logon**, choose **Inspect** to see last confirmed saved intent and the observed registration. Choose **Review enable**, **Review disable**, or **Reset setting** in the startup cog menu, read the complete review, then separately choose **Confirm startup change** ([native controls](../src/Kora/SettingsWindow.axaml)).
-**Cancel startup review** changes nothing. Reset removes the owned registration and saved intent ([shared workflow](../src/Kora.Application/ViewModels/MainViewModel.LogonStartup.cs)).
+In **Settings > Appearance > Start Kora when you sign in**, tick **Start automatically** to have Kora start in the background each time you sign in to Windows; untick it to stop. The checkbox shows whether Windows currently starts Kora, and the change applies as soon as you click. **Reset setting** in the cog menu turns it off and removes the saved choice ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.LogonStartup.cs)).
+
+If Kora can't use this setting, the checkbox is unavailable and a short reason appears below it, for example when Kora isn't installed through its installer or is turned off in Windows Startup apps. Kora never overwrites another startup entry ([Windows boundary](../src/Kora.Windows/Startup/WindowsLogonStartupRegistration.cs)). If a change can't be confirmed, Settings says so; close and reopen Settings to see the real state. A write may have persisted and is not rolled back or retried automatically.
 
 Typed commands use `check start at logon`, `enable start at logon`, `disable start at logon`, or `reset start at logon`; then separately `confirm start at logon change` or `cancel start at logon review`.
 For voice, use your current assistant name, for example **"Kora, enable start at logon"**, then **"Kora, confirm start at logon change"**. Reviews expire after 60 seconds; changed input, host state or installation requires a fresh review ([command grammar](../src/Kora.Application/Configuration/LogonStartupCommand.cs), [review owner](../src/Kora.Application/Configuration/LogonStartupConfigurationService.cs)).
 
-This is opt-in and current-user installed Kora only. A developer checkout, older install without location metadata, machine-wide entry, foreign command or Windows-disabled startup remains **unavailable**. Use the owning installer or Windows Startup apps as indicated; Kora does not overwrite unknown entries.
-A failed/unconfirmed result can mean a write persisted: inspect registration, saved intent and audit before manual recovery, not an automatic retry ([Windows boundary](../src/Kora.Windows/Startup/WindowsLogonStartupRegistration.cs)).
+Nothing launches when you change the setting. Starting at sign-in uses the ordinary launch with fresh host, storage, consent, privacy and audio checks. It does not enable listening or grant model/network permission.
+What Kora shows when it starts is the separate choice below ([startup contract](../Design/Distribution_And_Updates.md#running-and-logon-startup)).
 
-Nothing launches during confirmation. Next logon uses the ordinary tray/minimal-shell launch and fresh host, storage, consent, privacy and audio checks. Startup registration does not enable listening or grant model/network permission.
-The separate manual presentation setting below does not affect logon ([startup contract](../Design/Distribution_And_Updates.md#running-and-logon-startup)).
+## When Kora starts
 
-## Normal manual startup presentation
+In **Settings > Appearance > When Kora starts**, choose what Kora shows when it starts, whether you open it or it starts when you sign in:
 
-In **Settings > Appearance > Normal manual startup presentation**, choose **Inspect**, then **Review tray/minimal** or **Review Main workspace**, read the review and separately choose **Confirm presentation change**. **Cancel presentation review** changes nothing. **Reset setting** in the cog menu also needs separate confirmation ([review and save](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+- **Nothing (tray icon only)** (default)
+- **Compact window**
+- **Expanded window**
 
-Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. Only confirmed intent is saved. An unavailable or unconfirmed result may mean a write persisted: inspect saved intent and audit before manual recovery; there is no automatic retry or rollback ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+The choice saves as soon as you pick it. **Reset setting** in the cog menu returns to the default ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
-The next launch through the supported installed Start Menu shortcut uses the choice. For a deliberate command-line manual launch, use `Kora.exe --manual-startup`. Argument-free direct launches, older shortcuts, Windows logon, setup completion, handoff and restart keep existing behavior. Older installations need the updated manual shortcut; Kora does not rewrite logon registration.
+Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. These commands choose **Nothing (tray icon only)** or **Expanded window**; **Compact window** is chosen in Settings ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
-**Main workspace** opens the existing workspace without focus activation, loading a session list, selecting a conversation, reading retained content or restoring unsent text. Use the existing controls to select/read or start input. **Tray/minimal** adds no workspace. No saved choice/reset preserves current initialization, including existing readiness, error and consent views; it is not a promise of one fixed window default.
+The choice applies however Kora starts: from the Start menu, at sign-in, after setup or by running `Kora.exe` directly.
 
-Locked/unknown privacy or ownership, an active/unknown call, pending decisions or changed intent hold presentation without deferred replay. This setting does not enable listening, AI services, network access or permissions. Saved intent is not startup readiness, and no installed logon or hardware qualification is claimed ([scope](../Design/User_Configuration.md#delivered-normal-manual-startup-presentation)).
+Either window opens without taking focus, selecting a conversation, reading saved content or restoring unsent text. If your PC is locked, a call is active or a decision is waiting, nothing extra opens and the choice is not replayed later. This setting does not enable listening, AI services, network access or permissions ([scope](../Design/User_Configuration.md#delivered-normal-manual-startup-presentation)).
 
 ## Conversational voice replies
 
-In **Settings > Speech & audio**, the single **Automatic voice replies** card controls eligible clarification replies and spoken send/cancel after destination readback. It is **On** by default. Choose **Turn off** to disable automatic reply windows, or **Turn on** to restore them. Push-to-talk and explicit reply controls still work under their existing gates. This device-local preference does not grant listening permission or make an unavailable microphone or recognizer ready ([settings workflow](../src/Kora.Application/ViewModels/MainViewModel.ConversationalReplies.cs)).
+In **Settings > Speech & audio**, the **Answer questions by voice** checkbox on the **Automatic voice replies** card controls eligible clarification replies and spoken send/cancel after destination readback. It is checked by default. Clear it to turn automatic reply windows off, or check it to turn them back on. Push-to-talk and explicit reply controls still work under their existing gates. This device-local preference does not grant listening permission or make an unavailable microphone or recognizer ready ([settings workflow](../src/Kora.Application/ViewModels/MainViewModel.ConversationalReplies.cs)).
 
 This replaces the former **Enable conversational replies** and **Spoken send or cancel** opt-ins. If either has an explicit saved **Off**, the merged setting starts **Off**, even if the other was **On**. With no saved **Off**, including neither ever being set, it starts **On**. Existing choices are read without an unaudited startup write; the next confirmed change saves one atomic preference, which then takes precedence over the old choices. Malformed or unconfirmed migration input is rejected, not treated as a default.
 
@@ -257,7 +257,7 @@ If stopping is not accepted (for example the answer is already finishing), your 
 
 ## Independent ordinary conversations
 
-In Settings, **Independent ordinary conversations** lets you select a desired future maximum of **1** or **2** (default **2**), choose **Review maximum**, inspect the current/proposed values and shared device-local scope, then **Confirm maximum** or **Cancel review**.
+In Settings, **Independent ordinary conversations** lets you choose a maximum of **1** or **2** (default **2**). The choice applies when changed.
 Refresh is in the card's top-right cog menu, named **Ordinary conversation execution maximum actions** for accessibility. Its **Refresh ordinary conversation execution maximum** action keeps the same private-host admission as Review; an unavailable preference leaves the controls disabled. Opening the menu changes no preference. Reviewing or saving starts no work and cancels no work ([shared preference workflow](../src/Kora.Application/Configuration/ConversationExecutionConfigurationService.cs)).
 
 Equivalent original typed or activated commands are `get conversations.execution-maximum`, `review conversations.execution-maximum to 1` (or `2`), `confirm conversations.execution-maximum`, and `cancel conversations.execution-maximum`.
@@ -291,15 +291,11 @@ confirmation that records have been removed.
 
 ### Undo the last registered settings change
 
-At the top of Settings, choose **Undo the last settings change**. Inspect the exact current and previous preference, saved/default source and shared device-local scope. Separately choose **Confirm settings undo**, or **Cancel settings undo** to write nothing. Review lasts 60 seconds ([shared undo workflow](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+Settings has no undo buttons; you can change a preference back directly on its Settings page. For registered appearance/presence preferences, summary caps, Kora volume, ordinary response mode and response timeout, you can also type **undo the last settings change** to review the exact current and previous preference, saved/default source and shared device-local scope. Then separately type **confirm settings undo**, or **cancel settings undo** to write nothing. Activated voice uses the current name, for example **"Kora, undo the last settings change"**. Review lasts 60 seconds ([shared undo workflow](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs), [command route](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
 
-**Confirm settings undo** and **Cancel settings undo** are disabled and skipped by Tab navigation until a current review can be confirmed ([native controls](../src/Kora/SettingsWindow.axaml), [keyboard regression](../tests/Kora.Windows.IntegrationTests/BoundedSurfaceAccessibilityTests.cs)).
+There is only one candidate from this run: the last confirmed registered appearance/presence, summary-cap, Kora-volume, ordinary response-mode or response-timeout change. Restoring a default removes the saved override; summary limits restore the exact previous pair. Undo is unavailable after restart or privacy/lifecycle closure, and cannot overwrite externally changed or unconfirmed preferences. A successful undo is a new audited save, consumes that candidate and offers no redo ([registered settings](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs), [undo validation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
-There is only one candidate from this run: the last confirmed registered appearance/presence, summary-cap, Kora-volume or ordinary response-mode change. Restoring a default removes the saved override; summary limits restore the exact previous pair. Undo is unavailable after restart or privacy/lifecycle closure, and cannot overwrite externally changed or unconfirmed preferences. A successful undo is a new audited save, consumes that candidate and offers no redo ([registered settings](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs), [undo validation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
-
-For registered appearance/presence preferences, summary caps, Kora volume, ordinary response mode and response timeout, type **undo the last settings change**, then separately **confirm settings undo** or **cancel settings undo**. Activated voice uses the current name, for example **"Kora, undo the last settings change"** ([command route](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
-
-Review by voice and confirm in native Settings, or review in native Settings and confirm by voice, without starting over. Appearance/presence undo added under D9 requires complete spoken setting/current/prior saved-or-default readback through speech policy before voice confirmation; forbidden or failed readback refuses the spoken route. Voice-originated review keeps its consent, call restrictions and typed voice audit when confirmed natively. Changed state requires fresh review ([shared owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+Review by voice and confirm by typing, or review by typing and confirm by voice, without starting over. Appearance/presence undo requires complete spoken setting/current/prior saved-or-default readback through speech policy before voice confirmation; forbidden or failed readback refuses the spoken route. Voice-originated review keeps its consent, call restrictions and typed voice audit when confirmed by typing. Changed state requires fresh review ([shared owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
 Only future eligible output changes. Undo does not replay speech, call an AI, restore microphone consent, listening, permissions or grants, change providers/devices/retention/security, or reverse external actions. If a save is unconfirmed, inspect the saved preference and audit before explicit recovery; Kora does not guess whether to retry or roll back ([scope and recovery](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
@@ -366,7 +362,7 @@ Always show, presence timeout, questions, approvals and response action links re
 ### Navigate without changing a preference
 
 The [seven exact Settings-tab commands](commands.md#open-an-exact-settings-tab) select Appearance, Speech & audio, Responses, Sessions or Calls in this same singleton window.
-`open microphone settings` and `open audio settings` only navigate to Speech & audio; Choose microphone, consent, listening, provider Refresh and all Save/Apply actions remain separate explicit native controls ([controller](../src/Kora/SettingsWindowController.cs), [named tabs](../src/Kora/SettingsWindow.axaml)).
+`open microphone settings` and `open audio settings` only navigate to Speech & audio; microphone choice, consent, listening, provider Refresh and all Save/Apply actions remain separate explicit native controls ([controller](../src/Kora/SettingsWindowController.cs), [named tabs](../src/Kora/SettingsWindow.axaml)).
 
 Opening Calls does not activate manual-call mode. Opening Responses does not replay or reveal retired private content.
 Navigation preserves unsaved fields and pending questions/approvals; unavailable or stale admission is reported in the transcript without opening a substitute tab ([workflow](../src/Kora.Application/ViewModels/MainViewModel.SettingsSectionNavigation.cs), [tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.SettingsSectionNavigation.cs)).
@@ -445,7 +441,7 @@ This does not change speech/listening/captions, call/privacy policy, approval au
 
 ### Read-only hypothetical policy preview
 
-In **Settings > Sessions**, refresh the saved archive and deletion settings, choose separate proposed archive/deletion days, then select **Preview affected sessions**. Choosing days alone does nothing. The proposal must have archive before deletion, within the existing 1-365 day policy bounds ([proposal controls](../src/Kora/SettingsWindow.axaml)).
+In **Settings > Sessions**, change the archive or deletion days. The sessions the new limits would affect are previewed under the fields, and the change is saved when you press Enter or leave the field. The proposal must have archive before deletion, within the existing 1-365 day policy bounds ([proposal controls](../src/Kora/SettingsWindow.axaml)).
 
 Complete separates hypothetical newly due archive/delete counts from already-due recorded deadlines and kept, work-held, unknown-hold and removed exclusions. Deletion takes precedence over archive.
 Question status is not read from private payloads, so retained questions are conservatively excluded as unknown. These are not cleanup eligibility or storage-removal forecasts ([aggregation and metadata reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.RetentionPlanner.cs)).
@@ -567,7 +563,7 @@ See the [canonical bounded contract](../Design/User_Configuration.md#delivered-b
 
 ## Release maintenance (notify-only)
 
-Open **Settings > Maintenance > Review update options**.
+Open **Settings > Maintenance**. Update-check settings apply when changed.
 This is metadata review/browser navigation, not an installer or updater.
 
 - Production / Preview - Stable only / explicit published-beta opt-in; no drafts
@@ -591,16 +587,45 @@ Complete readback includes the exact external version/URL for Open, or the netwo
 
 The model-location controls set where Kora is allowed to use AI:
 
-- **Allow local models** is on by default. It is a location permission, not runtime/model qualification.
-  The release must also approve a particular model and you must review access
-  to its running instance. This build approves no local model profile.
-  Turning it off cancels an in-flight local request and prevents later
-  requests from reaching Ollama.
-- **Allow hosted models** is off by default. Copilot has a separate explicit
-  [live-evaluation runtime/account setup](copilot-requests.md); Claude's
-  account-use approval remains unavailable.
-  Enabling this permission neither signs in nor sends data,
+- **Allow local models** is on by default. Answers come from the installed
+  Ollama model chosen for **On-device (Ollama)** under **Default service and
+  model** in **Providers**, or in a chat's model picker, while Ollama is
+  running. Turning it off cancels an in-flight local request and prevents
+  later requests from reaching Ollama.
+- The on-device service lists the models already installed in the running
+  Ollama. **Readiness > Install** downloads **qwen3:1.7b**. Use **Refresh** in
+  the **Default service and model** cog menu after installing or removing a
+  model. Listing reads only `127.0.0.1:11434`; it never downloads or starts a
+  model. If the chosen model isn't installed, on-device answers are
+  unavailable until you choose an installed one; Kora never picks another
+  model or service for you. No model has passed Kora's answer-quality checks,
+  so every on-device answer is labelled
+  "Answered by the on-device model; check important facts."
+- **Allow hosted models** is off by default. Sign in to Copilot or Claude under
+  [Accounts](#accounts); Kora then sends their requests automatically and
+  records each send. Enabling this permission neither signs in nor sends data,
   and there is no automatic cloud fallback.
+- **Longest reply the on-device model can write** and **Longest reply Claude
+  can write** set how much that model can write in one conversation reply:
+  its answer, any script it offers to run, and the part of the script's
+  output that goes back to it. Choose **Small (4 KB)**, **Medium (8 KB)**
+  (the default), **Large (32 KB)** or **Extra large (64 KB)**; the choice
+  applies when you change it and **Reset** in the row's cog menu returns it
+  to Medium. A script the model writes can use up to half of the size, and
+  up to a quarter of it goes back to the model from running the script; the
+  whole report is still shown in the conversation
+  ([Scripts the model offers to run](tools-and-built-in-skills.md#scripts-the-model-offers-to-run)).
+  An answer can use the whole size, and the conversation keeps it whole.
+  With Claude, each request may also be as large as the conversation needs
+  at that size, up to the model's own limit. Larger sizes can use more of
+  your Claude usage and make on-device answers slower. For the on-device model, Extra large works the
+  same as Large: a 32 KB script and result beside the conversation wouldn't
+  fit in the on-device model's memory. Each message uses the size saved when
+  it starts, so a change applies from your next message. Copilot answers
+  aren't affected. If a saved size can't be read, the row shows no choice
+  and that model's messages stop with an error until you choose a size
+  again ([preferences](../src/Kora.Application/Configuration/LocalModelReplySizePreferences.cs),
+  [sizes](../src/Kora.Core/Dependencies/ModelReplySizes.cs)).
 
 These device-local choices are applied immediately and retained across
 restarts. Exact built-in commands remain available when both choices are off.
@@ -630,13 +655,11 @@ Sign-in and sign-out are native-only. The exact `sign in providers.app.service` 
 **Settings > Providers > Default service and model** is configuration only. Initially the desired service is **On-device (Ollama)** if a supported Ollama installation is observed; otherwise **Not selected**. Unknown installation is not selected. A detected executable is not a running runtime, an available model, consent to generate, or account/egress authorization.
 
 1. Open the **Default service and model** actions cog and choose **Refresh** (**Refresh services and models** for accessibility). This checks the selected service, including an unsaved choice, without changing saved settings.
-2. Choose **Not selected**, **On-device (Ollama)**, **GitHub Copilot**, **Claude** or **Codex**. Picking a service changes the draft without changing saved settings or erasing other services.
-3. **Save default service**, or pick a model from the model list, choose its thinking level and conversation size, and **Save service and model settings**. The list is the same picker the chat window uses, showing pinned models first; search filters it (and says so when no model matches) and the pin button pins or unpins a model. Picking a model only fills the unsaved choices: it keeps the saved thinking level and conversation size when the new model offers them, and selects an option when it is the only one. If the saved pins can't be read, the list says so and the actions cog offers **Reset pinned models**. These correspond to the exact model/reasoning/context choices supplied by the service. Refresh again from the same cog after a completed save; reselect current advertised choices before a new change.
-4. With a current saved complete profile, use **Review model change**, **Review thinking level change** or **Review conversation size change**. Compare the current and proposed settings, then **Confirm model settings change** or **Cancel change**.
+2. Choose **Not selected**, **On-device (Ollama)**, **GitHub Copilot**, **Claude** or **Codex**. Picking a service saves it as the default without erasing other services' settings.
+3. Pick a model from the model list, then its thinking level and conversation size. They are saved together once all three are chosen. The list is the same picker the chat window uses, showing pinned models first; search filters it (and says so when no model matches) and the pin button pins or unpins a model. Picking a model keeps the saved thinking level and conversation size when the new model offers them, and selects an option when it is the only one. If the saved pins can't be read, the list says so and the actions cog offers **Reset pinned models**. These correspond to the exact model/reasoning/context choices supplied by the service. Refresh again from the same cog after a completed save; reselect current advertised choices before a new change.
+Typed [individual edits](commands.md#inspect-or-change-app-provider-profiles) retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
 
-Individual edits retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
-
-Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. The separate [Ollama live evaluation](#optional-ollama-live-evaluation) can admit only the supported running local runtime and pinned model. Local release qualification and Codex authentication remain unavailable ([composition](../src/Kora/ProviderProfileComposition.cs), [release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs)).
+**On-device (Ollama)** offers the models installed in the running Ollama; choose one as the on-device default model or in a chat's model picker. Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. Codex authentication remains unavailable ([composition](../src/Kora/ProviderProfileComposition.cs)).
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
 
@@ -644,52 +667,7 @@ This is independent of the unchanged **LocalOnly** `providers.default-mode` safe
 
 Durable session inheritance/overrides use the separate Sessions controls below. Generic unscoped “Use Claude” and one-turn directives remain deferred; existing [app-scoped commands](commands.md#inspect-or-change-app-provider-profiles) never alias session changes. Larger context choices cannot override Kora's limits. Failed/unconfirmed writes require inspecting saved state and audit/control receipts before explicit repair and refresh, not automatic retry.
 
-Saving a Claude profile is not streaming approval. Settings-routed Claude answers are buffered; the implemented stream runtime requires separate exact-profile stream evidence, which signing in never supplies. See [Claude streaming runtime](claude-requests.md#native-text-streaming-runtime).
-
-### Review local runtime admission
-
-In **Providers**, **Review local runtime** checks for one independently release-qualified profile before inspecting a runtime. This build has no accepted qualification, so it reports Unavailable without running Ollama. Installation or your consent alone cannot qualify a model ([release authority](../src/Kora.Definitions/Qualifications/BundledLocalModelQualificationAuthority.cs), [review workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs)).
-
-If a future release includes accepted evidence, review shows the exact runtime, model and bounded options. **Allow reviewed runtime** separately admits only that current instance/account/session for this Kora lifetime; select its available profile separately. The review expires, and changed evidence, ownership or runtime identity requires a new review ([review contract](../src/Kora.Application/Dependencies/OllamaAdmissionReview.cs), [receipt broker](../src/Kora.Windows/Dependencies/WindowsOllamaAdmissionBroker.cs)).
-
-**Revoke local runtime access** closes Kora's live receipt and removes the saved review choice; it does not stop, install or download a process/model. Restart never restores live process authority. If state is malformed or unconfirmed, inspect diagnostics and security records, revoke the saved choice explicitly, then review again. A failed write/audit is not successful admission and there is no automatic retry or hosted fallback ([workflow](../src/Kora.Application/Dependencies/OllamaAdmissionWorkflow.cs), [preference storage](../src/Kora.Application/Configuration/LocalModelAdmissionPreferences.cs)).
-
-### Optional Ollama live evaluation
-
-This is separate from production qualification and **Review local runtime** above.
-Quality, latency, offline-egress and integrated-host release qualification are incomplete.
-Kora does not sandbox the external runtime's own network or storage.
-
-1. Install and start the supported Ollama **0.35.1** runtime with **qwen3:1.7b**
-   using the existing reviewed setup or separately from a trusted source.
-   The installed model must match the exact digest displayed in review
-   ([supported setup constants](../src/Kora.Windows/Dependencies/WindowsOllamaSetupService.cs)).
-   Other versions, models or endpoints are unavailable; there is no substitute.
-2. In **Settings > Providers > Optional Ollama live evaluation**, choose
-   **Inspect running runtime for evaluation**. Kora reads only bounded metadata at
-   `127.0.0.1:11434`, checks the exact executable/account/session/process and shows
-   the runtime/model and their hashes. It does not start Ollama, download a model or
-   run inference during inspection. Inspection does not enable execution.
-3. Review the displayed subject and limitations, check the explicit evaluation
-   consent, then choose **Enable reviewed runtime for live evaluation**.
-   Confirmation rechecks the exact subject. The review expires after five minutes;
-   changed or unavailable identity requires inspecting again.
-4. Refresh services/models from the **Default service and model** actions cog.
-   Select **On-device (Ollama)** and the model labelled **live evaluation; not
-   production-qualified**, **Off** reasoning and **Host-bounded** context, then
-   **Save service and model settings**. Session overrides remain separate.
-5. Use the existing conversation or owned-agent authoring workflow. All existing
-   permissions, tool approvals, current-source checks, bounded output validation,
-   proposal review, explicit adoption and separately confirmed **Save** still apply.
-   An agent proposal uses schema-constrained output; the schema does not approve it.
-
-Evaluation lasts one hour in memory only and ends on privacy/ownership loss,
-runtime/model drift, expiry or **Revoke live evaluation**. Restart does not restore
-it, even if the profile is saved. Revocation does not stop the external process.
-Closing the controls discards an unconfirmed review and cancels/joins setup work.
-Failed audit or metadata checks leave evaluation unavailable, without automatic
-retry or hosted fallback ([evaluation owner](../src/Kora.Windows/Dependencies/WindowsOllamaEvaluationSource.cs),
-[native controls](../src/Kora/SettingsView.OllamaEvaluation.cs)).
+Saving a Claude profile doesn't send anything. Settings-routed Claude answers are buffered; the implemented stream runtime requires separate exact-profile stream evidence, which signing in never supplies. See [Claude streaming runtime](claude-requests.md#native-text-streaming-runtime).
 
 ### Exact session provider overrides
 
@@ -709,7 +687,7 @@ Removal requires fresh review; close/expiry/privacy/ownership changes never appr
 
 ## Approvals
 
-**Approvals** provides **Permission grants...** for the exact-operation manager.
+Exact-operation grants are managed in the **Permissions** view of the main window, not in Settings.
 The legacy named model-action list, session/always preferences, verbal-approval
 setting and model-action review controls are retired
 ([settings view](../src/Kora/SettingsView.axaml)).
@@ -723,11 +701,27 @@ Exact operation grants and session permission levels remain separate and unchang
 
 ## Permission grants
 
-Open **Settings > Approvals > Permission grants...**, or **Settings > Network > Permission grants...**. Both open the same native management window for exact operation grants and device-local URI permission rules, distinct from legacy model-action preferences or Markdown named-action lists. Opening it does not import or promote those preferences.
+Open the **Permissions** view from the main window's side bar. It manages exact operation grants and device-local URI permission rules, distinct from legacy model-action preferences or Markdown named-action lists. Opening it does not import or promote those preferences.
 
-Settings shows active **Always** grants and device-wide URI rules. Choose **Permission grants...** in a selected session to additionally see that exact session's active grants, never another session's grants. **Show retained history** explicitly includes revoked/consumed records; Once records are available only in the selected-session history view. Changing this option clears the old results and requires Refresh.
+It shows active **Always** grants and device-wide URI rules. Choose **Permission grants...** in a selected session to additionally see that exact session's active grants, never another session's grants. **Show retained history** explicitly includes revoked/consumed records; Once records are available only in the selected-session history view. Changing this option clears the old results and requires Refresh.
 
 Exact page retrieval and HTTPS MCP reviews offer **Once**, **This session** and **Always**. A matching saved grant is reused without another approval question. Always is not tied to the original request or session; This session is. Changed destination, delegated account, schema, arguments or implementation needs matching authority again. Revocation, ownership/privacy, authentication, current source and dispatch checks still apply; a saved grant does not make an unavailable operation available.
+
+### Script permissions
+
+When a script asks to use a program or website, or before a script runs, you
+choose **Never**, **Allow once**, **Allow in this session** or **Always allow**
+([how scripts ask](tools-and-built-in-skills.md#scripts-and-their-permissions)).
+**Always allow** and **Never** choices are listed here, named by the program,
+website or script they cover, with type **Program**, **URI pattern** or
+**Tool** (a script). Scripts can't use files or folders yet, so they never ask about them;
+file access rules are described under
+[Script file-access rules](#script-file-access-rules). A **Never** choice shows the stored
+scope **Never**. Choices for this session appear when you open
+**Permission grants...** from that session. Revoke a record to have Kora ask
+again next time; revoking doesn't undo anything a script already did. In a
+session set to **Approve all**, scripts aren't asked about, but **Never** choices
+still refuse.
 
 **Group permissions by** offers **None** (default), **Artefact type**, or **Artefact scope**. Scope here means **Built-in**, **Kora**, or **User**, not an operation grant's Once/Session/Perpetual lifetime. Grouping rearranges only the loaded exact-grant page and the URI rules shown alongside it, without reading more pages, changing policy or selecting whole groups. Changing grouping clears prior selection, inspection, history and revocation confirmations.
 
@@ -824,13 +818,13 @@ Filters are read-only native controls, not new tool execution descriptors or mod
 The setup queue checks local storage, setup record storage (SQLite internally), PowerShell 7 (`pwsh.exe`), and
 Ollama/model inference on startup and refresh even when local model execution
 is disabled, so readiness remains visible before it is re-enabled. A missing or unhealthy PowerShell
-runtime shows a PowerShell setup task. The Readiness page displays the detected
-PowerShell and Ollama/model status without requiring an approval prompt; review
-buttons are shown only when the corresponding dependency needs action.
-**Review PowerShell 7 setup** explains
+runtime shows a PowerShell setup task. The Readiness page shows each requirement once, with a
+status marker such as **Ready** or **Missing**, without requiring an approval prompt. The
+PowerShell and on-device AI model cards show a settings menu (the cog) with **Install** only when
+they need action. **Install** in PowerShell 7's menu explains
 the per-user winget installation and asks for explicit consent; installation
-and a no-profile health check run only after approval. **Review local model
-setup** separately asks permission to install Ollama and download the pinned
+and a no-profile health check run only after approval. **Install** in the on-device AI model's menu
+separately asks permission to install Ollama and download the pinned
 qwen3:1.7b model; Kora checks its digest and actual inference before using
 it. Setup shows an indeterminate progress bar while Winget and the runtime are
 starting, then a percentage bar with readable MB/GB transfer totals while the
@@ -841,8 +835,10 @@ transient startup timeouts are retried before Kora starts a fallback owned
 server. Terminal success or failure replaces the current phase in the same
 status area. Missing local
 inference opens this tab on startup. PowerShell readiness
-does not gate local reasoning or the current C# built-ins. Neither setup button
-grants permission to run an arbitrary script.
+does not gate local reasoning or the current C# built-ins. Scripts a model
+writes run with the PowerShell 7 shown here; if it isn't ready they don't run.
+Neither setup button grants permission to run a script: each script still asks
+first.
 The optional Kokoro speech provider is offered separately and is not a
 required queued setup task.
 
@@ -850,8 +846,9 @@ required queued setup task.
 
 Shows each dependency as Ready, Unavailable, or needing attention, with an
 explanation. Status labels use readable text such as **Needs configuration**.
-**Refresh readiness** repeats device and dependency discovery without opening
-the microphone.
+Readiness checks again each time you open it. Select **Refresh** in the page's
+settings menu (the cog beside the heading) to check again while it is open, for example after installing
+something outside Kora. Checking never opens the microphone.
 
 Select **Open Windows microphone settings** to manage Kora's Windows microphone
 permission without navigating through Windows Settings manually.

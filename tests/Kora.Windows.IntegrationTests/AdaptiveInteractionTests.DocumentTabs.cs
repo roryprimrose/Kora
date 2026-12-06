@@ -105,7 +105,7 @@ public sealed partial class AdaptiveInteractionTests
             var references = tabs.Items.OfType<TabItem>().Select(item => item.Tag).ToArray();
             await f.Model.OpenConversationDetailAsync(messages[8]);
             tabs.Items.OfType<TabItem>().Select(item => item.Tag).Should().Equal(references);
-            f.Model.ConversationStatus.Should().Contain("unavailable");
+            f.Model.ConversationStatus.Should().Contain("couldn't load this conversation");
             f.Admission.Calls.Should().Be(9);
         });
     }

@@ -131,7 +131,7 @@ internal sealed partial class MemoryManagementService : IAsyncDisposable, IMemor
             bool Eligible() => !disposed && !token.IsCancellationRequested && admission()
                 && access.Underlying.CanControl && access.ControlRevision == control;
             access.Admitted = Eligible;
-            if (!Eligible()) { throw new InvalidOperationException("Private memory management admission is unavailable."); }
+            if (!Eligible()) { throw new InvalidOperationException("Kora can't open memory right now. Try again in a moment."); }
             if (command.Operation == MemoryCommandOperation.Help)
             {
                 return new("observed", MemoryCommand.Syntax);

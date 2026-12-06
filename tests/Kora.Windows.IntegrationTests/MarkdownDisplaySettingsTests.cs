@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
@@ -16,7 +17,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class MarkdownDisplaySettingsTests
 {
     [Fact]
-    public async Task NativeReviewCancelSaveAtomicRestartAndNewSeparateViewerPreserveOldViewerChoice()
+    public async Task NativeChoiceSavesAtomicallyAndNewSeparateViewerPreservesOldViewerChoice()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -30,22 +31,22 @@ public sealed class MarkdownDisplaySettingsTests
             controller.Navigate(SettingsSection.Responses, static () => true);
             // The controller has no public native-window getter; reflection only locates its existing owned window.
             var window = (SettingsWindow)typeof(SettingsWindowController).GetField("window", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(controller)!;
-            async Task Run(string name)
+            Dispatcher.UIThread.RunJobs();
+            var choice = window.FindControl<ComboBox>("MarkdownDisplayChoice")!;
+            var apply = (AsyncCommand)Kora.Controls.SettingApply.GetCommand(choice)!;
+            apply.Should().BeSameAs(f.Main.ApplyMarkdownDisplayCommand);
+            async Task Choose(MarkdownDisplayMode mode)
             {
-                var button = window.FindControl<Button>(name)!;
-                button.IsEnabled.Should().BeTrue();
-                await ((AsyncCommand)button.Command!).ExecuteAsync();
+                choice.IsEnabled.Should().BeTrue();
+                choice.SelectedItem = f.Main.MarkdownDisplayChoices.Single(item => item.Value == mode);
+                await apply.ExecuteAsync();
             }
-            await Run("SourceMarkdownDisplay");
-            f.Main.MarkdownDisplayReviewText.Should().Contain("Rendered (unsaved default) -> Source");
-            preferences.Load().Should().BeNull("review does not save");
-            await Run("CancelMarkdownDisplay");
-            preferences.Load().Should().BeNull();
-            await Run("SourceMarkdownDisplay");
-            await Run("ConfirmMarkdownDisplay");
+            await apply.ExecuteAsync();
+            preferences.Load().Should().BeNull("nothing was chosen");
+            await Choose(MarkdownDisplayMode.Source);
             preferences.Load().Should().Be(MarkdownDisplayMode.Source);
             new LocalMarkdownDisplayPreferences(f).Load().Should().Be(MarkdownDisplayMode.Source);
-            f.Main.MarkdownDisplayStatus.Should().Contain("Source (saved)");
+            f.Main.SelectedMarkdownDisplayChoice!.Value.Should().Be(MarkdownDisplayMode.Source);
             var views = new List<DetailWindow>();
             var constructionFailures = new List<InvalidOperationException>();
             using var details = new DetailWindowController(f.Documents, () => f.Main.CanRevealPrivatePresentation,
@@ -68,8 +69,8 @@ public sealed class MarkdownDisplaySettingsTests
             reader.FindControl<CheckBox>("SourceToggle")!.IsChecked.Should().BeTrue();
             reader.FindControl<TextBox>("ContentReader")!.Text.Should().Be(first.Source);
             reader.FindControl<CheckBox>("SourceToggle")!.IsChecked = false;
-            await Run("RenderedMarkdownDisplay");
-            await Run("ConfirmMarkdownDisplay");
+            await Choose(MarkdownDisplayMode.Rendered);
+            preferences.Load().Should().Be(MarkdownDisplayMode.Rendered);
             views.Should().ContainSingle("saving must never open another result");
             reader.FindControl<CheckBox>("SourceToggle")!.IsChecked.Should().BeFalse();
             (await details.OpenCurrentResponseAsync(first, window, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
@@ -77,9 +78,10 @@ public sealed class MarkdownDisplaySettingsTests
             reader.FindControl<CheckBox>("SourceToggle")!.IsChecked.Should().BeFalse();
             (await details.OpenCurrentResponseAsync(Content(), window, () => true, TestContext.Current.CancellationToken)).Should().BeTrue();
             views[1].Reader.FindControl<CheckBox>("SourceToggle")!.IsChecked.Should().BeFalse();
-            await f.Main.ResetMarkdownDisplayCommand.ExecuteAsync();
-            f.Main.MarkdownDisplayReviewText.Should().Contain("-> Rendered");
-            await Run("CancelMarkdownDisplay");
+            await Choose(MarkdownDisplayMode.Source);
+            await f.Main.ResetMarkdownDisplaySettingCommand.ExecuteAsync();
+            f.Main.SelectedMarkdownDisplayChoice!.Value.Should().Be(MarkdownDisplayMode.Rendered);
+            preferences.Load().Should().NotBe(MarkdownDisplayMode.Source);
             controller.Dispose();
             f.Main.CanControlMarkdownDisplayNative.Should().BeFalse();
             f.Main.HasVoiceConsent.Should().BeFalse();

@@ -1,5 +1,6 @@
 ﻿using Kora.Application.Configuration;
 using Kora.Application.Mcp;
+using Kora.Application.Presentation;
 using Kora.Core.Mcp;
 
 namespace Kora;
@@ -55,8 +56,8 @@ internal sealed partial class SessionsViewModel
     public bool IsMcpActive => mcpCancellation is not null;
     public string McpResultText => HasCurrentMcpOptions && mcpResult is { } result
         && mcpResultControl == access.ControlRevision && mcpResultRequest?.SessionId == selected?.Authority.SessionId
-        ? "Observed external tool: " + result.ToolId + "\nObserved UTC: " + result.ObservedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
-            + "\nInert untrusted source result (not instructions or approval):\n" + result.Text
+        ? "Observed external tool: " + result.ToolId + "\nObserved: " + LocalTimeDisplay.Format(result.ObservedAt)
+            + "\nResult from the tool (Kora doesn't follow instructions in it):\n" + result.Text
             + (result.StructuredJson is null ? string.Empty : "\nStructured data:\n" + result.StructuredJson)
         : string.Empty;
     public McpServerConfigurationSummary? SelectedMcpServer
@@ -110,8 +111,7 @@ internal sealed partial class SessionsViewModel
         SelectedMcpAccount = null;
         OnPropertyChanged(nameof(McpServers));
         OnPropertyChanged(nameof(McpAccounts));
-        conversationStatus = "Choose an app-included server. HTTPS requires a delegated account; stdio requires exact installed-process review. "
-            + "Connection, exact schema/tool selection and outgoing arguments still require separate native review. Nothing connected.";
+        conversationStatus = "Choose a tool server. Kora asks you to check the connection, the tool and what it sends before anything runs. Nothing is connected yet.";
     }, sourceRead: true);
 
     public async Task<Kora.Core.Conversation.ConversationMessage?> SubmitMcpConversationAsync(string? originalBody = null,
@@ -119,7 +119,7 @@ internal sealed partial class SessionsViewModel
     {
         if (mcpCancellation is not null || !(originalBody is null ? CanSubmitConversation : CanCompose))
         {
-            conversationStatus = "MCP was not submitted: the exact selected composer is unavailable or already owns an operation.";
+            conversationStatus = "Kora couldn't use the tool because something else is already running in this conversation. Try again when it finishes.";
             NotifyConversation();
             return null;
         }
@@ -155,7 +155,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "MCP cancellation is unconfirmed. Owned resources remain held; inspect the exact task without retry or rollback claims.";
+            conversationStatus = "Kora isn't sure the tool stopped. Check the conversation before trying again.";
             NotifyConversation();
         }
     }
@@ -193,10 +193,9 @@ internal sealed partial class SessionsViewModel
                 mcpResult = result.Result;
                 mcpResultRequest = result.Request;
                 mcpResultControl = access.ControlRevision;
-                conversationStatus = "Explicit MCP " + result.Outcome + "; durable task " + result.DurableState
-                    + ". Owned transport joined. No model was invoked; unsent conversation input is unchanged."
+                conversationStatus = "Tool result: " + result.Outcome + "."
                     + (result.DurableState == Kora.Core.Hosting.HostTaskState.Unknown
-                        ? " Remote processing may have occurred; cancellation is not rollback. No automatic retry." : string.Empty);
+                        ? " Kora isn't sure whether the tool finished its work. Check before running it again." : string.Empty);
                 OnPropertyChanged(nameof(McpResultText));
             }, submission: true, origin: origin);
         }

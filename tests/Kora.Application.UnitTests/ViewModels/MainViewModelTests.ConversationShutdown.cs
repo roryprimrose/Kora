@@ -200,7 +200,8 @@ public sealed partial class MainViewModelTests
         var reviews = 0;
         var joins = 0;
         var releases = 0;
-        f.ViewModel.BindConversationShutdown(() => Task.FromResult(true), () => true);
+        var resumed = 0;
+        f.ViewModel.BindConversationShutdown(() => Task.FromResult(true), () => true, released: () => resumed++);
         f.ViewModel.BindSubmittedWorkShutdown((operation, _, admitted) =>
         {
             operation.Should().Be(ApplicationLifecycleOperation.DebugHandoff);
@@ -219,6 +220,7 @@ public sealed partial class MainViewModelTests
         reviews.Should().Be(1);
         joins.Should().Be(0, "idle handoff review must never cancel submitted work");
         releases.Should().Be(outcome is "stale" or "audio" ? 1 : 0);
+        resumed.Should().Be(prepared ? 0 : 1, "a prepared handoff keeps conversation observation held");
         if (prepared)
         {
             f.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
@@ -227,6 +229,7 @@ public sealed partial class MainViewModelTests
             f.ViewModel.AbandonHandoffPreparation();
             f.ViewModel.AbandonHandoffPreparation();
             releases.Should().Be(1);
+            resumed.Should().Be(1);
         }
         f.ViewModel.CanRevealPrivatePresentation.Should().BeTrue();
         f.WindowActions.Should().NotContain(WindowAction.Close);
@@ -282,7 +285,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSubmittedWorkShutdown((_, _, current) =>
             Task.FromResult<ApplicationLifecycleShutdown?>(new(() => workCurrent && current(),
                 () => Task.CompletedTask, () => releases++)));
-        f.ViewModel.BindInstructionEditorShutdown(() =>
+        f.ViewModel.BindCustomizationShutdown(() =>
         {
             if (boundary is "owner") { f.Session.IsUnlocked = false; }
             if (boundary is "unsent") { unsentCurrent = false; }
@@ -415,7 +418,7 @@ public sealed partial class MainViewModelTests
                 return Task.CompletedTask;
             }, () => released++));
         });
-        f.ViewModel.BindInstructionEditorShutdown(() =>
+        f.ViewModel.BindCustomizationShutdown(() =>
         {
             if (fault is "changed-before-join") { current = false; }
             return Task.FromResult(fault is not "editor-cancel");
@@ -427,7 +430,7 @@ public sealed partial class MainViewModelTests
         released.Should().Be(fault is "cancel" or "review-failure" ? 0 : 1);
         stopped.Should().Be(fault is "join-failure" or "changed-after-join" ? 1 : 0);
         f.ViewModel.BindSubmittedWorkShutdown(null);
-        f.ViewModel.BindInstructionEditorShutdown(null);
+        f.ViewModel.BindCustomizationShutdown(null);
         await f.ViewModel.ExitAsync();
         f.WindowActions.Should().Contain(WindowAction.Close, "a cancelled or failed attempt cannot latch admission closed");
     }
@@ -440,11 +443,13 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         var closed = false;
         var calls = 0;
+        var released = 0;
         f.ViewModel.WindowActionRequested += (_, action) => closed |= action == WindowAction.Close;
-        f.ViewModel.BindConversationShutdown(() => { calls++; return Task.FromResult(admitted); });
+        f.ViewModel.BindConversationShutdown(() => { calls++; return Task.FromResult(admitted); }, released: () => released++);
         await f.ViewModel.ExitAsync();
         calls.Should().Be(1);
         closed.Should().Be(admitted);
+        released.Should().Be(admitted ? 0 : 1, "held conversation observation resumes only when the application keeps running");
         f.ViewModel.BindConversationShutdown(null);
     }
 
@@ -457,13 +462,16 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         var sequence = new List<string>();
-        f.ViewModel.BindConversationShutdown(() => { sequence.Add("conversation"); return Task.FromResult(true); }, () => true);
-        f.ViewModel.BindInstructionEditorShutdown(() => { sequence.Add("editor"); return Task.FromResult(editorAdmitted); });
+        var released = 0;
+        f.ViewModel.BindConversationShutdown(() => { sequence.Add("conversation"); return Task.FromResult(true); }, () => true,
+            released: () => released++);
+        f.ViewModel.BindCustomizationShutdown(() => { sequence.Add("editor"); return Task.FromResult(editorAdmitted); });
         if (restart) { await f.RunAsync("restart the app"); }
         else { await f.ViewModel.ExitAsync(); }
         sequence.Should().Equal("conversation", "editor");
         f.WindowActions.Contains(WindowAction.Close).Should().Be(editorAdmitted);
         f.Events.Contains("process.restart").Should().Be(restart && editorAdmitted);
+        released.Should().Be(editorAdmitted ? 0 : 1);
     }
 
     [Theory]
@@ -560,7 +568,7 @@ public sealed partial class MainViewModelTests
         var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var current = true;
         f.ViewModel.BindConversationShutdown(() => Task.FromResult(true), () => current);
-        f.ViewModel.BindInstructionEditorShutdown(() => { opened.SetResult(); return editor.Task; });
+        f.ViewModel.BindCustomizationShutdown(() => { opened.SetResult(); return editor.Task; });
         var exit = restart ? f.RunAsync("restart the app") : f.ViewModel.ExitAsync();
         await opened.Task;
         current = false;

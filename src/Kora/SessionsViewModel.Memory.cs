@@ -148,7 +148,7 @@ internal sealed partial class SessionsViewModel
         get => MemoryRetentionFilters.FirstOrDefault(option => option.Value == memoryRetentionFilter) ?? new(memoryRetentionFilter);
         set { if (value is not null) { MemoryRetentionFilter = value.Value; } }
     }
-    public string MemoryFilterStatus { get; private set; } = "List explicitly before filtering metadata.";
+    public string MemoryFilterStatus { get; private set; } = "Refresh the memory list before filtering it.";
 
     public void ClearMemoryFilters()
     {
@@ -200,7 +200,7 @@ internal sealed partial class SessionsViewModel
                 memoryMinimumRevisionFilter, memoryMaximumRevisionFilter, memoryCreatedFromFilter, memoryCreatedUntilFilter,
                 memoryScopeIdentityFilter);
             visibleMemoryRows = filter.Apply(memoryRows, memoryOrder);
-            MemoryFilterStatus = $"{visibleMemoryRows.Count} of {memoryRows.Count} snapshot memories. Metadata only; select and inspect again before actions. List explicitly to refresh.";
+            MemoryFilterStatus = $"Showing {visibleMemoryRows.Count} of {memoryRows.Count} memories.";
         }
         catch (InvalidDataException exception)
         {
@@ -274,8 +274,7 @@ internal sealed partial class SessionsViewModel
     {
         Failure(logger, exception.GetType().Name);
         if (closed || !access.CanInspect) { return; }
-        status += " Native memory result focus is unavailable. Read the exact memory result and inspect retained state; "
-            + "no rollback, retry or renewed authority is inferred.";
+        status += " Kora couldn't show the memory result. Refresh the memory list to check it.";
         OnPropertyChanged(nameof(Status));
     }
 
@@ -353,9 +352,7 @@ internal sealed partial class SessionsViewModel
             }
         }
         memoryDetail = Encoding.UTF8.GetString(MemoryCommandResult.Serialize(result));
-        status = "Memory management " + result.Outcome + ". Inspect exact content/classification, then explicitly review and separately admit."
-            + " New user proposals stay volatile until admission; classification is not secrecy detection."
-            + " Edits require new review; forget retains a content-free non-reusable identity. No recall or model proposal.";
+        status = "Memory: " + result.Outcome + ". Check a memory before you save or use it.";
     });
 
     private void ClearMemories()
@@ -372,7 +369,7 @@ internal sealed partial class SessionsViewModel
         memoryRetentionFilter = null;
         memoryOrder = MemorySnapshotOrder.Source;
         ClearMemoryRangeFilters();
-        MemoryFilterStatus = "List explicitly before filtering metadata.";
+        MemoryFilterStatus = "Refresh the memory list before filtering it.";
         RetireMemorySelection();
     }
 

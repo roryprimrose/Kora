@@ -25,13 +25,12 @@ internal sealed partial class SessionsViewModel
             var result = await (confirmSpeechSummarySuggestion
                 ?? throw new InvalidOperationException("Speech limit confirmation is unavailable."))(review, lifetime.Token);
             conversationStatus = result.Succeeded ? SettingsText.Describe(result.State)
-                : "Speech limit save is unconfirmed. " + result.Error
-                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.";
+                : "Kora isn't sure the speech limit change was saved. " + result.Error
+                    + " Check Settings before trying again.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            throw new InvalidOperationException("Speech limit save is unconfirmed. Inspect Settings and audit receipts; "
-                + "a write may have persisted. No automatic retry or rollback.", exception);
+            throw new InvalidOperationException("Kora isn't sure the speech limit change was saved. Check Settings before trying again.", exception);
         }
     });
 
@@ -42,8 +41,9 @@ internal sealed partial class SessionsViewModel
         speechSummaryReview = null;
         if (reportCancellation)
         {
-            conversationStatus = "Speech limit review cancelled. No new speech limit write was requested.";
+            conversationStatus = string.Empty;
             OnPropertyChanged(nameof(ConversationStatus));
+            OnPropertyChanged(nameof(ShowsConversationStatus));
         }
         OnPropertyChanged(nameof(SpeechSummarySuggestionDescription));
         OnPropertyChanged(nameof(CanConfirmSpeechSummarySuggestion));

@@ -530,7 +530,8 @@ internal sealed partial class NativeDetailRenderer(
                     captureFormatting?.Invoke(code, codeStart, text.Length - codeStart);
                     break;
                 case TaskList task: text.Append(task.Checked ? "Checked:" : "Unchecked:"); break;
-                case LineBreakInline: text.Append(Environment.NewLine); break;
+                // A soft line break is source wrapping inside a paragraph and reads as a space; only a hard break starts a new line.
+                case LineBreakInline lineBreak: text.Append(lineBreak.IsHard ? Environment.NewLine : " "); break;
                 case LinkInline { IsImage: true } image: text.Append(ImageText(image)); break;
                 case AutolinkInline autolink:
                     CaptureExternalLink(autolink, autolink.Url, externalLinks);

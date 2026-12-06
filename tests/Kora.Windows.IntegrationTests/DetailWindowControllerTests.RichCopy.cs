@@ -122,10 +122,14 @@ public sealed partial class DetailWindowControllerTests
     public async Task TableClipboardHonorsExistingProfileAvailabilityAndCompleteCellOrder(bool available)
     {
         using var f = new Fixture(pipeTablesAvailable: available);
-        f.Documents.Pages[0] = f.Documents.GetStartPage() with { Markdown = TableSource };
-        f.Controller.OpenEmbeddedPage(f.Documents.GetStartPage(), null);
+        // Help pages always render tables, so retained history exercises the table profile's availability.
+        var history = new AdmittedDetailContent(new(new(Guid.NewGuid()), 1), DetailContentKind.Markdown,
+            DetailContentOrigin.SessionHistory, DetailSensitivity.DisclosureConfirmationRequired,
+            "History", "Exact receipt", TableSource, historySession: new(Guid.NewGuid()));
+        f.Controller.BindHistoryAccess(() => true);
+        f.Controller.OpenHistoryDetail(history, null);
         var state = f.Views.Single().State;
-        await f.Controller.CopyAsync(state.Reference, state.Generation, false);
+        await f.Controller.CopyAsync(state.Reference, state.Generation, true);
         f.Clipboard.Writes.Should().ContainSingle().Which.Should().Be(available
             ? string.Join(Environment.NewLine, "Table 1: 2 columns, 1 data rows. Headers:", "Column 1: Name", "Column 2: State",
                 "", "Table 1, data row 1:", "Column 1 (Name): Alpha", "Column 2 (State): Ready")

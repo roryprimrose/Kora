@@ -47,6 +47,8 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
         var payload = Scalar(f, "SELECT payload FROM session_provider_profile;");
         payload.Should().StartWith("{\"Schema\":1,");
         var audit = ReadAudit(f);
+        // A version 21 store still has the narrower conversation message table that version 23 widens.
+        f.RestoreLegacyConversationMessageSchema();
         f.Mutate("PRAGMA user_version=21;");
         f.Reopen();
 
@@ -85,6 +87,7 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         await CommitAsync(f, Explicit(ModelBinding()));
+        if (corruption is "downgrade") { f.RestoreLegacyConversationMessageSchema(); }
         f.Mutate(corruption is "downgrade" ? "PRAGMA user_version=21;"
             : "UPDATE session_provider_profile SET payload=replace(payload,'\"Digest\":\"','\"Digest\":\"X');");
         f.Reopen();

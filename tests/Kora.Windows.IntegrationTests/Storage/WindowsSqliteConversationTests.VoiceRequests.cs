@@ -20,7 +20,7 @@ public sealed partial class WindowsSqliteConversationTests
         const string body = "  Original VOICE e\u0301🙂\r\n\tend  ";
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            var retained = await f.Store.RetainConversationMessageAsync(request, new(1), 0, body, static () => true, f.Token);
+            var retained = await f.Store.RetainConversationMessageAsync(request, new(1), 1, body, static () => true, f.Token);
             retained.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
             retained.Message.Validate();
             var terminal = await f.Store.CompleteConversationSubmissionAsync(request, ModelTurnOutcome.Unavailable,
@@ -55,7 +55,7 @@ public sealed partial class WindowsSqliteConversationTests
         var request = new HostRequest(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
         using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
         {
-            await f.Store.Invoking(store => store.RetainConversationMessageAsync(request, new(1), 0,
+            await f.Store.Invoking(store => store.RetainConversationMessageAsync(request, new(1), 1,
                 "api_key=synthetic-voice-only", static () => true, f.Token).AsTask()).Should().ThrowAsync<ConversationCredentialException>();
         }
         f.Count("conversation_messages").Should().Be(0);

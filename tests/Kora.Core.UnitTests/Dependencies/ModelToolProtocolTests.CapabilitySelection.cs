@@ -10,7 +10,7 @@ public sealed partial class ModelToolProtocolTests
     [Theory]
     [InlineData("unknown", 1)]
     [InlineData("ask_user", 1)]
-    [InlineData("settings.get", 0)]
+    [InlineData("customizations.get", 0)]
     public void Version_two_constraints_reject_unknown_question_or_uncallable_selections(string id, int calls)
     {
         var create = () => new ModelTurnConstraints(2, [id], calls, 1, 16000, 2000, 1000);
@@ -22,9 +22,9 @@ public sealed partial class ModelToolProtocolTests
     [InlineData(ModelToolMode.McpReadOnly)]
     [InlineData(ModelToolMode.HostedClarification)]
     [InlineData(ModelToolMode.ReadOnly)]
-    public void Version_two_constraints_cannot_advertise_settings_in_another_mode(ModelToolMode mode)
+    public void Version_two_constraints_cannot_advertise_customizations_in_another_mode(ModelToolMode mode)
     {
-        var constraints = new ModelTurnConstraints(2, ["settings.get"], 1, 2, 16000, 2000, 1000);
+        var constraints = new ModelTurnConstraints(2, ["customizations.get"], 1, 2, 16000, 2000, 1000);
         var substitute = () => constraints.GetTools(mode);
         substitute.Should().Throw<InvalidDataException>();
     }
@@ -38,8 +38,8 @@ public sealed partial class ModelToolProtocolTests
         var calling = new ModelTurnConstraints(2, [], 1, 2, 16000, 2000, 1000);
         var widening = () => calling.GetTools(ModelToolMode.None);
         widening.Should().Throw<InvalidDataException>();
-        var scoped = new ModelTurnConstraints(2, [SettingsDiscoveryTools.Get], 1, 2, 16000, 2000, 1000);
-        scoped.GetTools(ModelToolMode.SettingsDiscovery).Single().Id.Should().Be(SettingsDiscoveryTools.Get);
+        var scoped = new ModelTurnConstraints(2, [CustomizationDiscoveryTools.Get], 1, 2, 16000, 2000, 1000);
+        scoped.GetTools(ModelToolMode.CustomizationDiscovery).Single().Id.Should().Be(CustomizationDiscoveryTools.Get);
     }
 
     [Fact]

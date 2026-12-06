@@ -1,0 +1,57 @@
+using System.Xml.Linq;
+
+using AwesomeAssertions;
+
+namespace Kora.Windows.IntegrationTests;
+
+public sealed class MaintenanceViewContractTests
+{
+    [Fact]
+    public void MaintenanceSettingsApplyWhenChangedAndKeepSeparateInstallerApproval()
+    {
+        var document = XDocument.Parse(Read("MaintenanceView.axaml"));
+        foreach (var binding in new[]
+        {
+            "CurrentVersion", "Disclosure", "NetworkEnabled", "IncludePrereleases", "CheckIntervalHours",
+            "PreferencesStatus", "CheckCommand", "Status",
+            "VerificationStatus", "NextCheck", "ReleaseDetails", "ReleasePage", "ReviewCommand",
+            "OpenCommand", "SnoozeCommand", "RequestedVersionText", "CheckSelectedVersionCommand",
+            "UpgradeDisclosure", "UpgradeApproved", "UpgradeCommand",
+        })
+        {
+            var control = document.Descendants().Single(element => element.Attributes().Any(attribute =>
+                (attribute.Name.LocalName is "Text" or "Value" or "SelectedItem" or "IsChecked" or "Command")
+                && attribute.Value.Contains("{Binding " + binding, StringComparison.Ordinal)));
+            control.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
+        }
+        foreach (var setting in new[] { "NetworkEnabled", "IncludePrereleases", "CheckIntervalHours" })
+        {
+            document.Descendants().Single(element => element.Attributes().Any(attribute =>
+                    attribute.Value.StartsWith("{Binding " + setting, StringComparison.Ordinal)))
+                .Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
+                .Value.Should().Be("{Binding SavePreferencesCommand}");
+        }
+        foreach (var liveBinding in new[] { "Status", "VerificationStatus", "PreferencesStatus" })
+        {
+            var control = document.Descendants().Single(element =>
+                string.Equals(element.Attribute("Text")?.Value, "{Binding " + liveBinding + "}", StringComparison.Ordinal));
+            control.Attribute("AutomationProperties.LiveSetting")!.Value.Should().Be("Polite");
+        }
+        Read("MaintenanceView.axaml").Should().NotContain("Save update settings")
+            .And.Contain("release review and snooze do not")
+            .And.Contain("No unsolicited window, focus, audio, microphone, model call or install approval")
+            .And.Contain("Download and run reviewed installer")
+            .And.Contain("IsEnabled=\"{Binding CanUpgrade}\"");
+    }
+
+    private static string Read(string name)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
+        {
+            directory = directory.Parent;
+        }
+        if (directory is null) { throw new InvalidOperationException("The repository source root is unavailable."); }
+        return File.ReadAllText(Path.Combine(directory.FullName, "src", "Kora", name));
+    }
+}

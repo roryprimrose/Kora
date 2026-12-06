@@ -59,7 +59,7 @@ Only the authoritative instruction broker issues the instruction evidence's opaq
 Instruction current availability is always explicitly **Unknown**. Inspection performs no instruction file, catalogue or body read and does not infer retention from matching digests. Complete original capture does not assert complete current-source verification. History and memory availability remain metadata-only
 ([availability](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AnswerContext.cs)).
 
-The 32768-byte storage limit applies to the complete serialized UTF-8 conversation cell, including submitted metadata and JSON framing, not merely the canonical input envelope. A 32769-byte prospective successful cell cannot retain a partial answer or provenance ([domain boundary tests](../tests/Kora.Core.UnitTests/Conversation/SubmittedAnswerContextTests.cs), [host boundary tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.SubmittedContextBoundaries.cs), [transaction boundary tests](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.AnswerContext.cs)).
+The 94,208-byte storage limit (session store version 23; 32,768 bytes before it, widened so an answer can use the largest reply size) applies to the complete serialized UTF-8 conversation cell, including submitted metadata and JSON framing, not merely the canonical input envelope. A prospective successful cell one byte larger cannot retain a partial answer or provenance ([decision](Decision_Register.md#kora-script-host---2026-12-04), [domain boundary tests](../tests/Kora.Core.UnitTests/Conversation/SubmittedAnswerContextTests.cs), [host boundary tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.SubmittedContextBoundaries.cs), [transaction boundary tests](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.AnswerContext.cs)).
 
 This evidence establishes bytes handed to the admitted local adapter, not physical transmission, provider processing/use/reasoning, or that all reviewed inputs were sent. Source-row availability is a separate metadata-only observation, never fresh body admission. The inspector neither opens a source nor reconstructs it from model prose, audit, digest or a newer revision; missing/changed/unknown references remain unavailable ([inspection](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [projection](../src/Kora.Core/Conversation/AnswerContextInspection.cs)).
 
@@ -221,10 +221,10 @@ required after retirement
 
 The [approved product decision](MVP_Scope.md#approved-retirement-and-simplification) replaces first-class saved-conversation-draft management with unsent composer text. A session is an ongoing conversation/work stream, not a draft document; Active/Done lifecycle is independent of whether text is waiting in its input box.
 
-Keep unsent input per exact conversation in memory across view/session switching, share it consistently between Sessions and compact views, and never submit or merge it implicitly. Do not add disk autosave. Protect deliberate discard/exit and apply privacy/ownership retirement without cross-session leakage.
+Keep unsent input per exact conversation in memory across view/session switching, share it consistently between Sessions and compact views, and never submit or merge it implicitly. Closing the last conversation view or exiting Kora saves each conversation's unsent text to that session's private store without asking, and opening the conversation in a later run restores it ([decision](Decision_Register.md#unsent-text-survives-closing-kora---2026-12-03)). Exit is never held for text that was saved; Kora asks to discard only text it couldn't save, such as credential-like text. Do not add per-keystroke autosave or draft management. Apply privacy/ownership retirement without cross-session leakage.
 
 Confirmed discard also retires that input's captured native Review gestures and
-request review. Recovering identical legacy text into the empty composer cannot
+request review. Restoring or retyping identical text into the empty composer cannot
 renew them: a fresh Review and separate confirmation are required. Declining
 discard preserves the input and current review. Exact-session discard leaves other
 conversations' unsent input intact; voluntary all-input discard retains its existing
@@ -451,7 +451,7 @@ This is an explicit private metadata operation using the existing native-only ca
 
 ### Session-local unsent input and legacy compatibility - 2026-10-21
 
-Sessions and compact share independent memory-only input for each exact session. Switching topics preserves it; last-view and voluntary shutdown use Discard/Cancel. Privacy/ownership retirement releases volatile state. There is no ordinary conversation Save/Reload/Clear, saved-draft catalogue, comparison, rebase or disk autosave ([input owner](../src/Kora/SessionsViewModel.Unsent.cs)).
+Sessions and compact share independent input for each exact session. Switching topics preserves it. Closing the last view and voluntary shutdown save it to the session's private store and ask to discard only text that couldn't be saved; reading the conversation in a later run restores it once, after which the text in memory is authoritative ([input owner](../src/Kora/SessionsViewModel.Unsent.cs), [save boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)). Privacy/ownership retirement releases volatile state. There is no ordinary conversation Save/Reload/Clear, saved-draft catalogue, comparison, rebase or per-keystroke autosave.
 
 Passive work refresh publishes changed lifecycle/generation to every native
 composer and submission control while retaining exact session-local unsent text.
@@ -459,7 +459,7 @@ An observed Active generation does not renew the old composer source: explicitly
 read that exact conversation before continuing. Switching topics preserves the
 hold and leaves other conversations independent ([native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
 
-Legacy tables/audit/schema/retention stay compatible. Exact-session recovery copies observed old text only into EMPTY input; changed source/revision refuses publication. It neither submits nor renews activity ([read boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
+Saved unsent text uses the existing audited draft table, schema and retention. Restoring copies it only into EMPTY input of the exact Active session and neither submits nor renews activity; a restore failure leaves history readable and the saved text in place ([read boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
 
 The [conversation service](../src/Kora.Application/Hosting/SessionConversationService.cs) retains exact original submitted USER content and its original host-issued request/task under private ownership, source, generation/revision and audit checks. Credential-like structural screening rejects before body writes; malformed/oversized content never becomes truncated or repaired success.
 
@@ -1689,7 +1689,7 @@ Diagnostics remain content-minimising and separate from intentional session hist
 Successful original-session local `ReadOnly` turns capture genuinely invoked results from the six existing host observation tools ([capture owner](../src/Kora.Application/Dependencies/ModelTurnHost.cs)).
 Host-issued item identities and original observation times accompany exact result JSON; provider call IDs and answer prose do not manufacture sources ([value policy](../src/Kora.Core/Conversation/RetainedLocalObservation.cs)).
 
-The optional version-1 collection remains inside the existing conversation message payload and unchanged 32768-byte full-cell and page budgets ([message validation](../src/Kora.Core/Conversation/ConversationMessage.cs)).
+The optional version-1 collection remains inside the existing conversation message payload and 94,208-byte full-cell budget and the page budget of twice that ([message validation](../src/Kora.Core/Conversation/ConversationMessage.cs)).
 Answer, observations, terminal task and content-free audit share the authoritative transaction. Failure, cancellation, credential rejection or overflow cannot retain a partial successful answer/result set ([terminal owner](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationExecution.cs)).
 
 Explicit exact named links reopen the original source after restart under current private/session/source admission, without tool/model/network replay, Done resume, activity renewal or new context, speech, export, clipboard or execution authority ([exact resolver](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).

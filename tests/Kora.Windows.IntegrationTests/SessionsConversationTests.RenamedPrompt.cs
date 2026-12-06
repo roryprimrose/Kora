@@ -33,15 +33,13 @@ public sealed partial class SessionsConversationTests
     [InlineData("voice")]
     [InlineData("consent")]
     [InlineData("v1")]
-    [InlineData("cancel-review")]
-    [InlineData("cancel-confirm")]
+    [InlineData("cancel")]
     [InlineData("dirty")]
-    [InlineData("input")]
     [InlineData("privacy")]
     [InlineData("occupied")]
     [InlineData("stale-use")]
     [InlineData("stale-target")]
-    public async Task OriginalUserRenamesReopensAndIndependentlySubmitsExactPromptToCanonicalRetainedAnswer(string scenario)
+    public async Task OriginalUserRenamesInCustomizationsAndTheRenamedPromptIsUsedForAnIndependentlySubmittedAnswer(string scenario)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -54,100 +52,65 @@ public sealed partial class SessionsConversationTests
                 f.Main.BindVoiceOwnershipGate(() => true);
                 await f.Main.SetVoiceConsentAsync(true);
             }
-            await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
-            var instructions = new WindowsOwnedInstructionStore(f);
-            var instructionRevisions = new InstructionRevisionCatalogue(f);
-            var prompts = new WindowsOwnedInstructionStore(f, ArtifactKind.Prompt);
-            var promptRevisions = new InstructionRevisionCatalogue(f, ArtifactKind.Prompt);
             var catalogue = f.ArtifactCatalogue;
-            var instructionActions = new OwnedInstructionEditorActions(instructions, admission, instructionRevisions, catalogue, f.Audit, new(new()));
-            var promptActions = new OwnedInstructionEditorActions(prompts, admission, promptRevisions, catalogue, f.Audit, new(new()), ArtifactKind.Prompt);
-            var directories = new LocalArtifactDirectoryPreferences(f);
-            var profile = Path.Combine(f.LocalRoot, "no-profile");
-            using var reload = new ArtifactCatalogueReloadService(catalogue, f, directories,
-                new ArtifactDirectoryConfigurationService(directories, f.Audit),
-                new McpServerConfigurationService(f, directories, profile), NullLogger<ArtifactCatalogueReloadService>.Instance,
-                instructionRevisions, instructions, profile, promptRevisions, prompts);
-            using var editorController = new OwnedInstructionEditorController(f.Main, instructionActions, new(instructionActions), reload, f,
-                () => true, () => 1, NullLogger<OwnedInstructionEditorController>.Instance, promptActions, new(promptActions));
+            await using var host = Kora.Windows.IntegrationTests.ArtifactDiscovery.CustomizationWindowTests.OwnedHost.Create(f, catalogue: catalogue);
+            var prompts = host.Prompts;
+            var promptActions = host.PromptActions;
             var body = scenario is "v1" ? "  Exact literal saved request.\r\n"
                 : "  Exact ${input:second}\r\nThen ${input:first}; again ${input:second}.\r\n";
             var text = $"---\r\nkora-format: {(scenario is "v1" ? "1" : "2")}\r\nname :  'example'  \r\ndescription: Exact saved request\r\nattribution: Original author.\r\n---\r\n" + body;
             var document = ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(text, true), ArtifactKind.Prompt, "kora-profile", "example");
-            var source = (await prompts.Write("example", null, document, () => true, operation => Task.FromResult(operation()), f.Token)).Current!;
-            reload.ReconcileSavedCopy(source).Should().BeTrue();
-            await promptActions.Activate(source, _ => Task.FromResult(true), () => true, f.Token);
-            OwnedInstructionEditorWindow? editor = null;
+            await host.Write(Kora.Core.Customizations.CustomizationKind.Prompt, "example", text);
+            var source = (await prompts.Read("example", f.Token))!;
             PromptParameterWindow? parameterWindow = null;
-            var nextReview = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var observed = Window.WindowOpenedEvent.AddClassHandler<Window>((view, _) =>
-            {
-                if (view is OwnedInstructionEditorWindow owned) { editor = owned; }
-                else if (view is PromptParameterWindow parameters) { parameterWindow = parameters; }
-                else { nextReview.TrySetResult(view); }
-            });
-            editorController.Bind();
+            using var observed = Window.WindowOpenedEvent.AddClassHandler<PromptParameterWindow>((view, _) => parameterWindow = view);
             async Task Run(string command) { f.Main.CommandText = command; await f.Main.RunTypedCommand.ExecuteAsync(); }
             static void Choose(Window view, string caption) => view.GetVisualDescendants().OfType<Button>()
                 .Single(button => Equals(button.Content, caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            async Task<Window> Review(Task operation)
-            {
-                (await Task.WhenAny(nextReview.Task, operation)).Should().BeSameAs(nextReview.Task,
-                    "the operation must reach native review");
-                var review = await nextReview.Task;
-                nextReview = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                return review;
-            }
-            await Run("prompts inspect example");
-            editor!.Source.Text.Should().Be(document.Text);
-            if (scenario is "dirty") { editor.Source.Text += "Unsent edit"; }
+            await host.Run("prompts edit example");
+            var editor = host.Window!;
+            editor.Editor.Text.Should().Be(document.Text);
+            host.PromptRevisions.IsEnabled(source).Should().BeTrue("a saved prompt is used while its switch is on");
+            if (scenario is "dirty") { editor.Editor.Text += "Unsent edit"; }
             Task rename;
             if (scenario is "voice" or "consent")
             {
                 await f.Main.BeginPushToTalkCommand.ExecuteAsync();
                 await f.Main.EndPushToTalkCommand.ExecuteAsync();
                 f.Voice.PublishTranscript("Kora, prompts rename renamed");
-                await nextReview.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
-                rename = editorController.WaitForOperation();
+                rename = host.Controller.WaitForOperation();
             }
             else { rename = Run("prompts rename renamed"); }
             if (scenario is "dirty")
             {
                 await rename;
-                nextReview.Task.IsCompleted.Should().BeFalse();
-                editor.Source.Text.Should().EndWith("Unsent edit");
+                await host.Controller.WaitForOperation();
+                editor.Status.Text.Should().Be("Save or reload your changes before renaming.");
+                editor.Editor.Text.Should().EndWith("Unsent edit");
                 (await prompts.Read("example", f.Token))!.Revision.Should().Be(source.Revision);
-                editor.Source.Text = document.Text;
                 return;
             }
-            var comparison = await Review(rename);
-            comparison.Title.Should().Be("Review owned Prompt rename");
-            comparison.GetVisualDescendants().OfType<TextBox>().Select(box => box.Text)
+            var confirm = await host.NextDialog();
+            confirm.Title.Should().Be("Rename prompt");
+            confirm.GetVisualDescendants().OfType<TextBox>().Select(box => box.Text)
                 .Should().Equal(document.Text, new OwnedPromptRename(source, "renamed").Proposed.Text);
-            (await prompts.Read("example", f.Token))!.Revision.Should().Be(source.Revision);
-            Choose(comparison, scenario is "cancel-review" ? "Cancel" : "Reviewed exact rename");
-            if (scenario is not "cancel-review")
+            (await prompts.Read("example", f.Token))!.Revision.Should().Be(source.Revision, "nothing changes before confirming");
+            if (scenario is "consent") { await f.Main.SetVoiceConsentAsync(false); }
+            if (scenario is "occupied") { File.WriteAllBytes(Path.Combine(f.RoamingRoot, "Prompts", "renamed.prompt.md"), [1, 0, 3]); }
+            if (scenario is "recover")
             {
-                var confirm = await Review(rename);
-                confirm.Title.Should().Be("Separately confirm exact Prompt rename");
-                (await prompts.Read("example", f.Token))!.Revision.Should().Be(source.Revision);
-                if (scenario is "input") { editor.RenameNameInput.Text = "substituted"; }
-                if (scenario is "consent") { await f.Main.SetVoiceConsentAsync(false); }
-                if (scenario is "occupied") { File.WriteAllBytes(Path.Combine(f.RoamingRoot, "Prompts", "renamed.prompt.md"), [1, 0, 3]); }
-                if (scenario is "recover")
-                {
-                    prompts.AfterRenamePhase = phase =>
-                    { if (phase == OwnedInstructionRenamePhase.OriginalHeld) { throw new IOException("Injected interruption"); } };
-                }
-                if (scenario is "privacy")
-                {
-                    f.Main.CloseForObservedPrivacyEvent("Synthetic prompt rename revocation", hidePresentation: true);
-                    await f.Main.PrivacyClosureTask;
-                }
-                else { Choose(confirm, scenario is "cancel-confirm" ? "Cancel" : "Confirm rename"); }
+                prompts.AfterRenamePhase = phase =>
+                { if (phase == OwnedInstructionRenamePhase.OriginalHeld) { throw new IOException("Injected interruption"); } };
             }
+            if (scenario is "privacy")
+            {
+                f.Main.CloseForObservedPrivacyEvent("Synthetic prompt rename revocation", hidePresentation: true);
+                await f.Main.PrivacyClosureTask;
+            }
+            else { Choose(confirm, scenario is "cancel" ? "Cancel" : "Rename"); }
             await rename;
-            if (scenario is "cancel-review" or "cancel-confirm" or "input" or "privacy" or "occupied" or "consent")
+            await host.Controller.WaitForOperation();
+            if (scenario is "cancel" or "privacy" or "occupied" or "consent")
             {
                 (await prompts.Read("example", f.Token))!.Revision.Should().Be(source.Revision);
                 (await prompts.ReadRenameRecovery(f.Token)).Should().BeNull();
@@ -158,30 +121,24 @@ public sealed partial class SessionsConversationTests
             if (scenario is "recover")
             {
                 (await prompts.ReadRenameRecovery(f.Token))!.Phase.Should().Be(OwnedInstructionRenamePhase.OriginalHeld);
+                editor.View.IsFinishRenameVisible.Should().BeTrue();
                 prompts.AfterRenamePhase = null;
                 var recovering = Run("prompts recover-rename");
-                Choose(await Review(recovering), "Reviewed exact rename");
-                Choose(await Review(recovering), "Confirm rename");
+                Choose(await host.NextDialog(), "Finish rename");
                 await recovering;
+                await host.Controller.WaitForOperation();
             }
             (await prompts.Read("example", f.Token)).Should().BeNull();
             var saved = (await prompts.Read("renamed", f.Token))!;
             saved.Document.CopyBytes().Should().Equal(new OwnedPromptRename(source, "renamed").Proposed.CopyBytes());
             saved.Document.Body.Should().Be(body);
             catalogue.Candidates.Should().NotContain(item => item.OwnedInstructionName == "example");
-            catalogue.Candidates.Single(item => item.Kind == ArtifactKind.Prompt && item.OwnedInstructionName is "renamed").IsUseEnabled.Should().BeFalse();
-            promptRevisions.IsEnabled(source).Should().BeFalse();
-            promptRevisions.IsEnabled(saved).Should().BeFalse();
-            await Run("prompts inspect renamed");
-            editor.Source.Text.Should().Be(saved.Document.Text);
-            editor.NameInput.Text.Should().Be("renamed");
-            var use = Run("prompts activate");
-            var useReview = await Review(use);
-            useReview.GetVisualDescendants().OfType<TextBox>().Select(box => box.Text).Should().Equal(saved.Document.Text, saved.Document.Text);
-            Choose(useReview, "Permit explicit use");
-            await use;
-            promptRevisions.IsEnabled(saved).Should().BeTrue();
-            if (scenario is "v1") { return; }
+            catalogue.Candidates.Single(item => item.Kind == ArtifactKind.Prompt && item.OwnedInstructionName is "renamed")
+                .IsUseEnabled.Should().BeTrue("a renamed prompt keeps its switch, which is on");
+            host.PromptRevisions.IsEnabled(source).Should().BeFalse();
+            host.PromptRevisions.IsEnabled(saved).Should().BeTrue();
+            editor.View.ShownSource!.Name.Should().Be("renamed");
+            editor.Editor.Text.Should().Be(saved.Document.Text);            if (scenario is "v1") { return; }
             f.Main.BindOwnedInstructionFreshnessWithCancellation((candidate, token) => promptActions.IsCurrent(candidate, () => true, token));
             using var bootstrapper = new DependencyBootstrapper([], NullLogger<DependencyBootstrapper>.Instance);
             var runtime = new Kora.Tools.Runtime.RecordedRuntimeObservation(bootstrapper);

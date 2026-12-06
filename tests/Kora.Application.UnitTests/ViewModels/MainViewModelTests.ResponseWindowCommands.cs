@@ -16,6 +16,9 @@ public sealed partial class MainViewModelTests
     {
         var fixture = await Fixture.CreateInitializedAsync();
         var model = fixture.ViewModel;
+        model.ResponseVisibilityOptions.Select(choice => choice.ToString()).Should().Equal("Always show", "Hide when idle");
+        model.ResponseTopmostOptions.Select(choice => choice.ToString())
+            .Should().Equal("Never", "Compact window only", "Expanded window only", "Always");
         model.SelectedResponseTopmost = model.ResponseTopmostOptions.Single(
             choice => choice.Mode == ResponseWindowTopmostMode.ExpandedOnly);
         await model.PreferenceUpdate;

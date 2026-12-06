@@ -79,8 +79,8 @@ public sealed partial class MainWindow
         viewModel.ReportPresenceRendererStatus($"Experimental animation mode is unavailable. Choose Standard in Settings; {AssistantNameDisplay.Current.Name} did not switch automatically.");
         HidePresenceWindow();
         viewModel.ReportHostInteractionFailure(
-            "The native presence renderer is unavailable. Other presentation and audio services remain independent. "
-            + "Select Avalonia in Settings to replace the presence window, or exit normally.");
+            "The experimental animation stopped working, so it's hidden. Everything else keeps working. "
+            + "Choose Standard animation in Settings, or exit normally.");
     }
 
     private void CloseNativePresence()

@@ -160,7 +160,7 @@ public sealed partial class DetailContentView : UserControl
             Required<TextBlock>("ReferenceLabel").Text +=
                 $" · Retained session: {message.Request.SessionId.Value:D} · Original request: {message.Request.RequestId.Value:D}"
                 + $" · Original task: {message.Request.TaskId.Value:D} · Sequence: {message.Sequence}"
-                + $" · Submitted UTC: {message.SubmittedAt:O} · Original generation: {message.Generation.Value}";
+                + $" · Submitted: {LocalTimeDisplay.Format(message.SubmittedAt)} · Original generation: {message.Generation.Value}";
             var host = Required<TextBlock>("ConversationHostLabel");
             host.IsVisible = true;
             host.Text = state.HostText;

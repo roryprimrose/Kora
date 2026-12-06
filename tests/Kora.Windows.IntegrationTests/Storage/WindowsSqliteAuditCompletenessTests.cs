@@ -99,7 +99,7 @@ public sealed class WindowsSqliteAuditCompletenessTests
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var session = fixture.Request.SessionId;
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
-        await service.RenameAsync(session, new(1), 0, new("Private name never in audit"),
+        await service.RenameAsync(session, new(1), 1, new("Private name never in audit"),
             RequestOrigin.LocalUi, fixture.Token);
         var authorityBefore = AuthorityRows(fixture);
         var clock = new Clock { Now = fixture.Time.Now };
@@ -113,7 +113,7 @@ public sealed class WindowsSqliteAuditCompletenessTests
         using (var inspection = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
             HostActivityLayer.Desktop, HostOperation.Evidence))
         {
-            var preview = await service.PreviewDispositionAsync(session, new(1), 1, fixture.Token);
+            var preview = await service.PreviewDispositionAsync(session, new(1), 2, fixture.Token);
             await service.ConfirmDispositionAsync(preview, RequestOrigin.LocalUi, () => true, fixture.Token);
         }
         fixture.Count("session_metadata").Should().Be(0);

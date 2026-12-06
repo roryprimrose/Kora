@@ -26,64 +26,9 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SkillMetadataSearchWindowTests
 {
     private static readonly int[] OrderEdits = [1, 2, 0];
-    private static readonly string[] BundledOrderLayout = ["PackageOrder", "SearchPackages", "ClearPackageSearch"];
     private static readonly string[] SharedOrderLayout = ["SharedOrder", "SearchSharedPackages", "ClearSharedSearch"];
     private static readonly string[] SharedButtons = ["RegisterSource", "RefreshSources", "DiscoverSource", "VerifyRevision",
         "UnregisterSource", "SearchSharedPackages", "ClearSharedSearch"];
-
-    [WindowsFact]
-    public async Task BundledOrderingIsAccessibleReadFreeAndRetiresPrivateReadersOnEveryEdit()
-    {
-        await HeadlessSession.RunAsync(() =>
-        {
-            var catalogue = EmbeddedSkillCatalogue.Load();
-            var callbacks = 0;
-            var window = new SkillPackagesWindow(catalogue, new(NullLogger<NativeDetailRenderer>.Instance), () => callbacks++);
-            window.Show();
-            try
-            {
-                var order = window.FindControl<ComboBox>("PackageOrder")!;
-                AssertOrderSelector(window, order);
-                order.SelectedIndex.Should().Be(0);
-                foreach (var mode in OrderEdits)
-                {
-                    var selector = window.FindControl<ComboBox>("PackageSelector")!;
-                    selector.SelectedIndex = 0;
-                    var oldTabs = window.FindControl<TabControl>("SourceTabs")!.Items.OfType<TabItem>().ToArray();
-                    var oldReaders = oldTabs.SelectMany(tab => ((DockPanel)tab.Content!).Children.OfType<TextBox>()).ToArray();
-                    order.SelectedIndex = mode;
-                    window.SelectedPackage.Should().BeNull();
-                    selector.Items.Should().BeEmpty();
-                    oldTabs.Should().OnlyContain(tab => tab.Content == null);
-                    oldReaders.Should().OnlyContain(reader => reader.Text == string.Empty);
-                    window.FindControl<TextBlock>("PackageIdentity")!.Text.Should().BeEmpty();
-                    Click(window, "SearchPackages");
-                    selector.SelectedIndex.Should().Be(-1);
-                    var expected = SkillCatalogueSearch.Bundled(catalogue, "", SkillInvocationFilter.All,
-                        order: (SkillCatalogueOrder)mode);
-                    for (var index = 0; index < expected.Count; index++)
-                    {
-                        selector.SelectedIndex = index;
-                        window.SelectedPackage.Should().BeSameAs(expected[index]);
-                    }
-                }
-                order.SelectedIndex = -1;
-                Click(window, "SearchPackages");
-                window.FindControl<TextBlock>("PackageSearchStatus")!.Text.Should().StartWith("Search rejected:");
-                window.SelectedPackage.Should().BeNull();
-                Click(window, "ClearPackageSearch");
-                order.SelectedIndex.Should().Be(0);
-                window.FindControl<ComboBox>("PackageSelector")!.SelectedIndex.Should().Be(-1);
-                order.SelectedIndex = 2;
-                window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
-                order.SelectedIndex.Should().Be(0);
-                Click(window, "SearchPackages");
-                callbacks.Should().Be(0);
-                window.FindControl<TabControl>("SourceTabs")!.Items.Should().BeEmpty();
-            }
-            finally { window.Close(); }
-        });
-    }
 
     [WindowsFact]
     public async Task SharedOrderingKeepsUnknownRowsAndRetiresGenerationWithoutAnySourceManagementCalls()
@@ -163,17 +108,15 @@ public sealed class SkillMetadataSearchWindowTests
     {
         await HeadlessSession.RunAsync(() =>
         {
-            var bundled = new SkillPackagesWindow(EmbeddedSkillCatalogue.Load(), new(NullLogger<NativeDetailRenderer>.Instance));
             var shared = SharedWindow();
-            foreach (var window in new Window[] { bundled, shared })
+            foreach (var window in new Window[] { shared })
             {
                 window.Width = width;
                 window.Show();
                 try
                 {
                     window.UpdateLayout();
-                    var isBundled = ReferenceEquals(window, bundled);
-                    foreach (var name in isBundled ? BundledOrderLayout : SharedOrderLayout)
+                    foreach (var name in SharedOrderLayout)
                     {
                         var control = Find<Control>(window, name)!;
                         var position = control.TranslatePoint(default, window)!.Value;
@@ -343,61 +286,6 @@ public sealed class SkillMetadataSearchWindowTests
     }
 
     [WindowsFact]
-    public async Task BundledEditsRetireSelectionAndNeverAutoOpenFilteredResults()
-    {
-        await HeadlessSession.RunAsync(() =>
-        {
-            var catalogue = EmbeddedSkillCatalogue.Load();
-            var window = new SkillPackagesWindow(catalogue, new(NullLogger<NativeDetailRenderer>.Instance));
-            window.Show();
-            try
-            {
-                var query = window.FindControl<TextBox>("PackageQuery")!;
-                var selector = window.FindControl<ComboBox>("PackageSelector")!;
-                var tabs = window.FindControl<TabControl>("SourceTabs")!;
-                window.SelectedPackage.Should().BeSameAs(catalogue.Packages[0]);
-                var original = tabs.Items.OfType<TabItem>().ToArray();
-                query.Text = catalogue.Packages[0].Manifest.Id.ToUpperInvariant();
-                window.SelectedPackage.Should().BeNull();
-                original.Should().OnlyContain(tab => tab.Content == null);
-                Click(window, "SearchPackages");
-                window.SelectedPackage.Should().BeNull();
-                selector.SelectedIndex = 0;
-                window.SelectedPackage.Should().BeSameAs(catalogue.Packages[0]);
-                query.Text = catalogue.Packages[^1].Manifest.Id.ToUpperInvariant();
-                window.SelectedPackage.Should().BeNull();
-                window.FindControl<TextBlock>("PackageSearchStatus")!.Text.Should().Contain("Filters or order edited");
-                Click(window, "SearchPackages");
-                window.SelectedPackage.Should().BeNull();
-                tabs.Items.Should().BeEmpty();
-                original.Should().OnlyContain(tab => tab.Content == null);
-                window.FindControl<TextBlock>("PackageIdentity")!.Text.Should().BeEmpty();
-                selector.Items.Should().ContainSingle();
-                selector.SelectedIndex = 0;
-                window.SelectedPackage.Should().BeSameAs(catalogue.Packages[^1]);
-                window.FindControl<TextBlock>("PackageIdentity")!.Text.Should().Contain(catalogue.Packages[^1].Manifest.Id);
-                query.Text = "";
-                Click(window, "SearchPackages");
-                selector.SelectedIndex.Should().Be(-1);
-                window.SelectedPackage.Should().BeNull();
-                selector.SelectedIndex = catalogue.Packages.Count - 1;
-                Click(window, "SearchPackages");
-                window.SelectedPackage.Should().BeSameAs(catalogue.Packages[^1]);
-                window.FindControl<ComboBox>("PackageFilter")!.SelectedIndex = 2;
-                Click(window, "SearchPackages");
-                window.SelectedPackage.Should().BeNull();
-                selector.Items.Should().BeEmpty();
-                Click(window, "ClearPackageSearch");
-                selector.Items.Should().HaveCount(catalogue.Packages.Count);
-                selector.SelectedIndex.Should().Be(-1);
-                tabs.Items.Should().BeEmpty();
-                window.FindControl<ComboBox>("PackageFilter")!.SelectedIndex.Should().Be(0);
-            }
-            finally { window.Close(); }
-        });
-    }
-
-    [WindowsFact]
     public async Task SharedSearchMapsFilteredRowsToExactObjectsWithoutReaderOrManagementCallbacks()
     {
         await HeadlessSession.RunAsync(() =>
@@ -508,9 +396,7 @@ public sealed class SkillMetadataSearchWindowTests
         {
             var source = Source();
             var shared = SharedWindow();
-            var bundled = new SkillPackagesWindow(EmbeddedSkillCatalogue.Load(), new(NullLogger<NativeDetailRenderer>.Instance));
             shared.Show();
-            bundled.Show();
             try
             {
                 shared.SetSources([source]);
@@ -520,30 +406,19 @@ public sealed class SkillMetadataSearchWindowTests
                 {
                     shared.SetCatalogue(catalogue);
                     shared.FindControl<TextBox>("SharedQuery")!.Text = query;
-                    bundled.FindControl<TextBox>("PackageQuery")!.Text = query;
                     Click(shared, "SearchSharedPackages");
-                    Click(bundled, "SearchPackages");
                     shared.FindControl<ComboBox>("SharedPackageSelector")!.Items.Should().BeEmpty();
-                    bundled.FindControl<ComboBox>("PackageSelector")!.Items.Should().BeEmpty();
                     shared.FindControl<TextBox>("SharedQuery")!.Text.Should().Be(query);
-                    bundled.FindControl<TextBox>("PackageQuery")!.Text.Should().Be(query);
                     shared.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should().StartWith("Search rejected:");
-                    bundled.FindControl<TextBlock>("PackageSearchStatus")!.Text.Should().StartWith("Search rejected:");
                     AssertPrivatePanesEmpty(shared);
-                    bundled.SelectedPackage.Should().BeNull();
-                    bundled.FindControl<TabControl>("SourceTabs")!.Items.Should().BeEmpty();
                 }
             }
-            finally { shared.Close(); bundled.Close(); }
+            finally { shared.Close(); }
             shared.FindControl<TextBox>("SharedQuery")!.Text.Should().BeEmpty();
-            bundled.FindControl<TextBox>("PackageQuery")!.Text.Should().BeEmpty();
             shared.SelectedSource.Should().BeNull();
             shared.SelectedPackage.Should().BeNull();
-            bundled.SelectedPackage.Should().BeNull();
             Click(shared, "SearchSharedPackages");
-            Click(bundled, "SearchPackages");
             shared.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should().BeEmpty();
-            bundled.FindControl<TextBlock>("PackageSearchStatus")!.Text.Should().BeEmpty();
         });
     }
 
@@ -592,53 +467,11 @@ public sealed class SkillMetadataSearchWindowTests
         });
     }
 
-    [WindowsFact]
-    public async Task OwningControllerPrivacyAndCallInvalidationCloseAndClearBundledSearch()
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
-            Directory.CreateDirectory(parent);
-            using var fixture = new NativeUxFixtureSession(parent);
-            await fixture.InitializeAsync();
-            using var controller = new SkillPackagesWindowController(fixture.Main, () => true,
-                NullLogger<SkillPackagesWindowController>.Instance, new(NullLogger<NativeDetailRenderer>.Instance),
-                fixture.SharedSkills, NullLogger<SharedSkillSourcesWindowController>.Instance);
-            SkillPackagesWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SkillPackagesWindow>((view, _) => window = view);
-            controller.Open();
-            var first = window ?? throw new InvalidOperationException("The admitted bundled window did not open.");
-            first.FindControl<TextBox>("PackageQuery")!.Text = "private query";
-            first.FindControl<ComboBox>("PackageOrder")!.SelectedIndex = 2;
-            await fixture.Main.SetAllowVoiceActivationDuringCallsAsync(false);
-            first.IsVisible.Should().BeFalse();
-            first.FindControl<TextBox>("PackageQuery")!.Text.Should().BeEmpty();
-            first.SelectedPackage.Should().BeNull();
-            first.FindControl<ComboBox>("PackageOrder")!.SelectedIndex.Should().Be(0);
-            controller.Open();
-            var second = window ?? throw new InvalidOperationException("The admitted bundled window did not reopen.");
-            second.Should().NotBeSameAs(first);
-            second.FindControl<TextBox>("PackageQuery")!.Text = "another private query";
-            second.FindControl<ComboBox>("PackageOrder")!.SelectedIndex = 1;
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            second.Closed += (_, _) => closed.TrySetResult();
-            fixture.Access.SetOpen(false);
-            fixture.Main.CloseForObservedPrivacyEvent("Synthetic search privacy closure", hidePresentation: true);
-            await closed.Task.WaitAsync(fixture.Token);
-            await fixture.Main.PrivacyClosureTask;
-            second.IsVisible.Should().BeFalse();
-            second.FindControl<TextBox>("PackageQuery")!.Text.Should().BeEmpty();
-            second.SelectedPackage.Should().BeNull();
-            second.FindControl<ComboBox>("PackageOrder")!.SelectedIndex.Should().Be(0);
-        });
-    }
-
     private static void Click(Window window, string name) =>
         Find<Button>(window, name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     private static T? Find<T>(Window window, string name) where T : Control => window switch
     {
-        SkillPackagesWindow bundled => bundled.FindControl<T>(name),
         SharedSkillSourcesWindow shared => shared.FindControl<T>(name),
         _ => window.FindControl<T>(name),
     };

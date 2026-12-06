@@ -49,11 +49,8 @@ public sealed partial class SessionsConversationTests
             var workflow = new SharedSkillInvocationWorkflow(discovery, admission, composed.Access, f.Store, composed.Workspace,
                 composed.Conversation, composed.Audit, f.Time);
             using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance);
-            using var packages = new SkillPackagesWindowController(native.Main, static () => true,
-                NullLogger<SkillPackagesWindowController>.Instance, new(NullLogger<NativeDetailRenderer>.Instance),
-                discovery, NullLogger<SharedSkillSourcesWindowController>.Instance);
+            using var packages = new SharedSkillSourcesWindowController(native.Main, discovery, static () => true, NullLogger<SharedSkillSourcesWindowController>.Instance);
             packages.BindWorkbench(responses.PrepareWorkbenchOwner,
-                view => responses.ShowHostedView(WorkbenchActivity.SkillPackages, view),
                 view => responses.ShowHostedView(WorkbenchActivity.SharedSkills, view));
             using var controller = new SharedSkillInvocationController(native.Main, workflow, packages,
                 static () => true, static () => 1, NullLogger<SharedSkillInvocationController>.Instance);
@@ -71,8 +68,8 @@ public sealed partial class SessionsConversationTests
             controller.Bind();
             try
             {
-                packages.TryOpen(SkillReviewSurface.SharedSources, static () => true).Should().BeTrue();
-                var inspector = packages.SharedView!;
+                packages.TryOpen(static () => true).Should().BeTrue();
+                var inspector = packages.View!;
                 var refresh = inspector.FindControl<Button>("SearchSharedPackages")!;
                 var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 void Ready(object? sender, Avalonia.AvaloniaPropertyChangedEventArgs args)

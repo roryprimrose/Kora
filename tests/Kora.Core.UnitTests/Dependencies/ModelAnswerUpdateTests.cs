@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 
@@ -38,7 +39,7 @@ public sealed class ModelAnswerUpdateTests
     [InlineData(1)]
     public void ProvisionalAnswerEnforcesExactInclusiveUtf8Limit(int extra)
     {
-        var update = new ModelAnswerUpdate(Provenance(), new string('x', ModelToolProtocol.MaximumOutputUtf8Bytes + extra));
+        var update = new ModelAnswerUpdate(Provenance(), new string('x', ConversationResponse.MaximumAnswerUtf8Bytes + extra));
         var validate = () => update.Validate();
         if (extra == 0) { validate.Should().NotThrow(); }
         else { validate.Should().Throw<InvalidDataException>(); }

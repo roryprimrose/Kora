@@ -216,7 +216,7 @@ public sealed partial class MainWindow : Window
             {
                 DesktopLog.Error(logger, exception, "Initializing the main window");
                 windowActionFailed = true;
-                viewModel.ReportHostInteractionFailure("Desktop initialization failed. " + exception.Message);
+                viewModel.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} didn't start properly. Exit it from the tray icon and start it again.");
                 presenceInputTimer.Stop();
                 IsHitTestVisible = false;
                 Hide();
@@ -365,7 +365,7 @@ public sealed partial class MainWindow : Window
         windowActionFailed = true;
         DesktopLog.Error(logger, exception, "Applying a desktop window action");
         viewModel.ReportHostInteractionFailure(
-            $"Desktop presentation failed. Use the native tray controls to exit and restart {AssistantNameDisplay.Current.Name}. " + exception.Message);
+            $"{AssistantNameDisplay.Current.Name} couldn't update its window. Exit it from the tray icon and start it again.");
     }
 
     internal static async Task<HostOperationOutcome> RunWindowActionAsync(

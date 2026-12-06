@@ -197,7 +197,7 @@ public sealed partial class MainViewModelTests
             .And.Contain("Kora " + phrase).And.NotContain("Aria " + phrase);
         await f.RaiseActivatedTranscriptAsync(phrase, 1);
         observed.Should().HaveCount(2);
-        f.ViewModel.ResponseBody.Should().Contain("current available assistant-name prefix");
+        f.ViewModel.ResponseBody.Should().Contain("To open things by voice");
 
         f.HostStore.Records.Should().BeEmpty();
     }
@@ -207,11 +207,11 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync("open all work");
-        f.ViewModel.ResponseBody.Should().Contain("native surface route");
+        f.ViewModel.ResponseBody.Should().Contain("can't open that right now");
         var calls = 0;
         f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
         await f.RunAsync("open saved conversation drafts read selected");
-        f.ViewModel.ResponseBody.Should().Contain("Navigation command not accepted");
+        f.ViewModel.ResponseBody.Should().Contain("didn't recognise that. Try one of these");
         var sessions = 0;
         f.ViewModel.SessionsRequested += (_, _) => sessions++;
         await f.RunAsync("open sessions");
@@ -281,13 +281,13 @@ public sealed partial class MainViewModelTests
         var calls = 0;
         f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
         await f.RunAsync("Kora, open all work");
-        f.ViewModel.ResponseBody.Should().Contain("current available assistant-name prefix");
+        f.ViewModel.ResponseBody.Should().Contain("To open things by voice");
         await f.RunAsync("open all work");
         calls.Should().Be(1);
         f.CallState.SetState(CallState.Active);
         await f.Dispatcher.LastInvocation;
         await f.RunAsync("open compact conversation");
         calls.Should().Be(1);
-        f.ViewModel.ResponseBody.Should().Contain("Navigation unavailable");
+        f.ViewModel.ResponseBody.Should().Contain("can't open that right now");
     }
 }

@@ -15,76 +15,60 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SettingsSpecialistNavigationTests
 {
-    private static readonly string[] UnboundLinks =
-        ["EditOwnedInstructions", "InspectExactGrants", "ReviewLocalVersion", "ReturnToVersionQuestion"];
-
-    [Theory]
-    [InlineData("EditOwnedInstructions")]
-    [InlineData("InspectSkillPackages")]
-    [InlineData("InspectExactGrants")]
-    [InlineData("ReviewLocalVersion")]
-    [InlineData("ReturnToVersionQuestion")]
-    public Task SettingsLinksInvokeOnlyTheirBoundNativeDestination(string name) => HeadlessSession.RunAsync(async () =>
-    {
-        using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-        await fixture.InitializeAsync();
-        var opened = new List<string>();
-        void Open(string destination)
-        {
-            HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.LocalUi);
-            opened.Add(destination);
-        }
-        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
-        {
-            EditOwnedInstructions = () => Open("EditOwnedInstructions"),
-            InspectSkillPackages = () => Open("InspectSkillPackages"),
-            InspectExactGrants = () => Open("InspectExactGrants"),
-            ReviewLocalVersion = () => { Open("ReviewLocalVersion"); return Task.CompletedTask; },
-            ReturnToVersionQuestion = () => { Open("ReturnToVersionQuestion"); return Task.CompletedTask; },
-        };
-        SettingsWindow? window = null;
-        using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
-        fixture.Main.ShowSettings();
-        opened.Should().BeEmpty();
-        var button = window!.FindControl<Button>(name)!;
-        button.IsEnabled.Should().BeTrue();
-        await ((AsyncCommand)button.Command!).ExecuteAsync();
-        opened.Should().Equal(name);
-        fixture.Main.IsVoiceEnabled.Should().BeFalse();
-        window!.Hide();
-        Func<Task> hidden = () => ((AsyncCommand)button.Command!).ExecuteAsync();
-        await hidden.Should().ThrowAsync<InvalidOperationException>();
-        opened.Should().Equal(name);
-        fixture.Main.ShowSettings();
-        fixture.Main.CloseForObservedPrivacyEvent("Synthetic navigation privacy closure", hidePresentation: true);
-        await fixture.Main.PrivacyClosureTask;
-        Func<Task> privateNavigation = () => ((AsyncCommand)button.Command!).ExecuteAsync();
-        await privateNavigation.Should().ThrowAsync<InvalidOperationException>();
-        opened.Should().Equal(name);
-    });
-
     [Fact]
-    public Task UnboundLinksStayDisabledAndFailuresAreReported() => HeadlessSession.RunAsync(async () =>
+    public Task OpeningReadinessRechecksItAndRefreshRechecksAgain() => HeadlessSession.RunAsync(async () =>
     {
         using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
-        await fixture.InitializeAsync();
-        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance)
-        {
-            InspectSkillPackages = () => throw new InvalidOperationException("Synthetic navigation failure"),
-        };
+        var probe = new CountingProbe();
+        await fixture.InitializeAsync(null, modelProbe: probe);
+        using var controller = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance);
         SettingsWindow? window = null;
         using var observe = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((view, _) => window = view);
         fixture.Main.ShowSettings();
-        foreach (var name in UnboundLinks)
-        {
-            var button = window!.FindControl<Button>(name)!;
-            button.IsEnabled.Should().BeFalse();
-            button.Command.Should().BeNull();
-        }
-        window!.FindControl<Button>("InspectSkillPackages")!.Command!.Execute(null);
-        fixture.Main.ResponseBody.Should().Contain("Settings navigation failed")
-            .And.Contain("No operation completion is claimed").And.Contain("InvalidOperationException");
+        await WaitForReadinessAsync(fixture);
+        var opened = probe.Probes;
+
+        fixture.Main.ShowReadiness();
+        await WaitForReadinessAsync(fixture);
+        probe.Probes.Should().Be(opened + 1, "opening Readiness re-checks it once");
+
+        var cog = window!.FindControl<Kora.Controls.SettingActionsButton>("ReadinessActions")!;
+        cog.IsEffectivelyVisible.Should().BeTrue();
+        var flyout = (MenuFlyout)cog.Flyout!;
+        flyout.ShowAt(cog);
+        window.UpdateLayout();
+        var refresh = flyout.Items.OfType<MenuItem>().Single(item => item.Header is "Refresh");
+        refresh.Command.Should().BeSameAs(fixture.Main.RefreshCommand);
+        refresh.Command!.Execute(null);
+        flyout.Hide();
+        await WaitForReadinessAsync(fixture);
+        probe.Probes.Should().Be(opened + 2);
+        fixture.Main.ResponseBody.Should().NotContain("Readiness check is busy");
     });
+
+    private static async Task WaitForReadinessAsync(NativeUxFixtureSession fixture)
+    {
+        for (var attempt = 0; attempt < 200 && !fixture.Main.RefreshCommand.CanExecute(null); attempt++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        fixture.Main.RefreshCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    private sealed class CountingProbe : Kora.Core.Dependencies.ISetupDependencyProbe
+    {
+        private int probes;
+        internal int Probes => Volatile.Read(ref probes);
+        public string TaskId => "local.inference";
+        public string TaskName => "Synthetic readiness";
+        public ValueTask<Kora.Core.Dependencies.DependencyStatus> ProbeAsync(CancellationToken token)
+        {
+            Interlocked.Increment(ref probes);
+            return ValueTask.FromResult(new Kora.Core.Dependencies.DependencyStatus(TaskId, TaskName,
+                Kora.Core.Dependencies.DependencyReadiness.Ready, "Synthetic ready provider"));
+        }
+    }
 
     [Fact]
     public Task SessionsOpensCrossSessionAttachmentCatalogueWithoutSelectingASession() => HeadlessSession.RunAsync(async () =>
@@ -115,6 +99,6 @@ public sealed class SettingsSpecialistNavigationTests
         fixture.Access.SetOpen(false);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         opens.Should().Be(1);
-        fixture.Main.ResponseBody.Should().Contain("Retained attachments navigation unavailable");
+        fixture.Main.ResponseTitle.Should().Be("Session attachments can't open right now.");
     });
 }

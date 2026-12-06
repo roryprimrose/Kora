@@ -99,8 +99,9 @@ public sealed class SessionInstructionScopeWorkflowTests
                     f.Model.CanSubmitConversation.Should().BeTrue(f.Model.ConversationStatus);
                     sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await sessions.ConversationOperation;
-                    f.Model.ConversationStatus.Should().Contain("Succeeded");
-                    f.Model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("Genuine guided local answer");
+                    f.Model.ConversationStatus.Should().Be("Kora answered your message.");
+                    f.Model.ConversationMessages.Should().HaveCount(index + 1, "every turn completed in this chat stays visible");
+                    f.Model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("Genuine guided local answer");
                 }
                 f.Adapter.Guidance.Should().Equal(true, true);
                 controller.Open();
@@ -108,7 +109,7 @@ public sealed class SessionInstructionScopeWorkflowTests
                 await controller.Operation;
                 f.Model.ComposerBody = "After stop";
                 await f.Model.SubmitConversationAsync();
-                f.Model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("Genuine context-free answer");
+                f.Model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("Genuine context-free answer");
                 f.Adapter.Guidance.Should().Equal(true, true, false);
                 f.Storage.Count("conversation_messages").Should().Be(3);
                 f.Storage.Count("host_questions").Should().Be(0);
@@ -147,7 +148,6 @@ public sealed class SessionInstructionScopeWorkflowTests
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
             f.Catalogue = catalogue;
             f.Revisions = revisions;
-            revisions.CompleteActivation(snapshot, revisions.PrepareActivation(snapshot), catalogue);
             var sources = new ScopedInstructionUseBroker(catalogue, revisions, f.Source, f.Storage.Store, f.Access, f.Storage.Time);
             var audit = new Audit();
             f.admission = new(f.Storage.Store, f.Storage.Store, new(f.Storage.Tasks));

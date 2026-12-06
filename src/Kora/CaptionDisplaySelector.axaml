@@ -21,11 +21,7 @@
         SelectedItem="{Binding SelectedChoice}" IsEnabled="{Binding CanSelect}"
         HorizontalAlignment="Stretch" PlaceholderText="Choose a connected screen"
         AutomationProperties.Name="Current caption display"
-        AutomationProperties.HelpText="Choose a connected screen for captions. This does not turn captions on, start speech or recording, or change how long captions stay visible." />
-    <WrapPanel>
-      <Button Content="Use selected display" Click="OnSelect" IsEnabled="{Binding CanSelect}"
-          AutomationProperties.Name="Use selected display for captions this run only" />
-    </WrapPanel>
+        AutomationProperties.HelpText="Choose a connected screen for captions. It applies straight away until restart. This does not turn captions on, start speech or recording, or change how long captions stay visible." />
     <TextBlock Text="{Binding DisplayStatus}" TextWrapping="Wrap"
         AutomationProperties.Name="Caption display status and recovery" />
   </StackPanel>

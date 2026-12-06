@@ -33,14 +33,14 @@ public sealed partial class MainViewModel
             || !isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
         {
-            ReportHostInteractionFailure("Named-source answers require original private typed input or current-name activated voice, without a pending interaction.");
+            ReportHostInteractionFailure($"Kora can't answer from a source right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking.");
             return;
         }
         if (command.Invalid || KnowledgeSourceAnswerRequested is not { } route)
         {
             ReportHostInteractionFailure(command.Invalid
-                ? "Use answer using source \"Exact source name\": unchanged question. No model was invoked."
-                : "Named-source answer review is unavailable. No fallback was invoked.");
+                ? "Kora didn't recognise that. Use: answer using source \"Source name\": your question. Nothing was sent."
+                : "Answering from a source isn't available right now. Nothing was sent.");
             return;
         }
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, () => route(command, Current)));

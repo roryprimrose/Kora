@@ -28,7 +28,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("Kora, get calls.activity-source");
         fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
         await fixture.RunAsync("get calls.activity-source");
-        fixture.ViewModel.ResponseBody.Should().Contain("Selected source");
+        fixture.ViewModel.ResponseBody.Should().Contain("Current status");
         await fixture.ViewModel.DisposeAsync();
 
         await using var pendingActivity = new CommunicationActivityFixture();
@@ -42,7 +42,7 @@ public sealed partial class MainViewModelTests
         await details.PresentAsync();
         var body = pending.ViewModel.ResponseBody;
         await pending.ViewModel.InspectCommunicationActivityCommand.ExecuteAsync();
-        pending.ViewModel.Transcript.Should().Contain("Selected source");
+        pending.ViewModel.Transcript.Should().Contain("Call detection is off");
         pending.ViewModel.ResponseBody.Should().Be(body);
         await pending.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
         pendingActivity.Source.Opens.Should().Be(0);
@@ -110,7 +110,7 @@ public sealed partial class MainViewModelTests
         await activity.Observations.JoinAsync();
         fixture.ViewModel.CanEnableCommunicationActivity.Should().BeTrue();
         fixture.ViewModel.CanChangeCommunicationActivity.Should().BeTrue();
-        fixture.ViewModel.CallProtectionLimitations.Should().Contain("supporting observations only");
+        fixture.ViewModel.CallProtectionLimitations.Should().Contain("hint only");
         var captures = fixture.Voice.StartCalls;
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
         activity.Preferences.Load().Should().Be(CommunicationActivitySelection.WindowsCommunicationsAudio);
@@ -131,7 +131,7 @@ public sealed partial class MainViewModelTests
         activity.Source.Signal(CallState.Clear, activity.Time.GetUtcNow());
         await fixture.ViewModel.CallClosureTask;
         fixture.TextToSpeech.SpokenText.Should().Be(spoken);
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("at most Suspected").And.Contain("maximum age: 5 seconds");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("Last checked").And.Contain("never records");
         await fixture.ViewModel.DisableCommunicationActivityCommand.ExecuteAsync();
         fixture.ViewModel.AutomaticCallState.Should().Be(CallState.Unavailable);
         await fixture.ViewModel.DisposeAsync();
@@ -155,9 +155,9 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.DeniedMutationAudit;
         fixture.ViewModel.ResponseBody.Should().Contain("Voice-originated");
         await fixture.RunAsync("status calls.activity-source");
-        fixture.ViewModel.ResponseBody.Should().Contain("Selected source");
+        fixture.ViewModel.ResponseBody.Should().Contain("Current status");
         await fixture.ViewModel.InspectCommunicationActivityCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("Communications audio is at most Suspected");
+        fixture.ViewModel.ResponseBody.Should().Contain("only notices that a call app is using audio");
         await fixture.RunAsync("set calls.activity-source to invalid");
         fixture.ViewModel.ResponseTitle.Should().Contain("Clarify");
         fixture.ViewModel.BindManualCallNativeLifetime(false);
@@ -178,8 +178,8 @@ public sealed partial class MainViewModelTests
             communicationActivityConfiguration: activity.Configuration);
         await activity.Observations.JoinAsync();
         fixture.ViewModel.CanEnableCommunicationActivity.Should().BeFalse();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("unavailable - no qualified Windows profile");
-        fixture.ViewModel.CallProtectionLimitations.Should().Contain("not available");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("available on this PC");
+        fixture.ViewModel.CallProtectionLimitations.Should().Contain("detection isn’t available");
         await fixture.RunAsync("set calls.activity-source to WindowsCommunicationsAudio");
         activity.Source.Opens.Should().Be(0);
         activity.Preferences.Load().Should().Be(CommunicationActivitySelection.None);
@@ -189,7 +189,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.BindCallOwnershipGate(static () => true);
         activity.Store.BeforeRead = _ => throw new IOException("deterministic read failure");
         await fixture.ViewModel.InitializeAsync();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("unconfirmed");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("saved choice couldn’t be read");
         fixture.ViewModel.IsSpeechResponseEnabled.Should().BeFalse();
         await fixture.ViewModel.DisposeAsync();
     }
@@ -198,7 +198,7 @@ public sealed partial class MainViewModelTests
     public async Task Missing_optional_source_has_truthful_passive_status_and_no_mutation_route()
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("unavailable");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("detection isn’t available");
         fixture.ViewModel.CanChangeCommunicationActivity.Should().BeFalse();
         await fixture.ViewModel.InspectCommunicationActivityCommand.ExecuteAsync();
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
@@ -267,7 +267,7 @@ public sealed partial class MainViewModelTests
         await activity.Observations.JoinAsync();
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
         await FluentActions.Awaiting(activity.Observations.JoinAsync).Should().ThrowAsync<InvalidOperationException>();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("quarantined");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("couldn’t stop cleanly");
         fixture.ViewModel.Dispose();
         await activity.Observations.DisposeAsync();
         await fixture.ViewModel.DisposeAsync();

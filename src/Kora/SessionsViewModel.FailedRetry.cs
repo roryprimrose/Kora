@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -16,14 +17,14 @@ internal sealed partial class SessionsViewModel
     public bool CanConfirmFailedRetry => CanReadConversation && access.CanControl && failedRetryReview is not null;
     public string FailedRetryReviewText => !closed && access.CanInspect && failedRetryReview is { FailedSource: { } source } review
         ? "NEW attempt, not replay. Original failure and unsent input remain unchanged.\n"
-            + "Conversation: " + (review.Target.Metadata?.Name.Value ?? "Unnamed conversation")
+            + "Conversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nOriginal channel: " + review.Origin + " | provider: " + source.Provider.Provider
             + " | model revision: " + source.Provider.Revision.Value.ToString(CultureInfo.InvariantCulture)
             + "\nOriginal message sequence: " + source.Message.Sequence.ToString(CultureInfo.InvariantCulture)
             + " | message revision: " + source.Message.Revision.ToString(CultureInfo.InvariantCulture)
             + " | terminal task revision: " + source.Task.Revision.Value.ToString(CultureInfo.InvariantCulture)
             + "\nCurrent account/profile: " + (review.RetryProviderProfile?.ToString() ?? "Local host policy; no hosted disclosure")
-            + "\nReview expires UTC: " + review.ExpiresAt.ToString("O", CultureInfo.InvariantCulture)
+            + "\nReview expires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + "\n" + review.Body
             + "\nConfirm separately once. Hosted sends still require current native final-byte approval. Existing held queues require their separate explicit Resume; no queue authority is renewed."
         : string.Empty;
@@ -44,7 +45,7 @@ internal sealed partial class SessionsViewModel
             { RequestFailedMessage = source }, RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original failed selection changed."); }
         failedRetryReview = result.RequestReview;
-        conversationStatus = "Review the complete immutable failed request and original provider. No new task, send, composer change or saved draft.";
+        conversationStatus = "Check the message that failed, then confirm to try it again. Nothing has been sent.";
     });
 
     public Task ConfirmFailedRetryAsync() => RunConversationAsync(async (_, _) =>
@@ -59,17 +60,15 @@ internal sealed partial class SessionsViewModel
         {
             PublishConversationCompletion(receipt.Message);
         }
-        conversationStatus = "New retry attempt: HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
-            + " | task " + receipt.Task.State
-            + (receipt.Message.Outcome is null ? ". Accepted in the existing queue; inspect pending work."
-                : receipt.Message.AssistantResponse is null ? ". No answer retained." : ". Genuine ASSISTANT answer retained once.")
-            + " Original failure and unsent input unchanged. Refresh conversation for both records.";
+        conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
+            ? "Kora tried again but didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : string.Empty;
     }, submission: true);
 
     public void CancelFailedRetry()
     {
         ClearFailedRetry();
-        conversationStatus = "Failed-request review declined. No new attempt or composer change.";
+        conversationStatus = string.Empty;
         NotifyConversation();
     }
 

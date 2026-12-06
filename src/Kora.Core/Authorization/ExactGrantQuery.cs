@@ -58,6 +58,7 @@ public sealed record ExactGrantQuery
             nameof(OperationGrantScope.Once) => OperationGrantScope.Once,
             nameof(OperationGrantScope.Session) => OperationGrantScope.Session,
             nameof(OperationGrantScope.Perpetual) => OperationGrantScope.Perpetual,
+            nameof(OperationGrantScope.Never) => OperationGrantScope.Never,
             _ => throw new InvalidDataException("Select Any or an exact stored grant scope."),
         };
         OperationGrantStatus? parsedStatus = status switch
@@ -86,7 +87,7 @@ public sealed record ExactGrantQuery
     public bool Matches(OperationGrant grant)
     {
         ArgumentNullException.ThrowIfNull(grant);
-        return (!ManagementView || grant.Scope == OperationGrantScope.Perpetual
+        return (!ManagementView || grant.Scope is OperationGrantScope.Perpetual or OperationGrantScope.Never
                 || ManagementSession is { } target
                     && (grant.Scope == OperationGrantScope.Session || IncludeOnceHistory && grant.Scope == OperationGrantScope.Once)
                     && grant.ApprovedProposal.Request.SessionId == target)

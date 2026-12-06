@@ -349,8 +349,7 @@ public sealed partial class LocalEventBroker(
             token.ThrowIfCancellationRequested();
             audit.Write(record.WithOutcome(SecurityAuditOutcome.Succeeded));
             terminal = true;
-            Require(eligible);
-            token.ThrowIfCancellationRequested();
+            // The saved state is complete and audited as succeeded, so a lock or shutdown now must not leave it unconfirmed.
             store.ConfirmWrite();
             state = proposed;
             activity.Complete(HostOperationOutcome.Completed);
@@ -366,6 +365,8 @@ public sealed partial class LocalEventBroker(
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             throw;
         }
+        Require(eligible);
+        token.ThrowIfCancellationRequested();
     }
 
     public ValueTask DisposeAsync()

@@ -33,6 +33,9 @@ public sealed partial class DetailPresentationConfigurationService(
         }
     }
 
+    /// <summary>The saved or default mode, or <see langword="null"/> while the preference is unavailable.</summary>
+    public DetailPresentationMode? Current { get { lock (gate) { return available ? saved ?? DetailPresentationPreference.Default : null; } } }
+
     public long? CaptureOfferEpoch()
     {
         lock (gate)

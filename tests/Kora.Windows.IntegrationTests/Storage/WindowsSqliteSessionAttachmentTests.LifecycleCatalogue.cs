@@ -30,7 +30,7 @@ public sealed partial class WindowsSqliteSessionAttachmentTests
         await FinishControl(fixture);
         await NewSession(fixture);
         var removed = await Attach(fixture, Encoding.UTF8.GetBytes("removed session"));
-        var disposition = await fixture.Store.PreviewDispositionAsync(removed.Session, new(1), 0, fixture.Token);
+        var disposition = await fixture.Store.PreviewDispositionAsync(removed.Session, new(1), (await fixture.Store.ReadMetadataAsync(removed.Session, fixture.Token)).Metadata?.Revision.Value ?? 0, fixture.Token);
         await NewControl(fixture, removed.Session);
         await fixture.RunAsync(() => fixture.Store.DisposeSessionAsync(fixture.Request, disposition, () => true, fixture.Token));
         var audits = fixture.Count("security_audit_events");

@@ -11,6 +11,8 @@ public sealed class LogonStartupAdmission(ISessionWorkspaceStore workspace,
     protected override ValueTask<WorkSessionAuthorization> CreateSessionAsync(HostRequest request, Func<bool> eligible, CancellationToken token) =>
         sessions.CreateLogonStartupSession(request, eligible, token);
 
+    protected override string ControlSessionAction => "session.create.logon-startup-control";
+
     public Task<T> RunAsync<T>(RequestOrigin origin, Func<bool> eligible,
         Func<HostRequest, WorkSessionAuthorization, T> operation, CancellationToken token) =>
         RunSynchronousAsync(origin, eligible, operation, sessions.WithLogonStartupSession, token);

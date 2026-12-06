@@ -21,7 +21,7 @@ internal sealed partial class SessionsViewModel
     private SessionWorkspaceEntry? conversationSearchTarget;
     private SessionWorkspaceEntry? conversationSearchDetailTarget;
     private long conversationSearchControlRevision;
-    private string conversationSearchStatus = "Search only this exact session's retained conversation. All searches USER/HOST only; choose ASSISTANT for retained answers. No model context or receipt-history search.";
+    private string conversationSearchStatus = "Search this conversation. Choose Kora's answers to search those instead of your messages.";
 
     public string ConversationQuery
     {
@@ -33,7 +33,7 @@ internal sealed partial class SessionsViewModel
             conversationQuery = value;
             conversationSearchTarget = selected;
             conversationSearchControlRevision = access.ControlRevision;
-            conversationSearchStatus = "Query edited. Explicit Search required; composer and saved draft are unchanged.";
+            conversationSearchStatus = string.Empty;
             NotifyConversationSearch();
         }
     }
@@ -75,7 +75,7 @@ internal sealed partial class SessionsViewModel
         InvalidateConversationSearch();
         conversationSearchTarget = selected;
         conversationSearchControlRevision = access.ControlRevision;
-        conversationSearchStatus = "Submitted date or task state edited. Explicit Search required; empty dates and Any state add no restriction.";
+        conversationSearchStatus = string.Empty;
         NotifyConversationSearch();
     }
 
@@ -104,7 +104,7 @@ internal sealed partial class SessionsViewModel
             conversationRole = value;
             conversationSearchTarget = selected;
             conversationSearchControlRevision = access.ControlRevision;
-            conversationSearchStatus = "Role filter edited. Explicit Search required; composer and saved draft are unchanged.";
+            conversationSearchStatus = string.Empty;
             NotifyConversationSearch();
         }
     }
@@ -120,7 +120,7 @@ internal sealed partial class SessionsViewModel
         conversationRole = ConversationSearchRole.All;
         ResetConversationFilters();
         conversationSearchTarget = null;
-        conversationSearchStatus = "Private search query, rows and continuation cleared. Composer and saved draft unchanged.";
+        conversationSearchStatus = string.Empty;
         NotifyConversationSearch();
     }
 
@@ -157,7 +157,7 @@ internal sealed partial class SessionsViewModel
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         conversationSearchCancellation = cancellation;
         conversationSearchBusy = true;
-        conversationSearchStatus = "Reading one bounded exact conversation snapshot; no save, submission or model context.";
+        conversationSearchStatus = "Searching…";
         NotifyConversationSearch();
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
             new(Guid.NewGuid()), Kora.Core.Hosting.RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
@@ -171,11 +171,8 @@ internal sealed partial class SessionsViewModel
             if (!Live() || result.Session != target.Authority)
             { throw new OperationCanceledException("Exact private conversation search was revoked."); }
             conversationSearchPage = result;
-            conversationSearchStatus = "Observed " + result.Messages.Length.ToString(CultureInfo.InvariantCulture)
-                + " exact " + result.Role + " field matches; scanned " + result.Scanned.ToString(CultureInfo.InvariantCulture)
-                + ", omitted 0, unavailable 0. "
-                + (result.Next is null ? "End of original sequence snapshot." : "Next continues the original snapshot.")
-                + " Complete chronological retained text; ASSISTANT matches are inert saved answers, not new generation, ranking or execution authority.";
+            conversationSearchStatus = result.Messages.Length != 0 ? string.Empty
+                : result.Next is not null ? "No matches yet. Choose Next to keep searching." : "No matches found.";
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -193,10 +190,10 @@ internal sealed partial class SessionsViewModel
                 }
                 conversationSearchStatus = exception switch
                 {
-                    ArgumentException => "InvalidQuery, InvalidRole, InvalidTaskState, InvalidRange or CursorMismatch. Use ordered inclusive UTC dates in yyyy-MM-ddTHH:mm:ss.fffffff+00:00 format (empty means Any), a defined task state and 1-256 UTF-16 characters / 512 UTF-8 bytes with 1-32 distinct lexical terms of at most 64 characters; start a fresh Search.",
-                    ConversationSnapshotChangedException => "Snapshot changed. No search content; start a fresh Search.",
-                    OperationCanceledException => "Search cancelled. No search content or successful observation inferred.",
-                    _ => "Exact conversation search unavailable. No search content; refresh the selected source and start fresh Search.",
+                    ArgumentException => "Kora can't search for that. Use up to 32 words (no more than 256 characters), and make sure the start date is before the end date. Then search again.",
+                    ConversationSnapshotChangedException => "The conversation changed while Kora was searching. Search again.",
+                    OperationCanceledException => "Search stopped.",
+                    _ => "Kora couldn't search this conversation. Select the session again, then search again.",
                 };
             }
             else if (conversationSearchEpoch == epoch) { ClearConversationSearch(); }
@@ -221,7 +218,7 @@ internal sealed partial class SessionsViewModel
             conversationRole = ConversationSearchRole.All;
             ResetConversationFilters();
             conversationSearchTarget = null;
-            conversationSearchStatus = "Exact session/source or private ownership changed. Private search cleared; explicit fresh Search required.";
+            conversationSearchStatus = "The conversation changed, so the search was cleared. Search again.";
         }
         foreach (var name in new[] { nameof(ConversationQuery), nameof(ConversationRole),
             nameof(ConversationSubmittedFrom), nameof(ConversationSubmittedThrough), nameof(ConversationTaskStateChoice),

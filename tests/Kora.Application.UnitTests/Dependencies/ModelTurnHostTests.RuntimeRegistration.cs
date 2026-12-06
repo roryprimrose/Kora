@@ -10,7 +10,7 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData("local", true)]
     [InlineData("copilot", false)]
-    [InlineData("claims-production", false)]
+    [InlineData("missing-selection", false)]
     [InlineData("foreign-evaluation", false)]
     [InlineData("retired-preview-gate", false)]
     [InlineData("claude-sign-in", false)]
@@ -19,12 +19,11 @@ public sealed partial class ModelTurnHostTests
     [InlineData("missing-host", false)]
     [InlineData("expired", false)]
     [InlineData("revoked", false)]
-    public void Ollama_evaluation_is_separate_from_release_qualification_and_requires_current_host_admission(
-        string state, bool admitted)
+    public void Local_registration_requires_the_selected_model_and_current_host_admission(string state, bool admitted)
     {
         using var f = new Fixture();
-        var evidence = ModelQualificationGate.UserReviewedOllamaEvaluation | ModelQualificationGate.IntegratedHost;
-        if (state is "claims-production") { evidence |= ModelQualificationGate.LocalCandidateSelection; }
+        var evidence = ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost;
+        if (state is "missing-selection") { evidence &= ~ModelQualificationGate.LocalCandidateSelection; }
         if (state is "foreign-evaluation") { evidence |= ModelQualificationGate.UserSignedInCopilotAccount; }
         if (state is "retired-preview-gate") { evidence |= (ModelQualificationGate)64; }
         if (state is "claude-sign-in") { evidence |= ModelQualificationGate.UserSignedInClaudeAccount; }
@@ -43,6 +42,8 @@ public sealed partial class ModelTurnHostTests
     [InlineData("missing-send-review", false)]
     [InlineData("claims-production", false)]
     [InlineData("foreign-provider", false)]
+    [InlineData("unknown-gate", false)]
+    [InlineData("missing-adapter", false)]
     public void Claude_sign_in_preserves_account_and_final_send_admission_without_claiming_lifecycle_qualification(string state, bool admitted)
     {
         using var f = new Fixture();
@@ -51,9 +52,11 @@ public sealed partial class ModelTurnHostTests
         if (state is "missing-account") { evidence &= ~ModelQualificationGate.ExecutionAccount; }
         if (state is "missing-send-review") { evidence &= ~ModelQualificationGate.DotNetFinalRequest; }
         if (state is "claims-production") { evidence |= ModelQualificationGate.AllPathLifecycle; }
+        if (state is "unknown-gate") { evidence |= (ModelQualificationGate)512; }
         var selection = ModelProviderSelection.CopilotCandidate with { Provider = ModelProviderIdentity.Claude };
         if (state is "foreign-provider") { selection = ModelProviderSelection.CopilotCandidate; }
-        var registration = new ModelProviderRegistration(selection, evidence, f.Time.Now.AddMinutes(1), f.Adapter);
+        var registration = new ModelProviderRegistration(selection, evidence, f.Time.Now.AddMinutes(1),
+            state is "missing-adapter" ? null : f.Adapter);
         registration.IsQualified(f.Time.Now).Should().Be(admitted);
         f.Adapter.Calls.Should().Be(0);
     }
@@ -62,14 +65,13 @@ public sealed partial class ModelTurnHostTests
     [InlineData("admitted", ModelTurnOutcome.Succeeded)]
     [InlineData("missing-host", ModelTurnOutcome.Unavailable)]
     [InlineData("revoked", ModelTurnOutcome.Unavailable)]
-    public async Task Local_evaluation_uses_the_actual_host_without_claiming_candidate_qualification(
-        string state, ModelTurnOutcome expected)
+    public async Task Local_turns_use_the_selected_installed_model_through_the_actual_host(string state, ModelTurnOutcome expected)
     {
         using var f = new Fixture();
         using var root = f.Root();
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
-        var evidence = ModelQualificationGate.UserReviewedOllamaEvaluation;
+        var evidence = ModelQualificationGate.LocalCandidateSelection;
         if (state is not "missing-host") { evidence |= ModelQualificationGate.IntegratedHost; }
         var source = new RegistrationSource
         {

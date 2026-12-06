@@ -28,6 +28,9 @@ public sealed class ObservationWorkflowCommandTests
     [InlineData("request:  unchanged\r\n ", "request")]
     [InlineData("validate", "validate")]
     [InlineData("save", "save")]
+    [InlineData("continue-save", "continue-save")]
+    [InlineData("CONFIRM-SAVE", "confirm-save")]
+    [InlineData("discard-draft", "discard-draft")]
     [InlineData("list", "list")]
     [InlineData("targets", "targets")]
     [InlineData("next-targets", "next-targets")]
@@ -48,6 +51,9 @@ public sealed class ObservationWorkflowCommandTests
     [InlineData("create example 1.0.0 extra", "Invalid")]
     [InlineData("other example 1.0.0", "Invalid")]
     [InlineData("cancel\n", "Invalid")]
+    [InlineData("yes", "Invalid")]
+    [InlineData("confirm-save now", "Invalid")]
+    [InlineData("continue-save\0", "Invalid")]
     public void DedicatedGrammarDoesNotInterpretPayloadOrInventOperations(string text, string expected) =>
         ObservationWorkflowCommand.Parse(text).Operation.Should().Be(expected);
 

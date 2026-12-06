@@ -73,6 +73,13 @@ Existing saved Boolean preferences retain Always/Never semantics ([policy](../sr
 Settings groups Always show / Hide when idle with its seconds timeout underneath; Always show disables that input.
 Seconds inputs share number-only fields and visible spin buttons, with units in help text ([settings](../src/Kora/SettingsView.axaml), [shared styles](../src/Kora/Controls/SettingsEditorStyles.axaml)).
 
+For local Debug UI validation, the host supports
+[process-local presentation overrides](User_Configuration.md#debug-only-process-local-ui-overrides).
+Launch with `--response-window.always-show=true` to show the
+chat after startup and keep it visible while the desktop tool is activated.
+This never persists the visibility change and never overrides explicit hide,
+privacy, ownership or output policy. Release rejects the argument.
+
 Approved outcome: participate in independent session conversations and inspect readable results.
 The concrete interaction is Show sessions, select a presented conversation, explicitly read its
 conversation/activity and send a message to its named composer. Kora owns window selection,

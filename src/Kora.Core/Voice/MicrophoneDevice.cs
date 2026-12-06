@@ -5,4 +5,4 @@ public sealed record MicrophoneDevice(
     string Name,
     bool IsSystemDefault = false,
     MicrophoneKind Kind = MicrophoneKind.Microphone,
-    MicrophoneConnection Connection = MicrophoneConnection.Unknown);
+    AudioDeviceConnection Connection = AudioDeviceConnection.Unknown);

@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Application.Presentation;
 using Kora.Application.Voice;
@@ -21,6 +22,180 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public async Task CompactAttentionSelectsTheExactSessionBeforeItsApprovalAndRetainsIndependentQuestions()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var first = f.Request.SessionId;
+            f.Request = InteractionStorageFixture.NewRequest();
+            await f.AdmitAsync(newSession: true);
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var second = f.Request.SessionId;
+            await using var composed = new Composition(f);
+            using var native = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
+            await native.InitializeAsync();
+            var model = composed.Model;
+            using var host = new NativeQuestionHost(f.Store, f.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            host.BindWorkspace(composed.Workspace);
+            host.BindAdmissionRevision(static () => 1);
+            host.BindPrivateRevision(() => composed.Access.ControlRevision);
+            host.BindCallObservation(static () => new(1, Kora.Core.Communication.CallState.Clear, false,
+                Kora.Core.Communication.CallAwareSettings.Default));
+            using var controller = new QuestionWindowController(native.Main, host, native.VersionQuery,
+                new Kora.Application.AssemblyApplicationInfo(() => "session-attention-fixture"),
+                new(NullLogger<NativeDetailRenderer>.Instance), static () => true,
+                NullLogger<QuestionWindowController>.Instance, () => composed.Access.ControlRevision);
+            var owner = new ResponseWindow(native.Main);
+            owner.AttachSessions(model, new SessionsPresentationOwner(model), static () => { });
+            controller.BindSessionWorkbench(owner);
+            owner.ShowSessions(false);
+            owner.Activate();
+            var extraWindows = 0;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<QuestionWindow>((_, _) => extraWindows++);
+            Task<Kora.Application.Hosting.ConversationQuestionPresentation>? ordinary = null;
+            Task<HostInteractionDecision>? approval = null;
+            NativeQuestionViewModel? firstQuestion = null;
+            NativeQuestionViewModel? secondQuestion = null;
+            try
+            {
+                await owner.SessionView.Operation;
+                await model.RefreshAsync();
+                var firstEntry = model.Sessions.Single(entry => entry.Authority.SessionId == first);
+                var secondEntry = model.Sessions.Single(entry => entry.Authority.SessionId == second);
+                await model.OpenAsync(firstEntry);
+                model.ComposerBody = "Unsent text belonging only to A";
+                var composer = owner.SessionView.FindControl<TextBox>("SessionComposer")!;
+                composer.Focus().Should().BeTrue();
+                var focused = owner.FocusManager!.GetFocusedElement();
+                var stack = owner.FindControl<StackPanel>("InlineQuestions")!;
+
+                async Task Dispatch(HostRequest request)
+                {
+                    using var activity = Kora.Core.Diagnostics.HostActivity.BeginRoot(request,
+                        Kora.Core.Diagnostics.HostActivityLayer.Desktop, Kora.Core.Diagnostics.HostOperation.Request);
+                    var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
+                    await f.Store.RetainConversationMessageAsync(request, new(1), 1, "Exact attention fixture request", static () => true, f.Token);
+                    await f.Store.BeginConversationExecutionAsync(request, provenance, 1, static () => true, f.Token);
+                }
+                var ordinaryRequest = WindowsSqliteConversationTests.Fresh(first);
+                await Dispatch(ordinaryRequest);
+                async Task<ConversationQuestionPresentation> AskOrdinary()
+                {
+                    using var activity = Kora.Core.Diagnostics.HostActivity.BeginRoot(ordinaryRequest,
+                        Kora.Core.Diagnostics.HostActivityLayer.Desktop, Kora.Core.Diagnostics.HostOperation.Request);
+                    return await controller.AskConversationAsync(null, ordinaryRequest, new(1),
+                        LocalModelQuestionPolicy.CreateSpec(new("Which option for A?", ["Option A", "Option B"])),
+                        f.Time.Now.AddMinutes(5), static () => true, f.Token);
+                }
+                var firstShown = new TaskCompletionSource<QuestionView>(TaskCreationOptions.RunContinuationsAsynchronously);
+                stack.Children.CollectionChanged += (_, args) =>
+                {
+                    if (args.NewItems is { Count: 1 } && args.NewItems[0] is QuestionView view
+                        && view.State.Key.Request.SessionId == first) { firstShown.TrySetResult(view); }
+                };
+                ordinary = AskOrdinary();
+                var firstView = await firstShown.Task.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+                firstQuestion = firstView.State;
+                await firstView.Operation;
+                owner.FocusManager.GetFocusedElement().Should().BeSameAs(focused, "passive question arrival cannot steal the composer's focus");
+
+                var approvalIntent = WindowsSqliteConversationTests.Fresh(second);
+                await Dispatch(approvalIntent);
+                var approvalRequest = new HostRequest(approvalIntent.RequestId, approvalIntent.SessionId,
+                    approvalIntent.TaskId, approvalIntent.Origin, new(Guid.NewGuid()));
+                var proposal = new Kora.Core.Authorization.HostOperationProposal(approvalRequest, new(Guid.NewGuid()), new(1),
+                    Kora.Application.Screen.ScreenToolPermissionPolicy.CreateBinding(Kora.Core.Tools.ScreenTools.Monitors,
+                        ModelProviderIdentity.Ollama), Kora.Core.Authorization.HostOperationEffect.BoundedRead, f.Time.Now.AddMinutes(5));
+                var attention = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Attention(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (model.NeedsAttention(second)) { attention.TrySetResult(); }
+                }
+                model.PropertyChanged += Attention;
+                async Task<HostInteractionDecision> AskApproval()
+                {
+                    using var activity = Kora.Core.Diagnostics.HostActivity.BeginRoot(approvalRequest,
+                        Kora.Core.Diagnostics.HostActivityLayer.Desktop, Kora.Core.Diagnostics.HostOperation.Request);
+                    return await controller.RequestScreenToolPermissionAsync(null, proposal, new(1), static () => true, f.Token);
+                }
+                try
+                {
+                    approval = AskApproval();
+                    await attention.Task.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+                }
+                finally { model.PropertyChanged -= Attention; }
+                model.SelectedSessionRecord.Should().Be(firstEntry);
+                model.ComposerBody.Should().Be("Unsent text belonging only to A");
+                owner.IsExpanded.Should().BeFalse();
+                owner.FocusManager.GetFocusedElement().Should().BeSameAs(focused);
+                stack.Children.OfType<QuestionView>().Should().ContainSingle().Which.Should().Be(firstView);
+                approval.IsCompleted.Should().BeFalse();
+                ordinary.IsCompleted.Should().BeFalse();
+                (await f.Store.ReadQuestionsAsync(first, f.Token)).Should().ContainSingle();
+                (await f.Store.ReadQuestionsAsync(second, f.Token)).Should().ContainSingle();
+                model.AttentionSummary.Should().Contain("Test conversation: approval waiting");
+                extraWindows.Should().Be(0, "the null-owner tool route must join the existing compact chat");
+
+                await model.OpenNextAttentionAsync();
+                model.SelectedSessionRecord.Should().Be(secondEntry);
+                var secondView = stack.Children.OfType<QuestionView>().Should().ContainSingle().Subject;
+                secondQuestion = secondView.State;
+                await secondView.Operation;
+                secondQuestion.Key.Request.Should().Be(approvalRequest);
+                firstView.IsPresented.Should().BeFalse();
+                firstQuestion.IsEditable.Should().BeFalse();
+                await firstQuestion.CancelAsync();
+                firstQuestion.Completion.IsCompleted.Should().BeFalse("another session cannot answer or cancel A");
+
+                secondQuestion.Edit(new(["once"]));
+                secondView.FindControl<Button>("ReviewQuestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await secondView.InteractionOperation;
+                secondQuestion.CanSubmit.Should().BeTrue(secondQuestion.Status);
+                owner.IsExpanded.Should().BeFalse("the exact native review remains readable in compact chat");
+                await model.OpenAsync(firstEntry);
+                model.ComposerBody.Should().Be("Unsent text belonging only to A");
+                secondView.IsPresented.Should().BeFalse();
+                secondQuestion.IsEditable.Should().BeFalse();
+                secondView.FindControl<TextBox>("ExactReview")!.Text.Should().BeNullOrEmpty();
+                await secondQuestion.SubmitAsync();
+                secondQuestion.Completion.IsCompleted.Should().BeFalse();
+                (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();
+
+                await model.OpenNextAttentionAsync();
+                await secondView.Operation;
+                secondQuestion.CanSubmit.Should().BeFalse("selection cannot renew the retired exact review");
+                secondQuestion.Edit(new(["once"]));
+                secondView.FindControl<Button>("ReviewQuestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await secondView.InteractionOperation;
+                await secondQuestion.SubmitAsync();
+                (await approval.WaitAsync(TimeSpan.FromSeconds(5), f.Token)).Outcome.Should().Be(HostInteractionOutcome.Consumed);
+                (await f.Store.ReadGrantsAsync(f.Token)).Should().ContainSingle();
+                await model.OpenAsync(firstEntry);
+                await firstView.Operation;
+                firstQuestion.Edit(new(["option-0"]));
+                firstQuestion.CanSubmit.Should().BeTrue(firstQuestion.Status);
+                await firstQuestion.SubmitAsync();
+                firstQuestion.Completion.IsCompleted.Should().BeTrue(firstQuestion.Status);
+                (await ordinary.WaitAsync(TimeSpan.FromSeconds(5), f.Token)).Completed!.Outcome.Should().Be(HostInteractionOutcome.Answered);
+                model.ComposerBody.Should().Be("Unsent text belonging only to A");
+                owner.IsExpanded.Should().BeFalse();
+            }
+            finally
+            {
+                firstQuestion?.Close("Owned test question retired.");
+                secondQuestion?.Close("Owned test approval retired.");
+                controller.Dispose();
+                if (ordinary is not null) { await ordinary; }
+                if (approval is not null) { await approval; }
+                owner.Close();
+            }
+        });
+    }
+
     [Theory]
     [InlineData(false, false, false, "none")]
     [InlineData(false, false, true, "none")]

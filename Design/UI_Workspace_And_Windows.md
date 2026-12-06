@@ -1300,6 +1300,10 @@ Show the current voice-question session/purpose when one exists; never silently 
 User-requested question presentation or Answer by voice selects/revalidates that exact voice target and withdraws the previous target's generic eligibility.
 Answer by voice selects an input target only; it does not change feedback, authorize a speak-once exception, or bypass call policy.
 Passive background questions/progress never steal voice target, keyboard focus, or another session's compact interaction.
+In the compact chat, another session's pending question or permission review is passive attention naming that session and the reason. Its actionable card is never placed above the selected session's composer.
+Choosing that attention first selects its exact session, then reveals and revalidates the existing question or review. Only the selected session's pending review is interactive; native mutations recheck the original selection inside the serialized transition.
+Selection keeps the window compact and restores each session's unsent composer. Independently retained pending questions do not enable additional execution capacity or release waiting execution leases. Closed, expired or revoked questions cannot be recreated by attention.
+Background terminal attention distinguishes an answer from a failed, cancelled or uncertain outcome. Arrivals do not activate the window, expand it, move focus, select a voice target or retire current response speech. Mandatory OS and provider authentication remains independent.
 If switching/hiding/expiry makes the previous voice target no longer eligible under presentation policy, clear eligibility rather than retargeting a reply to another pending card.
 Resolution/expiry clears the target; do not automatically advance generic reply eligibility to a different session's question.
 Explicitly naming another session/question presents and revalidates it before acceptance; high-risk confirmations retain exact-action wording rather than generic yes.

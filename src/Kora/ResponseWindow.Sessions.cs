@@ -39,6 +39,7 @@ public sealed partial class ResponseWindow
     internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
     {
         SessionWorkspace.DataContext = model;
+        BindSessionQuestions(model);
         KoraActivityHolder.Children.Remove(KoraActivity);
         KoraActivityHolder.IsVisible = false;
         SessionWorkspace.FindControl<ContentControl>("KoraActivityHost")!.Content = KoraActivity;
@@ -55,7 +56,7 @@ public sealed partial class ResponseWindow
         });
         if (!IsExpanded) { SessionWorkspace.IsVisible = true; }
         SessionWorkspace.ManagementRequested += (_, _) => management();
-        SessionWorkspace.PresentationChanged += (_, _) => sessionPresentationEpoch++;
+        SessionWorkspace.PresentationChanged += (_, _) => Interlocked.Increment(ref sessionPresentationEpoch);
         owner.Attach(this);
     }
 
@@ -145,7 +146,7 @@ public sealed partial class ResponseWindow
         }
         ConfigureChrome(expanded);
         Topmost = viewModel.IsResponseTopmost(IsExpanded);
-        if (wasExpanded != expanded || !SessionWorkspace.IsVisible) { sessionPresentationEpoch++; }
+        if (wasExpanded != expanded || !SessionWorkspace.IsVisible) { Interlocked.Increment(ref sessionPresentationEpoch); }
         if (!expanded) { SessionWorkspace.HideDetails(); }
         SessionWorkspace.SetCompactPresentation(!expanded);
         if (!preservePresentation) { SessionWorkspace.IsVisible = true; }
@@ -203,7 +204,7 @@ public sealed partial class ResponseWindow
     {
         if (args.Property == IsVisibleProperty || args.Property == WindowStateProperty)
         {
-            sessionPresentationEpoch++;
+            Interlocked.Increment(ref sessionPresentationEpoch);
             if (!IsVisible) { SessionWorkspace.HideDetails(); }
         }
     }

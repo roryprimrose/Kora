@@ -406,7 +406,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
     }
 
     public ValueTask<HostInteractionDecision> TransactAsync(HostRequest request,
-        Func<HostInteractionSnapshot, HostInteractionCommit> transition, CancellationToken cancellationToken)
+        Func<HostInteractionSnapshot, HostInteractionCommit> transition, CancellationToken cancellationToken) =>
+        TransactAsync(request, transition, originalInput: null, cancellationToken);
+
+    internal ValueTask<HostInteractionDecision> TransactAsync(HostRequest request,
+        Func<HostInteractionSnapshot, HostInteractionCommit> transition, Func<bool>? originalInput,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transition);
         RequireLive(request);
@@ -458,8 +463,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                     WriteGrant(connection, transaction, grant, sequence);
                 }
                 WriteSessionAdmissions(connection, transaction, snapshot, commit.Snapshot, sequence);
-                Commit(transaction, request, cancellationToken, detailsOffer is null ? null
-                    : () => DetailsOfferAdmissionCurrent(connection, detailsOffer));
+                Commit(transaction, request, cancellationToken, () => (originalInput?.Invoke() ?? true)
+                    && (detailsOffer is null || DetailsOfferAdmissionCurrent(connection, detailsOffer)));
                 storage.Complete(HostOperationOutcome.Completed);
                 return commit.Decision;
             }

@@ -24,7 +24,7 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
     private bool running;
     private bool disposed;
     private int ownerUsers;
-    internal bool IsOwnerInUse => running || ownerUsers > 0 || window is not null;
+    internal bool IsOwnerInUse => running || ownerUsers > 0 || window is not null || sessionQuestions.Count != 0;
 
     internal QuestionWindowController(MainViewModel main, NativeQuestionHost host, DurableVersionQuery query,
         IApplicationInfo info, NativeDetailRenderer renderer, Func<bool> ownsDesktop,
@@ -175,6 +175,13 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
 
     public IPendingQuestionFocus? CaptureFocus(Guid sessionId, Guid taskId)
     {
+        if (sessionQuestions.TryGetValue(new(sessionId), out var pending)
+            && pending.Model is { } model && pending.View is { } view
+            && model.Key.Request.TaskId.Value == taskId)
+        {
+            return CaptureSessionQuestionFocus(pending, model, view,
+                () => pending.Host.ValidateFocusAsync(model), static () => true);
+        }
         var original = state;
         var native = window;
         if (disposed || original is null || native is null
@@ -213,6 +220,11 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
 
     private void OnPrivacyClosure(object? sender, EventArgs args)
     {
+        foreach (var pending in sessionQuestions.Values.ToArray())
+        {
+            pending.Model?.Close("Privacy closed. This session question cannot be answered.");
+            pending.View?.Close();
+        }
         state?.Close("Privacy closed. The original question cannot be answered through this window.");
         window?.Close();
         window = null;

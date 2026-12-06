@@ -11,6 +11,23 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CustomizationReadbackRefusesMissingSummaryOrRetiredReview(bool hasSummary)
+    {
+        var f = await ReplyHostAsync();
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Save", "PRIVATE FILE CONTENT",
+            () => !hasSummary, (_, _, _) => throw new InvalidOperationException("No decision may be committed."))
+            { Readback = hasSummary ? "Instruction example. Replaces only this file." : null };
+        f.ViewModel.BindCustomizationHostedReview(target);
+        await f.ViewModel.ReadCustomizationReview(target, CancellationToken.None);
+        f.TextToSpeech.SpokenText.Should().BeNullOrEmpty();
+        f.ViewModel.Transcript.Should().Contain("Spoken confirmation is unavailable");
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
     [InlineData("confirmed")]
     [InlineData("cancel")]
     [InlineData("not-read")]

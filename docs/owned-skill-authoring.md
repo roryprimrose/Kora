@@ -122,11 +122,15 @@ Exit/restart/handoff likewise cannot silently discard it. Save first to retain t
 
 Both stages keep their on-screen buttons. With a review open, say the current assistant name and the exact command for that stage. Kora speaks the readable name, ID, version, destination, file count and effect before accepting it; manifest and guidance content are never spoken ([review owner](../src/Kora/OwnedSkillEditorView.cs)).
 
-| Operation | First review: continue | Separate final confirmation |
-| --- | --- | --- |
-| Publish after **Save** | `owned skill review publish daily-review 1.0.0` | `owned skill confirm publish daily-review 1.0.0` |
-| Delete | `owned skill review delete daily-review 1.0.0` | `owned skill confirm delete daily-review 1.0.0` |
-| Rename | `owned skill review rename example 1.0.0 renamed` | `owned skill confirm rename example 1.0.0 renamed` |
+- Publish after **Save**:
+  - First review, continue: `owned skill review publish daily-review 1.0.0`
+  - Separate final confirmation: `owned skill confirm publish daily-review 1.0.0`
+- Delete:
+  - First review, continue: `owned skill review delete daily-review 1.0.0`
+  - Separate final confirmation: `owned skill confirm delete daily-review 1.0.0`
+- Rename:
+  - First review, continue: `owned skill review rename example 1.0.0 renamed`
+  - Separate final confirmation: `owned skill confirm rename example 1.0.0 renamed`
 
 Only the displayed stage and exact identities are accepted. Generic yes, another identity, a final confirmation at the first stage, and a retired review do nothing. If speech is unavailable or forbidden, voice cannot confirm; use the current on-screen buttons. Call protection remains unchanged ([confirmation route](../src/Kora.Application/ViewModels/MainViewModel.OwnedSkillAuthoring.cs), [native confirmation](../src/Kora/OwnedSkillEditorController.SpokenConfirm.cs)).
 

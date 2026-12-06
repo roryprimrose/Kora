@@ -23,21 +23,22 @@ public sealed partial class MainViewModel
         SecurityAuditInitiator initiator, bool activationPrefixed)
     {
         if (disposed) { return; }
-        var (origin, eligible) = CaptureSessionReviewInput(initiator, activationPrefixed);
+        var operation = command.ApplyRetention ? "Retention apply-now" : "Session disposition";
+        var (origin, eligible) = CaptureSessionReviewInput(initiator, activationPrefixed, out var retainedAdmission);
         if (command.Error is not null)
         {
-            ShowInformation("Session disposition review not accepted.", command.Error);
+            ShowInformation(operation + " review not accepted.", command.Error);
             return;
         }
         var presenter = dispositionReviewPresenter;
         if (!eligible())
         {
-            ShowInformation("Session disposition review denied.", "Use original typed input or the current activated assistant name with unchanged private host admission. Nothing was removed.");
+            ShowInformation(operation + " review denied.", "Use original typed input or the current activated assistant name with unchanged private host admission. Nothing was removed.");
             return;
         }
         if (presenter is null)
         {
-            ShowInformation("Session disposition review unavailable.", "The private native Sessions review is not bound. No alternate window, session or confirmation is used.");
+            ShowInformation(operation + " review unavailable.", "The private native Sessions review is not bound. No alternate window, session or confirmation is used.");
             return;
         }
         try
@@ -47,30 +48,38 @@ public sealed partial class MainViewModel
             {
                 if (!eligible()) { throw new OperationCanceledException("Disposition review admission changed."); }
                 displayed = command.Confirm
-                    ? await ExecuteSessionReviewDecisionAsync(presenter.CaptureDispositionConfirmation(command), origin, eligible)
-                    : await presenter.ReviewDispositionAsync(command, origin, eligible, CancellationToken.None);
+                    ? await ExecuteSessionReviewDecisionAsync(command.ApplyRetention
+                        ? presenter.CaptureRetentionApplyConfirmation(command)
+                        : presenter.CaptureDispositionConfirmation(command), origin, eligible)
+                    : command.ApplyRetention
+                        ? await presenter.ReviewRetentionApplyAsync(command, origin, retainedAdmission, CancellationToken.None)
+                        : await presenter.ReviewDispositionAsync(command, origin, eligible, CancellationToken.None);
             });
             if (!eligible()) { return; }
             if (command.Confirm)
             {
-                ShowInformation(displayed ? "Session disposition confirmed." : "Session disposition unconfirmed.",
+                ShowInformation(operation + (displayed ? " confirmed." : " unconfirmed."),
                     "Inspect the exact Sessions result. No automatic retry, physical erasure of independent copies or rollback is inferred.");
             }
             else
             {
-                ShowInformation(displayed ? "Session disposition preview opened." : "Session disposition preview not opened.",
+                ShowInformation(operation + (displayed ? " preview opened." : " preview not opened."),
                     SessionDispositionReviewCommand.Boundary + " If unavailable, cancelled or stale, inspect the exact ID and revisions and request a fresh review.");
                 if (displayed && origin == RequestOrigin.ActivatedVoice && AreConversationalRepliesEnabled)
                 {
-                    var decision = presenter.CaptureDispositionConfirmation(command with { Confirm = true });
+                    var decision = command.ApplyRetention
+                        ? presenter.CaptureRetentionApplyConfirmation(command with { Confirm = true })
+                        : presenter.CaptureDispositionConfirmation(command with { Confirm = true });
                     if (decision is null || !decision.IsCurrent()) { return; }
-                    var target = (command.StopRunningWork ? "session stop-and-delete " : "session disposition ")
+                    var target = (command.ApplyRetention ? "session retention-apply "
+                        : command.StopRunningWork ? "session stop-and-delete " : "session disposition ")
                         + command.SessionId.ToString("D") + " "
                         + command.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
                         + command.MetadataRevision.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     var reply = await SpeakExactQuestionAsync(decision.Readback,
                         () => eligible() && decision.IsCurrent(),
                         new("confirm " + target, "cancel " + target), CancellationToken.None);
+                    if (eligible() && decision.IsCurrent()) { decision.ReadbackCompleted?.Invoke(); }
                     if (reply == true && eligible() && decision.IsCurrent())
                     {
                         await Kora.Application.Hosting.HostRequestRunner.RunAsync(origin, async () =>
@@ -86,12 +95,18 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.SessionDispositionReviewFailed(logger, exception.GetType().Name);
             if (!eligible()) { return; }
-            ShowFailure("Session disposition review unavailable.", "Removal is unconfirmed. Restore private native ownership, inspect exact receipts and revisions, and request a fresh review; do not retry automatically.");
+            ShowFailure(operation + " review unavailable.", command.ApplyRetention
+                ? "Kora couldn't confirm apply-now. Refresh the conversation's retention metadata and check the Sessions result before requesting a fresh review."
+                : "Removal is unconfirmed. Restore private native ownership, inspect exact receipts and revisions, and request a fresh review; do not retry automatically.");
         }
     }
 
     private (RequestOrigin Origin, Func<bool> Eligible) CaptureSessionReviewInput(
-        SecurityAuditInitiator initiator, bool activationPrefixed)
+        SecurityAuditInitiator initiator, bool activationPrefixed) =>
+        CaptureSessionReviewInput(initiator, activationPrefixed, out _);
+
+    private (RequestOrigin Origin, Func<bool> Eligible) CaptureSessionReviewInput(
+        SecurityAuditInitiator initiator, bool activationPrefixed, out Func<bool> retainedAdmission)
     {
         var epoch = Interlocked.Increment(ref dispositionReviewEpoch);
         var origin = initiator switch
@@ -104,7 +119,7 @@ public sealed partial class MainViewModel
         var callRevision = CallPolicyRevision;
         var recoveryRevision = Volatile.Read(ref voiceRecoveryRevision);
         var originalName = AssistantName;
-        bool Eligible() => !disposed && epoch == Interlocked.Read(ref dispositionReviewEpoch)
+        bool RetainedAdmission() => !disposed
             && ReferenceEquals(presenter, dispositionReviewPresenter) && IsHostInputEligible && CanRevealPrivatePresentation
             && !IsResponseInteractionPending && !IsProtectedCall
             && composerDictation?.IsActive != true && promptInputVoice?.IsActive != true
@@ -115,6 +130,8 @@ public sealed partial class MainViewModel
                 && voiceOwnershipEligible()
                 && recoveryRevision == Volatile.Read(ref voiceRecoveryRevision)
                 && string.Equals(originalName, AssistantName, StringComparison.Ordinal));
+        bool Eligible() => epoch == Interlocked.Read(ref dispositionReviewEpoch) && RetainedAdmission();
+        retainedAdmission = RetainedAdmission;
         return (origin, Eligible);
     }
 
@@ -129,6 +146,7 @@ public sealed partial class MainViewModel
         }
         if (!eligible() || !decision.IsCurrent())
         { throw new OperationCanceledException("Exact Sessions choice changed during readback."); }
+        if (origin == RequestOrigin.ActivatedVoice && !readbackCompleted) { decision.ReadbackCompleted?.Invoke(); }
         return await decision.Execute(origin, eligible, CancellationToken.None);
     }
 }

@@ -50,9 +50,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionRetentio
     {
         ArgumentNullException.ThrowIfNull(review);
         ArgumentNullException.ThrowIfNull(admitted);
-        if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null
             || request.SessionId != review.Before.State.SessionId)
-        { throw new InvalidOperationException("Apply-now requires original native authority for the exact reviewed conversation."); }
+        { throw new InvalidOperationException("Apply-now requires original user authority for the exact reviewed conversation."); }
         bool Current() => admitted() && RetentionApplicationPolicyCurrent(review);
         try
         {

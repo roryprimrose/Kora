@@ -10,6 +10,9 @@ public sealed record SessionDispositionReviewCommand(Guid SessionId, long Genera
 {
     public bool StopRunningWork { get; init; }
     public bool Confirm { get; init; }
+    public bool ApplyRetention { get; init; }
+    public const string RetentionApplySyntax = "review session retention-apply <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
+    public const string ConfirmRetentionApplySyntax = "confirm session retention-apply <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string ConfirmSyntax = "confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string ConfirmStopAndDeleteSyntax = "confirm session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string StopAndDeleteSyntax = "review session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
@@ -32,10 +35,13 @@ public sealed record SessionDispositionReviewCommand(Guid SessionId, long Genera
                 || head[0].Equals("confirm", StringComparison.OrdinalIgnoreCase))
             || !head[1].Equals("session", StringComparison.OrdinalIgnoreCase)
             || head.Length > 2 && !head[2].Equals("disposition", StringComparison.OrdinalIgnoreCase)
-                && !head[2].Equals("stop-and-delete", StringComparison.OrdinalIgnoreCase))
+                && !head[2].Equals("stop-and-delete", StringComparison.OrdinalIgnoreCase)
+                && !head[2].Equals("retention-apply", StringComparison.OrdinalIgnoreCase))
         { return null; }
 
-        static SessionDispositionReviewCommand Invalid() => new(Guid.Empty, 0, 0, Syntax + ". " + Boundary);
+        SessionDispositionReviewCommand Invalid() => new(Guid.Empty, 0, 0,
+            (head.Length > 2 && head[2].Equals("retention-apply", StringComparison.OrdinalIgnoreCase)
+                ? RetentionApplySyntax + ". " + ConfirmRetentionApplySyntax : Syntax) + ". " + Boundary);
         if (Encoding.UTF8.GetByteCount(input) > SessionCommand.MaximumInputBytes || input.Any(char.IsControl))
         { return Invalid(); }
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -48,6 +54,7 @@ public sealed record SessionDispositionReviewCommand(Guid SessionId, long Genera
         {
             StopRunningWork = head[2].Equals("stop-and-delete", StringComparison.OrdinalIgnoreCase),
             Confirm = head[0].Equals("confirm", StringComparison.OrdinalIgnoreCase),
+            ApplyRetention = head[2].Equals("retention-apply", StringComparison.OrdinalIgnoreCase),
         };
     }
 }

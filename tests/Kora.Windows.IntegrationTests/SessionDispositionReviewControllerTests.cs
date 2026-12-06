@@ -4,6 +4,18 @@ using AwesomeAssertions;
 
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
+using Kora.Core.Storage;
+using Kora.Core.Configuration;
+using Kora.Core.Diagnostics;
+using Kora.Core.Auditing;
+using Kora.Core.Dependencies;
+using Kora.Application.Configuration;
+using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
+using Kora.Application.Presentation;
+using Kora.Windows.IntegrationTests.Storage;
+using Kora.Windows.Storage;
+using Kora.Windows.IntegrationTests.Audio;
 using Kora.NativeUxFixture;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,6 +25,155 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionDispositionReviewControllerTests
 {
+    [Theory]
+    [InlineData(0, SessionRetentionApplyEffect.DeadlinesOnly, false, false)]
+    [InlineData(2, SessionRetentionApplyEffect.Archive, false, false)]
+    [InlineData(3, SessionRetentionApplyEffect.Delete, true, false)]
+    [InlineData(0, SessionRetentionApplyEffect.DeadlinesOnly, false, true)]
+    public async Task VoiceRetentionReviewDisclosesExactNativeImpactAndSeparateConfirmationKeepsVoiceAudit(
+        int age, SessionRetentionApplyEffect effect, bool nativeConfirm, bool closeOwner)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var storage = new InteractionStorageFixture();
+            await storage.InitializeAsync();
+            await WindowsSqliteSessionWorkspaceTests.FinishAsync(storage, HostTaskState.Succeeded);
+            var id = storage.Request.SessionId;
+            var before = await storage.Store.ReadRetentionAsync(id, storage.Token);
+            var policy = new SessionRetentionPolicy();
+            storage.Reopen(sessionRetentionPolicy: policy);
+            await storage.Store.InitializeAsync(storage.Token);
+            storage.Time.Now = before.LastMeaningfulActivity.AddDays(age);
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var host = new NativeUxFixtureSession(parent);
+            await host.InitializeAsync();
+            var workspace = new SessionWorkspaceService(storage.Store, new(storage.Tasks), host.Access,
+                NullLogger<SessionWorkspaceService>.Instance);
+            await using var admission = new DiagnosticRetentionAdmission(storage.Store, storage.Store, new(storage.Tasks));
+            var configuration = new SessionRetentionConfigurationService(new ApplyPreferences(), policy, admission, new ApplyNoAudit());
+            configuration.Observe();
+            await using var conversation = new SessionConversationService(storage.Store, storage.Store, workspace,
+                host.Access, new ApplyNoModel(), storage.Time, NullLogger<SessionConversationService>.Instance);
+            var apply = new SessionRetentionApplyService(workspace, conversation, configuration, host.Access);
+            using var controller = new SessionsWindowController(host.Main, workspace, host.Evidence, host.Access,
+                NullLogger<SessionsViewModel>.Instance, conversation: conversation, retentionApply: apply);
+            controller.Bind();
+            SessionsWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
+            controller.Open();
+            var model = (SessionsViewModel)window!.DataContext!;
+            model.HistorySessionId = id.Value.ToString("D");
+            await model.ReadExactRetentionAsync();
+            var metadata = await storage.Store.ReadMetadataAsync(id, storage.Token);
+            var command = new SessionDispositionReviewCommand(id.Value, metadata.Authority.Generation.Value,
+                metadata.Metadata?.Revision.Value ?? 0) { ApplyRetention = true };
+            var audits = storage.Count("security_audit_events");
+            await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+            {
+                (await controller.ReviewRetentionApplyAsync(command, RequestOrigin.ActivatedVoice,
+                    () => true, storage.Token)).Should().BeTrue();
+                model.CanConfirmRetentionApply.Should().BeTrue();
+                var decision = controller.CaptureRetentionApplyConfirmation(command with { Confirm = true })!;
+                decision.Readback.Should().Be(model.RetentionApplyPreview);
+                decision.Readback.Should().Contain(id.Value.ToString("D")).And.Contain(effect.ToString())
+                    .And.Contain(LocalTimeDisplay.Format(before.ArchiveDue))
+                    .And.Contain(LocalTimeDisplay.Format(before.DeleteDue))
+                    .And.Contain(LocalTimeDisplay.Format(before.LastMeaningfulActivity.AddDays(1)))
+                    .And.Contain(LocalTimeDisplay.Format(before.LastMeaningfulActivity.AddDays(3)))
+                    .And.Contain(LocalTimeDisplay.Format(storage.Time.Now))
+                    .And.Contain(LocalTimeDisplay.Format(storage.Time.Now.AddSeconds(30)));
+                if (effect == SessionRetentionApplyEffect.Delete) { decision.Readback.Should().Contain(SessionDispositionPreview.Scope); }
+                controller.CaptureRetentionApplyConfirmation(command with { Confirm = true, MetadataRevision = command.MetadataRevision + 1 })
+                    .Should().BeNull();
+                (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
+                storage.Count("security_audit_events").Should().Be(audits);
+                decision.ReadbackCompleted!();
+                (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
+                if (closeOwner)
+                {
+                    window.Close();
+                    decision.IsCurrent().Should().BeFalse();
+                    controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
+                    (await decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token)).Should().BeFalse();
+                    (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
+                    storage.Count("security_audit_events").Should().Be(audits);
+                    return;
+                }
+                if (nativeConfirm) { await model.ConfirmRetentionApplyAsync(); }
+                else { (await decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token)).Should().BeTrue(model.Status); }
+                decision.IsCurrent().Should().BeFalse();
+                controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
+            });
+            if (closeOwner) { return; }
+            model.Status.Should().BeEmpty();
+            var after = await storage.Store.ReadRetentionAsync(id, storage.Token);
+            after.ArchiveDue.Should().Be(before.LastMeaningfulActivity.AddDays(1));
+            after.DeleteDue.Should().Be(before.LastMeaningfulActivity.AddDays(3));
+            after.LastMeaningfulActivity.Should().Be(before.LastMeaningfulActivity);
+            using (var connection = storage.OpenRaw())
+            using (var audit = connection.CreateCommand())
+            {
+                audit.CommandText = """
+                    SELECT count(*) FROM security_audit_events
+                    WHERE json_extract(envelope,'$.Audit.Initiator')=$voice
+                      AND json_extract(envelope,'$.Audit.ActionId')='session.retention.apply-now';
+                    """;
+                audit.Parameters.AddWithValue("$voice", (int)SecurityAuditInitiator.VoiceCommand);
+                audit.ExecuteScalar().Should().Be(2L);
+            }
+            model.Status.Should().BeEmpty();
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task RetentionCommandNeverSubstitutesAnUnrefreshedConversation()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var host = new NativeUxFixtureSession(parent);
+            await host.InitializeAsync();
+            using var controller = new SessionsWindowController(host.Main, host.Sessions, host.Evidence,
+                host.Access, NullLogger<SessionsViewModel>.Instance);
+            controller.Bind();
+            var target = host.LifecycleTarget!;
+            var metadata = await host.Interactions.ReadMetadataAsync(target.SessionId, host.Token);
+            var exact = target.SessionId.Value.ToString("D") + " " + target.Generation.Value + " "
+                + (metadata.Metadata?.Revision.Value ?? 0);
+            host.Main.CommandText = "review session retention-apply " + exact;
+            await host.Main.RunTypedCommand.ExecuteAsync();
+            host.Main.ResponseTitle.Should().Be("Retention apply-now review unavailable.");
+            controller.CaptureRetentionApplyConfirmation(new(target.SessionId.Value, target.Generation.Value,
+                metadata.Metadata?.Revision.Value ?? 0) { ApplyRetention = true, Confirm = true }).Should().BeNull();
+            (await host.Interactions.ReadMetadataAsync(target.SessionId, host.Token)).Should().Be(metadata);
+        });
+    }
+
+    private sealed class ApplyPreferences : ISessionRetentionPreferences
+    {
+        public SessionRetentionSettings? Load() => new(1, 3);
+        public SessionRetentionSettings? ReadBack() => new(1, 3);
+        public void BeginWrite() => throw new NotSupportedException();
+        public void ConfirmWrite() => throw new NotSupportedException();
+        public void Save(SessionRetentionSettings value) => throw new NotSupportedException();
+        public void Reset() => throw new NotSupportedException();
+    }
+
+    private sealed class ApplyNoAudit : ISecurityAuditLog
+    {
+        public void Write(SecurityAuditEvent auditEvent) => throw new InvalidOperationException("No preference changes.");
+    }
+
+    private sealed class ApplyNoModel : IModelTurnAdmission
+    {
+        public bool IsQuiescent => true;
+        public Task<ModelTurnAdmission> AdmitAsync(ModelTurnChoice choice, ModelContextEnvelope context,
+            ModelHandoffReview? review, CancellationToken token) => throw new InvalidOperationException("No model requests.");
+    }
+
     [Fact]
     public async Task TypedCommandOpensOnlyExactNativeReviewAndClosingOwnerRetiresConfirmation()
     {

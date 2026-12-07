@@ -4,6 +4,7 @@ using Kora.Application.Diagnostics.EvidenceAnswers;
 using Kora.Core.Context.EvidenceAnswers;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Application.ViewModels;
 
 namespace Kora;
 
@@ -23,6 +24,19 @@ internal sealed partial class EvidenceViewModel
     private bool answering;
     private bool answerConfirmed;
     private long answerRevision;
+    private MainViewModel.EvidenceVoiceCapture? answerVoice;
+    private EvidenceAnswerOutcome? answerOutcome;
+
+    internal bool ReviewEvidenceAnswerVoice(MainViewModel.EvidenceVoiceCapture capture, Func<bool> presented)
+    {
+        if (!IsVoiceLogPage(capture.Conversation.Target.Authority.SessionId)) { return false; }
+        AnswerQuestion = capture.Command.Question!;
+        ReviewEvidenceAnswer(capture);
+        return answerReview is { } review && capture.TryBindReview(review,
+            () => presented() && IsVoiceLogPage(capture.Conversation.Target.Authority.SessionId)
+                && answerAdmitted?.Invoke() == true,
+            async () => { await ConfirmEvidenceAnswerAsync(); return answerOutcome; }, CancelEvidenceAnswer);
+    }
 
     internal void BindEvidenceAnswers(EvidenceAnswerWorkflow workflow, Func<Func<bool>> captureAdmission,
         Func<long> controlRevision, TimeProvider time)
@@ -60,14 +74,17 @@ internal sealed partial class EvidenceViewModel
             + "The question and validated final answer are retained under conversation retention. "
             + "Diagnostic sources keep their independent expiry; no source lifetime is renewed. "
             + Kora.Core.Context.LocalSourceRiskPolicy.Disclosure + " "
-            + "No remote fallback, extra reads, tools, actions, replay or voice disclosure."
+            + "No remote fallback, extra reads, tools, actions, replay or spoken page, question or answer."
         : string.Empty;
     public IReadOnlyList<string> AnswerCitations => answerReview?.Records.Keys.Order(StringComparer.Ordinal).ToArray() ?? [];
 
-    public void ReviewEvidenceAnswer()
+    public void ReviewEvidenceAnswer() => ReviewEvidenceAnswer(null);
+
+    private void ReviewEvidenceAnswer(MainViewModel.EvidenceVoiceCapture? voice)
     {
         if (!EnsureFindAdmission()) { return; }
         RetireEvidenceAnswer();
+        answerVoice = voice;
         if (!IsEvidenceAnswerInput(null))
         {
             answerStatus = "Denied: only original local user input can review this page.";
@@ -138,6 +155,7 @@ internal sealed partial class EvidenceViewModel
         {
             var result = await evidenceAnswers.AnswerAsync(review, Current, cancellation.Token);
             if (!Current() || cancellation.IsCancellationRequested) { activity.Complete(HostOperationOutcome.Cancelled); return; }
+            answerOutcome = result.Outcome;
             answerText = result.Outcome is EvidenceAnswerOutcome.Succeeded or EvidenceAnswerOutcome.Unsupported
                 ? result.Receipt!.Message.AssistantResponse!.Body : string.Empty;
             answerStatus = $"Outcome: {result.Outcome}. "
@@ -186,17 +204,22 @@ internal sealed partial class EvidenceViewModel
 
     public void CancelEvidenceAnswer() => RetireEvidenceAnswer();
 
-    private static bool IsEvidenceAnswerInput(EvidenceAnswerReview? review)
+    private bool IsEvidenceAnswerInput(EvidenceAnswerReview? review)
     {
         var input = HostActivity.Current;
         return !HostActivity.HasScope || input is { Outcome: HostOperationOutcome.Unknown }
-            && !input.Activity!.IsStopped && input.Request.Origin == RequestOrigin.LocalUi && input.Request.InvocationId is null
+            && !input.Activity!.IsStopped && input.Request.InvocationId is null
+            && (input.Request.Origin == RequestOrigin.LocalUi
+                || input.Request.Origin == RequestOrigin.ActivatedVoice && answerVoice is { } voice
+                    && ReferenceEquals(voice.Request, input.Request) && voice.IsAdmitted)
             && (review is null || ReferenceEquals(review.Original, input.Request));
     }
 
     private void RetireEvidenceAnswer()
     {
         answerRevision++;
+        answerOutcome = null;
+        answerVoice = null;
         var cancellation = answerCancellation;
         answerCancellation = null;
         answerReview = null;

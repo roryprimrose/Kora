@@ -15,12 +15,143 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
+using Kora.NativeUxFixture;
+using Kora.Windows.IntegrationTests.Storage;
 
 namespace Kora.Windows.IntegrationTests;
 
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class EvidenceAnswerWindowTests
 {
+    [Theory]
+    [InlineData("confirm")]
+    [InlineData("selection")]
+    [InlineData("close")]
+    public Task VoiceSearchAndQuestionUseRealNativeControllerWithoutContentSpeech(string change) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+            { SpeechOverride = speech };
+            await native.InitializeAsync();
+            native.Main.BindClipboardOwnershipGate(static () => true);
+            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+            using var f = new Fixture();
+            f.MorePages = true;
+            f.BeforeRead = () => speech.Text.Should().Contain("Selected conversation");
+            using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                native.Access, NullLogger<SessionsViewModel>.Instance);
+            sessions.Bind();
+            await SendEvidenceVoice(native, "search evidence log", "Evidence voice operation unavailable");
+            f.Reads.Should().Be(0);
+            var selectedSession = await native.Sessions.CreateAsync(new("Selected conversation"), RequestOrigin.LocalUi, native.Token);
+            var other = await native.Sessions.CreateAsync(new("Other conversation"), RequestOrigin.LocalUi, native.Token);
+            SessionsWindow? sessionWindow = null;
+            using var sessionOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((value, _) => sessionWindow = value);
+            sessions.Open();
+            var sessionModel = (SessionsViewModel)sessionWindow!.DataContext!;
+            await sessionModel.RefreshAsync();
+            var selected = sessionModel.Sessions.Single(entry => entry.Authority.SessionId == selectedSession.Authority.SessionId);
+            await sessionModel.SelectAsync(selected);
+            var workflow = new EvidenceAnswerWorkflow(f, f, f, f, f.Time, NullLogger<EvidenceAnswerWorkflow>.Instance);
+            using var controller = new EvidenceWindowController(native.Main,
+                new(f, f, f.Time, NullLogger<DurableEvidenceQuery>.Instance), f,
+                NullLogger<EvidenceViewModel>.Instance, f, workflow, f.Time);
+            EvidenceWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<EvidenceWindow>((value, _) => window = value);
+            controller.Bind();
+            try
+            {
+                await SendEvidenceVoice(native, "search evidence log", "Evidence log:");
+                f.Model.Close();
+                f.Model = (EvidenceViewModel)window!.DataContext!;
+                f.Model.Source.Should().Be(EvidenceSource.Log);
+                f.Reads.Should().Be(1);
+                f.Model.SessionFilter.Should().Be(selected.Authority.SessionId.Value.ToString("D"));
+                f.Queries.Single().SessionId.Should().Be(selected.Authority.SessionId);
+                speech.Text.Should().Contain("1 records");
+                f.Model.IsVoiceLogPage(selected.Authority.SessionId).Should().BeTrue(f.Model.Status);
+                await SendEvidenceVoice(native, "next evidence page", "Evidence log:", f.Model);
+                f.Queries.Should().HaveCount(2).And.OnlyContain(query => query.SessionId == selected.Authority.SessionId);
+                f.Model.SessionFilter.Should().Be(selected.Authority.SessionId.Value.ToString("D"));
+                f.Model.CanNext.Should().BeFalse();
+                await SendEvidenceVoice(native, "evidence question Original private question?", "Readback complete");
+                f.Model.AnswerQuestion.Should().Be("Original private question?");
+                f.Model.CanConfirmEvidenceAnswer.Should().BeTrue();
+                f.Calls.Should().Be(0);
+                speech.Text.Should().Contain("NEW Local context conversation")
+                    .And.NotContain(f.Record.Text).And.NotContain(f.Model.AnswerQuestion);
+                if (change is "selection")
+                {
+                    await sessionModel.SelectAsync(other);
+                    await sessionModel.SelectAsync(selected);
+                }
+                if (change is "close")
+                {
+                    sessionWindow.Close();
+                    sessions.Open();
+                    var replacement = (SessionsViewModel)sessionWindow.DataContext!;
+                    replacement.Should().NotBeSameAs(sessionModel);
+                    await replacement.RefreshAsync();
+                    await replacement.SelectAsync(replacement.Sessions.Single(entry =>
+                        entry.Authority.SessionId == selected.Authority.SessionId));
+                }
+                await SendEvidenceVoice(native, "confirm evidence answer",
+                    change is "confirm" ? "Local evidence answer:" : "Evidence voice operation unavailable");
+                f.Calls.Should().Be(change is "confirm" ? 1 : 0);
+                if (change is "confirm")
+                {
+                    f.Model.AnswerText.Should().Be("Validated cited answer.");
+                    f.AuditEvents.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+                    f.Model.CanConfirmEvidenceAnswer.Should().BeFalse();
+                }
+                f.Reads.Should().Be(2);
+                speech.Text.Should().NotContain("Validated cited answer.");
+            }
+            finally { window?.Close(); sessionWindow.Close(); }
+        });
+
+    private static async Task SendEvidenceVoice(NativeUxFixtureSession native, string phrase, string outcome,
+        EvidenceViewModel? model = null)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(native.Main.Transcript)
+                && native.Main.Transcript.StartsWith(outcome, StringComparison.Ordinal)) { completed.TrySetResult(); }
+        }
+        native.Main.PropertyChanged += Changed;
+        try
+        {
+            await ExternalBrowserTests.SendBrowserVoice(native, "Kora, " + phrase);
+            try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken); }
+            catch (TimeoutException exception)
+            { throw new InvalidOperationException("Evidence voice did not reach its expected outcome: "
+                + native.Main.Transcript + ". Evidence: " + model?.Status, exception); }
+        }
+        finally { native.Main.PropertyChanged -= Changed; }
+    }
+
+    [Fact]
+    public Task VoiceLogReaderPreservesExactSessionAndRefusesMissingContinuation() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            f.Model.SafeText = "old";
+            f.Model.SessionFilter = Guid.NewGuid().ToString("D");
+            f.Model.Source = EvidenceSource.Audit;
+            using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Application, HostOperation.Request);
+            var session = new HostId<SessionIdentity>(Guid.NewGuid());
+            (await f.Model.ReadLogAsync(false, session, () => true, () => true)).Should().BeTrue();
+            f.Model.Source.Should().Be(EvidenceSource.Log);
+            f.Model.SafeText.Should().BeEmpty();
+            f.Model.SessionFilter.Should().Be(session.Value.ToString("D"));
+            var next = () => f.Model.ReadLogAsync(true, session, () => true, () => true);
+            await next.Should().ThrowAsync<InvalidOperationException>();
+            f.Reads.Should().Be(1);
+        });
+
     [Fact]
     public async Task NativeSearchReviewSeparateConfirmationFullContextCitationsAndOneShotResult()
     {
@@ -346,13 +477,16 @@ public sealed class EvidenceAnswerWindowTests
         }
         internal Clock Time { get; } = new();
         internal EvidenceRecord Record { get; }
-        internal EvidenceViewModel Model { get; }
+        internal EvidenceViewModel Model { get; set; }
         internal string? Mode { get; init; }
         internal bool Host { get; set; } = true;
         public bool CanInspect { get; set; } = true;
         public bool CanControl => Host;
         public long ControlRevision { get; set; }
         internal int Reads { get; private set; }
+        internal Action? BeforeRead { get; set; }
+        internal bool MorePages { get; set; }
+        internal List<EvidenceQuery> Queries { get; } = [];
         internal int Calls { get; private set; }
         internal int PolicyCalls { get; private set; }
         internal CancellationToken Token { get; private set; }
@@ -364,10 +498,14 @@ public sealed class EvidenceAnswerWindowTests
             HostRequest request, DateTimeOffset now, CancellationToken cancellationToken)
         {
             Reads++;
+            BeforeRead?.Invoke();
+            Queries.Add(query);
             var record = Mode is "omitted" ? Record with { ContentOmitted = true } : Record;
+            if (query.SessionId is { } session)
+            { record = record with { Host = new(new(Guid.NewGuid()), session, new(Guid.NewGuid()), RequestOrigin.HostSystem) }; }
             return ValueTask.FromResult(new EvidenceReadBatch(new(1, 0, 0, 0), Mode is "empty" ? []
                 : [new(new(0, EvidenceSource.Log, Record.Reference.Id.Value.ToString("D"), 0), record)],
-                null, false, false, Mode is "partial" ? EvidencePageStatus.Partial : null));
+                null, MorePages && checkpoint is null, false, Mode is "partial" ? EvidencePageStatus.Partial : null));
         }
         public Task<EvidenceSourceUseDecision> AdmitAsync(EvidenceAnswerReview review, CancellationToken token)
         {
@@ -383,7 +521,7 @@ public sealed class EvidenceAnswerWindowTests
             review.Records.Keys.Should().Equal(Record.Reference.Citation);
             await validate(token);
             if (Hold is not null) { await Hold(); }
-            var request = new HostRequest(new(Guid.NewGuid()), review.Destination.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            var request = new HostRequest(new(Guid.NewGuid()), review.Destination.SessionId, new(Guid.NewGuid()), review.Original.Origin);
             var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
             return new(new(request, new(1), 1, 3, Time.Now, review.Question, ModelTurnOutcome.Succeeded, ModelTurnReason.None)
             {

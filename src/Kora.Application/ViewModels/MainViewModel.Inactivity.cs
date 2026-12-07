@@ -6,7 +6,7 @@ public sealed partial class MainViewModel
 {
     public bool CanAutoHidePresence => PresenceVisibilityPolicy.CanAutoHide(
         PresenceState,
-        IsBusy || IsLocalTaskCancellable || IsLocalModelSetupActive || IsPowerShellSetupActive,
+        IsBusy || IsLocalTaskCancellable || IsLocalModelSetupActive || IsPowerShellSetupActive || IsCopilotCliSetupActive,
         IsSpeaking,
         IsResponseInteractionPending,
         HasResponseActions);

@@ -45,6 +45,9 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
     internal Kora.Application.Maintenance.MaintenanceViewModel? Maintenance { get; set; }
 
+    /// <summary>The current Settings view, if one exists; callers check its presentation before using it.</summary>
+    internal SettingsView? CurrentView => disposed ? null : view;
+
     public SettingsWindowController(
         MainViewModel viewModel,
         ILogger<SettingsWindowController> logger,

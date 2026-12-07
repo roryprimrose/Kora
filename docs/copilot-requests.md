@@ -6,34 +6,52 @@ message to it. Local-only source workflows and the Local only provider mode are
 unchanged. There is no automatic hosted fallback. Deterministic tests are
 implementation evidence, not production runtime qualification.
 
-## Install GitHub Copilot
+## Install the GitHub Copilot CLI
 
-Kora uses the installed GitHub Copilot app as its runtime; it never downloads or
-bundles one. Install it with:
+Kora runs GitHub Copilot through the GitHub Copilot CLI installed on this PC; it
+never bundles one. **Settings > Providers** (under **GitHub Copilot**) and
+**Settings > Readiness** show whether the CLI is installed, verified and supported:
 
-```powershell
-winget install GitHub.Copilot
-```
+- **Install GitHub Copilot CLI** appears when it's missing. After you select
+  **Install and verify**, Kora installs GitHub's package for your Windows account
+  with Windows Package Manager (the same as `winget install GitHub.Copilot`).
+- **Update GitHub Copilot CLI** appears when an older verified 1.x CLI is
+  installed. After you select **Install and verify**, Kora runs that CLI's own
+  `copilot update stable`. This also works when the CLI has updated itself before,
+  which stops `winget upgrade` from replacing it.
 
 Kora looks only in the two places winget installs it
 (`%LocalAppData%\GitHubCopilotCLI\copilot.exe`, then the winget portable package
 folder). It never searches PATH, uses environment overrides or asks you for a
-path. Kora runs the runtime only when it is signed by **GitHub, Inc.** and is
+path. Kora runs the CLI only when it is signed by **GitHub, Inc.** and is
 version **1.0.114** or later in 1.x, matching the pinned
-[Copilot SDK](../Directory.Packages.props) (`Microsoft.Copilot.SDK` **2.0.1**).
-Otherwise the Accounts row explains what to do: install it, reinstall it, or run
-`winget upgrade GitHub.Copilot`. Discovery reads the file and its signature
-without running it ([runtime locator](../src/Kora.Windows/Dependencies/CopilotRuntimeLocator.cs)).
+[Copilot SDK](../Directory.Packages.props) (`Microsoft.Copilot.SDK` **2.0.1**),
+and checks both again after installing or updating. A CLI that isn't signed by
+GitHub, or isn't a 1.x release, is never run, even to update it; reinstall it with
+`winget install GitHub.Copilot`. Discovery reads the file and its signature
+without running it ([runtime locator](../src/Kora.Windows/Dependencies/CopilotRuntimeLocator.cs),
+[setup](../src/Kora.Windows/Dependencies/CopilotCliSetupService.cs)). Installing or
+updating doesn't sign in or send anything.
 
 ## Sign in with GitHub
 
-1. Open **Settings > Providers**. Under **Accounts**, select **Sign in with GitHub**.
-2. In the private window, select **Sign in with GitHub**. Kora shows a short code.
-3. Select **Open GitHub to enter the code** (or go to https://github.com/login/device),
-   enter the code and approve Kora. You can see what Kora asks for on that page.
-4. Kora waits for your approval, then confirms through the verified runtime that
-   GitHub Copilot accepts your account and reads the models your plan can use. It
-   sends no conversation content during sign-in.
+Under **GitHub Copilot** in **Settings > Providers**, a progress line shows four
+steps: **Check CLI version**, **Install latest CLI**, **Sign in** and **Finish
+setup**. Finished steps are green, the current step is highlighted and later steps
+are dimmed.
+
+1. Select **Sign in with GitHub** (it appears once the GitHub Copilot CLI is verified).
+2. Below the button, Kora gets a short code from GitHub, shows it, copies it to
+   your clipboard and opens https://github.com/login/device in your browser. If the
+   browser doesn't open or the copy fails, use **Open GitHub** or **Copy code**, or
+   select the code.
+3. Paste the code on the GitHub page and approve Kora. You can see what Kora asks
+   for on that page. If the code expires or sign-in doesn't finish, select
+   **Sign in with GitHub** again to start over.
+4. Kora then finishes setup: it confirms through the verified CLI that GitHub
+   Copilot accepts your account and reads the models your plan can use. It sends no
+   conversation content during sign-in. Enterprise Managed User accounts
+   (logins like `name_shortcode`) are supported.
 
 Kora uses its own registered GitHub App and the GitHub device flow
 ([GitHub device flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)).

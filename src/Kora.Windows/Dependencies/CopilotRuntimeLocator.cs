@@ -66,7 +66,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
                 if (outcome.State != CopilotRuntimeState.NotInstalled) { first ??= outcome; }
             }
             return first ?? new(CopilotRuntimeState.NotInstalled,
-                "GitHub Copilot isn't installed. Install it with \"winget install GitHub.Copilot\", then check again.");
+                "The GitHub Copilot CLI isn't installed. Kora runs Copilot through it. Choose Install GitHub Copilot CLI in Settings, Providers or Readiness.");
         }
     }
 
@@ -100,11 +100,16 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
                 return Untrusted(path);
             }
             var version = ParseVersion(readVersion(path));
-            if (version is null || version.Major != MinimumVersion.Major || version < MinimumVersion)
+            var required = MinimumVersion.ToString(3) + " or later in " + MinimumVersion.Major.ToString(CultureInfo.InvariantCulture) + ".x";
+            if (version is not null && version.Major == MinimumVersion.Major && version < MinimumVersion)
             {
-                return new(CopilotRuntimeState.Unsupported, "GitHub Copilot " + (version?.ToString() ?? "of an unknown version")
-                    + " isn't supported. Update it with \"winget upgrade GitHub.Copilot\" (Kora needs "
-                    + MinimumVersion.ToString(3) + " or later in " + MinimumVersion.Major.ToString(CultureInfo.InvariantCulture) + ".x).");
+                return new(CopilotRuntimeState.Unsupported, "GitHub Copilot CLI " + version + " is too old; Kora needs " + required
+                    + ". Choose Update GitHub Copilot CLI in Settings, Providers or Readiness.", path);
+            }
+            if (version is null || version.Major != MinimumVersion.Major)
+            {
+                return new(CopilotRuntimeState.Unsupported, "GitHub Copilot CLI " + (version?.ToString() ?? "of an unknown version")
+                    + " isn't supported; Kora needs " + required + ". Reinstall it with \"winget install GitHub.Copilot\".");
             }
             var storage = new RestrictedStorageDirectory(paths, includeKeys: false,
                 partitionName: "CopilotRuntime-" + Guid.NewGuid().ToString("N"));
@@ -149,10 +154,10 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
     }
 
     private static CopilotRuntimeStatus Ready(string path) =>
-        new(CopilotRuntimeState.Ready, "GitHub Copilot found at " + path + " and verified as signed by GitHub, Inc.");
+        new(CopilotRuntimeState.Ready, "GitHub Copilot CLI found at " + path + " and verified as signed by GitHub, Inc.");
 
     private static CopilotRuntimeStatus Untrusted(string path) =>
-        new(CopilotRuntimeState.Untrusted, "The GitHub Copilot runtime at " + path
+        new(CopilotRuntimeState.Untrusted, "The GitHub Copilot CLI at " + path
             + " isn't verified as signed by GitHub, Inc., so Kora won't run it. Reinstall it with \"winget install GitHub.Copilot\".");
 
     private void ReleaseCore()

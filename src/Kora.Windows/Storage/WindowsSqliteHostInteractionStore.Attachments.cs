@@ -3,6 +3,7 @@ using System.Text;
 
 using Kora.Core.Context;
 using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
 using Kora.Core.Interaction;
 using Kora.Core.Memory;
 using Kora.Core.Storage;
@@ -149,6 +150,10 @@ public sealed partial class WindowsSqliteHostInteractionStore
         database.ClearCommittedJournal();
     }, token);
 
+    private readonly Lock voiceRemovalSync = new();
+    private SessionFileRemoval? voiceRemovalReview;
+    private DateTimeOffset voiceRemovalExpires;
+
     public ValueTask<SessionFileRemoval> PreviewRemoval(HostId<SessionIdentity> session, CancellationToken token) =>
         new(Task.Run(() =>
         {
@@ -163,18 +168,41 @@ public sealed partial class WindowsSqliteHostInteractionStore
             var pending = PendingReplacementRequest(connection, session) is not null;
             RequireDispositionIdle(connection, session, null, PendingReplacementIntent(connection, session));
             var generation = RequireSession(connection, session).Authority.Generation;
-            return new SessionFileRemoval(Guid.NewGuid(), session, generation, new(row.Revision),
+            var review = new SessionFileRemoval(Guid.NewGuid(), session, generation, new(row.Revision),
                 row.Data.Reference, DispositionRevision(connection, session, null))
             {
                 BodyRetained = row.Attachment is not null,
                 ReplacementCopyVerificationPending = row.CopyVerificationPending || pending,
                 ReplacementSwapUnconfirmed = pending && !row.CopyVerificationPending,
             };
+            if (HostActivity.Current?.Request.Origin == RequestOrigin.ActivatedVoice)
+            {
+                var current = HostActivity.RequireCurrent();
+                if (current.Request.SessionId != session || current.Request.InvocationId is not null
+                    || current.Outcome != HostOperationOutcome.Unknown)
+                { throw new InvalidOperationException("Voice removal review requires exact live original session authority."); }
+                lock (voiceRemovalSync)
+                {
+                    voiceRemovalReview = review;
+                    voiceRemovalExpires = time.GetUtcNow().AddMinutes(2);
+                }
+            }
+            return review;
         }, token));
 
     public async ValueTask Remove(HostRequest request, SessionFileRemoval review, Func<bool> admitted, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(review);
+        if (request.Origin == RequestOrigin.ActivatedVoice)
+        {
+            lock (voiceRemovalSync)
+            {
+                var exact = voiceRemovalReview;
+                voiceRemovalReview = null;
+                if (!ReferenceEquals(exact, review) || time.GetUtcNow() >= voiceRemovalExpires)
+                { throw new InvalidOperationException("Voice removal requires the exact current single-use reviewed inventory."); }
+            }
+        }
         await RunHostMutationAsync(request, "session.file.remove", (connection, transaction, intent, audit) =>
         {
             RequireFreshMetadataIntent(intent);
@@ -185,7 +213,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             var pendingRequest = PendingReplacementRequest(connection, request.SessionId);
             var pendingIntent = PendingReplacementIntent(connection, request.SessionId);
             RequireDispositionIdle(connection, request.SessionId, request.TaskId, pendingIntent);
-            if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null
+            if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null
                 || review.ConfirmationId == Guid.Empty || request.SessionId != review.Session
                 || owner.State == 2 || owner.Authority.Generation != review.Generation
                 || row is null || row.Revision != review.StorageRevision.Value || row.Data.Reference != review.File

@@ -197,14 +197,16 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         Kora.Application.Presentation.AudioPlaybackSettings? audioPlaybackSettings = null,
         ProviderProfileConfigurationService? providerProfileConfiguration = null,
         MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null,
-        bool enableOutputChoices = false)
+        bool enableOutputChoices = false,
+        ConversationalReplyConfigurationService? conversationalReplies = null)
     {
         using var setup = BeginPhase(NativeFixturePhase.Setup);
         await setup.RunAsync(() => InitializeCoreAsync(webPageGet, webSummary, callState, dispatcher,
             modelProbe, speechComponentSetup, ordinaryDeadlineConfiguration, conversationExecution,
             speechSetupComparison, logonStartupConfiguration, detailPresentationConfiguration, startupPresentationConfiguration,
             voiceRecognition, speechInputConfiguration, foregroundPtt, voiceCaptureTimingConfiguration, quietHoursConfiguration,
-            audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices));
+            audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices,
+            conversationalReplies));
     }
 
     private async Task InitializeCoreAsync(Kora.Tools.Network.WebPageGet? webPageGet,
@@ -225,7 +227,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         Kora.Application.Presentation.AudioPlaybackSettings? audioPlaybackSettings,
         ProviderProfileConfigurationService? providerProfileConfiguration,
         MarkdownDisplayConfigurationService? markdownDisplayConfiguration,
-        bool enableOutputChoices)
+        bool enableOutputChoices,
+        ConversationalReplyConfigurationService? conversationalReplies)
     {
         if (initialized) { throw new InvalidOperationException("A fixture session may be initialized only once."); }
         using (var context = BeginPhase(NativeFixturePhase.Context))
@@ -319,6 +322,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             quietHoursConfiguration: quietHoursConfiguration,
             providerProfileConfiguration: providerProfileConfiguration,
             markdownDisplayConfiguration: markdownDisplayConfiguration,
+            conversationalReplies: conversationalReplies,
             outputConfiguration: outputAdmission is null ? null
                 : new OutputDeviceConfigurationService(audioPreferences, outputCatalog, outputAdmission, Audit, speech),
             responseModeConfiguration: outputAdmission is null ? null

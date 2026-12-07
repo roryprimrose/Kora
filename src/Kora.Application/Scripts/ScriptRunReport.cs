@@ -33,8 +33,8 @@ public sealed record ScriptRunReport(string Name, ScriptRunResult Result)
                 ScriptRunOutcome.Invalid => "PowerShell found these mistakes:",
                 ScriptRunOutcome.Cancelled => "Anything it changed before it stopped stays changed.",
                 ScriptRunOutcome.TimedOut => "Anything it changed before it stopped stays changed.",
-                ScriptRunOutcome.Unavailable => "PowerShell 7 isn't ready. Set it up in Settings > Readiness, then try again.",
-                ScriptRunOutcome.Failed => "Kora's script host stopped unexpectedly. Anything it changed before it stopped stays changed.",
+                ScriptRunOutcome.Unavailable => "PowerShell 7 is not ready. Open Settings, Readiness and use Install from PowerShell's actions menu when offered. Review and confirm setup separately before starting a new script run.",
+                ScriptRunOutcome.Failed => "The assistant's script host stopped unexpectedly. Anything it changed before it stopped stays changed. Inspect those changes before deciding whether to run it again.",
                 _ => Result.Output.Length == 0 ? "It didn't show any output." : string.Empty,
             });
             foreach (var problem in Result.Problems)

@@ -124,9 +124,11 @@ public sealed partial class SessionsConversationTests
                     window.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await controller.ActiveOperation;
                     adapter.Calls.Should().Be(1);
-                    window.Status.Text.Should().Contain("Succeeded");
+                    window.Status.Text.Should().Be("The result was kept in the selected conversation. "
+                        + "Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.");
                     window.Result.Text.Should().Be("earlier ASSISTANT");
                     var message = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
+                    message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                     message.Body.Should().Be("Original native request.");
                     message.AssistantResponse!.Body.Should().Be("earlier ASSISTANT");
                     using var wire = JsonDocument.Parse(adapter.Wire!);

@@ -7,7 +7,7 @@
     Foreground="{DynamicResource KoraForegroundBrush}">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" RowSpacing="10">
-    <TextBlock Text="Registration authorizes only bounded local reading. Compatible single-file zero-tool instructions have a separate reviewed local-only invocation. No automatic enablement, execution, egress, approval, source editing or trust promotion."
+    <TextBlock Text="Registration permits only local reading within its limits. Compatible single-file, no-tool instructions need a separate reviewed on-device run. Registration does not automatically enable or run anything, disclose data outside the device, approve actions, edit sources or make their content trusted."
                TextWrapping="Wrap" />
     <WrapPanel Grid.Row="1" ItemSpacing="10">
       <Button x:Name="RegisterSource" Content="Choose and register profile root (read only)" />
@@ -27,7 +27,7 @@
     <controls:NamedTextBlock x:Name="SharedStatus" Grid.Row="3" TextWrapping="Wrap"
                             AutomationProperties.Name="Source availability and immutable revision status" />
     <StackPanel Grid.Row="4" Spacing="6">
-      <TextBlock Text="Search this admitted source only: declared names, metadata-qualified IDs and valid declared descriptions. Literal ordinal-ignore-case substring, no trimming; no paths or instruction bodies." TextWrapping="Wrap" />
+      <TextBlock Text="Search only this allowed source's declared names, metadata IDs and valid declared descriptions. Match a literal substring using case-insensitive ordinal comparison; input is not trimmed. Paths and instruction bodies are not searched." TextWrapping="Wrap" />
       <WrapPanel Orientation="Horizontal">
         <TextBox x:Name="SharedQuery" MinWidth="280" IsUndoEnabled="False" AutomationProperties.Name="Shared metadata query, at most 256 UTF-16 units and 512 UTF-8 bytes" />
         <ComboBox x:Name="SharedFilter" AutomationProperties.Name="Instruction-only compatibility filter; all invocation unavailable" />

@@ -416,7 +416,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         Reviewed = false;
         Records = [];
         next = null;
-        Message = "Exact-grant operation unavailable. No success or rollback is claimed. Close and reopen, refresh and inspect current authority before any retry. Failure type: " + exception.GetType().Name;
+        Message = "The permission-grant operation could not be confirmed. No success or rollback is claimed. Close and reopen the grant review, then refresh and inspect the current grant before making another change.";
         OnPropertyChanged(nameof(Inspection));
     }
 

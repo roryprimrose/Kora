@@ -8,12 +8,25 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class OutputDeviceCommandTests
 {
+    [Fact]
+    public void The_reset_phrase_advertised_in_help_is_a_valid_reset_request()
+    {
+        var reset = OutputDeviceCommand.Syntax.Split(" | ", StringSplitOptions.None).Last();
+        reset = reset[..reset.IndexOf(". ", StringComparison.Ordinal)];
+
+        var command = OutputDeviceCommand.Parse(reset, "Echo");
+
+        command.Should().NotBeNull();
+        command!.Operation.Should().Be(AppearanceCommandOperation.Reset);
+        command.Value.Should().BeNull();
+    }
+
     [Theory]
     [InlineData("list output settings", AppearanceCommandOperation.List, null)]
-    [InlineData("Kora, GET speech.output-device", AppearanceCommandOperation.Get, null)]
-    [InlineData("Kora status speech.output-device", AppearanceCommandOperation.Get, null)]
-    [InlineData("reset speech.output-device", AppearanceCommandOperation.Reset, null)]
-    [InlineData("set speech.output-device to Exact ID", AppearanceCommandOperation.Set, "Exact ID")]
+    [InlineData("Kora, GET settings.speech-audio.output.device", AppearanceCommandOperation.Get, null)]
+    [InlineData("Kora status settings.speech-audio.output.device", AppearanceCommandOperation.Get, null)]
+    [InlineData("reset settings.speech-audio.output.device", AppearanceCommandOperation.Reset, null)]
+    [InlineData("set settings.speech-audio.output.device to Exact ID", AppearanceCommandOperation.Set, "Exact ID")]
     public void Exact_shapes_preserve_complete_case_sensitive_endpoint_value(string input, AppearanceCommandOperation operation, string? value)
     {
         var command = OutputDeviceCommand.Parse(input, "Kora")!;
@@ -24,10 +37,10 @@ public sealed class OutputDeviceCommandTests
     [Theory]
     [InlineData("list output")]
     [InlineData("list output settings extra")]
-    [InlineData("get speech.output-device extra")]
-    [InlineData("set speech.output-device to")]
-    [InlineData("reset speech.output-device to system-default")]
-    [InlineData("status speech.output-device\n")]
+    [InlineData("get settings.speech-audio.output.device extra")]
+    [InlineData("set settings.speech-audio.output.device to")]
+    [InlineData("reset settings.speech-audio.output.device to system-default")]
+    [InlineData("status settings.speech-audio.output.device\n")]
     public void Malformed_namespace_requests_never_reach_inference(string input) =>
         OutputDeviceCommand.Parse(input, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
 
@@ -36,13 +49,13 @@ public sealed class OutputDeviceCommandTests
     [InlineData("Kora")]
     [InlineData("Kora! list output settings")]
     [InlineData("Koralist output settings")]
-    [InlineData("get speech.provider")]
+    [InlineData("get settings.speech-audio.setup.provider")]
     public void No_fuzzy_alias_or_other_option_is_admitted(string input) => OutputDeviceCommand.Parse(input, "Kora").Should().BeNull();
 
     [Fact]
     public void Whole_original_input_and_complete_result_use_existing_exact_UTF8_bounds()
     {
-        const string prefix = "Kora, set speech.output-device to ";
+        const string prefix = "Kora, set settings.speech-audio.output.device to ";
         var exact = prefix + new string('x', SessionCommand.MaximumInputBytes - Encoding.UTF8.GetByteCount(prefix));
         OutputDeviceCommand.Parse(exact, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Set);
         OutputDeviceCommand.Parse(exact + "x", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);

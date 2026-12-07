@@ -59,7 +59,7 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         var before = fixture.ViewModel.SpeechInputStatus;
         var starts = fixture.Voice.StartCalls;
-        await RunSpeechComponentCommand(fixture, $"review speech.input {(remove ? "remove" : "install")} fixture-input", voice);
+        await RunSpeechComponentCommand(fixture, $"review settings.speech-audio.input.components {(remove ? "remove" : "install")} fixture-input", voice);
         component.Store.Prepares.Should().Be(0);
         component.Store.Removals.Should().Be(0);
         fixture.ViewModel.ResponseBody.Should().Contain("fixture-input, revision v1")
@@ -73,7 +73,7 @@ public sealed partial class MainViewModelTests
         else { fixture.ViewModel.ResponseBody.Should().Contain("absent; 0 bytes"); }
         if (voice) { fixture.TextToSpeech.SpokenText.Should().Be(fixture.ViewModel.ResponseBody); }
         else { fixture.TextToSpeech.SpokenText.Should().BeNull(); }
-        await RunSpeechComponentCommand(fixture, "confirm speech.input component", voice);
+        await RunSpeechComponentCommand(fixture, "confirm settings.speech-audio.input.components component", voice);
         component.Store.Prepares.Should().Be(remove ? 0 : 1);
         component.Store.Removals.Should().Be(remove ? 1 : 0);
         component.RuntimeAdapter.Releases.Should().Be(1);
@@ -82,7 +82,7 @@ public sealed partial class MainViewModelTests
         component.AuditLog.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Succeeded);
         fixture.ViewModel.SpeechInputStatus.Should().Be(before);
         fixture.Voice.StartCalls.Should().Be(starts);
-        await RunSpeechComponentCommand(fixture, "confirm speech.input component", voice);
+        await RunSpeechComponentCommand(fixture, "confirm settings.speech-audio.input.components component", voice);
         component.RuntimeAdapter.Leases.Should().Be(1);
         fixture.ViewModel.Dispose();
     }
@@ -107,7 +107,7 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         if (change is "readback") { fixture.TextToSpeech.SpeakException = new IOException("Synthetic playback failure."); }
         if (change is "mute") { fixture.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
-        await RunSpeechComponentCommand(fixture, "review speech.input remove fixture-input", true);
+        await RunSpeechComponentCommand(fixture, "review settings.speech-audio.input.components remove fixture-input", true);
         if (change is not ("readback" or "mute"))
         { fixture.ViewModel.ResponseTitle.Should().Be("Review speech component."); }
         switch (change)
@@ -116,10 +116,10 @@ public sealed partial class MainViewModelTests
             case "consumers": component.RuntimeAdapter.ConsumerRevision++; break;
             case "selection": fixture.ViewModel.SelectedSpeechInputProfile = null; break;
             case "privacy": fixture.Session.IsUnlocked = false; break;
-            case "cancel": await RunSpeechComponentCommand(fixture, "cancel speech.input component", true); break;
+            case "cancel": await RunSpeechComponentCommand(fixture, "cancel settings.speech-audio.input.components component", true); break;
             case "call": fixture.CallState.SetState(CallState.Active); await fixture.ViewModel.CallClosureTask; break;
         }
-        await RunSpeechComponentCommand(fixture, "confirm speech.input component", change is not "channel");
+        await RunSpeechComponentCommand(fixture, "confirm settings.speech-audio.input.components component", change is not "channel");
         component.Store.Removals.Should().Be(0);
         component.Store.Prepares.Should().Be(0);
         component.AuditLog.Events.Should().NotContain(item => item.Outcome == SecurityAuditOutcome.Succeeded);
@@ -140,8 +140,8 @@ public sealed partial class MainViewModelTests
         var fixture = await SpeechComponentCommandFixture(component);
         await using var configuration = fixture.InputConfiguration!;
         await using var admission = fixture.OutputAdmission;
-        await RunSpeechComponentCommand(fixture, "review speech.input remove " + (state is "identity" ? "unknown" : "fixture-input"), true);
-        await RunSpeechComponentCommand(fixture, "confirm speech.input component", true);
+        await RunSpeechComponentCommand(fixture, "review settings.speech-audio.input.components remove " + (state is "identity" ? "unknown" : "fixture-input"), true);
+        await RunSpeechComponentCommand(fixture, "confirm settings.speech-audio.input.components component", true);
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         component.Store.Removals.Should().Be(0);
         component.RuntimeAdapter.Leases.Should().Be(0);
@@ -155,13 +155,13 @@ public sealed partial class MainViewModelTests
         var fixture = await SpeechComponentCommandFixture(component);
         await using var configuration = fixture.InputConfiguration!;
         await using var admission = fixture.OutputAdmission;
-        await fixture.RunAsync("get speech.input components");
+        await fixture.RunAsync("get settings.speech-audio.input.components components");
         fixture.ViewModel.ResponseBody.Should().Contain("fixture-input");
-        await fixture.RunAsync("cancel speech.input component");
-        await fixture.RunAsync("review speech.input install fixture-input");
-        await fixture.RunAsync("cancel speech.input component");
-        await fixture.RunAsync("cancel speech.input component");
-        await fixture.RunAsync("confirm speech.input component");
+        await fixture.RunAsync("cancel settings.speech-audio.input.components component");
+        await fixture.RunAsync("review settings.speech-audio.input.components install fixture-input");
+        await fixture.RunAsync("cancel settings.speech-audio.input.components component");
+        await fixture.RunAsync("cancel settings.speech-audio.input.components component");
+        await fixture.RunAsync("confirm settings.speech-audio.input.components component");
         component.Store.Prepares.Should().Be(0);
         fixture.ViewModel.Dispose();
     }
@@ -179,7 +179,7 @@ public sealed partial class MainViewModelTests
         await using var configuration = fixture.InputConfiguration!;
         await using var admission = fixture.OutputAdmission;
         fixture.TextToSpeech.BeforeSpeak = () => fixture.Voice.EarlyTranscript =
-            confirm ? "confirm speech.input component" : "cancel speech.input component";
+            confirm ? "confirm settings.speech-audio.input.components component" : "cancel settings.speech-audio.input.components component";
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.ViewModel.PropertyChanged += (_, args) =>
         {
@@ -188,12 +188,12 @@ public sealed partial class MainViewModelTests
             { completed.TrySetResult(); }
         };
         component.Store.BeforeWrite = () => fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
-        await fixture.RaiseActivatedTranscriptAsync("Kora, review speech.input install hands-free-cpu-data", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, review settings.speech-audio.input.components install hands-free-cpu-data", 1);
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         component.Store.Inspections.Should().BeGreaterThan(0,
             $"{fixture.ViewModel.ResponseTitle}: {fixture.ViewModel.Transcript}; {string.Join(", ", fixture.Events)}");
         component.Store.Prepares.Should().Be(confirm ? 1 : 0, fixture.ViewModel.Transcript);
-        fixture.Voice.StartedPhrases.Should().Equal("confirm speech.input component", "cancel speech.input component");
+        fixture.Voice.StartedPhrases.Should().Equal("confirm settings.speech-audio.input.components component", "cancel settings.speech-audio.input.components component");
         fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
         if (confirm)
         {
@@ -216,13 +216,13 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         fixture.TextToSpeech.SpeakStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var review = RunSpeechComponentCommand(fixture, "review speech.input install fixture-input", true);
+        var review = RunSpeechComponentCommand(fixture, "review settings.speech-audio.input.components install fixture-input", true);
         await fixture.TextToSpeech.SpeakStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         try
         {
             switch (operation)
             {
-                case "get": await RunSpeechComponentCommand(fixture, "get speech.input components", true); break;
+                case "get": await RunSpeechComponentCommand(fixture, "get settings.speech-audio.input.components components", true); break;
                 case "native":
                     fixture.ViewModel.BindSpeechComponentNativeLifetime(static () => true);
                     using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request))
@@ -231,15 +231,15 @@ public sealed partial class MainViewModelTests
                             TestContext.Current.CancellationToken)).Should().ThrowAsync<InvalidOperationException>();
                     }
                     break;
-                case "profile": await fixture.RunAsync("get speech.input"); break;
-                case "cancel": await RunSpeechComponentCommand(fixture, "cancel speech.input component", true); break;
-                case "other-channel": await RunSpeechComponentCommand(fixture, "cancel speech.input component", false); break;
+                case "profile": await fixture.RunAsync("get settings.speech-audio.input.components"); break;
+                case "cancel": await RunSpeechComponentCommand(fixture, "cancel settings.speech-audio.input.components component", true); break;
+                case "other-channel": await RunSpeechComponentCommand(fixture, "cancel settings.speech-audio.input.components component", false); break;
             }
         }
         finally { fixture.TextToSpeech.SpeakGate.SetResult(); }
         await review;
         if (operation is "cancel") { fixture.ViewModel.Transcript.Should().Contain("cancelled"); }
-        else { await RunSpeechComponentCommand(fixture, "cancel speech.input component", true); }
+        else { await RunSpeechComponentCommand(fixture, "cancel settings.speech-audio.input.components component", true); }
         component.Store.Prepares.Should().Be(0);
         component.RuntimeAdapter.Leases.Should().Be(0);
         fixture.ViewModel.Dispose();
@@ -279,7 +279,7 @@ public sealed partial class MainViewModelTests
         if (failure is "inventory-shared") { component.Store.State = component.Store.State with { Ownership = SpeechComponentOwnership.Foreign }; }
         if (failure is "no-inventory") { component.Store.State = component.Store.State with { Inventory = null }; }
         var install = failure is "inventory-unknown" or "inventory-shared" or "no-inventory";
-        await RunSpeechComponentCommand(fixture, $"review speech.input {(install ? "install" : "remove")} fixture-input", true);
+        await RunSpeechComponentCommand(fixture, $"review settings.speech-audio.input.components {(install ? "install" : "remove")} fixture-input", true);
         if (failure is "write") { component.Store.WriteFailure = new IOException("Synthetic partial removal."); }
         if (failure.StartsWith("recovery-", StringComparison.Ordinal))
         {
@@ -294,7 +294,7 @@ public sealed partial class MainViewModelTests
         if (failure is "cancel") { component.Store.WriteFailure = new OperationCanceledException(); }
         if (failure is "after-write") { component.RuntimeAdapter.AfterRelease = () => fixture.Session.IsUnlocked = false; }
         if (failure is "owner-binding") { fixture.ViewModel.BindCallOwnershipGate(static () => true); }
-        await RunSpeechComponentCommand(fixture, "confirm speech.input component", true);
+        await RunSpeechComponentCommand(fixture, "confirm settings.speech-audio.input.components component", true);
         if (failure is "after-write")
         {
             component.Store.Removals.Should().Be(1);
@@ -323,9 +323,9 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(speechComponentSetup: component.Service);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("review speech.input install fixture-input");
+        await fixture.RunAsync("review settings.speech-audio.input.components install fixture-input");
         fixture.ViewModel.ResponseTitle.Should().Be("Review speech component.");
-        await fixture.RunAsync("confirm speech.input component");
+        await fixture.RunAsync("confirm settings.speech-audio.input.components component");
         component.Store.Prepares.Should().Be(1);
         fixture.ViewModel.Dispose();
     }
@@ -339,17 +339,17 @@ public sealed partial class MainViewModelTests
         var fixture = await SpeechComponentCommandFixture(component);
         await using var configuration = fixture.InputConfiguration!;
         await using var admission = fixture.OutputAdmission;
-        await RunSpeechComponentCommand(fixture, "review speech.input install fixture-input", false);
-        if (differentOrigin) { await RunSpeechComponentCommand(fixture, "cancel speech.input component", true); }
+        await RunSpeechComponentCommand(fixture, "review settings.speech-audio.input.components install fixture-input", false);
+        if (differentOrigin) { await RunSpeechComponentCommand(fixture, "cancel settings.speech-audio.input.components component", true); }
         else
         {
             using var host = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
                 HostActivityLayer.Application, HostOperation.Request);
-            await fixture.ViewModel.ExecuteSpeechInputCommandAsync(SpeechInputCommand.Parse("cancel speech.input component", "Kora")!,
+            await fixture.ViewModel.ExecuteSpeechInputCommandAsync(SpeechInputCommand.Parse("cancel settings.speech-audio.input.components component", "Kora")!,
                 SecurityAuditInitiator.ModelSuggestion);
         }
         fixture.ViewModel.Transcript.Should().Contain("another original channel");
-        await RunSpeechComponentCommand(fixture, "confirm speech.input component", false);
+        await RunSpeechComponentCommand(fixture, "confirm settings.speech-audio.input.components component", false);
         component.Store.Prepares.Should().Be(1);
         fixture.ViewModel.Dispose();
     }
@@ -368,7 +368,7 @@ public sealed partial class MainViewModelTests
             await FluentActions.Awaiting(() => fixture.ViewModel.InspectSpeechComponentAsync(component.Component.Identity,
                 TestContext.Current.CancellationToken)).Should().ThrowAsync<InvalidOperationException>();
         }
-        await RunSpeechComponentCommand(fixture, "get speech.input components", false);
+        await RunSpeechComponentCommand(fixture, "get settings.speech-audio.input.components components", false);
         fixture.ViewModel.Transcript.Should().Contain("speech operation is active");
         await fixture.ViewModel.CancelSpeechInputCommand.ExecuteAsync();
         await profileReview;

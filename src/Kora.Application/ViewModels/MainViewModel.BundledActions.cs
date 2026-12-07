@@ -1,6 +1,7 @@
 using Kora.Application.Hosting;
 using Kora.Application.Scripts;
 using Kora.Core.Auditing;
+using Kora.Core.Scripts;
 using Kora.Core.Skills;
 
 namespace Kora.Application.ViewModels;
@@ -24,7 +25,12 @@ public sealed partial class MainViewModel
     {
         ArgumentNullException.ThrowIfNull(report);
         if (report.Succeeded) { ShowSuccess(report.Title, report.Body); }
-        else { ShowFailure(report.Title, report.Body); }
+        else
+        {
+            ShowFailure(report.Title, report.Body, report.Result.Outcome == ScriptRunOutcome.Unavailable
+                ? [new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness")]
+                : null);
+        }
     }
 
     private Func<bool> CaptureLockSource(ManualCallInput input)

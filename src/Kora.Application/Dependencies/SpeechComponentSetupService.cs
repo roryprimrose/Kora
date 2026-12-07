@@ -43,9 +43,9 @@ public sealed partial class SpeechComponentSetupService(
             activity.Complete(HostOperationOutcome.Failed);
             return new(identity, storage,
                 new(SpeechComponentCompatibility.Unknown, SpeechComponentFunctionalEvidence.Unknown,
-                    "Current runtime evidence could not be established by this inspection."),
-                component.Qualified, "Inspection failed; local data state must not be inferred as missing or ready. "
-                    + "Resolve exact ownership/access and inspect again. " + exception.Message);
+                    "This inspection could not confirm the current speech runtime status."),
+                component.Qualified, "The speech-component inspection failed. Local data may be present, but its readiness is unknown. "
+                    + "Check ownership of and access to the component store, then request inspection with get settings.speech-audio.input.components components. No setup or removal was performed.");
         }
     }
 
@@ -145,7 +145,7 @@ public sealed partial class SpeechComponentSetupService(
                 {
                     throw new InvalidOperationException("Speech component state changed. Inspect and explicitly review the exact current state before retrying.");
                 }
-                progress.Report("Exact identity and exclusive runtime ownership checked.");
+                progress.Report("The exact component and exclusive access to its runtime were checked.");
                 if (plan.Operation == SpeechComponentOperation.Prepare)
                 {
                     await store.PrepareAsync(plan.Component, current, Admitted, progress, cancellationToken).ConfigureAwait(false);
@@ -241,7 +241,7 @@ public sealed partial class SpeechComponentSetupService(
         {
             InspectionFailed(logger);
             return new(SpeechComponentCompatibility.Unknown, SpeechComponentFunctionalEvidence.Unknown,
-                "Installed runtime evidence could not be read. Resolve adapter access and inspect again; no probe was run.");
+                "The installed speech runtime status could not be read. Check access to its adapter, then request inspection with get settings.speech-audio.input.components components. No runtime probe was run.");
         }
     }
 }

@@ -56,7 +56,7 @@ public sealed partial class AssistantNameConfigurationService(
             {
                 ReadFailed(logger, exception);
                 next = new(null, state?.Revision ?? 0, true,
-                    "The saved assistant name is invalid or unreadable (including conflicts with a built-in command). Repair preference access, then explicitly set/reset assistant.name or refresh. Prefix routing and capture are unavailable; native recovery remains available.");
+                    "Your saved assistant name could not be used because it is invalid, unreadable, or conflicts with a built-in command. Check access to the saved preference, then set or reset Assistant name in Settings, Speech and audio, Input. Name-prefixed commands and capture remain unavailable; use the on-screen controls.");
             }
             if (state is null || state != next)
             {
@@ -135,7 +135,11 @@ public sealed partial class AssistantNameConfigurationService(
             }
             string name;
             try { name = Normalize(proposal.Value); }
-            catch (ArgumentException exception) { return Reject("invalid-name", exception.Message); }
+            catch (ArgumentException)
+            {
+                return Reject("invalid-name", FormattableString.Invariant(
+                    $"The assistant name must contain a letter or number, be no longer than {AssistantNameRules.MaximumLength} characters and {AssistantNameRules.MaximumWordCount} words, and use only letters, numbers, spaces, apostrophes or hyphens. It must not conflict with a built-in command. Nothing was changed."));
+            }
             var current = Get();
             if (current.Revision != proposal.Revision)
             {
@@ -170,7 +174,7 @@ public sealed partial class AssistantNameConfigurationService(
                 });
                 if (denied is not null)
                 {
-                    return Reject(denied.Value.ToString().ToLowerInvariant(), "Call policy changed or host admission expired while capture closed. Nothing is queued for later.");
+                    return Reject(denied.Value.ToString().ToLowerInvariant(), "Call policy changed or required host access and safety checks expired while capture closed. Nothing is queued for later.");
                 }
                 stage = "audit-failed";
                 auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded));
@@ -198,7 +202,10 @@ public sealed partial class AssistantNameConfigurationService(
             var reason = string.Equals(stage, "capture-stop-failed", StringComparison.Ordinal) ? stage
                 : exception is UnauthorizedAccessException ? "access-denied" : "io-error";
             auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Failed, reason));
-            return new(false, false, Get(), exception.Message, reason);
+            return new(false, false, Get(),
+                string.Equals(reason, "capture-stop-failed", StringComparison.Ordinal)
+                    ? "Microphone shutdown could not be confirmed, so the assistant name was not changed. Review microphone recovery and the audit result before changing the name again."
+                    : "The assistant-name change failed or its saved outcome could not be confirmed. Check the current saved name and audit records before making another change.", reason);
         }
         finally
         {

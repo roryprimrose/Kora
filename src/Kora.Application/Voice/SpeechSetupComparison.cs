@@ -79,7 +79,7 @@ public sealed class SpeechSetupComparison(ISpeechSetupComparisonRuntime runtime,
             ObjectDisposedException.ThrowIf(disposed, this);
             if (!work.IsCompleted || cancellationFailed)
             { throw new InvalidOperationException($"Cancel and join the previous attempt before review; restart {AssistantName} if cancellation failed."); }
-            Retire("Review unavailable.");
+            Retire("The comparison review is unavailable. Use the on-screen comparison controls after selecting a compatible installed profile and available microphone; no capture was opened.");
             if (!admission() || !profiles.IsProfileAvailable)
             { throw new InvalidOperationException("Current microphone/owner/consent/privacy or profile admission is unavailable."); }
             if (string.IsNullOrWhiteSpace(expectedPhrase) || expectedPhrase.Length > SpeechComparisonObservation.MaximumFinalTextLength
@@ -167,7 +167,7 @@ public sealed class SpeechSetupComparison(ISpeechSetupComparisonRuntime runtime,
                         {
                             if (!Current()) { throw new OperationCanceledException(token); }
                             results = [.. results, new(selection.Name, trial, phrase, observation)];
-                            status = $"Completed {results.Length} of {selections.Length * 2} captures; native resources joined for this attempt.";
+                            status = $"Completed {results.Length} of {selections.Length * 2} captures; native resources finished releasing for this attempt.";
                         }
                         Changed?.Invoke(this, EventArgs.Empty);
                     }
@@ -187,7 +187,7 @@ public sealed class SpeechSetupComparison(ISpeechSetupComparisonRuntime runtime,
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            lock (gate) { results = []; status = "Comparison failed or cleanup is unconfirmed. No success is claimed. Failure type: " + exception.GetType().Name + ". Review current input before retry."; }
+            lock (gate) { results = []; status = "The comparison failed or microphone cleanup could not be confirmed. No success is claimed. Check the current speech-input state and confirm capture release before another review."; }
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally

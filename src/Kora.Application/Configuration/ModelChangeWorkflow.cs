@@ -72,13 +72,13 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
             if (session != chat)
             {
                 Retire(current);
-                return new("Model not changed.", "The chat changed since the readback. Nothing was changed.");
+                return new("Model not changed.", "The session changed since the readback. Nothing was changed.");
             }
             // The chat's provider mode may have changed since the readback; an online choice applies only while allowed.
             if (!sessions!.ModeAllows(session, proposal.Desired))
             {
                 Retire(current);
-                return new("Model not changed.", "This chat now uses on-device models only, so an online service can't be chosen for it."
+                return new("Model not changed.", "This session now uses on-device models only, so an online service can't be chosen for it."
                     + Unchanged);
             }
             await sessions.Confirm(proposal, origin, () => eligible() && sessions.ModeAllows(session, proposal.Desired), token)
@@ -122,7 +122,7 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
     {
         if (listing is not { } current) { return new("Nothing to choose.", "No model list is waiting." + Unchanged); }
         var refusal = current.Origin != origin ? "Answer the model list the same way you asked for it."
-            : current.AppService is null && !Nullable.Equals(current.Chat, chat) ? "The chat changed since the model list was read."
+            : current.AppService is null && !Nullable.Equals(current.Chat, chat) ? "The session changed since the model list was read."
             : Clock(current).GetUtcNow() >= current.ExpiresAt ? "That model list has expired. Say the model name again."
             : null;
         if (refusal is not null)
@@ -167,7 +167,7 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         : chat is not { } session ? Task.FromResult(SelectChat)
         : ReviewSessionAsync(session, origin, eligible, command.Kind == ModelChangeKind.SessionReset, draft => PlanSession(draft, command), token);
 
-    private static ModelChangeOutcome SelectChat => new("Select a chat first.", "Open or select a chat, then ask again. Nothing was changed.");
+    private static ModelChangeOutcome SelectChat => new("Select a session first.", "Open or select a session, then ask again. Nothing was changed.");
 
     private async Task<ModelChangeOutcome> ReviewSessionAsync(HostId<SessionIdentity> session, RequestOrigin origin, Func<bool> eligible,
         bool reset, Func<SessionProviderDraft, (SessionProviderProposal? Proposal, ModelChangeOutcome? Outcome)> plan, CancellationToken token)
@@ -200,10 +200,10 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         if (sessions is null) { return new("Model change unavailable.", "Session model settings aren't available in this host."); }
         if (chat is not { } session) { return SelectChat; }
         if (sessions.TakeSuggestion(session) is not { } suggestion)
-        { return new("Nothing to review.", "No model suggestion is waiting for this chat. Nothing was changed."); }
+        { return new("Nothing to review.", "No model suggestion is waiting for this session. Nothing was changed."); }
         return await ReviewSessionAsync(session, origin, eligible, suggestion.Input.Reset, draft =>
             sessions.ReviewSuggestion(draft, suggestion) is { } proposal ? (proposal, null)
-                : (null, Refuse("The suggestion is out of date because this chat's model, your defaults or the model list "
+                : (null, Refuse("The suggestion is out of date because this session's model, your defaults or the model list "
                     + "changed. Nothing was changed.")), token).ConfigureAwait(false);
     }
 
@@ -214,11 +214,11 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         // Only a reset can leave an online app default in an on-device-only chat; online picks are refused before readback.
         var blocked = tuple is not null && draft.OnDeviceOnly && SessionProviderProfileConfigurationService.IsHosted(tuple.Service);
         var question = reset
-            ? "Use the app defaults for this chat? " + (resulting is null ? "The app default isn't available right now."
+            ? "Use the app defaults for this session? " + (resulting is null ? "The app default isn't available right now."
                 : blocked ? "The app default, " + resulting + ", isn't available because " + ModelSelectionText.OnDeviceOnlyReason + "."
                 : "That is " + resulting + ".")
-            : "Use " + resulting + " for this chat?";
-        pending = new(origin, proposal, null, resulting is null || blocked ? "This chat now uses the app defaults." : "This chat now uses " + resulting + ".");
+            : "Use " + resulting + " for this session?";
+        pending = new(origin, proposal, null, resulting is null || blocked ? "This session now uses the app defaults." : "This session now uses " + resulting + ".");
         return new("Confirm model change", question + ConfirmPrompt, true);
     }
 
@@ -232,12 +232,12 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
                 var service = command.Service!.Value;
                 var plan = sessions!.PlanPick(draft, new(service));
                 return plan.Desired is { } desired ? (sessions.ReviewPick(draft, desired), null)
-                    : (null, Refuse(ModelSelectionText.Unavailable(SettingsText.Service(service) + " for this chat", service, plan.Availability)));
+                    : (null, Refuse(ModelSelectionText.Unavailable(SettingsText.Service(service) + " for this session", service, plan.Availability)));
             case ModelChangeKind.SessionModel:
                 return PlanModel(draft, command);
             default:
                 if (draft.Availability != ProviderSelectionAvailability.Available)
-                { return (null, Refuse(ModelSelectionText.Unavailable("This chat's model", draft.EffectiveService, draft.Availability))); }
+                { return (null, Refuse(ModelSelectionText.Unavailable("This session's model", draft.EffectiveService, draft.Availability))); }
                 // Inspection derives Effective from the same Available verdict.
                 var effective = draft.Effective!;
                 var model = draft.Observation.For(effective.Service).Models.Single(item => item.Id == effective.Model);
@@ -291,8 +291,8 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         var plan = sessions!.PlanPick(draft, new(service, model.Id, reasoning));
         if (plan.Desired is { } desired) { return (sessions.ReviewPick(draft, desired), null); }
         return (null, Refuse(plan.Detail is not null
-            ? model.Label + " needs a choice Kora won't make for you. Say 'use " + model.Label + " with "
-                + model.Reasoning[0].Label + " effort for this chat', or use the chat's model picker. Nothing was changed."
+            ? model.Label + " needs a choice I won't make for you. Say 'use " + model.Label + " with "
+                + model.Reasoning[0].Label + " effort for this session', or use the session's model picker. Nothing was changed."
             : ModelSelectionText.Unavailable(model.Label, service, plan.Availability)));
     }
 

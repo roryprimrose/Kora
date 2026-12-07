@@ -179,7 +179,8 @@ public sealed class OutputDeviceConfigurationServiceTests : IDisposable
         await fixture.Refresh();
         fixture.Service.Get(0).Muted.Should().BeTrue();
         fixture.Service.Get(0).Available.Should().BeFalse();
-        fixture.Service.Get(0).Recovery.Should().Contain("Acoustic");
+        fixture.Service.Get(0).Recovery.Should().Contain("Windows reports software mute or zero volume")
+            .And.Contain("does not prove that sound can be heard");
         fixture.Service.HoldUnavailable("metadata failed");
         fixture.Service.Get(0).Recovery.Should().Be("metadata failed");
         fixture.Service.Choices.Should().BeEmpty();
@@ -339,7 +340,8 @@ public sealed class OutputDeviceConfigurationServiceTests : IDisposable
         fixture.Preferences.AfterWrite = null;
         fixture.Service.Observe(fixture.Snapshot);
         fixture.Service.Get(0).Effective.Should().BeNull();
-        fixture.Service.Get(0).Recovery.Should().Contain("not confirmed");
+        fixture.Service.Get(0).Recovery.Should().Contain("could not be confirmed")
+            .And.Contain("Refresh from Audio output's actions menu");
         fixture.Preferences.Writes.Should().Be(1);
         fixture.Playback.SpeechCalls.Should().Be(0);
         await fixture.Refresh();

@@ -90,14 +90,14 @@ In **Settings > Speech & audio > Quiet hours**, check **Quiet hours on**, then e
 Exact typed commands use the same review and save operation. Activated voice requires the current assistant-name prefix on both requests, existing consent/readiness and clear call/channel admission ([command grammar](../src/Kora.Application/Configuration/QuietHoursCommand.cs), [host admission](../src/Kora.Application/ViewModels/MainViewModel.cs)):
 
 ```text
-get notices.quiet-hours
-set notices.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC
-confirm notices.quiet-hours
-set notices.quiet-hours to Off
-confirm notices.quiet-hours
-reset notices.quiet-hours
-confirm notices.quiet-hours
-cancel notices.quiet-hours
+get settings.speech-audio.quiet-hours.quiet-hours
+set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC
+confirm settings.speech-audio.quiet-hours.quiet-hours
+set settings.speech-audio.quiet-hours.quiet-hours to Off
+confirm settings.speech-audio.quiet-hours.quiet-hours
+reset settings.speech-audio.quiet-hours.quiet-hours
+confirm settings.speech-audio.quiet-hours.quiet-hours
+cancel settings.speech-audio.quiet-hours.quiet-hours
 ```
 
 Use distinct days in `Mon,Tue,Wed,Thu,Fri,Sat,Sun` order. A zone such as `Australia/Sydney` replaces `UTC` explicitly; changing the Windows local zone does not change this choice. The starting day owns an overnight interval, start is inclusive and end is exclusive. Equal times are rejected. Repeated DST hours stay quiet when their local clock is inside the interval; skipped times create no replay ([schedule semantics](../src/Kora.Core/Configuration/QuietHoursSchedule.cs)).

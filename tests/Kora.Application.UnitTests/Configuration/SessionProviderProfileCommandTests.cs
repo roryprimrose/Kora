@@ -87,7 +87,7 @@ public sealed class SessionProviderProfileCommandTests
     {
         SessionProviderProfileCommand.Parse("confirm providers.session.profile " + Session, "Kora")!.Confirmation.Should().Be(Guid.Parse(Session));
         SessionProviderProfileCommand.Parse("Use Claude and summarize this", "Kora").Should().BeNull();
-        SessionProviderProfileCommand.Parse("set providers.app.default-service to Claude", "Kora").Should().BeNull();
+        SessionProviderProfileCommand.Parse("set settings.providers.default-service to Claude", "Kora").Should().BeNull();
         SessionProviderProfileCommand.FixedPhrases.Should().Contain("get providers.session.profile");
         SessionProviderProfileCommand.Syntax.Should().Contain("never app fallback").And.Contain("Unavailable".ToLowerInvariant());
     }

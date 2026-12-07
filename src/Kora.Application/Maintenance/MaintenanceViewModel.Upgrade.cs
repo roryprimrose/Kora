@@ -209,12 +209,12 @@ public sealed partial class MaintenanceViewModel
             if (!Current())
             {
                 audit.Write(record.WithOutcome(SecurityAuditOutcome.Unknown, "installer-start-outcome-unconfirmed"));
-                message = "Installer startup outcome is unconfirmed after host admission changed. Inspect setup; no rollback or completed upgrade is claimed.";
+                message = "Installer startup outcome is unconfirmed after required host access and safety checks changed. Inspect setup; no rollback or completed upgrade is claimed.";
                 activity.Complete(HostOperationOutcome.Unknown);
                 return InstallerStartOutcome.Unknown;
             }
             audit.Write(record.WithOutcome(SecurityAuditOutcome.Succeeded));
-            message = "The reviewed installer was started. Complete setup to upgrade; Kora does not claim installation success from process startup.";
+            message = "The reviewed installer was started. Complete setup to upgrade; I do not claim installation success from process startup.";
             activity.Complete(HostOperationOutcome.Completed);
             return InstallerStartOutcome.Started;
 
@@ -241,7 +241,7 @@ public sealed partial class MaintenanceViewModel
             ReportFailure(exception);
             message = launchRequested
                 ? "Installer startup outcome is unconfirmed. Inspect setup before retrying; no rollback or completed upgrade is claimed."
-                : "Upgrade stopped before installer startup: " + exception.Message;
+                : "The upgrade stopped before installer startup. No installer was started. Inspect the current release review before requesting installation again.";
             activity.Complete(launchRequested ? HostOperationOutcome.Unknown
                 : exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             return launchRequested ? InstallerStartOutcome.Unknown

@@ -262,7 +262,11 @@ public sealed partial class MainViewModelTests
         if (beforeDispatch) { f.Dispatcher.BeforeInvoke = f.Voice.AdvanceGeneration; }
         await f.Voice.RaiseTranscriptAsync("Kora, " + EvidencePrepare, 1);
         calls.Should().Be(beforeDispatch ? 0 : 1);
-        f.ViewModel.Transcript.Should().StartWith("Evidence trace unavailable:");
+        if (beforeDispatch)
+        {
+            f.ViewModel.Transcript.Should().Be("Evidence details were not opened because the original voice input or app access changed. Use the control in the unlocked app, or make a new Push-to-talk request.");
+        }
+        else { f.ViewModel.Transcript.Should().StartWith("Evidence trace unavailable:"); }
         f.HostStore.Records.Should().BeEmpty();
 
     }

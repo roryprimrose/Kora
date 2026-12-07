@@ -109,7 +109,10 @@ public sealed partial class MainViewModelTests
 
         f.ProfileCatalogue.BeforeObservation = () => throw new HttpRequestException("Synthetic offline service");
         await f.RunAsync("pin advertised fake model");
-        (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody).Should().Be(("Pinned models unchanged.", "Synthetic offline service Nothing was changed."));
+        (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody).Should().Be(("Pinned models unchanged.",
+            "The cause is unknown. No safe recovery is currently available from this message. Nothing was changed."));
+        f.ViewModel.State.Should().Be(Kora.Core.AssistantState.Failure);
+        f.ViewModel.ResponseBody.Should().NotContain("Synthetic offline service");
         f.ViewModel.CanChangeProviderProfile.Should().BeTrue();
         preferences.Saves.Should().Be(0);
     }

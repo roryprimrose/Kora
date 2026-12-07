@@ -38,21 +38,22 @@ internal sealed partial class SessionsViewModel
             RequireDetailPresentationNativeInput(originalInput);
             using var review = detailPresentationSuggestionReview ?? throw new InvalidOperationException("Review the exact Details answer first.");
             detailPresentationSuggestionReview = null;
+            var feedbackSource = CaptureConversationFeedbackSource();
             try
             {
                 var saved = await (confirmDetailPresentationSuggestion
                     ?? throw new InvalidOperationException("Details confirmation is unavailable."))(review, lifetime.Token);
-                conversationStatus = saved
-                    ? string.Empty
-                    : UnconfirmedDetailPresentationSave;
+                SetConversationSettingsResult(saved, string.Empty, UnconfirmedDetailPresentationSave,
+                    "settings.responses.presentation.detail-presentation", "Open Details", feedbackSource);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
-            { throw new InvalidOperationException(UnconfirmedDetailPresentationSave, exception); }
+            { throw new ConversationSettingsFeedbackException(UnconfirmedDetailPresentationSave,
+                "settings.responses.presentation.detail-presentation", "Open Details", feedbackSource, exception); }
             finally { CancelDetailPresentationSuggestion(); }
         });
     }
 
-    private const string UnconfirmedDetailPresentationSave = "Kora isn't sure the Details change was saved. Check Settings before trying again.";
+    private const string UnconfirmedDetailPresentationSave = "The Details change may have been saved, but it could not be confirmed. Check the current value in Details before changing it again.";
 
     private static void RequireDetailPresentationNativeInput(HostActivity? originalInput)
     {

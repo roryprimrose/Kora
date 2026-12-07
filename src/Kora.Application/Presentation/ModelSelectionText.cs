@@ -9,7 +9,7 @@ namespace Kora.Application.Presentation;
 internal static partial class ModelSelectionText
 {
     internal const int SpokenPageSize = 6;
-    internal const string SuggestionWaiting = "A model change was suggested for this chat. Say or type '"
+    internal const string SuggestionWaiting = "A model change was suggested for this session. Say or type '"
         + Kora.Core.Tools.SessionModelProposal.ReviewPhrase + "' to hear it before you confirm.";
 
     public static string SpokenService(ProviderService service) => service switch
@@ -29,10 +29,10 @@ internal static partial class ModelSelectionText
             ProviderSelectionAvailability.Available => "it is available",
             ProviderSelectionAvailability.ServiceUnset => "no AI service is selected",
             ProviderSelectionAvailability.NoSavedChoice => "no default " + name + " model is saved",
-            ProviderSelectionAvailability.SessionChoiceConflict => "this chat's saved model choices don't match its service",
+            ProviderSelectionAvailability.SessionChoiceConflict => "this session's saved model choices don't match its service",
             ProviderSelectionAvailability.LocalNotInstalled => "Ollama isn't installed or couldn't be confirmed",
             ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
-                ? "no on-device model is ready" : name + " isn't available in Kora yet",
+                ? "no on-device model is ready" : name + " isn't available to me yet",
             ProviderSelectionAvailability.SignInRequired => "you need to sign in to " + name,
             ProviderSelectionAvailability.CatalogueExpired => name + "'s model list is out of date",
             ProviderSelectionAvailability.AccountChanged => "your " + name + " account changed",
@@ -45,11 +45,11 @@ internal static partial class ModelSelectionText
         };
     }
 
-    internal const string OnDeviceOnlyReason = "this chat uses on-device models only";
+    internal const string OnDeviceOnlyReason = "this session uses on-device models only";
 
     // Seeded chats keep their mode, so a new chat is the reliable way to pick up a changed provider mode.
     internal const string OnlineServicesRecovery =
-        "To use online services, change the AI service mode at the top of Settings, Providers, then start a new chat.";
+        "To use online services, change the AI service mode at the top of Settings, Providers, then start a new session.";
 
     internal const string OnDeviceOnlyRecovery = "Choose an on-device model instead. " + OnlineServicesRecovery;
 
@@ -63,8 +63,8 @@ internal static partial class ModelSelectionText
         {
             ProviderSelectionAvailability.Available => string.Empty,
             ProviderSelectionAvailability.ServiceUnset => "Choose a service in Settings, Providers.",
-            ProviderSelectionAvailability.SessionChoiceConflict => "Use the app defaults for this chat in Sessions.",
-            ProviderSelectionAvailability.LocalNotInstalled => "Install Ollama, then choose Refresh.",
+            ProviderSelectionAvailability.SessionChoiceConflict => "Use the app defaults for this session in Sessions.",
+            ProviderSelectionAvailability.LocalNotInstalled => "Open Settings, Readiness and choose Install from the on-device AI model's actions menu when offered. Review and confirm the installation separately.",
             ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
                 ? OnDeviceModelRecovery : "Choose another service.",
             ProviderSelectionAvailability.SignInRequired => "Sign in under Settings, Providers, Accounts.",
@@ -85,8 +85,8 @@ internal static partial class ModelSelectionText
     {
         var name = SettingsText.Service(service);
         if (own == ProviderSelectionAvailability.NoSavedChoice)
-        { return name + " can't be used in this chat because it uses on-device models only. " + OnlineServicesRecovery; }
-        return Unavailable(name, service, own) + " This chat also uses on-device models only. " + OnlineServicesRecovery;
+        { return name + " can't be used in this session because it uses on-device models only. " + OnlineServicesRecovery; }
+        return Unavailable(name, service, own) + " This session also uses on-device models only. " + OnlineServicesRecovery;
     }
 
     /// <summary>
@@ -142,7 +142,7 @@ internal static partial class ModelSelectionText
             + (onDeviceOnlyChat ? " " + OnDeviceOnlyChatNote + " online services." : string.Empty);
     }
 
-    private const string OnDeviceOnlyChatNote = "This chat uses on-device models only, so it can't use";
+    private const string OnDeviceOnlyChatNote = "This session uses on-device models only, so it can't use";
 
     /// <summary>
     /// One spoken page of a service's models, pinned models first in pin order. An on-device-only chat hears that it
@@ -193,16 +193,16 @@ internal static partial class ModelSelectionText
 
     public static string ChatModel(SessionProviderDraft draft)
     {
-        if (draft.Saved.Held) { return "This chat's last model change is awaiting inspection in Sessions. Nothing was retried."; }
+        if (draft.Saved.Held) { return "This session's last model change could not be confirmed. Inspect its saved choice in Sessions before changing it again. Nothing was retried."; }
         var service = draft.EffectiveService;
         if (draft.Availability != ProviderSelectionAvailability.Available)
-        { return Unavailable("This chat's model", service, draft.Availability); }
+        { return Unavailable("This session's model", service, draft.Availability); }
         // Inspection derives Effective from the same Available verdict.
         var tuple = draft.Effective!;
         var model = draft.Observation.For(service).Models.Single(item => item.Id == tuple.Model);
         var explicitChoice = draft.Saved.Desired.Service is not null || draft.Saved.Desired.Binding is not null;
-        return "This chat uses " + SettingsText.Service(service) + " " + Describe(model, tuple)
-            + (explicitChoice ? ", set for this chat." : ", the app default.")
+        return "This session uses " + SettingsText.Service(service) + " " + Describe(model, tuple)
+            + (explicitChoice ? ", set for this session." : ", the app default.")
             + (ChangedSinceChosen(draft) ? " " + ChangedNotice("This model") : string.Empty);
     }
 

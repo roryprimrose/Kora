@@ -38,7 +38,7 @@ public sealed partial class MainViewModelTests
 
         await f.RunAsync("number two");
         f.ViewModel.ResponseTitle.Should().NotBe("Nothing to choose.", "without a waiting list a number is not a model answer");
-        await f.RunAsync("use same inert label for this chat");
+        await f.RunAsync("use same inert label for this session");
         f.ViewModel.ResponseTitle.Should().Be("Choose a model");
         f.ViewModel.ResponseBody.Should().StartWith("Several models match same inert label. 1: Same inert label on On-device (Ollama).");
         await f.RunAsync("option 2");
@@ -61,7 +61,7 @@ public sealed partial class MainViewModelTests
         await using var _ = policy;
         policy.Profiles.Catalogue.FieldCatalogue = true;
         policy.Profiles.Catalogue.OnlyService = ProviderService.Local;
-        await f.RunAsync("use same inert label for this chat");
+        await f.RunAsync("use same inert label for this session");
         f.ViewModel.ResponseTitle.Should().Be("Choose a model");
 
         policy.Profiles.Time.Now = DateTimeOffset.UnixEpoch.Add(ModelChangeWorkflow.ListLifetime);
@@ -81,7 +81,7 @@ public sealed partial class MainViewModelTests
         policy.Profiles.Catalogue.FieldCatalogue = true;
         policy.Profiles.Catalogue.OnlyService = ProviderService.Local;
 
-        await f.RaiseActivatedTranscriptAsync("Kora, use same inert label for this chat", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, use same inert label for this session", 1);
         f.TextToSpeech.SpokenText.Should().StartWith("Several models match same inert label. 1:").And.EndWith("Nothing was changed yet.");
         await f.RunAsync("number three");
 
@@ -96,7 +96,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await using var _ = policy;
 
-        await f.RunAsync("use on-device for this chat");
+        await f.RunAsync("use on-device for this session");
         f.ViewModel.ResponseTitle.Should().Be("Confirm model change");
         policy.Snapshot.Revision.Should().Be(0);
         await f.RunAsync("confirm model change");
@@ -113,7 +113,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await using var _ = policy;
 
-        await f.RaiseActivatedTranscriptAsync("Kora, use on-device for this chat", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, use on-device for this session", 1);
         f.TextToSpeech.SpokenText.Should().StartWith("Use On-device (Ollama) Advertised fake model").And.EndWith("or 'cancel model change'.");
         f.ViewModel.Transcript.Should().Be(f.TextToSpeech.SpokenText);
         policy.Snapshot.Revision.Should().Be(0);
@@ -132,7 +132,7 @@ public sealed partial class MainViewModelTests
         await using var _ = policy;
         f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly;
 
-        await f.RaiseActivatedTranscriptAsync("Kora, use on-device for this chat", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, use on-device for this session", 1);
         f.ViewModel.ResponseTitle.Should().Be("Model not changed.");
         f.ViewModel.ResponseBody.Should().EndWith(" Nothing was changed.");
         await f.RaiseActivatedTranscriptAsync("Kora, confirm model change", 1);
@@ -148,13 +148,13 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await using var _ = policy;
 
-        await f.RunAsync("use on-device for this chat");
+        await f.RunAsync("use on-device for this session");
         policy.Snapshot = policy.Snapshot with { Revision = 7 };
         await f.RunAsync("confirm model change");
         f.ViewModel.ResponseTitle.Should().Be("Model not changed.");
-        f.ViewModel.ResponseBody.Should().EndWith("Check the chat's model and Settings before trying again; nothing was retried.");
+        f.ViewModel.ResponseBody.Should().EndWith("Check the session's model and Settings before trying again; nothing was retried.");
 
-        await f.RunAsync("use the app default for this chat");
+        await f.RunAsync("use the app default for this session");
         f.ViewModel.BindSessionProviderProfiles(policy.Service);
         await f.RunAsync("confirm model change");
         f.ViewModel.ResponseTitle.Should().Be("Nothing to confirm.");
@@ -192,7 +192,7 @@ public sealed partial class MainViewModelTests
             await SessionModelToolTests.Invoke(policy, Kora.Core.Tools.ProviderSettingsTools.SessionPropose, """{"service":"Local"}""");
         }
 
-        await f.RunAsync("which model is this chat using?");
+        await f.RunAsync("which model is this session using?");
         f.ViewModel.ResponseBody.Should().EndWith(Kora.Application.Presentation.ModelSelectionText.SuggestionWaiting);
         await f.RunAsync("review model suggestion");
         f.ViewModel.ResponseTitle.Should().Be("Confirm model change");
@@ -201,7 +201,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("confirm model change");
         f.ViewModel.ResponseTitle.Should().Be("Model changed.");
         policy.Snapshot.Desired.Service.Should().Be(ProviderService.Local);
-        await f.RunAsync("which model is this chat using?");
+        await f.RunAsync("which model is this session using?");
         f.ViewModel.ResponseBody.Should().NotContain("suggested");
         await f.RunAsync("review model suggestion");
         f.ViewModel.ResponseTitle.Should().Be("Nothing to review.");
@@ -220,12 +220,12 @@ public sealed partial class MainViewModelTests
         f.ViewModel.PublishForegroundConversationTarget(new(new SessionWorkspaceEntry(policy.Session, null), () => addressed));
         if (change is "inspect") { policy.AfterProfileRead = _ => addressed = false; }
 
-        await f.RunAsync("use on-device for this chat");
+        await f.RunAsync("use on-device for this session");
         if (change is "focus")
         {
             addressed = false;
             await f.RunAsync("confirm model change");
-            f.ViewModel.ResponseBody.Should().Be("The chat changed since the readback. Nothing was changed.");
+            f.ViewModel.ResponseBody.Should().Be("The session changed since the readback. Nothing was changed.");
         }
         else { f.ViewModel.ResponseBody.Should().EndWith(" Nothing was changed."); }
 

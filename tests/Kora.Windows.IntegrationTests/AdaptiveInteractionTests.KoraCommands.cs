@@ -36,10 +36,15 @@ public sealed partial class AdaptiveInteractionTests
             f.Admission.Calls.Should().Be(0);
             f.Model.ComposerBody.Should().BeEmpty();
             view.FindControl<ItemsControl>("LeadingKoraEntryItems")!.ItemCount.Should().Be(1);
+            var feedback = view.GetVisualDescendants().OfType<Kora.Controls.FeedbackActionsView>()
+                .Single(current => ReferenceEquals(current.Entry, entry));
+            feedback.Model.Should().BeSameAs(f.Native.Main);
+            feedback.Entry.Should().BeSameAs(entry);
+            feedback.FeedbackFactory.Should().NotBeNull();
 
             await f.Model.OpenAsync(f.Model.Sessions.First(row => row.Authority.SessionId != f.Conversation.Authority.SessionId
                 && row.Authority.IsActive));
-            f.Model.KoraEntries.Should().BeEmpty("another chat shows only its own replies");
+            f.Model.KoraEntries.Should().BeEmpty("another session shows only its own replies");
             await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority.SessionId == f.Conversation.Authority.SessionId));
             f.Model.KoraEntries.Should().ContainSingle().Which.Should().Be(entry);
         });
@@ -126,7 +131,7 @@ public sealed partial class AdaptiveInteractionTests
             Dispatcher.UIThread.RunJobs();
 
             f.Model.KoraEntries.Should().BeEmpty();
-            f.Model.ComposerBody.Should().BeEmpty("the text was sent to this chat as a message");
+            f.Model.ComposerBody.Should().BeEmpty("the text was sent to this session as a message");
             await f.Model.ReadConversationAsync();
             f.Model.ConversationMessages.Should().ContainSingle()
                 .Which.Body.Should().Be("Kora, please draft a short release note");

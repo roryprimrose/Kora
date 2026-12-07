@@ -43,7 +43,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            status = "Kora isn't sure whether spoken notices were changed. Check the setting before trying again. You'll still see notices on screen.";
+            status = $"{AssistantNameDisplay.Current.Name} isn't sure whether spoken notices were changed. Check the setting before trying again. You'll still see notices on screen.";
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally { NotifyLocalEvents(); }

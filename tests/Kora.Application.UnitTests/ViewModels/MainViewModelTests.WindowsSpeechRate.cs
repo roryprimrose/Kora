@@ -34,7 +34,7 @@ public sealed partial class MainViewModelTests
         await using var unboundAdmission = unbound.OutputAdmission;
         unbound.ViewModel.WindowsSpeechRateStatus.Should().Contain("unavailable");
         await unbound.ViewModel.RefreshWindowsSpeechRateCommand.ExecuteAsync();
-        unbound.ViewModel.Transcript.Should().Contain("owning unlocked host");
+        unbound.ViewModel.Transcript.Should().Be("To change speech speed, finish the pending question or approval and use the unlocked window that owns the audio request.");
         unbound.ViewModel.Dispose();
         await unbound.ViewModel.RefreshWindowsSpeechRateCommand.ExecuteAsync();
         var fixture = new Fixture(enableWindowsSpeechRate: true);
@@ -44,7 +44,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         await pendingDetails.PresentAsync();
         var preview = fixture.ViewModel.ResponseBody;
-        await fixture.RunAsync("reset speech.windows-rate");
+        await fixture.RunAsync("reset settings.speech-audio.output.windows-rate");
         fixture.ViewModel.CanChangeWindowsSpeechRate.Should().BeFalse();
         fixture.ViewModel.HasDetailsQuestion.Should().BeTrue();
         fixture.ViewModel.ResponseBody.Should().Be(preview);
@@ -65,12 +65,12 @@ public sealed partial class MainViewModelTests
         fixture.TextToSpeech.ClearSpokenResponse();
         var microphones = fixture.Voice.StartCalls;
         await fixture.RunAsync("Kora, list rate settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("speech.windows-rate").And.Contain("\"minimum\":-10").And.Contain("\"maximum\":10")
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.speech-audio.output.windows-rate").And.Contain("\"minimum\":-10").And.Contain("\"maximum\":10")
             .And.Contain("Windows synthesizer only").And.Contain("Kokoro unchanged");
-        await fixture.RunAsync("set speech.windows-rate to -10");
+        await fixture.RunAsync("set settings.speech-audio.output.windows-rate to -10");
         fixture.RatePreferences.Value.Should().Be(new WindowsSpeechRate(-10));
         fixture.TextToSpeech.Rate.Should().Be(new WindowsSpeechRate(-10));
-        await fixture.RunAsync("status speech.windows-rate");
+        await fixture.RunAsync("status settings.speech-audio.output.windows-rate");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"saved\"");
         fixture.ViewModel.SelectedWindowsSpeechRate = 10;
         await fixture.ViewModel.SaveWindowsSpeechRateCommand.ExecuteAsync();
@@ -90,11 +90,11 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SelectedWindowsSpeechRate.Should().Be(0);
         fixture.ViewModel.WindowsSpeechRateStatus.Should().Contain("Using the default");
         fixture.Voice.StartCalls.Should().Be(microphones);
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.TextToSpeech.ClearSpokenResponse();
-        await fixture.RaiseActivatedTranscriptAsync("Nova, set speech.windows-rate to -1", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Nova, set settings.speech-audio.output.windows-rate to -1", 1);
         fixture.RatePreferences.Value.Should().Be(new WindowsSpeechRate(-1));
-        await fixture.RaiseActivatedTranscriptAsync("Nova, reset speech.windows-rate", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Nova, reset settings.speech-audio.output.windows-rate", 1);
         fixture.RatePreferences.Value.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.TextToSpeech.InstallProviderCalls.Should().Be(0);
@@ -112,30 +112,30 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableWindowsSpeechRate: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set speech.windows-rate to 3");
+        await fixture.RunAsync("set settings.speech-audio.output.windows-rate to 3");
         fixture.TextToSpeech.Providers = fixture.TextToSpeech.Providers.Concat(
             [new SpeechProvider(SpeechProviderIds.Kokoro, "Kokoro", "Installed", true, false, null, "af_heart")]).ToArray();
         fixture.TextToSpeech.Voices = fixture.TextToSpeech.Voices.Concat(
             [new SpeechVoice("af_heart", "Heart", "en-US", SpeechVoiceGender.Female) { ProviderId = SpeechProviderIds.Kokoro }]).ToArray();
         fixture.SpeechConfiguration.Reload();
-        await fixture.RunAsync("set speech.provider to kokoro");
+        await fixture.RunAsync("set settings.speech-audio.setup.provider to kokoro");
         fixture.ViewModel.CanChangeWindowsSpeechRate.Should().BeFalse();
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeTrue();
         fixture.TextToSpeech.Rate.Should().BeNull();
-        await fixture.RunAsync("get speech.windows-rate");
+        await fixture.RunAsync("get settings.speech-audio.output.windows-rate");
         fixture.ViewModel.ResponseBody.Should().Contain("\"available\":false").And.Contain("Kokoro synthesis is unchanged");
-        await fixture.RunAsync("set speech.windows-rate to 4");
+        await fixture.RunAsync("set settings.speech-audio.output.windows-rate to 4");
         await fixture.RunAsync("speak faster");
         await fixture.RunAsync("speak slower");
         fixture.RatePreferences.Value.Should().Be(new WindowsSpeechRate(3));
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeTrue();
         await fixture.RunAsync("what power action is pending");
         fixture.TextToSpeech.SpokenVoice!.ProviderId.Should().Be(SpeechProviderIds.Kokoro);
-        await fixture.RunAsync("reset speech.provider");
+        await fixture.RunAsync("reset settings.speech-audio.setup.provider");
         fixture.TextToSpeech.Rate.Should().Be(new WindowsSpeechRate(3));
         fixture.ViewModel.CanChangeWindowsSpeechRate.Should().BeTrue();
         fixture.TextToSpeech.ClearSpokenResponse();
-        await fixture.RunAsync("reset speech.windows-rate");
+        await fixture.RunAsync("reset settings.speech-audio.output.windows-rate");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
     }
 
@@ -161,7 +161,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Be(original);
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.Voice.StartCalls.Should().Be(microphones);
-        fixture.ViewModel.Transcript.Should().Contain(outcome is "save" ? "speech.windows-rate" : outcome is "invalid" ? "canonical" : "not confirmed");
+        fixture.ViewModel.Transcript.Should().Contain(outcome is "save" ? "settings.speech-audio.output.windows-rate" : outcome is "invalid" ? "canonical" : "not confirmed");
         fixture.RatePreferences.WriteFailure = null;
         fixture.RatePreferences.Pending = false;
         await fixture.ViewModel.ResetWindowsSpeechRateCommand.ExecuteAsync();
@@ -176,16 +176,16 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
-        fixture.ViewModel.WindowsSpeechRateStatus.Should().Contain("unconfirmed");
+        fixture.ViewModel.WindowsSpeechRateStatus.Should().Be("This setting could not be used. The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged.");
         fixture.RatePreferences.ReadFailure = new UnauthorizedAccessException();
-        await fixture.RunAsync("get speech.windows-rate");
+        await fixture.RunAsync("get settings.speech-audio.output.windows-rate");
         fixture.ViewModel.ResponseTitle.Should().Be("Windows rate preference not confirmed.");
         fixture.RatePreferences.ReadFailure = null;
-        await fixture.RunAsync("get speech.windows-rate");
+        await fixture.RunAsync("get settings.speech-audio.output.windows-rate");
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeTrue();
-        await fixture.RunAsync("set speech.windows-rate to +1");
+        await fixture.RunAsync("set settings.speech-audio.output.windows-rate to +1");
         fixture.ViewModel.ResponseTitle.Should().Contain("Windows-native integer rate");
-        await fixture.RunAsync("get speech.windows-rate trailing");
+        await fixture.RunAsync("get settings.speech-audio.output.windows-rate trailing");
         fixture.ViewModel.ResponseTitle.Should().Be("Clarify the Windows rate setting.");
         await fixture.ViewModel.ExecuteWindowsSpeechRateCommandAsync(new(AppearanceCommandOperation.Set),
             SecurityAuditInitiator.TypedCommand, TestContext.Current.CancellationToken);
@@ -193,7 +193,7 @@ public sealed partial class MainViewModelTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         await fixture.ViewModel.ExecuteWindowsSpeechRateCommandAsync(new(AppearanceCommandOperation.Get), SecurityAuditInitiator.TypedCommand, cancelled.Token);
-        fixture.ViewModel.WindowsSpeechRateStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.WindowsSpeechRateStatus.Should().Be("This setting could not be used. The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged.");
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         if (configured)
         {
-            fixture.ViewModel.WindowsSpeechRateStatus.Should().Contain("unconfirmed");
+            fixture.ViewModel.WindowsSpeechRateStatus.Should().Be("This setting could not be used. The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged.");
             fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         }
         fixture.RatePreferences.Pending.Should().BeFalse();
@@ -266,7 +266,7 @@ public sealed partial class MainViewModelTests
             if (item.Outcome == SecurityAuditOutcome.Succeeded && string.Equals(item.ActionId, "configuration.windows-speech-rate", StringComparison.Ordinal)) { fixture.ViewModel.Dispose(); }
         };
         var original = fixture.ViewModel.ResponseBody;
-        await fixture.RunAsync("set speech.windows-rate to 2");
+        await fixture.RunAsync("set settings.speech-audio.output.windows-rate to 2");
         fixture.ViewModel.ResponseBody.Should().Be(original);
         fixture.ViewModel.CanChangeWindowsSpeechRate.Should().BeFalse();
         fixture.ViewModel.Invoking(vm => vm.SelectedWindowsSpeechRate = 11).Should().Throw<ArgumentOutOfRangeException>();
@@ -369,6 +369,6 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.CanInspectWindowsSpeechRateNative.Should().BeFalse();
         fixture.ViewModel.CanChangeWindowsSpeechRateNative.Should().BeFalse();
         await fixture.ViewModel.RefreshWindowsSpeechRateCommand.ExecuteAsync();
-        fixture.ViewModel.Transcript.Should().Contain("owning unlocked host");
+        fixture.ViewModel.Transcript.Should().Be("To change speech speed, finish the pending question or approval and use the unlocked window that owns the audio request.");
     }
 }

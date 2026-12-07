@@ -8,23 +8,29 @@ namespace Kora;
 internal sealed partial class CustomizationWindowController
 {
     private static readonly JsonSerializerOptions McpEntryJson = new() { WriteIndented = true };
-    private async Task<bool> ConsentMcpRead(CustomizationSource selected, Func<bool> current, CancellationToken token)
+    private async Task<bool> ConsentMcpRead(CustomizationSource selected, Func<bool> current,
+        Action<Kora.Application.Definitions.IInstructionMutationReview.Answer?> admittedAnswer, CancellationToken token)
     {
         if (selected.Scope != CustomizationScope.Kora)
         {
             window!.Status.Text = "Personal and additional MCP files remain metadata-only here. No endpoint, launch configuration or credentials were disclosed. Add one explicit Kora HTTPS entry instead.";
             return false;
         }
+        var decision = ItemDecision("Review private MCP source read",
+            "Read only this exact selected entry into native HTTPS fields. Other entries stay undisclosed and unchanged. "
+            + "Only url and optional type http are editable. Additional root fields and unsupported or sensitive selected-entry fields fail closed. "
+            + "No model disclosure, source inclusion, connection, account, discovery, tool or grant is approved.", current);
         var choice = await window!.Review("Review private MCP source read",
             selected.Name + "\n" + selected.Id + "\n" + selected.Location
             + "\nRead only this exact selected entry into native HTTPS fields. Other entries stay undisclosed and unchanged."
             + "\nOnly url and optional type http are editable. Additional root fields and unsupported or sensitive selected-entry fields fail closed."
             + "\nNo model disclosure, source inclusion, connection, account, discovery, tool or grant is approved.",
-            token, "Read selected HTTPS entry", "Cancel");
+            decision, token, "Show selected HTTPS entry", "Cancel");
         RequireCurrent(current, token);
-        if (choice is not "Read selected HTTPS entry")
+        if (choice is not "Show selected HTTPS entry")
         { window.Status.Text = "MCP source read cancelled. No endpoint was disclosed and nothing was written."; }
-        return choice is "Read selected HTTPS entry";
+        admittedAnswer(decision.Answer);
+        return choice is "Show selected HTTPS entry";
     }
 
     private void ShowMcpFields()
@@ -57,11 +63,11 @@ internal sealed partial class CustomizationWindowController
         var result = new StringBuilder("ONE KORA-OWNED HTTPS MCP ENTRY\nName: " + source!.Name
             + "\nSource-qualified ID: " + source.Id + "\nSource and destination: " + source.Location
             + "\nNew files use a servers object. Existing servers or mcpServers JSON/JSONC retain all bytes outside the selected entry."
-            + "\nSaving first disables this identity and independently removes MCP inclusion. It does not register or include a removed customization root."
-            + "\nNo authentication, account, grant, discovery, tool, model or network operation is authorized."
-            + "\nThe complete file identity, bytes, stability, security and parent binding are checked immediately before same-file native atomic publication."
-            + "\nThis is optimistic comparison, NOT content compare-and-swap. A last-instant same-name external edit can race replacement."
-            + "\nReadback must match the published identity and exact complete file. Uncertainty stays excluded and requires fresh inspection; no rollback is claimed.\n\n");
+            + "\nSaving disables this server and separately removes it from MCP use. It does not register or include a removed customization root."
+            + "\nNo authentication, account, grant, discovery, tool, model or network operation is approved."
+            + "\nImmediately before replacing this same file, the host checks its complete identity, bytes, stability, security and parent directory binding."
+            + "\nThe final disk comparison does not lock out external edits: a last-moment same-name change can race the replacement."
+            + "\nReadback must match the saved file's identity and complete content. If the result is uncertain, the server stays excluded until fresh inspection. Undo is not confirmed.\n\n");
         var before = baseline?.Files.Single().Text;
         var after = draft.Single().Text;
         result.AppendLine("COMPLETE ORIGINAL ENTRY\n" + (before ?? "(Entry absent; unrelated entries remain unchanged)"));
@@ -83,8 +89,8 @@ internal sealed partial class CustomizationWindowController
             continueChoice, current, baseline, token, readbackOverride: readback), continueChoice, StringComparison.Ordinal)) { return false; }
         RequireCurrent(current, token);
         return await ReviewWrite("Confirm atomic MCP save",
-            review + "\n\nConfirm this exact single-entry publication and readback. The server stays disabled and independently excluded."
-            + "\nCancel makes no configuration or use-control writes. No source-root registration, account or runtime activation is included.",
+            review + "\n\nConfirm this exact single-entry save and readback. The server stays disabled and separately excluded from MCP use."
+            + "\nCancel writes neither configuration nor use controls. No source-root registration, account use or runtime activation is included.",
             source!, draft, effect, "Save disabled and excluded", current, baseline, token, readbackOverride: readback)
             is "Save disabled and excluded" && current();
     }

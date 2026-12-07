@@ -91,7 +91,11 @@ internal sealed partial class SessionsViewModel
     {
         CancelLocalRequestProfile();
         if (failed && requestProfileService != ProviderService.Local)
-        { throw new InvalidOperationException("Selected-failure recovery requires an explicitly reviewed LOCAL profile. Nothing was submitted."); }
+        {
+            throw new ConversationSettingsFeedbackException(
+                "Selected-failure recovery requires an explicitly reviewed LOCAL profile. Choose the on-device service and its model and options, then review the new request. Nothing was submitted.",
+                "settings.providers.session.profile", "Open session provider settings", CaptureConversationFeedbackSource());
+        }
         var draft = providerDraft ?? throw new InvalidOperationException("Refresh providers for this exact Active session.");
         if (!RequestProfileServices.Contains(requestProfileService))
         { throw new InvalidOperationException("Choose an existing Local, Copilot or Claude request route."); }
@@ -124,7 +128,7 @@ internal sealed partial class SessionsViewModel
         }, RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original input, selection or tuple changed."); }
         localRequestReview = result.RequestReview;
-        conversationStatus = "Check the model choice and your message below, then confirm to send. Nothing has been sent or saved. Kora asks again before sending anything online.";
+        conversationStatus = $"Check the model choice and your message below, then confirm to send. Nothing has been sent or saved. {AssistantNameDisplay.Current.Name} asks again before sending anything online.";
     });
 
     internal Func<Task> CaptureLocalRequestProfileDecision(bool confirm)
@@ -155,7 +159,7 @@ internal sealed partial class SessionsViewModel
         if (review.FailedSource is null && string.Equals(composerBody, review.Body, StringComparison.Ordinal))
         { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
         conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
-            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
             : string.Empty;
     }, submission: true);
 

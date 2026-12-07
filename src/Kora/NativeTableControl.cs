@@ -247,7 +247,7 @@ internal sealed partial class NativeTableControl : StackPanel
         if (!Admit()) { return; }
         var focused = target.Focus();
         if (!Admit()) { return; }
-        if (!focused) { interaction.Report("Table cell focus unavailable; no focus claimed."); }
+        if (!focused) { interaction.Report("Table cell focus unavailable; focus was not moved."); }
     }
 
     internal void Retire()

@@ -8,7 +8,7 @@ public sealed record DiagnosticRetentionCommand(AppearanceCommandOperation Opera
 {
     public DiagnosticRetentionDays? Preview { get; init; }
     public bool ActivationPrefixed { get; init; }
-    public const string OptionId = "logging.sqlite-diagnostic-retention-days";
+    public const string OptionId = "settings.logging.diagnostics.sqlite-diagnostic-retention-days";
     public const string Syntax = "list logging settings | get " + OptionId + " | status " + OptionId
         + " | set " + OptionId + " to <integer 1-365> | reset " + OptionId
         + " | preview " + OptionId + " <integer 1-365>"
@@ -28,10 +28,10 @@ public sealed record DiagnosticRetentionCommand(AppearanceCommandOperation Opera
             text = text[name.Length..].TrimStart(' ', ',', '\t');
         }
         if (!text.StartsWith("list logging", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("get logging.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("status logging.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("set logging.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset logging.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("get settings.logging.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("status settings.logging.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.logging.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.logging.", StringComparison.OrdinalIgnoreCase)
             && !text.StartsWith("preview " + OptionId, StringComparison.OrdinalIgnoreCase))
         {
             return null;

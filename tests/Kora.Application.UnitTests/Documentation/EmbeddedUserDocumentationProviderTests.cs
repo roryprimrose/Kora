@@ -66,13 +66,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .SettingsGuide();
-        guide.Should().Contain("display.speech-text-word-emphasis")
+        guide.Should().Contain("settings.responses.presentation.speech-text-word-emphasis")
             .And.Contain("**Word emphasis is unavailable in this build:**")
             .And.Contain("actual saved/effective preference")
             .And.Contain("never estimates timings")
             .And.Contain("never replaces your keyboard/pointer selection")
             .And.Contain("**PREVIOUS SPEECH** has no active word");
-        SpeechTextCommand.Parse("set display.speech-text-word-emphasis to true", "Kora")!.CaptionValue
+        SpeechTextCommand.Parse("set settings.responses.presentation.speech-text-word-emphasis to true", "Kora")!.CaptionValue
             .Should().Be(new Kora.Core.Voice.SpeechCaptionValue.WordEmphasis(true));
     }
 
@@ -532,10 +532,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
 
         sections.Should().HaveCount(commands.Count + 31);
         var sessionModelSuggestion = sections.Single(section => section.StartsWith(
-            "Review a model's suggestion for this chat", StringComparison.Ordinal));
+            "Review a model's suggestion for this session", StringComparison.Ordinal));
         sessionModelSuggestion.Should().Contain("`Review model suggestion`")
             .And.Contain("`confirm model change` / `cancel model change`")
-            .And.Contain("it can't change anything").And.Contain("one suggestion per chat for up to five minutes")
+            .And.Contain("it can't change anything").And.Contain("one suggestion per session for up to five minutes")
             .And.Contain("Reviewing uses the suggestion up").And.Contain("changes nothing");
         var checkIn = sections.Single(section => section.StartsWith("Answer a running-turn check-in", StringComparison.Ordinal));
         foreach (var phrase in Kora.Core.Commands.TurnCheckInReply.FixedPhrases) { checkIn.Should().Contain("**" + phrase + "**"); }
@@ -616,12 +616,15 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var responseWindowPhrases = Regex.Matches(responseWindow[..responseWindow.IndexOf("These are complete", StringComparison.Ordinal)],
             @"\*\*(?<phrase>[^*]+)\*\*", RegexOptions.None, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        responseWindowPhrases.Should().HaveCount(19).And.OnlyContain(phrase =>
+        responseWindowPhrases.Should().HaveCount(26).And.OnlyContain(phrase =>
             ResponseWindowCommand.Parse(phrase, "Kora") != null
             && ResponseWindowCommand.Parse(phrase, "Kora")!.Operation != AppearanceCommandOperation.Clarify);
         responseWindowPhrases.Where(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode != null)
             .Select(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode)
             .Should().BeEquivalentTo(Enum.GetValues<ResponseWindowTopmostMode>());
+        responseWindowPhrases.Where(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.EscapeHides != null)
+            .Select(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.EscapeHides)
+            .Should().BeEquivalentTo(Enum.GetValues<EscapeHidesKoraMode>());
         responseWindow.Should().Contain("No automatic rewrite").And.Contain("pending question/approval")
             .And.Contain("AlwaysShow=false").And.Contain("Topmost=CompactOnly");
         var attachment = sections.Single(section => section.StartsWith("Inspect one retained attachment by exact session address", StringComparison.Ordinal));
@@ -666,9 +669,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var appearancePhrases = Regex.Matches(appearance, @"^- \*\*(?<phrase>.+?)\*\*\r?$",
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        appearancePhrases.Should().Equal("list appearance settings", "get appearance.theme",
-            "status appearance.reader-text-scale", "set appearance.reader-text-scale to 200",
-            "set appearance.theme to dark", "reset appearance.theme");
+        appearancePhrases.Should().Equal("list appearance settings", "get settings.appearance.theme-and-reading.theme",
+            "status settings.appearance.theme-and-reading.reader-text-scale", "set settings.appearance.theme-and-reading.reader-text-scale to 200",
+            "set settings.appearance.theme-and-reading.theme to dark", "reset settings.appearance.theme-and-reading.theme");
         appearancePhrases.Should().OnlyContain(phrase => AppearanceCommand.Parse(phrase, "Kora") != null);
         var naturalAppearance = sections.Single(section => section.StartsWith(
             "Natural exact app theme and native reader text scale", StringComparison.Ordinal));
@@ -695,24 +698,24 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var outputPhrases = Regex.Matches(output, @"^- \*\*(?<phrase>.+?)\*\*\r?$",
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        outputPhrases.Should().Equal("list output settings", "get speech.output-device", "status speech.output-device",
-            "set speech.output-device to `<exact presented endpoint ID>`", "reset speech.output-device");
+        outputPhrases.Should().Equal("list output settings", "get settings.speech-audio.output.device", "status settings.speech-audio.output.device",
+            "set settings.speech-audio.output.device to `<exact presented endpoint ID>`", "reset settings.speech-audio.output.device");
         outputPhrases.Should().OnlyContain(phrase => OutputDeviceCommand.Parse(phrase, "Kora") != null);
         var volume = sections.Single(section => section.StartsWith(
             "Inspect or change Kora playback volume", StringComparison.Ordinal));
         var volumePhrases = Regex.Matches(volume, @"^- \*\*(?<phrase>.+?)\*\*\r?$",
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        volumePhrases.Should().Equal("list volume settings", "get speech.playback-volume", "status speech.playback-volume",
-            "set speech.playback-volume to 30", "reset speech.playback-volume", "speak louder", "speak quieter");
+        volumePhrases.Should().Equal("list volume settings", "get settings.speech-audio.output.playback-volume", "status settings.speech-audio.output.playback-volume",
+            "set settings.speech-audio.output.playback-volume to 30", "reset settings.speech-audio.output.playback-volume", "speak louder", "speak quieter");
         volumePhrases.Should().OnlyContain(phrase => PlaybackVolumeCommand.Parse(phrase, "Kora") != null);
         var rate = sections.Single(section => section.StartsWith(
             "Inspect or change Windows-native speech rate", StringComparison.Ordinal));
         var ratePhrases = Regex.Matches(rate, @"^- \*\*(?<phrase>.+?)\*\*\r?$",
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        ratePhrases.Should().Equal("list rate settings", "get speech.windows-rate", "status speech.windows-rate",
-            "set speech.windows-rate to -10", "set speech.windows-rate to 0", "set speech.windows-rate to 10", "reset speech.windows-rate",
+        ratePhrases.Should().Equal("list rate settings", "get settings.speech-audio.output.windows-rate", "status settings.speech-audio.output.windows-rate",
+            "set settings.speech-audio.output.windows-rate to -10", "set settings.speech-audio.output.windows-rate to 0", "set settings.speech-audio.output.windows-rate to 10", "reset settings.speech-audio.output.windows-rate",
             "speak faster", "speak slower");
         ratePhrases.Should().OnlyContain(phrase => WindowsSpeechRateCommand.Parse(phrase, "Kora") != null);
         rate.Should().Contain("Kokoro is unsupported and unchanged").And.Contain("default/reset **0**");
@@ -721,18 +724,18 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var responseModePhrases = Regex.Matches(responseMode, @"^- \*\*(?<phrase>.+?)\*\*\r?$",
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        responseModePhrases.Should().Equal("list response settings", "get responses.default-mode", "status responses.default-mode",
-            "set responses.default-mode to Hybrid", "set responses.default-mode to VoiceOnly",
-            "set responses.default-mode to VisualOnly", "reset responses.default-mode");
+        responseModePhrases.Should().Equal("list response settings", "get settings.responses.output.default-mode", "status settings.responses.output.default-mode",
+            "set settings.responses.output.default-mode to Hybrid", "set settings.responses.output.default-mode to VoiceOnly",
+            "set settings.responses.output.default-mode to VisualOnly", "reset settings.responses.output.default-mode");
         responseModePhrases.Should().OnlyContain(phrase => ResponseModeCommand.Parse(phrase, "Kora") != null);
         var speech = sections.Single(section => section.StartsWith(
             "Inspect or change an installed speech choice", StringComparison.Ordinal));
         var speechPhrases = Regex.Matches(speech, @"^- \*\*(?<phrase>.+?)\*\*\r?$",
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        speechPhrases.Should().Equal("list speech settings", "get speech.provider", "get speech.voice",
-            "set speech.provider to windows-sapi", "set speech.voice to kokoro / af_heart",
-            "reset speech.provider", "reset speech.voice");
+        speechPhrases.Should().Equal("list speech settings", "get settings.speech-audio.setup.provider", "get settings.speech-audio.output.voice",
+            "set settings.speech-audio.setup.provider to windows-sapi", "set settings.speech-audio.output.voice to kokoro / af_heart",
+            "reset settings.speech-audio.setup.provider", "reset settings.speech-audio.output.voice");
         speechPhrases.Should().OnlyContain(phrase => SpeechCommand.Parse(phrase, "Kora") != null);
         var summaries = sections.Single(section => section.StartsWith(
             "Inspect or lower spoken summary caps", StringComparison.Ordinal));
@@ -741,9 +744,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Select(match => match.Groups["phrase"].Value).ToArray();
         summaryPhrases.Should().Equal("show spoken summary limits", "set spoken summary sentence limit to 2",
             "set spoken summary word limit to 40", "reset spoken summary sentence limit", "reset spoken summary word limit",
-            "list speech settings", "get speech.summary-sentences", "get speech.summary-words",
-            "set speech.summary-sentences to 2", "set speech.summary-words to 40",
-            "reset speech.summary-sentences", "reset speech.summary-words");
+            "list speech settings", "get settings.speech-audio.output.summary-sentences", "get settings.speech-audio.output.summary-words",
+            "set settings.speech-audio.output.summary-sentences to 2", "set settings.speech-audio.output.summary-words to 40",
+            "reset settings.speech-audio.output.summary-sentences", "reset settings.speech-audio.output.summary-words");
         summaryPhrases.Should().OnlyContain(phrase => SpeechCommand.Parse(phrase, "Kora") != null);
         var settings = new EmbeddedUserDocumentationProvider().GetPages().SettingsGuide();
         foreach (var descriptor in AppearanceOptionRegistry.Options)

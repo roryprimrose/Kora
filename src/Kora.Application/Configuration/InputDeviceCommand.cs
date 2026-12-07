@@ -8,11 +8,11 @@ namespace Kora.Application.Configuration;
 public sealed record InputDeviceCommand(
     AppearanceCommandOperation Operation, string? Value = null, string? Error = null)
 {
-    public const string OptionId = "speech.input-device";
+    public const string OptionId = "settings.speech-audio.input.device";
     public static IReadOnlyList<string> FixedPhrases { get; } =
         ["list input settings", "get " + OptionId, "reset " + OptionId];
-    public const string Syntax = "list input settings | get speech.input-device | "
-        + "set speech.input-device to <exact listed endpoint ID> | reset speech.input-device. "
+    public const string Syntax = "list input settings | get settings.speech-audio.input.device | "
+        + "set settings.speech-audio.input.device to <exact listed endpoint ID> | reset settings.speech-audio.input.device. "
         + "System is system-default. Reset selects System only; no consent, permission or listening change.";
 
     public static InputDeviceCommand? Parse(string input, string assistantName)
@@ -25,9 +25,9 @@ public sealed record InputDeviceCommand(
             text = text[name.Length..].TrimStart(' ', ',', '\t');
         }
         if (!text.StartsWith("list input", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("get speech.input", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("set speech.input", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset speech.input", StringComparison.OrdinalIgnoreCase))
+            && !text.StartsWith("get settings.speech-audio.input.device", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.speech-audio.input.device", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.speech-audio.input.device", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

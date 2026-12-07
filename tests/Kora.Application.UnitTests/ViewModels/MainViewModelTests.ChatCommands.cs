@@ -37,6 +37,8 @@ public sealed partial class MainViewModelTests
         result.IsCommand.Should().BeTrue();
         result.Outcome.Should().Be(KoraEntryOutcome.Failure);
         result.Title.Should().Be("Speech output could not be stopped.");
+        result.Actions.Should().ContainSingle().Which.Should().Be(
+            new ResponseAction(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device"));
     }
 
     [Fact]
@@ -134,7 +136,7 @@ public sealed partial class MainViewModelTests
         await fixture.RaiseActivatedTranscriptAsync(scenario switch
         {
             "routed" => "Kora, summarise the release notes for me",
-            "no-reply" => "set responses.markdown-display to Source",
+            "no-reply" => "set settings.responses.presentation.markdown-display to Source",
             _ => "Kora, stop speaking",
         }, 1);
 

@@ -72,7 +72,8 @@ public sealed partial class MainViewModel
         if (service is null || foregroundPttSettingActive || !IsCallMutationHostEligible || IsResponseInteractionPending
             || initiator == SecurityAuditInitiator.LocalUser && !native())
         {
-            Transcript = "Foreground shortcut settings require the owning unlocked host and no pending question or approval.";
+            ReportTranscriptFeedback("To change the microphone shortcut, finish the pending question or approval and use the unlocked window that owns Settings.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open microphone shortcut", "settings.speech-audio.input.foreground-ptt")]);
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify) { Transcript = command.Error!; return; }
@@ -99,7 +100,8 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or changing foreground PTT preference");
-            Transcript = "Foreground shortcut not confirmed. Inspect saved state and audit before recovery. " + exception.Message;
+            ReportTranscriptFeedback("Foreground shortcut not confirmed. Inspect saved state and audit before recovery. " + "The cause is unknown.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open microphone shortcut", "settings.speech-audio.input.foreground-ptt")]);
         }
         finally
         {

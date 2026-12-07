@@ -58,7 +58,7 @@ public sealed partial class MainViewModel
             LocalEventCommandFailed(logger, exception.GetType().Name);
             if (disposed || !IsHostInputEligible) { return; }
             PresentLocalEventResponse("Event outcome unavailable or unconfirmed. Refresh the native selected work surface under fresh admission; no retry, rollback, speech or effect is inferred. "
-                + exception.GetType().Name);
+                + "The cause is unknown.");
         }
     }
 

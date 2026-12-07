@@ -69,8 +69,7 @@ internal sealed partial class ExceptionReportViewModel(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            status = "Could not check GitHub (" + exception.GetType().Name
-                + "). Duplicate status is unknown. Check network/local-only settings or retry explicitly; nothing was posted.";
+            status = "The GitHub duplicate check could not finish. The cause is unknown. Duplicate status is unknown and nothing was posted. Review the report and current network policy before requesting a new duplicate check.";
         }
         finally
         {
@@ -177,7 +176,7 @@ internal sealed partial class ExceptionReportViewModel(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            status = "Problem-report operation unconfirmed. Inspect the browser before retrying; no issue submission is verified.";
+            status = "The problem-report operation could not be confirmed. Inspect the browser before another request; issue submission is not confirmed.";
         }
         finally
         {
@@ -222,8 +221,7 @@ internal sealed partial class ExceptionReportViewModel(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            status = "Browser handoff unconfirmed (" + exception.GetType().Name
-                + "). It may have opened; inspect the browser before retrying. No issue submission is verified.";
+            status = "The browser handoff could not be confirmed. The browser may have opened; inspect it before another handoff. No issue submission is confirmed.";
         }
         finally
         {

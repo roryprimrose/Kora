@@ -7,13 +7,13 @@ namespace Kora.Application.Configuration;
 public sealed record QuietHoursCommand(AppearanceCommandOperation Operation, QuietHoursSchedule? Value = null,
     bool? ReviewDecision = null, string? Error = null)
 {
-    public const string OptionId = "notices.quiet-hours";
-    public const string Syntax = "get notices.quiet-hours | set notices.quiet-hours to Off | "
-        + "set notices.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC | reset notices.quiet-hours | "
-        + "confirm notices.quiet-hours | cancel notices.quiet-hours. Use an explicit installed zone ID, ordered day set and 24-hour times.";
+    public const string OptionId = "settings.speech-audio.quiet-hours.quiet-hours";
+    public const string Syntax = "get settings.speech-audio.quiet-hours.quiet-hours | set settings.speech-audio.quiet-hours.quiet-hours to Off | "
+        + "set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC | reset settings.speech-audio.quiet-hours.quiet-hours | "
+        + "confirm settings.speech-audio.quiet-hours.quiet-hours | cancel settings.speech-audio.quiet-hours.quiet-hours. Use an explicit installed zone ID, ordered day set and 24-hour times.";
     public static IReadOnlyList<string> FixedPhrases { get; } =
-        ["get notices.quiet-hours", "set notices.quiet-hours to Off", "reset notices.quiet-hours",
-            "confirm notices.quiet-hours", "cancel notices.quiet-hours"];
+        ["get settings.speech-audio.quiet-hours.quiet-hours", "set settings.speech-audio.quiet-hours.quiet-hours to Off", "reset settings.speech-audio.quiet-hours.quiet-hours",
+            "confirm settings.speech-audio.quiet-hours.quiet-hours", "cancel settings.speech-audio.quiet-hours.quiet-hours"];
 
     public static QuietHoursCommand? Parse(string input, string assistantName)
     {

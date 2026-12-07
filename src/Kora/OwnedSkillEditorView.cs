@@ -193,7 +193,7 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
         fields.Children.Add(Critique);
         fields.Children.Add(new TextBlock
         {
-            Text = "SIMULATED native v1 example only. Volatile JSON: input and 1-8 assertions (kind equals/contains, value). No tools or mocked tool responses. Review before explicit local inference; Save/enable remain separate.",
+            Text = "SIMULATED native v1 example only. Its JSON stays in memory: input and 1-8 assertions, with kind equals or contains and a value. No tools or simulated tool responses. Review before explicitly starting on-device inference. Saving and enabling remain separate.",
             TextWrapping = TextWrapping.Wrap,
         });
         AutomationProperties.SetName(Fixture, "Volatile simulated skill fixture JSON");
@@ -414,14 +414,14 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
         "manifest.yaml\n" + document.ManifestText + "\ninstructions.md\n" + document.Guidance;
 
     private static string RenameDisclosure(OwnedSkillRename proposal, string source, string destination, bool recovery) =>
-        (recovery ? "Resume this retained multi-step operation; effects may already exist.\n" : "Rename this exact saved package, not the editor draft.\n")
+        (recovery ? "Resume this saved multi-step rename; effects may already exist.\n" : "Rename this exact saved package, not the editor draft.\n")
         + $"Original: {source}\nNew: {destination}\nOriginal revision: {proposal.Original.Document.RevisionDigest}\nNew revision: {proposal.Renamed.RevisionDigest}\n"
         + "Only the manifest ID changes; version, readable name, capability/input declarations and complete guidance stay unchanged. "
-        + "Exactly manifest.yaml and instructions.md; no reference packages, imports or external/profile writes. "
-        + "New publication and old retirement are recoverable steps, NOT an atomic transaction. No overwrite or automatic rollback/retry. "
-        + "Old reviews/use authority cannot follow the new ID. External references stay old, never silently retargeted. "
-        + "The new identity is disabled; fresh independent review/enablement/action permission is required. Nothing is invoked. "
-        + "Pending intent holds both identities unavailable until explicit recovery; unrelated packages and unsaved drafts are retained.";
+        + "Only manifest.yaml and instructions.md are involved: no reference packages, imports or external/profile writes. "
+        + "Saving the new source and retiring the old one are separate recoverable steps, not an atomic transaction. No overwrite, automatic undo or repeat is provided. "
+        + "Old reviews and use permission do not move to the new ID. External references stay unchanged. "
+        + "The new identity is disabled and requires fresh independent review, enabling and action permission. Nothing is run. "
+        + "A pending rename keeps both identities unavailable until explicit recovery. Other packages and unsaved drafts are kept.";
     public async Task<bool> ReviewDeletion(OwnedSkillDeletionSnapshot source, CancellationToken token) =>
         await ChooseOnUi("Review exact owned skill source deletion", DeletionDisclosure(source),
             source.Source.Document.ManifestText, source.Source.Document.Guidance,
@@ -448,15 +448,15 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
         + ") at " + source.Destination + "?\nExactly manifest.yaml, instructions.md and their now-empty version directory; the ID/root and all other entries remain."
         + "\nDeclared dependency: " + (source.Source.Document.ObservationWorkflow?.ToolDeclaration ?? source.Source.Document.Tool.ToString())
         + "; references: none. Future use that needs this exact source fails closed."
-        + " External dependents are not exhaustively inventoried. Immutable admitted tasks are not cancelled; independent grants, history and audit are not erased or renewed."
-        + "\nNo reference packages, shared/profile originals, bundled sources, arbitrary paths or tree deletion. No backup/rollback, model, tools or egress. No observation steps are run."
-        + " Partial/unconfirmed deletion is held for explicit inspection, never retried automatically.";
+        + " External dependents have not all been inventoried. Already accepted fixed tasks are not cancelled; separate grants, history and audit are neither erased nor renewed."
+        + "\nNo reference packages, shared/profile originals, bundled sources, arbitrary paths or broad tree deletion are included. No backup, undo, model, tools or outside disclosure is provided; no observation step runs."
+        + " If deletion is partial or uncertain, it stays held for explicit inspection and is never repeated automatically.";
 
     internal async Task<int> DirtyChoice(bool canSave, Func<bool> privateEligible, CancellationToken token)
     {
         var choice = await ChooseOnUi("Unsaved skill draft",
-            canSave ? "Save the new version, discard this volatile draft, or cancel and keep it open. No draft is autosaved."
-                : "Original authoring authority expired. Saving is unavailable. Explicitly discard this volatile draft or cancel and keep it open.",
+            canSave ? "Choose Save to save the new version, Discard to discard this in-memory draft, or Cancel to keep the window open. No draft is autosaved."
+                : "The original authoring permission expired. Saving is unavailable. Choose Discard to discard this in-memory draft, or Cancel to keep the window open.",
             "", "", canSave ? ["Save", "Discard", "Cancel"] : ["Discard", "Cancel"], token, privateEligible);
         return canSave ? choice : choice == 0 ? 1 : 2;
     }
@@ -488,8 +488,8 @@ internal sealed class OwnedSkillEditorView : UserControl, IOwnedSkillSaveReview,
     internal async Task ShowFixtureResult(OwnedSkillFixtureWorkflow.Result result, Func<bool> current, CancellationToken token) =>
         _ = await ChooseOnUi("SIMULATED skill example result",
             "SIMULATED / " + (result.Passed ? "PASS" : "FAIL")
-            + ". Example behavior only; not a real observation, harmlessness, qualification or enablement. Volatile; never saved as conversation facts. "
-            + "Each assertion uses case-sensitive ordinal matching. Nothing saved, enabled or granted.",
+            + ". This tests example behavior only, not a real observation, safety, qualification or enabling. The result is kept only in memory and is never saved as conversation facts. "
+            + "Each assertion uses case-sensitive ordinal comparison. Nothing was saved, enabled or granted.",
             result.Preview.Document.ManifestText + "\n--- instructions.md ---\n" + result.Preview.Document.Guidance
                 + "\n--- EPHEMERAL fixture ---\n" + result.Preview.Fixture.Source + "\n--- EXACT LOCAL INPUT ---\n" + result.Preview.Context,
             result.Output, ["Dismiss simulated result"], token, current, "Exact tested source and fixture", "Exact simulated output",

@@ -34,5 +34,6 @@ internal sealed class OwnedInstructionRebaseReviewWindow : Window
     internal Task Withdrawal => view.Withdrawal;
 #pragma warning restore VSTHRD003
     internal void Withdraw() => view.Withdraw();
+    internal void Answer(bool accepted) => view.Answer(accepted);
     internal void Retire() { view.Retire(); Content = null; }
 }

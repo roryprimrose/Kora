@@ -16,11 +16,12 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SettingsCopyIdTests
 {
     [Theory]
-    [InlineData("Reduced motion", "appearance.reduced-motion")]
-    [InlineData("Show presence", "appearance.presence.show")]
-    [InlineData("Spoken summary limits", "speech.summary-words")]
-    [InlineData("Spoken summary limits", "speech.summary-sentences")]
-    [InlineData("Default service and model", "providers.app.model")]
+    [InlineData("Reduced motion", "settings.appearance.theme-and-reading.reduced-motion")]
+    [InlineData("Escape hides Kora", "settings.appearance.response-window.escape-hides")]
+    [InlineData("Show presence", "settings.appearance.presence.show")]
+    [InlineData("Spoken summary limits", "settings.speech-audio.output.summary-words")]
+    [InlineData("Spoken summary limits", "settings.speech-audio.output.summary-sentences")]
+    [InlineData("Default service and model", "settings.providers.model")]
     public async Task CogCopiesOneExactIdAndPastingItShowsOnlyThatSetting(string settingName, string id)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -80,13 +81,13 @@ public sealed class SettingsCopyIdTests
                 ids.Should().OnlyHaveUniqueItems();
                 ids.Should().Contain(
                 [
-                    "appearance.presence.show", "speech.input.profile", "speech.input.resource", "speech.input.residency",
+                    "settings.appearance.presence.show", "settings.speech-audio.input.profile", "settings.speech-audio.input.resource", "settings.speech-audio.input.residency",
                     SpeechTextCommand.OptionId, SpeechTextCommand.PlacementId, SpeechTextCommand.DelayId,
-                    SpeechTextCommand.WordEmphasisId, SpeechTextCommand.PinId, "display.speech-text-screen",
-                    "sessions.archive-after-days", "sessions.delete-after-days",
+                    SpeechTextCommand.WordEmphasisId, SpeechTextCommand.PinId, "settings.responses.presentation.speech-text-screen",
+                    "settings.sessions.retention.archive-after-days", "settings.sessions.retention.delete-after-days",
                     ProviderModeCommand.OptionId, ProviderProfileCommand.ServiceOption, ProviderProfileCommand.ProfileOption,
-                    "voice.destination.continue-last-chat", "voice.destination.new-chat-after", "voice.destination.one-off",
-                    "speech.wake-word",
+                    "settings.speech-audio.input.continue-last-chat", "settings.speech-audio.input.new-chat-after", "settings.speech-audio.input.one-off",
+                    "settings.speech-audio.input.wake-word",
                 ]);
                 foreach (var id in ids)
                 {
@@ -94,9 +95,9 @@ public sealed class SettingsCopyIdTests
                     browser.MatchCount.Should().Be(1, id + " must resolve to one setting result");
                     browser.IsSettingVisible(id).Should().BeTrue();
                 }
-                window.ShowFilter("appearance.presence-display");
+                window.ShowFilter("settings.appearance.presence.show");
                 browser.MatchCount.Should().Be(1);
-                browser.IsSettingVisible("appearance.presence.show").Should().BeTrue();
+                browser.IsSettingVisible("settings.appearance.presence.show").Should().BeTrue();
                 var withoutIds = new List<string>();
                 foreach (var cog in window.GetLogicalDescendants().OfType<SettingActionsButton>())
                 {

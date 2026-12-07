@@ -62,8 +62,9 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
         var restarted = fixture.Create();
         restarted.Observe();
         restarted.Get().Saved.Should().Be(SpeechTextMode.CurrentSentence);
-        Kora.Application.Presentation.SettingsText.Describe(restarted.Get()).Should().Contain("unavailable")
-            .And.Contain("complete answer remains visual");
+        Kora.Application.Presentation.SettingsText.Describe(restarted.Get()).Should()
+            .Contain("require verified sentence timing for the selected playback profile")
+            .And.Contain("complete answer remains on screen").And.Contain("Choose Show spoken words");
         fixture.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         SpeechTextState.Serialize(restarted.Get()).Should().Contain("\"effective\":\"CurrentSentence\"");
     }
@@ -263,7 +264,9 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
         state.Choices.Should().Equal("false", "true");
         state.Recovery.Should().Contain("not alignment readiness");
         Kora.Application.Presentation.SettingsText.Describe(restart.Get()).Should().Contain("saved: on")
-            .And.Contain("effective preference: on").And.Contain("unavailable");
+            .And.Contain("effective preference: on")
+            .And.Contain("Word emphasis needs verified timing for the selected voice and playback profile")
+            .And.Contain("Without it, captions keep ordinary text");
         fixture.Audit.Events.Select(item => item.ActionId).Should().OnlyContain(action =>
             string.Equals(action, "configuration.speech-caption-word-emphasis", StringComparison.Ordinal));
         fixture.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);

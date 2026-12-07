@@ -53,14 +53,14 @@ internal sealed partial class StaticHtmlDetailRenderer(
         if (document.IsFallback)
         {
             return Fallback(content, document.Failure.ToString(),
-                $"static-html-v1 rejected ({document.Failure}); exact whole-source fallback. Nothing was stripped or truncated.",
+                $"static-html-v1 rejected ({document.Failure}); the complete unchanged source is shown instead. Nothing was stripped or truncated.",
                 document);
         }
         var clipboardHtml = richClipboardQualified ? ClipboardHtml(document, cancellationToken) : null;
         cancellationToken.ThrowIfCancellationRequested();
         activity?.SetStatus(ActivityStatusCode.Ok);
         return new(content.Source, document.SemanticText,
-            "Rendered static-html-v1 strict inert fragment. No attributes, resources, active controls or document styling. Source remains exact."
+            "Rendered the strict static-html-v1 text fragment. No attributes, resources, active controls or document styling are used. The source stays exact and is not treated as permission to act."
                 + (richClipboardQualified ? string.Empty : " Rich clipboard formatting is unavailable; permitted copy uses plain text."),
             false, [], document.BlockCount, document.NodeCount, document.Depth, document,
             ClipboardHtml: clipboardHtml);

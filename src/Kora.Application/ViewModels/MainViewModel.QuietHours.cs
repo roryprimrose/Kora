@@ -37,8 +37,8 @@ public sealed partial class MainViewModel
     public bool CanEditQuietHoursSchedule => CanChangeQuietHoursNative && IsQuietHoursOn;
 
     // The card's controls show the days, times and zone, so the status only says on, off or what needs fixing.
-    public string QuietHoursStatus => quietHours?.Get() is not { } state ? "Quiet hours are unavailable."
-        : state.Effective is not { } effective ? "Quiet hours couldn’t be read, so scheduled notices stay quiet."
+    public string QuietHoursStatus => quietHours?.Get() is not { } state ? "Quiet hours aren't available in this app instance. There is no available setup action here."
+        : state.Effective is not { } effective ? "Quiet hours couldn't be read, so scheduled notices stay quiet. Check Quiet hours in Settings > Speech & audio before changing it."
             : effective.IsOff ? "Off. Select Quiet hours on to change the days and times." : $"On: {effective}.";
     public string QuietHoursReviewText => quietHoursReview is { } current ? current.Description : "No quiet-hours change awaiting confirmation.";
     public bool CanChangeQuietHours => quietHours is not null && !disposed && !quietHoursActive && quietHoursSuggestionWork.IsCompleted
@@ -114,6 +114,7 @@ public sealed partial class MainViewModel
             && assistantNameConfiguration.Get().Revision == name && HasVoiceConsent == consent
             && Interlocked.Read(ref voiceRecoveryRevision) == recovery
             && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, quietHoursNativeLifetime) && native());
+        string? failureReason = null;
         quietHoursActive = true;
         NotifyQuietHours();
         try
@@ -123,7 +124,10 @@ public sealed partial class MainViewModel
                 var candidate = quietHoursReview ?? throw new InvalidOperationException("Review this exact schedule before separate confirmation.");
                 quietHoursReview = null;
                 if (!await service.ConfirmAsync(candidate, origin, initiator, communicationPolicy, Eligible, CancellationToken.None))
-                { throw new InvalidOperationException("Quiet-hours confirmation was denied by current call/channel policy."); }
+                {
+                    failureReason = "The current call rules denied this change. Review call settings, then review and confirm the schedule again.";
+                    throw new InvalidOperationException(failureReason);
+                }
             }
             else
             {
@@ -150,7 +154,12 @@ public sealed partial class MainViewModel
         {
             CancelQuietHoursReview();
             QuietHoursControlFailed(logger, exception.GetType().Name);
-            if (!disposed) { Transcript = "Quiet hours not confirmed. " + service.Get().Description + " " + exception.Message; }
+            if (!disposed)
+            {
+                ReportTranscriptFeedback("Quiet hours not confirmed. " + service.Get().Description + " "
+                    + (failureReason ?? "The cause is unknown. Check the saved schedule and audit records before making another change."),
+                    actions: [new(ResponseActionKind.OpenSettings, "Open quiet hours", QuietHoursCommand.OptionId)]);
+            }
         }
         finally { quietHoursActive = false; NotifyQuietHours(); }
     }

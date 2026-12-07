@@ -28,7 +28,7 @@ internal sealed class ContentLocationPicker(Control owner) : IUserFolderPicker, 
     }
 
     private IStorageProvider Storage() => TopLevel.GetTopLevel(owner)?.StorageProvider
-        ?? throw new InvalidOperationException("Kora can't show the Windows picker right now. Try again.");
+        ?? throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} can't show the Windows picker right now. Try again.");
 
     private static string LocalPath(IStorageItem item) => item.TryGetLocalPath()
         ?? throw new InvalidDataException("Choose a location on this PC.");

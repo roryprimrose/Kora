@@ -5,6 +5,8 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 
 using Kora.Controls;
+using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Core.Customizations;
 
 namespace Kora;
@@ -24,6 +26,8 @@ internal sealed partial class CustomizationView
     internal readonly Button RunBuiltInSkill = new() { Content = "Run", Margin = new(2) };
     internal readonly Button RunBuiltInSkillAgain = new() { Content = "Run again in the last session", Margin = new(2), IsEnabled = false };
     private readonly StackPanel powerShellWarning = new() { Orientation = Orientation.Horizontal, Spacing = 4, IsVisible = false };
+    private readonly FeedbackActionsView powerShellFeedback = new();
+    private long powerShellWarningRevision;
     internal readonly NamedTextBlock ValidationStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel bodyDictationHost = new();
     private CustomizationSource? shownSource;
@@ -144,15 +148,13 @@ internal sealed partial class CustomizationView
 
         powerShellWarning.Children.Add(new TextBlock
         {
-            Text = "This skill needs PowerShell, which isn't ready yet.",
+            Text = "This skill needs PowerShell, which is not ready. Open Readiness and use the PowerShell actions menu to check or prepare built-in skill setup.",
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
             [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraWarningBrush"),
         });
-        var readiness = new HyperlinkButton { Content = "Open Settings > Readiness", Margin = new(2), Padding = new(0) };
-        AutomationProperties.SetName(readiness, "Open Settings at Readiness to set up PowerShell");
-        readiness.Click += (_, _) => run("Open readiness");
-        powerShellWarning.Children.Add(readiness);
+        powerShellFeedback.Model = feedbackMain;
+        powerShellWarning.Children.Add(powerShellFeedback);
         header.Children.Add(powerShellWarning);
 
         AutomationProperties.SetName(ValidationStatus, "Result of checking or comparing this item");
@@ -183,6 +185,13 @@ internal sealed partial class CustomizationView
         builtInSkillPanel.IsVisible = available;
         RunBuiltInSkillAgain.IsEnabled = available && lastSessionAvailable;
         powerShellWarning.IsVisible = available && powerShellMissing;
+        var revision = ++powerShellWarningRevision;
+        var original = shownSource;
+        powerShellFeedback.Feedback = powerShellWarning.IsVisible && original is not null
+            ? new SettingsFeedbackActions([new(ResponseActionKind.OpenSettings, "Open Readiness", "settings.readiness")],
+                () => !disposed && revision == powerShellWarningRevision && ReferenceEquals(original, shownSource)
+                    && powerShellWarning.IsVisible && IsNativePresented && feedbackMain.CanRevealPrivatePresentation)
+            : null;
     }
 
     internal void SetBodyDictation(CustomizationBodyDictation owner)

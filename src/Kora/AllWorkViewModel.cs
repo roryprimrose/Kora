@@ -32,7 +32,7 @@ internal sealed partial class AllWorkViewModel(
     private bool closed;
     private bool closing;
     private long epoch;
-    private string status = "Refresh manually to inspect a bounded page. Opening grants nothing. " + SessionWorkOverviewPage.Scope;
+    private string status = "Choose Refresh to inspect one page of saved work. Opening this view gives no permission to act. " + SessionWorkOverviewPage.Scope;
 
     public IReadOnlyList<SessionWorkOverviewRow> Records
     {
@@ -63,11 +63,11 @@ internal sealed partial class AllWorkViewModel(
         get { RetireWaitingQuestionsIfStale(); return selectedDetails; }
     }
     public string QueryHint => queryText.Length == 0
-        ? "No query: bounded overview scan. Typing never reads; Search/Refresh starts a fresh scan."
+        ? "This reads a page of the overview. Typing reads nothing; choose Search or Refresh to start a fresh read."
         : SessionListSearch.IsValid(queryKind, filter, queryText)
-            ? "Valid private metadata query. Literal case-sensitive saved name substring or exact canonical session ID; no content search."
-            : "Invalid metadata query. NameSubstring requires nonblank single-line NFC text, no controls/formats or surrounding whitespace, "
-                + "at most 120 scalars / 480 UTF-8 bytes. ExactId requires a nonempty canonical lowercase D GUID. No normalization or fallback.";
+            ? "Searches saved metadata only, not message content. Names match the exact case-sensitive substring; session IDs must match exactly."
+            : "For NameSubstring, enter nonblank text on one line, in NFC Unicode form, without control or format characters or surrounding spaces: "
+                + "at most 120 Unicode characters and 480 UTF-8 bytes. For ExactId, enter a nonzero lowercase hyphenated GUID in D format. Input is not normalized or replaced with another search.";
     public string QueryText
     {
         get => queryText;
@@ -97,7 +97,7 @@ internal sealed partial class AllWorkViewModel(
         if (!CanEdit) { return; }
         Invalidate();
         queryText = string.Empty;
-        status = "Private metadata query cleared. Refresh starts a fresh bounded scan; no read was performed.";
+        status = "The private metadata query was cleared. Choose Refresh to read a fresh page. Nothing was read.";
         Notify();
     }
     public SessionListFilter Filter
@@ -108,7 +108,7 @@ internal sealed partial class AllWorkViewModel(
             if (!CanEdit || !Enum.IsDefined(value) || filter == value) { return; }
             Invalidate();
             filter = value;
-            status = "Filter changed. Refresh starts a fresh bounded metadata scan.";
+            status = "The filter changed. Choose Refresh to read a fresh page of private metadata.";
             Notify();
         }
     }
@@ -133,8 +133,8 @@ internal sealed partial class AllWorkViewModel(
             if (!CanEdit || taskState == value) { return; }
             Invalidate();
             taskState = value;
-            status = "Observed task state changed. No read performed; Refresh. Only validated retained tasks match; "
-                + "unavailable or omitted records prove no absence, completion, current dispatch or authority.";
+            status = "The task-state filter changed. Choose Refresh; nothing has been read. Only checked saved tasks can match. "
+                + "Missing or unavailable records do not prove that no work exists, that it finished or that it is running now, and give no permission to act.";
             Notify();
         }
     }
@@ -246,7 +246,7 @@ internal sealed partial class AllWorkViewModel(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ClearPage();
-            if (!closed) { status = "Overview unavailable: " + exception.GetType().Name + ". No empty success or all-clear; Refresh with private source admission."; }
+            if (!closed) { status = "The work overview could not be read. No complete result or all-clear is available. Choose Refresh when private access is available."; }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
         }
@@ -263,7 +263,7 @@ internal sealed partial class AllWorkViewModel(
     {
         if (closed) { return; }
         Invalidate();
-        status = "Session lifecycle, disposition or retention source changed. Page and continuation revoked; Refresh.";
+        status = "The session's lifecycle, availability or retention source changed. Its page and page position were cleared. Choose Refresh for a fresh read.";
         Notify();
     }
     private void ClearPage()
@@ -374,6 +374,6 @@ internal sealed partial class AllWorkViewModel(
                 .Append(" | source ").Append(question.Key.Request.Origin).Append(" | answer channel ").Append(question.AnswerChannel)
                 .Append(" | expiry ").AppendLine(LocalTimeDisplay.Format(question.ExpiresAt));
         }
-        return text.Append("Question IDs are observed metadata only. Reply in the separate freshly admitted native question window.").ToString();
+        return text.Append("Question IDs are saved metadata only, not permission to answer. Reply in the separate question window after its fresh permission checks.").ToString();
     }
 }

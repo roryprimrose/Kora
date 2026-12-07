@@ -146,7 +146,9 @@ public sealed class CustomNameWakeCutoverTests
             configuration.Get().Effective.Should().BeNull();
             configuration.Get().Desired.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
             host.Main.SpeechInputStatus.Should().Contain("unavailable");
-            host.Main.IsVoiceEnabled.Should().BeFalse();
+            host.Main.IsVoiceEnabled.Should().BeTrue("listening that was on resumes after a rename: {0}", host.Main.ResponseBody);
+            host.Main.IsListening.Should().BeFalse("resumed listening keeps the microphone closed until the next push-to-talk");
+            host.Voice.StartCalls.Should().Be(0, "resuming listening never opens the fixture microphone");
             second.Command.Final("what version are you running");
             factory.Created.Should().Be(2);
             host.Main.ListeningStatus.Should().NotContain("Wake listening");

@@ -39,7 +39,7 @@ Desktop call, voice and clipboard ownership gates retain the live [ownership bri
 The [application owner](../src/Kora.Application/Communication/CommunicationActivityCallStateService.cs) does not read ownership revisions for an ineligible host; disposed snapshots stay Unknown.
 Disposal retires the generation, joins the freshness timer and waits for actual observation-source release before releasing the source ([shutdown regressions](../tests/Kora.Application.UnitTests/Communication/CommunicationActivityCallStateTests.cs)).
 
-The device-local **`calls.activity-source`** defaults/resets to **None**.
+The device-local **`settings.calls.detection.activity-source`** defaults/resets to **None**.
 Native Settings > Calls and exact typed/activated discovery/get/status/set/reset share the [admitted, audited writer](../src/Kora.Application/Configuration/CommunicationActivityConfigurationService.cs).
 Protected original voice requests are rejected, including a later native click inside that voice request; fresh native/typed initiation remains required.
 Atomic saved bytes, readback and the unconfirmed marker are independent of microphone consent, grants and manual mode.
@@ -256,7 +256,7 @@ no wake/model/native profile is enabled.
 
 ## Delivered Bounded In-Call Feedback
 
-The independent device-local **`calls.feedback-mode`** defaults to **UI** and
+The independent device-local **`settings.calls.output.feedback-mode`** defaults to **UI** and
 offers **Voice / UI / Both / Inherit** in native Settings and exact
 typed/current-name ACTIVATED discovery/get/status/set/reset. The
 [authoritative contract](User_Configuration.md#delivered-bounded-device-local-in-call-feedback-r10r15)

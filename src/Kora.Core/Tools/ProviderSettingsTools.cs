@@ -23,7 +23,7 @@ public static class ProviderSettingsTools
         + "providers.propose_settings uses {service} (also Unset), or {service,clearModel:true}, "
         + "or the complete {service,model,reasoning,context,account,revision} from current observations. "
         + "All fields and IDs are exact. Never invent models, IDs, options or credentials. "
-        + "Proposals never save settings. The original user must review providers.app.suggestion or use Settings, then separately "
+        + "Proposals never save settings. The original user must review settings.providers.suggestion or use Settings, then separately "
         + "confirm the host-issued review. "
         + "providers.session.get uses {} and reports only this chat's saved and effective model. providers.session.propose uses "
         + "{service}, {service,model,reasoning?,context?,account,binding} with binding the current catalogue revision, or {reset:true}; "

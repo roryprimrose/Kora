@@ -71,7 +71,7 @@ public sealed class AuditImpactPreviewServiceTests
 
         fixture.Service.Get().RequiredAuthority.Should().BeNull();
         fixture.Service.Get().DiagnosticProjection.Should().BeNull();
-        fixture.Service.Get().Status.Should().Contain("retired");
+        fixture.Service.Get().Status.Should().Contain("preview was discarded").And.Contain("Request a new preview");
         notices.Should().Be(1);
         presentation.Should().BeEmpty();
         fixture.Reader.Requests.Should().HaveCount(2);
@@ -216,7 +216,8 @@ public sealed class AuditImpactPreviewServiceTests
         await using var fixture = new Fixture();
         fixture.Reader.ProjectionStatus = status;
         await fixture.Preview();
-        fixture.Service.Get().Status.Should().Contain("Incomplete/unavailable");
+        fixture.Service.Get().Status.Should().Contain("source is incomplete or unavailable")
+            .And.Contain("no complete preview").And.Contain("Nothing was applied or deleted");
         fixture.Service.Get().RequiredAuthority!.Status.Should().Be(AuditImpactStatus.Complete);
         fixture.Service.Get().DiagnosticProjection!.Aggregate.Should().BeNull();
     }

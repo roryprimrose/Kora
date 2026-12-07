@@ -12,8 +12,8 @@ public sealed partial class MainViewModel
     private bool routingAdviceSettingActive;
     public bool IsRoutingAdviceEnabled => routingAdvice?.Get()?.Enabled == true;
     public string RoutingAdviceStatus => routingAdvice?.Get() is { } state
-        ? state.Enabled ? "On." : "Off. Voice requests go to the last chat you used."
-        : "This setting couldn’t be read. Voice requests go to the last chat you used.";
+        ? state.Enabled ? "On." : "Off. Voice requests go to the last session you used."
+        : "This setting couldn’t be read. Voice requests go to the last session you used.";
     public bool CanChangeRoutingAdvice => routingAdvice?.Get() is not null && !routingAdviceSettingActive
         && routingAdviceNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand EnableRoutingAdviceCommand { get; private set; } = null!;
@@ -71,7 +71,7 @@ public sealed partial class MainViewModel
         {
             if (!await routingAdvice.SetAsync(enabled, state.Revision, CallPolicyRevision, origin,
                 SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
-            { ShowFailure("Routing advice setting denied.", "Current call/channel policy refused the change. Inspect before retrying."); }
+            { ShowFailure("Routing advice setting denied.", "The current call or input method doesn't allow this change. Check the setting before making a new request."); }
         }
         finally
         {

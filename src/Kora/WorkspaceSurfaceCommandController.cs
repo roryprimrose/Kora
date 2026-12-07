@@ -55,7 +55,7 @@ internal sealed class WorkspaceSurfaceCommandController(
         if (!Admitted() || !SourceAdmitted())
         {
             navigation.Outcome = disposed ? WorkspaceSurfaceNavigationOutcome.Unavailable : WorkspaceSurfaceNavigationOutcome.Cancelled;
-            main.ReportHostInteractionFailure("Kora can't open that right now because something changed. Try again.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} can't open that right now because something changed. Try again.");
             return;
         }
         var continuation = HostActivity.CaptureContinuation(HostActivityLayer.Desktop, HostOperation.Presentation);

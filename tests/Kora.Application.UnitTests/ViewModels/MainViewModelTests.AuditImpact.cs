@@ -9,7 +9,7 @@ public sealed partial class MainViewModelTests
     public async Task Native_explicit_selection_exact_status_refresh_edit_close_and_dispose_are_read_only()
     {
         var unavailable = new Fixture();
-        unavailable.ViewModel.AuditImpactPreviewStatus.Should().Contain("unavailable");
+        unavailable.ViewModel.AuditImpactPreviewStatus.Should().Be("Security record preview isn't available in this app instance. No settings or records were changed.");
         unavailable.ViewModel.CanPreviewAuditImpact.Should().BeFalse();
         unavailable.ViewModel.ProposedAuditImpactDays = 30;
         unavailable.ViewModel.ProposedAuditImpactDays = null;

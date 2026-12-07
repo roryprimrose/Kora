@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
     private Func<GlobalPttShortcut?, Task>? applyGlobalPtt;
     private bool globalPttSettingActive;
     private GlobalPttShortcut selectedGlobalPttShortcut = GlobalPttShortcut.Unassigned;
-    private string globalPttRegistrationStatus = "Global shortcut is not registered.";
+    private string globalPttRegistrationStatus = "The global microphone shortcut isn't registered. Choose the shortcut in Settings > Speech & audio; the microphone button remains available.";
 
     public IReadOnlyList<GlobalPttShortcut> GlobalPttChoices => GlobalPttShortcut.Choices;
     public GlobalPttShortcut SelectedGlobalPttShortcut
@@ -44,12 +44,12 @@ public sealed partial class MainViewModel
         selectedGlobalPttShortcut = EffectiveGlobalPttShortcut ?? GlobalPttShortcut.Unassigned;
         SaveGlobalPttCommand = new(() => ExecuteGlobalPttCommandAsync(
             new(AppearanceCommandOperation.Set, GlobalShortcut: SelectedGlobalPttShortcut, IsGlobal: true),
-            SecurityAuditInitiator.LocalUser), _ => ReportHostInteractionFailure("The push-to-talk shortcut wasn't saved. Try again."));
+            SecurityAuditInitiator.LocalUser), _ => ReportHostInteractionFailure("The microphone shortcut save couldn't be confirmed. Check the shortcut in Settings > Speech & audio before making another change."));
         CancelGlobalPttCommand = new(() =>
         {
             SelectedGlobalPttShortcut = EffectiveGlobalPttShortcut ?? GlobalPttShortcut.Unassigned;
             return Task.CompletedTask;
-        }, _ => ReportHostInteractionFailure("The push-to-talk shortcut change couldn't be undone. Try again."));
+        }, _ => ReportHostInteractionFailure("Undoing the microphone shortcut change couldn't be confirmed. Check the shortcut in Settings > Speech & audio before making another change."));
         RefreshGlobalPtt();
     }
 
@@ -73,7 +73,8 @@ public sealed partial class MainViewModel
         if (service is null || apply is null || globalPttSettingActive || !IsCallMutationHostEligible
             || IsResponseInteractionPending || initiator == SecurityAuditInitiator.LocalUser && !native())
         {
-            Transcript = "Global shortcut settings require the owning unlocked host and no pending question or approval.";
+            ReportTranscriptFeedback("To change the global microphone shortcut, finish the pending question or approval and use the unlocked window that owns Settings.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open global microphone shortcut", "settings.speech-audio.input.global-ptt")]);
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify) { Transcript = command.Error!; return; }
@@ -104,7 +105,8 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or changing global PTT preference");
-            Transcript = "Global shortcut not available. Inspect saved state, registration and audit before recovery. " + exception.Message;
+            ReportTranscriptFeedback("Global shortcut not available. Inspect saved state, registration and audit before recovery. " + "The cause is unknown.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open global microphone shortcut", "settings.speech-audio.input.global-ptt")]);
         }
         finally { globalPttSettingActive = false; RefreshGlobalPtt(); }
     }

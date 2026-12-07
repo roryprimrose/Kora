@@ -54,12 +54,12 @@ public sealed partial class MainViewModel
             return;
         }
         if (!eligible() || PromptPreparationRequested is not { } handler)
-        { ReportHostInteractionFailure("Prompts can't be prepared right now. Try again in a moment."); return; }
+        { ReportHostInteractionFailure("The prompt form isn't available in this app instance. No request was prepared."); return; }
         if (!string.IsNullOrWhiteSpace(invocation.Request))
         { ReportHostInteractionFailure("Fill in the prompt's details in the form that opens, not in the command itself."); return; }
         var registered = bundledPromptSources.SingleOrDefault(source => source.Matches(invocation.Artifact));
         if (invocation.Artifact.Source is "bundled" && registered is null)
-        { ReportHostInteractionFailure("That built-in prompt isn't available. Reinstalling Kora may fix this."); return; }
+        { ReportHostInteractionFailure("That built-in prompt isn't available in this app instance. No setup action is available here."); return; }
         var draft = new PromptParameterDraft(invocation.Artifact, artifactCatalogue, eligible, registered);
         await handler(draft);
     }

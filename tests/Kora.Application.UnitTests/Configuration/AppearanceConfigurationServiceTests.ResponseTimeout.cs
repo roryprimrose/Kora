@@ -26,7 +26,7 @@ public sealed partial class AppearanceConfigurationServiceTests
         if (reset) { f.Store.Text["response-timeout-seconds.txt"] = "15"; }
         using var policy = new CallCommunicationPolicy(new TimeoutCall());
         var clock = new TimeoutClock();
-        var message = Suggestion(reset ? "reset appearance.response-timeout" : "set appearance.response-timeout to 15",
+        var message = Suggestion(reset ? "reset settings.appearance.response-window.response-timeout" : "set settings.appearance.response-window.response-timeout to 15",
             sourceVoice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         AppearanceSuggestionReview review;
         using (BeginSuggestionInput(SuggestionInput(message.Request,
@@ -81,7 +81,7 @@ public sealed partial class AppearanceConfigurationServiceTests
         var call = new TimeoutCall();
         using var policy = new CallCommunicationPolicy(call);
         var clock = new TimeoutClock();
-        var message = Suggestion(reset ? "reset appearance.response-timeout" : "set appearance.response-timeout to 15", RequestOrigin.ActivatedVoice);
+        var message = Suggestion(reset ? "reset settings.appearance.response-window.response-timeout" : "set settings.appearance.response-window.response-timeout to 15", RequestOrigin.ActivatedVoice);
         var eligible = true;
         var confirmed = false;
         Task Validate(CancellationToken _)
@@ -132,7 +132,7 @@ public sealed partial class AppearanceConfigurationServiceTests
         var call = new TimeoutCall();
         call.Set(CallState.Active);
         using var policy = new CallCommunicationPolicy(call);
-        var message = Suggestion(reset ? "reset appearance.response-timeout" : "set appearance.response-timeout to 15", RequestOrigin.ActivatedVoice);
+        var message = Suggestion(reset ? "reset settings.appearance.response-window.response-timeout" : "set settings.appearance.response-window.response-timeout to 15", RequestOrigin.ActivatedVoice);
         using var input = BeginSuggestionInput(SuggestionInput(message.Request));
         await FluentActions.Awaiting(() => AppearanceSuggestionReview.ReviewAsync(f.Service, policy, new TimeoutClock(),
             message, () => true, _ => Task.CompletedTask, TestContext.Current.CancellationToken))
@@ -173,7 +173,7 @@ public sealed partial class AppearanceConfigurationServiceTests
         using var listener = ListenToSuggestions();
         var f = new Fixture();
         using var policy = new CallCommunicationPolicy(new TimeoutCall());
-        var message = Suggestion("set appearance.response-timeout to 15");
+        var message = Suggestion("set settings.appearance.response-window.response-timeout to 15");
         using var input = BeginSuggestionInput(HostRequest.Create(origin));
         await FluentActions.Awaiting(() => AppearanceSuggestionReview.ReviewAsync(f.Service, policy, new TimeoutClock(),
             message, () => true, _ => Task.CompletedTask, TestContext.Current.CancellationToken))

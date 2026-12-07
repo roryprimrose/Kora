@@ -84,7 +84,7 @@ internal sealed partial class CustomizationView
             { Status.Text = "Go to line isn't available right now. Select an item to move around its file."; return; }
             OwnedDraftLineIndex index;
             try { index = new(Editor.Text ?? string.Empty); }
-            catch (InvalidDataException) { Status.Text = "Go to line isn't available for this text."; return; }
+            catch (InvalidDataException) { Status.Text = "Go to line cannot use this file's text. No safe movement is available in this view; inspect the selected file without Go to line."; return; }
             lineCurrent = Current;
             lineIndex = index;
             LineInput.Text = string.Empty;

@@ -23,7 +23,7 @@ Ollama 0.35.1 / qwen3:1.7b plan to install and verify them. Setup can be
 cancelled with **cancel task**. A model with the selected name but a
 different digest is not replaced automatically; inspect it before taking
 further action. On-device answers need Ollama running and the on-device model
-chosen in **Settings > Providers** (or the chat's model picker) installed; if
+chosen in **Settings > Providers** (or the session's model picker) installed; if
 either is missing, local answers are unavailable and Kora never switches to an
 online service instead. Use **Refresh** in the **Default service and model**
 menu after installing or removing a model.
@@ -249,7 +249,7 @@ Use **Preview voice** to test the selected voice and output. Kora cannot always
 detect powered-off speakers, disconnected analog cables, or unreported hardware
 mute.
 
-`status speech.playback-volume` reports the separate Kora-only percent and
+`status settings.speech-audio.output.playback-volume` reports the separate Kora-only percent and
 saved/default/unavailable source. Default/reset is original unscaled 100;
 zero intentionally prevents synthesis and keeps the full result visual.
 Use Settings > Speech & audio > **Refresh volume preference only** after
@@ -277,7 +277,7 @@ For audio **output**, reconnect the exact saved endpoint and refresh, or explici
 choose a fresh presented endpoint and **Save output preference only**. **Reset output
 to System** removes Kora's override; it does not change the Windows default.
 No alternative is silently substituted. `list output settings` and
-`status speech.output-device` show saved/effective/unavailable state and exact IDs.
+`status settings.speech-audio.output.device` show saved/effective/unavailable state and exact IDs.
 Stale choices, changed owner/privacy/call/input revisions, detection/persistence/
 audit failures require explicit refresh/recovery. A file may be committed before
 terminal evidence fails: inspect before a fresh request, not automatic retry.

@@ -20,8 +20,8 @@ public sealed record SpeechInputConfigurationState(
         if (Desired is null) { lines.Add("The requested choice is unknown."); }
         else if (Desired != effective) { lines.Add("Your latest choice isn't in use."); }
         lines.Add(UnavailableReason ?? (effective?.ProfileId is SpeechInputProfileCatalogue.NativeWakeProfileId
-            ? "Kora checks the wake files, the assistant name and the microphone each time you speak. This doesn't turn on listening or dictation."
-            : "Kora checks the Windows recognizer and the microphone each time you speak. This doesn't turn on name activation or dictation."));
+            ? "I check the wake files, the assistant name and the microphone each time you speak. This doesn't turn on listening or dictation."
+            : "I check the Windows recognizer and the microphone each time you speak. This doesn't turn on name activation or dictation."));
         return string.Join(Environment.NewLine, lines);
     }
 }

@@ -104,7 +104,8 @@ public sealed partial class SessionsConversationTests
             else
             {
                 model.CanConfirmMcpResultFollowUp.Should().BeFalse();
-                model.McpFollowUpOutcome.Should().Contain("can't answer from tool results yet");
+                model.McpFollowUpOutcome.Should().Be("Answering from this tool result is unavailable because its required "
+                    + "source-use check is not ready. Nothing was sent. No safe override is available here.");
                 transport.Calls.Should().Be(0);
                 f.Count("conversation_messages").Should().Be(0);
             }

@@ -28,7 +28,7 @@ public sealed partial class WindowsSpeechRateConfigurationServiceTests
         f.Speech.Reload();
         f.Service.Observe();
         var selection = f.Speech.Get();
-        var message = RateAnswer("reset speech.windows-rate");
+        var message = RateAnswer("reset settings.speech-audio.output.windows-rate");
         WindowsSpeechRateSuggestionReview review;
         using (RateInput(message))
         {
@@ -59,7 +59,7 @@ public sealed partial class WindowsSpeechRateConfigurationServiceTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private static ConversationMessage RateAnswer(string text = "set speech.windows-rate to -1",
+    private static ConversationMessage RateAnswer(string text = "set settings.speech-audio.output.windows-rate to -1",
         RequestOrigin origin = RequestOrigin.LocalUi)
     {
         var request = HostRequest.Create(origin);
@@ -150,7 +150,7 @@ public sealed partial class WindowsSpeechRateConfigurationServiceTests
         f.Speech.Reload();
         f.Service.Observe();
         var before = f.Service.Get();
-        var message = RateAnswer("set speech.windows-rate to " + rate.ToString(CultureInfo.InvariantCulture), source);
+        var message = RateAnswer("set settings.speech-audio.output.windows-rate to " + rate.ToString(CultureInfo.InvariantCulture), source);
         var reads = 0;
         Task Validate(CancellationToken _) { reads++; return Task.CompletedTask; }
         WindowsSpeechRateSuggestionReview review;
@@ -240,8 +240,8 @@ public sealed partial class WindowsSpeechRateConfigurationServiceTests
         f.Service.Observe();
         var message = RateAnswer(origin: failure.StartsWith("voice", StringComparison.Ordinal)
             ? RequestOrigin.ActivatedVoice : failure is "model-source" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi);
-        if (failure is "foreign-setting") { message = RateAnswer("set speech.playback-volume to 30"); }
-        if (failure is "noncanonical") { message = RateAnswer("set speech.windows-rate to -01"); }
+        if (failure is "foreign-setting") { message = RateAnswer("set settings.speech-audio.output.playback-volume to 30"); }
+        if (failure is "noncanonical") { message = RateAnswer("set settings.speech-audio.output.windows-rate to -01"); }
         if (failure is "denied") { message = message with { Outcome = ModelTurnOutcome.Denied, AssistantResponse = null }; }
         if (failure is "unavailable") { f.Service.HoldUnavailable(); }
         if (failure is "voice-protected") { f.Call.State = CallState.Active; }
@@ -323,7 +323,7 @@ public sealed partial class WindowsSpeechRateConfigurationServiceTests
         f.Service.Observe();
         var reset = failure.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { failure = failure[6..]; }
-        var message = RateAnswer(reset ? "reset speech.windows-rate" : "set speech.windows-rate to -1");
+        var message = RateAnswer(reset ? "reset settings.speech-audio.output.windows-rate" : "set settings.speech-audio.output.windows-rate to -1");
         var clock = new RateClock();
         var live = true;
         var reads = 0;
@@ -450,7 +450,7 @@ public sealed partial class WindowsSpeechRateConfigurationServiceTests
         f.Service.Observe();
         var reset = failure.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { failure = failure[6..]; }
-        var message = RateAnswer(reset ? "reset speech.windows-rate" : "set speech.windows-rate to -1");
+        var message = RateAnswer(reset ? "reset settings.speech-audio.output.windows-rate" : "set settings.speech-audio.output.windows-rate to -1");
         WindowsSpeechRateSuggestionReview review;
         using (RateInput(message))
         { review = await WindowsSpeechRateSuggestionReview.ReviewAsync(f.Service, f.Policy, new RateClock(), message, () => true, _ => Task.CompletedTask, f.Token); }

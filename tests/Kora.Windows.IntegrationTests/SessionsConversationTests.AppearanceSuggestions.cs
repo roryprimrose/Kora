@@ -134,18 +134,18 @@ public sealed partial class SessionsConversationTests
     }
 
     [Theory]
-    [InlineData("set appearance.presence-display to 1")]
-    [InlineData("set appearance.speech-scaling to light")]
-    [InlineData("set appearance.presence-timeout to 61")]
-    [InlineData("set appearance.presence-size to 239")]
-    [InlineData("set appearance.dot-size to 201")]
-    [InlineData("set appearance.dot-density to 0")]
-    [InlineData("set appearance.movement-speed to false")]
-    [InlineData("set appearance.movement-speed to 050")]
-    [InlineData("set appearance.speech-scale-amount to -1")]
-    [InlineData("set appearance.movement-speed to 50\nset appearance.dot-size to 50")]
-    [InlineData("I saved appearance.movement-speed to 50")]
-    [InlineData("set appearance.native-presence-renderer to true")]
+    [InlineData("set settings.appearance.presence.show to 1")]
+    [InlineData("set settings.appearance.presence.speech-scaling to light")]
+    [InlineData("set settings.appearance.presence.presence-timeout to 61")]
+    [InlineData("set settings.appearance.presence.presence-size to 239")]
+    [InlineData("set settings.appearance.presence.dot-size to 201")]
+    [InlineData("set settings.appearance.presence.dot-density to 0")]
+    [InlineData("set settings.appearance.presence.movement-speed to false")]
+    [InlineData("set settings.appearance.presence.movement-speed to 050")]
+    [InlineData("set settings.appearance.presence.speech-scale-amount to -1")]
+    [InlineData("set settings.appearance.presence.movement-speed to 50\nset settings.appearance.presence.dot-size to 50")]
+    [InlineData("I saved settings.appearance.presence.movement-speed to 50")]
+    [InlineData("set settings.appearance.presence.native-presence-renderer to true")]
     [InlineData("set appearance.unknown to 1")]
     public async Task NativePresenceReviewRejectsMalformedAnswersWithoutWriteOrOtherEffects(string text)
     {
@@ -197,7 +197,7 @@ public sealed partial class SessionsConversationTests
             var data = new TheoryData<bool, AppearanceOption, string>();
             foreach (var compact in new[] { false, true })
             foreach (var registered in RegisteredSettingRegistry.Settings.Where(item =>
-                item.Id.StartsWith("appearance.", StringComparison.Ordinal)))
+                item.Id.StartsWith("settings.appearance.", StringComparison.Ordinal)))
             {
                 var descriptor = AppearanceOptionRegistry.Options.Single(item => string.Equals(item.Id, registered.Id, StringComparison.Ordinal));
                 // The portable MainViewModelTests presence matrix owns per-option review, save, consumer and audit outcomes;
@@ -257,7 +257,7 @@ public sealed partial class SessionsConversationTests
                 reviewButton.DataContext.Should().BeSameAs(answer);
                 reviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
-                model.RegisteredSettingsDescription.Should().Contain("appearance.theme: system/light/dark");
+                model.RegisteredSettingsDescription.Should().Contain("settings.appearance.theme-and-reading.theme: system/light/dark");
                 foreach (var registered in RegisteredSettingRegistry.Settings)
                 {
                     var settingDescription = $"{registered.Id}: {registered.SuggestedValues}";
@@ -330,7 +330,7 @@ public sealed partial class SessionsConversationTests
         var appearance = new AppearanceConfigurationService(
             new LocalAppearancePreferences(new LocalPreferenceStore(f.Paths), NullLogger<LocalAppearancePreferences>.Instance),
             audit, NullLogger<AppearanceConfigurationService>.Instance);
-        var adapter = new AppearanceAnswerAdapter("set appearance.movement-speed to 50");
+        var adapter = new AppearanceAnswerAdapter("set settings.appearance.presence.movement-speed to 50");
         await using var composed = new Composition(f, adapter: adapter, appearance: appearance);
         var model = composed.Model;
         await model.RefreshAsync();
@@ -378,7 +378,7 @@ public sealed partial class SessionsConversationTests
     private sealed class AppearanceAnswerAdapter(string answer) : IModelTurnAdapter
     {
         internal AppearanceAnswerAdapter(bool reader)
-            : this(reader ? "set appearance.reader-text-scale to 125" : "set appearance.theme to dark") { }
+            : this(reader ? "set settings.appearance.theme-and-reading.reader-text-scale to 125" : "set settings.appearance.theme-and-reading.theme to dark") { }
 
         internal int Calls { get; private set; }
         public Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,

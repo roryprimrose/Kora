@@ -137,8 +137,9 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Reviewing an exact retained Windows rate suggestion");
             if (!disposed && IsHostInputEligible)
             {
-                ShowFailure("Rate change unconfirmed.", exception.Message
-                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.");
+                ShowFailure("Rate change unconfirmed.", "The cause is unknown."
+                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open Windows voice speed", "settings.speech-audio.output.windows-rate")]);
             }
         }
     }

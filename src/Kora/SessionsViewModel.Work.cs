@@ -20,9 +20,9 @@ internal sealed partial class SessionsViewModel
     public SessionWorkRow? SelectedWorkRecord => selectedWork;
     public string WorkStatus => workSnapshot is { } snapshot
         ? snapshot.Queue.DispatchControl is null
-            ? "Kora can't tell whether this session's queue is paused. Refresh before pausing or resuming it."
+            ? $"{AssistantNameDisplay.Current.Name} can't tell whether this session's queue is paused. Refresh before pausing or resuming it."
             : string.Empty
-        : "Kora hasn't loaded this session's work yet. Refresh to see it.";
+        : $"{AssistantNameDisplay.Current.Name} hasn't loaded this session's work yet. Refresh to see it.";
     public bool CanRefreshWork => !changingConversationNotice && !passiveObservationHeld
         && (CanRead || conversationBusy && !closed && access.CanInspect) && selected is not null;
 
@@ -83,7 +83,7 @@ internal sealed partial class SessionsViewModel
         if (listSearchMode && sessions?.Records.Contains(snapshot.Session) != true)
         {
             InvalidateListSearch();
-            status = "This session changed while Kora was refreshing it. Search again to see it.";
+            status = $"This session changed while {AssistantNameDisplay.Current.Name} was refreshing it. Search again to see it.";
             Notify();
             return;
         }

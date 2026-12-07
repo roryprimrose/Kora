@@ -28,23 +28,27 @@ public sealed partial class SessionWorkspaceService
     /// retained (credential-like, malformed or oversized) keeps only the content-free marker.
     /// </summary>
     public Task<KoraConversationEntry> RetainKoraEntryAsync(KoraEntryAdmission admission, KoraEntryRetention retention,
-        KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token)
+        KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token,
+        IReadOnlyList<SettingsLink>? settingsLinks = null)
     {
         ArgumentNullException.ThrowIfNull(admission);
         ArgumentNullException.ThrowIfNull(admitted);
-        if (retention == KoraEntryRetention.Content && !IsRetainableReply(admission, outcome, title, body))
+        var links = settingsLinks?.ToArray();
+        if (retention == KoraEntryRetention.Content && !IsRetainableReply(admission, outcome, title, body, links))
         { retention = KoraEntryRetention.Marker; }
+        if (retention == KoraEntryRetention.Marker) { links = null; }
         return ControlAsync(admission.Request.SessionId, admission.Request.Origin,
             (_, eligible) => Conversations.RetainKoraEntryAsync(admission, retention, outcome, title, body,
-                () => eligible() && admitted(), token),
+                () => eligible() && admitted(), token, links),
             token, admitted, existingSubject: true, terminalCommitted: true, originalRequest: admission.Request);
     }
 
-    private static bool IsRetainableReply(KoraEntryAdmission admission, KoraEntryOutcome outcome, string title, string body)
+    private static bool IsRetainableReply(KoraEntryAdmission admission, KoraEntryOutcome outcome, string title, string body,
+        IReadOnlyList<SettingsLink>? settingsLinks)
     {
         try
         {
-            _ = KoraConversationEntry.Create(admission, 1, admission.SubmittedAt, KoraEntryRetention.Content, outcome, title, body);
+            _ = KoraConversationEntry.Create(admission, 1, admission.SubmittedAt, KoraEntryRetention.Content, outcome, title, body, settingsLinks);
             return true;
         }
         catch (Exception exception) when (exception is ConversationCredentialException or InvalidDataException)

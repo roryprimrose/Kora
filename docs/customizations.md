@@ -4,6 +4,21 @@ Open **Tray > Kora Customizations** immediately below **Sessions**, type `show c
 assistant-name prefix with activated voice, such as `Kora, show skills`.
 The same native window serves all these routes.
 
+## Answer an item decision by voice
+
+When a decision is open, say the current assistant name followed by one displayed
+button label, such as **Discard my changes**, **Rename**, **Continue** or
+**Update from saved file**. Kora reads the item's name, the action and its
+consequences without reading the draft, diff or private source path.
+Generic "yes" and numbered answers do not choose a button. Spoken answers expire
+after two minutes and stop working if the item, input, privacy or ownership changes.
+The buttons remain available.
+
+An unsaved-text or restore preview decision does not approve a write. Complete
+the separate Save confirmation to write the reviewed file. A voice answer to that
+final confirmation is recorded as a voice decision, even when the review began
+with a click.
+
 **Choose a task:** [browse](#browse-by-type-and-source), [edit or add](#edit-or-add),
 [disable or enable use](#disable-or-enable-kora-use), [delete one owned definition](#delete-one-owned-single-file-definition),
 [run a built-in skill](#run-a-built-in-skill), edit [instructions and prompts](instruction-editor.md), or open the dedicated
@@ -126,13 +141,13 @@ MCP entries are the native-only exception: selecting a Kora entry first asks con
 User/profile and additional MCP files remain metadata-only here.
 Unsupported or sensitive selected-entry fields are not shown or silently removed ([source-read workflow](../src/Kora/CustomizationWindowController.Mcp.cs)).
 
-## Create a disabled Kora skill adaptation
+## Create a Kora skill adaptation
 
 1. Select **Skills > User** and one exact supported personal-profile skill. Confirm **Read exact shared skill** to inspect its complete bounded source locally. Cancel reads no source. This consent lasts only for this inspection/adaptation lifetime; it authorizes neither source writes nor model disclosure.
 2. Enter a different canonical lowercase **New artifact ID**, then choose **Create Kora adaptation**. For Skills, **▾ > Save as copy** uses this same operation. The host chooses the Kora-owned destination; this is only an in-memory draft.
 3. Optionally edit the draft's plain guidance, description or version. Keep its exact destination name and fixed attribution. Original author credits in the guidance remain intact.
 4. Choose **Save**. Review the COMPLETE original source, COMPLETE proposed source, attribution and exact destination. Continue to the separate confirmation, then choose **Save new skill**. The new skill is switched on.
-5. The host creates the new single file without overwriting an existing destination, reads it back and reopens that exact revision **DISABLED**. It inherits no tools, grants, source-read consent, enablement or execution authority. Re-select the Kora entry later to inspect it again; enabling/use is a separate operation.
+5. The host creates the new single file without overwriting an existing destination, reads it back and reopens that exact revision with its switch on. It inherits no tools, grants, source-read consent or execution authority. Re-select the Kora entry later to inspect it again. Saving does not run it.
 
 These are the [native lifecycle](../src/Kora/CustomizationWindowController.SkillAdaptation.cs) and [existing publication owner](../src/Kora.Application/Definitions/CustomizationManagementService.SkillAdaptation.cs), not import or description-based generation. No model is needed or called during inspection, copying or saving.
 
@@ -401,7 +416,7 @@ Alternatively type `add an MCP server named example`, or use the current assista
 To edit an existing entry, select its exact Kora source or use `edit example MCP server`; an exact source-qualified ID is also accepted.
 Ambiguous names require native source selection ([shared routing](../src/Kora/CustomizationWindowController.cs)).
 
-1. For an existing entry, separately consent to **Read selected HTTPS entry**. This discloses only the selected supported entry into the private native editor, never to a model.
+1. For an existing entry, separately consent to **Show selected HTTPS entry**. This discloses only the selected supported entry into the private native editor, never to a model.
 2. Enter the exact non-loopback HTTPS endpoint without user-info, whitespace, query or fragment (maximum 2,048 characters).
    Private IP literals are rejected, but Save does not resolve DNS or qualify connectivity.
    Optionally select **Include explicit type: http**. There are no command, environment, header, credential, account or authentication controls.

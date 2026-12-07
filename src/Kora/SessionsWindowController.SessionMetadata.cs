@@ -174,13 +174,13 @@ internal sealed partial class SessionsWindowController
         {
             activity?.Complete(HostOperationOutcome.Unknown);
             opened.Fields.Clear();
-            main.ReportHostInteractionFailure("Kora couldn't confirm that the answer about session details was saved. Check the conversation before asking again.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm that the answer about session details was saved. Check the conversation before asking again.");
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException or TimeoutException)
         {
             activity?.Complete(HostOperationOutcome.Failed);
             opened.Fields.Clear();
-            main.ReportHostInteractionFailure("Kora couldn't answer the question about session details. Check the conversation before asking again.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't answer the question about session details. Check the conversation before asking again.");
         }
         finally
         {

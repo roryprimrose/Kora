@@ -264,7 +264,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("read selected answer");
         service.IsActive.Should().BeTrue();
         composer.Body.Should().BeEmpty();
-        f.ViewModel.ReadCurrentResponseStatus.Should().Contain("dictation owns input");
+        f.ViewModel.ReadCurrentResponseStatus.Should().Be("The selected answer cannot be read while a question, approval, review or dictation is open. Finish or close it first. Its input and decision are unchanged, and no speech was queued.");
         f.TextToSpeech.SpokenText.Should().BeNull();
     }
 
@@ -286,7 +286,7 @@ public sealed partial class MainViewModelTests
         f.TextToSpeech.ClearSpokenResponse();
         await f.RunAsync("read selected answer");
         reads.Should().Be(1);
-        f.ViewModel.ReadCurrentResponseStatus.Should().NotContain("original input belonged");
+        f.ViewModel.ReadCurrentResponseStatus.Should().NotContain("That reading request came from a review that closed when its input was edited.");
 
     }
 
@@ -306,7 +306,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("read selected answer");
         reads.Should().Be(0);
         f.TextToSpeech.SpokenText.Should().BeNull();
-        f.ViewModel.ReadCurrentResponseStatus.Should().Contain("original input belonged");
+        f.ViewModel.ReadCurrentResponseStatus.Should().Be("That reading request came from a review that closed when its input was edited. Make a new reading request from the selected answer. No decision resumed and no speech was queued.");
         await f.RunAsync("read selected answer");
         reads.Should().Be(1);
         f.TextToSpeech.SpokenText.Should().Be("Retained answer only.");
@@ -345,7 +345,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("read selected answer");
         reads.Should().Be(beforeTyped);
         f.TextToSpeech.SpokenText.Should().BeNull();
-        f.ViewModel.ReadCurrentResponseStatus.Should().Contain("original input belonged");
+        f.ViewModel.ReadCurrentResponseStatus.Should().Be("That reading request came from a review that closed when its input was edited. Make a new reading request from the selected answer. No decision resumed and no speech was queued.");
         await f.RunAsync("read selected answer");
         reads.Should().Be(beforeTyped + 1);
         f.TextToSpeech.SpokenText.Should().Be("Retained answer only.");
@@ -362,11 +362,11 @@ public sealed partial class MainViewModelTests
         await f.RaiseActivatedTranscriptAsync("Kora, read selected answer", 1);
         reads.Should().Be(0);
         f.TextToSpeech.SpokenText.Should().BeNull();
-        f.ViewModel.ReadCurrentResponseStatus.Should().Contain("prompt review");
+        f.ViewModel.ReadCurrentResponseStatus.Should().Be("The selected answer cannot be read while a question, approval, review or dictation is open. Finish or close it first. Its input and decision are unchanged, and no speech was queued.");
         f.ViewModel.BindRetainedAnswerReadDecisionGate(() => true);
         await f.RunAsync("read selected answer");
         reads.Should().Be(0);
-        f.ViewModel.ReadCurrentResponseStatus.Should().Contain("original input belonged");
+        f.ViewModel.ReadCurrentResponseStatus.Should().Be("That reading request came from a review that closed when its input was edited. Make a new reading request from the selected answer. No decision resumed and no speech was queued.");
 
     }
 
@@ -388,7 +388,7 @@ public sealed partial class MainViewModelTests
         f.TextToSpeech.SpokenText.Should().BeNull();
         f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, SpeechReadOnce.AuditActionId, StringComparison.Ordinal));
         await f.RunAsync("read selected answer");
-        f.ViewModel.ReadCurrentResponseStatus.Should().Contain("original input belonged");
+        f.ViewModel.ReadCurrentResponseStatus.Should().Be("That reading request came from a review that closed when its input was edited. Make a new reading request from the selected answer. No decision resumed and no speech was queued.");
 
     }
 }

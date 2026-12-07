@@ -68,7 +68,7 @@ public sealed partial class MainViewModel
         }
     }
     public string SpeechInputStatus => speechInputConfiguration?.Get().Describe()
-        ?? "Speech-input profile selection is unavailable. Existing activated capture is unchanged.";
+        ?? "Speech input selection isn't available in this app instance. Current voice capture is unchanged; there is no available setup action here.";
     public IReadOnlyList<SettingChoice<SpeechInputResource>> SpeechInputResourceChoices =>
         [.. SpeechInputResources.Select(resource => new SettingChoice<SpeechInputResource>(resource, Presentation.SettingsText.SpeechInputResource(resource)))];
     public SettingChoice<SpeechInputResource>? SelectedSpeechInputResourceChoice
@@ -167,7 +167,7 @@ public sealed partial class MainViewModel
         if (service is null || speechInputActive || speechComponentCommandActive || !IsCallMutationHostEligible || IsResponseInteractionPending
             || initiator == SecurityAuditInitiator.LocalUser && !native())
         {
-            Transcript = "Speech-input selection requires the owning unlocked host and a fresh input with no pending question/approval.";
+            Transcript = "To change speech input, finish the pending question or approval and make a new request in the unlocked window that owns Settings.";
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -215,7 +215,7 @@ public sealed partial class MainViewModel
             or ArgumentOutOfRangeException)
         {
             ApplicationLog.Error(logger, exception, "Selecting the speech-input profile");
-            if (!disposed) { ShowFailure("Speech-input selection was not confirmed.", service.Get().Describe() + Environment.NewLine + exception.Message); }
+            if (!disposed) { ShowFailure("Speech-input selection was not confirmed.", service.Get().Describe() + Environment.NewLine + "The cause is unknown. No safe recovery is currently available from this message."); }
         }
         finally
         {
@@ -245,7 +245,7 @@ public sealed partial class MainViewModel
                 PropertyChanged += OnAdmissionChanged;
                 NotifySpeechInputReview();
                 PresentResponse(AssistantState.Information, "Review speech-input switch.", review.Describe()
-                    + Environment.NewLine + "Confirm speech.input or cancel speech.input.", refreshOutput: false);
+                    + Environment.NewLine + "Confirm settings.speech-audio.input.components or cancel settings.speech-audio.input.components.", refreshOutput: false);
                 ready.TrySetResult();
                 return Task.CompletedTask;
             });

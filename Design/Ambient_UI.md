@@ -156,7 +156,7 @@ engagement. Deactivation ends the keyboard hold without activating anything.
 Explicit hide and privacy retirement remain immediate; required attention and
 expanded Sessions remain exempt. This is presentation-only reading support, not
 retention activity, approval, speech or capture authority
-([guidance](../docs/presence-accessibility.md#reading-the-compact-chat),
+([guidance](../docs/presence-accessibility.md#reading-the-chat-window),
 [deterministic native regressions](../tests/Kora.Windows.IntegrationTests/ResponseEngagementTests.cs)).
 
 During Kora speech playback, the presence contracts and expands between 90%
@@ -277,7 +277,7 @@ The existing Avalonia presence remains the default. Settings > Appearance >
 Presence appearance > **Presence renderer** selects **Avalonia** or
 **Native (experimental)** at runtime. Both display the same particle-cloud style.
 The choice uses the shared audited appearance preference
-`appearance.native-presence-renderer` (`false` for Avalonia, `true` for native).
+`settings.appearance.presence.native-presence-renderer` (`false` for Avalonia, `true` for native).
 A saved choice takes precedence over `KORA_PRESENCE_RENDERER`. Without a saved
 choice, the exact value `native` selects the native startup default; unset or
 `avalonia` retains Avalonia. Unknown environment values fail explicitly, even

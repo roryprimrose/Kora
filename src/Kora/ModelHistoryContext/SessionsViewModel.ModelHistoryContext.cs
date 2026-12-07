@@ -45,7 +45,7 @@ internal sealed partial class SessionsViewModel
                     ? new[] { new HistoryContextCandidate(new(row, ConversationHistoryRole.User)) }
                     : new[] { new HistoryContextCandidate(new(row, ConversationHistoryRole.User)),
                         new HistoryContextCandidate(new(row, ConversationHistoryRole.Assistant)) }).ToArray();
-            conversationStatus = "Choose which earlier messages Kora can use. Nothing is chosen or sent yet. "
+            conversationStatus = $"Choose which earlier messages {AssistantNameDisplay.Current.Name} can use. Nothing is chosen or sent yet. "
                 + "Your unsent message is unchanged.";
         });
 
@@ -55,7 +55,7 @@ internal sealed partial class SessionsViewModel
     {
         Failure(logger, exception.GetType().Name);
         ClearHistoryContext();
-        conversationStatus = "Kora isn't sure whether that worked. Your unsent message is unchanged. Check the conversation before trying again.";
+        conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether that worked. Your unsent message is unchanged. Check the conversation before trying again.";
         NotifyConversation();
     }
 }

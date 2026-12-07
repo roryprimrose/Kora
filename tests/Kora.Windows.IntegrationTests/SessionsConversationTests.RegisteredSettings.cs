@@ -48,7 +48,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var deadline = new OrdinaryTurnDeadlineConfigurationService(preferences, admission, audit);
             var running = deadline.Capture();
-            var adapter = new DeadlineAnswerAdapter(reset ? "reset work.active-deadline-minutes" : "set work.active-deadline-minutes to 10");
+            var adapter = new DeadlineAnswerAdapter(reset ? "reset settings.sessions.execution.active-deadline-minutes" : "set settings.sessions.execution.active-deadline-minutes to 10");
             await using var composed = new Composition(f, adapter: adapter);
             var parent = Path.Combine(OwnedStorageFixture.RepositoryRoot(), ".net-test-artifacts");
             Directory.CreateDirectory(parent);
@@ -136,7 +136,7 @@ public sealed partial class SessionsConversationTests
             var audit = new DeadlineSuggestionAudit { FailSuccess = transition is "terminal-audit" };
             var deadline = new OrdinaryTurnDeadlineConfigurationService(preferences, admission, audit);
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
-            var adapter = new DeadlineAnswerAdapter("set work.active-deadline-minutes to 10");
+            var adapter = new DeadlineAnswerAdapter("set settings.sessions.execution.active-deadline-minutes to 10");
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -228,7 +228,7 @@ public sealed partial class SessionsConversationTests
             CancellationToken cancellationToken)
         {
             Calls++;
-            Encoding.UTF8.GetString(context.Span).Should().Contain("work.active-deadline-minutes")
+            Encoding.UTF8.GetString(context.Span).Should().Contain("settings.sessions.execution.active-deadline-minutes")
                 .And.Contain("No deadline undo").And.Contain("one suggestion or 2 through 8");
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection, new(text, null)));
         }
@@ -264,7 +264,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var appearance = new AppearanceConfigurationService(preferences, audit,
                 NullLogger<AppearanceConfigurationService>.Instance);
-            var adapter = new AppearanceAnswerAdapter("set appearance.theme to dark");
+            var adapter = new AppearanceAnswerAdapter("set settings.appearance.theme-and-reading.theme to dark");
             await using var composed = new Composition(f, adapter: adapter, appearance: appearance);
             var model = composed.Model;
             await model.RefreshAsync();
@@ -369,7 +369,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var appearance = new AppearanceConfigurationService(preferences, audit,
                 NullLogger<AppearanceConfigurationService>.Instance);
-            var suggestion = reset ? "reset appearance.theme" : "set appearance.theme to dark";
+            var suggestion = reset ? "reset settings.appearance.theme-and-reading.theme" : "set settings.appearance.theme-and-reading.theme to dark";
             var expected = reset ? ApplicationThemeMode.System : ApplicationThemeMode.Dark;
             var adapter = new SettingAndMemoryAnswers(suggestion);
             await using var composed = new Composition(f, adapter: adapter, appearance: appearance, memoryContext: true);
@@ -453,7 +453,7 @@ public sealed partial class SessionsConversationTests
         var audit = new UnconfirmedSettingAudit(failRequested);
         var appearance = new AppearanceConfigurationService(preferences, audit,
             NullLogger<AppearanceConfigurationService>.Instance);
-        var adapter = new AppearanceAnswerAdapter(presence ? "set appearance.movement-speed to 50" : "set appearance.theme to dark");
+        var adapter = new AppearanceAnswerAdapter(presence ? "set settings.appearance.presence.movement-speed to 50" : "set settings.appearance.theme-and-reading.theme to dark");
         await using var composed = new Composition(f, adapter: adapter, appearance: appearance);
         var model = composed.Model;
         await model.RefreshAsync();
@@ -507,9 +507,9 @@ public sealed partial class SessionsConversationTests
         await model.SubmitConversationAsync();
         await model.ReadConversationAsync();
         var first = model.ConversationMessages.Single(item => string.Equals(item.AssistantResponse?.Body,
-            "set appearance.theme to dark", StringComparison.Ordinal));
+            "set settings.appearance.theme-and-reading.theme to dark", StringComparison.Ordinal));
         var second = model.ConversationMessages.Single(item => string.Equals(item.AssistantResponse?.Body,
-            "set speech.summary-words to 40", StringComparison.Ordinal));
+            "set settings.speech-audio.output.summary-words to 40", StringComparison.Ordinal));
         await model.ReviewRegisteredSettingSuggestionAsync(first);
         model.CanConfirmAppearanceSuggestion.Should().BeTrue();
         await model.ReviewRegisteredSettingSuggestionAsync(second);
@@ -529,7 +529,7 @@ public sealed partial class SessionsConversationTests
         adapter.Calls.Should().Be(2, "review never regenerates an answer");
     }
 
-    private sealed class SettingAndMemoryAnswers(string setting = "set appearance.theme to dark") : IModelTurnAdapter
+    private sealed class SettingAndMemoryAnswers(string setting = "set settings.appearance.theme-and-reading.theme to dark") : IModelTurnAdapter
     {
         internal int Calls { get; private set; }
 
@@ -539,7 +539,7 @@ public sealed partial class SessionsConversationTests
         {
             Calls++;
             Encoding.UTF8.GetString(context.Span).Should().Contain("Registered Kora setting suggestion policy v2: inert data")
-                .And.Contain("responses.default-mode").And.Contain("Hybrid/VoiceOnly/VisualOnly")
+                .And.Contain("settings.responses.output.default-mode").And.Contain("Hybrid/VoiceOnly/VisualOnly")
                 .And.Contain("including VoiceOnly")
                 .And.Contain("Explicit original-user session-memory proposal request only");
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection,
@@ -557,7 +557,7 @@ public sealed partial class SessionsConversationTests
         {
             Calls++;
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection,
-                new(Calls == 1 ? "set appearance.theme to dark" : "set speech.summary-words to 40", null)));
+                new(Calls == 1 ? "set settings.appearance.theme-and-reading.theme to dark" : "set settings.speech-audio.output.summary-words to 40", null)));
         }
 
     }

@@ -56,7 +56,7 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
     public string Description => Available
         ? candidate!.Description + $" Default: {Kora.Core.Presentation.DetailPresentationPreference.Default}."
             + " Source: exact retained suggestion. Nothing has changed; "
-            + (readback is null ? "original native confirmation is separate." : "original-user confirmation is separate.")
+            + (readback is null ? "original on-screen confirmation is separate." : "original user's confirmation is separate.")
         : string.Empty;
 
     public static async Task<DetailPresentationSuggestionReview> ReviewAsync(
@@ -73,7 +73,7 @@ public sealed class DetailPresentationSuggestionReview : IDisposable
         {
             RegisteredSettingProposal.DetailPresentation proposal => proposal.Value,
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.DetailPresentation } => DetailPresentationPreference.Default,
-            _ => throw new InvalidDataException("Review one exact responses.detail-presentation Set or Reset only."),
+            _ => throw new InvalidDataException("Review one exact settings.responses.presentation.detail-presentation Set or Reset only."),
         };
         var owner = new DetailPresentationSuggestionReview(configuration, policy, time, request, message, eligible, validateSource, readback);
         try

@@ -52,12 +52,16 @@ public sealed partial class MainViewModel
             {
                 Transcript = $"{ResponseWindowCommand.AlwaysShowId} = {FormatResponseWindowBoolean(IsResponseAlwaysVisible)} (default false); "
                     + $"{ResponseWindowCommand.TopmostId} = {ResponseWindowTopmostMode} (default CompactOnly); {source}. "
+                    + $"{ResponseWindowCommand.EscapeHidesId} = {EscapeHidesKora} (default Never); "
                     + ResponseWindowCommand.Syntax;
                 return;
             }
             var alwaysShow = command.Option == ResponseWindowOption.AlwaysShow;
-            var id = alwaysShow ? ResponseWindowCommand.AlwaysShowId : ResponseWindowCommand.TopmostId;
-            var current = alwaysShow ? FormatResponseWindowBoolean(IsResponseAlwaysVisible) : ResponseWindowTopmostMode.ToString();
+            var escapeHides = command.Option == ResponseWindowOption.EscapeHides;
+            var id = escapeHides ? ResponseWindowCommand.EscapeHidesId
+                : alwaysShow ? ResponseWindowCommand.AlwaysShowId : ResponseWindowCommand.TopmostId;
+            var current = escapeHides ? EscapeHidesKora.ToString()
+                : alwaysShow ? FormatResponseWindowBoolean(IsResponseAlwaysVisible) : ResponseWindowTopmostMode.ToString();
             if (command.Operation == AppearanceCommandOperation.Get)
             {
                 Transcript = $"{id} = {current}; {source}. "
@@ -65,10 +69,20 @@ public sealed partial class MainViewModel
                 return;
             }
             var reset = command.Operation == AppearanceCommandOperation.Reset;
+            if (!reset && escapeHides && command.EscapeHides is null)
+            {
+                ReportTranscriptFeedback("Response-window preference not confirmed. An Escape hiding change requires an exact mode. "
+                    + "Choose never, chat-window, workbench or both.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open Escape hiding settings", ResponseWindowCommand.EscapeHidesId)]);
+                return;
+            }
             var alwaysShowValue = reset ? ResponseWindowSettings.Default.AlwaysShow : command.Value.GetValueOrDefault();
             var topmostValue = reset ? ResponseWindowSettings.Default.TopmostMode
                 : command.TopmostMode ?? (command.Value == true ? ResponseWindowTopmostMode.Always : ResponseWindowTopmostMode.Never);
-            var value = alwaysShow ? FormatResponseWindowBoolean(alwaysShowValue) : topmostValue.ToString();
+            var escapeValue = reset || !escapeHides ? ResponseWindowSettings.Default.EscapeHides
+                : command.EscapeHides.GetValueOrDefault();
+            var value = escapeHides ? escapeValue.ToString()
+                : alwaysShow ? FormatResponseWindowBoolean(alwaysShowValue) : topmostValue.ToString();
             if (string.Equals(current, value, StringComparison.Ordinal))
             {
                 Transcript = $"{id} = {current}; unchanged; no write or effect.";
@@ -76,7 +90,9 @@ public sealed partial class MainViewModel
             }
             using var activity = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Storage,
                 OriginalOrigin(initiator));
-            var confirmed = alwaysShow
+            var confirmed = escapeHides
+                ? await SetEscapeHidesKoraAsync(escapeValue, initiator, ReportResponseWindowCommandFailure)
+                : alwaysShow
                 ? await SetResponseAlwaysVisibleAsync(alwaysShowValue, initiator, ReportResponseWindowCommandFailure)
                 : await SetResponseWindowTopmostModeAsync(topmostValue, initiator, ReportResponseWindowCommandFailure);
             activity.Complete(confirmed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
@@ -92,7 +108,9 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or changing response-window preferences");
-            Transcript = "Response-window preference not confirmed. " + exception.Message;
+            ReportTranscriptFeedback("Response-window preference not confirmed. The current saved values are unconfirmed, "
+                + "and a previous write may be uncertain. Check the saved values and audit records before making another change.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open chat window settings", "settings.appearance.response-window")]);
         }
     }
 

@@ -8,17 +8,17 @@ namespace Kora.Application.Configuration;
 public sealed record SpeechTextCommand(AppearanceCommandOperation Operation, SpeechTextMode? Value = null, string? Error = null,
     SpeechCaptionOption? CaptionOption = null, SpeechCaptionValue? CaptionValue = null, bool IsPinControl = false, bool? PinValue = null)
 {
-    public const string OptionId = "display.speech-text";
-    public const string PlacementId = "display.speech-text-placement";
-    public const string DelayId = "display.speech-text-dismissal-delay";
-    public const string WordEmphasisId = "display.speech-text-word-emphasis";
-    public const string PinId = "display.speech-text-pin";
-    public const string Syntax = "list speech text settings | get display.speech-text | status display.speech-text | "
-        + "set display.speech-text to Off|CurrentUtterance|CurrentSentence | reset display.speech-text | "
-        + "get/status/set/reset display.speech-text-placement (BottomRight|BottomLeft|TopRight|TopLeft) | "
-        + "get/status/set/reset display.speech-text-dismissal-delay (canonical integer seconds 0-30; default 5) | "
-        + "get/status/set/reset display.speech-text-word-emphasis (true|false; default false; requires qualified alignment) | "
-        + "get/status/set/reset display.speech-text-pin (true|false; current caption only) | "
+    public const string OptionId = "settings.responses.presentation.speech-text";
+    public const string PlacementId = "settings.responses.presentation.speech-text-placement";
+    public const string DelayId = "settings.responses.presentation.speech-text-dismissal-delay";
+    public const string WordEmphasisId = "settings.responses.presentation.speech-text-word-emphasis";
+    public const string PinId = "settings.responses.presentation.speech-text-pin";
+    public const string Syntax = "list speech text settings | get settings.responses.presentation.speech-text | status settings.responses.presentation.speech-text | "
+        + "set settings.responses.presentation.speech-text to Off|CurrentUtterance|CurrentSentence | reset settings.responses.presentation.speech-text | "
+        + "get/status/set/reset settings.responses.presentation.speech-text-placement (BottomRight|BottomLeft|TopRight|TopLeft) | "
+        + "get/status/set/reset settings.responses.presentation.speech-text-dismissal-delay (canonical integer seconds 0-30; default 5) | "
+        + "get/status/set/reset settings.responses.presentation.speech-text-word-emphasis (true|false; default false; requires qualified alignment) | "
+        + "get/status/set/reset settings.responses.presentation.speech-text-pin (true|false; current caption only) | "
         + "turn on/off speech captions | show/hide speech captions | show/hide speech text | show the words you're saying "
         + "(show/on saves CurrentUtterance; hide/off saves Off, not a one-shot hide) | "
         + "show the current sentence (saves CurrentSentence; requires qualified alignment) | "
@@ -31,8 +31,8 @@ public sealed record SpeechTextCommand(AppearanceCommandOperation Operation, Spe
     private static Dictionary<string, string> NaturalAliases { get; } = CreateNaturalAliases();
     private static readonly string[] ReservedPrefixes =
     [
-        "list speech text", "get display.speech-text", "status display.speech-text",
-        "set display.speech-text", "reset display.speech-text",
+        "list speech text", "get settings.responses.presentation.speech-text", "status settings.responses.presentation.speech-text",
+        "set settings.responses.presentation.speech-text", "reset settings.responses.presentation.speech-text",
         "turn on speech caption", "turn off speech caption", "show speech caption", "hide speech caption",
         "show speech text", "hide speech text", "show the words", "show the current sentence",
         "list speech caption", "inspect speech caption", "status speech caption", "reset speech caption",

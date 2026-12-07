@@ -59,7 +59,7 @@ internal sealed partial class SessionsViewModel
         var review = modelMemoryReview ?? throw new InvalidOperationException("Review the exact model-memory proposal first.");
         var result = await memories!.ActOnModelProposalAsync(review, admit, accept, lifetime.Token);
         conversationStatus = result.Outcome != MemoryOutcome.Succeeded
-            ? "Kora couldn't save that memory (" + result.Outcome + ", " + result.Reason + "). Check this session's memories before trying again."
+            ? $"{AssistantNameDisplay.Current.Name} couldn't save that memory (" + result.Outcome + ", " + result.Reason + "). Check this session's memories before trying again."
             : admit ? string.Empty
             : accept ? "Accepted but not saved yet. Save it, reject it, or cancel."
             : string.Empty;

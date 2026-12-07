@@ -12,6 +12,34 @@ namespace Kora.Application.UnitTests.Definitions;
 public sealed partial class InstructionEditorTests
 {
     [Theory]
+    [InlineData(ArtifactKind.Instruction, true)]
+    [InlineData(ArtifactKind.Prompt, true)]
+    [InlineData(ArtifactKind.Instruction, false)]
+    public async Task RenameUsesTheExactAnswerChannelWithoutChangingTheAdmittedRequest(ArtifactKind kind, bool voice)
+    {
+        await using var f = new Fixture(kind, promptRename: true);
+        var source = f.Files.Current!;
+        var review = await f.Actions.ReviewRename(source, "renamed", f.Eligible, CancellationToken.None);
+        var result = await f.Actions.Rename(review, (_, _) => throw new InvalidOperationException("Boolean adapter must not run."),
+            (_, after) => { f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(after)])); return true; },
+            f.Eligible, CancellationToken.None, async (_, _) =>
+            {
+                var request = Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request;
+                IInstructionMutationReview.Answer? answer = null;
+                await Kora.Application.Hosting.HostRequestRunner.RunAsync(voice
+                    ? Kora.Core.Hosting.RequestOrigin.ActivatedVoice : Kora.Core.Hosting.RequestOrigin.LocalUi, () =>
+                {
+                    answer = IInstructionMutationReview.Answer.Capture(true, f.Eligible);
+                    return Task.CompletedTask;
+                });
+                Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Should().BeSameAs(request);
+                return answer!;
+            });
+        result!.Name.Should().Be("renamed");
+        f.Audit.Events.Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
+            (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RenameReconcilesOldIdentityUnavailableAndNewUsableWithoutReferenceTransfer(bool recover)

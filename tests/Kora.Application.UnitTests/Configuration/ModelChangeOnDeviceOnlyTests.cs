@@ -12,8 +12,8 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class ModelChangeOnDeviceOnlyTests
 {
     private const string Prompt = " Say 'confirm model change' to apply, or 'cancel model change'.";
-    private const string Because = " isn't available because this chat uses on-device models only. Choose an on-device model instead. "
-        + "To use online services, change the AI service mode at the top of Settings, Providers, then start a new chat.";
+    private const string Because = " isn't available because this session uses on-device models only. Choose an on-device model instead. "
+        + "To use online services, change the AI service mode at the top of Settings, Providers, then start a new session.";
     private const string Copilot = "GitHub Copilot Advertised fake model with Provider-managed reasoning and Provider-managed context";
     private const string Local = "On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context";
 
@@ -35,7 +35,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
             f.Profiles.Policy.Current.Revision, f.Profiles.Policy, () => f.Eligible, f.Token);
 
     [Theory]
-    [InlineData(null, "use", "GitHub Copilot for this chat")]
+    [InlineData(null, "use", "GitHub Copilot for this session")]
     [InlineData(ProviderService.Copilot, "advertised fake model", "Advertised fake model")]
     [InlineData(ProviderService.Copilot, "same inert label", "same inert label")]
     public async Task OnlineServicesAndModelsAreRefusedWithTheReason(ProviderService? only, string name, string subject)
@@ -57,7 +57,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
         var workflow = new ModelChangeWorkflow(f.Service, f.Profiles.Service);
 
         (await Review(f, workflow, new(ModelChangeKind.SessionModel, Name: "advertised fake model"))).Text
-            .Should().Be("Use " + Local + " for this chat?" + Prompt);
+            .Should().Be("Use " + Local + " for this session?" + Prompt);
         workflow.Cancel();
         f.Profiles.Catalogue.FieldCatalogue = true;
         var list = await Review(f, workflow, new(ModelChangeKind.SessionModel, Name: "same inert label"));
@@ -74,9 +74,9 @@ public sealed class ModelChangeOnDeviceOnlyTests
         f.Snapshot = f.Snapshot with { Desired = new(ProviderService.Local) };
         var workflow = new ModelChangeWorkflow(f.Service, f.Profiles.Service);
 
-        (await Review(f, workflow, new(ModelChangeKind.SessionReset))).Text.Should().Be("Use the app defaults for this chat? The app default, "
-            + Copilot + ", isn't available because this chat uses on-device models only." + Prompt);
-        (await Confirm(f, workflow)).Text.Should().Be("This chat now uses the app defaults.");
+        (await Review(f, workflow, new(ModelChangeKind.SessionReset))).Text.Should().Be("Use the app defaults for this session? The app default, "
+            + Copilot + ", isn't available because this session uses on-device models only." + Prompt);
+        (await Confirm(f, workflow)).Text.Should().Be("This session now uses the app defaults.");
         f.Snapshot.Desired.Service.Should().BeNull();
     }
 
@@ -86,7 +86,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
         await using var f = Restricted();
 
         (await Review(f, new(f.Service, f.Profiles.Service), new(ModelChangeKind.SessionReset))).Text
-            .Should().Be("Use the app defaults for this chat? That is " + Local + "." + Prompt);
+            .Should().Be("Use the app defaults for this session? That is " + Local + "." + Prompt);
     }
 
     [Fact]
@@ -96,11 +96,11 @@ public sealed class ModelChangeOnDeviceOnlyTests
         f.Profiles.Preferences.Value = new(ProviderService.Local, [Tuple(ProviderService.Local), Tuple(ProviderService.Copilot)]);
         var workflow = new ModelChangeWorkflow(f.Service, f.Profiles.Service);
         (await Review(f, workflow, new(ModelChangeKind.SessionService, ProviderService.Copilot))).Text
-            .Should().Be("Use " + Copilot + " for this chat?" + Prompt);
+            .Should().Be("Use " + Copilot + " for this session?" + Prompt);
         f.Modes.Mode = ModelProviderMode.LocalOnly;
 
         (await Confirm(f, workflow)).Should().Be(new ModelChangeOutcome("Model not changed.",
-            "This chat now uses on-device models only, so an online service can't be chosen for it. Nothing was changed."));
+            "This session now uses on-device models only, so an online service can't be chosen for it. Nothing was changed."));
         (await Confirm(f, workflow)).Title.Should().Be("Nothing to confirm.");
         f.Snapshot.Revision.Should().Be(0);
         // The refused review released its draft.

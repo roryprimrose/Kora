@@ -213,15 +213,15 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <Button x:Name="ExpandSessions" Classes="caption" Click="OnExpandSessionsClicked"
               chrome:WindowDecorationProperties.ElementRole="User"
-              ToolTip.Tip="Expand to the full workbench"
-              AutomationProperties.Name="Expand to the full workbench"
-              AutomationProperties.HelpText="Switch this compact window to the expanded view without sending a message.">
+              ToolTip.Tip="Open the workbench"
+              AutomationProperties.Name="Open the workbench"
+              AutomationProperties.HelpText="Switch to the workbench without sending a message.">
             <Path Data="M 0,5 L 0,0 L 5,0 M 0,0 L 5,5 M 7,7 L 12,12 M 7,12 L 12,12 L 12,7"
                 Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" Width="12" Height="12" />
           </Button>
           <Button x:Name="CollapseWorkbench" Classes="caption" Click="OnCollapseSessionsClicked" IsVisible="False"
               chrome:WindowDecorationProperties.ElementRole="User"
-              ToolTip.Tip="Collapse to compact window" AutomationProperties.Name="Collapse to compact window">
+              ToolTip.Tip="Switch to the chat window" AutomationProperties.Name="Switch to the chat window">
             <Path Data="M 0,0 L 5,5 M 0,5 L 5,5 L 5,0 M 7,7 L 12,12 M 7,12 L 7,7 L 12,7"
                 Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" Width="12" Height="12" />
           </Button>
@@ -277,7 +277,7 @@
             <TextBlock Text="!" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource KoraWindowBackgroundBrush}"
                 HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <TextBlock Text="Microphone unavailable · choose another" TextDecorations="Underline" VerticalAlignment="Center" />
+          <TextBlock Text="The microphone is unavailable. Choose another microphone." TextDecorations="Underline" VerticalAlignment="Center" />
         </StackPanel>
       </Button>
       </Panel>
@@ -363,7 +363,7 @@
         AutomationProperties.Name="Supporting original native reviews, separate from generated artifacts" />
     <ScrollViewer x:Name="InlineQuestionViewport" Grid.Column="1" Grid.Row="2" IsVisible="False"
         MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-        AutomationProperties.Name="Original live questions and exact permission input; selected chat never retargets them">
+        AutomationProperties.Name="Original live questions and exact permission input; selected session never retargets them">
       <StackPanel x:Name="InlineQuestions" Spacing="8" Margin="12" />
     </ScrollViewer>
   <!-- Its own row above hosted views, so the status pushes Settings and other views down instead of covering them. -->
@@ -396,20 +396,8 @@
           </Button>
         </Grid>
       </Border>
-      <ItemsControl ItemsSource="{Binding ResponseActions}" IsVisible="{Binding HasResponseActions}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <WrapPanel Orientation="Horizontal" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Button Classes="response-link" Tag="{Binding}" Click="OnResponseActionClicked" Margin="0,0,12,0">
-              <TextBlock Text="{Binding Label}" TextDecorations="Underline" />
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ResponseFeedback}"
+                                    IsVisible="{Binding HasResponseActions}" />
       <ItemsControl ItemsSource="{Binding WebResultDetailActions}" IsVisible="{Binding HasWebResultDetails}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
@@ -432,6 +420,7 @@
       </ItemsControl>
       <TextBlock Text="{Binding WebResultDetailStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
           IsVisible="{Binding WebResultDetailStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding WebResultDetailStatusFeedback}" />
       <TextBlock Text="{Binding WebSummaryStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
           IsVisible="{Binding WebSummaryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <ItemsControl ItemsSource="{Binding WebSummaryConfirmations}" IsVisible="{Binding !!$self.ItemCount}">

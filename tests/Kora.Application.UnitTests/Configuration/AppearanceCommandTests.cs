@@ -37,30 +37,30 @@ public sealed class AppearanceCommandTests
             AppearanceCommand.Parse($"set {descriptor.SpokenName} to {AppearanceCommand.Format(descriptor.Default)}", "Kora")!
                 .Value.Should().Be(descriptor.Default);
         }
-        AppearanceCommand.Parse("set appearance.theme to light", "Kora")!.Value.Should().Be(new AppearanceValue.Theme(ApplicationThemeMode.Light));
-        AppearanceCommand.Parse("set appearance.theme to dark", "Kora")!.Value.Should().Be(new AppearanceValue.Theme(ApplicationThemeMode.Dark));
-        AppearanceCommand.Parse("set appearance.speech-scaling to false", "Kora")!.Value.Should().Be(new AppearanceValue.Toggle(false));
+        AppearanceCommand.Parse("set settings.appearance.theme-and-reading.theme to light", "Kora")!.Value.Should().Be(new AppearanceValue.Theme(ApplicationThemeMode.Light));
+        AppearanceCommand.Parse("set settings.appearance.theme-and-reading.theme to dark", "Kora")!.Value.Should().Be(new AppearanceValue.Theme(ApplicationThemeMode.Dark));
+        AppearanceCommand.Parse("set settings.appearance.presence.speech-scaling to false", "Kora")!.Value.Should().Be(new AppearanceValue.Toggle(false));
     }
 
     [Theory]
-    [InlineData("set appearance.theme to 2")]
-    [InlineData("set appearance.theme to unknown")]
-    [InlineData("set appearance.theme to dark and install software")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to 2")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to unknown")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark and install software")]
     [InlineData("reset appearance")]
     [InlineData("get appearance.audio")]
-    [InlineData("set appearance.presence-size to -240")]
-    [InlineData("set appearance.presence-timeout to 0")]
-    [InlineData("set appearance.presence-timeout to 1.5")]
-    [InlineData("set appearance.presence-timeout to 2147483648")]
-    [InlineData("set appearance.presence-timeout to ten")]
-    [InlineData("set appearance.presence-timeout to 10 seconds")]
-    [InlineData("set appearance.speech-scaling to yes")]
+    [InlineData("set settings.appearance.presence.presence-size to -240")]
+    [InlineData("set settings.appearance.presence.presence-timeout to 0")]
+    [InlineData("set settings.appearance.presence.presence-timeout to 1.5")]
+    [InlineData("set settings.appearance.presence.presence-timeout to 2147483648")]
+    [InlineData("set settings.appearance.presence.presence-timeout to ten")]
+    [InlineData("set settings.appearance.presence.presence-timeout to 10 seconds")]
+    [InlineData("set settings.appearance.presence.speech-scaling to yes")]
     [InlineData("list appearance")]
-    [InlineData("list appearance.theme")]
+    [InlineData("list settings.appearance.theme-and-reading.theme")]
     [InlineData("set appearance")]
-    [InlineData("set appearance.theme")]
-    [InlineData("set appearance.theme to")]
-    [InlineData("get appearance.theme extra")]
+    [InlineData("set settings.appearance.theme-and-reading.theme")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to")]
+    [InlineData("get settings.appearance.theme-and-reading.theme extra")]
     public void Ambiguous_unknown_out_of_range_and_injected_commands_clarify_without_clamping(string transcript)
     {
         var command = AppearanceCommand.Parse(transcript, "Kora");
@@ -69,9 +69,22 @@ public sealed class AppearanceCommandTests
     }
 
     [Fact]
+    public void Rejected_numeric_values_explain_the_authoritative_descriptor_range_without_exception_details()
+    {
+        var descriptor = AppearanceOptionRegistry.Get(AppearanceOption.PresenceSize);
+        var command = AppearanceCommand.Parse($"set {descriptor.Id} to {descriptor.Minimum - 1}", "Echo")!;
+
+        command.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        command.Value.Should().BeNull();
+        command.Error.Should().StartWith(FormattableString.Invariant(
+            $"The value for {descriptor.Description} must be an integer from {descriptor.Minimum} to {descriptor.Maximum} {descriptor.Units}. "));
+        command.Error.Should().NotContain("Parameter").And.NotContain("Actual value");
+    }
+
+    [Fact]
     public void Oversized_input_and_missing_format_values_are_rejected()
     {
-        AppearanceCommand.Parse("set appearance.theme to " + new string('x', 300), "Kora")!
+        AppearanceCommand.Parse("set settings.appearance.theme-and-reading.theme to " + new string('x', 300), "Kora")!
             .Error.Should().Contain("too long");
         var format = () => AppearanceCommand.Format(null!);
         format.Should().Throw<ArgumentOutOfRangeException>();

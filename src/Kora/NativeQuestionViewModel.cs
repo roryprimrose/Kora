@@ -274,12 +274,11 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                     ? $"Matching exact {exact.Scope} grant {exact.Id.Value:D} (revision {exact.Revision.Value}) was observed; "
                         + "it has not been reserved or consumed."
                     : "No applicable exact grant was observed. This read still needs native Once, This session or Always approval.";
-                return "Read snapshot only: clipboard.read - current plain-text clipboard to volatile native preview.\n"
-                    + $"Current session level at observation: {observed.SessionPolicy.DisplayName}.\n"
-                    + grant + "\nThis path requires exact clipboard-read permission independently of the session level. "
-                    + "It does not permit model use, writing, speech or history.\n"
-                    + "Current effect authority: NOT supplied by this explanation. No clipboard contents were read. "
-                    + "Return to the same approval rechecks these facts; approval and execution still use their normal fresh checks. "
+                return "Explanation only: clipboard.read permits the current plain-text clipboard to be shown in a temporary native preview.\n"
+                    + $"Session level when checked: {observed.SessionPolicy.DisplayName}.\n"
+                    + grant + "\nExact clipboard-read permission is still required independently of the session level. "
+                    + "This explanation does not permit model use, writing, speech or history, and gives no permission to execute. No clipboard content has been read.\n"
+                    + "Returning to the same approval checks these facts again. Approval and execution still perform their usual fresh checks. "
                     + "Native controls only; no spoken approval or sensitive disclosure is added.";
             }
         }
@@ -374,7 +373,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     {
         if (ClipboardAnswer?.IsActive == true)
         {
-            ReportOutcome("Clipboard answer drafts remain volatile. Separately Submit answer, or cancel the clipboard review to keep the manual draft.");
+            ReportOutcome("Clipboard answer drafts are kept only in memory. Separately choose Submit answer, or cancel the clipboard review to keep your manual draft.");
             return Task.CompletedTask;
         }
         HostQuestionKey target;
@@ -806,7 +805,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
             if (!string.Equals(exactDisplayedText, reviewText, StringComparison.Ordinal))
             {
                 displayedReviewKey = null;
-                status = "Exact review could not be displayed completely. Approval remains disabled; no missing content is authorized.";
+                status = "The complete review could not be shown. Approval remains disabled; missing content is not approved. No safe approval is available from this incomplete review.";
             }
             else if (displayedReviewKey != question.Key) { displayedReviewKey = question.Key; }
             else { return; }
@@ -926,7 +925,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         {
             target = question.Key;
             completion.TrySetException(exception);
-            CloseState("Interaction/storage/audit failed. No successful answer, approval or use is claimed. Inspect retained status and start a fresh request; uncertain work is not replayed.");
+            CloseState("The question's storage or required audit failed, so its result could not be confirmed. Inspect its retained status before a fresh request. No answer, approval or use is confirmed; uncertain work will not be repeated automatically.");
         }
         Notify();
         try { QuestionFailure(logger, target.QuestionId.Value, target.Revision.Value, exception.GetType().FullName); }

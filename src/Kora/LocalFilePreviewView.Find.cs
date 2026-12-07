@@ -63,9 +63,8 @@ internal sealed partial class LocalFilePreviewView
             {
                 if (!ReferenceEquals(findQuery, query)) { return; }
                 ClearFind();
-                status.Text = "Literal Find unavailable; no match or focus claimed.";
-                reportFailure("Literal Find unavailable; inspect the exact current source and enter a bounded one-line literal. Failure type: "
-                    + exception.GetType().Name);
+                status.Text = "Literal Find unavailable; no match was selected and focus was not moved.";
+                ReportFailure(exception, OperationUnconfirmed);
             });
             return button;
         }
@@ -144,7 +143,7 @@ internal sealed partial class LocalFilePreviewView
         {
             if (generation != findGeneration || !ReferenceEquals(findQuery, queryBox)) { return; }
             ClearFind();
-            findStatus!.Text = "Literal Find stale or unavailable; inspect the exact source again. No match or focus claimed.";
+            findStatus!.Text = "Literal Find stale or unavailable; inspect the exact source again. No match was selected and focus was not moved.";
         }
         if (!Current()) { throw new InvalidOperationException("The displayed exact source is stale."); }
         // Validate and count the displayed immutable source before any retained read; never retain an occurrence index.
@@ -172,7 +171,7 @@ internal sealed partial class LocalFilePreviewView
                     + (comparison == StringComparison.Ordinal ? "case-sensitive" : "ordinal ignore case")
                     + "; nonoverlapping; no wrap."
                 : direction == LocalFileFindDirection.First
-                    ? "No literal match in this exact immutable original file only; total 0; selected ordinal 0. No match or focus claimed."
+                    ? "No literal match in this exact immutable original file only; total 0; selected ordinal 0. No match was selected and focus was not moved."
                     : (direction == LocalFileFindDirection.Next ? "End of forward direction" : "End of backward direction")
                         + $"; no wrap. Total {result.Count} in this exact immutable original file only; "
                         + $"anchor ordinal {result.Ordinal}; no current match selected or focus claimed.";

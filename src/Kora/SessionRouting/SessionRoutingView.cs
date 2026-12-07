@@ -172,7 +172,7 @@ internal sealed class SessionRoutingView : UserControl, IDisposable
             SessionRoutingReview.RecencyBasis.IdleUnrelated =>
                 " Local advice found this request unrelated to the idle last selected conversation." + idle,
             SessionRoutingReview.RecencyBasis.FreshStart =>
-                " The last selected conversation has been idle longer than your new-chat setting." + idle,
+                " The last selected conversation has been idle longer than your new-session setting." + idle,
             _ => string.Empty,
         };
         return recency + (review.OneOffApplied

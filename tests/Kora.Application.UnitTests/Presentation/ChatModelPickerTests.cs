@@ -49,22 +49,22 @@ public sealed class ChatModelPickerTests
 
         var groups = ChatModelPicker.Build(draft, null, pins, new());
 
-        const string Mode = " To use online services, change the AI service mode at the top of Settings, Providers, then start a new chat.";
+        const string Mode = " To use online services, change the AI service mode at the top of Settings, Providers, then start a new session.";
         groups[0].Status.Should().StartWith("On-device (Ollama) isn't available because Ollama isn't installed");
         // A listable service names only the chat's restriction; a service with its own problem names that first, so the
         // advice is neither circular nor hides a missing sign-in.
         groups.Skip(1).Select(group => group.Status).Should().Equal(
-            "GitHub Copilot can't be used in this chat because it uses on-device models only." + Mode,
-            "Claude can't be used in this chat because it uses on-device models only." + Mode,
-            "Codex isn't available because Codex isn't available in Kora yet. Choose another service. This chat also uses on-device models only." + Mode);
-        groups.Select(group => group.Status).Should().NotContain(status => status!.Contains("use on-device for this chat", StringComparison.Ordinal));
+            "GitHub Copilot can't be used in this session because it uses on-device models only." + Mode,
+            "Claude can't be used in this session because it uses on-device models only." + Mode,
+            "Codex isn't available because Codex isn't available to me yet. Choose another service. This session also uses on-device models only." + Mode);
+        groups.Select(group => group.Status).Should().NotContain(status => status!.Contains("use on-device for this session", StringComparison.Ordinal));
         groups.Skip(1).SelectMany(group => group.Defaults).Should().OnlyContain(row => !row.Enabled
-            && row.Label == "App default · unavailable: this chat uses on-device models only"
+            && row.Label == "App default · unavailable: this session uses on-device models only"
             && row.AccessibleName == row.Label && !row.CanShowDetails);
         var claude = groups.Single(group => group.Service == ProviderService.Claude);
         claude.Pinned.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.Label == "Opus 5" && !row.Enabled
             && row.CanPin && row.Badges == "Unavailable" && !row.CanShowDetails
-            && row.AccessibleName == "Opus 5, Unavailable, this chat uses on-device models only");
+            && row.AccessibleName == "Opus 5, Unavailable, this session uses on-device models only");
         claude.Other.Should().ContainSingle().Which.Badges.Should().Be("3× · App default · Unavailable");
         groups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.IsCurrent);
         ChatModelPicker.ChipLabel(draft).Should().Be("Model unavailable");
@@ -103,7 +103,7 @@ public sealed class ChatModelPickerTests
         groups.Select(group => group.Title).Should().Equal("On-device (Ollama) · On this device", "GitHub Copilot · Online",
             "Claude · Online", "Codex · Online");
         groups[0].Status.Should().Be("On-device (Ollama) isn't available because Ollama isn't installed or couldn't be confirmed. "
-            + "Install Ollama, then choose Refresh.");
+            + "Open Settings, Readiness and choose Install from the on-device AI model's actions menu when offered. Review and confirm the installation separately.");
         groups[0].Rows.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row =>
             row.Model == null && !row.Enabled && row.Label == "App default · unavailable: Ollama isn't installed or couldn't be confirmed");
         groups[1].Status.Should().BeNull();

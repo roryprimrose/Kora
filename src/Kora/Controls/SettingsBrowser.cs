@@ -17,17 +17,19 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     private readonly TextBox search = new()
     {
         PlaceholderText = "Search settings by ID, title, description or value",
-        Width = 440,
-        MaxWidth = double.PositiveInfinity,
+        MaxWidth = 440,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
     };
     private readonly TreeView navigation = new();
     private readonly StackPanel pages = new() { Spacing = 16 };
     private readonly TextBlock resultStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ScrollViewer results;
+    private readonly Grid body;
+    private readonly List<SettingsCardLayout> cardLayouts = [];
+    private bool narrowLayout;
     private readonly List<Entry> entries = [];
     private readonly Dictionary<string, Entry> settingsById = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, Entry> settingsByAlias = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<TreeViewItem, Scope> scopes = [];
     private readonly List<(Control Control, Scope Scope)> context = [];
     private readonly List<TextBlock> observedText = [];
@@ -58,7 +60,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         };
-        var body = new Grid { ColumnDefinitions = new("210,*"), ColumnSpacing = 16 };
+        body = new Grid { ColumnDefinitions = new("210,*"), ColumnSpacing = 16 };
         body.Children.Add(navigation);
         Grid.SetColumn(results, 1);
         body.Children.Add(results);
@@ -69,8 +71,22 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         Grid.SetRow(body, 2);
         layout.Children.Add(body);
         Content = layout;
+        SizeChanged += OnSizeChanged;
         search.TextChanged += OnSearchChanged;
         navigation.SelectionChanged += OnSelectionChanged;
+    }
+
+    private void OnSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        var narrow = args.NewSize.Width < 800;
+        if (narrow == narrowLayout) { return; }
+        narrowLayout = narrow;
+        body.ColumnDefinitions = narrow ? new("*,0") : new("210,*");
+        body.RowDefinitions = narrow ? new("120,*") : new("*");
+        body.ColumnSpacing = narrow ? 0 : 16;
+        body.RowSpacing = narrow ? 12 : 0;
+        Grid.SetColumn(results, narrow ? 0 : 1);
+        Grid.SetRow(results, narrow ? 1 : 0);
     }
 
     [Content]
@@ -149,6 +165,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 if (control.GetLogicalAncestors().OfType<Control>().TakeWhile(parent => !ReferenceEquals(parent, page))
                     .Any(parent => SettingsSearch.GetId(parent).Length > 0))
                 { continue; }
+                if (control is Border { Child: Grid grid } && control.Classes.Contains("settings-card")
+                    && grid.ColumnDefinitions.Count == 3 && grid.ColumnDefinitions[1].Width == new GridLength(300))
+                { cardLayouts.Add(new(grid)); }
                 var labels = control.GetLogicalDescendants().OfType<TextBlock>().ToArray();
                 var text = labels
                     .Where(block => block.Classes.Contains("settings-title") || block.Classes.Contains("settings-description")
@@ -156,17 +175,12 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     .ToArray();
                 if (text.Length == 0) { text = labels.Take(2).ToArray(); }
                 if (control is TextBlock block) { text = [block]; }
-                var entry = new Entry(control, page, group, SplitIds(id), SplitIds(SettingsSearch.GetAliases(control)), text);
+                var entry = new Entry(control, page, group, SplitIds(id), text);
                 entries.Add(entry);
                 foreach (var settingId in entry.Ids)
                 {
                     if (!settingsById.TryAdd(settingId, entry))
                     { throw new InvalidOperationException("Settings contains a duplicate individual ID: " + settingId); }
-                }
-                foreach (var alias in entry.Aliases)
-                {
-                    if (!settingsByAlias.TryAdd(alias, entry))
-                    { throw new InvalidOperationException("Settings contains a duplicate compatibility alias: " + alias); }
                 }
                 control.PropertyChanged += OnEntryChanged;
                 foreach (var label in text)
@@ -176,8 +190,6 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 }
             }
         }
-        if (settingsById.Keys.Any(settingsByAlias.ContainsKey))
-        { throw new InvalidOperationException("A settings compatibility alias collides with an individual ID."); }
         revealedPages = Math.Min(1, Items.Count);
         navigation.SelectedItem = all;
         ApplyFilter();
@@ -267,6 +279,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     {
         if (disposed) { return; }
         disposed = true;
+        SizeChanged -= OnSizeChanged;
+        foreach (var card in cardLayouts) { card.Dispose(); }
+        cardLayouts.Clear();
         search.TextChanged -= OnSearchChanged;
         navigation.SelectionChanged -= OnSelectionChanged;
         foreach (var entry in entries) { entry.Control.PropertyChanged -= OnEntryChanged; }
@@ -307,14 +322,26 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         {
             var query = Filter.Trim();
             var exact = FindSetting(query);
-            if (exact is null && query.Length > 0)
+            var namespaceNode = scopes.FirstOrDefault(pair =>
+                query.Length > 0 && (string.Equals(pair.Value.Namespace, query, StringComparison.OrdinalIgnoreCase)
+                || pair.Value.Page is not null && pair.Value.Group.Length == 0
+                    && string.Equals(pair.Value.Namespace["settings.".Length..], query, StringComparison.OrdinalIgnoreCase))).Key;
+            var isIdPath = query.Contains('.', StringComparison.Ordinal)
+                && query.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-');
+            if (exact is null && namespaceNode is null && !isIdPath && query.Length > 0)
             {
                 var named = entries.Where(entry => entry.Text.Any(block => block.Classes.Contains("settings-title")
                     && string.Equals(block.Text, query, StringComparison.OrdinalIgnoreCase)))
                     .Take(2).ToArray();
                 if (named.Length == 1) { exact = named[0]; }
             }
-            if (exact is not null && SelectedScope.Page is not null)
+            if (namespaceNode is not null)
+            {
+                navigation.SelectedItem = namespaceNode;
+                foreach (var ancestor in namespaceNode.GetLogicalAncestors().OfType<TreeViewItem>())
+                { ancestor.IsExpanded = true; }
+            }
+            else if (exact is not null && SelectedScope.Page is not null)
             { navigation.SelectedItem = scopes.Single(pair => pair.Value.Page is null).Key; }
             var scope = SelectedScope;
             // Searching or choosing a section is explicit navigation: its destination must be shown immediately.
@@ -323,11 +350,14 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             var matchingScopes = new HashSet<Scope>();
             foreach (var entry in entries)
             {
-                var text = string.Join(" ", entry.Ids) + " " + string.Join(" ", entry.Aliases) + " "
+                var text = string.Join(" ", entry.Ids) + " "
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
-                var matches = exact is not null ? ReferenceEquals(entry, exact)
-                    : terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+                var matches = namespaceNode is not null
+                    ? entry.Ids.Any(id => string.Equals(id, scopes[namespaceNode].Namespace, StringComparison.OrdinalIgnoreCase)
+                        || id.StartsWith(scopes[namespaceNode].Namespace + ".", StringComparison.OrdinalIgnoreCase))
+                    : exact is not null ? ReferenceEquals(entry, exact)
+                    : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
                 if (matches)
                 {
                     matchingScopes.Add(new(entry.Page, string.Empty));
@@ -362,10 +392,17 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         finally { filtering = false; }
     }
 
-    private Entry? FindSetting(string id) => settingsById.GetValueOrDefault(id) ?? settingsByAlias.GetValueOrDefault(id);
+    private Entry? FindSetting(string id) => settingsById.GetValueOrDefault(id);
 
     private static string[] SplitIds(string ids) => ids.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-    private sealed record Scope(SettingsPage? Page, string Group);
-    private sealed record Entry(Control Control, SettingsPage Page, string Group, string[] Ids, string[] Aliases, TextBlock[] Text);
+    private sealed record Scope(SettingsPage? Page, string Group)
+    {
+        public string Namespace => Page is null ? "settings" : "settings." + Segment(Page.Header)
+            + (Group.Length == 0 ? string.Empty : "." + Segment(Group));
+
+        private static string Segment(string title) =>
+            string.Join("-", title.ToLowerInvariant().Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries));
+    }
+    private sealed record Entry(Control Control, SettingsPage Page, string Group, string[] Ids, TextBlock[] Text);
 }

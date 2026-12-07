@@ -15,7 +15,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
     private readonly DiagnosticRetentionConfigurationService configuration;
     private readonly TimeProvider time;
     private readonly Lock gate = new();
-    private DiagnosticImpactPreviewState state = new("Select shorter diagnostic days, then explicitly Preview. Nothing is saved or removed.");
+    private DiagnosticImpactPreviewState state = new("Choose a shorter proposed diagnostic-record retention period, then request a preview with preview settings.logging.diagnostics.sqlite-diagnostic-retention-days <integer 1-365>. Nothing is saved or removed.");
     private Admission? admitted;
     private CancellationTokenSource? scan;
     private ITimer? expiry;
@@ -43,7 +43,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
         {
             // Presentation notifications write evidence, so idle source changes must not queue more presentation work.
             if (disposed || admitted is null) { return; }
-            RetireLocked("Source or configuration observation changed; preview retired.");
+            RetireLocked("The source or configuration observation changed, so the preview was discarded. Request a new preview with the exact diagnostic-record preview command.");
         }
         Notify();
     }
@@ -55,7 +55,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
             var expected = revision;
             if (admitted is { } admission && !Current(expected, state.Result, admission) && expected == revision)
             {
-                RetireLocked("Preview retired; private source, host or confirmed configuration changed.");
+                RetireLocked("The private source, required access or confirmed configuration changed, so the preview was discarded.");
             }
             return state;
         }
@@ -103,7 +103,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (notifying != 0) { throw new InvalidOperationException("Preview cannot reenter a notification."); }
-            RetireLocked("Preview unavailable; choose exact shorter days under confirmed configuration.");
+            RetireLocked("The diagnostic-record preview is unavailable. Choose 1-365 days, shorter than the confirmed current retention period.");
             expected = revision;
             proposed = DiagnosticRetentionDays.Parse(value);
             admission = new(remainsEligible, configuration.GetObservation());
@@ -111,14 +111,14 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
             if (admission.Observation.State.Effective is not { } effective || proposed.Days >= effective.Days
                 || !Current(expected, null, admission))
             {
-                RetireLocked("Preview unavailable; confirmed configuration and current owning unlocked Settings are required.");
+                RetireLocked("The diagnostic-record preview is unavailable. The current configuration must be confirmed and the owning Settings window must be unlocked.");
                 throw new InvalidOperationException("Preview requires a shorter value and exact current configuration readback.");
             }
             request = HostRequest.Create(origin);
             cutoff = time.GetUtcNow();
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
             scan = cancellation;
-            state = new("Reading bounded private ordinary diagnostic metadata only.", proposed.Days, cutoff, Scanning: true);
+            state = new("Reading a limited set of private diagnostic-record metadata only.", proposed.Days, cutoff, Scanning: true);
         }
 
         HostActivity.ConfigureW3C();
@@ -145,8 +145,8 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
                 publishedAt = time.GetTimestamp();
                 state = new(result.Logs.Status == DiagnosticImpactStatus.Complete
                     && result.Spans.Status == DiagnosticImpactStatus.Complete
-                    ? "Complete hypothetical observation only; no cleanup promised."
-                    : "Incomplete/unavailable source; no complete impact preview or cleanup promise.",
+                    ? "The hypothetical preview observation is complete. No cleanup is promised."
+                    : "The source is incomplete or unavailable, so there is no complete preview. No cleanup is promised.",
                     proposed.Days, cutoff, Result: result);
                 var timer = time.CreateTimer(_ => Expire(expected), null,
                     DiagnosticRetentionImpact.PreviewLifetime, Timeout.InfiniteTimeSpan);
@@ -168,7 +168,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
             {
                 if (expected == revision)
                 {
-                    RetireLocked("Preview failed, cancelled or timed out; no result. Explicitly Preview again.");
+                    RetireLocked("The preview failed, was cancelled, or timed out. No result is available. Request a new preview with the exact diagnostic-record preview command.");
                     retired = true;
                 }
             }
@@ -195,7 +195,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
         lock (gate)
         {
             if (disposed || expected != revision) { return; }
-            RetireLocked("Preview expired; explicitly Preview again.");
+            RetireLocked("The preview expired. Request a new preview with the exact diagnostic-record preview command.");
         }
         Notify();
     }

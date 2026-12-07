@@ -76,7 +76,7 @@ public sealed partial class ExternalBrowserTests : IDisposable
         var review = workflow.Prepare(Snapshot(), static () => true);
         review.Id.Should().NotBeEmpty();
         review.Destination.ExactAddress.Should().Be("https://example.com/exact?q=selected");
-        ExternalBrowserReview.Disclosure.Should().Contain("cookies").And.Contain("Kora cannot stop or close");
+        ExternalBrowserReview.Disclosure.Should().Contain("cookies").And.Contain("I cannot stop or close");
         workflow.IsCurrent(review).Should().BeTrue();
         launch.Calls.Should().Be(0);
         (await workflow.ConfirmAsync(review.Id, static () => true, Token)).Should().Be(ExternalBrowserLaunchOutcome.Accepted);
@@ -252,7 +252,7 @@ public sealed partial class ExternalBrowserTests : IDisposable
         audit.Events.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
         review.Origin.Should().Be(RequestOrigin.ActivatedVoice);
         review.VoiceReadback.Should().Contain(review.Destination.ExactAddress).And.Contain("Host: example.com")
-            .And.Contain("outside Kora").And.Contain(ExternalBrowserReview.Disclosure);
+            .And.Contain("outside this app").And.Contain(ExternalBrowserReview.Disclosure);
         using var native = Root();
         FluentActions.Invoking(() => workflow.CompleteVoiceReadback(review)).Should().Throw<InvalidOperationException>();
     }

@@ -66,10 +66,10 @@ public sealed class AudioPlaybackSettings : IDisposable
         set => selectedWindowsSpeechRate = new WindowsSpeechRate(value).Value;
     }
     public string PlaybackVolumeStatus => volume is null
-        ? "Volume settings are unavailable. Playback volume is unchanged."
+        ? "Volume settings are unavailable. Choose Refresh from the playback volume setting's actions menu to inspect its current state; playback volume is unchanged."
         : SettingsText.Describe(volume.Get());
     public string WindowsSpeechRateStatus => rate is null
-        ? "Windows voice speed settings are unavailable. Other voices are unchanged."
+        ? "Windows voice speed settings are unavailable. Choose Refresh from Windows voice speed's actions menu to inspect its current state; other voices are unchanged."
         : SettingsText.Describe(rate.Get());
 
     public void ObserveWindowsSpeechRate()

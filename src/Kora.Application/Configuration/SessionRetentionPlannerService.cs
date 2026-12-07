@@ -17,7 +17,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
     private readonly SessionRetentionConfigurationService configuration;
     private readonly TimeProvider time;
     private readonly Lock gate = new();
-    private SessionRetentionPlannerState state = new("Choose a proposed archive/delete policy, then Preview. No policy or session changes.");
+    private SessionRetentionPlannerState state = new("No session-retention preview is available. The proposed policy and all sessions are unchanged.");
     private SessionRetentionConfigurationObservation? observed;
     private Func<bool>? eligible;
     private CancellationTokenSource? scan;
@@ -37,7 +37,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
 
     public event EventHandler? Changed;
     private void OnChanged(object? sender, EventArgs args) =>
-        Retire("Source or preference changed; preview retired. Explicitly Preview again.");
+        Retire("The source or preference changed, so the preview was discarded. No policy or session changed.");
 
     private bool Current()
     {
@@ -67,7 +67,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
                 var current = Current();
                 if (!current || state.ExpiresUtc is { } expires && time.GetUtcNow() >= expires)
                 {
-                    RetireLocked("Preview expired or its exact source/admission changed. Explicitly Preview again.");
+                    RetireLocked("The preview expired or its source or required access changed. No policy or session changed.");
                 }
             }
             return state;
@@ -90,7 +90,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
         var request = HostRequest.Create(origin);
         lock (gate)
         {
-            RetireLocked("Preview unavailable; request a valid proposed policy in the owning unlocked Kora window.");
+            RetireLocked("The retention preview is unavailable. A valid proposed policy and the owning unlocked assistant window are required. No policy or session changed.");
             ObjectDisposedException.ThrowIf(disposed, this);
             proposed.Validate();
             var preference = configuration.GetObservation();
@@ -104,7 +104,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
             cutoff = time.GetUtcNow();
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
             scan = cancellation;
-            state = new("Scanning bounded retention and authority metadata only.", proposed, cutoff, preference, Admission: admission);
+            state = new("Reading a limited set of retention and permission metadata only.", proposed, cutoff, preference, Admission: admission);
         }
         Changed?.Invoke(this, EventArgs.Empty);
         HostActivity.ConfigureW3C();
@@ -138,9 +138,9 @@ public sealed class SessionRetentionPlannerService : IDisposable
                 {
                     Status = result.Status switch
                     {
-                        SessionRetentionPlanStatus.Complete => "Complete bounded metadata observation; hypothetical only. Recorded deadlines are unchanged.",
-                        SessionRetentionPlanStatus.Incomplete => "Incomplete: observation budget exhausted. No counts or complete-inventory claim.",
-                        _ => "Unavailable: source metadata could not be trusted. No counts.",
+                        SessionRetentionPlanStatus.Complete => "The limited metadata observation is complete and hypothetical only. Recorded deadlines are unchanged.",
+                        SessionRetentionPlanStatus.Incomplete => "The observation limit was reached, so the preview is incomplete. No counts or complete-inventory result are claimed.",
+                        _ => "The source metadata could not be trusted. The preview is unavailable and no counts are claimed.",
                     },
                     Result = result,
                     ExpiresUtc = expires,
@@ -157,7 +157,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
             activity?.SetStatus(ActivityStatusCode.Error);
             lock (gate)
             {
-                if (requestRevision == revision) { RetireLocked("Preview unavailable: failed, cancelled or timed out. Explicitly Preview again."); }
+                if (requestRevision == revision) { RetireLocked("The preview failed, was cancelled, or timed out. No result is available. No policy or session changed."); }
             }
             Changed?.Invoke(this, EventArgs.Empty);
             throw;
@@ -182,7 +182,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
         lock (gate)
         {
             if (expected != revision) { return; }
-            RetireLocked("Preview expired. Explicitly Preview again.");
+            RetireLocked("The preview expired. No policy or session changed.");
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }

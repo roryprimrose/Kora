@@ -13,14 +13,14 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
-    [InlineData("set speech.summary-words to 40", true)]
-    [InlineData("set speech.playback-volume to 30", true)]
-    [InlineData("set responses.default-mode to VisualOnly", true)]
-    [InlineData("set appearance.response-timeout to 15", true)]
-    [InlineData("set speech.summary-words to 40", false)]
-    [InlineData("set speech.playback-volume to 30", false)]
-    [InlineData("set responses.default-mode to VisualOnly", false)]
-    [InlineData("set appearance.response-timeout to 15", false)]
+    [InlineData("set settings.speech-audio.output.summary-words to 40", true)]
+    [InlineData("set settings.speech-audio.output.playback-volume to 30", true)]
+    [InlineData("set settings.responses.output.default-mode to VisualOnly", true)]
+    [InlineData("set settings.appearance.response-window.response-timeout to 15", true)]
+    [InlineData("set settings.speech-audio.output.summary-words to 40", false)]
+    [InlineData("set settings.speech-audio.output.playback-volume to 30", false)]
+    [InlineData("set settings.responses.output.default-mode to VisualOnly", false)]
+    [InlineData("set settings.appearance.response-window.response-timeout to 15", false)]
     public async Task NativeAndActivatedVoiceUndoShareOneReviewAndAuthoritativeResult(string setter, bool voiceReview)
     {
         var f = new Fixture(enablePlaybackVolume: true, enableResponseModeConfiguration: true);
@@ -63,9 +63,9 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("set speech.summary-words to 40")]
-    [InlineData("set speech.playback-volume to 30")]
-    [InlineData("set responses.default-mode to VisualOnly")]
+    [InlineData("set settings.speech-audio.output.summary-words to 40")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 30")]
+    [InlineData("set settings.responses.output.default-mode to VisualOnly")]
     public async Task OriginalTypedUndoReviewsConfirmsAndConsumesSameAuthoritativePreference(string setter)
     {
         var f = new Fixture(enablePlaybackVolume: true, enableResponseModeConfiguration: true);
@@ -195,7 +195,7 @@ public sealed partial class MainViewModelTests
         if (route is "typed") { f.TextToSpeech.SpokenText.Should().BeNull(); }
         else
         {
-            f.TextToSpeech.SpokenText.Should().Contain("appearance.theme")
+            f.TextToSpeech.SpokenText.Should().Contain("settings.appearance.theme-and-reading.theme")
                 .And.Contain("current dark (saved); restore system (default)");
         }
         f.Audit.Events.Skip(audits).Should().HaveCount(route is "cancel" ? 0 : 2);
@@ -298,7 +298,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await using var model = f.ViewModel;
         await model.InitializeAsync();
-        await f.RunAsync("set speech.summary-words to 40");
+        await f.RunAsync("set settings.speech-audio.output.summary-words to 40");
         await f.RaiseActivatedTranscriptAsync("Kora, undo the last settings change", 1);
         model.CanConfirmSettingsUndo.Should().BeTrue();
         f.TextToSpeech.ClearSpokenResponse();
@@ -319,7 +319,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await using var model = f.ViewModel;
         await model.InitializeAsync();
-        await f.RunAsync("set speech.summary-words to 40");
+        await f.RunAsync("set settings.speech-audio.output.summary-words to 40");
         await f.RaiseActivatedTranscriptAsync("Kora, undo the last settings change", 1);
         if (denial is "call") { f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; }
         if (denial is "consent") { await model.SetVoiceConsentAsync(false); }

@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
         bool NativeCurrent() => ReferenceEquals(nativeLifetime, playbackVolumeNativeLifetime) && nativeLifetime();
         if (!CanChangePlaybackVolume || initiator == SecurityAuditInitiator.LocalUser && !NativeCurrent())
         {
-            if (!disposed) { Transcript = "Volume control requires the owning unlocked host, admitted audio session and no pending question/approval."; }
+            if (!disposed) { Transcript = "To change volume, finish the pending question or approval and use the unlocked window that owns the audio request."; }
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -106,16 +106,16 @@ public sealed partial class MainViewModel
             }
             else { PresentResponse(AssistantState.Information, $"{AssistantName} playback volume.", result, refreshOutput: false); }
         }
-        catch (ArgumentOutOfRangeException exception)
+        catch (ArgumentOutOfRangeException)
         {
             if (!disposed && (initiator != SecurityAuditInitiator.LocalUser || NativeCurrent()))
             {
                 if (preserveResponse || IsResponseInteractionPending)
                 {
-                    Transcript = "Use one exact playback percent from 0 through 100. " + exception.Message;
+                    Transcript = "Use one exact playback percent from 0 through 100. " + "Enter a whole-number volume from 0 through 100. The invalid request changed no setting.";
                     PreserveSpokenResponseFailure("The invalid volume request changed no preference; the complete original response remains visual.");
                 }
-                else { ShowFailure("Choose an exact playback percent from 0 through 100.", exception.Message); }
+                else { ShowFailure("Choose an exact playback percent from 0 through 100.", "Enter a whole-number volume from 0 through 100. The invalid request changed no setting."); }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -125,10 +125,10 @@ public sealed partial class MainViewModel
             if (disposed || initiator == SecurityAuditInitiator.LocalUser && !NativeCurrent()) { return; }
             if (preserveResponse || IsResponseInteractionPending)
             {
-                Transcript = "Volume preference not confirmed. " + exception.Message;
+                Transcript = "Volume preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
                 PreserveSpokenResponseFailure("Volume preference was not confirmed; the complete interrupted response remains visual.");
             }
-            else { ShowFailure("Volume preference not confirmed.", exception.Message); }
+            else { ShowFailure("Volume preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
         }
         finally
         {

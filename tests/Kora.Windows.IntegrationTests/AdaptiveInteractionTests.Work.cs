@@ -118,7 +118,7 @@ public sealed partial class AdaptiveInteractionTests
     [Theory]
     [InlineData("hide-return")]
     [InlineData("minimize-restore")]
-    [InlineData("chat-return")]
+    [InlineData("session-return")]
     public async Task HostedWorkRetirementExpiresStopAllAdmissionWithoutReleasingItsOwnedOperation(string boundary)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -145,7 +145,7 @@ public sealed partial class AdaptiveInteractionTests
                         window.WindowState = WindowState.Minimized;
                         window.WindowState = WindowState.Normal;
                         break;
-                    case "chat-return": await f.Run("show sessions"); work.Open(); break;
+                    case "session-return": await f.Run("show sessions"); work.Open(); break;
                 }
                 admitted().Should().BeFalse("reopening cannot renew original-channel review admission");
                 operation.IsCompleted.Should().BeFalse("presentation loss does not physically complete an owned stop operation");
@@ -154,7 +154,7 @@ public sealed partial class AdaptiveInteractionTests
             finally { pending.TrySetResult(new(AllWorkStopResult.OutcomeKind.PartialUnconfirmed)); }
             await operation;
             model.StopAllResult.Should().BeNull("a late terminal result cannot repopulate a retired presentation");
-            model.StopAllStatus.Should().Contain("retired");
+            model.StopAllStatus.Should().Be("The Stop All review ended. Reopening the overview does not restore that review or its confirmation.");
             model.CanStopAll.Should().BeTrue("the next explicit operation must perform a fresh review");
             f.Admission.Calls.Should().Be(0);
         });

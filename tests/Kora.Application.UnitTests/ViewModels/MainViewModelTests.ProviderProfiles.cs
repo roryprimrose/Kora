@@ -10,7 +10,7 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
-    [InlineData("unset", "No service selected")]
+    [InlineData("unset", "No AI service is selected. Choose a service in Settings > Providers. Built-in commands still work without a model.")]
     [InlineData("missing", "Kora couldn't confirm that Ollama is installed on this PC. Install Ollama, then choose Refresh")]
     [InlineData("auth", "Sign in to Claude under Accounts above to see its models.")]
     [InlineData("current", "1 model available.")]
@@ -26,7 +26,7 @@ public sealed partial class MainViewModelTests
         f.ProfileCatalogue.Status = state is "auth" ? ProviderCatalogueStatus.AuthenticationRequired
             : state is "current" ? ProviderCatalogueStatus.Current : ProviderCatalogueStatus.Unavailable;
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("get providers.app.profile");
+        await f.RunAsync("get settings.providers.profile");
         var selected = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service ==
             (state is "unset" ? ProviderService.Unset : state is "missing" or "local-unavailable" ? ProviderService.Local : ProviderService.Claude));
         if (state is "unconfirmed") { f.AppProviderConfiguration!.HoldUnavailable(); }
@@ -36,18 +36,26 @@ public sealed partial class MainViewModelTests
         f.ProfilePreferences.Writes.Should().Be(0);
     }
 
-    [Fact]
-    public async Task ProviderSuggestionsShowExactValuesAndLateNotificationsDoNotRepopulateDisposedPresentation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProviderSuggestionsShowExactValuesAndLateNotificationsDoNotRepopulateDisposedPresentation(bool changedAccount)
     {
         var missing = new Fixture();
         missing.ViewModel.CanReviewProviderSuggestion.Should().BeFalse();
         missing.ViewModel.ProviderSuggestionStatus.Should().Contain("No current AI service suggestion");
-        missing.ViewModel.ProviderSelectedServiceStatus.Should().Contain("No service selected");
+        missing.ViewModel.ProviderSelectedServiceStatus.Should().Be("No AI service is selected. Choose a service in Settings > Providers. Built-in commands still work without a model.");
         var f = new Fixture(enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
+        if (changedAccount)
+        {
+            f.ProfilePreferences.Value = new(ProviderService.Local,
+                [Kora.Application.UnitTests.Configuration.ProviderProfileFieldConfigurationTests.BaseTuple()
+                    with { Account = new("old-account") }]);
+        }
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("get providers.app.profile");
+        await f.RunAsync("get settings.providers.profile");
         missing.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Local);
         missing.ViewModel.ProviderSelectedServiceStatus.Should().Contain("Kora hasn't checked On-device (Ollama)");
         f.ViewModel.ProviderSuggestionStatus.Should().Contain("No current AI service suggestion");
@@ -62,9 +70,13 @@ public sealed partial class MainViewModelTests
         await f.AppProviderConfiguration.InvokeToolAsync(Kora.Core.Tools.ProviderSettingsTools.Propose,
             """{"service":"Local","model":"exact-model","reasoning":"managed-effort","context":"managed-window","account":"account","revision":1}""",
             () => true, TestContext.Current.CancellationToken);
-        f.ViewModel.ProviderSuggestionStatus.Should().Contain("exact-model").And.Contain("managed-effort");
+        f.ViewModel.ProviderSuggestionStatus.Should().Contain("Advertised fake model").And.Contain("Provider-managed reasoning");
         await f.ViewModel.ReviewProviderSuggestionCommand.ExecuteAsync();
-        f.ViewModel.ProviderFieldPreviewStatus.Should().Contain("exact-model");
+        f.ViewModel.ProviderFieldPreviewStatus.Should().Contain("Advertised fake model").And.NotContain("exact-model");
+        if (changedAccount)
+        {
+            f.ViewModel.ProviderFieldPreviewStatus.Should().Contain("Account: old-account.").And.Contain("Account: account.");
+        }
         await f.ViewModel.CancelProviderFieldCommand.ExecuteAsync();
         f.Dispatcher.DeferPosts = true;
         await f.AppProviderConfiguration.InvokeToolAsync(Kora.Core.Tools.ProviderSettingsTools.Propose,
@@ -84,12 +96,12 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("list providers.app.models for Claude");
+        await f.RunAsync("list settings.providers.models for Claude");
         f.ViewModel.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Claude);
         f.ViewModel.ProviderProfileModels.Should().ContainSingle();
         f.ProfilePreferences.Writes.Should().Be(0);
         f.ProfileCatalogue.BeforeObservation = () => throw new HttpRequestException("Synthetic offline service");
-        await f.RunAsync("refresh providers.app.profile for Claude");
+        await f.RunAsync("refresh settings.providers.profile for Claude");
         f.ViewModel.ResponseTitle.Should().Be("App provider configuration not confirmed.");
         f.ViewModel.SelectedProviderServiceChoice.Should().BeNull();
         f.ProfilePreferences.Writes.Should().Be(0);
@@ -125,10 +137,10 @@ public sealed partial class MainViewModelTests
             await f.AppProviderConfiguration!.InvokeToolAsync(Kora.Core.Tools.ProviderSettingsTools.Propose,
                 """{"service":"Copilot"}""", () => true, TestContext.Current.CancellationToken);
         }
-        await f.RaiseActivatedTranscriptAsync("Kora, review providers.app.suggestion", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, review settings.providers.suggestion", 1);
         f.ViewModel.CanConfirmProviderField.Should().BeTrue();
         var confirmation = f.ViewModel.ProviderFieldConfirmationId;
-        await f.RunAsync($"cancel providers.app.profile {confirmation:D}");
+        await f.RunAsync($"cancel settings.providers.profile {confirmation:D}");
         f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Claude);
         f.ProfilePreferences.Writes.Should().Be(1);
         await f.ViewModel.DiscardProviderSuggestionCommand.ExecuteAsync();
@@ -143,21 +155,41 @@ public sealed partial class MainViewModelTests
         f.Voice.Microphones = [new MicrophoneDevice("voice-fixture", "Synthetic microphone")];
         f.Voice.DefaultMicrophoneId = "voice-fixture";
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("set providers.app.default-service to Claude");
+        await f.RunAsync("set settings.providers.default-service to Claude");
         var before = f.ProfilePreferences.Value!.Serialize();
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ProfileCatalogue.Refreshes.Should().Contain(ProviderService.Copilot);
         f.ViewModel.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Copilot);
-        await f.RaiseActivatedTranscriptAsync("Kora, refresh providers.app.profile", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, refresh settings.providers.profile", 1);
         f.ProfileCatalogue.Refreshes.Should().Contain(ProviderService.Claude);
         f.ProfilePreferences.Value.Serialize().Should().Be(before);
         f.ViewModel.ProviderSelectedServiceStatus.Should().Contain("has no models available right now");
         f.ViewModel.ProviderProfileModels.Should().BeEmpty();
         f.ViewModel.CanSaveProviderProfile.Should().BeFalse();
-        f.Voice.StartedPhrases.Should().Contain("refresh providers.app.profile");
+        f.Voice.StartedPhrases.Should().Contain("refresh settings.providers.profile");
 
+    }
+
+    [Fact]
+    public async Task ARefreshKeepsItsServiceSelectedWhenItsOwnChangeNotificationArrivesLate()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await f.ViewModel.InitializeAsync();
+        await f.RunAsync("set settings.providers.default-service to Claude");
+        await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
+        f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
+        f.Dispatcher.DeferPosts = true;
+
+        await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
+        f.Dispatcher.FlushPosts();
+
+        f.ProfileCatalogue.Refreshes.Should().Contain(ProviderService.Copilot);
+        f.ViewModel.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Copilot,
+            "the refresh's own change notification is already shown and must not return the page to the saved service");
+        f.ProfilePreferences.Value!.Service.Should().Be(ProviderService.Claude);
     }
 
     [Theory]
@@ -176,22 +208,22 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ProviderProfileConfigurationStatus.Should().Contain(Kora.Application.Presentation.SettingsText.Service(expected));
         f.ViewModel.ProviderProfileModels.Should().BeEmpty();
         f.ViewModel.CanSaveProviderProfile.Should().BeFalse();
-        await f.RunAsync("set providers.app.default-service to Claude");
+        await f.RunAsync("set settings.providers.default-service to Claude");
         f.ProfilePreferences.Value!.Service.Should().Be(ProviderService.Claude);
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Codex);
         f.ViewModel.CanSaveProviderService.Should().BeTrue();
         await f.ViewModel.SaveProviderServiceCommand.ExecuteAsync();
         f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Codex);
-        await f.RunAsync("sign in providers.app.service");
+        await f.RunAsync("sign in settings.providers.default-service");
         f.ViewModel.ResponseBody.Should().Contain("Unavailable: choose Claude or GitHub Copilot as the default service to sign in");
         await f.ViewModel.ResetProviderServiceCommand.ExecuteAsync();
         f.ProfilePreferences.Value.Service.Should().Be(expected);
-        await f.RaiseActivatedTranscriptAsync("Kora, set providers.app.default-service to Copilot", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.providers.default-service to Copilot", 1);
         f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Copilot);
         f.ProfilePreferences.Pending.Should().BeFalse();
         f.ProviderPreferences.Mode.Should().BeNull();
-        f.Voice.StartedPhrases.Should().Contain("set providers.app.default-service to Claude");
+        f.Voice.StartedPhrases.Should().Contain("set settings.providers.default-service to Claude");
         f.TextToSpeech.SpokenText.Should().BeNull();
 
     }
@@ -292,8 +324,8 @@ public sealed partial class MainViewModelTests
         var copilot = 0;
         f.ViewModel.ClaudeAccountSetupRequested += (_, _) => claude++;
         f.ViewModel.CopilotAccountSetupRequested += (_, _) => copilot++;
-        await f.RunAsync("set providers.app.default-service to " + service);
-        await f.RunAsync("sign in providers.app.service");
+        await f.RunAsync("set settings.providers.default-service to " + service);
+        await f.RunAsync("sign in settings.providers.default-service");
         f.ViewModel.ResponseBody.Should().Contain(outcome).And.Contain("Nothing was sent or saved");
         claude.Should().Be(service == ProviderService.Claude ? 1 : 0);
         copilot.Should().Be(service == ProviderService.Copilot ? 1 : 0);
@@ -303,7 +335,7 @@ public sealed partial class MainViewModelTests
     public async Task Copilot_sign_in_state_switches_the_settings_action_and_rejects_empty_status()
     {
         var f = await Fixture.CreateInitializedAsync();
-        f.ViewModel.CopilotAccountStatus.Should().Be("Not signed in.");
+        f.ViewModel.CopilotAccountStatus.Should().Be("Not signed in. Use the sign-in button below to connect this account.");
         f.ViewModel.CopilotAccountAction.Should().Be("Sign in with GitHub");
         var changed = new List<string?>();
         f.ViewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
@@ -344,7 +376,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SelectedProviderContext = model.Context[0];
         await f.ViewModel.SaveProviderProfileCommand.ExecuteAsync();
         f.ProfilePreferences.Value!.For(ProviderService.Local)!.Model.Should().Be(model.Id);
-        await f.RunAsync("set providers.app.profile to exact-model managed-effort managed-window for account at 1");
+        await f.RunAsync("set settings.providers.profile to exact-model managed-effort managed-window for account at 1");
         f.ViewModel.ResponseBody.Should().Contain("Desired configuration saved only");
         await f.ViewModel.ResetProviderProfileCommand.ExecuteAsync();
         f.ProfilePreferences.Value.For(ProviderService.Local).Should().BeNull();
@@ -370,10 +402,10 @@ public sealed partial class MainViewModelTests
         var context = field is "context" ? "unknown-window" : "managed-window";
         var account = field is "account" ? "other-account" : "account";
         var revision = field is "revision" ? "2" : "1";
-        await f.RunAsync($"set providers.app.profile to {model} {reasoning} {context} for {account} at {revision}");
+        await f.RunAsync($"set settings.providers.profile to {model} {reasoning} {context} for {account} at {revision}");
         f.ViewModel.ResponseTitle.Should().Be("App provider configuration not confirmed.");
         f.ProfilePreferences.Value.Should().BeNull();
-        f.ViewModel.ProviderProfileConfigurationStatus.Should().Contain("unavailable");
+        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. Provider profile state/evidence is unconfirmed. Inspect saved selections and audit/control receipts before explicit repair and refresh; no fallback or retry.");
 
     }
 
@@ -391,14 +423,14 @@ public sealed partial class MainViewModelTests
         missing.ViewModel.ProviderProfileModels.Should().BeEmpty();
         missing.ViewModel.ProviderProfileDraftStatus.Should().BeEmpty();
         missing.ViewModel.ProviderProfileConfigurationStatus.Should().Contain("unavailable");
-        await missing.RunAsync("reset providers.app.default-service");
+        await missing.RunAsync("reset settings.providers.default-service");
 
         var f = new Fixture(enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         await f.ViewModel.Invoking(model => model.SaveProviderServiceCommand.ExecuteAsync()).Should().ThrowAsync<InvalidOperationException>();
         await f.ViewModel.Invoking(model => model.SaveProviderProfileCommand.ExecuteAsync()).Should().ThrowAsync<InvalidOperationException>();
-        await f.RunAsync("set providers.app.default-service to Unknown");
+        await f.RunAsync("set settings.providers.default-service to Unknown");
         f.ViewModel.ResponseTitle.Should().Be("App provider scope or exact choice required.");
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
@@ -477,7 +509,7 @@ public sealed partial class MainViewModelTests
             if (stage is "presentation" && string.Equals(args.PropertyName, nameof(f.ViewModel.ResponseBody), StringComparison.Ordinal))
             { f.Session.IsUnlocked = false; }
         };
-        await f.RunAsync("get providers.app.profile");
+        await f.RunAsync("get settings.providers.profile");
         f.ProfilePreferences.Value.Should().BeNull();
 
     }

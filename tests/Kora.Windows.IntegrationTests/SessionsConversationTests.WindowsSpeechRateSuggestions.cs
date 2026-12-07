@@ -44,7 +44,7 @@ public sealed partial class SessionsConversationTests
             rate.Observe();
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
             var expected = new WindowsSpeechRate(value ?? WindowsSpeechRate.Default.Value);
-            var adapter = new SummaryAnswerAdapter(value is null ? "reset speech.windows-rate" : "set speech.windows-rate to -1");
+            var adapter = new SummaryAnswerAdapter(value is null ? "reset settings.speech-audio.output.windows-rate" : "set settings.speech-audio.output.windows-rate to -1");
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             model.BindWindowsSpeechRateSuggestions((message, eligible, validate, token) =>
@@ -113,7 +113,7 @@ public sealed partial class SessionsConversationTests
             NullLogger<WindowsSpeechRateConfigurationService>.Instance);
         rate.Observe();
         using var policy = new CallCommunicationPolicy(new SummaryCallState());
-        await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set speech.windows-rate to -1"));
+        await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set settings.speech-audio.output.windows-rate to -1"));
         var model = composed.Model;
         model.BindWindowsSpeechRateSuggestions((message, eligible, validate, token) =>
             WindowsSpeechRateSuggestionReview.ReviewAsync(rate, policy, f.Time, message, eligible, validate, token),

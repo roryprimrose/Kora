@@ -356,7 +356,7 @@ public sealed partial class DetailContentView : UserControl
             if (!findSpan.Focus())
             {
                 state.CancelFind();
-                state.ReportStatus("Literal Find focus unavailable; no match or focus claimed.");
+                state.ReportStatus("Literal Find focus unavailable; no match was selected and focus was not moved.");
             }
             if (!state.FindAvailable || generation != state.Generation) { RequestClose(); }
         }
@@ -395,7 +395,7 @@ public sealed partial class DetailContentView : UserControl
                     if (IsCurrent() && reader.Focus() && IsCurrent())
                     {
                         revealedMatch = new(start, length);
-                        state.ReportStatus("Selected the exact literal occurrence in its admitted reader text; no source was read or copied.");
+                        state.ReportStatus("Selected the exact text match in the current reader. No source was read or copied.");
                         return;
                     }
                 }
@@ -450,7 +450,7 @@ public sealed partial class DetailContentView : UserControl
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            state.ReportStatus("Copy failed or is unconfirmed; no successful clipboard write is claimed.");
+            state.ReportStatus("The clipboard copy failed or could not be confirmed. Check the clipboard before copying again; no successful write is confirmed.");
         }
     }
 

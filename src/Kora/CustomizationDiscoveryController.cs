@@ -384,7 +384,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                     if (!Current()) { return; }
                     opened.Result.Text = receipt.Message.AssistantResponse?.Body
                         ?? $"Retained skill terminal: {receipt.Message.Outcome} / {receipt.Message.Reason}. No answer was fabricated.";
-                    opened.Status.Text = "Actual shared-skill answer or terminal retained in the original conversation for the unchanged original task.";
+                    opened.Status.Text = "The actual shared-skill answer or final outcome was saved in the original conversation for the unchanged task.";
                     proposed.Dispose();
                 }
             }
@@ -400,9 +400,8 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 var receipt = await conversation.SubmitCustomizationDiscovery(reviewed, Current, token);
                 if (!Current()) { return; }
                 opened.Result.Text = receipt.Message.AssistantResponse?.Body
-                    ?? $"Retained terminal: {receipt.Message.Outcome} / {receipt.Message.Reason}. "
-                        + (reviewed.SourceFailure?.Message ?? "No answer or invocation was fabricated.");
-                opened.Status.Text = "Original request and genuine answer or terminal retained in the selected conversation. No customization was invoked.";
+                    ?? "The requested operation failed or could not be confirmed. Inspect its original request and final outcome in the selected conversation before another request; completion or undo is not confirmed.";
+                opened.Status.Text = "The original request and actual answer or final outcome were saved in the selected conversation. No customization was run.";
                 agentProposal = reviewed.AgentProposal;
                 opened.ReviewAgent.IsEnabled = agentProposal is not null && reviewAgent is not null;
                 skillProposal = receipt.Message.Outcome == Kora.Core.Dependencies.ModelTurnOutcome.Succeeded ? reviewed.SkillProposal : null;
@@ -412,7 +411,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
         catch (OperationCanceledException)
         {
             activity?.Complete(HostOperationOutcome.Cancelled);
-            if (ReferenceEquals(window, opened) && opened is not null) { opened.Status.Text = "Discovery cancelled. Owned resources are being joined; nothing was activated."; }
+            if (ReferenceEquals(window, opened) && opened is not null) { opened.Status.Text = "Discovery cancelled. Waiting for its resources to finish stopping. Nothing was activated."; }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -423,10 +422,9 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
             {
                 opened.Confirm.IsEnabled = false;
                 opened.ReviewAgent.IsEnabled = false;
-                opened.Status.Text = exception is CustomizationDiscoverySourceException sourceFailure
-                    ? sourceFailure.Message : exception is Kora.Core.Conversation.ConversationSubmissionUnconfirmedException { InnerException: { } cause }
-                        ? "Conversation retention is unconfirmed (" + cause.GetType().Name + "). Inspect the exact conversation without repeating this request."
-                        : "Discovery unavailable, stale, revoked or invalid (" + exception.GetType().Name + "). Choose fresh sources and inspect the exact conversation before retrying.";
+                opened.Status.Text = exception is Kora.Core.Conversation.ConversationSubmissionUnconfirmedException
+                    ? "Saving the conversation could not be confirmed. Inspect the exact conversation without repeating this request."
+                    : "The customization search is unavailable, changed, no longer allowed or invalid. No complete result is confirmed. Choose fresh sources and inspect the exact conversation before starting a new review.";
             }
             main.ReportHostInteractionFailure("The customization search didn't finish, and nothing was turned on. Check the conversation before trying again.");
         }
@@ -498,7 +496,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
     {
         public override string ToString() => $"{Number}. {Source.Scope} / {Source.Kind} / {Source.Name} - PRIVATE source: {Source.Location}";
     }
-    private sealed record TargetChoice(SessionWorkspaceEntry Entry, int Number)
+    internal sealed record TargetChoice(SessionWorkspaceEntry Entry, int Number)
     {
         public override string ToString() => $"{Number}. " + (Entry.Metadata?.Name.Value ?? $"Active conversation {Entry.Authority.SessionId.Value:D}");
     }

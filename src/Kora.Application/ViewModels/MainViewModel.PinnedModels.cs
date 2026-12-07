@@ -125,7 +125,7 @@ public sealed partial class MainViewModel
             or UnauthorizedAccessException or OperationCanceledException or TimeoutException or HttpRequestException)
         {
             ApplicationLog.Error(logger, exception, "Changing pinned models");
-            if (!disposed) { ShowFailure("Pinned models unchanged.", exception.Message + " Nothing was changed."); }
+            if (!disposed) { ShowFailure("Pinned models unchanged.", "The cause is unknown. No safe recovery is currently available from this message." + " Nothing was changed."); }
         }
         finally
         {

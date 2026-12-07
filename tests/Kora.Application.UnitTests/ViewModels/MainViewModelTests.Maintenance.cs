@@ -38,7 +38,7 @@ public sealed partial class MainViewModelTests
     public void Maintenance_entry_projects_passive_status_without_changing_existing_version_question()
     {
         var fixture = new Fixture();
-        fixture.ViewModel.MaintenanceStatus.Should().Contain("Unknown");
+        fixture.ViewModel.MaintenanceStatus.Should().Be("Releases haven't been checked yet. Open Settings > Maintenance to review the check before allowing it.");
         fixture.ViewModel.ShowMaintenance();
         var opened = 0;
         fixture.ViewModel.MaintenanceRequested += (_, _) => opened++;

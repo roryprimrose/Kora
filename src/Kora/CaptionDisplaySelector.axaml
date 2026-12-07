@@ -7,7 +7,7 @@
   <StackPanel Spacing="4">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Caption screen — until {0} restarts'}" TextWrapping="Wrap" />
-      <controls:SettingActionsButton Grid.Column="1" SettingName="Caption screen" SettingIds="display.speech-text-screen"
+      <controls:SettingActionsButton Grid.Column="1" SettingName="Caption screen" SettingIds="settings.responses.presentation.speech-text-screen"
                                      IsEnabled="{Binding CanSelect}">
         <controls:SettingActionsButton.Flyout>
           <MenuFlyout>

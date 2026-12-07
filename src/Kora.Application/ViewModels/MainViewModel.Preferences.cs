@@ -130,7 +130,7 @@ public sealed partial class MainViewModel
                 {
                     if (disposed) { return; }
                     try { ApplicationLog.Error(logger, exception, "Applying a native preference change"); }
-                    finally { ShowFailure("Preference change not confirmed.", exception.Message); }
+                    finally { ShowFailure("Preference change not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
                 }
                 finally { if (!disposed) { OnPropertyChanged(next.Key); } }
             }

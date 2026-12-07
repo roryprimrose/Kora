@@ -245,7 +245,7 @@ public sealed partial class MainViewModelTests
         {
             await fixture.RunAsync("session list");
             fixture.ViewModel.ResponseTitle.Should().Be("Session command not confirmed.");
-            fixture.ViewModel.ResponseBody.Should().Contain("no rollback").And.Contain("exact ID and revisions");
+            fixture.ViewModel.ResponseBody.Should().Contain("no rollback").And.Contain("original request and audit records");
         }
         fixture.HostStore.Records.Should().NotContain(record => record.State == HostTaskState.Succeeded);
     }

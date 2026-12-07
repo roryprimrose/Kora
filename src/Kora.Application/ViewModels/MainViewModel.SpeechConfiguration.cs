@@ -107,7 +107,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or InvalidOperationException)
         {
-            ShowInformation("Choose an installed speech setting.", exception.Message);
+            ReportSpeechChoiceFailure(option, current, exception);
             return;
         }
         ApplySpeechProposal(proposal);
@@ -173,7 +173,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or InvalidOperationException)
         {
-            ShowInformation("Choose an installed speech setting.", exception.Message);
+            ReportSpeechChoiceFailure(descriptor.Option, current, exception);
             return Task.CompletedTask;
         }
         return uiDispatcher.InvokeAsync(() =>
@@ -186,12 +186,23 @@ public sealed partial class MainViewModel
         });
     }
 
+    private void ReportSpeechChoiceFailure(SpeechOption option, SpeechConfigurationState current, Exception exception)
+    {
+        Diagnostics.ApplicationLog.Error(logger, exception, "Preparing a speech preference change");
+        var descriptor = SpeechOptionRegistry.Get(option);
+        var recovery = descriptor.IsSummaryLimit
+            ? current.SummaryLimitsRecovery ?? "Choose a whole number within the sentence or word limit shown in Settings."
+            : current.Recovery ?? "Choose one installed provider or voice listed in Settings. Missing or ambiguous voices cannot be selected.";
+        ShowInformation("Choose an installed speech setting.", recovery,
+            actions: [new(ResponseActionKind.OpenSettings, "Open speech setting", descriptor.Id)]);
+    }
+
     private static string DescribeSpeechConfiguration(SpeechConfigurationState state) =>
-        $"schema {SpeechOptionRegistry.SchemaVersion}; speech.provider = {state.Selection?.ProviderId ?? "invalid"}; speech.voice = {state.Selection?.VoiceId ?? "default"}; "
+        $"schema {SpeechOptionRegistry.SchemaVersion}; settings.speech-audio.setup.provider = {state.Selection?.ProviderId ?? "invalid"}; settings.speech-audio.output.voice = {state.Selection?.VoiceId ?? "default"}; "
         + $"effective voice = {state.EffectiveVoice?.Id ?? "unavailable"}; revision {state.Revision}; "
         + (state.IsSaved ? "saved selection. " : "unsaved selection defaults. ") + (state.Recovery ?? "Ready installed assets.")
-        + $" speech.summary-sentences = {state.SummaryLimits?.Sentences.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
-        + $"speech.summary-words = {state.SummaryLimits?.Words.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
+        + $" settings.speech-audio.output.summary-sentences = {state.SummaryLimits?.Sentences.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
+        + $"settings.speech-audio.output.summary-words = {state.SummaryLimits?.Words.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
         + (state.AreSummaryLimitsSaved ? "saved limits. " : "unsaved limit defaults. ")
         + (state.SummaryLimitsRecovery ?? "Ordinary speech must fit both caps; no truncation; full visual results are preserved.");
 }

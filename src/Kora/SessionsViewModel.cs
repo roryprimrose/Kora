@@ -68,7 +68,21 @@ internal sealed partial class SessionsViewModel(
     private SessionHistoryEvent? selectedHistory;
     private string historySessionId = string.Empty;
     private string nameDraft = string.Empty;
-    private string status = string.Empty;
+    private string statusValue = string.Empty;
+    private long statusRevision;
+    private SettingsFeedbackActions? statusFeedback;
+    private Func<SettingsFeedbackActions?>? captureDetailsFeedback;
+    private string status
+    {
+        get => statusValue;
+        set
+        {
+            statusValue = value;
+            statusRevision++;
+            statusFeedback = null;
+            OnPropertyChanged(nameof(StatusFeedback));
+        }
+    }
     private string detail = string.Empty;
     private bool busy;
     private bool refreshingWork;
@@ -228,6 +242,8 @@ internal sealed partial class SessionsViewModel(
         set { nameDraft = value; OnPropertyChanged(); Notify(); }
     }
     public string Status => status;
+    public SettingsFeedbackActions? StatusFeedback => statusFeedback;
+    internal void BindDetailsFeedback(Func<SettingsFeedbackActions?> capture) => captureDetailsFeedback = capture;
     public string Detail
     {
         get => eventDetailPresented && !EventSourceCurrent ? string.Empty : detail;
@@ -274,6 +290,17 @@ internal sealed partial class SessionsViewModel(
         if (expectedReference is { } reference && content.Reference != reference)
         { throw new InvalidDataException("The original activity revision is unavailable; no replacement was opened."); }
         status = present(content);
+        if (captureDetailsFeedback?.Invoke() is { } feedback)
+        {
+            var revision = statusRevision;
+            var control = access.ControlRevision;
+            SettingsFeedbackActions? frame = null;
+            frame = new(feedback.Actions, () => !closed && !busy && access.CanInspect
+                && control == access.ControlRevision && selected?.Authority.SessionId == subject && selectionEpoch == epoch
+                && revision == statusRevision && ReferenceEquals(statusFeedback, frame) && feedback.IsCurrent);
+            statusFeedback = frame;
+            OnPropertyChanged(nameof(StatusFeedback));
+        }
         RememberSelectedDetail(DetailPart.History, record.Id);
     }, passive: true);
     public bool CanHistory => CanRead && Guid.TryParseExact(historySessionId, "D", out var id) && id != Guid.Empty;
@@ -350,7 +377,7 @@ internal sealed partial class SessionsViewModel(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ReportComposerCloseFailure(exception);
-            status = "Kora couldn't open the delete review because the message box changed. Your unsent messages are kept. Check them, then try again.";
+            status = $"{AssistantNameDisplay.Current.Name} couldn't open the delete review because the message box changed. Your unsent messages are kept. Check them, then try again.";
             return false;
         }
     }
@@ -388,7 +415,7 @@ internal sealed partial class SessionsViewModel(
             + ", durable file attachments " + preview.Attachments.ToString(CultureInfo.InvariantCulture)
             + ", provider overrides " + preview.ProviderProfiles.ToString(CultureInfo.InvariantCulture)
             + ", conversation messages " + preview.ConversationMessages.ToString(CultureInfo.InvariantCulture)
-            + ", Kora chat replies " + preview.KoraEntries.ToString(CultureInfo.InvariantCulture)
+            + $", {AssistantNameDisplay.Current.Name} session replies " + preview.KoraEntries.ToString(CultureInfo.InvariantCulture)
             + ", saved conversation drafts " + preview.SavedConversationDrafts.ToString(CultureInfo.InvariantCulture)
             + ", screenshots " + preview.Screenshots.ToString(CultureInfo.InvariantCulture)
             + "\n" + SessionDispositionPreview.Scope;
@@ -443,7 +470,7 @@ internal sealed partial class SessionsViewModel(
 
     private static string DescribeDispositionReadback(SessionDispositionPreview preview) =>
         "Logically delete conversation: " + (preview.Session.Metadata?.Name.Value ?? "Unnamed conversation")
-        + FormattableString.Invariant($". Questions {preview.Questions}; session grants {preview.ScopedGrants}; observations {preview.Observations}; waits {preview.Waits}; attachments {preview.Attachments}; knowledge-source bindings {preview.KnowledgeSourceBindings}; provider overrides {preview.ProviderProfiles}; retained conversation messages {preview.ConversationMessages}; Kora replies {preview.KoraEntries}; saved legacy text {preview.SavedConversationDrafts}; screenshots {preview.Screenshots}. ")
+        + FormattableString.Invariant($". Questions {preview.Questions}; session grants {preview.ScopedGrants}; observations {preview.Observations}; waits {preview.Waits}; attachments {preview.Attachments}; knowledge-source bindings {preview.KnowledgeSourceBindings}; provider overrides {preview.ProviderProfiles}; retained conversation messages {preview.ConversationMessages}; {AssistantNameDisplay.Current.Name} replies {preview.KoraEntries}; saved legacy text {preview.SavedConversationDrafts}; screenshots {preview.Screenshots}. ")
         + SessionDispositionPreview.Scope;
 
     public Task ConfirmDispositionAsync() => RunAsync(async () =>
@@ -751,12 +778,12 @@ internal sealed partial class SessionsViewModel(
             else if (dispatchControl && !closed && access.CanInspect)
             {
                 queueSnapshot = null;
-                status = "Kora isn't sure whether the queue change was made. Refresh the session to check before trying again.";
+                status = $"{AssistantNameDisplay.Current.Name} isn't sure whether the queue change was made. Refresh the session to check before trying again.";
             }
             else if (routineNoticeControl && !closed && access.CanInspect)
             {
                 ClearLocalEvents();
-                status = "Kora isn't sure whether the quiet notices setting changed. Refresh the session to check before trying again.";
+                status = $"{AssistantNameDisplay.Current.Name} isn't sure whether the quiet notices setting changed. Refresh the session to check before trying again.";
             }
             else if (!passive || closed || !access.CanInspect
                 || !busy && selected?.Authority.SessionId == subject && selectionEpoch == epoch)
@@ -767,7 +794,7 @@ internal sealed partial class SessionsViewModel(
                 ClearSelection();
                 clearedPresentation = true;
                 RequestListReload();
-                status = "That stopped before it finished, and Kora isn't sure whether anything changed. Check the session before trying again.";
+                status = $"That stopped before it finished, and {AssistantNameDisplay.Current.Name} isn't sure whether anything changed. Check the session before trying again.";
             }
             else { status = "That stopped because you chose a different session. Try again if you still need it."; }
             activity.Complete(HostOperationOutcome.Cancelled);
@@ -786,12 +813,12 @@ internal sealed partial class SessionsViewModel(
             else if (dispatchControl && !closed && access.CanInspect)
             {
                 queueSnapshot = null;
-                status = "Kora couldn't change the queue, and isn't sure of its current state. Refresh the session to check before trying again.";
+                status = $"{AssistantNameDisplay.Current.Name} couldn't change the queue, and isn't sure of its current state. Refresh the session to check before trying again.";
             }
             else if (routineNoticeControl)
             {
                 ClearLocalEvents();
-                eventUnavailable = "Kora couldn't change the quiet notices setting. Refresh the session to see the current setting, then try again.";
+                eventUnavailable = $"{AssistantNameDisplay.Current.Name} couldn't change the quiet notices setting. Refresh the session to see the current setting, then try again.";
                 status = eventUnavailable;
             }
             else if (!passive || !busy && selected?.Authority.SessionId == subject)
@@ -802,7 +829,7 @@ internal sealed partial class SessionsViewModel(
                 ClearSelection();
                 clearedPresentation = true;
                 RequestListReload();
-                status = "Sessions aren't available right now. " + exception.Message;
+                status = "Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);

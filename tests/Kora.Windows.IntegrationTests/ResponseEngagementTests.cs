@@ -26,7 +26,7 @@ public sealed class ResponseEngagementTests
         await HeadlessSession.RunAsync(async () =>
         {
             var time = new InteractionStorageFixture.Clock { UseFrozenTimers = true };
-            var args = SettingOverrideArguments.Parse(["--response-window.always-show=true"]);
+            var args = SettingOverrideArguments.Parse(["--settings.appearance.response-window.always-show=true"]);
             using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), timeProvider: time,
                 appearancePreferencesFactory: args.Apply);
             await fixture.InitializeAsync();

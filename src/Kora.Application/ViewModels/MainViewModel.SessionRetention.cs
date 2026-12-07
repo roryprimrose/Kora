@@ -12,7 +12,7 @@ public sealed partial class MainViewModel
     private int selectedSessionArchiveDays = 1;
     private int selectedSessionDeleteDays = 30;
     private Func<bool> sessionRetentionNativeLifetime = static () => false;
-    private string sessionRetentionStatus = "Session retention unavailable.";
+    private string sessionRetentionStatus = "Conversation retention hasn't been loaded. Use Refresh from its menu in Settings > Sessions to check it.";
 
     public IReadOnlyList<int> SessionRetentionChoices { get; } = Enumerable.Range(1, SessionRetentionSettings.MaximumDays).ToArray();
     public int? SavedSessionArchiveDays => sessionRetentionConfiguration?.Available == true
@@ -80,9 +80,9 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or ArgumentOutOfRangeException)
         {
-            SessionRetentionStatus = "Session retention unavailable: " + exception.Message;
+            SessionRetentionStatus = "Session retention unavailable: " + "The cause is unknown. No safe recovery is currently available from this message.";
             ApplicationLog.Error(logger, exception, "Configuring future-only session retention");
-            ShowFailure("Session retention unavailable.", exception.Message);
+            ShowFailure("Conversation retention hasn't been loaded. Use Refresh from its menu in Settings > Sessions to check it.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {

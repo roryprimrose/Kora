@@ -1,4 +1,6 @@
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
@@ -12,9 +14,12 @@ public sealed partial class MainWindow
             windowActionFailed = true;
             DesktopLog.Error(logger, exception, "Following the Windows animation preference");
             HidePresenceWindow();
-            viewModel.ReportPresenceRendererStatus($"Animation preference unavailable. Choose another animation mode in Settings or restart {AssistantNameDisplay.Current.Name}.");
+            var detail = $"{AssistantNameDisplay.Current.Name} couldn't read the Windows animation setting, so the animation is hidden. Choose another mode in Animation mode.";
+            viewModel.ReportPresenceRendererStatus(detail);
             viewModel.ReportHostInteractionFailure(
-                $"{AssistantNameDisplay.Current.Name} couldn't read the Windows animation setting, so the animation is hidden. "
-                + $"Choose another animation mode in Settings or restart {AssistantNameDisplay.Current.Name}.");
+                "Window animation", detail,
+                [new(ResponseActionKind.OpenSettings, "Change Animation mode",
+                    "settings.appearance.presence.native-presence-renderer")],
+                () => windowActionFailed && viewModel.CanRevealPrivatePresentation);
         }, HostActivityLayer.Desktop, HostOperation.Presentation);
 }

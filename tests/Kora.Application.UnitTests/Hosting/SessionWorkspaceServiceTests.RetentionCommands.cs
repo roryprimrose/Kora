@@ -214,8 +214,8 @@ public sealed partial class SessionWorkspaceServiceTests
                 fixture.TaskWrites.Should().BeEmpty();
                 text.Should().Contain(named ? "Exact target" : "Unnamed session").And.Contain(id.ToString("D"))
                     .And.Contain(keep ? "Keep this session" : "Use ordinary retention")
-                    .And.Contain(before.State.ArchiveDue.ToString("O", System.Globalization.CultureInfo.InvariantCulture))
-                    .And.Contain(before.State.DeleteDue.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+                    .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(before.State.ArchiveDue))
+                    .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(before.State.DeleteDue));
                 HostActivity.Current!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
                 spoken = true;
                 return Task.CompletedTask;

@@ -186,7 +186,7 @@
               <TextBox Text="{Binding HistoryMaximumOtherRequestedGrants}" PlaceholderText="nonnegative integer; empty means Any"
                        AutomationProperties.Name="Exact grant history other requested grant references Max inclusive, empty means Any, typing performs no read" MinWidth="220" />
             </StackPanel>
-            <TextBlock Text="Collateral counts concern only the validated committed envelope, not identities, details, execution, completeness or authority. Correlation metadata only, not authority or session selection. Request IDs match only the committed envelope, not the viewer or original grant proposal. Absent means a validated committed event without an approval ID, not unknown."
+            <TextBlock Text="Related-reference counts describe only the checked, committed record. They do not identify related items or prove execution, completeness or permission. Correlation metadata does not select a session or grant permission. Request IDs match only this committed record, not the viewer or original grant proposal. Absent means a checked committed event with no approval ID; it does not mean unknown."
                        TextWrapping="Wrap" MaxWidth="400" />
           </WrapPanel>
           </ScrollViewer>

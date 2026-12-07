@@ -58,9 +58,9 @@ public sealed class AttachmentCataloguePreparationCommandTests
             SpeechInputCommand.Parse(text, "Kora").Should().BeNull();
         }
         foreach (var text in LiteralFindVoiceCommand.FixedPhrases.Concat(SpeechInputCommand.FixedPhrases)
-            .Append("find text needle").Append("review speech.input install exact-component"))
+            .Append("find text needle").Append("review settings.speech-audio.input.components install exact-component"))
         { AttachmentCataloguePreparationCommand.Parse(text, "Kora").Should().BeNull(); }
-        foreach (var text in new[] { "Read skill source find text needle", "Cancel reading skill source speech.input components" })
+        foreach (var text in new[] { "Read skill source find text needle", "Cancel reading skill source settings.speech-audio.input.components components" })
         {
             LiteralFindVoiceCommand.Parse(text, "Kora").Should().BeNull();
             SpeechInputCommand.Parse(text, "Kora").Should().BeNull();

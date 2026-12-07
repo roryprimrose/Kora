@@ -93,14 +93,18 @@ public sealed partial class MainViewModel
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Cancelled, "user-cancelled");
-            ShowInformation("GitHub Copilot CLI setup cancelled.", "Refresh readiness to check what changed.");
+            ShowInformation("GitHub Copilot CLI setup cancelled.",
+                "Open Readiness and choose Refresh to check what changed before installing or updating again.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness")]);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
         {
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "setup-failed");
             ApplicationLog.Error(logger, exception, "Installing the GitHub Copilot CLI");
-            ShowFailure("GitHub Copilot CLI setup failed.", exception.Message);
+            ShowFailure("GitHub Copilot CLI setup failed.",
+                "Setup could not be confirmed. Open Readiness and choose Refresh to check what changed before installing or updating again.",
+                [new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness")]);
         }
         finally
         {

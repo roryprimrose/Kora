@@ -13,7 +13,7 @@ internal sealed class ClarificationExchange(ConversationMessage message, Func<bo
     internal bool IsCurrent => admitted();
     internal SessionHistoryPage? Page { get; private set; }
     internal IReadOnlyList<string> Records { get; private set; } = [];
-    internal string Status { get; private set; } = "Reading a bounded retained exchange; historical records are never live responses.";
+    internal string Status { get; private set; } = "Reading a limited page of the saved exchange. History is never a live response.";
 
     internal void Withdraw()
     {
@@ -31,13 +31,13 @@ internal sealed class ClarificationExchange(ConversationMessage message, Func<bo
         var gaps = page.Records.Count(record => record.Kind == SessionHistoryKind.Gap
             || record.Availability == SessionHistoryAvailability.Gap);
         Status = string.Create(CultureInfo.InvariantCulture,
-            $"Historical read only: {exact.Length} exact request/task observations in {page.Records.Length} scanned records. ")
-            + (cursor is null ? "First bounded page. " : "Continuation page; earlier pages are not held here. ")
-            + (page.Next is null ? "End of this fixed history snapshot. " : "Partial exchange: More exchange records advances this same snapshot. ")
-            + (exact.Length == 0 ? "No exact exchange records on this page is not proof that no clarification occurred. " : string.Empty)
-            + (gaps == 0 ? string.Empty : "History gap present; missing records cannot be attributed to this turn. ")
-            + (exact.Any(record => record.Baseline) ? "Baseline observations: earlier order/content is unavailable. " : string.Empty)
-            + "Only retained observations are shown, not a guarantee of a complete exchange. No replay, answer, approval or renewed authority.";
+            $"Saved history only: {exact.Length} observations for this exact request/task among {page.Records.Length} records checked. ")
+            + (cursor is null ? "First page. " : "Later page; earlier pages are not kept here. ")
+            + (page.Next is null ? "End of this fixed history snapshot. " : "The exchange is incomplete; More exchange records advances this same snapshot. ")
+            + (exact.Length == 0 ? "No matching records on this page does not prove that no clarification happened. " : string.Empty)
+            + (gaps == 0 ? string.Empty : "Some history is missing; it cannot be assigned to this turn. ")
+            + (exact.Any(record => record.Baseline) ? "Earlier order and content are unavailable. " : string.Empty)
+            + "Only saved observations are shown; the full exchange is not guaranteed. They are not live answers, approval or renewed permission, and cannot be replayed.";
     }
 
     internal bool Matches(SessionHistoryEvent record) =>

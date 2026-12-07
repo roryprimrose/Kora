@@ -11,10 +11,10 @@ matching actual response playback, not while synthesis is pending or speech is
 suppressed. It does not steal focus when shown.
 
 Exact typed or current-name activated commands are `list speech text settings`,
-`get display.speech-text`, `status display.speech-text`,
-`set display.speech-text to Off`, `set display.speech-text to CurrentUtterance`,
-`set display.speech-text to CurrentSentence`,
-and `reset display.speech-text`. These only inspect/save the device-local
+`get settings.responses.presentation.speech-text`, `status settings.responses.presentation.speech-text`,
+`set settings.responses.presentation.speech-text to Off`, `set settings.responses.presentation.speech-text to CurrentUtterance`,
+`set settings.responses.presentation.speech-text to CurrentSentence`,
+and `reset settings.responses.presentation.speech-text`. These only inspect/save the device-local
 preference; they never speak, replay or open the microphone.
 
 The exact natural command `show the current sentence` saves **CurrentSentence**.
@@ -51,16 +51,16 @@ In Settings choose **Placement** or **DismissalDelay**, inspect, choose an exact
 value, then **Save caption option only**. **Reset selected caption option**
 resets only that option. These device-local options do not enable captions:
 
-- `display.speech-text-placement` - Choices / bounds: `BottomRight`, `BottomLeft`, `TopRight`, `TopLeft` on the chosen working area, 24-DIP margin. Default and reset: `BottomRight`; primary display unless explicitly selected this run
-- `display.speech-text-dismissal-delay` - Choices / bounds: Canonical integer seconds, 0-30. Default and reset: 5
-- `display.speech-text-word-emphasis` - Choices / bounds: `true` / `false`; requires qualified source alignment. Default and reset: `false`
-- `display.speech-text-pin` - Choices / bounds: `true` / `false`, current observed caption only; run-only. Default and reset: `false`
+- `settings.responses.presentation.speech-text-placement` - Choices / bounds: `BottomRight`, `BottomLeft`, `TopRight`, `TopLeft` on the chosen working area, 24-DIP margin. Default and reset: `BottomRight`; primary display unless explicitly selected this run
+- `settings.responses.presentation.speech-text-dismissal-delay` - Choices / bounds: Canonical integer seconds, 0-30. Default and reset: 5
+- `settings.responses.presentation.speech-text-word-emphasis` - Choices / bounds: `true` / `false`; requires qualified source alignment. Default and reset: `false`
+- `settings.responses.presentation.speech-text-pin` - Choices / bounds: `true` / `false`, current observed caption only; run-only. Default and reset: `false`
 
 Each has exact `get/status <id>`, `set <id> to <value>` and `reset <id>`.
 `list speech text settings` discovers the persisted options; exact pin status
 shows its run-only scope. Invalid saved options are rejected, not defaulted.
 
-For optional emphasis choose **Word emphasis (requires qualified alignment)**, inspect the offered value, choose `true` or `false`, then **Save**. The status shows the actual saved/effective preference. Typed or current-name activated input can use `set display.speech-text-word-emphasis to true`; reset saves `false` without changing caption mode, position or delay ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.SpeechText.cs)).
+For optional emphasis choose **Word emphasis (requires qualified alignment)**, inspect the offered value, choose `true` or `false`, then **Save**. The status shows the actual saved/effective preference. Typed or current-name activated input can use `set settings.responses.presentation.speech-text-word-emphasis to true`; reset saves `false` without changing caption mode, position or delay ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.SpeechText.cs)).
 
 **Word emphasis is unavailable in this build:** no exact Windows voice/rate/output profile is qualified. A saved `true` is a request, not a claim that highlighting is active. Unavailable word alignment leaves ordinary sentence/utterance text unchanged; it never estimates timings or starts new speech ([alignment gate](../src/Kora.Windows/Audio/WindowsTextToSpeechService.SentenceAlignment.cs)).
 
@@ -83,7 +83,7 @@ Inspect the display status, then explicitly select a current display or **Use ma
 
 In **Settings > Speech & audio**, drag the **Windows voice speed** slider or use
 the arrow keys; the speed is saved when you let go, and only if it changed. The
-cog offers **Refresh** and **Reset voice speed to normal (0)**. The independent `speech.windows-rate` accepts canonical integer
+cog offers **Refresh** and **Reset voice speed to normal (0)**. The independent `settings.speech-audio.output.windows-rate` accepts canonical integer
 **-10 through 10**, default/reset **0**. These are native Windows engine units,
 not percent, a multiplier or universal words per minute. See the
 [Microsoft API](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.rate?view=net-10.0-pp).
@@ -123,25 +123,25 @@ host-owned, typed appearance service. No model or network is needed. Enter
 **list appearance settings** to inspect the fourteen admitted options, units,
 defaults, bounds, scope and application timing ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs)).
 
-- `appearance.theme` - Default: `system`. Values / units: `system`, `light`, `dark`
-- `appearance.presence-display` - Default: `true`. Values / units: `true`, `false`
-- `appearance.presence-timeout` - Default: `10`. Values / units: 1-60 seconds
-- `appearance.response-timeout` - Default: `5`. Values / units: 1-60 seconds
-- `appearance.presence-size` - Default: `360`. Values / units: 240-600 pixels
-- `appearance.dot-size` - Default: `100`. Values / units: 50-200 percent
-- `appearance.dot-density` - Default: `100`. Values / units: 25-200 percent
-- `appearance.movement-speed` - Default: `100`. Values / units: 25-200 percent
-- `appearance.speech-scaling` - Default: `true`. Values / units: `true`, `false` (visual sizing only)
-- `appearance.speech-scale-amount` - Default: `100`. Values / units: 0-200 percent
-- `appearance.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; native source/detail and complete serialized Evidence bodies only ([domain](../src/Kora.Core/Configuration/ReaderTextScaleSettings.cs))
-- `appearance.native-presence-renderer` - Default: `false`. Values / units: `false` = Avalonia; `true` = Native (experimental); an environment startup default applies only without a saved choice
-- `appearance.reduced-motion` - Default: `false`. Values / units: `true` freezes presence particles; `false` follows Windows, never overrides Windows reduced motion ([precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs))
-- `appearance.conversation-on-right` - Default: `false`. Values / units: `false` = conversation left of reviews and contents in the expanded window; `true` = conversation on the right (**Conversation side** in Settings)
+- `settings.appearance.theme-and-reading.theme` - Default: `system`. Values / units: `system`, `light`, `dark`
+- `settings.appearance.presence.show` - Default: `true`. Values / units: `true`, `false`
+- `settings.appearance.presence.presence-timeout` - Default: `10`. Values / units: 1-60 seconds
+- `settings.appearance.response-window.response-timeout` - Default: `5`. Values / units: 1-60 seconds
+- `settings.appearance.presence.presence-size` - Default: `360`. Values / units: 240-600 pixels
+- `settings.appearance.presence.dot-size` - Default: `100`. Values / units: 50-200 percent
+- `settings.appearance.presence.dot-density` - Default: `100`. Values / units: 25-200 percent
+- `settings.appearance.presence.movement-speed` - Default: `100`. Values / units: 25-200 percent
+- `settings.appearance.presence.speech-scaling` - Default: `true`. Values / units: `true`, `false` (visual sizing only)
+- `settings.appearance.presence.speech-scale-amount` - Default: `100`. Values / units: 0-200 percent
+- `settings.appearance.theme-and-reading.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; native source/detail and complete serialized Evidence bodies only ([domain](../src/Kora.Core/Configuration/ReaderTextScaleSettings.cs))
+- `settings.appearance.presence.native-presence-renderer` - Default: `false`. Values / units: `false` = Avalonia; `true` = Native (experimental); an environment startup default applies only without a saved choice
+- `settings.appearance.theme-and-reading.reduced-motion` - Default: `false`. Values / units: `true` freezes presence particles; `false` follows Windows, never overrides Windows reduced motion ([precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs))
+- `settings.appearance.response-window.conversation-on-right` - Default: `false`. Values / units: `false` = conversation left of reviews and contents in the Workbench; `true` = conversation on the right (**Conversation side** in Settings)
 
-Use **get appearance.theme**, **set appearance.theme to dark**, or
-**reset appearance.theme**; substitute another listed ID and its typed value.
+Use **get settings.appearance.theme-and-reading.theme**, **set settings.appearance.theme-and-reading.theme to dark**, or
+**reset settings.appearance.theme-and-reading.theme**; substitute another listed ID and its typed value.
 Voice input uses the currently configured assistant name, for example
-**"Kora, set appearance.presence-timeout to 15"**.
+**"Kora, set settings.appearance.presence.presence-timeout to 15"**.
 The listed spoken names replace dots and hyphens with spaces:
 **"Kora, set appearance theme to dark"** or
 **"Kora, set appearance presence timeout to 15"**.
@@ -150,7 +150,7 @@ and use the listed units; relative changes, number words and appended units
 are not interpreted. Ambiguous, unknown and out-of-range appearance commands
 show clarification instead of reaching a model or silently clamping.
 
-The **Show presence** control and `appearance.presence-display` setting make
+The **Show presence** control and `settings.appearance.presence.show` setting make
 the animated presence optional. It is displayed by default. Turning it off
 keeps the presence hidden across restarts while response, settings, approval
 and other interactive surfaces remain available.
@@ -161,13 +161,22 @@ The native **Response visibility** and **Keep responses on top** lists share the
 Choose **Always show** or **Hide when idle** (default); the seconds field sits below this list and is disabled for **Always show** ([controls](../src/Kora/SettingsView.axaml)).
 They remain separate from the appearance registry, output response mode, speech captions and content retention ([native setters](../src/Kora.Application/ViewModels/MainViewModel.cs), [command workflow](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
 
-- `response-window.always-show` - Default: `false`. Exact natural on / off: `keep responses visible` / `allow responses to hide`
-- `response-window.topmost` - Default: `CompactOnly`. Exact natural on / off: `keep response window on top` / `stop keeping response window on top`
+- `settings.appearance.response-window.always-show` - Default: `false`. Exact natural on / off: `keep responses visible` / `allow responses to hide`
+- `settings.appearance.response-window.topmost` - Default: `CompactOnly`. Exact natural on / off: `keep response window on top` / `stop keeping response window on top`
+- `settings.appearance.response-window.escape-hides` - Default: `Never`. Values: `Never`, `ChatWindow`, `Workbench`, `Both`.
 
-**Keep responses on top** offers **Never**, **Compact window only** (default), **Expanded window only** and **Always** ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+**Keep responses on top** offers **Never**, **Chat window only** (default), **Workbench only** and **Always** ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+
+**Escape hides Kora** offers **Never** (default), **Chat window**, **Workbench**
+and **Both**. It only hides Kora when no control handles Escape; an open
+dropdown or menu closes first. Hiding preserves work and unsent session text.
+Use `set settings.appearance.response-window.escape-hides to never/chat-window/workbench/both`,
+or the spoken target `escape hides kora`, with `get`, `status`, `set` or `reset`.
+The inline dropdown has the same **Reset setting** and **Copy Setting ID** cog
+as the other response-window preferences.
 Existing saved on/off preferences retain **Always**/**Never** respectively; changing window mode immediately reapplies the chosen policy ([persistence](../src/Kora.Application/Configuration/LocalAppearancePreferences.cs), [window mode](../src/Kora/ResponseWindow.Sessions.cs)).
 
-Use `get/status <exact ID>` or `reset <exact ID>`. Visibility accepts `set response-window.always-show to true/false`; topmost accepts `set response-window.topmost to never/compact/expanded/always`, retaining true/false as Always/Never aliases.
+Use `get/status <exact ID>` or `reset <exact ID>`. Visibility accepts `set settings.appearance.response-window.always-show to true/false`; topmost accepts `set settings.appearance.response-window.topmost to never/compact/expanded/always`, retaining true/false as Always/Never aliases.
 Spoken targets `response window always show` and `response window topmost` also work. Each change preserves its companion, position and timeout ([grammar](../src/Kora.Application/Configuration/ResponseWindowCommand.cs)).
 Inspection distinguishes saved evidence from unsaved defaults, while malformed or changed/uncertain evidence requires explicit inspection/repair before restart, not saving assumed defaults
 ([parser](../src/Kora.Application/Configuration/ResponseWindowCommand.cs), [confirmation](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
@@ -191,14 +200,14 @@ the other backend. Uncertain retirement requires normal exit, not a storage or
 ownership reset. Native remains experimental; this does not qualify laptop
 rendering performance or full physical interaction.
 Both modes keep every visible state gently moving, including coral failures.
-The **Reduced motion** checkbox, **use reduced motion** command or **set appearance.reduced-motion to true** freezes particle movement immediately after confirmed save in both modes. **Follow system motion**, false or reset returns to Windows behavior; Windows reduced motion still wins. Speech sizing and brief colour/visibility transitions remain independent, and hidden or ineligible surfaces do not keep animating ([binding](../src/Kora/Controls/PresenceMotionBinding.cs), [particle consumer](../src/Kora/Controls/PresenceControl.cs)).
+The **Reduced motion** checkbox, **use reduced motion** command or **set settings.appearance.theme-and-reading.reduced-motion to true** freezes particle movement immediately after confirmed save in both modes. **Follow system motion**, false or reset returns to Windows behavior; Windows reduced motion still wins. Speech sizing and brief colour/visibility transitions remain independent, and hidden or ineligible surfaces do not keep animating ([binding](../src/Kora/Controls/PresenceMotionBinding.cs), [particle consumer](../src/Kora/Controls/PresenceControl.cs)).
 
 The preference reloads on restart. A model's exact reduced-motion suggestion still needs separate native review and confirmation. **Undo the last settings change** supports typed and current-name voice review/confirmation; Settings has no undo buttons with the [exact readback safeguards](settings.md#undo-the-last-registered-settings-change). Failed writes remain unconfirmed, without rollback promises ([undo](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
 
 The saved renderer choice overrides `KORA_PRESENCE_RENDERER` on later startups.
 With no saved choice, unset/`avalonia` uses Avalonia and `native` opts into the
 native startup default. Invalid environment values are errors.
-`set appearance.native-presence-renderer to true/false` uses the same audited
+`set settings.appearance.presence.native-presence-renderer to true/false` uses the same audited
 setting and runtime switch as the selector. Saving is not evidence that a
 deferred replacement has completed; inspect the renderer status.
 
@@ -212,7 +221,7 @@ Successful changes update all open visual surfaces without reopening them.
 Speech scaling changes only animation, not audio output or call policy.
 
 **Reading text size** applies an absolute integer percentage immediately; its **Reset setting** action restores 100 ([editor](../src/Kora/SettingsWindow.axaml)).
-Exact commands include `get/status appearance.reader-text-scale`, `set appearance.reader-text-scale to 75` (or 100/200), and `reset appearance.reader-text-scale` ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [ID parser](../src/Kora.Application/Configuration/AppearanceCommand.cs)).
+Exact commands include `get/status settings.appearance.theme-and-reading.reader-text-scale`, `set settings.appearance.theme-and-reading.reader-text-scale to 75` (or 100/200), and `reset settings.appearance.theme-and-reading.reader-text-scale` ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [ID parser](../src/Kora.Application/Configuration/AppearanceCommand.cs)).
 
 Natural exact aliases add `use dark mode`, `use light mode`, `use system theme`, `get/status reader text scale`, `reset reader text scale`, and `set reader text scale to <integer> percent`.
 Voice requires the current configured assistant-name prefix ([grammar](../src/Kora.Application/Configuration/NaturalAppearanceCommand.cs), [command reference](commands-settings-tasks.md#natural-exact-app-theme-and-native-reader-text-scale)).
@@ -284,7 +293,8 @@ click-through and saved-position behavior, see [Presence](windows-and-tray.md#ko
 In the **Appearance** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)):
 
 - Response visibility - Hide when idle; Always show retains the response until dismissed
-- Keep responses on top - Compact window only; also offers Never, Expanded window only and Always
+- Keep responses on top - Chat window only; also offers Never, Workbench only and Always
+- Escape hides Kora - Never; also offers Chat window, Workbench and Both
 - Response timeout - 1-60 seconds, default 5; below visibility and disabled for Always show; independent of Presence timeout
 
 Position is saved on this device. Enter runs a typed command; Esc/Cancel task
@@ -304,7 +314,7 @@ Entering a name (it applies when you press Enter or leave the box) and **Reset n
 workflow as [exact assistant settings commands](commands-records-and-devices.md#assistant-display--ptt-command-prefix-setting).
 The [same name parser](../src/Kora.Application/Configuration/AssistantNameCommand.cs) accepts **what is your name** (optional **?**), **call yourself `<name>`**, **change your name to `<name>`**, and **reset your name**.
 Typed and current-name activated voice requests share Apply/reset; proposed spelling/case/content reach the existing validator unchanged. These change only the display/PTT command-prefix preference, not a production wake name or generic agent identity.
-Discovery/get show schema 1, `assistant.name` (spoken: **assistant name**),
+Discovery/get show schema 1, `settings.speech-audio.input.name` (spoken: **assistant name**),
 string type, bounds/default, device-local scope, effect/timing, process-local
 revision and saved-versus-unsaved-default provenance. Reset affects this option
 only; a missing file remains an unsaved domain default until a changed choice
@@ -337,9 +347,9 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 
 ### Speech input profile
 
-**Speech capture timing** supports `voice.maximum-capture` from **10-60 exact decimal seconds**, default **60**. Enter **40** in **Longest speech**; it applies when you press Enter or leave the field and affects future captures only. **Reset capture timing** in the cog restores all four defaults. Typed/already-activated `get voice.timing`, `set voice.maximum-capture to 40`, `reset voice.maximum-capture`, `confirm voice.timing` and `cancel voice.timing` share the audited writer/readback. The next eligible capture snapshots confirmed timing; in-flight captures and independent review/permission deadlines are unchanged. Legacy three-field preferences keep 60; malformed or unconfirmed storage refuses capture. This does not enable a profile or increase the hard 60-second envelope ([complete operation](voice-and-audio.md#speech-capture-timing)).
+**Speech capture timing** supports `settings.speech-audio.input.maximum-capture` from **10-60 exact decimal seconds**, default **60**. Enter **40** in **Longest speech**; it applies when you press Enter or leave the field and affects future captures only. **Reset capture timing** in the cog restores all four defaults. Typed/already-activated `get voice.timing`, `set settings.speech-audio.input.maximum-capture to 40`, `reset settings.speech-audio.input.maximum-capture`, `confirm voice.timing` and `cancel voice.timing` share the audited writer/readback. The next eligible capture snapshots confirmed timing; in-flight captures and independent review/permission deadlines are unchanged. Legacy three-field preferences keep 60; malformed or unconfirmed storage refuses capture. This does not enable a profile or increase the hard 60-second envelope ([complete operation](voice-and-audio.md#speech-capture-timing)).
 
-**Listen for "Kora"** turns the wake word on or off. Turning it on downloads about 12 MB of speech data the first time, then switches speech input with the same checks as a typed `speech.input` change; a refused switch leaves the setting off and says why. **Remove downloaded speech data** in its actions menu deletes the data while the setting is off ([complete interaction](voice-and-audio.md#wake-word)).
+**Listen for "Kora"** turns the wake word on or off. Turning it on downloads about 12 MB of speech data the first time, then switches speech input with the same checks as a typed `settings.speech-audio.input.components` change; a refused switch leaves the setting off and says why. **Remove downloaded speech data** in its actions menu deletes the data while the setting is off ([complete interaction](voice-and-audio.md#wake-word)).
 
 **Local speech setup comparison** is separate from profile switching and the no-transcription microphone test. Review an inert phrase and microphone use, explicitly test exact offered installed profiles, inspect bounded memory-only results, or cancel and join cleanup. It leaves settings and listening unchanged. No production comparison profiles are offered yet; review reports unavailable without capture or downloads ([complete interaction and current limits](voice-and-audio.md#local-speech-setup-comparison)).
 
@@ -352,7 +362,7 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 - Actions > Open Windows microphone settings - Opens Windows microphone privacy settings
 - Enable listening - Separate fresh-gated action under **Listening permission**, over the saved endpoint
 
-The exact option is `speech.input-device`; reset selects System without
+The exact option is `settings.speech-audio.input.device`; reset selects System without
 granting consent/permission or clearing a run hold.
 See [input commands](commands-records-and-devices.md#exact-input-device-preference) and
 [microphone recovery](voice-and-audio.md#microphone-selection).
@@ -389,14 +399,14 @@ See [provider workflow](voice-and-audio.md#speech-providers).
 ### Speech voice
 
 Provider and voice are one atomic device-local choice:
-the paired option IDs are `speech.provider` and `speech.voice`.
+the paired option IDs are `settings.speech-audio.setup.provider` and `settings.speech-audio.output.voice`.
 
 - Select `provider / ID` - Exact installed voice; explicitly selects that provider
 - No explicit voice - That provider's advertised compatible default; otherwise choose an exact voice
 - Reset speech voice - Selected provider's advertised default only
 - Preview / Stop - Explicit local identity phrase / cancel active speech
 
-Provider selection/reset remains available through the exact `speech.provider`
+Provider selection/reset remains available through the exact `settings.speech-audio.setup.provider`
 commands; the redundant provider selector and provider-reset button are not
 shown in this card.
 Reset never downloads or substitutes an unrelated voice. Invalid saved state
@@ -417,8 +427,8 @@ visual response, warnings and required prompts. Raising/resetting never replays
 stopped or queued output.
 
 Exact typed/ACTIVATED commands share these controls: `list volume settings`,
-`get/status speech.playback-volume`, `set speech.playback-volume to 30`,
-`reset speech.playback-volume`. Use canonical integers 0-100, without signs,
+`get/status settings.speech-audio.output.playback-volume`, `set settings.speech-audio.output.playback-volume to 30`,
+`reset settings.speech-audio.output.playback-volume`. Use canonical integers 0-100, without signs,
 padding, fractions, `%` or leading zeros. The current assistant-name prefix
 works. Results show saved/default/unavailable source, desired/effective percent,
 bounds/default, revisions and recovery. Protected/unknown calls deny original
@@ -439,7 +449,7 @@ clear it. No automatic retry, test playback or acoustic audibility claim.
 
 #### Review an assistant Kora volume suggestion
 
-An admitted local model can return exactly `set speech.playback-volume to 30`
+An admitted local model can return exactly `set settings.speech-audio.output.playback-volume to 30`
 (one canonical integer 0-100). The complete retained successful ASSISTANT answer
 is inert data, never permission. Choose **Review setting suggestion...** on
 that exact answer in expanded or compact Sessions. Review displays current
@@ -470,10 +480,10 @@ words (1-80)**. Defaults are **3 sentences / 80 words**; either cap can be
 lowered independently. **Reset sentence cap** restores 3 while preserving
 words; **Reset word cap** restores 80 while preserving sentences.
 
-The registry IDs are `speech.summary-sentences` and `speech.summary-words`;
+The registry IDs are `settings.speech-audio.output.summary-sentences` and `settings.speech-audio.output.summary-words`;
 spoken names are **speech summary sentences** and **speech summary words**.
 Discovery/get/set/per-option reset use the same native/typed/activated-voice
-workflow. For example, **set speech.summary-words to 40**.
+workflow. For example, **set settings.speech-audio.output.summary-words to 40**.
 Exact natural aliases also accept **show spoken summary limits**, **set spoken summary sentence limit to 2**, **set spoken summary word limit to 40**, **reset spoken summary sentence limit** and **reset spoken summary word limit**, optionally with the current assistant-name prefix ([parser](../src/Kora.Application/Configuration/SpeechCommand.cs)).
 
 Activated voice requires the current assistant-name prefix; typed input may omit it. Natural values use canonical decimal digits, not signs, leading zeroes, fractions or word numerals ([dispatch](../src/Kora.Application/ViewModels/MainViewModel.cs), [parser](../src/Kora.Application/Configuration/SpeechCommand.cs)).
@@ -500,8 +510,8 @@ No arbitrary full-content reading command is added.
 
 In an exact Active conversation, ask for a limit for future ordinary speech,
 for example, "Suggest a word limit of forty for future ordinary spoken responses."
-An admitted local model may return exactly `set speech.summary-words to 40`
-or `set speech.summary-sentences to 2`. This is inert answer data, not a write,
+An admitted local model may return exactly `set settings.speech-audio.output.summary-words to 40`
+or `set settings.speech-audio.output.summary-sentences to 2`. This is inert answer data, not a write,
 approval, tool invocation or a request to speak.
 
 Choose **Review setting suggestion...** on that exact retained answer in
@@ -600,10 +610,10 @@ data is never overwritten or removed. The installer offers the same download,
 unchecked; skipping it keeps a valid Kora-only installation
 ([installer](../installer/README.md#optional-local-speech-component-lifecycle)).
 
-The equivalent typed/activated commands are **get speech.input components**,
-**review speech.input install hands-free-cpu-data**,
-**review speech.input remove hands-free-cpu-data**, then separately
-**confirm speech.input component** or **cancel speech.input component**.
+The equivalent typed/activated commands are **get settings.speech-audio.input.components components**,
+**review settings.speech-audio.input.components install hands-free-cpu-data**,
+**review settings.speech-audio.input.components remove hands-free-cpu-data**, then separately
+**confirm settings.speech-audio.input.components component** or **cancel settings.speech-audio.input.components component**.
 Voice requires complete permitted readback and preserves its original channel
 at confirmation
 ([grammar](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
@@ -715,7 +725,7 @@ fallback.
 The [bounded Windows profile](../Design/Call_Aware_Speech.md#bounded-windows-communications-activity-observations---2026-10-26) is implemented but **not qualified or enabled** in production.
 **Detect calls from Windows communications audio** is disabled, and an exact typed enable request is denied without saving or opening a native subscription.
 
-The device-local `calls.activity-source` defaults to **None**.
+The device-local `settings.calls.detection.activity-source` defaults to **None**.
 A saved enabled source that becomes unavailable remains **Unknown** and suppresses speech; it is not silently disabled.
 Clearing that checkbox resets this source only and waits for owned observation release.
 Manual call mode, grants, listening consent and spoken-approval settings remain unchanged ([shared host control](../src/Kora.Application/Configuration/CommunicationActivityConfigurationService.cs)).

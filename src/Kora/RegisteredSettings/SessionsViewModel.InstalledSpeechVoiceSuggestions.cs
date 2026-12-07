@@ -31,19 +31,20 @@ internal sealed partial class SessionsViewModel
     {
         using var review = installedVoiceReview ?? throw new InvalidOperationException("Review an exact installed voice suggestion first.");
         installedVoiceReview = null;
+        var feedbackSource = CaptureConversationFeedbackSource();
         try
         {
             var result = await (confirmInstalledVoiceSuggestion
                 ?? throw new InvalidOperationException("Installed voice confirmation is unavailable."))(review, lifetime.Token);
-            conversationStatus = result.Succeeded
-                ? string.Empty
-                : UnconfirmedInstalledVoiceSave + " " + result.Error;
+            SetConversationSettingsResult(result.Succeeded, string.Empty, UnconfirmedInstalledVoiceSave,
+                "settings.speech-audio.output.voice", "Open Voice", feedbackSource);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
-        { throw new InvalidOperationException(UnconfirmedInstalledVoiceSave, exception); }
+        { throw new ConversationSettingsFeedbackException(UnconfirmedInstalledVoiceSave,
+            "settings.speech-audio.output.voice", "Open Voice", feedbackSource, exception); }
     });
 
-    private const string UnconfirmedInstalledVoiceSave = "Kora isn't sure the voice change was saved. Check Settings before trying again.";
+    private const string UnconfirmedInstalledVoiceSave = "The Voice change may have been saved, but it could not be confirmed. Check the current value in Voice before changing it again.";
 
     private void CancelInstalledSpeechVoiceSuggestion()
     {

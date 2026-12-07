@@ -54,7 +54,7 @@ public sealed class QuietHoursSuggestionReview : IDisposable
     public bool Available { get { lock (gate) { return !consumed && Current(); } } }
     internal bool BelongsTo(QuietHoursConfigurationService owner) => ReferenceEquals(configuration, owner);
     public string Description => Available
-        ? $"notices.quiet-hours: Current saved: {(current.Saved is { } saved ? saved.ToString() : "default Off (not saved)")}; effective: {current.Effective}. "
+        ? $"settings.speech-audio.quiet-hours.quiet-hours: Current saved: {(current.Saved is { } saved ? saved.ToString() : "default Off (not saved)")}; effective: {current.Effective}. "
             + $"Proposed: {(candidate!.Value is { } value ? value.ToString() : "reset to default Off (not saved)")}. Default: Off (no zone). "
             + "Weekly schedules show all selected start days, start/end local times and the explicit installed zone ID. "
             + "Scope: shared device-local, future already-consented proactive completion speech only. "
@@ -78,7 +78,7 @@ public sealed class QuietHoursSuggestionReview : IDisposable
         {
             RegisteredSettingProposal.QuietHours proposal => proposal.Value,
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.QuietHours } => null,
-            _ => throw new InvalidDataException("Review one exact notices.quiet-hours Set or Reset only."),
+            _ => throw new InvalidDataException("Review one exact settings.speech-audio.quiet-hours.quiet-hours Set or Reset only."),
         };
         var call = policy.Current.Revision;
         bool Admitted() => eligible() && !policy.Current.IsProtected

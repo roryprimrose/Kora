@@ -569,7 +569,7 @@ authority or forensic/encryption/complete-retention acceptance.
 
 ### Preview a shorter retention period
 
-- Say "Kora, preview logging.audit-retention-days 30" for security records, or "Kora, preview logging.sqlite-diagnostic-retention-days 1" for diagnostic records. Use your configured assistant name.
+- Say "Kora, preview settings.logging.security-audit.audit-retention-days 30" for security records, or "Kora, preview settings.logging.diagnostics.sqlite-diagnostic-retention-days 1" for diagnostic records. Use your configured assistant name.
 - Use one exact integer: 30–365 days for security records, or 1–365 days for diagnostics. It must be shorter than the current confirmed period. You can also type either command without the assistant name.
 - Kora reads back only record counts and dates. It never speaks record content, paths or identities. No confirmation is needed: the preview saves no setting and deletes nothing. Changing retention still uses the existing [retention setting](settings.md#future-only-audit-retention).
 - Voice preview requires permitted speech output, an unlocked owning desktop and no protected call or pending question. If speech is unavailable, use the preview in Settings. Changed source, preference, ownership or privacy state retires the preview; incomplete sources are not reported as zero.
@@ -877,7 +877,7 @@ The delivered diagnostic database policy is 30 days; this slice adds no setting
 or apply-now UI. The audit policy defaults to 90 days and validates 30 through
 365 days, but this slice implements no audit pruning or configuration UI.
 Audit records are content-minimising and remain
-independent of session deletion; they do not retain deleted chat or argument
+independent of session deletion; they do not retain deleted session or argument
 content. Audit expiry does not delete perpetual grants. Reading, searching,
 exporting or asking questions over evidence never extends its retention.
 The future audit configuration flow must preview the affected range and require

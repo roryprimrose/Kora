@@ -315,7 +315,9 @@ public sealed partial class WindowsSpeechRateConfigurationServiceTests : IDispos
         }
         await FluentActions.Awaiting(() => fixture.Apply(proposal)).Should().ThrowAsync<Exception>();
         fixture.Service.Get().Available.Should().BeFalse();
-        fixture.Service.Get().Recovery.Should().Contain("unconfirmed");
+        fixture.Service.Get().Recovery.Should().Contain("could not be confirmed")
+            .And.Contain("Refresh from Windows voice speed's actions menu")
+            .And.Contain("No automatic retry").And.Contain("Kokoro remains unchanged");
         if (stage is "invalidate") { fixture.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Failed); }
         if (fixture.Preferences.Pending)
         {

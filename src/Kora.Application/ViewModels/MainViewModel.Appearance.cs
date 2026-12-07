@@ -140,6 +140,7 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetResponseTimeoutCommand { get; }
     public AsyncCommand ResetResponseAlwaysVisibleCommand { get; }
     public AsyncCommand ResetResponseWindowTopmostCommand { get; }
+    public AsyncCommand ResetEscapeHidesKoraCommand { get; }
     public AsyncCommand ResetPresenceDisplayCommand { get; }
     public AsyncCommand ResetPresenceRendererCommand { get; }
     public AsyncCommand ResetPresenceTimeoutCommand { get; }
@@ -153,8 +154,16 @@ public sealed partial class MainViewModel
     public string AppearanceSettingStatus
     {
         get => appearanceSettingStatus;
-        private set => SetProperty(ref appearanceSettingStatus, value);
+        private set
+        {
+            Interlocked.Increment(ref appearanceFeedbackRevision);
+            AppearanceSettingStatusFeedback = null;
+            SetProperty(ref appearanceSettingStatus, value);
+            OnPropertyChanged(nameof(AppearanceSettingStatusFeedback));
+        }
     }
+    private long appearanceFeedbackRevision;
+    public Presentation.SettingsFeedbackActions? AppearanceSettingStatusFeedback { get; private set; }
 
     private void OnAppearanceChanged(object? sender, EventArgs eventArgs) => uiDispatcher.Post(SynchronizeAppearance);
 
@@ -294,10 +303,10 @@ public sealed partial class MainViewModel
                     try { ApplicationLog.Error(logger, exception, "Saving an appearance preference"); }
                     finally
                     {
-                        AppearanceSettingStatus = "Appearance preference not confirmed. Inspect saved preference evidence before explicit repair.";
+                        AppearanceSettingStatus = "The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.";
                         ShowFailure(next.Key switch
                         {
-                            AppearanceOption.ReaderTextScale => "Native reader text scale is unavailable.",
+                            AppearanceOption.ReaderTextScale => "Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.",
                             AppearanceOption.ReducedMotion => "Reduced motion preference is not confirmed.",
                             _ => "The appearance setting was not saved.",
                         }, AppearanceSettingStatus);
@@ -318,8 +327,8 @@ public sealed partial class MainViewModel
                 catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
                 {
                     ApplicationLog.Error(logger, exception, "Reading the confirmed appearance state");
-                    AppearanceSettingStatus = "Appearance preference not confirmed. Inspect saved preference evidence before explicit repair.";
-                    ShowFailure("Native reader text scale is unavailable.", AppearanceSettingStatus);
+                    AppearanceSettingStatus = "The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.";
+                    ShowFailure("Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.", AppearanceSettingStatus);
                 }
                 foreach (var propertyName in properties) { OnPropertyChanged(propertyName); }
             }
@@ -408,7 +417,7 @@ public sealed partial class MainViewModel
             catch (Exception exception) when (exception is OverflowException or ArgumentOutOfRangeException)
             {
                 ShowInformation("Clarify the appearance setting.",
-                    "The reader text scale adjustment is outside the admitted range. " + NaturalAppearanceCommand.Syntax);
+                    "The requested reader text size is outside the supported range. " + NaturalAppearanceCommand.Syntax);
                 return;
             }
             await ApplyAppearanceProposalAsync(adjustment);
@@ -463,7 +472,7 @@ public sealed partial class MainViewModel
     private void ReportUnconfirmedAppearance(Exception exception)
     {
         ApplicationLog.Error(logger, exception, "Confirming an appearance command");
-        AppearanceSettingStatus = "Appearance preference not confirmed. Inspect saved preference evidence and audit receipts before explicit repair.";
+        AppearanceSettingStatus = "The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.";
         ShowFailure("Appearance settings are unavailable.", AppearanceSettingStatus);
     }
 
@@ -474,8 +483,13 @@ public sealed partial class MainViewModel
             return true;
         }
         ApplicationLog.Information(logger, "Rejected appearance request outside the active unlocked host");
-        AppearanceSettingStatus = "Appearance settings require the active, unlocked local host.";
-        ShowFailure("Appearance settings are unavailable.", AppearanceSettingStatus);
+        AppearanceSettingStatus = "To change appearance, use the unlocked window that owns Settings.";
+        var revision = Interlocked.Read(ref appearanceFeedbackRevision);
+        AppearanceSettingStatusFeedback = new(
+            [new(ResponseActionKind.OpenSettings, "Open appearance settings", "settings.appearance")],
+            () => !disposed && revision == Interlocked.Read(ref appearanceFeedbackRevision));
+        OnPropertyChanged(nameof(AppearanceSettingStatusFeedback));
+        ShowFailure("Appearance settings are unavailable.", AppearanceSettingStatus, actions: AppearanceSettingStatusFeedback.Actions);
         return false;
     }
 

@@ -457,9 +457,9 @@ internal sealed partial class SessionInteractionView : UserControl
             };
             var disclosure = new TextBlock
             {
-                Text = detail.Label + (detail.Page.Cursor is not null ? " Incomplete bounded snapshot; use Next."
-                    : " End of this bounded snapshot.")
-                    + " Missing terminal evidence is not proof of running work or success; a recorded outcome does not prove an effect.",
+                Text = detail.Label + (detail.Page.Cursor is not null ? " The snapshot is incomplete; choose Next."
+                    : " End of this limited snapshot.")
+                    + " A missing final record does not prove that work is running or succeeded. A recorded outcome does not prove an effect.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             };
             var navigation = new StackPanel { Spacing = 6, Children = { disclosure, next } };

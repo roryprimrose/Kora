@@ -26,10 +26,10 @@ public sealed class DetailPresentationSuggestionReviewTests : IDisposable
     public void Dispose() => listener.Dispose();
 
     [Theory]
-    [InlineData("set responses.detail-presentation to Offer", DetailPresentationMode.Offer, false)]
-    [InlineData("set responses.detail-presentation to LinkOnly", DetailPresentationMode.LinkOnly, true)]
-    [InlineData("set responses.detail-presentation to OpenAutomatically", DetailPresentationMode.OpenAutomatically, true)]
-    [InlineData("reset responses.detail-presentation", DetailPresentationMode.Offer, true)]
+    [InlineData("set settings.responses.presentation.detail-presentation to Offer", DetailPresentationMode.Offer, false)]
+    [InlineData("set settings.responses.presentation.detail-presentation to LinkOnly", DetailPresentationMode.LinkOnly, true)]
+    [InlineData("set settings.responses.presentation.detail-presentation to OpenAutomatically", DetailPresentationMode.OpenAutomatically, true)]
+    [InlineData("reset settings.responses.presentation.detail-presentation", DetailPresentationMode.Offer, true)]
     public async Task OriginalAdviceReviewsExactSavedValueThenSeparatelyUsesNativeAuditAndConfirmedReadback(
         string answer, DetailPresentationMode expected, bool saved)
     {
@@ -143,7 +143,7 @@ public sealed class DetailPresentationSuggestionReviewTests : IDisposable
     public async Task ReviewRejectsUntrustedOrChangedInputWithoutWrite(string boundary)
     {
         await using var f = new DetailPresentationConfigurationServiceTests.Fixture();
-        var message = boundary is "other-setting" ? Answer("set responses.default-mode to VisualOnly") : Answer();
+        var message = boundary is "other-setting" ? Answer("set settings.responses.output.default-mode to VisualOnly") : Answer();
         if (boundary is "missing-answer") { message = message with { AssistantResponse = null }; }
         if (boundary is "unsuccessful")
         {
@@ -214,7 +214,7 @@ public sealed class DetailPresentationSuggestionReviewTests : IDisposable
         f.Preferences.Value.Should().Be(DetailPresentationMode.Offer);
     }
 
-    internal static ConversationMessage Answer(string answer = "set responses.detail-presentation to LinkOnly") =>
+    internal static ConversationMessage Answer(string answer = "set settings.responses.presentation.detail-presentation to LinkOnly") =>
         QuietHoursSuggestionReviewTests.Answer(answer);
     internal static HostActivity Input(ConversationMessage message) => QuietHoursSuggestionReviewTests.Input(message);
 }

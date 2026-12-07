@@ -17,7 +17,7 @@ public sealed partial class WindowsSpeechRateConfigurationService(
 {
     private readonly Lock gate = new();
     private WindowsSpeechRateState state = new(null, null, null, SpeechRateSupport.Unsupported, 0,
-        "unavailable", 0, "Kora hasn't read the Windows voice speed in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
+        "unavailable", 0, "I haven't read the Windows voice speed in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
     private WindowsSpeechRateProposal? proposal;
     private (WorkSessionAuthorization Session, RequestOrigin Origin, Func<bool> Eligible)? input;
     private bool applying;
@@ -244,7 +244,7 @@ public sealed partial class WindowsSpeechRateConfigurationService(
         {
             proposal = null;
             state = state with { Effective = null, Source = "unavailable", Revision = checked(state.Revision + 1),
-                Recovery = "Windows rate preference or admission/evidence is unconfirmed. Inspect saved state and explicitly refresh; no automatic retry. Kokoro remains unchanged." };
+                Recovery = "The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged." };
             try
             {
                 playback.InvalidateOutput();

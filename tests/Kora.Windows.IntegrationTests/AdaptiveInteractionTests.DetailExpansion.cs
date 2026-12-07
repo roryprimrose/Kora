@@ -192,7 +192,12 @@ public sealed partial class AdaptiveInteractionTests
         {
             button.BringIntoView();
             window.UpdateLayout();
+            using var frame = window.CaptureRenderedFrame();
             var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            var hit = window.InputHitTest(point) as Visual;
+            (ReferenceEquals(hit, button) || hit?.GetVisualAncestors().Contains(button) == true)
+                .Should().BeTrue($"the details expansion control at {point} must be pointer-reachable, not {hit?.GetType().Name}");
+            window.MouseMove(point);
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
         }

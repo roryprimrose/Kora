@@ -88,7 +88,8 @@ public sealed class AudioPlaybackSettingsTests
         {
             settings.RateState!.Effective.Should().BeNull();
             settings.RateState.Desired.Should().BeNull();
-            settings.WindowsSpeechRateStatus.Should().Contain("unconfirmed");
+            settings.WindowsSpeechRateStatus.Should().Contain("could not be confirmed")
+                .And.Contain("Refresh from Windows voice speed's actions menu");
             fixture.Playback.Rate.Should().BeNull();
             settings.VolumeState!.Available.Should().BeTrue();
         }

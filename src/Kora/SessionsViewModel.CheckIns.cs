@@ -44,7 +44,7 @@ internal sealed partial class SessionsViewModel
         if (checkInMinutes != decimal.Truncate(checkInMinutes)
             || checkInMinutes is < OrdinaryTurnDeadline.MinimumMinutes or > OrdinaryTurnDeadline.MaximumMinutes)
         {
-            runningConversationStatus = "Choose a whole number of minutes from 1 to 60. Kora is still working.";
+            runningConversationStatus = $"Choose a whole number of minutes from 1 to 60. {AssistantNameDisplay.Current.Name} is still working.";
             NotifyConversationCancellation();
             return Task.CompletedTask;
         }
@@ -76,8 +76,7 @@ internal sealed partial class SessionsViewModel
             Failure(logger, exception.GetType().Name);
             if (Live())
             {
-                runningConversationStatus = "Kora isn't sure it got your answer: " + exception.Message
-                    + " Kora keeps working unless it stopped. Check the conversation.";
+                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} could not confirm your check-in answer. Work may still be running. Refresh the conversation to inspect it before answering again.";
             }
         }
         finally

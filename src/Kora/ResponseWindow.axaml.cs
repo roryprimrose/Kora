@@ -112,28 +112,18 @@ public sealed partial class ResponseWindow : Window
     private async void OnCancelTaskClicked(object? sender, RoutedEventArgs eventArgs) =>
         await RunResponseActionAsync(viewModel.CancelCurrentTaskAsync);
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia Click requires void; RunResponseActionAsync explicitly reports failures.")]
-    private async void OnResponseActionClicked(object? sender, RoutedEventArgs eventArgs)
-    {
-        if (sender is Button { Tag: ResponseAction action })
-        {
-            await RunResponseActionAsync(() => viewModel.ExecuteResponseActionAsync(action));
-        }
-    }
-
     private void OnWebResultDetailsClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Button { Tag: DetailContentReference reference })
         {
             var status = details?.OpenWebResult(reference, this)
-                ?? "Exact web-result details unavailable: the native host is not composed.";
+                ?? "Web-result details cannot open because their native host is unavailable. No safe Details action is available here.";
             // Presentation feedback is separate: never replace/retarget the source response.
-            viewModel.ReportWebResultDetailStatus(status);
+            viewModel.ReportWebResultDetailStatus(status, details?.OpenFailureFeedback);
         }
         else
         {
-            viewModel.ReportWebResultDetailStatus("Exact web-result details unavailable: this source control was retired.");
+            viewModel.ReportWebResultDetailStatus("This web result is no longer current. Retrieve a fresh result, then open its Details.");
         }
     }
 
@@ -145,7 +135,7 @@ public sealed partial class ResponseWindow : Window
         {
             if (sender is Button { Tag: DetailContentReference reference })
             { await viewModel.PrepareWebSummaryAsync(reference); }
-            else { viewModel.ReportWebResultDetailStatus("Local web summary unavailable: the exact source control was retired."); }
+            else { viewModel.ReportWebResultDetailStatus("This web result is no longer current. Retrieve a fresh result before requesting a local summary."); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         { viewModel.ReportWebSummaryFailure(exception); }
@@ -159,7 +149,7 @@ public sealed partial class ResponseWindow : Window
         {
             if (sender is Button { Tag: Kora.Application.Network.WebSummaryReview review })
             { await viewModel.ConfirmWebSummaryAsync(review.Id); }
-            else { viewModel.ReportWebResultDetailStatus("Local web summary unavailable: the exact confirmation control was retired."); }
+            else { viewModel.ReportWebResultDetailStatus("This summary confirmation is no longer current. Start a fresh summary review; the old confirmation cannot be reused."); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         { viewModel.ReportWebSummaryFailure(exception); }
@@ -170,7 +160,8 @@ public sealed partial class ResponseWindow : Window
         try { await operation(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            viewModel.ReportHostInteractionFailure("That action didn't work. Try again.");
+            viewModel.ReportHostInteractionFailure(exception, "Chat window action",
+                "That action failed or could not be confirmed. The cause is unknown. Check the affected item before starting a new action; do not repeat it automatically.");
         }
     }
 
@@ -184,7 +175,7 @@ public sealed partial class ResponseWindow : Window
             eventArgs.Handled = true;
             return;
         }
-        if (eventArgs.Handled || eventArgs.Key != Key.Escape)
+        if (eventArgs.Handled || eventArgs.Key != Key.Escape || !viewModel.ShouldHideOnEscape(IsExpanded))
         {
             return;
         }

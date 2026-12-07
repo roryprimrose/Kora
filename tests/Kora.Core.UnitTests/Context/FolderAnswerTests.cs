@@ -329,7 +329,7 @@ public sealed class FolderAnswerTests
             "no-provenance" => reply with { Provenance = null },
             "grant" => reply with { Response = new(json, null, new(GrantChangeOperation.Add, BuiltInAction.LockMachine, ModelApprovalScope.Once)) },
             "question" => reply with { Response = new(json, null, Question: new("choice", ["one", "two"])) },
-            "settings" => reply with { Response = new(json, null, SettingsFilter: "speech.windows-rate") },
+            "settings" => reply with { Response = new(json, null, SettingsFilter: "settings.speech-audio.output.windows-rate") },
             "no-answer" => reply with { Response = new(null, null) },
             _ => reply,
         };

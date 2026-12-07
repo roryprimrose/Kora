@@ -46,7 +46,7 @@ public sealed partial class MaintenanceViewModelTests
         (f.State.NetworkEnabled, f.State.Channel, f.State.CheckIntervalHours).Should().Be(oldSettings);
         spoken.Should().Contain("maintenance confirm").And.Contain("maintenance cancel");
         if (command == MaintenanceCommand.Open)
-        { spoken.Should().Contain("1.2.3").And.Contain(CanonicalRelease.Page(ReleaseVersion.Parse("1.2.3")).AbsoluteUri).And.Contain("outside Kora"); }
+        { spoken.Should().Contain("1.2.3").And.Contain(CanonicalRelease.Page(ReleaseVersion.Parse("1.2.3")).AbsoluteUri).And.Contain("outside this app"); }
         if (command is MaintenanceCommand.CheckNow or MaintenanceCommand.NetworkOn)
         { spoken.Should().Contain("contacts the network destination api.github.com").And.Contain("release-assets.githubusercontent.com"); }
         await f.Commands.ExecuteReviewedAsync(new(MaintenanceCommand.Confirm), RequestOrigin.ActivatedVoice, () => true,
@@ -568,7 +568,7 @@ public sealed partial class MaintenanceViewModelTests
             new AssemblyApplicationInfo(() => "1.0.0"), ReleaseArchitecture.X64, f.Opener, f.Time,
             new Dispatcher(), f.Audit, Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Maintenance.MaintenanceViewModel>.Instance);
         await unbound.ReviewAsync();
-        unbound.Status.Should().Contain("Unknown").And.Contain("failed");
+        unbound.Status.Should().Contain("outcome is unknown").And.Contain("failed");
         f.Audit.BeforeWrite = record =>
         {
             if (record.ActionId is "maintenance.network" && record.Outcome == SecurityAuditOutcome.Succeeded)

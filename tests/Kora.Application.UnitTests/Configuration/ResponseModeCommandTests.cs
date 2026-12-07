@@ -10,12 +10,12 @@ public sealed class ResponseModeCommandTests
 {
     [Theory]
     [InlineData("list response settings", AppearanceCommandOperation.List, null)]
-    [InlineData("get responses.default-mode", AppearanceCommandOperation.Get, null)]
-    [InlineData("status responses.default-mode", AppearanceCommandOperation.Get, null)]
-    [InlineData("reset responses.default-mode", AppearanceCommandOperation.Reset, null)]
-    [InlineData("set responses.default-mode to Hybrid", AppearanceCommandOperation.Set, ResponseOutputMode.Hybrid)]
-    [InlineData("set responses.default-mode to voiceonly", AppearanceCommandOperation.Set, ResponseOutputMode.VoiceOnly)]
-    [InlineData("set responses.default-mode to VisualOnly", AppearanceCommandOperation.Set, ResponseOutputMode.VisualOnly)]
+    [InlineData("get settings.responses.output.default-mode", AppearanceCommandOperation.Get, null)]
+    [InlineData("status settings.responses.output.default-mode", AppearanceCommandOperation.Get, null)]
+    [InlineData("reset settings.responses.output.default-mode", AppearanceCommandOperation.Reset, null)]
+    [InlineData("set settings.responses.output.default-mode to Hybrid", AppearanceCommandOperation.Set, ResponseOutputMode.Hybrid)]
+    [InlineData("set settings.responses.output.default-mode to voiceonly", AppearanceCommandOperation.Set, ResponseOutputMode.VoiceOnly)]
+    [InlineData("set settings.responses.output.default-mode to VisualOnly", AppearanceCommandOperation.Set, ResponseOutputMode.VisualOnly)]
     [InlineData("use visual responses", AppearanceCommandOperation.Set, ResponseOutputMode.VisualOnly)]
     [InlineData("use spoken responses", AppearanceCommandOperation.Set, ResponseOutputMode.VoiceOnly)]
     [InlineData("use spoken and visual responses", AppearanceCommandOperation.Set, ResponseOutputMode.Hybrid)]
@@ -26,21 +26,21 @@ public sealed class ResponseModeCommandTests
         {
             ResponseModeCommand.Parse(prefix + text, "Nova").Should().Be(new ResponseModeCommand(operation, mode));
         }
-        ResponseModeCommand.FixedPhrases.Should().Contain(text is "set responses.default-mode to voiceonly"
-            ? "set responses.default-mode to VoiceOnly" : text);
+        ResponseModeCommand.FixedPhrases.Should().Contain(text is "set settings.responses.output.default-mode to voiceonly"
+            ? "set settings.responses.output.default-mode to VoiceOnly" : text);
     }
 
     [Theory]
-    [InlineData("set responses.default-mode to 0")]
-    [InlineData("set responses.default-mode to 100")]
-    [InlineData("set responses.default-mode to Hybrid,VoiceOnly")]
-    [InlineData("set responses.default-mode to visual only")]
-    [InlineData("set responses.default-mode to")]
-    [InlineData("set responses.queue-mode to VoiceOnly")]
-    [InlineData("get responses.default-mode extra")]
-    [InlineData("reset responses.default-mode all")]
+    [InlineData("set settings.responses.output.default-mode to 0")]
+    [InlineData("set settings.responses.output.default-mode to 100")]
+    [InlineData("set settings.responses.output.default-mode to Hybrid,VoiceOnly")]
+    [InlineData("set settings.responses.output.default-mode to visual only")]
+    [InlineData("set settings.responses.output.default-mode to")]
+    [InlineData("set settings.responses.output.queue-mode to VoiceOnly")]
+    [InlineData("get settings.responses.output.default-mode extra")]
+    [InlineData("reset settings.responses.output.default-mode all")]
     [InlineData("list responses")]
-    [InlineData("set responses.default-mode to Hybrid\n")]
+    [InlineData("set settings.responses.output.default-mode to Hybrid\n")]
     [InlineData("use visual responses please")]
     [InlineData("use visual response")]
     [InlineData("use spoken responses and approve once")]
@@ -142,7 +142,7 @@ public sealed class ResponseModeCommandTests
 
     [Theory]
     [InlineData("Nova Scotia list response settings")]
-    [InlineData("old get responses.default-mode")]
+    [InlineData("old get settings.responses.output.default-mode")]
     [InlineData("ordinary request")]
     [InlineData("Nova")]
     public void Unrelated_or_old_prefix_input_is_not_configuration(string text) =>
@@ -151,7 +151,7 @@ public sealed class ResponseModeCommandTests
     [Fact]
     public void Exact_utf8_input_and_complete_result_limits_are_enforced()
     {
-        var prefix = "set responses.default-mode to ";
+        var prefix = "set settings.responses.output.default-mode to ";
         var exact = prefix + new string('a', SessionCommand.MaximumInputBytes - Encoding.UTF8.GetByteCount(prefix));
         ResponseModeCommand.Parse(exact, "Kora")!.Error.Should().Be(ResponseModeCommand.Syntax);
         ResponseModeCommand.Parse(exact + "a", "Kora")!.Error.Should().Contain("UTF-8");

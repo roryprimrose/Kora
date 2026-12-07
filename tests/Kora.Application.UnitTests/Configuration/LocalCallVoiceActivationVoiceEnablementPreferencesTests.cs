@@ -44,7 +44,7 @@ public sealed class LocalCallVoiceActivationVoiceEnablementPreferencesTests
     {
         RegisteredSettingRegistry.Settings.Should().NotContain(s => s.Id.Contains("voice-enablement", StringComparison.Ordinal));
         InCallFeedbackCommand.Parse("set Allow voice to enable call voice activation to On", "Kora").Should().BeNull();
-        InCallFeedbackCommand.Parse("set calls.voice-activation-voice-enablement to On", "Kora")!.Operation
+        InCallFeedbackCommand.Parse("set settings.calls.input.voice-activation-voice-enablement to On", "Kora")!.Operation
             .Should().Be(AppearanceCommandOperation.Clarify);
         var path = Path.GetFullPath("unused-call-voice-enablement");
         new LocalCallVoiceActivationVoiceEnablementPreferences(new Paths(path)).Load().Should().Be(CallVoiceActivationVoiceEnablement.Off);

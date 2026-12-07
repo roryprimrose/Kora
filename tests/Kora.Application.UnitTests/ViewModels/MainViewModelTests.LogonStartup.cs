@@ -265,7 +265,7 @@ public sealed partial class MainViewModelTests
             { f.CallState.SetState(Kora.Core.Communication.CallState.Active); }
         };
         await f.RunAsync("confirm start at logon change");
-        f.ViewModel.Transcript.Should().Contain("call/channel policy denied");
+        f.ViewModel.Transcript.Should().Contain("call rules denied").And.Contain("review and confirm");
         startup.Registration.Writes.Should().Be(0);
     }
 
@@ -285,7 +285,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("enable start at logon");
         startup.Preferences.AfterConfirm = () => revokeAfterReads = 2;
         await f.RunAsync("confirm start at logon change");
-        f.ViewModel.Transcript.Should().Contain("admission changed before presentation");
+        f.ViewModel.Transcript.Should().Contain("access changed before the result could be shown").And.Contain("saved outcome is uncertain");
         startup.Registration.Writes.Should().Be(1);
         startup.Preferences.Value.Should().BeTrue();
     }

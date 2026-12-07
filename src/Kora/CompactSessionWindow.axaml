@@ -54,6 +54,7 @@
       </WrapPanel>
       <controls:NamedTextBlock Text="{Binding AnswerReadStatus}" TextWrapping="Wrap"
           AutomationProperties.Name="Exact retained assistant answer speech outcome; selection never starts playback" />
+      <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding AnswerReadStatusFeedback}" />
       <TextBox x:Name="ConversationQuery" Text="{Binding ConversationQuery, Mode=TwoWay}" IsEnabled="{Binding CanReadConversation}"
           PlaceholderText="Search retained USER words or typed HOST outcome/reason/task state in only this exact selected session"
           AutomationProperties.Name="Shared private exact-session conversation lexical query; memory-only, not composer input, a model instruction or global search" />
@@ -84,7 +85,7 @@
           KeyboardNavigation.TabNavigation="Continue"
           ItemTemplate="{StaticResource ConversationMessageTemplate}"
           AutomationProperties.Name="Shared exact retained conversation matches for the selected USER, HOST or ASSISTANT fields; complete inert text with separately admitted record actions" />
-      <TextBlock Text="Submit uses the provider selected in Settings or this session's override, with its admitted history and tools. Unqualified providers remain unavailable; tool use keeps its permission checks. Structural credential checks cannot guarantee secret-free text. Draft edits are memory-only; both windows edit the same buffer." TextWrapping="Wrap" />
+      <TextBlock Text="Submit uses the provider chosen in Settings or this session's override, with only its allowed history and tools. Providers that do not meet their required checks stay unavailable; tool permissions still apply. Credential screening cannot guarantee that the text contains no secrets. Both windows edit the same unsent message, held in memory while you edit." TextWrapping="Wrap" />
       <TextBox x:Name="ConversationComposer" Text="{Binding ComposerBody, Mode=TwoWay}" AcceptsReturn="True"
           Height="110" TextWrapping="Wrap" IsEnabled="{Binding CanCompose}"
           PlaceholderText="Original body: at most 4096 UTF-16 characters / 16384 UTF-8 bytes; rejected, never truncated"
@@ -120,6 +121,7 @@
       </StackPanel>
       <controls:NamedTextBlock Text="{Binding ConversationStatus}" TextWrapping="Wrap"
           AutomationProperties.Name="Actual shared conversation submission, unavailable or legacy recovery outcome" />
+      <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}" />
       <local:ModelMemoryProposalPanel />
       <local:AssistantReplyPanel />
       <TextBlock Text="{Binding RegisteredSettingsDescription}" TextWrapping="Wrap" />
@@ -143,7 +145,7 @@
         <Button Name="ConfirmRegisteredSettingSuggestion" Content="Confirm exact setting change" IsEnabled="{Binding CanConfirmRegisteredSettingSuggestion}" />
         <Button Name="CancelRegisteredSettingSuggestion" Content="Cancel setting review" IsEnabled="{Binding CanCancelRegisteredSettingSuggestion}" />
       </WrapPanel>
-      <Button x:Name="CloseView" Content="_Close compact view (work unchanged)" HorizontalAlignment="Right" />
+      <Button x:Name="CloseView" Content="_Close Chat window (work unchanged)" HorizontalAlignment="Right" />
     </StackPanel>
   </ScrollViewer>
 </Window>

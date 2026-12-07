@@ -71,8 +71,8 @@ public sealed partial class MainViewModelTests
         };
         var describe = typeof(MainViewModel).GetMethod("DescribeSpeechConfiguration", BindingFlags.NonPublic | BindingFlags.Static)!;
         var result = describe.Invoke(null, [state]);
-        result.Should().BeOfType<string>().Which.Should().Contain("speech.provider = invalid")
-            .And.Contain("speech.voice = default").And.Contain("effective voice = unavailable");
+        result.Should().BeOfType<string>().Which.Should().Contain("settings.speech-audio.setup.provider = invalid")
+            .And.Contain("settings.speech-audio.output.voice = default").And.Contain("effective voice = unavailable");
     }
 
     private static int?[] NumericSavedBaselines(MainViewModel viewModel) =>

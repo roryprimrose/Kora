@@ -50,8 +50,9 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Reviewing or applying a model change");
             if (!disposed)
             {
-                ShowFailure("Model not changed.", exception.Message + (command.Kind == ModelChangeKind.Confirm
-                    ? " Check the chat's model and Settings before trying again; nothing was retried." : " Nothing was changed."));
+                ShowFailure("Model not changed.", "The cause is unknown." + (command.Kind == ModelChangeKind.Confirm
+                    ? " Check the session's model and Settings before trying again; nothing was retried." : " Nothing was changed."),
+                    actions: [new(ResponseActionKind.OpenSettings, "Open AI services", "settings.providers")]);
             }
         }
         finally

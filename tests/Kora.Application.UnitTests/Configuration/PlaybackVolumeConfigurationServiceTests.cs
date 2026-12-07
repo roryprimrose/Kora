@@ -184,7 +184,8 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests : IDisposabl
         fixture.Service.Observe();
         fixture.Service.Get().Desired.Should().Be(PlaybackVolume.Default);
         fixture.Service.Get().Available.Should().BeFalse();
-        fixture.Service.Get().Recovery.Should().Contain("no qualified");
+        fixture.Service.Get().Recovery.Should().Contain("cannot apply the assistant-only volume setting")
+            .And.Contain("full response remains on screen");
         fixture.Service.Invoking(service => service.Propose("1", service.Get().Revision, 0)).Should().Throw<InvalidOperationException>();
     }
 

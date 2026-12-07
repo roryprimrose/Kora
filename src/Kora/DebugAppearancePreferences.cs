@@ -8,7 +8,7 @@ internal sealed class DebugAppearancePreferences(
     IAppearancePreferences saved,
     IReadOnlyDictionary<AppearanceOption, AppearanceValue> overrides,
     bool? alwaysShow,
-    ResponseWindowTopmostMode? topmost) : IAppearancePreferences
+    ResponseWindowTopmostMode? topmost, EscapeHidesKoraMode? escapeHides = null) : IAppearancePreferences
 {
     public ApplicationThemeMode? LoadThemeMode()
     {
@@ -37,9 +37,10 @@ internal sealed class DebugAppearancePreferences(
     {
         // Validate saved state even when an override replaces a field.
         var settings = saved.LoadResponseWindowSettings();
-        if (alwaysShow is null && topmost is null) { return settings; }
+        if (alwaysShow is null && topmost is null && escapeHides is null) { return settings; }
         settings ??= ResponseWindowSettings.Default;
-        return settings with { AlwaysShow = alwaysShow ?? settings.AlwaysShow, TopmostMode = topmost ?? settings.TopmostMode };
+        return settings with { AlwaysShow = alwaysShow ?? settings.AlwaysShow, TopmostMode = topmost ?? settings.TopmostMode,
+            EscapeHides = escapeHides ?? settings.EscapeHides };
     }
 
     public void SaveResponseWindowSettings(ResponseWindowSettings settings)
@@ -47,12 +48,14 @@ internal sealed class DebugAppearancePreferences(
         ArgumentNullException.ThrowIfNull(settings);
         if (alwaysShow is { } visibility && settings.AlwaysShow != visibility) { Refuse(ResponseWindowCommand.AlwaysShowId); }
         if (topmost is { } mode && settings.TopmostMode != mode) { Refuse(ResponseWindowCommand.TopmostId); }
+        if (escapeHides is { } escape && settings.EscapeHides != escape) { Refuse(ResponseWindowCommand.EscapeHidesId); }
         var original = saved.LoadResponseWindowSettings() ?? ResponseWindowSettings.Default;
         // Position and non-overridden fields may persist, never the effective CLI values.
         saved.SaveResponseWindowSettings(settings with
         {
             AlwaysShow = alwaysShow is null ? settings.AlwaysShow : original.AlwaysShow,
             TopmostMode = topmost is null ? settings.TopmostMode : original.TopmostMode,
+            EscapeHides = escapeHides is null ? settings.EscapeHides : original.EscapeHides,
         });
     }
 

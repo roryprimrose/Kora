@@ -198,7 +198,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         ProviderProfileConfigurationService? providerProfileConfiguration = null,
         MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null,
         bool enableOutputChoices = false,
-        ConversationalReplyConfigurationService? conversationalReplies = null)
+        ConversationalReplyConfigurationService? conversationalReplies = null,
+        InCallFeedbackConfigurationService? inCallFeedbackConfiguration = null)
     {
         using var setup = BeginPhase(NativeFixturePhase.Setup);
         await setup.RunAsync(() => InitializeCoreAsync(webPageGet, webSummary, callState, dispatcher,
@@ -206,7 +207,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             speechSetupComparison, logonStartupConfiguration, detailPresentationConfiguration, startupPresentationConfiguration,
             voiceRecognition, speechInputConfiguration, foregroundPtt, voiceCaptureTimingConfiguration, quietHoursConfiguration,
             audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices,
-            conversationalReplies));
+            conversationalReplies, inCallFeedbackConfiguration));
     }
 
     private async Task InitializeCoreAsync(Kora.Tools.Network.WebPageGet? webPageGet,
@@ -228,7 +229,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         ProviderProfileConfigurationService? providerProfileConfiguration,
         MarkdownDisplayConfigurationService? markdownDisplayConfiguration,
         bool enableOutputChoices,
-        ConversationalReplyConfigurationService? conversationalReplies)
+        ConversationalReplyConfigurationService? conversationalReplies,
+        InCallFeedbackConfigurationService? inCallFeedbackConfiguration)
     {
         if (initialized) { throw new InvalidOperationException("A fixture session may be initialized only once."); }
         using (var context = BeginPhase(NativeFixturePhase.Context))
@@ -310,6 +312,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             audioPlaybackSettings ?? new Kora.Application.Presentation.AudioPlaybackSettings(dispatcher ?? new AvaloniaUiDispatcher(),
                 NullLogger<Kora.Application.Presentation.AudioPlaybackSettings>.Instance),
             speechTextConfiguration: captionConfiguration,
+            inCallFeedbackConfiguration: inCallFeedbackConfiguration,
             webPageGet: webPageGet, speechComponentSetup: speechComponentSetup,
             ordinaryDeadlineConfiguration: ordinaryDeadlineConfiguration,
             conversationExecution: conversationExecution,

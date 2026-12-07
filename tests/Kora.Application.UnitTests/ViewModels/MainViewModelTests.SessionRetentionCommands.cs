@@ -3,6 +3,7 @@
 using AwesomeAssertions;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
@@ -192,7 +193,7 @@ public sealed partial class MainViewModelTests
         if (boundary is "refresh") { f.SessionRetentionConfiguration!.Observe(); }
         if (boundary is "call") { f.CallState.SetState(CallState.Active); }
         if (boundary is "owner") { f.ViewModel.BindVoiceOwnershipGate(static () => false); }
-        if (boundary is "name") { await f.RunAsync("set assistant.name to Nova"); }
+        if (boundary is "name") { await f.RunAsync("set settings.speech-audio.input.name to Nova"); }
         if (boundary is "speech") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
         if (boundary is "privacy")
         {
@@ -397,7 +398,9 @@ public sealed partial class MainViewModelTests
         {
             opened.Should().BeTrue();
             fixture.TextToSpeech.SpokenText.Should().Contain(id).And.Contain("Keep this session")
-                .And.Contain("Recorded archive due UTC").And.Contain("Recorded delete due UTC");
+                .And.Contain("Recorded archive due " + LocalTimeDisplay.Format(DateTimeOffset.UnixEpoch.AddDays(1)))
+                .And.Contain("Recorded delete due " + LocalTimeDisplay.Format(DateTimeOffset.UnixEpoch.AddDays(30)))
+                .And.NotContain("UTC");
             fixture.TextToSpeech.IsSpeaking.Should().BeFalse();
             request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
         };

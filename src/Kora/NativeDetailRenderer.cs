@@ -96,7 +96,7 @@ internal sealed partial class NativeDetailRenderer(
         }
         if (!available)
         {
-            return Fallback(source, "Unavailable", "Renderer unavailable; exact source fallback.", reference);
+            return Fallback(source, "Unavailable", "Renderer unavailable; the unchanged source is shown instead.", reference);
         }
         if (kind is not (DetailContentKind.PlainText or DetailContentKind.Markdown) || !Enum.IsDefined(format))
         {
@@ -181,13 +181,13 @@ internal sealed partial class NativeDetailRenderer(
         }
         render?.SetStatus(ActivityStatusCode.Ok);
         return new(source, semantic,
-            $"Rendered {profile} CommonMark text subset. External links are inert; emphasis is plain text."
-                + " Document-local heading navigation is available in scoped Details."
-                + (tables ? " Tables retain complete header-labelled rows; scoped Details adds read-only cell navigation and ordinal text sorting." : string.Empty)
-                + (checklists ? " Checklist states are display-only text, not host tasks or checkbox controls." : string.Empty)
-                + (strikethrough ? " Strikethrough wording is labelled display-only text, not a diff, task status, action or permission." : string.Empty)
+            $"Rendered the {profile} subset of CommonMark text. External links cannot run actions, and emphasis appears as plain text."
+                + " Heading navigation within this document is available in Details."
+                + (tables ? " Tables keep complete rows labelled by their headers. Details offers read-only cell navigation and text sorting by ordinal comparison." : string.Empty)
+                + (checklists ? " Checklist states are display text only, not tasks or interactive checkboxes." : string.Empty)
+                + (strikethrough ? " Struck-through wording is labelled display text, not a change review, task state, action or permission." : string.Empty)
                 + (sections.Any(section => section.Image is not null)
-                    ? " Bundled documentation images display with their text alternative; nothing is loaded from files or the network." : string.Empty),
+                    ? " Bundled images appear with their text alternatives. Nothing is loaded from external files or the network." : string.Empty),
             false, sections, validation.Blocks, validation.Nodes, validation.Depth,
             ClipboardHtml: ClipboardHtml(document), ClipboardSelection: selection);
     }

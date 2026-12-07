@@ -20,7 +20,7 @@ public static class RegisteredSettingSuggestionCommand
             .ToArray();
 
     public static bool Supports(Kora.Core.Configuration.RegisteredSettings.RegisteredSetting setting) =>
-        Kora.Core.Configuration.RegisteredSettings.RegisteredSettingRegistry.Get(setting).Id.StartsWith("appearance.", StringComparison.Ordinal)
+        Kora.Core.Configuration.RegisteredSettings.RegisteredSettingRegistry.Get(setting).Id.StartsWith("settings.appearance.", StringComparison.Ordinal)
         || setting is Kora.Core.Configuration.RegisteredSettings.RegisteredSetting.QuietHours
             or Kora.Core.Configuration.RegisteredSettings.RegisteredSetting.DetailPresentation
             or Kora.Core.Configuration.RegisteredSettings.RegisteredSetting.OrdinaryTurnDeadline

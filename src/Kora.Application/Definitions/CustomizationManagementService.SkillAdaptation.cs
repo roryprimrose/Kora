@@ -1,6 +1,7 @@
 using Kora.Core.Artifacts;
 using Kora.Core.Commands;
 using Kora.Core.Customizations;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora.Application.Definitions;
 
@@ -18,7 +19,8 @@ public sealed partial class CustomizationManagementService
 
     public Task<CustomizationSnapshot?> SaveSkillAdaptation(DeclarativeSkillAdaptation adaptation,
         IReadOnlyList<CustomizationFile> files, Func<CancellationToken, Task<bool>> review,
-        Func<CancellationToken, Task<bool>> confirm, Func<bool> eligible, TimeProvider time, CancellationToken token)
+        Func<CancellationToken, Task<bool>> confirm, Func<bool> eligible, TimeProvider time, CancellationToken token,
+        Func<CancellationToken, Task<InstructionMutationAnswer>>? answerConfirmation = null)
     {
         var proposed = files.ToArray();
         ValidateAdaptation(adaptation, proposed);
@@ -37,7 +39,13 @@ public sealed partial class CustomizationManagementService
             if (!await review(admitted).ConfigureAwait(false)) { return false; }
             await Validate(admitted).ConfigureAwait(false);
             return await confirm(admitted).ConfigureAwait(false);
-        }, Current, token, Validate, adaptation.Original);
+        }, Current, token, Validate, adaptation.Original, answerConfirmation is null ? null : async admitted =>
+        {
+            if (!await review(admitted).ConfigureAwait(false))
+            { return InstructionMutationAnswer.Capture(false, Current); }
+            await Validate(admitted).ConfigureAwait(false);
+            return await answerConfirmation(admitted).ConfigureAwait(false);
+        });
     }
 
     private void ValidateAdaptation(DeclarativeSkillAdaptation adaptation, IReadOnlyList<CustomizationFile> files)

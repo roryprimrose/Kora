@@ -40,8 +40,9 @@ internal static class ExitCommandStartup
             or UnauthorizedAccessException or Win32Exception or OperationCanceledException or TimeoutException
             or JsonException or ArgumentException or BadImageFormatException or InvalidDataException)
         {
-            // The reason is a fixed lifecycle explanation, such as a locked Windows session, never user content.
-            await error.WriteLineAsync($"Graceful exit was not confirmed ({exception.GetType().Name}: {exception.Message}) No process was forcibly terminated.", CancellationToken.None);
+            await error.WriteLineAsync("Graceful exit could not be confirmed. No process was forcibly terminated. Check the owned process before a new exit request.", CancellationToken.None);
+            // The CLI diagnostic preserves the fixed lifecycle reason, never user content.
+            await error.WriteLineAsync($"Diagnostic: {exception.GetType().Name}: {exception.Message}", CancellationToken.None);
             return 1;
         }
     }

@@ -268,7 +268,7 @@ public sealed partial class MaintenanceViewModelTests
         using var f = new Fixture(preferences);
         f.State.NetworkEnabled.Should().BeFalse();
         f.State.PreferencesStatus.Should().Contain("could not").And.Contain("remain off");
-        f.State.Status.Should().Contain("Unknown");
+        f.State.Status.Should().Contain("outcome is unknown");
         f.State.NetworkEnabled = true;
         await f.State.CheckAsync();
         f.Time.Timers[0].Fire();

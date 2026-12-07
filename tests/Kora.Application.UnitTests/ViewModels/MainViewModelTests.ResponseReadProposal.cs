@@ -603,7 +603,7 @@ public sealed partial class MainViewModelTests
             _ => throw new OperationCanceledException(), TestContext.Current.CancellationToken);
         fixture.ViewModel.LastResponseReadOutcome.Should().Be(auditFailure ? SpeechReadOutcome.Unknown : SpeechReadOutcome.Cancelled);
         fixture.TextToSpeech.SpokenText.Should().BeNull();
-        fixture.ViewModel.ResponseBody.Should().Contain("Power execution");
+        fixture.ViewModel.ResponseBody.Should().Be("This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
     }
 
     [Fact]

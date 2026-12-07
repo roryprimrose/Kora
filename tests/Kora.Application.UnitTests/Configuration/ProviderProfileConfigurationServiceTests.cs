@@ -296,7 +296,8 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         f.Preferences.Value = new(ProviderService.Claude, []);
         f.Catalogue.Status = ProviderCatalogueStatus.AuthenticationRequired;
         await f.Refresh();
-        f.Service.Get().Status.Should().Contain("AuthenticationRequired");
+        f.Service.Get().Status.Should().Contain("Sign in to the selected service under Accounts")
+            .And.Contain("Sign-in does not approve a request");
         f.Service.Models.Should().BeEmpty();
         f.Catalogue.Status = ProviderCatalogueStatus.Current;
         await f.Refresh();

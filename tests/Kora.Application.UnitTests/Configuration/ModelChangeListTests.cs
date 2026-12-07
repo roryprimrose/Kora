@@ -56,7 +56,7 @@ public sealed class ModelChangeListTests
         list.Should().Be(new ModelChangeOutcome("Choose a model", "Several models match same inert label. 1: Same inert label on On-device (Ollama). "
             + "2: Same inert label on On-device (Ollama). 3: Same inert label on On-device (Ollama). Say 'number' and a number, like 'number 1', "
             + "or say the full name. Nothing was changed yet.", true));
-        review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + Same + " for this chat?" + Prompt, true));
+        review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + Same + " for this session?" + Prompt, true));
         f.Snapshot.Desired.Model.Should().Be(new ProviderChoiceId("incompatible-model"));
     }
 
@@ -73,13 +73,13 @@ public sealed class ModelChangeListTests
         (await Choose(f, workflow, 7)).Should().Be(new ModelChangeOutcome("Model not changed.",
             "Say a number from 1 to 6, or the full name. Nothing was changed."));
         workflow.HasList.Should().BeTrue();
-        (await Choose(f, workflow, 6)).Text.Should().StartWith(new string('M', 256) + " needs a choice Kora won't make for you.");
+        (await Choose(f, workflow, 6)).Text.Should().StartWith(new string('M', 256) + " needs a choice I won't make for you.");
         f.Snapshot.Revision.Should().Be(0);
     }
 
     [Theory]
     [InlineData("channel", "Answer the model list the same way you asked for it. Nothing was changed.")]
-    [InlineData("chat", "The chat changed since the model list was read. Nothing was changed.")]
+    [InlineData("session", "The session changed since the model list was read. Nothing was changed.")]
     [InlineData("expired", "That model list has expired. Say the model name again. Nothing was changed.")]
     public async Task StaleOrMisdirectedNumbersAreRefusedAndRetireTheList(string change, string expected)
     {
@@ -89,7 +89,7 @@ public sealed class ModelChangeListTests
         if (change is "expired") { f.Profiles.Time.Now = DateTimeOffset.UnixEpoch.Add(ModelChangeWorkflow.ListLifetime); }
 
         var outcome = await Choose(f, workflow, 1, change is "channel" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi,
-            change is "chat" ? f.SourceSnapshot.Session.SessionId : null);
+            change is "session" ? f.SourceSnapshot.Session.SessionId : null);
 
         outcome.Should().Be(new ModelChangeOutcome("Model not changed.", expected));
         workflow.HasList.Should().BeFalse();
@@ -121,7 +121,7 @@ public sealed class ModelChangeListTests
         (await List(f, workflow)).Text.Should().Contain("1: Same inert label on GitHub Copilot.");
         f.Modes.Mode = Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
 
-        (await Choose(f, workflow, 1)).Text.Should().StartWith("Same inert label isn't available because this chat uses on-device models only.");
+        (await Choose(f, workflow, 1)).Text.Should().StartWith("Same inert label isn't available because this session uses on-device models only.");
         f.Snapshot.Revision.Should().Be(0);
     }
 

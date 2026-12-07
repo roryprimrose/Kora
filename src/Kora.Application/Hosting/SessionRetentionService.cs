@@ -51,9 +51,9 @@ public sealed partial class SessionRetentionService(
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
                 {
-                    var message = "Old sessions couldn't be archived or deleted. Kora will keep trying every minute. Reason: " + exception.Message;
-                    if (string.Equals(message, reportedFailure, StringComparison.Ordinal)) { continue; }
-                    reportedFailure = message;
+                    var message = "Old sessions couldn't be archived or deleted. The cause is not known from this notice. I will check again every minute while retention and private access remain available; inspect the current session state before changing it.";
+                    if (string.Equals(exception.Message, reportedFailure, StringComparison.Ordinal)) { continue; }
+                    reportedFailure = exception.Message;
                     await dispatcher.InvokeAsync(() =>
                     {
                         Failed?.Invoke(message);

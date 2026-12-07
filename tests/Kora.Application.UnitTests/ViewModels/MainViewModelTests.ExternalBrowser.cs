@@ -69,7 +69,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.IsExternalBrowserReviewCurrent(shown).Should().BeTrue(f.ViewModel.Transcript);
         shown.VoiceReadbackAction.Should().NotBeNull(f.ViewModel.Transcript);
         f.TextToSpeech.SpokenText.Should().Contain("https://example.com/final").And.Contain("Host: example.com")
-            .And.Contain("outside Kora").And.Contain("Kora cannot stop or close");
+            .And.Contain("Opens outside this app.").And.Contain("I cannot stop or close the external browser or its background requests, including on lock, cancellation or privacy closure.");
         launch.Calls.Should().Be(0);
         await f.ViewModel.RefreshMicrophonesAsync();
         f.ViewModel.IsExternalBrowserReviewCurrent(shown).Should().BeTrue("catalog refresh alone does not replace the exact source");

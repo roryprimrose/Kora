@@ -33,13 +33,13 @@ public sealed partial class MainViewModel
             || !isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
         {
-            ReportHostInteractionFailure($"Kora can't answer from a source right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking.");
+            ReportHostInteractionFailure($"{AssistantName} can't answer from a source right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking.");
             return;
         }
         if (command.Invalid || KnowledgeSourceAnswerRequested is not { } route)
         {
             ReportHostInteractionFailure(command.Invalid
-                ? "Kora didn't recognise that. Use: answer using source \"Source name\": your question. Nothing was sent."
+                ? $"{AssistantName} didn't recognise that. Use: answer using source \"Source name\": your question. Nothing was sent."
                 : "Answering from a source isn't available right now. Nothing was sent.");
             return;
         }

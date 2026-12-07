@@ -25,6 +25,7 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
     private readonly WindowsBundledRuntimeSetup setup;
     private readonly Func<bool> current;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Classes = { "settings-description" } };
+    private readonly Kora.Controls.FeedbackActionsView statusFeedback = new();
     private readonly TextBox details = new()
     {
         IsReadOnly = true, IsUndoEnabled = false, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 260,
@@ -53,6 +54,7 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
         this.main = main;
         this.setup = setup;
         this.current = current;
+        statusFeedback.Model = main;
         Spacing = 8;
         AutomationProperties.SetName(status, "Built-in skill PowerShell registration status");
         AutomationProperties.SetName(details, "Exact complete installed file inventory and licence disclosure");
@@ -64,6 +66,7 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
         cancel.Click += (_, _) => cancellation?.Cancel();
         details.IsVisible = false;
         Children.Add(status);
+        Children.Add(statusFeedback);
         Children.Add(details);
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { approve, decline, cancel } });
         status.Text = setup.Description;
@@ -106,7 +109,9 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
 #pragma warning disable VSTHRD003 // Join this card's exact operation after cancellation; its UI continuations remain asynchronous.
             await ownedOperation;
 #pragma warning restore VSTHRD003
-            return "Runtime setup cancelled and all owned I/O joined. Inspect before a fresh review; no runtime was executed.";
+            const string cancelled = "PowerShell setup was cancelled and its file access has finished. Check the registration before a new review. No runtime was run.";
+            SetSetupFeedback(cancelled, eligible);
+            return cancelled;
         }
         if (action == SkillRuntimeSetupAction.Confirm)
         {
@@ -144,7 +149,7 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
 #pragma warning disable VSTHRD003 // The separate decision joins the same pending plan/request, never a replacement operation.
             await ownedOperation;
 #pragma warning restore VSTHRD003
-            return status.Text ?? "Runtime operation unconfirmed.";
+            return CurrentStatus(eligible);
         }
         var operation = action switch
         {
@@ -158,7 +163,7 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
         var work = Start(operation, origin, eligible, speak, ready);
         await Task.WhenAny(ready.Task, work);
         if (work.IsCompleted) { await work; }
-        return status.Text ?? "Runtime operation unconfirmed.";
+        return CurrentStatus(eligible);
     }
 
     private async Task RunCoreAsync(BundledRuntimeSetupOperation? operation, RequestOrigin origin, Func<bool> eligible,
@@ -219,18 +224,22 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
         }
         catch (OperationCanceledException)
         {
-            if (!retired) { status.Text = "Cancelled. The registration may not have changed; check it before trying again. No runtime was run."; }
+            if (IsCurrent && eligible())
+            {
+                SetSetupFeedback("PowerShell setup was cancelled. The registration may have changed. Choose Check built-in skill setup to inspect it before a new review. No runtime was run.",
+                    () => eligible() && revision == main.CallPolicyRevision);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException
             or System.ComponentModel.Win32Exception or System.Security.SecurityException or PlatformNotSupportedException
             or System.Security.Cryptography.CryptographicException)
         {
-            if (!retired)
+            main.LogSettingsFeedbackFailure(exception);
+            if (IsCurrent && eligible())
             {
-                status.Text = "Runtime operation not confirmed. " + exception.Message
-                    + " Check it and review again. Invalid saved metadata must be restored or explicitly removed from the local registration preference; no fallback runtime is selected.";
+                SetSetupFeedback("The PowerShell registration operation could not be confirmed. Choose Check built-in skill setup to inspect its saved state. If the saved registration is invalid, no replacement runtime will be chosen automatically; no safe repair is available from this message.",
+                    () => eligible() && revision == main.CallPolicyRevision);
                 ShowDetails(string.Empty);
-                main.ReportHostInteractionFailure(status.Text);
             }
         }
         finally
@@ -243,6 +252,19 @@ internal sealed class BundledRuntimeSetupCard : StackPanel, ISkillRuntimeSetupVo
             cancel.IsVisible = false;
             cancellation = null;
         }
+    }
+
+    private void SetSetupFeedback(string text, Func<bool> source) =>
+        statusFeedback.SetStatusFeedback(status, text,
+            [new(ResponseActionKind.OpenSettings, "Open Readiness", "settings.readiness")],
+            () => IsCurrent && source());
+
+    private string CurrentStatus(Func<bool> source)
+    {
+        if (status.Text is { } text) { return text; }
+        const string unconfirmed = "The PowerShell registration operation could not be confirmed. Use Check built-in skill setup to inspect it before a new review.";
+        SetSetupFeedback(unconfirmed, source);
+        return unconfirmed;
     }
 
     private void ShowDetails(string text)

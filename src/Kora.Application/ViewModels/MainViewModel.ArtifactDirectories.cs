@@ -33,8 +33,8 @@ public sealed partial class MainViewModel
             if (disposed || !artifactCatalogue.IsReloadUnavailable) { return; }
             PresentResponse(AssistantState.Failure,
                 "Artifact changes could not be loaded.",
-                "File-backed definitions are withheld until a successful reload and any required exact revision review. "
-                + "Historical entries are not current sources; built-in definitions remain separate.",
+                "Definitions from files can't be used until they reload successfully and you complete any required version review. "
+                + "History entries aren't current sources. Built-in definitions are separate.",
                 sourceAssigned: () => artifactReloadFailureResponseRevision = Interlocked.Read(ref ordinaryResponseRevision));
         });
 
@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
             if (revision == Interlocked.Read(ref ordinaryResponseRevision))
             {
                 PresentResponse(AssistantState.Information, "Artifact sources reloaded.",
-                    "The definition catalogue was reloaded. Any required exact revision review is still needed before use.",
+                    "Definitions reloaded. Complete any required version review before using them.",
                     requestWindow: false, refreshOutput: false, sourceAssigned: () => forceVisualResponse = true);
             }
         }
@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
 
     public string ArtifactDirectoryStatus =>
         artifactDirectoryConfiguration is null
-            ? "Artifact directory configuration is unavailable."
+            ? "Additional definition sources aren't available in this app instance. There is no available setup action here."
             : AdditionalArtifactDirectories.Count == 0
                     ? $"No {ArtifactKindNoun} {(IsMcpConfigurationSelected ? "files" : "directories")} are configured."
                     : $"{AdditionalArtifactDirectories.Count} {ArtifactKindNoun} {(AdditionalArtifactDirectories.Count == 1 ? ArtifactPathKind : IsMcpConfigurationSelected ? "files" : "directories")} configured.";
@@ -153,7 +153,7 @@ public sealed partial class MainViewModel
             or NotSupportedException)
         {
             ApplicationLog.Error(logger, exception, "Reading additional artifact and MCP sources");
-            ShowFailure("Artifact and MCP sources are unavailable.", exception.Message);
+            ShowFailure("Additional definition and MCP sources couldn't be loaded.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
     }
 
@@ -180,7 +180,7 @@ public sealed partial class MainViewModel
             or InvalidOperationException or UnauthorizedAccessException)
         {
             ApplicationLog.Error(logger, exception, "Choosing an artifact or MCP source");
-            ShowFailure("Artifact and MCP sources were not changed.", exception.Message);
+            ShowFailure("Artifact and MCP sources were not changed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {
@@ -222,7 +222,7 @@ public sealed partial class MainViewModel
             or NotSupportedException)
         {
             ApplicationLog.Error(logger, exception, "Changing artifact and MCP sources");
-            ShowFailure("Artifact and MCP sources were not changed.", exception.Message);
+            ShowFailure("Artifact and MCP sources were not changed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {

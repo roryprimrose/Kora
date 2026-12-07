@@ -36,7 +36,7 @@ public sealed partial class MainViewModelTests
     public async Task Diagnostic_preview_is_explicit_native_read_only_separate_from_future_save_reset_and_foreground_response()
     {
         var absent = new Fixture();
-        absent.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("unavailable");
+        absent.ViewModel.DiagnosticImpactPreviewStatus.Should().Be("Diagnostic record preview isn't available in this app instance. No settings or records were changed.");
         absent.ViewModel.CanPreviewDiagnosticImpact.Should().BeFalse();
         absent.ViewModel.CanCancelDiagnosticImpact.Should().BeFalse();
         absent.ViewModel.CanClearDiagnosticImpact.Should().BeFalse();
@@ -127,12 +127,12 @@ public sealed partial class MainViewModelTests
         fixture.DiagnosticImpactReader.Pending = null;
         await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
         pending.SetResult(DiagnosticImpactSnapshot.Unavailable);
-        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("Complete hypothetical");
+        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("The hypothetical preview observation is complete. No cleanup is promised.");
         var owner = 1L;
         fixture.ViewModel.BindCallOwnershipGate(static () => true, () => owner);
         await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
         owner++;
-        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("retired");
+        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("The private source, required access or confirmed configuration changed, so the preview was discarded.");
         await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
         await fixture.ViewModel.SetManualCallAsync(true, RequestOrigin.LocalUi, fixture.ViewModel.CallPolicyRevision,
             TestContext.Current.CancellationToken);

@@ -14,7 +14,7 @@ public sealed class SpeechTextUiContractTests
         var sentence = SpeechTextCommand.Parse("Kora, show the current sentence", "Kora")!;
         sentence.Operation.Should().Be(AppearanceCommandOperation.Set);
         sentence.Value.Should().Be(SpeechTextMode.CurrentSentence);
-        sentence.Should().Be(SpeechTextCommand.Parse("set display.speech-text to CurrentSentence", "Kora"));
+        sentence.Should().Be(SpeechTextCommand.Parse("set settings.responses.presentation.speech-text to CurrentSentence", "Kora"));
         foreach (var phrase in new[] { "keep speech text visible for ten seconds",
             "keep speech text visible for twenty-one seconds", "keep speech text visible for twenty one seconds" })
         {

@@ -35,7 +35,7 @@ internal sealed partial class SessionsViewModel
     internal void ReportDetailPresentationFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        status = "Kora couldn't show those details. Open them again from the conversation.";
+        status = $"{AssistantNameDisplay.Current.Name} couldn't show those details. Open them again from the conversation.";
         Notify();
     }
 
@@ -126,7 +126,7 @@ internal sealed partial class SessionsViewModel
                 if (Current())
                 {
                     evidenceDetails.Remove(detail);
-                    status = "Kora couldn't check those session logs, so they were closed. Open the logs again.";
+                    status = $"{AssistantNameDisplay.Current.Name} couldn't check those session logs, so they were closed. Open the logs again.";
                     Notify();
                 }
                 return false;

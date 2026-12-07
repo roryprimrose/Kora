@@ -135,7 +135,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("The agent didn't finish, or Kora couldn't confirm it did. Check the conversation before trying again.");
+            main.ReportHostInteractionFailure($"The agent didn't finish, or {AssistantNameDisplay.Current.Name} couldn't confirm it did. Check the conversation before trying again.");
         }
     }
 
@@ -164,8 +164,8 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            opened.Status.Text = "Named agent unavailable, missing, ambiguous or revoked. No fallback agent or execution. Start a fresh command.";
-            main.ReportHostInteractionFailure("Kora couldn't find or start that agent. Check the agent's name and try again.");
+            opened.Status.Text = "That agent is missing, has more than one matching source, is no longer allowed, or cannot be used. No replacement agent ran. Check the source and start a fresh command.";
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't find or start that agent. Check the agent's name and try again.");
         }
     }
 
@@ -281,7 +281,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
                         + $"EXACT ENABLED CANDIDATES\n{string.Join("\n", referenced.Candidates.Select(item => item.Name + " (" + item.Id + ")"))}\n"
                         + $"COMPLETE PROFILE\n{review.Profile.Document.Text}\n\nORIGINAL INPUT\n{review.Input}";
                     opened.Resolve.IsEnabled = true;
-                    opened.Status.Text = "No instruction source was read. Separately consent to read only these candidates; this is not invocation consent.";
+                    opened.Status.Text = "No instruction source has been read. Separately consent to read only these listed sources. This does not approve running the agent.";
                 }
                 else { ShowInvocation(opened, review); }
                 OfferContents(opened, review);
@@ -302,14 +302,13 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
                 var captured = review ?? throw new InvalidOperationException("Review the exact invocation first.");
                 opened.Confirm.IsEnabled = false;
                 if (modelProposal is { } proposal) { await proposal.ValidateAsync(token); }
-                opened.Status.Text = "Executing one serial bounded run. Stop/revoke remains available; resource release requires actual quiescence.";
+                opened.Status.Text = "Running one agent at a time within the reviewed limits. Stop remains available; the run stays owned until its work has actually finished.";
                 invoking = true;
                 var result = await workflow.InvokeAsync(captured, origin, token);
                 if (!Current()) { return; }
                 if (!native()) { return; }
                 opened.Result.Text = result.Message.AssistantResponse?.Body ?? "No assistant answer was produced.";
-                opened.Status.Text = $"Retained terminal {result.Message.Outcome} / {result.Message.Reason}. "
-                    + "Inspect it in the selected conversation in Sessions. No automatic replay.";
+                opened.Status.Text = "The result was kept in the selected conversation. Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.";
             }
             else { throw new InvalidOperationException("Use an exact agent source, request, target, reference review, resolution consent, invocation review, confirm or stop command."); }
             activity.Complete(HostOperationOutcome.Completed);
@@ -324,7 +323,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
                 opened.ContentsLink.Retire();
                 opened.RetireSharedSkills();
                 opened.Result.Text = string.Empty;
-                opened.Status.Text = "Unavailable, revoked, cancelled or unconfirmed. Inspect Sessions before any fresh review. No success or rollback claimed.";
+                opened.Status.Text = "The agent is unavailable, no longer allowed, cancelled, or its result could not be confirmed. Inspect the selected conversation in Sessions before a new review. Completion and undo are not confirmed.";
             }
         }
         finally { invoking = false; }
@@ -393,7 +392,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Kora couldn't confirm the agent stopped cleanly. It won't be run again automatically.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} could not confirm that the agent stopped. It will not run again automatically. No safe repeat is available until its work has finished stopping.");
         }
     }
     private async Task JoinActive()

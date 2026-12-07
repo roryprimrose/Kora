@@ -50,7 +50,7 @@ public sealed partial class MainViewModel
                 or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
             {
                 ApplicationLog.Error(logger, exception, "Reading session metrics");
-                if (captured()) { ShowFailure("Session metrics unavailable/changed.", exception.Message); }
+                if (captured()) { ShowFailure("Session metrics unavailable/changed.", "The cause is unknown. No safe recovery is currently available from this message."); }
             }
         });
     }

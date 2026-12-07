@@ -256,7 +256,8 @@ public sealed partial class AppearanceConfigurationService(
                 auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Failed,
                     exception is InvalidDataException ? "invalid-data" : exception is IOException ? "io-error" : "access-denied"));
                 SaveFailed(logger, AppearanceOptionRegistry.Get(proposal.Option).Id, exception);
-                return new(AppearanceApplyOutcome.Failed, Get(proposal.Option), exception.Message);
+                return new(AppearanceApplyOutcome.Failed, Get(proposal.Option),
+                    "The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
             }
             values[proposal.Option] = proposal.Value;
             if (proposal.RestoreDefault) { savedOptions.Remove(proposal.Option); }

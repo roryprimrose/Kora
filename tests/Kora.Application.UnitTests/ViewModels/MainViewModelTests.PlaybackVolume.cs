@@ -19,7 +19,7 @@ public sealed partial class MainViewModelTests
         await using var unboundAdmission = unbound.OutputAdmission;
         unbound.ViewModel.PlaybackVolumeStatus.Should().Contain("unavailable");
         await unbound.ViewModel.RefreshPlaybackVolumeCommand.ExecuteAsync();
-        unbound.ViewModel.Transcript.Should().Contain("owning unlocked host");
+        unbound.ViewModel.Transcript.Should().Be("To change volume, finish the pending question or approval and use the unlocked window that owns the audio request.");
         var fixture = new Fixture(enablePlaybackVolume: true);
         await using var pendingDetails = new PendingDetailsQuestion(fixture);
         await using var admission = fixture.OutputAdmission;
@@ -27,7 +27,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         await pendingDetails.PresentAsync();
         var preview = fixture.ViewModel.ResponseBody;
-        await fixture.RunAsync("reset speech.playback-volume");
+        await fixture.RunAsync("reset settings.speech-audio.output.playback-volume");
         fixture.ViewModel.CanChangePlaybackVolume.Should().BeFalse();
         fixture.ViewModel.HasDetailsQuestion.Should().BeTrue();
         fixture.ViewModel.ResponseBody.Should().Be(preview);
@@ -130,7 +130,7 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enablePlaybackVolume: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set speech.playback-volume to 30");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 30");
         var visible = true;
         fixture.ViewModel.BindPlaybackVolumeNativeLifetime(() => visible);
         fixture.ViewModel.SelectedPlaybackVolume = 0;
@@ -153,7 +153,7 @@ public sealed partial class MainViewModelTests
 
         fixture.ViewModel.BindPlaybackVolumeNativeLifetime(static () => false);
         fixture.ViewModel.CanChangePlaybackVolumeNative.Should().BeFalse();
-        await fixture.RunAsync("set speech.playback-volume to 40");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 40");
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(40),
             "typed input has its own admission, not authority from a native Settings surface");
     }
@@ -262,10 +262,10 @@ public sealed partial class MainViewModelTests
         fixture.TextToSpeech.ClearSpokenResponse();
         var microphones = fixture.Voice.StartCalls;
         await fixture.RunAsync("Kora, list volume settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("speech.playback-volume").And.Contain("\"minimum\":0").And.Contain("\"maximum\":100");
-        await fixture.RunAsync("set speech.playback-volume to 1");
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.speech-audio.output.playback-volume").And.Contain("\"minimum\":0").And.Contain("\"maximum\":100");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 1");
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(1));
-        await fixture.RunAsync("status speech.playback-volume");
+        await fixture.RunAsync("status settings.speech-audio.output.playback-volume");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"saved\"");
         fixture.ViewModel.SelectedPlaybackVolume = 0;
         fixture.ViewModel.SavedPlaybackVolume.Should().Be(1);
@@ -282,11 +282,11 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SavedPlaybackVolume.Should().Be(100);
         fixture.ViewModel.PlaybackVolumeStatus.Should().Contain("Using the default");
         fixture.Voice.StartCalls.Should().Be(microphones);
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.TextToSpeech.ClearSpokenResponse();
-        await fixture.RaiseActivatedTranscriptAsync("Nova, set speech.playback-volume to 30", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Nova, set settings.speech-audio.output.playback-volume to 30", 1);
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(30));
-        await fixture.RaiseActivatedTranscriptAsync("Nova, reset speech.playback-volume", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Nova, reset settings.speech-audio.output.playback-volume", 1);
         fixture.VolumePreferences.Value.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.TextToSpeech.InstallProviderCalls.Should().Be(0);
@@ -303,7 +303,7 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enablePlaybackVolume: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set speech.playback-volume to 0");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 0");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.ViewModel.TaskResponseMode = ResponseOutputMode.VoiceOnly;
         await fixture.RunAsync("what power action is pending");
@@ -311,13 +311,13 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         await fixture.ViewModel.PreviewVoiceCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("Kora playback volume is zero or unavailable");
+        fixture.ViewModel.ResponseBody.Should().Be("Kora's playback volume is zero or could not be read. Review playback volume. Changing it will not replay stopped speech.");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         await fixture.RunAsync("speak louder");
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(10));
         fixture.TextToSpeech.SpokenText.Should().BeNull();
-        await fixture.RunAsync("set speech.playback-volume to 100");
-        await fixture.RunAsync("reset speech.playback-volume");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 100");
+        await fixture.RunAsync("reset settings.speech-audio.output.playback-volume");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeTrue();
         await fixture.RunAsync("what power action is pending");
@@ -345,7 +345,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Be(response);
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.Voice.StartCalls.Should().Be(starts);
-        fixture.ViewModel.Transcript.Should().Contain(failure ? "not confirmed" : "speech.playback-volume");
+        fixture.ViewModel.Transcript.Should().Contain(failure ? "not confirmed" : "settings.speech-audio.output.playback-volume");
         fixture.VolumePreferences.WriteFailure = null;
         fixture.VolumePreferences.Pending = false;
         await fixture.ViewModel.ResetPlaybackVolumeCommand.ExecuteAsync();
@@ -362,15 +362,15 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         fixture.ViewModel.PlaybackVolumeStatus.Should().Contain("unconfirmed");
         fixture.VolumePreferences.ReadFailure = new UnauthorizedAccessException();
-        await fixture.RunAsync("get speech.playback-volume");
+        await fixture.RunAsync("get settings.speech-audio.output.playback-volume");
         fixture.ViewModel.ResponseTitle.Should().Be("Volume preference not confirmed.");
         fixture.VolumePreferences.ReadFailure = null;
-        await fixture.RunAsync("get speech.playback-volume");
+        await fixture.RunAsync("get settings.speech-audio.output.playback-volume");
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeTrue();
-        await fixture.RunAsync("set speech.playback-volume to 01");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 01");
         fixture.ViewModel.ResponseTitle.Should().Contain("exact playback percent");
         fixture.VolumePreferences.Value.Should().BeNull();
-        await fixture.RunAsync("get speech.playback-volume trailing");
+        await fixture.RunAsync("get settings.speech-audio.output.playback-volume trailing");
         fixture.ViewModel.ResponseTitle.Should().Be("Clarify the volume setting.");
         await fixture.ViewModel.ExecutePlaybackVolumeCommandAsync(new(AppearanceCommandOperation.Set),
             SecurityAuditInitiator.TypedCommand, TestContext.Current.CancellationToken);
@@ -379,7 +379,7 @@ public sealed partial class MainViewModelTests
         cancelled.Cancel();
         await fixture.ViewModel.ExecutePlaybackVolumeCommandAsync(new(AppearanceCommandOperation.Get),
             SecurityAuditInitiator.TypedCommand, cancelled.Token);
-        fixture.ViewModel.PlaybackVolumeStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.PlaybackVolumeStatus.Should().Be("This setting could not be used. Volume preference or admission/evidence is unconfirmed. Inspect saved state and explicitly refresh; no automatic retry.");
     }
 
     [Fact]
@@ -404,7 +404,7 @@ public sealed partial class MainViewModelTests
                 SecurityAuditInitiator.VoiceCommand, TestContext.Current.CancellationToken);
         }
         fixture.VolumePreferences.Value.Should().BeNull();
-        await fixture.RunAsync("reset speech.playback-volume");
+        await fixture.RunAsync("reset settings.speech-audio.output.playback-volume");
         fixture.VolumePreferences.Value.Should().BeNull();
     }
 
@@ -439,14 +439,14 @@ public sealed partial class MainViewModelTests
                 fixture.ViewModel.RefreshPlaybackVolumeCommand.ExecuteAsync().IsCompletedSuccessfully.Should().BeTrue();
             }
         };
-        await fixture.RunAsync("set speech.playback-volume to 1");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 1");
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(1));
         fixture.Audit.BeforeWrite = item =>
         {
             if (item.Outcome == SecurityAuditOutcome.Succeeded && string.Equals(item.ActionId, "configuration.playback-volume", StringComparison.Ordinal)) { fixture.ViewModel.Dispose(); }
         };
         var before = fixture.ViewModel.ResponseBody;
-        await fixture.RunAsync("set speech.playback-volume to 0");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 0");
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(0));
         fixture.ViewModel.ResponseBody.Should().Be(before);
         fixture.ViewModel.CanChangePlaybackVolume.Should().BeFalse();
@@ -463,7 +463,7 @@ public sealed partial class MainViewModelTests
         {
             if (fixture.VolumePreferences.Value is not null) { fixture.CallState.SetState(CallState.Active); }
         };
-        await fixture.RunAsync("set speech.playback-volume to 1");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 1");
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(1));
         fixture.ViewModel.ResponseBody.Should().Be(original);
     }
@@ -541,7 +541,7 @@ public sealed partial class MainViewModelTests
             if (changed is "owner") { fixture.ViewModel.BindCallOwnershipGate(static () => false); }
             if (changed is "topology") { fixture.PrivacyObservation.Current = fixture.PrivacyObservation.Current with { TopologyRevision = 100 }; }
         };
-        await fixture.RunAsync("set speech.playback-volume to 0");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 0");
         fixture.VolumePreferences.Value.Should().BeNull();
         fixture.TextToSpeech.Volume.Should().Be(PlaybackVolume.Default);
     }

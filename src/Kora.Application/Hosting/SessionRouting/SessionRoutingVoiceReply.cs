@@ -117,7 +117,7 @@ public sealed partial class SessionRoutingVoiceReply : IAsyncDisposable
             if (started) { throw new InvalidOperationException("This exact routing reply was already activated."); }
             if (!CanAnswerByVoice)
             {
-                status = "Voice reply unavailable. Microphone closed; use the native choices.";
+                status = "Voice reply unavailable. Microphone closed; use the on-screen choices.";
                 return Completion;
             }
             started = true;
@@ -174,7 +174,7 @@ public sealed partial class SessionRoutingVoiceReply : IAsyncDisposable
         catch (OperationCanceledException)
         {
             if (!cancellation.IsCancellationRequested) { request.Retire(); }
-            Cancel("Voice reply cancelled or original admission changed. Nothing was submitted.");
+            Cancel("Voice reply cancelled or the original request's access and safety checks changed. Nothing was submitted.");
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

@@ -6,6 +6,8 @@ using Kora.Core.Auditing;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Dependencies;
+using Kora.Core.Hosting;
+using Kora.Core.Scripts;
 using Kora.Core.Skills;
 
 namespace Kora.Application.UnitTests.ViewModels;
@@ -48,7 +50,49 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Contain(body);
         fixture.ViewModel.State.Should().Be(outcome == Kora.Core.Scripts.ScriptRunOutcome.Completed
             ? Kora.Core.AssistantState.Success : Kora.Core.AssistantState.Failure);
+        fixture.ViewModel.ResponseActions.Should().BeEmpty();
         fixture.ViewModel.Invoking(model => model.PresentScriptResult(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unavailable_script_recovery_only_opens_readiness_from_its_current_result(bool replaced)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await using var model = fixture.ViewModel;
+        var presenter = new SettingsNavigationFake();
+        model.BindSettingsSectionNavigation(presenter);
+        var auditEvents = fixture.Audit.Events.Count;
+
+        model.PresentScriptResult(new("Tidy", new(ScriptRunOutcome.Unavailable)));
+
+        model.State.Should().Be(Kora.Core.AssistantState.Failure);
+        model.ResponseTitle.Should().Be("Scripts can't run right now.");
+        model.ResponseBody.Should().Be(
+            "PowerShell 7 is not ready. Open Settings, Readiness and use Install from PowerShell's actions menu when offered. Review and confirm setup separately before starting a new script run.");
+        var action = model.ResponseActions.Should().ContainSingle().Which;
+        action.Kind.Should().Be(ResponseActionKind.OpenSettings);
+        action.Label.Should().Be("Open readiness settings");
+        action.SettingsPath.Should().Be("settings.readiness");
+        presenter.Filters.Should().BeEmpty();
+
+        if (replaced)
+        {
+            model.PresentScriptResult(new("Tidy", new(ScriptRunOutcome.Completed, "all tidy")));
+            model.ResponseActions.Should().BeEmpty();
+        }
+        var title = model.ResponseTitle;
+        var body = model.ResponseBody;
+
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => model.ExecuteResponseActionAsync(action));
+
+        presenter.Filters.Should().Equal(replaced ? Array.Empty<string>() : ["settings.readiness"]);
+        model.ResponseTitle.Should().Be(title);
+        model.ResponseBody.Should().Be(body);
+        fixture.PowerShell.InstallCalls.Should().Be(0);
+        fixture.Voice.StartCalls.Should().Be(0);
+        fixture.Audit.Events.Should().HaveCount(auditEvents);
     }
 
     [Theory]

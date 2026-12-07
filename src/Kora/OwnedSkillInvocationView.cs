@@ -40,11 +40,11 @@ internal sealed class OwnedSkillInvocationView : UserControl, IDisposable
         var panel = new StackPanel { Margin = new(16), Spacing = 8 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Kora-owned private package; complete inert guidance. LocalOnly; "
-                + (toolMode ? "at most ONE host WebPageGet call to ONE explicit URL with separate per-action approval; " : "tools none; ")
-                + "Only explicitly declared v5 Markdown components after separate read consent. No scripts, hooks, MCP, nested agents or hosted transfer. "
-                + "Saving never invokes. Enable this exact revision separately for one volatile use, expiring two minutes after review. "
-                + "Close, edits after preparation, source or admission changes retire use. No automatic retry.",
+            Text = "Kora-owned private package with complete untrusted guidance. On-device only. "
+                + (toolMode ? "At most one host WebPageGet call to one explicit URL, with separate approval for that action. " : "No tools. ")
+                + "Only explicitly declared v5 Markdown components may be read, after separate read consent. No scripts, hooks, MCP, nested agents or online transfer. "
+                + "Saving never runs the skill. Separately enable this exact version for one temporary use, expiring two minutes after review. "
+                + "Closing, edits after preparation, source changes or permission changes invalidate that use. Nothing is repeated automatically.",
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(Instructions);

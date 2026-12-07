@@ -258,7 +258,7 @@ is app scope for that service only.
 Ambiguous names never select by similarity; a numbered list binds only the
 entries it read. In a chat restricted to on-device models, online services and
 models are refused with that reason and names match only on-device models
-([provider contract](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)).
+([provider contract](Model_Providers_Memory_And_Knowledge.md#on-device-only-sessions)).
 Protected-call and in-call origin
 rules apply to every mutation. The native composer picker is the only
 equivalent that applies without confirmation.
@@ -272,8 +272,8 @@ Activated voice requires the current assistant-name prefix; typed input may omit
 These change future ordinary-speech admission only, not output content or an instruction to speak now. Each reset preserves the valid companion cap; unknown saved companion state is refused. Pending questions/approvals remain untouched ([workflow and scope](User_Configuration.md#delivered-bounded-spoken-summary-limits-r10)).
 
 Delivered caption controls are exact `list speech text settings` and
-`get/status/set/reset display.speech-text`, `display.speech-text-placement`,
-`display.speech-text-dismissal-delay` and run-only `display.speech-text-pin`.
+`get/status/set/reset settings.responses.presentation.speech-text`, `settings.responses.presentation.speech-text-placement`,
+`settings.responses.presentation.speech-text-dismissal-delay` and run-only `settings.responses.presentation.speech-text-pin`.
 See [the exact values and scope](User_Configuration.md#delivered-bounded-caption-ux-options-r25---2026-10-09).
 Broader proposed rich display commands are defined in
 [Information Display](Information_Display.md): "show the words you're saying",

@@ -10,6 +10,7 @@ internal sealed class SettingOverrideArguments
     private readonly Dictionary<AppearanceOption, AppearanceValue> appearance = [];
     private bool? alwaysShow;
     private ResponseWindowTopmostMode? topmost;
+    private EscapeHidesKoraMode? escapeHides;
 #endif
 
     internal static SettingOverrideArguments Parse(string[] args)
@@ -24,7 +25,8 @@ internal sealed class SettingOverrideArguments
                 remaining.AddRange(args[index..]);
                 break;
             }
-            if (!argument.StartsWith("--appearance.", StringComparison.OrdinalIgnoreCase)
+            if (!argument.StartsWith("--settings.appearance.", StringComparison.OrdinalIgnoreCase)
+                && !argument.StartsWith("--appearance.", StringComparison.OrdinalIgnoreCase)
                 && !argument.StartsWith("--response-window.", StringComparison.OrdinalIgnoreCase))
             {
                 remaining.Add(argument);
@@ -43,8 +45,8 @@ internal sealed class SettingOverrideArguments
     internal IAppearancePreferences Apply(IAppearancePreferences preferences)
     {
 #if DEBUG
-        return appearance.Count == 0 && alwaysShow is null && topmost is null
-            ? preferences : new DebugAppearancePreferences(preferences, appearance, alwaysShow, topmost);
+        return appearance.Count == 0 && alwaysShow is null && topmost is null && escapeHides is null
+            ? preferences : new DebugAppearancePreferences(preferences, appearance, alwaysShow, topmost, escapeHides);
 #else
         return preferences;
 #endif
@@ -79,17 +81,22 @@ internal sealed class SettingOverrideArguments
             }
             return;
         }
-        if (id is ResponseWindowCommand.AlwaysShowId or ResponseWindowCommand.TopmostId)
+        if (id is ResponseWindowCommand.AlwaysShowId or ResponseWindowCommand.TopmostId or ResponseWindowCommand.EscapeHidesId)
         {
             var command = ResponseWindowCommand.Parse($"set {id} to {value}", AssistantNameRules.DefaultName);
             if (command is not { Operation: AppearanceCommandOperation.Set })
             {
-                throw new ArgumentException("Invalid response-window override value; use true/false or never/compact/expanded/always for topmost.", nameof(assignment));
+                throw new ArgumentException("Invalid response-window override value; use true/false for visibility, never/compact/expanded/always for topmost, or never/chat-window/workbench/both for Escape hiding.", nameof(assignment));
             }
             if (string.Equals(id, ResponseWindowCommand.AlwaysShowId, StringComparison.Ordinal))
             {
                 if (alwaysShow is not null) { throw new ArgumentException("A setting can be overridden only once per launch.", nameof(assignment)); }
                 alwaysShow = command.Value;
+            }
+            else if (string.Equals(id, ResponseWindowCommand.EscapeHidesId, StringComparison.Ordinal))
+            {
+                if (escapeHides is not null) { throw new ArgumentException("A setting can be overridden only once per launch.", nameof(assignment)); }
+                escapeHides = command.EscapeHides;
             }
             else
             {
@@ -99,7 +106,7 @@ internal sealed class SettingOverrideArguments
             }
             return;
         }
-        throw new ArgumentException("Only exact appearance.* and response-window.always-show/topmost presentation IDs can be overridden.", nameof(assignment));
+        throw new ArgumentException("Only exact settings.appearance presentation IDs can be overridden.", nameof(assignment));
     }
 #endif
 }

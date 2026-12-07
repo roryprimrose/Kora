@@ -19,7 +19,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("get web page https://example.com/");
         var source = fixture.ViewModel.WebResultDetailsReference;
         await fixture.ViewModel.PrepareWebSummaryAsync(source!.Value);
-        fixture.ViewModel.WebSummaryStatus.Should().Contain("not composed");
+        fixture.ViewModel.WebSummaryStatus.Should().Be("Local web summaries aren't available in this app instance. There is no available setup action here.");
         fixture.ViewModel.WebResultDetailsReference.Should().Be(source);
         fixture.ViewModel.Dispose();
     }

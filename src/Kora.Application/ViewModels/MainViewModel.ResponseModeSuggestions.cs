@@ -138,8 +138,9 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Reviewing an exact retained response-mode suggestion");
             if (!disposed && IsHostInputEligible)
             {
-                ShowFailure("Response-mode change unconfirmed.", exception.Message
-                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.");
+                ShowFailure("Response-mode change unconfirmed.", "The cause is unknown."
+                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open response output", "settings.responses.output")]);
             }
         }
     }

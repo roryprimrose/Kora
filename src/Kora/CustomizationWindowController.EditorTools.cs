@@ -137,7 +137,7 @@ internal sealed partial class CustomizationWindowController
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             CustomizationFailed(logger, exception.GetType().Name);
-            window?.Status.Text = "Kora couldn't confirm the microphone is off, so the window stays open. Your changes are kept.";
+            window?.Status.Text = $"{AssistantNameDisplay.Current.Name} could not confirm that the microphone is off. The window stays open and keeps your changes. No safe close is available until the microphone has finished stopping.";
             return false;
         }
     }

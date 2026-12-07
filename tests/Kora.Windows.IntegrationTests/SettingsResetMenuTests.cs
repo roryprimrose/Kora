@@ -211,15 +211,15 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(57);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(57);
+        bindings.Should().HaveCount(58);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(58);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
                 "{Binding ResetAutomaticVoiceRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
                 "{Binding ResetMarkdownDisplaySettingCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(66);
+            .Should().Be(67);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
@@ -272,7 +272,7 @@ public sealed class SettingsResetMenuTests
     }
 
     [Theory]
-    [InlineData("Appearance", 17, 17, 0)]
+    [InlineData("Appearance", 18, 18, 0)]
     [InlineData("Speech & audio", 19, 18, 5)]
     [InlineData("Responses", 9, 9, 5)]
     [InlineData("Sessions", 3, 3, 2)]
@@ -475,8 +475,8 @@ public sealed class SettingsResetMenuTests
                 // Reset is offered only after saved pins are found unreadable.
                 items[3].IsEnabled.Should().BeFalse();
                 items[^1].Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal(
-                    "providers.app.default-service", "providers.app.profile", "providers.app.model",
-                    "providers.app.reasoning", "providers.app.context");
+                    "settings.providers.default-service", "settings.providers.profile", "settings.providers.model",
+                    "settings.providers.reasoning", "settings.providers.context");
                 var refresh = items[0];
                 refresh.Command.Should().BeSameAs(fixture.Main.RefreshProviderProfileCommand);
                 ControlAutomationPeer.CreatePeerForElement(refresh)!.GetName().Should().Be("Refresh services and models");
@@ -497,7 +497,8 @@ public sealed class SettingsResetMenuTests
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 (fixture.Main.SelectedProviderServiceChoice?.Service, fixture.Main.SelectedProviderProfileModel?.Id.Value)
-                    .Should().Be((ProviderService.Local, "model"), "the page shows the saved default service and its saved choice");
+                    .Should().Be((ProviderService.Claude, available ? "model" : null),
+                        "the page keeps the refreshed selected service and shows its saved choice while that service still offers it");
                 fixture.Main.CanConfirmProviderField.Should().BeFalse();
                 fixture.Main.ResponseTitle.Should().NotBe("App provider configuration only.", "the page shows the refreshed state, not a raw JSON card");
                 flyout.Hide();

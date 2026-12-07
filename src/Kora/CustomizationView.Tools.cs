@@ -103,8 +103,8 @@ internal sealed partial class CustomizationView
         {
             capabilityCatalogue.Children.Add(new TextBlock
             {
-                Text = capabilityRows.Total == 0 ? "No admitted capability metadata. External discovery must be reviewed separately in Sessions."
-                    : "No matching capabilities",
+                Text = capabilityRows.Total == 0 ? "No capability metadata has passed the required checks. External discovery requires a separate review in Sessions."
+                    : "No capabilities match this filter.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
         }

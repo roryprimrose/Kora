@@ -3,7 +3,7 @@ namespace Kora.Application.ViewModels;
 public sealed partial class MainViewModel
 {
     private const string SubmittedActivityUnavailable =
-        "Submitted activity unavailable. No idle, completion or resource release is inferred. Restore private host access and refresh.";
+        "Submitted work can't be checked right now. Open the conversation in the unlocked window that owns it, then refresh its activity. This does not confirm that work is idle, finished or stopped.";
 
     public string SubmittedWorkActivityStatus
     {

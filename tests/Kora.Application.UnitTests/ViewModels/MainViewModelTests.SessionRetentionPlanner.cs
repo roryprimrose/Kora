@@ -163,7 +163,7 @@ public sealed partial class MainViewModelTests
     public async Task ExplicitNativeProposalIsSeparateFromFuturePolicyAndRetiresOnEditRefreshClose()
     {
         var unavailable = new Fixture();
-        unavailable.ViewModel.SessionRetentionPlanStatus.Should().Contain("unavailable");
+        unavailable.ViewModel.SessionRetentionPlanStatus.Should().Be("Conversation retention preview isn't available in this app instance. No settings or conversations were changed.");
         unavailable.ViewModel.CanPreviewSessionRetention.Should().BeFalse();
         unavailable.ViewModel.ProposedSessionArchiveDays = 1;
         unavailable.ViewModel.ProposedSessionDeleteDays = null;
@@ -202,7 +202,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.PreviewSessionRetentionCommand.ExecuteAsync();
         fixture.ViewModel.SessionRetentionPlanStatus.Should().Contain("Unavailable").And.Contain("No count is available");
         await fixture.ViewModel.RefreshSessionRetentionCommand.ExecuteAsync();
-        fixture.ViewModel.SessionRetentionPlanStatus.Should().Contain("retired");
+        fixture.ViewModel.SessionRetentionPlanStatus.Should().Be("The source or preference changed, so the preview was discarded. No policy or session changed.");
         fixture.SessionPlanReader.Result = new(SessionRetentionPlanStatus.Complete, new(0, 0, 0, 0, 0, 0, 0, 0, 0), "stamp");
         await fixture.ViewModel.PreviewSessionRetentionCommand.ExecuteAsync();
         fixture.ViewModel.SessionRetentionPlanStatus.Should().Contain("Sessions checked: 0");
@@ -242,7 +242,11 @@ public sealed partial class MainViewModelTests
                 TestContext.Current.CancellationToken);
         }
         if (reason is "source") { fixture.SessionPlanReader.Signal(); }
-        fixture.ViewModel.SessionRetentionPlanStatus.Should().Contain("retired");
+        if (reason is "source")
+        {
+            fixture.ViewModel.SessionRetentionPlanStatus.Should().Be("The source or preference changed, so the preview was discarded. No policy or session changed.");
+        }
+        else { fixture.ViewModel.SessionRetentionPlanStatus.Should().Contain("retired"); }
         fixture.SessionPlanReader.Requests.Should().HaveCount(1);
         fixture.ViewModel.Dispose();
     }

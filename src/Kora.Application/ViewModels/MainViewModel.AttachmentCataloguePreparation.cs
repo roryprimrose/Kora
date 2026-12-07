@@ -57,7 +57,7 @@ public sealed partial class MainViewModel
             || initiator is not (SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
             || !isAssistantNameAvailable || origin == RequestOrigin.ActivatedVoice && !command.IsActivated)
         {
-            Transcript = "Attachment catalogue preparation unavailable: use original typed input or current-name activated voice.";
+            Transcript = "To prepare the attachment search, type the request or begin speaking with the current assistant name.";
             return;
         }
         if (command.IsHelp)
@@ -73,7 +73,7 @@ public sealed partial class MainViewModel
         var presenter = attachmentCataloguePreparation;
         if (presenter is null)
         {
-            Transcript = "Attachment catalogue preparation unavailable: the native presenter is not bound.";
+            Transcript = "The attachment search window isn't available in this app instance. No search or file read was started.";
             return;
         }
         var input = originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
@@ -102,7 +102,7 @@ public sealed partial class MainViewModel
                 using var activity = continuation();
                 if (!Admitted() || !lifetime())
                 {
-                    Transcript = "Attachment catalogue preparation unavailable: the original host or native lifetime was revoked.";
+                    Transcript = "The attachment search window or access to it changed. Open the current search window before making a new request.";
                     activity.Complete(HostOperationOutcome.Cancelled);
                     return;
                 }
@@ -120,7 +120,7 @@ public sealed partial class MainViewModel
                             if (!Admitted() || !lifetime())
                             { throw new OperationCanceledException("Original catalogue search admission was revoked."); }
                             await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
-                            Transcript = "Attachment catalogue search completed using the visible AND-composed filters. "
+                            Transcript = "Attachment search completed using all the visible filters together. "
                                 + "Review metadata results on screen; results are not spoken. No file content was read.";
                         }
                         catch (Exception exception)
@@ -135,9 +135,9 @@ public sealed partial class MainViewModel
                     presenter.Prepare(command.SessionId!.Value, () => Admitted() && lifetime());
                     if (!Admitted() || !lifetime())
                     { throw new InvalidOperationException("Original catalogue preparation admission was revoked."); }
-                    Transcript = "Attachment catalogue PREPARED / REVIEW NEEDED. No I/O or search ran. "
-                        + "Other filter drafts remain AND-composed. Check all visible filters, then explicitly Search. "
-                        + "The ID is future metadata query data, not session selection, ownership, read authority or proof a retained copy exists.";
+                    Transcript = "Attachment search filters are ready for review. No search or read has run. "
+                        + "The other filters still apply together. Check every visible filter, then choose Search. "
+                        + "The ID is only a search filter. It does not select a conversation, grant access or confirm that a saved copy exists.";
                     activity.Complete(HostOperationOutcome.Completed);
                 }
                 catch

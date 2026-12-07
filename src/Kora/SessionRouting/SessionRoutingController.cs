@@ -65,7 +65,7 @@ internal sealed class SessionRoutingController : IDisposable
             try { await operation; }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                main.ReportHostInteractionFailure("Choosing a session for your request stopped because Kora is closing. Check whether your request was sent.");
+                main.ReportHostInteractionFailure($"Choosing a session for your request stopped because {AssistantNameDisplay.Current.Name} is closing. Check whether your request was sent.");
             }
         }
         return !busy;

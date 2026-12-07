@@ -25,7 +25,7 @@ public sealed partial class MainViewModel
             || Volatile.Read(ref pushToTalkHeld) != 0 || Volatile.Read(ref listeningStopRequests) != 0
             || listeningStop.IsStopping)
         {
-            Transcript = "Automatic confirmation reply unavailable. Microphone closed; use the exact explicit confirmation.";
+            Transcript = "Automatic voice confirmation isn't available. The microphone is off; use the displayed confirmation or cancel control.";
             return null;
         }
         var original = HostActivity.RequireCurrent();
@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
         if (capture is null || !capture.IsCaptureQuiescent || !request.IsCurrent)
         {
             request.ReleaseOwner();
-            Transcript = "Automatic confirmation reply unavailable. Capture ownership or release is not confirmed.";
+            Transcript = "Automatic voice confirmation isn't available because microphone ownership or shutdown couldn't be confirmed. Use the displayed confirmation or cancel control.";
             return null;
         }
 
@@ -106,7 +106,7 @@ public sealed partial class MainViewModel
         }
         catch (OperationCanceledException)
         {
-            Transcript = "Automatic confirmation reply cancelled or stale. Nothing was confirmed.";
+            Transcript = "Automatic voice confirmation was cancelled or is out of date. Nothing was confirmed.";
         }
         finally
         {
@@ -135,7 +135,7 @@ public sealed partial class MainViewModel
             }
         }
         releaseFailure?.Throw();
-        if (result is null) { Transcript = "Automatic confirmation window closed without an exact reply. Nothing was confirmed."; }
+        if (result is null) { Transcript = "The voice confirmation window closed without the required reply. Nothing was confirmed."; }
         return result;
     }
 }

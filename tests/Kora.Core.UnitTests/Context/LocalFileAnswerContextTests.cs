@@ -104,7 +104,7 @@ public sealed class LocalFileAnswerContextTests
                 new(Kora.Core.Commands.GrantChangeOperation.Add, Kora.Core.Commands.BuiltInAction.LockMachine,
                     Kora.Core.Commands.ModelApprovalScope.Once)) },
             "question" => reply with { Response = new(json, null, Question: new("choice", ["one", "two"])) },
-            "settings" => reply with { Response = new(json, null, SettingsFilter: "speech.windows-rate") },
+            "settings" => reply with { Response = new(json, null, SettingsFilter: "settings.speech-audio.output.windows-rate") },
             "no-answer" => reply with { Response = new(null, null) },
             _ => reply,
         };

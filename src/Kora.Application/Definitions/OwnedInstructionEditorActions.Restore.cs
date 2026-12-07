@@ -1,4 +1,5 @@
 ﻿using Kora.Core.Artifacts;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora.Application.Definitions;
 
@@ -53,15 +54,19 @@ public sealed partial class OwnedInstructionEditorActions
             catalogue.Changed += Observe;
             try
             {
-                var result = await Save(point.Current.Name, point.Current, proposed, async admitted =>
+                var result = await Save(point.Current.Name, point.Current, proposed,
+                    _ => throw new InvalidOperationException("Restore requires its exact answer confirmation."),
+                    Current, token, async admitted =>
                 {
                     await RequireCurrent(admitted).ConfigureAwait(false);
-                    if (!await exactPreview(proposed, admitted).ConfigureAwait(false)) { return false; }
+                    if (!await exactPreview(proposed, admitted).ConfigureAwait(false))
+                    { return InstructionMutationAnswer.Capture(false, Current); }
                     await RequireCurrent(admitted).ConfigureAwait(false);
-                    if (!await review.Confirm(point.Current.Name, point.Current, proposed, admitted).ConfigureAwait(false)) { return false; }
+                    var answer = await review.ConfirmAnswer(point.Current.Name, point.Current, proposed, Current, admitted).ConfigureAwait(false);
+                    if (!answer.Accepted) { return answer; }
                     await RequireCurrent(admitted).ConfigureAwait(false);
-                    return true;
-                }, Current, token).ConfigureAwait(false);
+                    return answer;
+                }).ConfigureAwait(false);
                 if (result.Conflict)
                 { throw new InvalidOperationException("The current source conflicted at publication. Restore is retired, not retried or overwritten; explicitly inspect/reconcile."); }
                 return result;

@@ -41,7 +41,7 @@ where required. See [the exact command and exceptions](commands.md#stop-all-subm
 
 ## Expand and collapse the interaction window
 
-Use **Expand view** in the compact chat/response header ([button](../src/Kora/ResponseWindow.axaml)), **Tray > Show sessions**,
+Use **Open the workbench** in the Chat window header ([button](../src/Kora/ResponseWindow.axaml)), **Tray > Show sessions**,
 **Ctrl+Shift+S**, or type `show me the current sessions`. With voice, use the
 current assistant name, for example `Kora, show me the current sessions`.
 The existing response window expands rather than opening another conversation window.
@@ -50,8 +50,8 @@ Drag the assistant name in the header to move it. **Hide** dismisses presentatio
 without answering or rejecting anything; tray/Show sessions brings it back.
 
 The left pane lists a bounded page of sessions, Active by default. Select **+**
-(New chat) to start a chat in place: Kora creates an empty Active session named
-"New chat" and opens it, ready to type. Your other sessions' unsent messages are
+(New session) to start a session in place: Kora creates an empty Active session named
+"New session" and opens it, ready to type. Your other sessions' unsent messages are
 kept. The search button shows the lifecycle filter (Active,
 All or Done) and name search. The **...** menu has **Next page**,
 **Permission grants...** and **Session management...**. The list updates itself
@@ -60,8 +60,8 @@ voice or another window, and the open session stays in it. Background progress
 does not rearrange this page. No session is selected automatically.
 
 A dot marks another session that needs you: a question or approval is waiting,
-or a reply finished while you were in a different session. The chat, including the
-compact view, shows **N other sessions need you**; select it to open the next one.
+or a reply finished while you were in a different session. The session, including the
+Chat window, shows **N other sessions need you**; select it to open the next one.
 Opening a session clears its finished-reply mark; a waiting question stays marked
 until it is answered or cancelled. The mark records only which session, not content.
 
@@ -98,30 +98,30 @@ loaded page, not the current scroll position; Last means the last row on that
 page, not the last saved session. Keep the session list displayed when using
 these commands. A missing or changed target is refused rather than replaced.
 
-The right pane is the selected session's chat: its messages, then the message box
+The right pane is the selected session's session: its messages, then the message box
 with the permission level, model and Send. Each reply is shown in full, with
 Markdown formatting. A push-to-talk microphone (hold while speaking) appears only
 while wake-word listening is off.
 
-To run a Kora command from the chat, start the message with `/` or the assistant
+To run a Kora command from the session, start the message with `/` or the assistant
 name, for example **Kora, what version are you running**. Kora runs the command
-and keeps your command and its reply in that chat, in the order you sent it.
+and keeps your command and its reply in that session, in the order you sent it.
 Replies to built-in commands are kept in full; other replies are kept only as
 "Kora handled this command." so private results aren't stored. Text starting with
-the assistant name that isn't a Kora command is sent to the chat's model as a
-normal message. A chat keeps up to 200 Kora replies; start a new chat when it is
+the assistant name that isn't a Kora command is sent to the session's model as a
+normal message. A session keeps up to 200 Kora replies; start a new session when it is
 full. Hover over or focus a message
 for its actions, such as **Reply**, **Full answer**, **Remember...**, **Export...**,
 **Context**, **Details** and **Audit**. **Load older messages** at the top reads further back.
-Each reply appears in the chat as soon as it finishes, after any earlier replies.
+Each reply appears in the session as soon as it finishes, after any earlier replies.
 If you have scrolled up to read earlier messages, **New messages** appears under
 the conversation; choose it to read the latest messages without moving your input.
-The chat shows a status line only while a reply is running or when something needs
+The session shows a status line only while a reply is running or when something needs
 your attention, such as a reply that couldn't be produced. While a reply runs it says
 **Waiting to start…**, **Thinking…**, **Reading results…** (after a tool or source
 returns), **Stopping…** or **Finishing…**. Queued messages show **Queued: N messages
 waiting to send.**, and a long reply asks **Still working after N minutes. Keep going or stop?**
-In the expanded window, the chat's **...** menu has **Activity**, **Session logs**
+In the Workbench, the session's **...** menu has **Activity**, **Session logs**
 and **Session audit**. Answer review flags, session metadata answers and discarding
 unsent text are in Session management.
 User input, any genuine assistant answer and native action outcomes are distinct.
@@ -143,21 +143,22 @@ the same selection, unsent text and mounted reader. Closing the last view
 protects unsent text with Discard/Cancel. Privacy or ownership retirement clears
 private presentation without saving it.
 
-**Questions and permission prompts** appear in the chat, just above the message
+**Questions and permission prompts** appear in the session, just above the message
 box. If you switch to another view, such as Settings, Kora doesn't switch back:
 the **Sessions** icon shows a dot while any question or permission prompt is
 waiting. A question hidden this way is withdrawn and any partly typed answer is
-cleared; return to the chat and choose **Reopen question** to continue.
+cleared; return to the session and choose **Reopen question** to continue.
 Selection does not retarget them. Authoritative native
 question windows and **Return to current question** remain independent.
 **Session management** opens the existing advanced workspace for additional search,
 providers, retention, evidence and lifecycle operations.
 
-## Expanded window controls and remembered placement
+## Workbench controls and remembered placement
 
-The expanded title bar has **Collapse**, **Minimize**, **Maximize/Restore** and
-**Close**, in that order. Collapse returns to compact mode; Restore is the
-standard Windows window-size operation, not Collapse. Close uses the existing
+The Workbench title bar has **Switch to the chat window**, **Minimize**,
+**Maximize/Restore** and **Close**, in that order. The Chat window offers
+**Open the workbench** instead. Restore is the standard Windows window-size
+operation, not a presentation switch. Close uses the existing
 unsent-message protection and leaves Kora running in the tray.
 
 Compact and expanded position/size are remembered separately across hiding,
@@ -167,40 +168,43 @@ available area. Saved geometry never restores a question approval, sends input
 or enables capture. A saved-placement error is reported instead of being treated
 as a successful default.
 
-**Dismiss** and otherwise unhandled **Escape** hide the response without
-cancelling the task, rejecting an operation or discarding unsent input. Use the
-explicit cancellation/rejection controls for those operations. Focused controls
-retain their own Escape behavior, such as closing a command chooser.
+**Dismiss** hides the response without cancelling the task, rejecting an
+operation or discarding unsent input. **Escape hides Kora** under
+**Settings > Appearance > Response window** controls otherwise unhandled
+Escape: **Never** (default), **Chat window**, **Workbench**, or **Both**.
+With Never, unhandled Escape leaves Kora visible. Focused controls retain their
+own Escape behavior, such as closing a dropdown without hiding Kora. Use
+explicit cancellation/rejection controls to stop an operation.
 
 ## Narrow conversation and Details layout
 
-In a narrow expanded window, **Sessions** opens navigation without selecting a
-conversation. Its **Chat** control returns to the conversation.
+In a narrow Workbench, **Sessions** opens navigation without selecting a
+conversation. Its **Conversation** control returns to the conversation.
 An explicitly opened Details reader uses the main reading area rather than
-placing two unreadable panes side by side. **Chat** releases Details and returns
+placing two unreadable panes side by side. **Conversation** releases Details and returns
 to the same unsent composer; **Show details** explicitly reopens an eligible
 source. Resizing and switching views never submit text or read another session.
 
-The expanded window has a vertical activity rail of icons with tooltips. From the top:
+The Workbench has a vertical activity rail of icons with tooltips. From the top:
 **Sessions**, **Work**, **Permissions**, **Audit and diagnostics** and
 **Customizations**; **Settings** and **Help** sit at the bottom. The current view's icon is
 highlighted. A dot on **Sessions** shows that a question or permission prompt is waiting in any session,
 and a **Pending reviews** icon appears only while hidden review tabs exist. The normal Settings, Help,
 permission inventory, evidence, shared customization editor and Work overview routes use this same window. The existing
 specialist setup/account and native question/review workflows still have
-separate surfaces; dedicated editors are not yet fully consolidated. **Session management** now opens its complete controls inside this same window, sharing the selected session and unsent message with Chat ([management view](../src/Kora/SessionsManagementView.axaml)).
+separate surfaces; dedicated editors are not yet fully consolidated. **Session management** now opens its complete controls inside this same window, sharing the selected session and unsent message with Session ([management view](../src/Kora/SessionsManagementView.axaml)).
 
-Collapse keeps the selected conversation as the compact chat. If no chat is
-selected, the compact window opens your most recently used Active chat. The
-compact window has no session list: select the chat title to choose another
-session from the list, or choose **New chat** at the top to start one
+Collapse keeps the selected conversation as the Chat window. If no session is
+selected, the Chat window opens your most recently used Active session. The
+Chat window has no session list: select the session title to choose another
+session from the list, or choose **New session** at the top to start one
 ([switcher](../src/Kora/SessionInteractionView.axaml)). Expand
 returns to the same conversation ([mode switching](../src/Kora/ResponseWindow.Sessions.cs)).
 
 ## Kora's replies and status line
 
-When you run a command from a chat (start with `/` or the assistant name) or by
-voice, Kora's reply is kept in the chat as a **Kora** entry. Other Kora messages,
+When you run a command from a session (start with `/` or the assistant name) or by
+voice, Kora's reply is kept in the session as a **Kora** entry. Other Kora messages,
 such as a failure or background status, appear on a status line just above the
 message box. **Dismiss** (×) hides the current message; a new message shows the
 line again. The status line also holds a reply's offers and controls, such as
@@ -356,14 +360,14 @@ Normal capacity, message, byte, budget and resource limits still apply
 
 Reusing an expired request's saved text stays a native fresh-request review; replaying expired text by voice is intentionally unavailable.
 To reach the same outcome by voice, speak the request again through the
-[addressed-request review](commands.md#address-an-exact-chat-by-name), then use
+[addressed-request review](commands.md#address-an-exact-session-by-name), then use
 `session request confirm` to create a new request under fresh activated-voice
 admission, or `session request cancel` to submit nothing. This never replays,
 renews or reuses the old text.
 
 ## Answers not marked reviewed
 
-Return to the exact conversation in the expanded, Sessions or compact view. Expand **Answers not marked reviewed**, then:
+Return to the exact conversation in the Workbench or Chat window. Expand **Answers not marked reviewed**, then:
 
 1. Choose **Read answers not marked reviewed**. The status shows how many retained answers have no explicit review flag at that read, with bounded rows and **Next answer-review page** when more matches are omitted.
 2. Select one metadata row and choose **Open this exact answer Details**. This opens the retained ASSISTANT answer through the existing private Details reader; selection and opening mark nothing.
@@ -382,7 +386,7 @@ This metadata choice does not Resume a Done conversation, renew retention, send 
 
 After explicitly reading a conversation or selecting an activity receipt, use
 **Message details**, **Open full detailed answer** or **Activity details**.
-The expanded window opens a Details pane beside the conversation and composer;
+The Workbench opens a Details pane beside the conversation and composer;
 it does not open another session-result window or repeat the task.
 Each message link opens that exact original or answer, including earlier results.
 
@@ -533,7 +537,7 @@ Find counts only the current frozen, bounded in-memory reader projection, never 
 
 There is no Find clipboard/paste/export, logging, persistence, provider or network operation, broader Detail opening authority or installed/accessibility/hardware qualification. See the [admitted-text contract](../Design/Information_Display.md#native-admitted-text-literal-find).
 
-With one current Find surface focused, activated **Kora, find text exact literal**, **find next match**, **find previous match** and **clear find** use this same native Find. Prefix each command with your configured assistant name. The content-free readback must complete under unchanged admission; literals and matches are never spoken or retained in chat history ([focused voice Find](windows-and-tray.md#activated-voice-for-focused-literal-find)).
+With one current Find surface focused, activated **Kora, find text exact literal**, **find next match**, **find previous match** and **clear find** use this same native Find. Prefix each command with your configured assistant name. The content-free readback must complete under unchanged admission; literals and matches are never spoken or retained in session history ([focused voice Find](windows-and-tray.md#activated-voice-for-focused-literal-find)).
 
 ## New request with a fresh session
 
@@ -645,7 +649,7 @@ Select the exact retained Active or Done session. In the existing conversation r
 
 Use **Next conversation matches** for the original bounded snapshot. Each row displays the complete inert saved answer separately from USER and HOST; its existing **Details - exact original USER / separate HOST** action opens the complete record with the ASSISTANT answer shown separately. It does not run, speak or reuse the answer ([shared row](../src/Kora/ConversationPresentation.axaml), [detail action](../src/Kora/SessionsViewModel.Conversation.cs)).
 
-In Sessions and compact view, **Enter** in the query starts the existing search.
+In Sessions and Chat window, **Enter** in the query starts the existing search.
 **Tab** enters the matches, arrow keys select a row, and **Tab** continues through
 that row's controls to **Details - exact original USER / separate HOST**.
 Activate it with **Space** to read that exact kept record. The answer's accessible
@@ -659,25 +663,25 @@ The existing lexical query and complete-page byte bounds apply unchanged. Submit
 
 ## Exact-session conversation and composer
 
-Open **Sessions**, select the exact session and use **Exact-session conversation and composer**. Its header shows the readable conversation name (or **New session**) and full stable session ID to distinguish identical names. Sessions and compact share this label; internal generations, revisions and private-control epochs are not ordinary chat chrome ([target label](../src/Kora/SessionsViewModel.Conversation.cs)).
+Open **Sessions**, select the exact session and use **Exact-session conversation and composer**. Its header shows the readable conversation name (or **New session**) and full stable session ID to distinguish identical names. Sessions and compact share this label; internal generations, revisions and private-control epochs are not ordinary session chrome ([target label](../src/Kora/SessionsViewModel.Conversation.cs)).
 
 Read/Next show bounded chronological **USER** messages and separate **HOST** statuses; no model answer is invented. Done history stays readable, but new work requires explicit Resume. Exact authority checks and target/effect disclosures for consequential reviews remain unchanged ([submission admission](../src/Kora.Application/Hosting/SessionConversationService.cs), [disposition review](../src/Kora/SessionsViewModel.cs)).
 
-Typing writes nothing. Switching topics preserves a separate unsent message per exact session, shared by Sessions and compact views. Closing the last conversation window or exiting Kora saves it, and opening the conversation later brings it back. No Save/Reload/Clear or draft management exists ([buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
+Typing writes nothing. Switching topics preserves a separate unsent message per exact session, shared by Workbench and Chat window. Closing the last conversation window or exiting Kora saves it, and opening the conversation later brings it back. No Save/Reload/Clear or draft management exists ([buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
 
-### Choose this chat's model
+### Choose this session's model
 
-The model chip beside the permission chip shows **Service · Model · Effort** for the chat's next message, or **Model unavailable** with the reason in its tooltip. Choose it to see every AI service with its models; keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
+The model chip beside the permission chip shows **Service · Model · Effort** for the session's next message, or **Model unavailable** with the reason in its tooltip. Choose it to see every AI service with its models; keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
 
-Choosing a row changes this chat immediately; there is no separate confirmation. **App default** uses that service's default model from Settings. A model keeps this chat's effort and context size when it offers the same options, and otherwise uses its only option or the service's default, such as **Provider default (Medium)**. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this chat** clears this chat's choices, and **Refresh** rereads the model lists. Kora never chooses an option for you or substitutes another model.
+Choosing a row changes this session immediately; there is no separate confirmation. **App default** uses that service's default model from Settings. A model keeps this session's effort and context size when it offers the same options, and otherwise uses its only option or the service's default, such as **Provider default (Medium)**. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this session** clears this session's choices, and **Refresh** rereads the model lists. Kora never chooses an option for you or substitutes another model.
 
-Use the pin button on a model to keep it under **Pinned** at the top of its service; the remaining models are under **Other models**, which you can expand or collapse (it stays open while you search). Pins are saved on this computer only, are shared with **Settings > Providers** and the `Pin`/`Unpin` phrases, and never change which model a chat uses. A pinned model that a service no longer offers stays under **Pinned** as **Unavailable**, can't be chosen, and can be unpinned. If the saved pins can't be read, the picker says so and offers **Reset pinned models**; nothing else changes ([pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs)).
+Use the pin button on a model to keep it under **Pinned** at the top of its service; the remaining models are under **Other models**, which you can expand or collapse (it stays open while you search). Pins are saved on this computer only, are shared with **Settings > Providers** and the `Pin`/`Unpin` phrases, and never change which model a session uses. A pinned model that a service no longer offers stays under **Pinned** as **Unavailable**, can't be chosen, and can be unpinned. If the saved pins can't be read, the picker says so and offers **Reset pinned models**; nothing else changes ([pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs)).
 
 Screen readers hear each row's model name together with its badges, the provider's notice and, when it can't be chosen, why.
 
-When this chat uses on-device models only (the **On-device only** provider mode, or a mode Kora can't confirm), online services still list their models, but every row is greyed out and marked **Unavailable**, and the service says "this chat uses on-device models only" with how to recover: choose an on-device model, or change the AI service mode at the top of **Settings > Providers** and start a new chat. A service with its own problem, such as needing a sign-in, says that first. A chat keeps the provider mode it started with, so a mode change applies to new chats. You can still pin those models. If the chat's saved model is an online one, the chip shows **Model unavailable** with the same reason. Voice and typed model changes follow the same rule.
+When this session uses on-device models only (the **On-device only** provider mode, or a mode Kora can't confirm), online services still list their models, but every row is greyed out and marked **Unavailable**, and the service says "this session uses on-device models only" with how to recover: choose an on-device model, or change the AI service mode at the top of **Settings > Providers** and start a new session. A service with its own problem, such as needing a sign-in, says that first. A session keeps the provider mode it started with, so a mode change applies to new sessions. You can still pin those models. If the session's saved model is an online one, the chip shows **Model unavailable** with the same reason. Voice and typed model changes follow the same rule.
 
-The change is recorded in the audit log, applies to the next message, and never changes app defaults. A running answer keeps the model it started with. If this chat's model is unavailable, **Send** keeps your message and shows why instead of sending it; `/` commands still work ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs), [pick rules](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs)).
+The change is recorded in the audit log, applies to the next message, and never changes app defaults. A running answer keeps the model it started with. If this session's model is unavailable, **Send** keeps your message and shows why instead of sending it; `/` commands still work ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs), [pick rules](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs)).
 
 ### Continue another conversation while answering an original question
 

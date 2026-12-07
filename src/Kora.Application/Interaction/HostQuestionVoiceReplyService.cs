@@ -125,7 +125,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         var quiescent = capture.IsCaptureQuiescent;
         if (admission is null)
         {
-            Retire("Voice reply unavailable. Microphone closed; review voice readiness before trying again.");
+            Retire("Voice reply is unavailable. The microphone is closed. Use the question's on-screen controls, or review listening permission and the selected input profile in Settings, Speech and audio.");
             return;
         }
         var denied = false;
@@ -146,12 +146,12 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         if (denied)
         {
             opened.Cancellation.Dispose();
-            Retire("Voice reply unavailable or competing target. Microphone closed; the native question remains answerable.");
+            Retire("Voice reply unavailable or competing target. Microphone closed; the on-screen question remains answerable.");
             return;
         }
         Publish();
         using var activity = BeginQuestionActivity(question.Key.Request, HostOperation.Presentation);
-        opened.Cancellation.Token.Register(() => Retire(opened, "Reply cancelled. Microphone closed; native question remains answerable."));
+        opened.Cancellation.Token.Register(() => Retire(opened, "Reply cancelled. Microphone closed; on-screen question remains answerable."));
         try
         {
             var reviewed = approval is null
@@ -162,7 +162,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
                 || canonical.Key != question.Key || canonical.SessionGeneration != question.SessionGeneration
                 || approval is not null && !HostAuthorizationService.MatchesReplyTarget(question, canonical))
             {
-                Retire(opened, "Exact question is unavailable for voice. No capture opened; use native controls.");
+                Retire(opened, "Exact question is unavailable for voice. No capture opened; use on-screen controls.");
                 activity.Complete(HostOperationOutcome.Failed);
                 return;
             }
@@ -239,13 +239,13 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            Retire(opened, "Reply cancelled or admission withdrawn. Microphone closed; native question remains available.");
+            Retire(opened, "Reply cancelled or admission withdrawn. Microphone closed; on-screen question remains available.");
             activity.Complete(HostOperationOutcome.Cancelled);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ReplyFailure(logger, exception.GetType().FullName);
-            Retire(opened, "Voice reply failed. Microphone closed; use native controls. Explicit voice recovery may be required.");
+            Retire(opened, "Voice reply failed. Microphone closed; use on-screen controls. Explicit voice recovery may be required.");
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally { opened.Opened.TrySetResult(); }
@@ -468,7 +468,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
                 }
                 if (tryStopListening is not null && await tryStopListening(transcript))
                 {
-                    Retire(current, "Listening disabled. Native question remains answerable; no answer was submitted.");
+                    Retire(current, "Listening disabled. On-screen question remains answerable; no answer was submitted.");
                     return;
                 }
                 var answer = current.Field is { } field
@@ -476,7 +476,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
                     : QuestionVoiceAnswer.Parse(current.Question, transcript, current.Admission.ActivationName);
                 if (answer is null)
                 {
-                    Retire(current, "Reply did not match this question's schema. Nothing was routed or submitted. Microphone closed; use native controls or try again.");
+                    Retire(current, "The reply did not match this question's accepted format. Nothing was routed or submitted. The microphone is closed; answer using the on-screen controls.");
                     return;
                 }
                 await StopCaptureAsync();
@@ -497,7 +497,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
                 if (decision.Outcome != HostInteractionOutcome.Answered)
                 {
                     outcome = HostOperationOutcome.Failed;
-                    Retire(current, "Reply was not accepted for this exact question. Microphone closed; review native question status before trying again.");
+                    Retire(current, "The reply was not accepted for this question. The microphone is closed; check the question's current on-screen status before answering it.");
                     return;
                 }
                 if (Eligible(current)) { current.Accepted(decision); }
@@ -516,7 +516,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         {
             ReplyFailure(logger, exception.GetType().FullName);
             activity.Complete(HostOperationOutcome.Failed);
-            Retire(current, "Reply commit or cleanup failed. No successful answer claimed; inspect the native question before recovery.");
+            Retire(current, "Reply commit or cleanup failed. No successful answer claimed; inspect the on-screen question before recovery.");
         }
         finally { current.Delivered.TrySetResult(); }
     }
@@ -553,7 +553,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         if (current is { Submitting: false } && args.Generation == current.Generation)
         {
             if (capture is HandsFreeVoiceRecognitionService handsFree) { handsFree.RequireExplicitRecovery(); }
-            Retire(current, "Local recognition failed. Microphone closed; use native controls.");
+            Retire(current, "Local recognition failed. Microphone closed; use on-screen controls.");
         }
     }
     private void OnCompleted(object? sender, VoiceRecognitionCompletedEventArgs args)
@@ -562,7 +562,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         lock (gate) { current = turn; }
         if (current is { Submitting: false } && args.Generation == current.Generation)
         {
-            Retire(current, "Reply capture ended without an accepted answer. Microphone closed; native question remains answerable.");
+            Retire(current, "Reply capture ended without an accepted answer. Microphone closed; on-screen question remains answerable.");
         }
     }
     private void Publish() => Changed?.Invoke(this, EventArgs.Empty);

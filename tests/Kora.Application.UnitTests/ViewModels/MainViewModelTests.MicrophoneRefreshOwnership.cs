@@ -149,7 +149,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.RefreshMicrophonesAsync();
 
         fixture.ViewModel.ResponseTitle.Should().Be("Couldn't check microphones.");
-        fixture.ViewModel.ResponseBody.Should().Be("Kora can't check your microphones right now. Try Refresh again in a moment.");
+        fixture.ViewModel.ResponseBody.Should().Be("Microphones couldn't be checked because access or the current operation doesn't permit it. Finish the current operation and open the unlocked window that owns Settings, then use Refresh.");
         owned = true;
         fixture.ViewModel.RetryDeferredMicrophoneRefresh();
         fixture.ViewModel.IsRefreshingMicrophones.Should().BeFalse();

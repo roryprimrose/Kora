@@ -21,7 +21,10 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
         foreach (var choice in new[] { "Read this exact source", "Authorize this exact hosted copy",
             "Retain and submit this one request", "Cancel selected hosted request",
             "Continue deletion", "Delete exact owned file", "Continue to separate save confirmation",
-            "Save disabled and excluded", "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review" })
+            "Save disabled and excluded", "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review",
+            "Discard", "Cancel", "Save my changes", "Discard my changes", "Continue", "Confirm save", "Confirm delete",
+            "Rename", "Finish rename", "Update from saved file", "Read exact shared skill", "Show selected HTTPS entry",
+            "Keep draft", "Rebase complete draft", "Discard and reload" })
         {
             if (text.Equals(choice, StringComparison.OrdinalIgnoreCase))
             { return new("HostedDecision", Text: choice) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
@@ -65,16 +68,20 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
                 var suffix = " " + singular;
                 if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                     && text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && text.Length > prefix.Length + suffix.Length)
-                { return new(operation, kind, text[prefix.Length..^suffix.Length].Trim()); }
+                { return new(operation, kind, text[prefix.Length..^suffix.Length].Trim())
+                    { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
             }
 
             foreach (var prefix in new[] { "add a " + singular, "add an " + singular, "create a " + singular, "create an " + singular })
             {
-                if (text.Equals(prefix, StringComparison.OrdinalIgnoreCase)) { return new("Create", kind); }
+                if (text.Equals(prefix, StringComparison.OrdinalIgnoreCase))
+                { return new("Create", kind) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
                 if (text.StartsWith(prefix + " named ", StringComparison.OrdinalIgnoreCase))
-                { return new("Create", kind, text[(prefix.Length + 7)..].Trim()); }
+                { return new("Create", kind, text[(prefix.Length + 7)..].Trim())
+                    { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
                 if (text.StartsWith(prefix + " that ", StringComparison.OrdinalIgnoreCase))
-                { return new("Create", kind, Text: text[(prefix.Length + 1)..]); }
+                { return new("Create", kind, Text: text[(prefix.Length + 1)..])
+                    { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
             }
         }
         const string refine = "refine this artifact ";

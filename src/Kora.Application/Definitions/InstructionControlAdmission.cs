@@ -3,6 +3,7 @@ using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora.Application.Definitions;
 
@@ -35,11 +36,11 @@ public sealed class InstructionControlAdmission(
         Publish(request, session, eligible, static () => true, token);
 
     internal ValueTask<T> Publish<T>(HostRequest request, WorkSessionAuthorization session,
-        Func<bool> eligible, Func<T> operation, CancellationToken token) =>
+        Func<bool> eligible, Func<T> operation, CancellationToken token, InstructionMutationAnswer? answer = null) =>
         sessions.WithInstructionSession(request, session.Generation, () =>
         {
             token.ThrowIfCancellationRequested();
-            if (!eligible() || !OwnsLiveContext(request))
+            if (!eligible() || !OwnsLiveContext(request) || answer is not null && (!answer.Accepted || !answer.IsCurrent()))
             { throw new InvalidOperationException("Instruction ownership, session, original input or privacy changed."); }
             return operation();
         }, token);

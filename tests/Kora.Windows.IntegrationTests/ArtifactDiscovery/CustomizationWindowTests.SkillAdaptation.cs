@@ -23,6 +23,7 @@ public sealed partial class CustomizationWindowTests
     [Theory]
     [InlineData("confirmed")]
     [InlineData("spoken")]
+    [InlineData("spoken-native")]
     [InlineData("edited")]
     [InlineData("read-cancel")]
     [InlineData("review-cancel")]
@@ -48,11 +49,13 @@ public sealed partial class CustomizationWindowTests
         {
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
-            using var f = new NativeUxFixtureSession(parent, syntheticVoice: state is "spoken");
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: state is "spoken" or "spoken-native");
             var speech = new SelectedSourceSpeech();
-            if (state is "spoken") { f.SpeechOverride = speech; }
+            if (state is "spoken" or "spoken-native") { f.SpeechOverride = speech; }
             var calls = new OriginalCallState();
             await f.InitializeAsync(null, callState: calls);
+            if (state is "spoken-native")
+            { f.Main.BindVoiceOwnershipGate(() => true); await f.Main.SetVoiceConsentAsync(true); }
             await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));
             var profile = Path.Combine(f.LocalRoot, "adaptation-editor");
             var store = new WindowsCustomizationStore(f, profile, Path.Combine(f.LocalRoot, "adaptation-user"));
@@ -100,7 +103,14 @@ public sealed partial class CustomizationWindowTests
             var consent = await Review(inspect);
             consent.Title.Should().Be("Review shared skill read consent");
             editor!.Editor.Text.Should().BeEmpty("selection and metadata must not disclose source before read consent");
-            Choose(consent, state is "read-cancel" ? "Cancel" : "Read exact shared skill");
+            if (state is "spoken-native")
+            {
+                await SayItemDecision(f, "Read exact shared skill");
+                await WaitForSpokenReview(f, speech, 1);
+                speech.Spoken.Should().ContainSingle().Which.Should().Contain("original")
+                    .And.NotContain(original.Location).And.NotContain(text);
+            }
+            else { Choose(consent, state is "read-cancel" ? "Cancel" : "Read exact shared skill"); }
             await inspect;
             if (state is "read-cancel")
             {
@@ -150,6 +160,12 @@ public sealed partial class CustomizationWindowTests
                         readback = WaitForSpokenReview(f, speech, 2);
                         await Say("Continue to separate save confirmation");
                     }
+                    else if (state is "spoken-native")
+                    {
+                        await SayItemDecision(f, "Continue to separate save confirmation");
+                        await WaitForSpokenReview(f, speech, 2);
+                        File.Exists(destinationPath).Should().BeFalse("the first reply does not publish");
+                    }
                     else { Choose(review, "Continue to separate save confirmation"); }
                     var confirm = await Review(saving);
                     confirm.Title.Should().Be("Confirm skill adaptation");
@@ -184,11 +200,20 @@ public sealed partial class CustomizationWindowTests
                         case "uncertain": store.AfterComponentPublished = _ => throw new IOException("Synthetic uncertain readback"); break;
                     }
                     if (state is "spoken") { await readback; await Say("Save new skill"); }
+                    else if (state is "spoken-native")
+                    {
+                        await SayItemDecision(f, "Save new skill");
+                        await WaitForSpokenReview(f, speech, 3);
+                        speech.Spoken.Should().OnlyContain(summary => !summary.Contains(original.Location, StringComparison.Ordinal)
+                            && !summary.Contains(destinationPath, StringComparison.Ordinal)
+                            && !summary.Contains(text, StringComparison.Ordinal));
+                        speech.Spoken.Last().Should().Contain("Its switch is on");
+                    }
                     else if (confirm.IsVisible)
                     { Choose(confirm, state is "save-cancel" ? "Cancel" : "Save new skill"); }
                 }
                 await saving.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
-                if (state is "confirmed" or "edited" or "spoken")
+                if (state is "confirmed" or "edited" or "spoken" or "spoken-native")
                 {
                     editor.Status.Text.Should().Contain("Saved the adapted skill and opened it");
                     editor.Editor.Text.Should().Contain("attribution:").And.Contain("Credit to original author.");
@@ -219,7 +244,7 @@ public sealed partial class CustomizationWindowTests
             else { File.ReadAllBytes(state is "access-revoked" ? original.Location + ".withdrawn" : original.Location).Should().Equal(originalBytes); }
             authoring.Calls.Should().Be(0);
             authoring.InterpretCalls.Should().Be(0);
-            f.Main.IsVoiceEnabled.Should().Be(state is "spoken");
+            f.Main.IsVoiceEnabled.Should().Be(state is "spoken" or "spoken-native");
         });
     }
 

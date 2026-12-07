@@ -3,6 +3,7 @@ using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
 using Kora.Core.Customizations;
 using Kora.Core.Hosting;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora.Application.Definitions;
 
@@ -222,7 +223,8 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
     public Task<CustomizationSnapshot?> Save(CustomizationSource source, CustomizationSnapshot? original,
         IReadOnlyList<CustomizationFile> files, Func<CancellationToken, Task<bool>> confirm,
         Func<bool> eligible, CancellationToken token, Func<CancellationToken, Task>? validateSource = null,
-        CustomizationSnapshot? copiedFrom = null)
+        CustomizationSnapshot? copiedFrom = null,
+        Func<CancellationToken, Task<InstructionMutationAnswer>>? answerConfirmation = null)
     {
         var proposal = CustomizationSnapshot.ValidateFiles(source, files).ToArray();
         ValidatePrimary(source, proposal);
@@ -232,8 +234,11 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
         return admission.Run<CustomizationSnapshot?>(eligible, async (request, session, current, admitted) =>
         {
             if (validateSource is not null) { await validateSource(admitted).ConfigureAwait(false); }
-            if (!await confirm(admitted).ConfigureAwait(false)) { return null; }
+            var answer = answerConfirmation is null ? null : await answerConfirmation(admitted).ConfigureAwait(false);
+            if (answer is null ? !await confirm(admitted).ConfigureAwait(false) : !answer.Accepted) { return null; }
             if (validateSource is not null) { await validateSource(admitted).ConfigureAwait(false); }
+            bool WriteCurrent() => current() && (answer is null || answer.IsCurrent());
+            await admission.Publish(request, session, WriteCurrent, static () => true, admitted, answer).ConfigureAwait(false);
             if (source is { Scope: CustomizationScope.User, Kind: CustomizationKind.Instruction }
                 && original is not null && proposal.Single().CopyBytes().AsSpan().SequenceEqual(original.Files.Single().CopyBytes()))
             {
@@ -247,43 +252,45 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
             }
             var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ResourceWrite,
                 "definition.source.save", SecurityAuditOutcome.Requested,
-                request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+                (answer?.CommitOrigin(request.Origin) ?? request.Origin) == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
                 source.Id);
             var attempted = false;
             var wasDisabled = use.IsDisabled(source.Id);
             audit.Write(entry);
             try
             {
-                await admission.Publish(request, session, current, () =>
+                await admission.Publish(request, session, WriteCurrent, () =>
                 {
                     use.SetDisabled(source.Id, true);
                     if (source.Kind == CustomizationKind.McpServer)
                     {
-                        mcpConfiguration!.SetMcpServerIncluded(ArtifactUseIdentity.McpServerId(source.Location, source.Name), false);
+                        mcpConfiguration!.SetMcpServerIncluded(ArtifactUseIdentity.McpServerId(source.Location, source.Name), false,
+                            answer is null ? SecurityAuditInitiator.LocalUser : entry.Initiator);
                     }
                     return true;
-                }, admitted).ConfigureAwait(false);
-                var saved = await store.Save(source, original, proposal, current,
+                }, admitted, answer).ConfigureAwait(false);
+                var saved = await store.Save(source, original, proposal, WriteCurrent,
                     async operation =>
                     {
                         if (validateSource is not null) { await validateSource(admitted).ConfigureAwait(false); }
-                        return await admission.Publish(request, session, current, () =>
+                        return await admission.Publish(request, session, WriteCurrent, () =>
                         {
                             attempted = true;
                             return operation();
-                        }, admitted).ConfigureAwait(false);
+                        }, admitted, answer).ConfigureAwait(false);
                     }, admitted, copiedFrom).ConfigureAwait(false);
                 // Content saved in Kora keeps the item's switch, and becomes its known version.
                 if (saved is not null && !wasDisabled && source.Kind != CustomizationKind.McpServer)
                 {
                     var digest = saved.Files.Single(file => string.Equals(file.Name, source.PrimaryFile, StringComparison.Ordinal)).Digest;
-                    await admission.Publish(request, session, current, () =>
+                    await admission.Publish(request, session, WriteCurrent, () =>
                     {
                         use.SetDisabled(source.Id, false, digest);
                         return true;
-                    }, admitted).ConfigureAwait(false);
+                    }, admitted, answer).ConfigureAwait(false);
                 }
-                else { await admission.Publish(request, session, current, static () => true, admitted).ConfigureAwait(false); }
+                else { await admission.Publish(request, session, WriteCurrent, static () => true, admitted, answer).ConfigureAwait(false); }
                 audit.Write(entry.WithOutcome(SecurityAuditOutcome.Succeeded));
                 return saved;
             }

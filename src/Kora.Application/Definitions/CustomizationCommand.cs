@@ -24,7 +24,8 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
             "Save disabled and excluded", "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review",
             "Discard", "Cancel", "Save my changes", "Discard my changes", "Continue", "Confirm save", "Confirm delete",
             "Rename", "Finish rename", "Update from saved file", "Read exact shared skill", "Show selected HTTPS entry",
-            "Keep draft", "Rebase complete draft", "Discard and reload" })
+            "Keep draft", "Rebase complete draft", "Discard and reload",
+            "Interpret editor intent", "Send for local authoring", "Use proposed draft" })
         {
             if (text.Equals(choice, StringComparison.OrdinalIgnoreCase))
             { return new("HostedDecision", Text: choice) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }

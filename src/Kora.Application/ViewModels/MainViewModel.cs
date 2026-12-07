@@ -4053,6 +4053,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteEvidenceVoiceAsync(evidenceVoiceCommand);
             return;
         }
+        if (AssistantReplyVoiceCommand.Parse(spokenText, AssistantName) is { } assistantReplyVoiceCommand)
+        {
+            await ExecuteAssistantReplyVoiceAsync(assistantReplyVoiceCommand);
+            return;
+        }
         var pendingQuestionCommand = questionTarget?.Command ?? PendingQuestionCommand.Parse(spokenText, AssistantName);
         var currentResponseCommand = CurrentResponseCommand.Parse(spokenText, AssistantName);
         if (currentResponseCommand is null && IsDetailsOfferPending

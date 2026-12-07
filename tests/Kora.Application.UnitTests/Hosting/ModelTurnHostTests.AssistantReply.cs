@@ -15,9 +15,11 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ExactAssistantReplyUsesCanonicalSingleEvidenceAndRetainsOnlyNewInputAndGenuineAnswer(bool qualified)
+    [InlineData(true, RequestOrigin.LocalUi)]
+    [InlineData(false, RequestOrigin.LocalUi)]
+    [InlineData(true, RequestOrigin.ActivatedVoice)]
+    [InlineData(false, RequestOrigin.ActivatedVoice)]
+    public async Task ExactAssistantReplyUsesCanonicalSingleEvidenceAndRetainsOnlyNewInputAndGenuineAnswer(bool qualified, RequestOrigin origin)
     {
         using var f = new Fixture();
         var source = Earlier(f);
@@ -26,6 +28,8 @@ public sealed partial class ModelTurnHostTests
         var service = f.ConversationService(host, execution: host);
         using var workflow = service.CreateReplyContextWorkflow();
         const string body = "  expand the second point\r\n e\u0301  ";
+        using var root = HostActivity.BeginRoot(new(new(Guid.NewGuid()), f.Session.SessionId,
+            new(Guid.NewGuid()), origin), HostActivityLayer.Application, HostOperation.Request);
         using var review = await workflow.ReviewReplyAsync(new(f.Session, null), body, source, static () => true, Token);
         review.Text.Should().Contain(source.AssistantResponse!.Body).And.Contain(body).And.NotContain(source.Body)
             .And.Contain("1 / 16 evidence items");
@@ -34,7 +38,7 @@ public sealed partial class ModelTurnHostTests
         var receipt = await workflow.ConfirmReplyAsync(review, static () => true, Token);
         receipt.Message.Body.Should().Be(body);
         receipt.Message.Request.SessionId.Should().Be(f.Session.SessionId);
-        receipt.Message.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+        receipt.Message.Request.Origin.Should().Be(origin);
         receipt.Message.Outcome.Should().Be(qualified ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Unavailable);
         receipt.Message.AssistantResponse?.Body.Should().Be(qualified ? "answer" : null);
         if (qualified)

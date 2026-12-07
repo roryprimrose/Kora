@@ -25,7 +25,8 @@ internal sealed class MixedContextWorkflow(
     internal async Task<ConversationHistoryReview> ReviewReplyAsync(SessionWorkspaceEntry target, string body,
         ConversationMessage source, Func<bool> admitted, CancellationToken token)
     {
-        SessionConversationService.RequireOriginalSource(RequestOrigin.LocalUi);
+        var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
+        SessionConversationService.RequireOriginalSource(origin);
         long version;
         lock (gate)
         {
@@ -38,10 +39,10 @@ internal sealed class MixedContextWorkflow(
         bool Live() => !Volatile.Read(ref disposed) && Interlocked.Read(ref revision) == version && admitted();
         var now = time.GetUtcNow();
         _ = MixedConversationContext.CreateReplyEnvelope(
-            new(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+            new(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()), origin),
             body, source, now, now.AddSeconds(60));
         var review = await conversation.ReviewHistoryAsync(target, body,
-            [new(source, ConversationHistoryRole.Assistant)], Live, token).ConfigureAwait(false);
+            [new(source, ConversationHistoryRole.Assistant)], Live, token, origin).ConfigureAwait(false);
         lock (gate)
         {
             if (!Live())

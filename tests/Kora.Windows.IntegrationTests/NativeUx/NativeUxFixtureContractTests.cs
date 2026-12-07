@@ -405,7 +405,7 @@ public sealed partial class NativeUxFixtureContractTests
                 var advanced = await fixture.AdvanceLifecycleTargetAsync();
                 advanced.Generation.Value.Should().Be(displayed.Generation.Value + 1);
                 await state.ChangeLifecycleAsync(!initiallyActive);
-                state.Status.Should().StartWith("Sessions aren't available right now.");
+                state.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
                 state.Detail.Should().BeEmpty();
                 state.CanDone.Should().BeFalse();
                 state.CanResume.Should().BeFalse();

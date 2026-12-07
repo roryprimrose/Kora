@@ -91,6 +91,7 @@ public sealed class CurrentResponseNativeTests
         {
             using var f = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
             await f.InitializeAsync();
+            f.Main.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly;
             using var controller = new ResponseWindowController(f.Main, NullLogger<ResponseWindowController>.Instance);
             f.Main.CommandText = "what power action is pending";
             await f.Main.RunTypedCommand.ExecuteAsync();
@@ -135,6 +136,7 @@ public sealed class CurrentResponseNativeTests
         {
             using var f = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
             await f.InitializeAsync();
+            f.Main.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly;
             using (var activity = Kora.Core.Diagnostics.HostActivity.BeginRoot(
                 Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.LocalUi),
                 Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request))
@@ -176,7 +178,8 @@ public sealed class CurrentResponseNativeTests
             views.Should().OnlyContain(view => view.Cleared);
             f.Main.CommandText = "open current response details";
             await f.Main.RunTypedCommand.ExecuteAsync();
-            f.Main.Transcript.Should().Contain("unavailable");
+            f.Main.Transcript.Should().Contain("The current reply could not be opened or dismissed")
+                .And.Contain("Nothing was replaced or approved.");
             f.Main.ResponseBody.Should().Be(original);
             var lifetime = controller.CaptureLifetime();
             lifetime().Should().BeFalse();

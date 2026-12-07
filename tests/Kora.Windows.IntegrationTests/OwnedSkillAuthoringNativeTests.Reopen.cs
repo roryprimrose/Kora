@@ -130,7 +130,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                     if (change is "guidance" or "metadata" or "component")
                     {
                         window.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text).Should().Contain(text =>
-                            text != null && text.Contains("draft changed while reopening", StringComparison.Ordinal));
+                            text == "Skill authoring failed. The cause is unknown. Inspect the draft and any saved version before another save.");
                         (await controller.PrepareClose()).Should().BeFalse();
                         dirtyReviews.Should().Be(1, "new unsaved edits still require an explicit decision");
                         window.IdInput.Text.Should().Be(original.Id);

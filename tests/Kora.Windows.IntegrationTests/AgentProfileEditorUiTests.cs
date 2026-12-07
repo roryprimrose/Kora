@@ -194,7 +194,7 @@ public sealed class AgentProfileEditorUiTests
                 answer.AnswerChannel.Should().Be(scenario is "native" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
                 var initiator = scenario is "native" ? SecurityAuditInitiator.LocalUser : SecurityAuditInitiator.VoiceCommand;
                 audit.Events.Should().HaveCount(2).And.OnlyContain(item => item.Initiator == initiator);
-                view.Status.Text.Should().Contain(scenario is "save-draft" ? "New volatile draft" : "Inert and unselected");
+                view.Status.Text.Should().Contain(scenario is "save-draft" ? "New temporary agent draft" : "It is not enabled or selected to run.");
             }
             else
             {
@@ -317,7 +317,7 @@ public sealed class AgentProfileEditorUiTests
             await Run("agent author inspect example");
             editor.Source.Text.Should().Be(source);
             editor.Source.IsReadOnly.Should().BeTrue();
-            editor.Status.Text.Should().Contain("Not selected, enabled or invoked");
+            editor.Status.Text.Should().Contain("It has not been selected, enabled or run.");
             await f.Main.ExitAsync();
             editor.IsVisible.Should().BeFalse();
         });
@@ -351,7 +351,7 @@ public sealed class AgentProfileEditorUiTests
             await Run("agent author create example");
             editor!.Source.Text = "Invalid source";
             await Run("agent author validate");
-            editor.Status.Text.Should().Contain("The agent wasn't saved.");
+            editor.Status.Text.Should().Be("The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed.");
             editor!.Source.Text = observation ? WindowsOwnedAgentProfileStoreTests.Source
                 .Replace("tools: none", "tools: application.get_version", StringComparison.Ordinal)
                 .Replace("maximum-calls: 0", "maximum-calls: 1", StringComparison.Ordinal) : WindowsOwnedAgentProfileStoreTests.Source;
@@ -508,7 +508,7 @@ public sealed class AgentProfileEditorUiTests
                 editor.Source.IsReadOnly.Should().BeTrue();
                 await Run("agent author inspect example");
                 editor.Source.Text.Should().Be(draft);
-                editor.Status.Text.Should().Contain("Not selected, enabled or invoked");
+                editor.Status.Text.Should().Contain("It has not been selected, enabled or run.");
                 audit.Events.Where(item => string.Equals(item.ActionId, "definition.agent.update", StringComparison.Ordinal)).Select(item => item.Outcome)
                     .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed,
                         SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed,
@@ -687,7 +687,7 @@ public sealed class AgentProfileEditorUiTests
             retainedName.Should().Be("example");
             retainedSource.Should().Be(WindowsOwnedAgentProfileStoreTests.Source);
             retainedRequest.Should().Be("Keep this request.");
-            status.Should().NotContain("The agent wasn't saved.", "cancelled replacement must not attempt the absent authoring service");
+            status.Should().NotContain("The requested operation failed or could not be confirmed.", "cancelled replacement must not attempt the absent authoring service");
             (await store.List(f.Token)).Should().BeEmpty();
         });
     }

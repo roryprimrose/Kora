@@ -357,7 +357,7 @@ public sealed class DetailLiteralFindWindowTests
             Required<TextBox>(window, "SearchInput").Text = query;
             Click(window, "FirstMatch");
             state.SearchQuery.Should().Be(query);
-            state.Status.Should().Contain("rejected").And.Contain("nothing was truncated");
+            state.Status.Should().Be("Enter a nonempty, single-line Find query within the allowed size, without unsupported control characters or invalid Unicode. Nothing was shortened.");
             Required<NamedTextBlock>(window, "FindSpan").IsVisible.Should().BeFalse();
             state.MatchCount.Should().BeNull();
             state.MatchOrdinal.Should().BeNull();

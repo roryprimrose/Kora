@@ -28,7 +28,7 @@ public sealed class LogonStartupSettingsTests
                 window.FindControl<SettingActionsButton>("LogonStartupActions")!.IsEffectivelyEnabled.Should().BeFalse();
                 var note = window.FindControl<TextBlock>("LogonStartupNote")!;
                 note.IsEffectivelyVisible.Should().BeTrue();
-                note.Text.Should().Be("Starting automatically isn't available right now.");
+                note.Text.Should().Be("Starting automatically isn't available in this app instance. There is no available setup action here.");
                 fixture.Main.HasVoiceConsent.Should().BeFalse();
                 fixture.Main.IsVoiceEnabled.Should().BeFalse();
             }

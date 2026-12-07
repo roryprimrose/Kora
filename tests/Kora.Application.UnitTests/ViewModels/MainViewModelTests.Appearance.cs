@@ -13,6 +13,52 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
+    public async Task AppearanceChangesQueuedByConfirmationStayInTheOriginalDrainAndKeepOnlyTheLatestValue()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var token = TestContext.Current.CancellationToken;
+        var writes = 0;
+        fixture.AppearancePreferences.BeforePresencePreferenceSave = () =>
+        {
+            if (Interlocked.Increment(ref writes) != 1) { return; }
+            entered.SetResult();
+            release.Wait(token);
+        };
+        fixture.ViewModel.PresenceDotDensityPercent = 125;
+        await entered.Task.WaitAsync(token);
+        var originalDrain = fixture.ViewModel.AppearanceUpdate;
+        var queued = false;
+        fixture.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (queued || !string.Equals(args.PropertyName, nameof(MainViewModel.PresenceDotDensityPercent), StringComparison.Ordinal)) { return; }
+            queued = true;
+            fixture.ViewModel.PresenceSpeechScaleAmountPercent = 150;
+            fixture.ViewModel.PresenceSpeechScaleAmountPercent = 175;
+            fixture.ViewModel.AppearanceUpdate.Should().BeSameAs(originalDrain,
+                "confirmation notifications must not start a competing appearance owner");
+        };
+        release.Set();
+        try { await originalDrain.WaitAsync(token); }
+        finally { await fixture.ViewModel.AppearanceUpdate.WaitAsync(token); }
+
+        queued.Should().BeTrue();
+        writes.Should().Be(2, "the later absolute value replaces the queued value before another write");
+        fixture.AppearancePreferences.SavedPresenceDotDensityPercent.Should().Be(125);
+        fixture.AppearancePreferences.SavedPresenceSpeechScaleAmountPercent.Should().Be(175);
+        fixture.ViewModel.PresenceSpeechScaleAmountPercent.Should().Be(175);
+        fixture.ViewModel.IsReaderTypographyUpdatePending.Should().BeFalse();
+        fixture.Audit.Events.Where(item => item.Category == SecurityAuditCategory.ConfigurationWrite)
+            .Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+                ("configuration.presence-dot-density", SecurityAuditOutcome.Requested),
+                ("configuration.presence-dot-density", SecurityAuditOutcome.Succeeded),
+                ("configuration.presence-speech-scale-amount", SecurityAuditOutcome.Requested),
+                ("configuration.presence-speech-scale-amount", SecurityAuditOutcome.Succeeded));
+        await fixture.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
     public async Task ConversationSideSelectionSharesAuditedAppearanceAndKeepsTheConfirmedChoiceAfterSaveFailure()
     {
         var fixture = await Fixture.CreateInitializedAsync();

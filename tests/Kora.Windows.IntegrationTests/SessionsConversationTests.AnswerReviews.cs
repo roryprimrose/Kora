@@ -356,7 +356,7 @@ public sealed partial class SessionsConversationTests
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 panel.Operation.Should().NotBeSameAs(beforeStaleClick, "the delayed Click must deliver the captured decision");
                 await panel.Operation;
-                model.ConversationStatus.Should().Contain("old control cannot change a replacement answer");
+                model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again.");
                 model.SelectedAnswerReview!.RequestId.Should().Be(replacementAnswer.Request.RequestId);
                 model.CanMarkAnswerReviewed.Should().Be(!reviewed, "refusing an old activation must not retire the current replacement");
                 model.CanUnmarkAnswerReviewed.Should().Be(reviewed);
@@ -506,7 +506,7 @@ public sealed partial class SessionsConversationTests
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await panel.Operation;
                 model.ConversationStatus.Should().Be(status, "closed private admission must not publish stale source feedback");
-                model.ConversationStatus.Should().NotContain("old control cannot change a replacement answer")
+                model.ConversationStatus.Should().NotContain("could not confirm whether this message was sent")
                     .And.NotContain(answer.Body).And.NotContain(answer.AssistantResponse!.Body);
                 model.AnswerReviewStatus.Should().NotContain(answer.Body).And.NotContain(answer.AssistantResponse!.Body);
                 model.ComposerBody.Should().BeEmpty();

@@ -44,7 +44,7 @@ public sealed class EvidenceCutoverRecoveryStartupTests
         exitCode.Should().Be(1);
         called.Should().BeFalse();
         output.ToString().Should().BeEmpty();
-        notices.Should().ContainSingle().Which.Should().Contain("exact argument");
+        notices.Should().ContainSingle().Which.Should().Be("Evidence recovery did not finish. Existing state was preserved; no assistant started and no ownership marker was released.");
         using var failure = JsonDocument.Parse(errors.ToString());
         failure.RootElement.GetProperty("ReasonCode").GetString().Should().Be("InvalidArguments");
     }
@@ -96,7 +96,7 @@ public sealed class EvidenceCutoverRecoveryStartupTests
 
         exitCode.Should().Be(1);
         output.ToString().Should().BeEmpty();
-        notices.Should().ContainSingle().Which.Should().Contain("did not complete");
+        notices.Should().ContainSingle().Which.Should().Be("Evidence recovery did not finish. Existing state was preserved; no assistant started and no ownership marker was released.");
         using var failure = JsonDocument.Parse(errors.ToString());
         failure.RootElement.GetProperty("Outcome").GetString().Should().Be("Failed");
         failure.RootElement.GetProperty("CommitState").GetString().Should().Be("Unconfirmed");
@@ -115,7 +115,7 @@ public sealed class EvidenceCutoverRecoveryStartupTests
 
         exitCode.Should().Be(1);
         calls.Should().Be(1);
-        notices.Should().ContainSingle().Which.Should().Contain("cutover committed").And.Contain("Do not repeat");
+        notices.Should().ContainSingle().Which.Should().Be("Evidence recovery was committed, but its completion notice failed. Do not repeat recovery or remove files; inspect the committed state.");
         using var failure = JsonDocument.Parse(errors.ToString());
         failure.RootElement.GetProperty("Outcome").GetString().Should().Be("CommittedNotificationFailed");
         failure.RootElement.GetProperty("CommitState").GetString().Should().Be("Committed");

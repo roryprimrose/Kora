@@ -233,7 +233,7 @@ public sealed partial class SessionsConversationTests
             if (transition is "uncertain")
             {
                 f.DeadlinePreferences.ReadBack().Should().Be(new OrdinaryTurnDeadline(10));
-                model.ConversationStatus.Should().Contain("isn't sure").And.Contain("Check Settings before trying again");
+                model.ConversationStatus.Should().Be("The Check-in time change may have been saved, but it could not be confirmed. Check the current value in Check-in time before changing it again.");
                 var before = f.Audit.Events.Count;
                 await model.ConfirmRegisteredSettingSuggestionAsync();
                 f.Audit.Events.Should().HaveCount(before);

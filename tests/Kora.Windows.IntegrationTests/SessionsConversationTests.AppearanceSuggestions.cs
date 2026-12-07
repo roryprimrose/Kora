@@ -166,8 +166,10 @@ public sealed partial class SessionsConversationTests
         await model.SubmitConversationAsync();
         var source = model.ConversationMessages.Single();
         await model.ReviewRegisteredSettingSuggestionAsync(source);
-        model.ConversationStatus.Should().Contain(text.Contains('\n', StringComparison.Ordinal)
-            ? "Choose one of the suggested setting changes" : "No admitted setting suggestion");
+        if (text.Contains('\n', StringComparison.Ordinal))
+        { model.ConversationStatus.Should().Contain("Choose one of the suggested setting changes"); }
+        else
+        { model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again."); }
         model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
         await model.ConfirmRegisteredSettingSuggestionAsync();
         foreach (var descriptor in AppearanceOptionRegistry.Options)

@@ -138,7 +138,7 @@ public sealed partial class SessionsConversationTests
                 model.CanConfirmManagementAnswer.Should().BeTrue();
                 var messages = f.Count("conversation_messages");
                 await model.ConfirmManagementAnswerAsync();
-                model.ManagementText.Should().Contain("isn't sure whether it answered");
+                model.ManagementText.Should().Be("The answer about this session could not be confirmed. Check the original conversation before asking again.");
                 manager.Calls.Should().Be(0);
                 execution.Calls.Should().Be(1);
                 f.Count("conversation_messages").Should().Be(messages);

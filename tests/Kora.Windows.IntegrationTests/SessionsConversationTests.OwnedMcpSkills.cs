@@ -129,7 +129,7 @@ public sealed partial class SessionsConversationTests
                 File.AppendAllText(Path.Combine(store.Destination(document), "instructions.md"), "changed");
                 await Command("invoke");
                 broker.Connected.Should().BeFalse();
-                window.Status.Text.Should().Contain("unavailable or unconfirmed");
+                window.Status.Text.Should().Be("The MCP skill is unavailable or its result could not be confirmed. Inspect its selected conversation before a new review. It will not repeat automatically.");
                 return;
             }
             var invoke = Command("invoke");
@@ -181,7 +181,7 @@ public sealed partial class SessionsConversationTests
             }
             else
             {
-                window.Status.Text.Should().Contain("unavailable or unconfirmed");
+                window.Status.Text.Should().Be("The MCP skill is unavailable or its result could not be confirmed. Inspect its selected conversation before a new review. It will not repeat automatically.");
                 window.McpResult.Text.Should().BeEmpty();
                 broker.Calls.Should().Be(0);
             }

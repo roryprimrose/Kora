@@ -105,7 +105,8 @@ public sealed class ClipboardExplanationPermissionTests
                             state.HasPolicyExplanation.Should().BeTrue("native status: {0}", state.Status);
                             state.PolicyExplanationText.Should().Contain("clipboard.read")
                                 .And.Contain("Review all").And.Contain("independently of the session level")
-                                .And.Contain("NOT supplied").And.NotContain("explicit-native-read");
+                                .And.Contain("gives no permission to execute. No clipboard content has been read.")
+                                .And.NotContain("explicit-native-read");
                             question.FindControl<TextBox>("PolicyExplanation")!.Text.Should().Be(state.PolicyExplanationText);
                             state.ReviewText.Should().BeEmpty();
                             state.CanSubmit.Should().BeFalse();
@@ -263,7 +264,11 @@ public sealed class ClipboardExplanationPermissionTests
                         var withoutReview = () => ((AsyncCommand)askButton.Command!).ExecuteAsync();
                         await withoutReview.Should().ThrowAsync<InvalidOperationException>();
                         await ((AsyncCommand)reviewButton.Command!).ExecuteAsync();
-                        questionReview.Text.Should().Contain(originalQuestion).And.Contain(source.Text).And.Contain("LocalOnly");
+                        questionReview.Text.Should().Contain(originalQuestion).And.Contain(source.Text)
+                            .And.Contain("Destination: on-device only. No tools.")
+                            .And.Contain("The answer is temporary and will not be spoken. No history or previous answer is included.")
+                            .And.Contain("The original capture still expires after 15 minutes.")
+                            .And.Contain("The separate clipboard.explain-local permission is required.");
                         questionConsent.IsChecked = true;
                         input.Text = "changed question";
                         questionConsent.IsChecked.Should().BeFalse();

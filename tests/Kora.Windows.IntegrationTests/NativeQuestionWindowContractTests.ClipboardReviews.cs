@@ -67,7 +67,7 @@ public sealed partial class NativeQuestionWindowContractTests
                 var supporting = owner.FindControl<ContentControl>("NativeReviewContent")!;
                 var explanation = permission.FindControl<TextBox>("PolicyExplanation")!;
                 supporting.GetVisualDescendants().Should().Contain(explanation);
-                explanation.Text.Should().Contain("No clipboard contents were read");
+                explanation.Text.Should().Contain("No clipboard content has been read.");
                 permission.State.CanSubmit.Should().BeFalse("policy explanation is not approval");
                 permission.FindControl<Button>("ReturnToApproval")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await permission.InteractionOperation;

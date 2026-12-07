@@ -151,7 +151,7 @@ public sealed partial class CustomizationWindowTests
             review.Title.Should().Be("Review exact owned definition deletion");
             var disclosure = review.GetVisualDescendants().OfType<TextBox>().Single().Text;
             disclosure.Should().Contain(original.Location).And.Contain(kind.ToString()).And.Contain(text)
-                .And.Contain("Unsaved editor content is retained");
+                .And.Contain("Unsaved editor text is kept; it is neither saved nor deleted.");
             File.ReadAllBytes(original.Location).Should().Equal(bytes);
             async Task Say(string choice)
             {
@@ -219,8 +219,8 @@ public sealed partial class CustomizationWindowTests
                 management.IsDisabled(original).Should().BeTrue();
                 Directory.Exists(Path.GetDirectoryName(original.Location)).Should().BeTrue();
                 if (state is "uncertain" or "post-effect-privacy")
-                { editor.Status.Text.Should().Contain("deletion committed").And.Contain("do not retry or assume rollback"); }
-                else { editor.Status.Text.Should().Contain("Exact owned source deleted"); }
+                { editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed."); }
+                else { editor.Status.Text.Should().StartWith("The exact owned source was deleted"); }
             }
             else if (state is not "source") { File.ReadAllBytes(original.Location).Should().Equal(bytes); }
             if (state is not "privacy") { editor.Editor.Text.Should().Be(rawDraft); }
@@ -264,7 +264,7 @@ public sealed partial class CustomizationWindowTests
                     editor.NewName.Text = name;
                     ChooseItemAction(editor, "Save as copy");
                     await controller.WaitForOperation();
-                    editor.Status.Text.Should().Contain("distinct Kora artifact ID");
+                    editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                     editor.Editor.Text.Should().Be(rawDraft);
                     File.Exists(original.Location).Should().BeFalse();
                     management.IsDisabled(original).Should().BeTrue();
@@ -318,8 +318,7 @@ public sealed partial class CustomizationWindowTests
                 {
                     File.Exists(recovered.Location).Should().BeFalse("retained raw text must not bypass the existing store bounds");
                     editor.Editor.Text.Should().Be(recoveredText);
-                    editor.Status.Text.Should().Contain(state is "oversize" ? "64 KiB"
-                        : state is "nul" ? "Binary components" : "valid Unicode");
+                    editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                     next.Task.IsCompleted.Should().BeFalse("invalid recovery bytes cannot reach a Save review");
                     audit.Events.Should().NotContain(entry => entry.ActionId == "definition.source.save"
                         && entry.TargetId == recovered.Id && entry.Outcome == SecurityAuditOutcome.Succeeded);
@@ -328,7 +327,7 @@ public sealed partial class CustomizationWindowTests
                 editor.NewName.Text = original.Name;
                 ChooseItemAction(editor, "Save as copy");
                 await controller.WaitForOperation();
-                editor.Status.Text.Should().Contain("distinct Kora artifact ID");
+                editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                 editor.Editor.Text.Should().Be(recoveredText);
                 File.Exists(original.Location).Should().BeFalse("the recovery constraint survives rebasing and separate Save");
                 if (state is "oversize")

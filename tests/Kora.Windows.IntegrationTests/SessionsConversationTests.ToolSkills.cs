@@ -257,7 +257,7 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
-                    opened.Status.Text.Should().Contain("Unavailable");
+                    opened.Status.Text.Should().Be("This skill use is unavailable, cancelled or could not be confirmed. Inspect the target conversation before a fresh review. Nothing will repeat automatically.");
                     retained.Messages.Should().BeEmpty();
                     transport.Requests.Should().BeEmpty();
                     network.Sends.Should().Be(0);

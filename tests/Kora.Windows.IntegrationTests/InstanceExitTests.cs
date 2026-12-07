@@ -96,7 +96,7 @@ public sealed class InstanceExitTests
         error.ToString().Should().NotBeEmpty();
         if (failure is "denied")
         {
-            error.ToString().Should().Contain("(InvalidOperationException: Synthetic denial.)")
+            error.ToString().Should().Contain("Diagnostic: InvalidOperationException: Synthetic denial.")
                 .And.Contain("No process was forcibly terminated");
         }
     }
@@ -113,7 +113,7 @@ public sealed class InstanceExitTests
             output, error, cancellation.Token)).Should().Be(1);
 
         output.ToString().Should().BeEmpty();
-        error.ToString().Should().Contain("Graceful exit was not confirmed")
+        error.ToString().Should().Contain("Graceful exit could not be confirmed")
             .And.Contain("No process was forcibly terminated");
     }
 

@@ -90,7 +90,7 @@ public sealed partial class SessionsConversationTests
                     await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
                     model.ComposerBody.Should().Be("original unsent input");
                     await model.ReviewStopAndDeleteAsync();
-                    model.StopAndDeleteStatus.Should().Contain("previously reviewed work physically stopped");
+                    model.StopAndDeleteStatus.Should().Contain("The previously reviewed work has physically stopped. This fresh review permits only logical deletion; it will not stop another request.");
                     await model.ConfirmStopAndDeleteAsync();
                     model.StopAndDeleteStatus.Should().BeEmpty("a completed stop and delete is routine");
                     model.ComposerBody.Should().BeEmpty();

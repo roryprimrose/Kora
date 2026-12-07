@@ -126,7 +126,7 @@ public sealed class WebResultDetailsBindingTests
                 view.Cleared.Should().BeTrue();
                 originalButton.Tag.Should().BeNull("removing the old item clears its binding, never retargets it to the latest result");
                 originalButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                fixture.Main.WebResultDetailStatus.Should().Contain("retired");
+                fixture.Main.WebResultDetailStatus.Should().Be("This web result is no longer current. Retrieve a fresh result, then open its Details.");
                 views.Should().ContainSingle();
                 var next = window.GetVisualDescendants().OfType<Button>()
                     .Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Open exact web-result details", StringComparison.Ordinal));

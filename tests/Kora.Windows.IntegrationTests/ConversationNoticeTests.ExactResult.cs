@@ -110,7 +110,7 @@ public sealed partial class ConversationNoticeTests
         await viewer.ReadExactNoticeResultAsync(() => true);
         operation.Should().NotBeNull();
         operation!.Outcome.Should().Be(HostOperationOutcome.Failed);
-        viewer.Status.Should().Contain("unavailable");
+        viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
         viewer.Detail.Should().NotContain("private answer marker");
         clipboard.Writes.Should().Be(0);
         f.Storage.Count("host_tasks").Should().Be(tasks);
@@ -260,7 +260,9 @@ public sealed partial class ConversationNoticeTests
         { await viewer.ReadExactNoticeResultAsync(() => true); }
         opened.Should().Be(0);
         if (fault is "unknown" or "unavailable")
-        { viewer.Status.Should().Contain("Unavailable").And.Contain("no retained ASSISTANT"); }
+        {
+            viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
+        }
         viewer.Detail.Should().NotContain("private answer marker");
         f.Storage.Count("host_tasks").Should().Be(tasks);
         f.Storage.Count("security_audit_events").Should().Be(audits);

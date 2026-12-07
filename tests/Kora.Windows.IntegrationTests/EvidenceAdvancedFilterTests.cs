@@ -74,7 +74,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         reader.Queries.Should().ContainSingle();
         viewer.SpanFilter.Should().Be(value);
         viewer.ResultText.Should().BeEmpty();
-        viewer.Status.Should().Contain("failed").And.Contain("span (16)");
+        viewer.Status.Should().Contain("failed").And.Contain("span IDs (16)");
         viewer.SpanFilter = string.Empty;
         viewer.ParentSpanFilter = value;
         await viewer.SearchAsync();
@@ -303,7 +303,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             Set(viewer, field, value);
             await viewer.SearchAsync();
             reader.Queries.Should().BeEmpty();
-            viewer.Status.Should().Contain("FormatException");
+            viewer.Status.Should().Contain("timestamps with Z or an explicit offset").And.NotContain("FormatException");
             viewer.Close();
         }
     }
@@ -318,7 +318,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         viewer.UntilFilter = "2026-10-10T00:00:00Z";
         await viewer.SearchAsync();
         reader.Queries.Should().BeEmpty();
-        viewer.Status.Should().Contain("ArgumentException");
+        viewer.Status.Should().Contain("Verify the ranges").And.NotContain("ArgumentException");
         viewer.ClearAdvancedFilters();
         viewer.Severity = (EvidenceSeverity)99;
         await viewer.SearchAsync();
@@ -648,7 +648,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         viewer.EventIdFilter = value;
         await viewer.SearchAsync();
         reader.Queries.Should().BeEmpty();
-        viewer.Status.Should().Contain("FormatException");
+        viewer.Status.Should().Contain("standard signed 32-bit event IDs").And.NotContain("FormatException");
         viewer.ResultText.Should().BeEmpty();
         viewer.Close();
     }
@@ -695,7 +695,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         Set(viewer, field, new string('x', limit + 1));
         await viewer.SearchAsync();
         reader.Queries.Should().ContainSingle();
-        viewer.Status.Should().Contain("ArgumentException");
+        viewer.Status.Should().Contain("text must fit its limits").And.NotContain("ArgumentException");
         viewer.ResultText.Should().BeEmpty();
         viewer.Close();
     }

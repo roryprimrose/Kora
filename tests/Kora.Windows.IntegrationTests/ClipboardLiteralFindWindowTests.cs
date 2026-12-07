@@ -325,7 +325,8 @@ public sealed class ClipboardLiteralFindWindowTests
                 Button(window, "Find first").Command!.Execute(null);
                 await failed.Task;
                 Query(window).Text.Should().Be(query);
-                Status(window).Text.Should().Contain("rejected").And.Contain("nothing was truncated");
+                Status(window).Text.Should().Contain("Find cannot use this query or is unavailable.")
+                    .And.Contain("Nothing was shortened.");
                 Status(window).Text.Should().NotContain("0 matches").And.NotContain("match 1/");
                 Match(window).Text.Should().BeNull();
                 Button(window, "Find next").IsEnabled.Should().BeFalse();

@@ -275,7 +275,10 @@ public sealed partial class LocalEventBrokerWindowTests
         viewer.CanControlLocalEvent.Should().BeFalse();
         viewer.CanAnswerConversationNotice.Should().BeFalse();
         if (closedStatus is not null) { viewer.Status.Should().Be(closedStatus, "late notice completion cannot replace closed presentation"); }
-        else { viewer.Status.Should().Contain("couldn't open that notice"); }
+        else
+        {
+            viewer.Status.Should().Be("Kora could not open that notice. The cause is unknown. Refresh the session, select the current notice and review it. No question was answered.");
+        }
         f.State.Load().Should().BeEquivalentTo(suppression);
         f.Storage.Count("host_tasks").Should().Be(tasks);
         f.Storage.Count("security_audit_events").Should().Be(audits);
@@ -350,7 +353,8 @@ public sealed partial class LocalEventBrokerWindowTests
         viewer.SelectedLocalEvent.Should().BeNull();
         viewer.CanControlLocalEvent.Should().BeFalse();
         viewer.Detail.Should().BeEmpty();
-        viewer.Status.Should().Contain("SourceUnavailable");
+        viewer.Status.Should().Be("Kora could not open that notice. The cause is unknown. Refresh the session, select the current notice and review it. No question was answered.")
+            .And.NotContain("SourceUnavailable");
         viewer.Close();
     }
 

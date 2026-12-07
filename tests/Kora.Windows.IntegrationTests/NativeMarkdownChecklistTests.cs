@@ -32,7 +32,8 @@ public sealed class NativeMarkdownChecklistTests
         var result = Render(Source);
         result.IsFallback.Should().BeFalse();
         result.Source.Should().Be(Source);
-        result.Status.Should().Contain(NativeMarkdownChecklistProfile.Name).And.Contain("display-only");
+        result.Status.Should().Contain(NativeMarkdownChecklistProfile.Name)
+            .And.Contain("Checklist states are display text only, not tasks or interactive checkboxes.");
         result.Sections.Should().HaveCount(3).And.OnlyContain(section => section.Style == NativeTextStyle.Checklist);
         result.SemanticText.Should().Contain("- Unchecked: Deploy Alpha")
             .And.Contain("- Checked: Verify Beta").And.Contain("- Checked: Finish Gamma");

@@ -75,7 +75,8 @@ public sealed partial class SessionsConversationTests
                 ui.StatusButton(panel).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await ui.Command("agent run 1 status");
                 panel.Result.Text.Should().BeEmpty();
-                panel.Status.Text.Should().Contain("retired").And.NotBe(terminalStatus);
+                panel.Status.Text.Should().Be("Run 1: This review is no longer valid or available. Review the exact source, task and target again. Any saved result stays only in its original conversation. Cancellation and undo are not confirmed.")
+                    .And.NotBe(terminalStatus);
             }
             restored.Should().BeEmpty("neither reentrant Status before revoke nor repeated Status after join may republish A");
             ui.Adapter.Calls.Should().Be(calls);
@@ -144,7 +145,7 @@ public sealed partial class SessionsConversationTests
             publications.Should().BeEmpty("the final answer write must revalidate after terminal status observers run");
             await ui.Command("agent run 1 status");
             panel.Result.Text.Should().BeEmpty();
-            panel.Status.Text.Should().Contain("retired");
+            panel.Status.Text.Should().Be("Run 1: This review is no longer valid or available. Review the exact source, task and target again. Any saved result stays only in its original conversation. Cancellation and undo are not confirmed.");
             var retained = (await ui.Storage.Store.ReadConversationPageAsync(ui.First.Authority.SessionId, null, 25, ui.Storage.Token))
                 .Messages.Single();
             retained.AssistantResponse!.Body.Should().Be("A answer retired during terminal notification");
@@ -173,7 +174,7 @@ public sealed partial class SessionsConversationTests
             await ui.Adapter.Cancelled.Task.WaitAsync(ui.Storage.Token);
             await ui.Command("agent run 1 status");
             panel.Result.Text.Should().BeEmpty();
-            panel.Status.Text.Should().Contain("retired");
+            panel.Status.Text.Should().Be("Run 1: This review is no longer valid or available. Review the exact source, task and target again. Any saved result stays only in its original conversation. Cancellation and undo are not confirmed.");
             ui.Controller.ObserveOperation(1).IsCompleted.Should().BeFalse();
             ui.Readers[0].Released.Should().BeFalse();
             ui.Adapter.Inner.Active.Should().Be(1);

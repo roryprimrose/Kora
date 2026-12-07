@@ -116,7 +116,7 @@ public sealed partial class CustomizationWindowTests
             {
                 editor.Editor.Text.Should().BeEmpty();
                 await Run("create kora adaptation adapted");
-                editor.Status.Text.Should().Contain("Inspect one read-consented shared");
+                editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
             }
             else
             {
@@ -234,7 +234,7 @@ public sealed partial class CustomizationWindowTests
                     File.Exists(destinationPath).Should().BeTrue();
                     editor.Status.Text.Should().NotContain("Saved the adapted skill");
                     await Run("save skill adaptation");
-                    editor.Status.Text.Should().Contain("Do not retry");
+                    editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                     var destination = (await store.List(f.Token)).Single(item => item.Scope == CustomizationScope.Kora);
                     management.IsDisabled(destination).Should().BeTrue();
                 }

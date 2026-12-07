@@ -309,7 +309,7 @@ public sealed partial class SessionsConversationTests
                         messages.Last().Body.Should().Be(freshTask);
                         messages.Last().Outcome.Should().Be(ModelTurnOutcome.Unavailable);
                         messages.Last().AssistantResponse.Should().BeNull();
-                        review.Status.Text.Should().Contain("Retained terminal Unavailable");
+                        review.Status.Text.Should().Be("The result was kept in the selected conversation. Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.");
                     }
                     else if (scenario is not ("cancel-late-child" or "private-withdrawn-child")) { transport.ChildRequests.Should().BeEmpty(); }
                 }

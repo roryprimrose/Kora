@@ -229,10 +229,10 @@ public sealed partial class PromptParameterWindowTests
             if (spokenCommands)
             {
                 speech.Text.Should().Contain(exact).And.Contain("Chosen exact target").And.Contain("Expanded digest:")
-                    .And.Contain("Existing retention applies").And.Contain("prompt form confirm");
+                    .And.Contain("existing retention applies").And.Contain("prompt form confirm");
             }
             native.RetentionReview.Text.Should().Contain(exact).And.Contain(target.Authority.SessionId.Value.ToString("D"))
-                .And.Contain(saved.Document.Definition.Digest).And.Contain("private readable SQLite").And.Contain("not an encryption claim");
+                .And.Contain(saved.Document.Definition.Digest).And.Contain("private, readable SQLite").And.Contain("not a claim of encryption");
             using (var read = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Storage, RequestOrigin.LocalUi))
             { (await conversation.ReadPageAsync(target.Authority.SessionId, null, 25, f.Token)).Messages.Should().BeEmpty(); }
             observedAdmission.Calls.Should().Be(0);
@@ -326,7 +326,7 @@ public sealed partial class PromptParameterWindowTests
                     else
                     {
                         task!.Task.State.Should().Be(HostTaskState.IntentRecorded);
-                        native.Status.Text.Should().Contain("Submission unconfirmed").And.Contain(message.Request.RequestId.Value.ToString("D"));
+                        native.Status.Text.Should().Contain("Submission could not be confirmed").And.Contain(message.Request.RequestId.Value.ToString("D"));
                         native.Inputs["topic"].Text.Should().NotBeNullOrEmpty();
                     }
                     native.ConfirmSubmit.IsEnabled.Should().BeFalse();
@@ -348,12 +348,13 @@ public sealed partial class PromptParameterWindowTests
             await composer.JoinStoreWorkAsync();
             observedAdmission.Calls.Should().Be(action is "submit" or "answer" or "escaped" or "after-retain-failure" ? 1 : 0);
             adapter.Calls.Should().Be(qualified ? 1 : 0);
-            if (action is "control") { native.Status.Text.Should().Contain("unsupported control"); }
+            if (action is "control")
+            { native.Status.Text.Should().Be("The prompt could not be prepared or its source changed. Cancel this review and select the current prompt revision. Nothing is approved by this error."); }
             if (action is "over-budget")
             {
                 exact.Should().HaveLength(4096);
                 Encoding.UTF8.GetByteCount(exact).Should().Be(8192);
-                native.Status.Text.Should().Contain("complete serialized context exceeds 32768 UTF-8 bytes");
+                native.Status.Text.Should().Be("The prompt could not be prepared or its source changed. Cancel this review and select the current prompt revision. Nothing is approved by this error.");
                 native.ConfirmSubmit.IsEnabled.Should().BeFalse();
             }
             if (action is "cancel" or "credential")

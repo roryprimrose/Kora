@@ -85,7 +85,7 @@ public sealed partial class SessionsConversationTests
             {
                 await rename;
                 await host.Controller.WaitForOperation();
-                editor.Status.Text.Should().Be("Save or reload your changes before renaming.");
+                editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                 editor.Editor.Text.Should().EndWith("Unsent edit");
                 (await prompts.Read("example", f.Token))!.Revision.Should().Be(source.Revision);
                 return;

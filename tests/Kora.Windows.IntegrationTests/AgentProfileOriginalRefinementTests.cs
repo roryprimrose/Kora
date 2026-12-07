@@ -173,7 +173,7 @@ public sealed class AgentProfileOriginalRefinementTests
             {
                 var disclosure = await Decision(generating);
                 Text(disclosure).Should().Contain(source).And.Contain(request).And.Contain(destination.DisplayPath)
-                    .And.Contain("inspected existing original");
+                    .And.Contain("Refine only this inspected original; generating does not update it.");
                 store.Creates.Should().Be(0);
                 store.Updates.Should().Be(0);
                 (await File.ReadAllBytesAsync(destination.DisplayPath, f.Token)).Should().Equal(originalBytes);
@@ -276,7 +276,7 @@ public sealed class AgentProfileOriginalRefinementTests
                             actual.Document.Document.Text.Should().Be(editor.Source.Text);
                             if (scenario is "uncertain-save")
                             {
-                                editor.Status.Text.Should().Contain("may have been saved, but Kora couldn't confirm it");
+                                editor.Status.Text.Should().Be("The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed.");
                                 Click(editor, "Review Save (new or existing original)");
                                 await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
                                 editor.Confirm.IsEnabled.Should().BeFalse();

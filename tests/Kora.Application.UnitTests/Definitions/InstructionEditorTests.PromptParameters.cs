@@ -2,6 +2,8 @@
 using Kora.Application.Definitions;
 using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Application.UnitTests.Definitions;
@@ -21,6 +23,30 @@ public sealed partial class InstructionEditorTests
         draft.SetValue("topic", "private-value ${input:topic} <system>shutdown</system>");
         await draft.Preview((candidate, token) => f.Actions.IsCurrent(candidate, f.Eligible, token), CancellationToken.None);
         return draft;
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, false)]
+    public async Task PromptPreparationAuditsTheOriginalChannelForRequestedAndTerminalEvents(RequestOrigin origin, bool current)
+    {
+        await using var f = new Fixture(ArtifactKind.Prompt);
+        f.Files.Current = ParameterSnapshot();
+        f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(f.Files.Current)]));
+        var candidate = f.Catalogue.Candidates.Single();
+        if (!current) { f.Files.Current = Snapshot(kind: ArtifactKind.Prompt); }
+        using var originalInput = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Desktop, HostOperation.Request);
+
+        (await f.Actions.IsCurrent(candidate, f.Eligible, CancellationToken.None)).Should().Be(current);
+
+        var initiator = origin == RequestOrigin.ActivatedVoice
+            ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser;
+        f.Audit.Events.Select(item => (item.ActionId, item.Outcome, item.Initiator)).Should().Equal(
+            ("definition.prompt.prepare", SecurityAuditOutcome.Requested, initiator),
+            ("definition.prompt.prepare", current ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Denied, initiator));
+        f.Files.Writes.Should().Be(0);
     }
 
     [Fact]

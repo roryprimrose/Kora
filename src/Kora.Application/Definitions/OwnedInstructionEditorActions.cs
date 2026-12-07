@@ -118,7 +118,8 @@ public sealed partial class OwnedInstructionEditorActions(
                 if (candidate.PromptTemplate is null)
                 { return await IsCurrentAdmitted(candidate, current, admitted).ConfigureAwait(false); }
                 var requested = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ProtectedOperation,
-                    "definition.prompt.prepare", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "definition.owned-prompt");
+                    "definition.prompt.prepare", SecurityAuditOutcome.Requested, request.Origin == RequestOrigin.ActivatedVoice
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "definition.owned-prompt");
                 auditLog.Write(requested);
                 try
                 {

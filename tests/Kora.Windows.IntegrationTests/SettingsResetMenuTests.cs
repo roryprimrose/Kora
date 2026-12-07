@@ -495,7 +495,9 @@ public sealed class SettingsResetMenuTests
                 cog.IsEffectivelyEnabled.Should().BeTrue();
                 refresh.IsEffectivelyEnabled.Should().BeTrue();
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
-                (fixture.Main.SelectedProviderProfileModel?.Id.Value).Should().Be(available ? "model" : null, "the page shows the saved choice");
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                (fixture.Main.SelectedProviderServiceChoice?.Service, fixture.Main.SelectedProviderProfileModel?.Id.Value)
+                    .Should().Be((ProviderService.Local, "model"), "the page shows the saved default service and its saved choice");
                 fixture.Main.CanConfirmProviderField.Should().BeFalse();
                 fixture.Main.ResponseTitle.Should().NotBe("App provider configuration only.", "the page shows the refreshed state, not a raw JSON card");
                 flyout.Hide();

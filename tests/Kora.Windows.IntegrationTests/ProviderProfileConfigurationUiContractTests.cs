@@ -69,7 +69,8 @@ public sealed class ProviderProfileConfigurationUiContractTests
         foreach (var (action, click, status) in new[]
         {
             ("ClaudeAccountAction", "OnClaudeAccountClicked", "ClaudeAccountStatus"),
-            ("CopilotAccountAction", "OnCopilotAccountClicked", "CopilotAccountStatus"),
+            // Copilot shows its sign-in state in the setup steps' status line (#1200).
+            ("CopilotAccountAction", "OnCopilotAccountClicked", "CopilotSetupStatus"),
         })
         {
             var account = controls.Single(control => string.Equals(control.Attribute("Content")?.Value, "{Binding " + action + "}", StringComparison.Ordinal));

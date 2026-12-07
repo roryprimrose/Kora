@@ -25,8 +25,13 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
     private readonly IExternalBrowserLauncher? browser;
     private PrivateReviewView? view;
     private Func<Window>? getWorkbench;
+    private Func<SettingsView?>? getSettings;
+    private SettingsView? inlineSettings;
+    private StackPanel? inlinePanel;
     internal PrivateReviewView? PresentedView => view;
+    internal StackPanel? PresentedInline => inlinePanel;
     internal void BindWorkbench(Func<Window> owner) => getWorkbench = owner;
+    internal void BindSettingsHost(Func<SettingsView?> current) => getSettings = current;
     private CancellationTokenSource? lifetime;
     private bool disposed;
     private int operations;
@@ -52,70 +57,114 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
     {
         if (disposed) { return; }
         var status = accounts.ReadStatus();
-        var installed = ObserveRuntime();
-        main.PublishCopilotAccount(status.State == ProviderSignInState.SignedIn,
-            installed is { State: not CopilotRuntimeState.Ready } ? status.Message + " " + installed.Message : status.Message);
+        main.PublishCopilotAccount(status.State == ProviderSignInState.SignedIn, status.Message,
+            status.State is ProviderSignInState.SignInAgain or ProviderSignInState.Unavailable);
+        _ = ObserveRuntime();
     }
 
     private CopilotRuntimeStatus? ObserveRuntime()
     {
-        try { return runtime?.Observe(); }
+        CopilotRuntimeStatus? observed;
+        try { observed = runtime?.Observe(); }
         catch (ObjectDisposedException) { return null; }
+        if (observed is not null) { main.ApplyCopilotCliStatus(CopilotCliSetupService.Describe(observed)); }
+        return observed;
     }
 
     private void OnRequested(object? sender, EventArgs args)
     {
         if (disposed || !main.CanRevealPrivatePresentation || Volatile.Read(ref operations) != 0) { return; }
         if (view is not null) { view.Activate(); return; }
+        // A finished inline panel (success, failure or sign-out prompt) is replaced by the new request.
+        Close();
         var eligible = main.CaptureHandoffPresentationEligibility();
         var cancellation = lifetime = new CancellationTokenSource(TimeSpan.FromMinutes(20));
         var current = accounts.ReadStatus();
+        var signedIn = current.State == ProviderSignInState.SignedIn;
+        Action start = static () => { };
+        if (getSettings?.Invoke() is { IsNativePresented: true, CopilotSignInPanel: { IsEffectivelyVisible: true } host } settings)
+        {
+            StackPanel? shown = null;
+            bool InlineLive() => !disposed && ReferenceEquals(inlinePanel, shown) && main.CanRevealPrivatePresentation
+                && eligible() && settings.IsNativePresented;
+            shown = signedIn ? CreateSignOut(InlineLive, cancellation.Token) : CreateSignIn(current, InlineLive, cancellation.Token, out start);
+            shown.Margin = default;
+            inlinePanel = shown;
+            inlineSettings = settings;
+            settings.PresentationChanged += OnInlineHostChanged;
+            host.Children.Add(shown);
+            shown.BringIntoView();
+            // Choosing Sign in with GitHub is the request; the device flow starts once the panel is laid out.
+            Dispatcher.UIThread.Post(start);
+            return;
+        }
         PrivateReviewView? opened = null;
         bool OriginalLive() => !disposed && ReferenceEquals(view, opened) && main.CanRevealPrivatePresentation && eligible();
         bool Live() => OriginalLive() && opened?.IsPresented == true;
-        var signedIn = current.State == ProviderSignInState.SignedIn;
-        var panel = signedIn ? CreateSignOut(Live, cancellation.Token) : CreateSignIn(current, Live, cancellation.Token);
+        var panel = signedIn ? CreateSignOut(Live, cancellation.Token) : CreateSignIn(current, Live, cancellation.Token, out start);
         var owner = getWorkbench?.Invoke() ?? new Window { Width = 650, Height = 420 };
         opened = new(owner, new ScrollViewer { Content = panel }, OriginalLive);
         view = opened;
         opened.Closed += (_, _) => { if (ReferenceEquals(view, opened)) { Close(); } };
         opened.Show(signedIn ? "Sign out of GitHub Copilot" : "Sign in with GitHub");
+        Dispatcher.UIThread.Post(start);
     }
 
-    private StackPanel CreateSignIn(ProviderSignInStatus current, Func<bool> live, CancellationToken token)
+    private void OnInlineHostChanged(object? sender, EventArgs args)
+    {
+        if (ReferenceEquals(sender, inlineSettings) && inlineSettings is { IsNativePresented: false }) { Close(); }
+    }
+
+    private StackPanel CreateSignIn(ProviderSignInStatus current, Func<bool> live, CancellationToken token, out Action start)
     {
         var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         var code = new SelectableTextBlock { FontSize = 28, FontWeight = Avalonia.Media.FontWeight.SemiBold, IsVisible = false };
-        var openGitHub = new Button { Content = "Open GitHub to enter the code", IsVisible = false, IsEnabled = browser is not null };
-        var signIn = new Button { Content = "Sign in with GitHub" };
+        Avalonia.Automation.AutomationProperties.SetName(code, "GitHub sign-in code");
+        var copyCode = new Button { Content = "Copy code" };
+        var openGitHub = new Button { Content = "Open GitHub", IsEnabled = browser is not null };
+        var codeActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsVisible = false, Children = { copyCode, openGitHub } };
         var checkAgain = new Button { Content = "Check again" };
         CopilotSignInCode? pending = null;
-        void Refresh()
+        var ready = false;
+        var running = false;
+        var approved = false;
+        bool Refresh()
         {
             var installed = ObserveRuntime();
-            var ready = accounts.HasRegistration && installed is null or { State: CopilotRuntimeState.Ready };
-            signIn.IsEnabled = ready && current.State != ProviderSignInState.Unavailable;
+            ready = accounts.HasRegistration && installed is null or { State: CopilotRuntimeState.Ready }
+                && current.State != ProviderSignInState.Unavailable;
             checkAgain.IsVisible = installed is { State: not CopilotRuntimeState.Ready };
             status.Text = !accounts.HasRegistration || current.State == ProviderSignInState.Unavailable ? current.Message
-                : installed is { State: not CopilotRuntimeState.Ready } ? installed.Message
-                : current.State == ProviderSignInState.SignInAgain ? current.Message : "";
+                : installed is { State: not CopilotRuntimeState.Ready } ? installed.Message : "";
+            return ready;
         }
-        checkAgain.Click += (_, _) => { if (live()) { Refresh(); } };
-        openGitHub.Command = new AsyncCommand(async () =>
+        void Failure(Exception exception)
         {
-            if (pending is null || !live()) { return; }
-            var outcome = await browser!.LaunchAsync(ExternalBrowserDestination.Validate(pending.VerificationUri.AbsoluteUri)!, live, token);
-            if (outcome != ExternalBrowserLaunchOutcome.Accepted && live())
-            { status.Text = "Kora couldn't open your browser. Go to " + pending.VerificationUri.AbsoluteUri + " and enter the code."; }
-        }, Failure);
-        signIn.Command = new AsyncCommand(async () =>
+            SetupFailed(logger, exception.GetType().Name);
+            // A closed or withdrawn sign-in isn't a failed step; the steps return to waiting for the user.
+            if (!live()) { main.PublishCopilotSignInPhase(CopilotSignInPhase.Idle); return; }
+            main.PublishCopilotSignInPhase(approved ? CopilotSignInPhase.FinishFailed : CopilotSignInPhase.SignInFailed);
+            code.IsVisible = codeActions.IsVisible = false;
+            const string again = " Nothing was saved. To start again, select Sign in with GitHub.";
+            status.Text = exception switch
+            {
+                ProviderSignInRejectedException rejected => rejected.Message + again,
+                TimeoutException => "The code expired." + again,
+                IOException => "Windows Credential Manager couldn't save the sign-in." + again,
+                _ when approved => "GitHub approved Kora, but the GitHub Copilot CLI couldn't finish setup." + again,
+                _ => "Kora couldn't reach GitHub to sign in. Check your internet connection." + again,
+            };
+        }
+        var signIn = new AsyncCommand(async () =>
         {
-            if (!live() || !signIn.IsEnabled) { return; }
-            signIn.IsEnabled = false;
+            if (!live() || !ready || running) { return; }
+            running = true;
+            approved = false;
             Interlocked.Increment(ref operations);
+            main.PublishCopilotSignInPhase(CopilotSignInPhase.WaitingForApproval);
             try
             {
-                status.Text = "Requesting a sign-in code from GitHub…";
+                status.Text = "Getting a code from GitHub…";
                 var requesting = admission.RunObservedAsync(RequestOrigin.LocalUi, live, ct => accounts.BeginSignInAsync(live, ct),
                     (_, _, result) => result, token);
                 work = requesting;
@@ -124,57 +173,97 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
 #pragma warning restore VSTHRD003
                 if (!live()) { return; }
                 code.Text = pending.UserCode;
-                code.IsVisible = openGitHub.IsVisible = true;
-                status.Text = "Enter this code at " + pending.VerificationUri.AbsoluteUri + " and approve Kora. The code expires at "
-                    + pending.ExpiresAt.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture) + ". Waiting for GitHub…";
+                code.IsVisible = codeActions.IsVisible = true;
+                var copied = await TryCopyAsync(code, pending.UserCode, live);
+                var opened = live() && await TryOpenAsync(pending, live, token);
+                if (!live()) { return; }
+                var expires = " It expires at " + pending.ExpiresAt.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture) + ".";
+                var address = pending.VerificationUri.AbsoluteUri;
+                status.Text = (copied, opened) switch
+                {
+                    (true, true) => "Code copied. Paste it on the GitHub page that opened, then approve Kora.",
+                    (true, false) => "Code copied. Go to " + address + ", paste it, then approve Kora.",
+                    (false, true) => "Enter this code on the GitHub page that opened, then approve Kora.",
+                    _ => "Go to " + address + ", enter this code, then approve Kora.",
+                } + expires;
+                void Approved() => Dispatcher.UIThread.Post(() =>
+                {
+                    if (!live()) { return; }
+                    approved = true;
+                    code.IsVisible = codeActions.IsVisible = false;
+                    status.Text = "GitHub approved Kora. Finishing setup…";
+                    main.PublishCopilotSignInPhase(CopilotSignInPhase.Finishing);
+                });
                 var completing = admission.RunObservedAsync(RequestOrigin.LocalUi, live, async ct =>
-                { await accounts.CompleteSignInAsync(pending, live, ct).ConfigureAwait(false); return true; },
+                { await accounts.CompleteSignInAsync(pending, live, ct, Approved).ConfigureAwait(false); return true; },
                     (_, _, result) => result, token);
                 work = completing;
 #pragma warning disable VSTHRD003 // Join this controller's owned native sign-in operation.
                 await completing;
 #pragma warning restore VSTHRD003
+                main.PublishCopilotSignInPhase(CopilotSignInPhase.Idle);
                 if (live())
                 {
-                    code.IsVisible = openGitHub.IsVisible = false;
-                    status.Text = accounts.ReadStatus().Message + " Choose a Copilot model under Default service and model.";
+                    code.IsVisible = codeActions.IsVisible = false;
+                    status.Text = "Choose a Copilot model under Default service and model.";
                 }
             }
             finally
             {
                 pending = null;
+                running = false;
                 Interlocked.Decrement(ref operations);
-                if (live()) { signIn.IsEnabled = true; }
             }
         }, Failure);
-        void Failure(Exception exception)
+        void Start() { if (live() && ready) { signIn.Execute(null); } }
+        checkAgain.Click += (_, _) => { if (live() && Refresh()) { Start(); } };
+        copyCode.Command = new AsyncCommand(async () =>
         {
-            SetupFailed(logger, exception.GetType().Name);
-            if (!live()) { return; }
-            code.IsVisible = openGitHub.IsVisible = false;
-            status.Text = exception switch
-            {
-                ProviderSignInRejectedException rejected => rejected.Message + " Nothing was saved.",
-                TimeoutException => "The code expired. Select Sign in with GitHub to get a new code. Nothing was saved.",
-                IOException => "Windows Credential Manager couldn't save the sign-in. Nothing was saved.",
-                _ => "Kora couldn't finish signing in to GitHub Copilot. Nothing was saved. Check your connection and try again.",
-            };
-        }
+            if (pending is null || !live()) { return; }
+            status.Text = await TryCopyAsync(code, pending.UserCode, live)
+                ? "Code copied. Paste it on the GitHub page, then approve Kora."
+                : "Kora couldn't copy the code. Select it and copy it, then enter it at " + pending.VerificationUri.AbsoluteUri + ".";
+        }, Failure);
+        openGitHub.Command = new AsyncCommand(async () =>
+        {
+            if (pending is null || !live()) { return; }
+            if (!await TryOpenAsync(pending, live, token) && live())
+            { status.Text = "Kora couldn't open your browser. Go to " + pending.VerificationUri.AbsoluteUri + " and enter the code."; }
+        }, Failure);
         Refresh();
+        start = Start;
         return new StackPanel
         {
             Margin = new Thickness(16), Spacing = 12, Orientation = Orientation.Vertical,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = "Kora signs in to GitHub with its registered GitHub App and uses your GitHub Copilot plan; usage counts "
-                        + "toward that plan. Kora saves the sign-in in Windows Credential Manager for your Windows account and renews it automatically.",
-                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                },
-                signIn, code, openGitHub, checkAgain, status,
-            },
+            Children = { status, code, codeActions, checkAgain },
         };
+    }
+
+    // The device code is short-lived and works only after the user approves it in their own signed-in browser.
+    private async Task<bool> TryCopyAsync(Control anchor, string text, Func<bool> live)
+    {
+        if (!live() || TopLevel.GetTopLevel(anchor)?.Clipboard is not { } clipboard) { return false; }
+        try
+        {
+            await NativeDetailClipboard.WriteDataAsync(clipboard.SetDataAsync, text, null);
+            return live();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            SetupFailed(logger, exception.GetType().Name);
+            return false;
+        }
+    }
+
+    private async Task<bool> TryOpenAsync(CopilotSignInCode pending, Func<bool> live, CancellationToken token)
+    {
+        if (browser is null || ExternalBrowserDestination.Validate(pending.VerificationUri.AbsoluteUri) is not { } destination) { return false; }
+        try { return await browser.LaunchAsync(destination, live, token) == ExternalBrowserLaunchOutcome.Accepted; }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            SetupFailed(logger, exception.GetType().Name);
+            return false;
+        }
     }
 
     private StackPanel CreateSignOut(Func<bool> live, CancellationToken token)
@@ -231,6 +320,10 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
     {
         var opened = view;
         view = null;
+        var inline = inlinePanel;
+        inlinePanel = null;
+        if (inlineSettings is { } settings) { settings.PresentationChanged -= OnInlineHostChanged; }
+        inlineSettings = null;
         var cancellation = lifetime;
         lifetime = null;
         try { cancellation?.Cancel(); }
@@ -243,6 +336,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         {
             cancellation?.Dispose();
             opened?.Dispose();
+            if (inline?.Parent is Panel parent) { parent.Children.Remove(inline); }
         }
     }
 

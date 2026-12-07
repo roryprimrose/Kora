@@ -19,7 +19,7 @@ public sealed class DependencySetupWorkflowTests
         using var bootstrapper = new DependencyBootstrapper([probe], NullLogger<DependencyBootstrapper>.Instance);
         var transitions = new List<SetupTask>();
         bootstrapper.Tasks.Changed += (_, _) => transitions.AddRange(bootstrapper.Tasks.Tasks);
-        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup(), new CopilotCliSetup());
         using var cancellation = new CancellationTokenSource();
         var install = workflow.InstallLocalModelAsync(new InlineProgress(), cancellation.Token);
         try
@@ -68,7 +68,7 @@ public sealed class DependencySetupWorkflowTests
         var probe = new FinalProbe(readiness);
         var installer = new Installer();
         using var bootstrapper = new DependencyBootstrapper([probe], NullLogger<DependencyBootstrapper>.Instance);
-        var workflow = new DependencySetupWorkflow(bootstrapper, installer, new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, installer, new PowerShellSetup(), new CopilotCliSetup());
         using var cancellation = new CancellationTokenSource();
         var install = workflow.InstallLocalModelAsync(new InlineProgress(), cancellation.Token);
         try
@@ -114,7 +114,7 @@ public sealed class DependencySetupWorkflowTests
                 cancellation.Cancel();
             }
         };
-        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup(), new CopilotCliSetup());
 
         var install = () => workflow.InstallLocalModelAsync(new InlineProgress(), cancellation.Token);
 
@@ -135,7 +135,7 @@ public sealed class DependencySetupWorkflowTests
         var transitions = new List<SetupTaskState>();
         bootstrapper.Tasks.Changed += (_, _) =>
             transitions.Add(bootstrapper.Tasks.Tasks.Single().State);
-        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup(), new CopilotCliSetup());
 
         var install = () => workflow.InstallLocalModelAsync(new InlineProgress(), cancellation.Token);
 
@@ -152,7 +152,7 @@ public sealed class DependencySetupWorkflowTests
         var transitions = new List<SetupTaskState>();
         bootstrapper.Tasks.Changed += (_, _) =>
             transitions.Add(bootstrapper.Tasks.Tasks.Single().State);
-        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup(), new CopilotCliSetup());
 
         var install = () => workflow.InstallLocalModelAsync(new InlineProgress(), TestContext.Current.CancellationToken);
 
@@ -169,7 +169,7 @@ public sealed class DependencySetupWorkflowTests
         var probe = new FinalProbe(DependencyReadiness.Ready);
         using var bootstrapper = new DependencyBootstrapper([probe], NullLogger<DependencyBootstrapper>.Instance);
         var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(),
-            new PowerShellSetup());
+            new PowerShellSetup(), new CopilotCliSetup());
         var progress = new InlineProgress(_ => cancellation.Cancel());
 
         var install = () => workflow.InstallLocalModelAsync(progress, cancellation.Token);
@@ -189,7 +189,7 @@ public sealed class DependencySetupWorkflowTests
         var probe = new FinalProbe(readiness);
         probe.Release.SetResult();
         using var bootstrapper = new DependencyBootstrapper([probe], NullLogger<DependencyBootstrapper>.Instance);
-        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup(), new CopilotCliSetup());
         var install = () => workflow.InstallLocalModelAsync(new InlineProgress(), TestContext.Current.CancellationToken);
 
         if (readiness == DependencyReadiness.Ready)
@@ -218,7 +218,7 @@ public sealed class DependencySetupWorkflowTests
         using var bootstrapper = new DependencyBootstrapper([probe], NullLogger<DependencyBootstrapper>.Instance);
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup(), new CopilotCliSetup());
 
         var install = () => workflow.InstallLocalModelAsync(new InlineProgress(), cancellation.Token);
 
@@ -234,7 +234,7 @@ public sealed class DependencySetupWorkflowTests
         var probe = new FinalProbe(DependencyReadiness.Ready);
         probe.Release.SetException(new IOException("Verification failed."));
         using var bootstrapper = new DependencyBootstrapper([probe], NullLogger<DependencyBootstrapper>.Instance);
-        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup());
+        var workflow = new DependencySetupWorkflow(bootstrapper, new Installer(), new PowerShellSetup(), new CopilotCliSetup());
 
         var install = () => workflow.InstallLocalModelAsync(new InlineProgress(), TestContext.Current.CancellationToken);
 
@@ -284,6 +284,15 @@ public sealed class DependencySetupWorkflowTests
     {
         public string TaskId => "powershell.runtime";
         public string TaskName => "PowerShell";
+        public Task InstallAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("Not requested.");
+        public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Not requested.");
+    }
+
+    private sealed class CopilotCliSetup : ICopilotCliSetup
+    {
+        public string TaskId => "copilot.cli";
+        public string TaskName => "GitHub Copilot CLI";
         public Task InstallAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("Not requested.");
         public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Not requested.");

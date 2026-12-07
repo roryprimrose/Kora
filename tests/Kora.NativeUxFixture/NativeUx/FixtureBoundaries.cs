@@ -211,6 +211,15 @@ internal static class FixtureBoundaries
         public void RestartCurrentApplication() => throw new InvalidOperationException("Fixture cannot restart applications.");
     }
 
+    internal sealed class FixtureCopilotCli : ICopilotCliSetup
+    {
+        public string TaskId => "copilot.cli";
+        public string TaskName => "GitHub Copilot CLI";
+        public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new DependencyStatus(TaskId, TaskName, DependencyReadiness.Blocked, "Synthetic fixture; no capability qualification."));
+        public Task InstallAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("Fixture cannot install dependencies.");
+    }
+
     internal sealed class FixtureCallState(CallState state = CallState.Unavailable) : ICallStateService
     {
         public event EventHandler<CallStateChangedEventArgs>? StateChanged { add { } remove { } }

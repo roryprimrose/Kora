@@ -105,7 +105,7 @@ public sealed class SettingsCopyIdTests
                     if (copy is null) { withoutIds.Add(cog.SettingName!); }
                 }
                 // Readiness reports status and offers actions, so its cogs have no setting ID to copy.
-                withoutIds.Should().BeEquivalentTo(["Speech and audio", "Readiness", "the on-device AI model", "PowerShell"],
+                withoutIds.Should().BeEquivalentTo(["Speech and audio", "Readiness", "the on-device AI model", "PowerShell", "the GitHub Copilot CLI"],
                     "every other setting must expose its exact setting IDs");
             }
             finally { window.Close(); }

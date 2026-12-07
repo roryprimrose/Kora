@@ -8,6 +8,7 @@ using Kora.Application.ViewModels;
 using Kora.Application.Infrastructure;
 using Kora.Application.Hosting;
 using Kora.Core.Commands;
+using Kora.Core.Dependencies;
 using Kora.Application.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -289,6 +290,43 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private void OnCancelLocalModelInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("LocalModel");
 
     private void OnCancelPowerShellInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("PowerShell");
+
+    private void OnInstallCopilotCliClicked(object? sender, RoutedEventArgs eventArgs) =>
+        ShowInstallConfirmation("CopilotCli", CopilotCliDisclosure());
+
+    private void OnInstallProvidersCopilotCliClicked(object? sender, RoutedEventArgs eventArgs) =>
+        ShowInstallConfirmation("ProvidersCopilotCli", CopilotCliDisclosure());
+
+    private void OnCancelCopilotCliInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("CopilotCli");
+
+    private void OnCancelProvidersCopilotCliInstall(object? sender, RoutedEventArgs eventArgs) => HideInstallConfirmation("ProvidersCopilotCli");
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]
+    private async void OnConfirmCopilotCliInstall(object? sender, RoutedEventArgs eventArgs) =>
+        await ConfirmCopilotCliInstallAsync("CopilotCli");
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]
+    private async void OnConfirmProvidersCopilotCliInstall(object? sender, RoutedEventArgs eventArgs) =>
+        await ConfirmCopilotCliInstallAsync("ProvidersCopilotCli");
+
+    private string CopilotCliDisclosure()
+    {
+        var name = AssistantNameDisplay.Current.Name;
+        var source = model.CopilotCliDependency?.Readiness == DependencyReadiness.Incompatible
+            ? $"{name} will run the installed GitHub Copilot CLI's own update command, which downloads the latest stable release from GitHub."
+            : $"{name} will install the GitHub Copilot CLI from GitHub's package using Windows Package Manager for your Windows account.";
+        return source + $" This uses internet access and disk space. {name} then checks that the CLI is signed by GitHub, Inc. and is a supported version. Setup doesn't sign in or send anything.";
+    }
+
+    private async Task ConfirmCopilotCliInstallAsync(string name)
+    {
+        HideInstallConfirmation(name);
+        try { await model.InstallCopilotCliAsync(); }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        { model.ReportHostInteractionFailure("GitHub Copilot CLI setup could not be completed. " + exception.Message); }
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]

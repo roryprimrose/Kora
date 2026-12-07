@@ -16,6 +16,31 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## In-app Copilot CLI setup and sign-in - 2026-12-07
+
+During a live sign-in check the product owner asked for GitHub Copilot setup to
+be seamless inside Kora, and approved these choices:
+
+- **CLI install/update:** Settings, Providers and the Readiness card show the
+  Copilot CLI state and offer one confirmed, audited action. A missing CLI is
+  installed per user with winget; an older verified CLI updates itself with
+  `copilot update stable` ("self-only"), because winget refuses to upgrade a
+  folder the CLI has updated. Nothing installs or updates without the user's
+  click, and the result is re-verified before use.
+- **Sign-in in place:** **Sign in with GitHub** starts the device flow directly
+  in Settings, copies the code, opens GitHub and shows numbered steps (check CLI,
+  install latest CLI, sign in, finish setup). No separate pane and no
+  "Get a new code" button.
+- **Enterprise Managed Users:** `handle_shortcode` logins are accepted.
+- **Setup network boundary ("log-then-allow", "allow-meta"):** account setup
+  forwards only read-only HTTPS `GET` requests for `/meta` and `/models` on
+  Copilot API hosts, which the current CLI needs to list models. Every other
+  request is refused and logged with only its method, host and an
+  identifier-free route template, so any further endpoint needs a new decision.
+
+[Runtime discovery](Runtime_Provider_Feasibility.md#device-flow-sign-in-and-runtime-discovery---2026-12-03)
+and the [user guide](../docs/copilot-requests.md) own the details.
+
 ## Voice call activation and remaining native boundaries - 2026-12-06 (voice D14)
 
 The product owner approved these pass-36 sweep decisions and clarified the

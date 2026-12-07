@@ -1416,7 +1416,7 @@ public sealed partial class MainViewModel
             || speechPreparation?.IsQuiescent == false || IsBusy || IsWebPageRetrievalActive || IsWebSummaryActive
             || !clipboardPreview.IsQuiescent || clipboardExplanation?.IsQuiescent == false
             || filePreview?.IsQuiescent == false || sessionFiles?.IsQuiescent == false
-            || IsLocalModelSetupActive || IsPowerShellSetupActive || IsSpeechProviderOperationActive
+            || IsLocalModelSetupActive || IsPowerShellSetupActive || IsCopilotCliSetupActive || IsSpeechProviderOperationActive
             || !sessionController.IsCurrentSessionUnlocked());
 
     internal void AbandonHandoffPreparation()

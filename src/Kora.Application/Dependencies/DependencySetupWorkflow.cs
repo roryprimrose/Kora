@@ -8,11 +8,14 @@ namespace Kora.Application.Dependencies;
 public sealed class DependencySetupWorkflow(
     DependencyBootstrapper bootstrapper,
     ILocalModelSetup localModelSetup,
-    IPowerShellSetup powerShellSetup)
+    IPowerShellSetup powerShellSetup,
+    ICopilotCliSetup copilotCliSetup)
 {
     public const string LocalModelTaskId = "local.inference";
 
     public string PowerShellTaskId => powerShellSetup.TaskId;
+
+    public string CopilotCliTaskId => copilotCliSetup.TaskId;
 
     public async Task<LocalModelSetupResult> InstallLocalModelAsync(
         IProgress<LocalModelSetupProgress> progress,
@@ -72,67 +75,68 @@ public sealed class DependencySetupWorkflow(
         }
     }
 
-    public async Task<DependencyStatus> InstallPowerShellAsync(
+    public Task<DependencyStatus> InstallPowerShellAsync(
         IProgress<string> progress,
+        CancellationToken cancellationToken) =>
+        InstallAsync(powerShellSetup, powerShellSetup.InstallAsync, progress, new(
+            "Checking the approved PowerShell 7 installation.",
+            "Installing or reusing PowerShell 7 for this Windows user.",
+            "Verifying PowerShell 7 without a user profile.",
+            "PowerShell setup did not pass readiness verification",
+            "PowerShell installation was cancelled."), cancellationToken);
+
+    public Task<DependencyStatus> InstallCopilotCliAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken) =>
+        InstallAsync(copilotCliSetup, copilotCliSetup.InstallAsync, progress, new(
+            "Checking the GitHub Copilot CLI.",
+            "Installing or updating the GitHub Copilot CLI for this Windows user.",
+            "Verifying the GitHub Copilot CLI publisher and version.",
+            "GitHub Copilot CLI setup did not pass readiness verification",
+            "GitHub Copilot CLI setup was cancelled."), cancellationToken);
+
+    private async Task<DependencyStatus> InstallAsync(
+        ISetupDependencyProbe setup,
+        Func<CancellationToken, Task> install,
+        IProgress<string> progress,
+        SetupText text,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);
         var tasks = bootstrapper.Tasks;
-        tasks.Start(
-            powerShellSetup.TaskId,
-            powerShellSetup.TaskName,
-            "Checking the approved PowerShell 7 installation.");
+        tasks.Start(setup.TaskId, setup.TaskName, text.Checking);
         try
         {
-            const string installing =
-                "Installing or reusing PowerShell 7 for this Windows user.";
-            progress.Report(installing);
-            tasks.Update(
-                powerShellSetup.TaskId,
-                SetupTaskState.Running,
-                installing);
-            await powerShellSetup.InstallAsync(cancellationToken);
+            progress.Report(text.Installing);
+            tasks.Update(setup.TaskId, SetupTaskState.Running, text.Installing);
+            await install(cancellationToken);
 
-            const string verifying =
-                "Verifying PowerShell 7 without a user profile.";
-            progress.Report(verifying);
-            tasks.Update(
-                powerShellSetup.TaskId,
-                SetupTaskState.Running,
-                verifying);
-            var status = await powerShellSetup.ProbeAsync(cancellationToken);
+            progress.Report(text.Verifying);
+            tasks.Update(setup.TaskId, SetupTaskState.Running, text.Verifying);
+            var status = await setup.ProbeAsync(cancellationToken);
             if (status.Readiness != DependencyReadiness.Ready)
             {
-                throw new InvalidOperationException(
-                    $"PowerShell setup did not pass readiness verification: {status.Detail}");
+                throw new InvalidOperationException($"{text.NotReady}: {status.Detail}");
             }
 
             progress.Report(status.Detail);
-            tasks.Update(
-                powerShellSetup.TaskId,
-                SetupTaskState.Completed,
-                status.Detail);
+            tasks.Update(setup.TaskId, SetupTaskState.Completed, status.Detail);
             return status;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            const string cancelled = "PowerShell installation was cancelled.";
-            progress.Report(cancelled);
-            tasks.Update(
-                powerShellSetup.TaskId,
-                SetupTaskState.Cancelled,
-                cancelled);
+            progress.Report(text.Cancelled);
+            tasks.Update(setup.TaskId, SetupTaskState.Cancelled, text.Cancelled);
             throw;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidOperationException or TimeoutException or Win32Exception)
         {
             progress.Report(exception.Message);
-            tasks.Update(
-                powerShellSetup.TaskId,
-                SetupTaskState.Failed,
-                exception.Message);
+            tasks.Update(setup.TaskId, SetupTaskState.Failed, exception.Message);
             throw;
         }
     }
+
+    private sealed record SetupText(string Checking, string Installing, string Verifying, string NotReady, string Cancelled);
 }

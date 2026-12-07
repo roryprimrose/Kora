@@ -6542,6 +6542,7 @@ public sealed partial class MainViewModelTests : IDisposable
                 NullLogger<DependencyBootstrapper>.Instance);
             LocalModel = new FakeLocalModelSetup();
             PowerShell = new FakePowerShellSetup();
+            CopilotCli = new FakeCopilotCliSetup();
             ModelExecutionPreferences = new FakeModelExecutionPreferences();
             ApplicationInfo = new FakeApplicationInfo();
             var clipboard = new Kora.Tools.Clipboard.ClipboardSnapshotBroker(ClipboardReader, TimeProvider.System,
@@ -6583,7 +6584,8 @@ public sealed partial class MainViewModelTests : IDisposable
                 new DependencySetupWorkflow(
                     bootstrapper,
                     LocalModel,
-                    PowerShell),
+                    PowerShell,
+                    CopilotCli),
                 ModelExecutionPreferences,
                 MicrophoneAccess,
                 effectiveVoice,
@@ -6772,6 +6774,8 @@ public sealed partial class MainViewModelTests : IDisposable
         public FakeLocalModelSetup LocalModel { get; }
 
         public FakePowerShellSetup PowerShell { get; }
+
+        public FakeCopilotCliSetup CopilotCli { get; }
 
 
         public ArtifactCatalogue ArtifactCatalogue { get; }
@@ -7048,6 +7052,42 @@ public sealed partial class MainViewModelTests : IDisposable
             public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken) =>
                 ValueTask.FromResult(new DependencyStatus(
                     TaskId, TaskName, Readiness, "PowerShell verified."));
+        }
+
+        public sealed class FakeCopilotCliSetup : ICopilotCliSetup
+        {
+            public string TaskId => "copilot.cli";
+
+            public string TaskName => "GitHub Copilot CLI";
+
+            public int InstallCalls { get; private set; }
+
+            public TaskCompletionSource? Gate { get; set; }
+
+            public TaskCompletionSource Started { get; } =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public Exception? Failure { get; set; }
+
+            public DependencyReadiness Readiness { get; set; } = DependencyReadiness.Ready;
+
+            public async Task InstallAsync(CancellationToken cancellationToken)
+            {
+                InstallCalls++;
+                Started.TrySetResult();
+                if (Gate is not null)
+                {
+                    await Gate.Task.WaitAsync(cancellationToken);
+                }
+                if (Failure is not null)
+                {
+                    throw Failure;
+                }
+            }
+
+            public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken) =>
+                ValueTask.FromResult(new DependencyStatus(
+                    TaskId, TaskName, Readiness, "Copilot CLI verified."));
         }
 
         public sealed class FakeModelExecutionPreferences : IModelExecutionPreferences

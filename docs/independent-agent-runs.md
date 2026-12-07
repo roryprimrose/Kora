@@ -10,7 +10,7 @@ independent runs in **different existing Active conversations**. It does not
 create sessions, delegate work, chain agents, or run multiple tasks within one
 conversation.
 
-Both run panels share one supporting tab in the expanded workbench, not another
+Both run panels share one supporting tab in the Workbench, not another
 Kora window ([view](../src/Kora/AgentRunSetView.cs),
 [composition](../src/Kora/App.AgentRunSet.cs)).
 

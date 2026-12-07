@@ -258,7 +258,7 @@ is app scope for that service only.
 Ambiguous names never select by similarity; a numbered list binds only the
 entries it read. In a chat restricted to on-device models, online services and
 models are refused with that reason and names match only on-device models
-([provider contract](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)).
+([provider contract](Model_Providers_Memory_And_Knowledge.md#on-device-only-sessions)).
 Protected-call and in-call origin
 rules apply to every mutation. The native composer picker is the only
 equivalent that applies without confirmation.

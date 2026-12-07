@@ -388,7 +388,7 @@ internal sealed partial class SessionsViewModel(
             + ", durable file attachments " + preview.Attachments.ToString(CultureInfo.InvariantCulture)
             + ", provider overrides " + preview.ProviderProfiles.ToString(CultureInfo.InvariantCulture)
             + ", conversation messages " + preview.ConversationMessages.ToString(CultureInfo.InvariantCulture)
-            + ", Kora chat replies " + preview.KoraEntries.ToString(CultureInfo.InvariantCulture)
+            + ", Kora session replies " + preview.KoraEntries.ToString(CultureInfo.InvariantCulture)
             + ", saved conversation drafts " + preview.SavedConversationDrafts.ToString(CultureInfo.InvariantCulture)
             + ", screenshots " + preview.Screenshots.ToString(CultureInfo.InvariantCulture)
             + "\n" + SessionDispositionPreview.Scope;

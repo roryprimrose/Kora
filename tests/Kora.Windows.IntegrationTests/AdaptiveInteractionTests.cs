@@ -32,6 +32,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("select the first session");
             f.Model.ComposerBody = "kept while hidden";
             var window = f.Window!;
+            await f.Native.Main.SetEscapeHidesKoraAsync(Kora.Core.Configuration.EscapeHidesKoraMode.Both);
             // The legacy response timer has no injected clock; inspect its scheduling state, not wall time.
             var inactivity = (PresentationInactivityTimeout)typeof(ResponseWindow).GetField("responseInactivity",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
@@ -91,7 +92,7 @@ public sealed partial class AdaptiveInteractionTests
             opens.Should().Be(1, "ordinary feedback and expanded sessions use the same native window");
             window.IsExpanded.Should().BeTrue();
             window.CanResize.Should().BeTrue();
-            model.SelectedSessionRecord.Should().NotBeNull("the compact window opened the most recently active chat");
+            model.SelectedSessionRecord.Should().NotBeNull("the compact window opened the most recently active session");
             model.ConversationMessages.Should().BeEmpty();
             model.SessionFilter.Should().Be(SessionListFilter.Active);
             model.Sessions.Should().HaveCountGreaterThanOrEqualTo(3);
@@ -126,7 +127,7 @@ public sealed partial class AdaptiveInteractionTests
             model.Sessions.Should().Equal(rows, "background work refresh must not reorder the presented page");
             (await f.Native.Interactions.ReadMetadataAsync(authority.SessionId, f.Native.Token)).Authority.Should().Be(authority);
 
-            window.FindControl<Button>("ShowCurrentInteraction").Should().BeNull("the chat replaces the separate response surface");
+            window.FindControl<Button>("ShowCurrentInteraction").Should().BeNull("the session replaces the separate response surface");
             window.FindControl<Button>("CurrentInteractionActivity").Should().BeNull();
             window.FindControl<Button>("SessionsActivity")!.Classes.Should().Contain("active");
             model.ComposerBody.Should().Be("first conversation unsent");
@@ -164,6 +165,7 @@ public sealed partial class AdaptiveInteractionTests
                     await f.Run("show sessions");
                     break;
                 case "hide-return":
+                    await f.Native.Main.SetEscapeHidesKoraAsync(Kora.Core.Configuration.EscapeHidesKoraMode.Both);
                     var window = f.Window!;
                     window.Activate();
                     window.Focus();
@@ -202,7 +204,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             var current = f.Model.SelectedSessionRecord;
             await f.Run("select the twenty-fifth session");
-            f.Model.SelectedSessionRecord.Should().Be(current, "an out-of-range ordinal never changes the chat");
+            f.Model.SelectedSessionRecord.Should().Be(current, "an out-of-range ordinal never changes the session");
             f.Native.Main.ResponseBody.Should().Contain("couldn't find that session in the list");
             f.Model.SessionFilter = SessionListFilter.Done;
             await f.Model.RefreshAsync();

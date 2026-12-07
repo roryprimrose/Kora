@@ -185,7 +185,7 @@
                 <TextBlock Text="Response visibility" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
-                      Text="Keep compact responses on screen until you dismiss them, or hide them after a few seconds without activity. The expanded window stays visible."
+                      Text="Keep Chat window responses on screen until you dismiss them, or hide them after a few seconds without activity. The Workbench stays visible."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
@@ -197,7 +197,7 @@
                     <TextBlock Text="Hide after (seconds)" VerticalAlignment="Center" Classes="settings-description" />
                     <controls:WholeNumberUpDown Grid.Column="1" HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Response timeout in seconds"
-                        AutomationProperties.HelpText="Seconds without activity before compact responses hide. Only used with Hide when idle."
+                        AutomationProperties.HelpText="Seconds without activity before Chat window responses hide. Only used with Hide when idle."
                         Value="{Binding ResponseTimeoutSeconds}"
                         Minimum="{Binding Source={x:Static configuration:ResponseWindowSettings.MinimumTimeoutSeconds}}"
                         Maximum="{Binding Source={x:Static configuration:ResponseWindowSettings.MaximumTimeoutSeconds}}"
@@ -229,12 +229,27 @@
               </Grid>
             </Border>
 
+            <Border Classes="settings-card" controls:SettingsSearch.Id="response-window.escape-hides" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedEscapeHides.Name}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="Escape hides Kora" Classes="settings-title" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock Text="Choose where Escape hides Kora when no control handles it. Open menus and dropdowns close first."
+                             Classes="settings-description" TextWrapping="Wrap" />
+                </StackPanel>
+                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding EscapeHidesOptions}" SelectedItem="{Binding SelectedEscapeHides}"
+                          DisplayMemberBinding="{Binding Name}" AutomationProperties.Name="Escape hides Kora" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Escape hides Kora"
+                                               ResetCommand="{Binding ResetEscapeHidesKoraCommand}" />
+              </Grid>
+            </Border>
+
             <Border Classes="settings-card" controls:SettingsSearch.Id="appearance.conversation-on-right" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedConversationSide.Name}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Conversation side" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
-                      Text="Choose which side of the expanded window shows the conversation. Reviews and contents open on the other side."
+                      Text="Choose which side of the Workbench shows the conversation. Reviews and contents open on the other side."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
@@ -667,10 +682,10 @@
                 <TextBlock Text="Local voice destination advice" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding RoutingAdviceStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="When you make a voice request and no chat is open, let an on-device model suggest which chat it belongs in, or whether it’s a one-off question. It sees only your request and the list of active chats. Without a clear match, voice destination timing decides. You always confirm the chat before anything is sent."
+                  <TextBlock Text="When you make a voice request and no session is open, let an on-device model suggest which session it belongs in, or whether it’s a one-off question. It sees only your request and the list of active sessions. Without a clear match, voice destination timing decides. You always confirm the session before anything is sent."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
-                <CheckBox Grid.Row="1" Grid.Column="1" Content="Suggest a chat for voice requests"
+                <CheckBox Grid.Row="1" Grid.Column="1" Content="Suggest a session for voice requests"
                           IsChecked="{Binding IsRoutingAdviceEnabled, Mode=OneWay}" IsEnabled="{Binding CanChangeRoutingAdvice}"
                           controls:SettingApply.OnCommand="{Binding EnableRoutingAdviceCommand}"
                           controls:SettingApply.OffCommand="{Binding DisableRoutingAdviceCommand}"
@@ -692,15 +707,15 @@
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Voice destination timing" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Where a voice request goes when no chat is open. Soon after your last chat it goes there. After a longer gap it starts a new chat, unless the request clearly belongs to an existing one. One-off questions go where you choose. You always confirm before anything is sent."
+                  <TextBlock Text="Where a voice request goes when no session is open. Soon after your last session it goes there. After a longer gap it starts a new session, unless the request clearly belongs to an existing one. One-off questions go where you choose. You always confirm before anything is sent."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <controls:SettingsNumberField x:Name="VoiceContinuationField" Label="Continue the last chat for" Unit="minutes"
+                  <controls:SettingsNumberField x:Name="VoiceContinuationField" Label="Continue the last session for" Unit="minutes"
                       Value="{Binding SelectedVoiceContinuationMinutes}" SavedValue="{Binding SavedVoiceContinuationMinutes}"
                       Minimum="{x:Static routing:VoiceRoutingPreferences.MinimumMinutes}" Maximum="{x:Static routing:VoiceRoutingPreferences.MaximumMinutes}"
                       ApplyCommand="{Binding SaveVoiceRoutingCommand}" IsEnabled="{Binding CanChangeVoiceRouting}" />
-                  <controls:SettingsNumberField x:Name="VoiceFreshStartField" Label="Suggest a new chat after" Unit="minutes"
+                  <controls:SettingsNumberField x:Name="VoiceFreshStartField" Label="Suggest a new session after" Unit="minutes"
                       Value="{Binding SelectedVoiceFreshStartMinutes}" SavedValue="{Binding SavedVoiceFreshStartMinutes}"
                       Minimum="{x:Static routing:VoiceRoutingPreferences.MinimumMinutes}" Maximum="{x:Static routing:VoiceRoutingPreferences.MaximumMinutes}"
                       ApplyCommand="{Binding SaveVoiceRoutingCommand}" IsEnabled="{Binding CanChangeVoiceRouting}" />
@@ -1762,7 +1777,7 @@
                 <TextBlock Text="On-device models" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
-                      Text="Use the Ollama models installed on this PC. Choose which one under Providers or in a chat's model picker. Its answers are labelled so you can check important facts. Turning this off cancels any on-device request."
+                      Text="Use the Ollama models installed on this PC. Choose which one under Providers or in a session's model picker. Its answers are labelled so you can check important facts. Turning this off cancels any on-device request."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>

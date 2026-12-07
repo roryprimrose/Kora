@@ -77,12 +77,12 @@ public sealed partial class MainViewModel
         var target = ChatTarget(origin);
         if (target is null)
         {
-            ShowInformation("Select a chat first.", "Open or select a chat, then ask again. No app default was substituted.");
+            ShowInformation("Select a session first.", "Open or select a session, then ask again. No app default was substituted.");
             return;
         }
         if (sessionProviderConfiguration is not { } service)
         {
-            ShowFailure("This chat's model is unavailable.", "Session model settings aren't available in this host.");
+            ShowFailure("This session's model is unavailable.", "Session model settings aren't available in this host.");
             return;
         }
         var remainsEligible = CaptureConfigurationControlEligibility(origin);
@@ -93,14 +93,14 @@ public sealed partial class MainViewModel
             // Inspect revalidates the exact chat and input admission as its final step.
             draft = await service.Inspect(target.Entry.Authority.SessionId, origin, Eligible, token);
             var text = ModelSelectionText.ChatModel(draft);
-            ShowInformation("This chat's model", service.HasSuggestion(target.Entry.Authority.SessionId)
+            ShowInformation("This session's model", service.HasSuggestion(target.Entry.Authority.SessionId)
                 ? text + " " + ModelSelectionText.SuggestionWaiting : text);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
             or UnauthorizedAccessException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Reading the selected chat's model");
-            if (!disposed) { ShowFailure("This chat's model is unavailable.", exception.Message + " Nothing was changed."); }
+            if (!disposed) { ShowFailure("This session's model is unavailable.", exception.Message + " Nothing was changed."); }
         }
         finally
         {

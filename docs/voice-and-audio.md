@@ -290,7 +290,7 @@ report. Disable and Stop speaking remain explicit separate actions.
 
 When the saved microphone is unavailable and listening is allowed, the compact
 chat window shows **Microphone unavailable · choose another**, which opens the
-expanded window at this setting, and the Settings icon on the expanded window's
+Workbench at this setting, and the Settings icon on the Workbench's
 side rail shows a red badge.
 
 Choosing a microphone has no microphone test or combined

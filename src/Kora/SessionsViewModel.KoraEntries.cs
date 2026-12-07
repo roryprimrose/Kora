@@ -120,7 +120,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "Kora's reply to that spoken command can't be kept in this chat: " + exception.Message;
+            conversationStatus = "Kora's reply to that spoken command can't be kept in this session: " + exception.Message;
             NotifyConversation();
             return null;
         }
@@ -138,7 +138,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "Kora's reply could not be kept in its chat: " + exception.Message;
+            conversationStatus = "Kora's reply could not be kept in its session: " + exception.Message;
         }
         NotifyConversation();
     }

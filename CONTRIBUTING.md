@@ -43,7 +43,7 @@ No scheduled automation, blocking subagents, or perpetual polling is used.
 Read the [runtime evidence and deployment acceptance](.github/skills/kora-orchestrate/README.md)
 before claiming unattended operation. A non-writing nested coordinator fixture
 resumed from a child's queued terminal report and processed a synthetic feature
-reservation. Enclosing-main-chat idle resumption and effective worker reasoning
+reservation. Enclosing-main-session idle resumption and effective worker reasoning
 settings remain unverified. Agent frontmatter requests profiles; it does not
 prove session-creation APIs selected them.
 Publication still requires explicit delivery authority and the account-safe PR skill.
@@ -88,7 +88,7 @@ directory restoration with fake commands; it never updates source or opens Kora.
 
 ### Temporary Debug UI setting overrides
 
-For an authorized UI validation launch, keep the chat visible while the desktop
+For an authorized UI validation launch, keep the session visible while the desktop
 tool is being activated without changing the saved preference:
 
 ```powershell
@@ -97,16 +97,19 @@ dotnet run --project .\src\Kora\Kora.csproj --configuration Debug --no-build --n
 
 Build the current Debug source first. When launching the executable directly,
 pass `--response-window.always-show=true` as its arguments.
-This shows the chat after startup and disables its inactivity auto-hide for that
+This shows the session after startup and disables its inactivity auto-hide for that
 process. Explicit Hide/Close, privacy, ownership and output-policy gates remain
 authoritative. This does not keep the separate particle presence visible.
 
 Use one `--{setting_id}=value` argument per UI preference, for example
 `--response-window.always-show=true --appearance.theme=dark`. Exact IDs from the
 [appearance catalogue](src/Kora.Core/Configuration/AppearanceOptionRegistry.cs)
-and `response-window.always-show` / `response-window.topmost` are supported,
+and `response-window.always-show` / `response-window.topmost` /
+`response-window.escape-hides` are supported,
 using their existing types and ranges. Topmost accepts
 `never`, `compact`, `expanded`, `always`, or legacy `true`/`false`.
+Escape hides Kora accepts `never`, `chat-window`, `workbench`, or `both`;
+for example `--response-window.escape-hides=never`. Its default is Never.
 No voice, consent, privacy, model, permission, retention or startup-registration
 setting is admitted. Duplicate IDs and malformed/unsupported values fail startup
 explicitly; Release builds reject the argument.

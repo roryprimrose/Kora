@@ -18,7 +18,7 @@ public sealed class ProviderModeConfigurationService(
     private long revision;
     private bool applying;
     private bool held = true;
-    private string? recovery = "Kora reads AI service preferences when it first needs them, for example when a chat starts, or when you ask, and neither has happened in this window yet. To read them now, "
+    private string? recovery = "Kora reads AI service preferences when it first needs them, for example when a session starts, or when you ask, and neither has happened in this window yet. To read them now, "
         + RefreshFromProvidersHeading + ".";
 
     // The mode's actions menu sits beside the page heading rather than beside the dropdown, so its location is named.

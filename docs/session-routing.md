@@ -24,13 +24,13 @@ Sessions and compact presenters also retain the separate [exact-answer reply rev
 
 ## Approve all voice readback
 
-An activated-voice request to the original foreground chat, including
-`Kora, ask this conversation <body>`, or to an exact named chat with
-`Kora, in <chat name>, <body>`, skips request confirmation when that
+An activated-voice request to the original foreground session, including
+`Kora, ask this conversation <body>`, or to an exact named session with
+`Kora, in <session name>, <body>`, skips request confirmation when that
 destination's current permission is **Approve all**.
 
 Kora shows the complete unchanged request and named destination without taking
-focus, then speaks **Sending to `<chat>`: `<exact text>`. Say cancel to stop.**
+focus, then speaks **Sending to `<session>`: `<exact text>`. Say cancel to stop.**
 One bounded **cancel** capture is open during playback. Native Cancel, Escape,
 spoken cancel, failed playback/capture or lost original admission stops the
 operation. Capture must physically close before submission. This does not depend
@@ -62,7 +62,7 @@ microphone consent, enable listening or authorize a hosted transfer
 
 When enabled, a voice-originated foreground or named-conversation request
 review, or an acknowledged routing destination, reads back
-**Send to `<chat>`: `<exact text>`?**. Only after playback finishes does
+**Send to `<session>`: `<exact text>`?**. Only after playback finishes does
 one bounded reply open. Say exactly **send** or **cancel**, without an activation
 name. **send** uses the existing confirmation path and preserves the original
 voice channel. **cancel**, a mismatch, no-speech timeout, changed target or lost
@@ -119,41 +119,41 @@ An ordinary untargeted request typed globally first opens
 with the main conversation collapsed or expanded.
 
 For an activated-voice untargeted request while Kora's chat window is foreground,
-the exact Active foreground chat is instead preselected in **Review request destination**.
+the exact Active foreground session is instead preselected in **Review request destination**.
 No advice consent or inference runs for that proposal. **Review this destination**
 and **Submit original request to acknowledged destination** are required unless
-the exact original foreground chat qualifies for Approve all readback above;
-correction to another presented Active chat or New remains available. A changed or
+the exact original foreground session qualifies for Approve all readback above;
+correction to another presented Active session or New remains available. A changed or
 retired target resource invalidates the original review without substitution.
 This preserves the foreground-as-proposal decision ([D2a](../Design/Decision_Register.md#voice-to-action-interaction---2026-11-27)).
 
-When no Kora chat is foreground, an activated-voice request uses **Local voice
+When no Kora session is foreground, an activated-voice request uses **Local voice
 destination advice** in Settings instead of per-request advice consent. This
 device-local preference is **Off** by default. When On, a qualified LOCAL model
-receives only the unchanged request and one permitted Active-chat metadata page,
-with the last selected Active chat identified as the preferred candidate. It
-uses no tools, history or memory. A clear proposal may preselect that chat or a
-more related Active chat; the review names this basis as **inferred**. The model
+receives only the unchanged request and one permitted Active-session metadata page,
+with the last selected Active session identified as the preferred candidate. It
+uses no tools, history or memory. A clear proposal may preselect that session or a
+more related Active session; the review names this basis as **inferred**. The model
 also says whether the request is a self-contained one-off question.
 
 Without a clear match, **Voice destination timing** in Settings uses how long
-the last selected Active chat has been idle, measured from its last meaningful
+the last selected Active session has been idle, measured from its last meaningful
 activity ([decision](../Design/Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)):
 
-- Less than **Continue the last chat for** (default 30 minutes) - Advice unsure, unavailable, failed or Off: Last selected chat. Advice finds the request unrelated: Last selected chat
-- Between the two times - Advice unsure, unavailable, failed or Off: Last selected chat. Advice finds the request unrelated: **New**
-- At least **Suggest a new chat after** (default 60 minutes) - Advice unsure, unavailable, failed or Off: **New**. Advice finds the request unrelated: **New**
+- Less than **Continue the last session for** (default 30 minutes) - Advice unsure, unavailable, failed or Off: Last selected session. Advice finds the request unrelated: Last selected session
+- Between the two times - Advice unsure, unavailable, failed or Off: Last selected session. Advice finds the request unrelated: **New**
+- At least **Suggest a new session after** (default 60 minutes) - Advice unsure, unavailable, failed or Off: **New**. Advice finds the request unrelated: **New**
 
-When **New** is proposed, the last selected chat stays listed so you can
+When **New** is proposed, the last selected session stays listed so you can
 continue it in one step. If advice classified the request as a one-off question,
-**One-off questions go to** chooses instead: a new chat (default), your single
-Active chat named exactly **Quick questions**, or the last selected chat. With
-no **Quick questions** chat, New is proposed with that name; with several, they
+**One-off questions go to** chooses instead: a new session (default), your single
+Active session named exactly **Quick questions**, or the last selected session. With
+no **Quick questions** session, New is proposed with that name; with several, they
 are listed for you to choose. Without advice there is no one-off classification.
 
 The review names the **last selected**, **inferred** or **Quick questions** basis,
-how long the last chat has been idle, and any failure. An unknown activity time
-or unreadable settings keep the last selected chat and say so. Without an
+how long the last session has been idle, and any failure. An unknown activity time
+or unreadable settings keep the last selected session and say so. Without an
 eligible last selection, a one-off question can still go to **Quick questions**;
 otherwise the normal destination choices remain. A selection does not survive
 replacement, retirement or loss of access merely because its name is remembered.
@@ -161,10 +161,10 @@ Unrelated focus changes do not retire it. Typed requests retain per-request
 LOCAL advice consent and do not use these timing rules.
 
 No proposal skips acknowledgment or send, including in Approve all sessions.
-Correcting to another Active chat or New is still possible. Only the original
+Correcting to another Active session or New is still possible. Only the original
 foreground or explicitly named destination can qualify for Approve all readback.
 
-Advice and destination acknowledgment use supporting tabs in the same expanded workbench, not additional application windows ([advice view](../src/Kora/SessionRouting/SessionRoutingAdviceView.cs), [destination view](../src/Kora/SessionRouting/SessionRoutingView.cs)).
+Advice and destination acknowledgment use supporting tabs in the same Workbench, not additional application windows ([advice view](../src/Kora/SessionRouting/SessionRoutingAdviceView.cs), [destination view](../src/Kora/SessionRouting/SessionRoutingView.cs)).
 Voice-originated reviews are shown without activating their window or moving keyboard focus.
 Unrelated focus/app switches do not cancel a review or its wake evidence; clicking
 the review activates its window normally. Target/session/metadata changes, privacy,
@@ -259,7 +259,7 @@ behavior, not runtime voice-profile enablement.
 The host reads at most one page of 50 metadata entries through the private
 workspace reader. Only Active descriptors from that page, with names and exact
 host evidence references, may reach a qualified local matcher. The last selected
-chat's last activity time is read locally for the timing rules and never sent to
+session's last activity time is read locally for the timing rules and never sent to
 the matcher. It does not fetch
 transcripts, answers, tools or definition bodies, and it never sends routing
 metadata to a hosted provider. More conversations can still be addressed explicitly

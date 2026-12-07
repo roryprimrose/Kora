@@ -145,11 +145,15 @@ See [controls and option-specific recovery](settings-appearance-and-voice.md#win
 - **set response-window.topmost to never** / **set response-window.topmost to compact**
 - **set response-window.topmost to expanded** / **set response-window.topmost to always**
 - **reset response-window.always-show** / **reset response-window.topmost**
+- **get response-window.escape-hides** / **status escape hides kora**
+- **set response-window.escape-hides to never** / **set response-window.escape-hides to chat-window**
+- **set response-window.escape-hides to workbench** / **set response-window.escape-hides to both**
+- **reset response-window.escape-hides**
 - **keep responses visible** / **allow responses to hide**
 - **keep response window on top** / **stop keeping response window on top**
 
 These are complete exact utterances, optionally prefixed with the current assistant name: **"Kora, keep responses visible"**. Canonical targets also accept the exact spoken names **response window always show** and **response window topmost**.
-Visibility accepts **true** or **false**. Topmost accepts **never**, **compact**, **expanded** or **always**, with **true**/**false** retained as **always**/**never** aliases; relative/fuzzy targets, implicit selected windows and compound instructions are rejected ([grammar](../src/Kora.Application/Configuration/ResponseWindowCommand.cs)).
+Visibility accepts **true** or **false**. Topmost accepts **never**, **compact**, **expanded** or **always**, with **true**/**false** retained as **always**/**never** aliases. Escape hiding accepts **never** (default), **chat-window**, **workbench**, or **both**, with the spoken target **escape hides kora**. It only controls otherwise unhandled Escape; a dropdown's local Escape still closes only the dropdown. Relative/fuzzy targets, implicit selected windows and compound instructions are rejected ([grammar](../src/Kora.Application/Configuration/ResponseWindowCommand.cs)).
 
 Results appear in the transcript without speech, reopening a response, replacing a pending question/approval or sending text to a model. Malformed reserved commands clarify before question/approval/model routing.
 Changes require the owning unlocked host and no pending question/approval or competing preference write ([dispatcher](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
@@ -334,7 +338,7 @@ channel means no write. The host retains original voice classification even
 after typed/native confirmation. A generic "yes" does not confirm.
 
 Alternatively use **Review setting suggestion...** on an exact answer in
-Sessions/compact view and its separate **Confirm exact setting change** or
+Workbench/Chat window and its separate **Confirm exact setting change** or
 **Cancel setting review** buttons. This changes only one existing cap through
 the shared audited settings service; it never speaks/replays the current answer,
 reruns a model, installs a provider or grants model write authority.

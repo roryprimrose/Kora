@@ -105,7 +105,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             await f.SelectConversation();
             var view = f.Window!.SessionView;
-            view.FindControl<Button>("ShowSessionDetails").Should().BeNull("Details opens from each message, not the chat header");
+            view.FindControl<Button>("ShowSessionDetails").Should().BeNull("Details opens from each message, not the session header");
             f.Model.CanShowDetails.Should().BeFalse("metadata selection cannot claim unread message details");
             f.Admission.AllowUnavailable = true;
             var submitted = 0;
@@ -130,7 +130,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Model.OpenConversationDetailAsync(messages[0]);
             f.Window.IsExpanded.Should().BeTrue();
             view.DetailsVisible.Should().BeTrue();
-            f.Window.MinWidth.Should().Be(320, "narrow workbench layouts switch between chat and Details");
+            f.Window.MinWidth.Should().Be(320, "narrow workbench layouts switch between session and Details");
             f.Window.UpdateLayout();
             var firstReader = view.GetVisualDescendants().OfType<DetailContentView>().Single();
             firstReader.FindControl<TextBox>("ContentReader")!.Text.Should().Be(messages[0].Body);

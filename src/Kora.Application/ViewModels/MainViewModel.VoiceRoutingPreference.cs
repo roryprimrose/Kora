@@ -22,9 +22,9 @@ public sealed partial class MainViewModel
 
     public static IReadOnlyList<OneOffDestinationChoice> OneOffDestinationChoices { get; } =
     [
-        new(OneOffDestination.NewChat, "A new chat", "a new chat"),
-        new(OneOffDestination.QuickQuestions, "My \"Quick questions\" chat", "your \"Quick questions\" chat"),
-        new(OneOffDestination.LastChat, "The last selected chat", "the last selected chat"),
+        new(OneOffDestination.NewChat, "A new session", "a new session"),
+        new(OneOffDestination.QuickQuestions, "My \"Quick questions\" session", "your \"Quick questions\" session"),
+        new(OneOffDestination.LastChat, "The last selected session", "the last selected session"),
     ];
 
     public int SelectedVoiceContinuationMinutes
@@ -51,11 +51,11 @@ public sealed partial class MainViewModel
         && (saved.ContinuationMinutes != SelectedVoiceContinuationMinutes || saved.FreshStartMinutes != SelectedVoiceFreshStartMinutes
             || saved.OneOff != SelectedOneOffDestination.Value);
     public string VoiceRoutingStatus => voiceRouting?.Get() is { } state
-        ? $"Continue the last chat for {state.Effective.ContinuationMinutes} minutes; suggest a new chat after "
+        ? $"Continue the last session for {state.Effective.ContinuationMinutes} minutes; suggest a new session after "
             + $"{state.Effective.FreshStartMinutes} minutes; one-off questions go to "
             + OneOffDestinationChoices.Single(choice => choice.Value == state.Effective.OneOff).Phrase
             + (state.Saved ? " (saved)." : " (default).")
-        : "Voice routing settings unavailable. Inspect saved preference and audit; voice requests keep the last selected chat without idle-time rules.";
+        : "Voice routing settings unavailable. Inspect saved preference and audit; voice requests keep the last selected session without idle-time rules.";
     public bool CanChangeVoiceRouting => voiceRouting?.Get() is not null && !voiceRoutingSettingActive
         && voiceRoutingNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand SaveVoiceRoutingCommand { get; private set; } = null!;

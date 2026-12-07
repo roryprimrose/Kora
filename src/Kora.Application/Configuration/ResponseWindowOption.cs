@@ -8,4 +8,6 @@ public enum ResponseWindowOption
 
     /// <summary>Keeps only Kora's response window on top.</summary>
     Topmost,
+
+    EscapeHides,
 }

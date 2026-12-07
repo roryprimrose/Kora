@@ -794,7 +794,7 @@ Exact original typed input and current-name activated voice can open the existin
 
 The consumer-focused [Application navigation seam](../src/Kora.Application/Skills/ISkillReviewNavigation.cs) binds only to the [existing desktop controllers](../src/Kora/CustomizationWindowController.BuiltInSkills.cs).
 
-The [bundled inspector](../src/Kora/CustomizationView.Item.cs) and [shared-source inspector](../src/Kora/SharedSkillSourcesView.axaml) are hosted in the same expanded workbench. Standalone adapters remain for compatibility callers. Leaving/minimizing clears exact package selection, private source text and identity Find; returning does not renew an invocation target.
+The [bundled inspector](../src/Kora/CustomizationView.Item.cs) and [shared-source inspector](../src/Kora/SharedSkillSourcesView.axaml) are hosted in the same Workbench. Standalone adapters remain for compatibility callers. Leaving/minimizing clears exact package selection, private source text and identity Find; returning does not renew an invocation target.
 
 Private shared registration/catalogue rows are cleared on presentation loss without changing registered read consent or disk preferences. In-flight discovery is cancelled but remains physically owned until it ends; old results cannot publish after hide/restore. Withdrawal requires a separate [supporting native confirmation](../src/Kora/SharedSkillSourcesView.Withdrawal.cs), and the native folder picker remains an OS interaction.
 

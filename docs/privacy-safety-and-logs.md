@@ -877,7 +877,7 @@ The delivered diagnostic database policy is 30 days; this slice adds no setting
 or apply-now UI. The audit policy defaults to 90 days and validates 30 through
 365 days, but this slice implements no audit pruning or configuration UI.
 Audit records are content-minimising and remain
-independent of session deletion; they do not retain deleted chat or argument
+independent of session deletion; they do not retain deleted session or argument
 content. Audit expiry does not delete perpetual grants. Reading, searching,
 exporting or asking questions over evidence never extends its retention.
 The future audit configuration flow must preview the affected range and require

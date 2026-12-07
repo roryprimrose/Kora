@@ -204,7 +204,7 @@ public sealed class SessionProviderNativePickTests
         f.Modes.Mode = ModelProviderMode.LocalOnly;
 
         await f.Service.Invoking(service => service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token))
-            .Should().ThrowAsync<InvalidOperationException>().WithMessage("This chat uses on-device models only*");
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("This session uses on-device models only*");
 
         f.Snapshot.Revision.Should().Be(0);
         // The refused draft was released rather than left holding preview capacity.

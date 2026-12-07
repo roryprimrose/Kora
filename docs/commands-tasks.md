@@ -264,7 +264,7 @@ source preparation or action approval
 
 **Type a slash command**
 
-Type `/` in a chat's message box to see a list of every available bundled and
+Type `/` in a session's message box to see a list of every available bundled and
 disk-backed artifact. Continue typing to filter by command name, or type a
 kind such as `/skill `, `/prompt `, `/instruction `, or `/agent `. Select an item
 with the pointer, or Tab to it and press Enter, to put its command in the message box.
@@ -482,7 +482,7 @@ Enter `use skill <exact declared readable name>`, optionally prefixed with the c
 
 [Customization metadata discovery](tools-and-built-in-skills.md) remains a separate reviewed operation. Command-like text in a skill name or discovery request does not invoke the other operation or enable a skill. Both routes refuse to replace a pending question or approval; the original question remains visible.
 
-The named-use supporting tab in the expanded workbench initially reads no files and does not open another Kora window ([view](../src/Kora/NamedSkillInvocationView.cs)). Choose **Inspect saved and registered skill files locally (read consent)** to explicitly inspect the bounded owned inventory and every already registered shared source using their existing readers.
+The named-use supporting tab in the Workbench initially reads no files and does not open another Kora window ([view](../src/Kora/NamedSkillInvocationView.cs)). Choose **Inspect saved and registered skill files locally (read consent)** to explicitly inspect the bounded owned inventory and every already registered shared source using their existing readers.
 This reads complete package files, not reference bodies or unrelated context. Initial shared-root registration remains a separate native operation ([inspection](../src/Kora.Application/Skills/NamedSkillCatalogue.cs)).
 
 Every exact-name match appears as a numbered source-qualified choice, including unavailable kinds or excluded sources. No row is selected automatically, even for a unique match. Choose the readable row and **Review exactly the selected source choice**, or enter `skill choice <displayed number>`.

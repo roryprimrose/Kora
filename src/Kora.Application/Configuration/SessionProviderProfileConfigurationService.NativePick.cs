@@ -50,7 +50,7 @@ public sealed partial class SessionProviderProfileConfigurationService
         if (!ModeAllows(session, desired))
         {
             Discard(draft);
-            throw new InvalidOperationException("This chat uses on-device models only, so an online service wasn't chosen.");
+            throw new InvalidOperationException("This session uses on-device models only, so an online service wasn't chosen.");
         }
         return await Confirm(Issue(draft, desired, null), RequestOrigin.LocalUi, () => eligible() && ModeAllows(session, desired), token)
             .ConfigureAwait(false);

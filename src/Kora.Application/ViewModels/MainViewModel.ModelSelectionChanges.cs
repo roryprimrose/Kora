@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
             if (!disposed)
             {
                 ShowFailure("Model not changed.", exception.Message + (command.Kind == ModelChangeKind.Confirm
-                    ? " Check the chat's model and Settings before trying again; nothing was retried." : " Nothing was changed."));
+                    ? " Check the session's model and Settings before trying again; nothing was retried." : " Nothing was changed."));
             }
         }
         finally

@@ -1,11 +1,11 @@
 # Getting started
 
 You can use Kora without an AI account or a microphone. Type **Kora, help**
-(using your assistant name) in the chat, then configure voice only if you want it.
+(using your assistant name) in the session, then configure voice only if you want it.
 
 **AI answers come from the on-device Ollama model or an online service you sign in to.**
 Install Ollama and a model from **Settings > Readiness**, then choose which
-installed model answers under **Settings > Providers** or in a chat's model picker. Every on-device answer is
+installed model answers under **Settings > Providers** or in a session's model picker. Every on-device answer is
 labelled "Answered by the on-device model; check important facts." Built-in
 commands, speech, local previews and manual editors work without a model.
 
@@ -113,12 +113,12 @@ capture by itself.
 
 ## Use typed commands
 
-The chat's message box accepts the same exact phrases as voice when you start
+The session's message box accepts the same exact phrases as voice when you start
 with your assistant name:
 
 1. Type a supported command after the assistant name, such as **Kora, help**.
 2. Press Enter or select **Send**.
-3. Read Kora's reply, which is kept in the chat.
+3. Read Kora's reply, which is kept in the session.
 
 Typed commands are useful when the microphone, speech recognizer, or listening
 permission is unavailable. Text that does not start with the assistant name or
@@ -130,7 +130,7 @@ never silently switches to a cloud service. [Model settings](settings.md#models)
 explain the difference between installation, permission and availability.
 
 To keep work in a named conversation, open [Sessions](sessions-window.md#expand-and-collapse-the-interaction-window)
-and pick or start a chat. With the current unavailable provider, a message's
+and pick or start a session. With the current unavailable provider, a message's
 outcome is a Kora status, not an
 AI reply. Unsent text is kept per conversation and saved when you exit, so it is
 back when you next open that conversation. Forced termination or privacy clearing
@@ -152,7 +152,7 @@ preview or response playback cannot be delivered.
 
 Kora starts with its transparent presence hidden after successful voice
 readiness and keeps its native controls available in the background. The presence and compact
-chat appear only during interaction or when Kora has information to
+session appear only during interaction or when Kora has information to
 provide. Closing Settings, Documentation, or the chat window leaves Kora
 running. Use the tray icon to show Kora again. Choose **Exit Kora** from the
 tray to stop the application and release audio resources.
@@ -160,7 +160,7 @@ tray to stop the application and release audio resources.
 Drag the response title area to place it where you want it. In Settings > Appearance,
 **Response visibility** chooses **Always show** or **Hide when idle**, with the
 response timeout underneath (default 5 seconds). **Keep responses on top** defaults
-to **Compact window only**; Presence timeout remains separate (default 10 seconds)
+to **Chat window only**; Presence timeout remains separate (default 10 seconds)
 ([settings](settings-appearance-and-voice.md#response-window)).
 Idle or listening presence hides automatically without asking when no prompt
 needs attention; active work, speech, and required attention keep it visible.

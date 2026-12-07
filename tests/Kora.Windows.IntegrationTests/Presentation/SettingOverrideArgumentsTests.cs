@@ -28,6 +28,28 @@ public sealed class SettingOverrideArgumentsTests
     }
 
 #if DEBUG
+    [Theory]
+    [InlineData("never", EscapeHidesKoraMode.Never)]
+    [InlineData("chat-window", EscapeHidesKoraMode.ChatWindow)]
+    [InlineData("workbench", EscapeHidesKoraMode.Workbench)]
+    [InlineData("both", EscapeHidesKoraMode.Both)]
+    public void EscapeOverrideIsVolatileAndCannotBeSavedOrReset(string value, EscapeHidesKoraMode mode)
+    {
+        var store = new Store();
+        var saved = Preferences(store);
+        var original = ResponseWindowSettings.Default with { EscapeHides = EscapeHidesKoraMode.Workbench };
+        saved.SaveResponseWindowSettings(original);
+        store.Writes = 0;
+        var effective = SettingOverrideArguments.Parse(["--response-window.escape-hides=" + value]).Apply(saved);
+        effective.LoadResponseWindowSettings()!.EscapeHides.Should().Be(mode);
+        store.Writes.Should().Be(0);
+        effective.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { Position = new(30, 40) });
+        saved.LoadResponseWindowSettings().Should().Be(original with { Position = new(30, 40) });
+        effective.Invoking(x => x.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with
+        { EscapeHides = mode == EscapeHidesKoraMode.Never ? EscapeHidesKoraMode.Both : EscapeHidesKoraMode.Never }))
+            .Should().Throw<InvalidOperationException>();
+    }
+
     [Fact]
     public void OverridesAreEffectiveBeforeStartupWithoutWritesAndUnrelatedResponseEditsPreserveSavedFields()
     {
@@ -142,6 +164,8 @@ public sealed class SettingOverrideArgumentsTests
     [InlineData("--appearance.response-timeout=61")]
     [InlineData("--response-window.always-show=1")]
     [InlineData("--response-window.topmost=invalid")]
+    [InlineData("--response-window.escape-hides=invalid")]
+    [InlineData("--response-window.escape-hides=both --response-window.escape-hides=never")]
     [InlineData("--appearance.theme=dark --appearance.theme=light")]
     [InlineData("--response-window.always-show=true --response-window.always-show=false")]
     public void MalformedUnsupportedAndDuplicateOverridesAreRefused(string command) =>
@@ -196,6 +220,7 @@ public sealed class SettingOverrideArgumentsTests
     [InlineData("--appearance.theme")]
     [InlineData("--appearance.theme=dark")]
     [InlineData("--response-window.always-show=true")]
+    [InlineData("--response-window.escape-hides=both")]
     [InlineData("--Appearance.theme=dark")]
     public void ReleaseRefusesOverridesRatherThanSilentlyStarting(string command) =>
         FluentActions.Invoking(() => SettingOverrideArguments.Parse(command.Split(' ')))

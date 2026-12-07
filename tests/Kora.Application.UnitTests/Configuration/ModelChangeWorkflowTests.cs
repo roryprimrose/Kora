@@ -35,8 +35,8 @@ public sealed class ModelChangeWorkflowTests
         f.Snapshot.Revision.Should().Be(0);
         var applied = await Confirm(f, workflow);
 
-        review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + Fake + " for this chat?" + Prompt, true));
-        applied.Should().Be(new ModelChangeOutcome("Model changed.", "This chat now uses " + Fake + "."));
+        review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + Fake + " for this session?" + Prompt, true));
+        applied.Should().Be(new ModelChangeOutcome("Model changed.", "This session now uses " + Fake + "."));
         f.Snapshot.Desired.Service.Should().Be(ProviderService.Local);
         f.Snapshot.Desired.Binding.Should().BeNull();
         f.Profiles.Preferences.Writes.Should().Be(0);
@@ -50,9 +50,9 @@ public sealed class ModelChangeWorkflowTests
         var workflow = Workflow(f);
 
         (await Review(f, workflow, new(ModelChangeKind.SessionService, ProviderService.Claude))).Should().Be(new ModelChangeOutcome("Model not changed.",
-            "Claude for this chat isn't available because no default Claude model is saved. "
+            "Claude for this session isn't available because no default Claude model is saved. "
             + "Choose a Claude model in Settings, Providers. Say 'what Claude models are available' to hear them."));
-        (await Review(f, workflow, new(ModelChangeKind.SessionReset), chat: false)).Title.Should().Be("Select a chat first.");
+        (await Review(f, workflow, new(ModelChangeKind.SessionReset), chat: false)).Title.Should().Be("Select a session first.");
         (await new ModelChangeWorkflow(null, null).ReviewAsync(new(ModelChangeKind.SessionReset), f.Session.SessionId, RequestOrigin.LocalUi,
             () => true, f.Token)).Title.Should().Be("Model change unavailable.");
         (await new ModelChangeWorkflow(null, null).ReviewAsync(new(ModelChangeKind.AppService, ProviderService.Claude), null, RequestOrigin.LocalUi,
@@ -67,14 +67,14 @@ public sealed class ModelChangeWorkflowTests
         var workflow = Workflow(f);
 
         (await Review(f, workflow, new(ModelChangeKind.SessionReset))).Text
-            .Should().Be("Use the app defaults for this chat? That is " + Fake + "." + Prompt);
+            .Should().Be("Use the app defaults for this session? That is " + Fake + "." + Prompt);
         workflow.Cancel().Should().Be(new ModelChangeOutcome("Model change cancelled.", "Nothing was changed."));
         workflow.Cancel().Title.Should().Be("Nothing to cancel.");
         await Review(f, workflow, new(ModelChangeKind.SessionReset));
         (await Confirm(f, workflow, RequestOrigin.ActivatedVoice)).Text.Should().StartWith("Confirm a model change the same way");
         (await Confirm(f, workflow)).Title.Should().Be("Nothing to confirm.");
         await Review(f, workflow, new(ModelChangeKind.SessionReset));
-        (await Confirm(f, workflow, chat: false)).Text.Should().Be("The chat changed since the readback. Nothing was changed.");
+        (await Confirm(f, workflow, chat: false)).Text.Should().Be("The session changed since the readback. Nothing was changed.");
         (await Confirm(f, workflow)).Title.Should().Be("Nothing to confirm.");
         await Review(f, workflow, new(ModelChangeKind.AppService, ProviderService.Claude));
         workflow.Cancel().Title.Should().Be("Model change cancelled.");
@@ -89,8 +89,8 @@ public sealed class ModelChangeWorkflowTests
         var workflow = Workflow(f);
 
         (await Review(f, workflow, new(ModelChangeKind.SessionReset))).Text
-            .Should().Be("Use the app defaults for this chat? The app default isn't available right now." + Prompt);
-        (await Confirm(f, workflow)).Text.Should().Be("This chat now uses the app defaults.");
+            .Should().Be("Use the app defaults for this session? The app default isn't available right now." + Prompt);
+        (await Confirm(f, workflow)).Text.Should().Be("This session now uses the app defaults.");
         f.Snapshot.Revision.Should().Be(1);
     }
 
@@ -197,7 +197,7 @@ public sealed class ModelChangeWorkflowTests
         await using var f = new SessionProviderProfileConfigurationTests.Fixture();
 
         (await Review(f, Workflow(f), new(ModelChangeKind.SessionEffort, Option: "high"))).Text
-            .Should().StartWith("This chat's model isn't available because");
+            .Should().StartWith("This session's model isn't available because");
     }
 
     [Fact]
@@ -345,8 +345,8 @@ public sealed class ModelChangeWorkflowTests
         var applied = await Confirm(f, workflow);
 
         const string claude = "Claude Advertised fake model with Provider-managed reasoning and Provider-managed context";
-        review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + claude + " for this chat?" + Prompt, true));
-        applied.Should().Be(new ModelChangeOutcome("Model changed.", "This chat now uses " + claude + "."));
+        review.Should().Be(new ModelChangeOutcome("Confirm model change", "Use " + claude + " for this session?" + Prompt, true));
+        applied.Should().Be(new ModelChangeOutcome("Model changed.", "This session now uses " + claude + "."));
         f.Snapshot.Revision.Should().Be(1);
         ProviderProfileRules.SameChoice(f.Snapshot.Desired.Binding, new ProviderProfileTuple(ProviderService.Claude, new("account"), new(1),
             new("exact-model"), new("managed-effort"), new("managed-window"))).Should().BeTrue();
@@ -354,7 +354,7 @@ public sealed class ModelChangeWorkflowTests
         ProviderProfileRules.IsSnapshotBound(f.Snapshot.Desired.Binding).Should().BeFalse();
         f.Profiles.Preferences.Writes.Should().Be(0);
         (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion))).Should()
-            .Be(new ModelChangeOutcome("Nothing to review.", "No model suggestion is waiting for this chat. Nothing was changed."));
+            .Be(new ModelChangeOutcome("Nothing to review.", "No model suggestion is waiting for this session. Nothing was changed."));
     }
 
     [Fact]
@@ -366,7 +366,7 @@ public sealed class ModelChangeWorkflowTests
         await Suggest(f, """{"reset":true}""");
 
         (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion))).Text
-            .Should().Be("Use the app defaults for this chat? That is " + Fake + "." + Prompt);
+            .Should().Be("Use the app defaults for this session? That is " + Fake + "." + Prompt);
         await Confirm(f, workflow);
 
         f.Snapshot.Desired.Service.Should().BeNull();
@@ -422,7 +422,7 @@ public sealed class ModelChangeWorkflowTests
 
         (await workflow.ReviewAsync(new(ModelChangeKind.ReviewSuggestion), f.SourceSnapshot.Session.SessionId, RequestOrigin.LocalUi,
             () => f.Eligible, f.Token)).Title.Should().Be("Nothing to review.");
-        (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion), chat: false)).Title.Should().Be("Select a chat first.");
+        (await Review(f, workflow, new(ModelChangeKind.ReviewSuggestion), chat: false)).Title.Should().Be("Select a session first.");
         (await new ModelChangeWorkflow(null, null).ReviewAsync(new(ModelChangeKind.ReviewSuggestion), f.Session.SessionId,
             RequestOrigin.LocalUi, () => true, f.Token)).Title.Should().Be("Model change unavailable.");
         f.Service.HasSuggestion(f.Session.SessionId).Should().BeTrue();

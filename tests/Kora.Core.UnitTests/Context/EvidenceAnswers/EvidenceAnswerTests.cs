@@ -113,12 +113,23 @@ public sealed class EvidenceAnswerTests
     public void NonOriginalInputIsRejected(string defect)
     {
         var original = HostRequest.Create(string.Equals(defect, "origin", StringComparison.Ordinal)
-            ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            ? RequestOrigin.HostSystem : RequestOrigin.LocalUi);
         if (string.Equals(defect, "invocation", StringComparison.Ordinal))
         { original = new(original.RequestId, original.SessionId, original.TaskId, original.Origin, new(Guid.NewGuid())); }
         var act = () => new EvidenceAnswerReview(JsonSerializer.Serialize(Page(), Format),
             string.Equals(defect, "question", StringComparison.Ordinal) ? new string('x', 257) : "Question?", original, Now);
         act.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void VoiceReviewPreservesOriginThroughFreshDestinationAndExactContext()
+    {
+        var original = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        var review = new EvidenceAnswerReview(JsonSerializer.Serialize(Page(), Format), "Question?", original, Now);
+        review.Original.Should().BeSameAs(original);
+        review.Destination.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        review.Destination.SessionId.Should().NotBe(original.SessionId);
+        review.Bind(review.Destination, new(1), Now).Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
     }
 
     [Theory]

@@ -46,6 +46,20 @@ internal sealed partial class SessionsWindowController(
     private SessionsPresentationOwner? presentation;
     internal SessionRoutingPresentationLease? RetainRoutingPresentation() => presentation?.RetainRoutingPresentation();
     private bool disposed;
+    private long evidenceSelectionEpoch;
+
+    private MainViewModel.EvidenceConversationCapture? CaptureEvidenceConversation()
+    {
+        var state = model;
+        var selected = state?.SelectedSessionRecord;
+        var selection = state?.CaptureNavigationEligibility();
+        var epoch = Interlocked.Read(ref evidenceSelectionEpoch);
+        bool Current() => !disposed && state is not null && selected is not null
+            && access.CanInspect && main.CanRevealPrivatePresentation
+            && ReferenceEquals(model, state) && ReferenceEquals(state.SelectedSessionRecord, selected) && selection!()
+            && epoch == Interlocked.Read(ref evidenceSelectionEpoch);
+        return Current() ? new(selected!, Current) : null;
+    }
     private long dispositionOwnerEpoch;
     private int dispositionOwnerOpen;
     private int compactAnswerReadOpen;
@@ -79,6 +93,7 @@ internal sealed partial class SessionsWindowController(
             interaction = opened;
             opened.Closed += (_, _) =>
             {
+                Interlocked.Increment(ref evidenceSelectionEpoch);
                 if (ReferenceEquals(interaction, opened)) { interaction = null; }
                 ReleaseUnusedPresentation();
             };
@@ -386,6 +401,7 @@ internal sealed partial class SessionsWindowController(
 
     internal void Bind()
     {
+        main.BindEvidenceVoiceSelection(CaptureEvidenceConversation);
         BindMetadataAnswer();
         if (scopeCommands is not null && scopeBroker is not null)
         {
@@ -525,6 +541,7 @@ internal sealed partial class SessionsWindowController(
             };
             opened.Closed += (_, _) =>
             {
+                Interlocked.Increment(ref evidenceSelectionEpoch);
                 if (ReferenceEquals(window, opened))
                 {
                     Volatile.Write(ref dispositionOwnerOpen, 0);
@@ -550,6 +567,7 @@ internal sealed partial class SessionsWindowController(
 
     private void CloseManagementView()
     {
+        Interlocked.Increment(ref evidenceSelectionEpoch);
         if (managementView is not { } retired) { return; }
         managementView = null;
         retired.PresentationChanged -= OnManagementPresentationChanged;
@@ -594,6 +612,7 @@ internal sealed partial class SessionsWindowController(
             };
             opened.Closed += (_, _) =>
             {
+                Interlocked.Increment(ref evidenceSelectionEpoch);
                 if (ReferenceEquals(compact, opened)) { Volatile.Write(ref compactAnswerReadOpen, 0); compact = null; }
                 ReleaseUnusedPresentation();
             };
@@ -618,6 +637,7 @@ internal sealed partial class SessionsWindowController(
             interaction = opened;
             opened.Closed += (_, _) =>
             {
+                Interlocked.Increment(ref evidenceSelectionEpoch);
                 if (ReferenceEquals(interaction, opened)) { interaction = null; }
                 ReleaseUnusedPresentation();
             };
@@ -882,6 +902,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (disposed) { return; }
         disposed = true;
+        main.BindEvidenceVoiceSelection(null);
         RetirePickerOpeners?.Invoke();
         knowledgeSources?.Close();
         UnbindMetadataAnswer();

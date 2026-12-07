@@ -30,6 +30,7 @@ public sealed class EvidenceAnswerWorkflowTests
     [InlineData("unqualified", EvidenceAnswerOutcome.Unavailable)]
     [InlineData("source-unavailable", EvidenceAnswerOutcome.Unavailable)]
     [InlineData("source-denied", EvidenceAnswerOutcome.Denied)]
+    [InlineData("voice", EvidenceAnswerOutcome.Succeeded)]
     public async Task RealHostCreatesOnlyFreshReviewedLocalConversationAndRetainsOnlyValidatedFinal(
         string mode, EvidenceAnswerOutcome expected)
     {
@@ -61,7 +62,8 @@ public sealed class EvidenceAnswerWorkflowTests
             null, null, []);
         var serialized = Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(
             new(EvidencePageStatus.Available, [record], null, [], EvidencePage.StorageDisclosure)));
-        var review = new EvidenceAnswerReview(serialized, "What was recorded?", HostRequest.Create(RequestOrigin.LocalUi), now);
+        var origin = mode is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+        var review = new EvidenceAnswerReview(serialized, "What was recorded?", HostRequest.Create(origin), now);
         adapter.Citation = record.Reference.Citation;
         using var root = HostActivity.BeginRoot(review.Original, HostActivityLayer.Desktop, HostOperation.Request);
         fixture.Count("work_sessions").Should().Be(0);
@@ -86,7 +88,7 @@ public sealed class EvidenceAnswerWorkflowTests
         if (result.Receipt is { } receipt)
         {
             receipt.Message.Request.SessionId.Should().Be(review.Destination.SessionId).And.NotBe(sourceHost.SessionId);
-            receipt.Message.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+            receipt.Message.Request.Origin.Should().Be(origin);
             receipt.Message.Generation.Value.Should().BeGreaterThan(0);
             fixture.Reopen();
             await fixture.Store.InitializeAsync(fixture.Token);
@@ -112,6 +114,9 @@ public sealed class EvidenceAnswerWorkflowTests
         }
         string.Join(' ', controls.Audits.Select(item => item.ActionId + item.TargetId + item.ReasonCode))
             .Should().NotContain(review.Question).And.NotContain("private-diagnostic");
+        var initiator = mode is "voice" ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser;
+        controls.Audits.Where(item => string.Equals(item.ActionId, "evidence.answer.local", StringComparison.Ordinal)).Should()
+            .OnlyContain(item => item.Initiator == initiator);
     }
 
     private sealed class Admission(ModelTurnHost host) : IModelTurnAdmission

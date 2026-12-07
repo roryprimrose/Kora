@@ -31,7 +31,7 @@ internal sealed class EvidenceAnswerConversation(SessionWorkspaceService session
                 return review.Bind(request, target.Authority.Generation, now);
             }
             var receipt = await conversations.SubmitReviewedContextAsync(target, review.Question, Bind, current,
-                validate, [new(destination.Activity!.Context)], RequestOrigin.LocalUi, token,
+                validate, [new(destination.Activity!.Context)], review.Original.Origin, token,
                 resolveResponse: result => EvidenceAnswerResponse.Resolve(review,
                     original ?? throw new InvalidOperationException("The reviewed context was not bound."), result)).ConfigureAwait(false);
             destination.Complete(receipt.Message.Outcome == ModelTurnOutcome.Succeeded

@@ -22,6 +22,7 @@ public sealed record ResponseWindowCommand(
         "list response window", "get response-window", "status response-window", "set response-window", "reset response-window",
         "get " + AlwaysShowId, "status " + AlwaysShowId, "set " + AlwaysShowId, "reset " + AlwaysShowId,
         "get " + TopmostId, "status " + TopmostId, "set " + TopmostId, "reset " + TopmostId,
+        "get " + EscapeHidesId, "status " + EscapeHidesId, "set " + EscapeHidesId, "reset " + EscapeHidesId,
         "get response window", "status response window", "set response window", "reset response window",
         "keep responses", "allow responses", "keep response window", "stop keeping response window",
         "get escape hides kora", "status escape hides kora", "set escape hides kora", "reset escape hides kora",

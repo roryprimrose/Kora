@@ -69,11 +69,18 @@ public sealed partial class MainViewModel
                 return;
             }
             var reset = command.Operation == AppearanceCommandOperation.Reset;
+            if (!reset && escapeHides && command.EscapeHides is null)
+            {
+                ReportTranscriptFeedback("Response-window preference not confirmed. An Escape hiding change requires an exact mode. "
+                    + "Choose never, chat-window, workbench or both.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open Escape hiding settings", ResponseWindowCommand.EscapeHidesId)]);
+                return;
+            }
             var alwaysShowValue = reset ? ResponseWindowSettings.Default.AlwaysShow : command.Value.GetValueOrDefault();
             var topmostValue = reset ? ResponseWindowSettings.Default.TopmostMode
                 : command.TopmostMode ?? (command.Value == true ? ResponseWindowTopmostMode.Always : ResponseWindowTopmostMode.Never);
             var escapeValue = reset || !escapeHides ? ResponseWindowSettings.Default.EscapeHides
-                : command.EscapeHides ?? throw new InvalidOperationException("An Escape hiding change requires an exact mode.");
+                : command.EscapeHides.GetValueOrDefault();
             var value = escapeHides ? escapeValue.ToString()
                 : alwaysShow ? FormatResponseWindowBoolean(alwaysShowValue) : topmostValue.ToString();
             if (string.Equals(current, value, StringComparison.Ordinal))

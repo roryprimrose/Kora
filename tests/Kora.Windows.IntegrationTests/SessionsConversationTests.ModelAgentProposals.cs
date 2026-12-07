@@ -164,8 +164,8 @@ public sealed partial class SessionsConversationTests
                 await Click("Refresh supported source choices (no definition bodies)");
                 window.Sources.SelectedIndex = 0;
                 await Click("Refresh existing Active conversations");
-                window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<object>()
-                    .Single(item => item.ToString()!.EndsWith(". Original planning", StringComparison.Ordinal));
+                window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<CustomizationDiscoveryController.TargetChoice>()
+                    .Single(item => item.Entry.Authority.SessionId == f.Request.SessionId);
                 window.ProposeAgent.IsChecked = true;
                 window.Request.Text.Should().Be(original);
                 await Click("Read selected primary metadata and preview exact shared fields");

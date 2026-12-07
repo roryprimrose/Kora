@@ -84,8 +84,11 @@ wake-word detector.
 
 Before a changed name is persisted, capture is retired and confirmed quiescent;
 stale transcripts/completions and queued callbacks cannot route or replay.
-Listening remains held until explicit **Enable listening** recovery and a new
-PTT. A rename/reset never opens the microphone or clears an existing run hold.
+If listening was on, it then resumes through the startup readiness path under
+existing consent and gates; the microphone stays closed until a new PTT
+([decision](Decision_Register.md#listening-survives-an-assistant-rename---2026-12-07)).
+A rename/reset never turns listening on when it was off, never opens the
+microphone and never clears an existing run hold.
 The next activation generates grammar from the new name and "Kora", including
 session discovery and artifact routing. A previous custom prefix is absent and
 is no hidden alias.

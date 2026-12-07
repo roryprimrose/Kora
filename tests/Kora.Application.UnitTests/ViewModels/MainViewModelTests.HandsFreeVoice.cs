@@ -43,7 +43,7 @@ public sealed partial class MainViewModelTests
         await rename;
         old.IsQuiescent.Should().BeTrue();
         fixture.ViewModel.AssistantName.Should().Be(name);
-        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue("listening that was on resumes after a rename");
         fixture.ViewModel.SpeechInputResources.Should().Contain(SpeechInputResource.Cpu);
         fixture.ViewModel.HasSpeechInputResourceChoice.Should().BeTrue();
         fixture.ViewModel.SpeechInputResourceChoices.Select(choice => choice.Label)
@@ -64,7 +64,14 @@ public sealed partial class MainViewModelTests
         configuration.Get().Effective!.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
         fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Local name wake and Windows activated commands.")
             .And.Contain("Kora checks the wake files");
-        stage.OpenCount.Should().Be(1);
+        // Listening was on before the rename, so it resumed with the new name without Enable listening. A confirmed
+        // profile applies from the next listening start, so restart listening to use it.
+        stage.OpenCount.Should().Be(2);
+        var resumedAfterRename = await stage.NextAsync();
+        resumedAfterRename.Binding.AssistantName.Should().Be(name);
+        resumedAfterRename.Binding.Generation.Should().NotBe(old.Binding.Generation);
+        await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
         var current = await stage.NextAsync();
         current.Binding.AssistantName.Should().Be(name);
@@ -113,7 +120,7 @@ public sealed partial class MainViewModelTests
         {
             await voice.Completion;
             fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-            stage.OpenCount.Should().Be(2);
+            stage.OpenCount.Should().Be(3);
         }
         else
         {

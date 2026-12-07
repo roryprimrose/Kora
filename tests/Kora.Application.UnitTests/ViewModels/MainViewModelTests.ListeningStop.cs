@@ -139,7 +139,7 @@ public sealed partial class MainViewModelTests
         var f = CreateVoicePrivacyFixture();
         await f.ViewModel.InitializeAsync();
         await f.ViewModel.SetAssistantNameAsync("Nova", SecurityAuditInitiator.LocalUser);
-        await f.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        f.ViewModel.IsVoiceEnabled.Should().BeTrue("listening that was on resumes after a rename");
         await f.ViewModel.BeginPushToTalkAsync();
         f.Voice.StartedPhrases.Should().Contain("stop listening").And.Contain("disable listening")
             .And.Contain("Nova stop listening").And.Contain("Nova disable listening")

@@ -112,7 +112,7 @@ public sealed partial class MainViewModelTests
     [InlineData("playback")]
     [InlineData("capture")]
     [InlineData("dispatch")]
-    public async Task Real_configured_name_change_retires_playback_capture_and_queued_delivery_without_rearm(string phase)
+    public async Task Real_configured_name_change_retires_playback_capture_and_queued_delivery_then_resumes_without_reopening(string phase)
     {
         var f = await ReplyHostAsync();
         using var host = new InteractionFixture();
@@ -145,11 +145,12 @@ public sealed partial class MainViewModelTests
         host.Store.Snapshot.Questions.Single().Status.Should().Be(QuestionStatus.Pending);
         host.Store.Snapshot.Questions.Single().Draft.Should().BeNull();
         f.ViewModel.AssistantName.Should().Be("Nova");
-        f.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        f.ViewModel.IsVoiceEnabled.Should().BeTrue("listening that was on resumes after a rename");
         f.Voice.IsCaptureQuiescent.Should().BeTrue();
         f.Voice.RaiseTranscript("Kora First", 1);
         f.Voice.RaiseTranscript("Nova First", 1);
-        f.Voice.StartCalls.Should().Be(starts);
+        f.Voice.StartCalls.Should().Be(starts, "resuming listening never reopens the microphone");
+        host.Store.Snapshot.Questions.Single().Draft.Should().BeNull("the retired question reply receives nothing");
 
         f.Session.LockCalls.Should().Be(0);
         f.ViewModel.Dispose();

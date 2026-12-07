@@ -13,6 +13,86 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ItemObservationSurvivesSeparateDecisionRepliesButRejectsUnrelatedInput(bool voiceStarted)
+    {
+        var f = await ReplyHostAsync();
+        f.ViewModel.CommandText = "show customizations";
+        Func<bool>? observation = null;
+        if (voiceStarted)
+        {
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, () =>
+            {
+                observation = f.ViewModel.CaptureCustomizationItemObservation();
+                return Task.CompletedTask;
+            });
+        }
+        else { observation = f.ViewModel.CaptureCustomizationItemObservation(); }
+        observation!().Should().BeTrue();
+        var answered = 0;
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Continue", string.Empty, observation,
+            (_, _, _) => throw new InvalidOperationException("Use displayed choices."))
+        {
+            Choices = ["Continue", "Cancel"],
+            DecisionReadback = "example. Review the previous version. You'll confirm the save next.",
+            AnswerChoiceAsync = (_, _, current) =>
+            {
+                current().Should().BeTrue();
+                observation().Should().BeTrue();
+                answered++;
+                return Task.CompletedTask;
+            },
+        };
+        f.ViewModel.BindCustomizationHostedReview(target);
+        await f.RaiseActivatedTranscriptAsync("Kora, Continue", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, Continue", 2);
+        answered.Should().Be(2);
+        observation().Should().BeTrue();
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        f.ViewModel.CustomizationRequested += _ => Task.CompletedTask;
+        await f.RunAsync("show customizations");
+        observation().Should().BeFalse("unrelated input cannot be reclassified as a decision reply");
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("Save my changes", true)]
+    [InlineData("Discard my changes", true)]
+    [InlineData("Cancel", true)]
+    [InlineData("Save", false)]
+    [InlineData("yes", false)]
+    [InlineData("2", false)]
+    public async Task ItemDecisionAnswersOnlyAnExactDisplayedLabelWithoutSpeakingPrivateText(string choice, bool accepted)
+    {
+        var f = await ReplyHostAsync();
+        var answers = new List<string>();
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Save my changes", "PRIVATE DRAFT",
+            () => true, (_, _, _) => throw new InvalidOperationException("Boolean decisions cannot select a displayed label."))
+        {
+            Choices = ["Save my changes", "Discard my changes", "Cancel"],
+            DecisionReadback = "example. Restoring the previous version replaces your unsaved changes.",
+            AnswerChoiceAsync = (label, origin, current) =>
+            {
+                origin.Should().Be(RequestOrigin.ActivatedVoice);
+                current().Should().BeTrue();
+                answers.Add(label);
+                return Task.CompletedTask;
+            },
+        };
+        f.ViewModel.BindCustomizationHostedReview(target);
+        await f.RaiseActivatedTranscriptAsync("Kora, " + choice, 1);
+        answers.Should().HaveCount(accepted ? 1 : 0);
+        if (accepted)
+        {
+            answers.Should().Equal(choice);
+            f.TextToSpeech.SpokenText.Should().Contain("Restoring the previous version").And.NotContain("PRIVATE DRAFT");
+        }
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task CustomizationReadbackRefusesMissingSummaryOrRetiredReview(bool hasSummary)
     {
         var f = await ReplyHostAsync();
@@ -89,6 +169,13 @@ public sealed partial class MainViewModelTests
     [InlineData("register this instruction original")]
     [InlineData("Kora, save this MCP server")]
     [InlineData("save this MCP server")]
+    [InlineData("Kora, instructions create example")]
+    [InlineData("Kora, instructions edit example")]
+    [InlineData("Kora, instructions reload")]
+    [InlineData("Kora, instructions rename renamed")]
+    [InlineData("Kora, instructions recover-rename")]
+    [InlineData("Kora, instructions restore")]
+    [InlineData("Kora, instructions rebase")]
     public async Task VoiceWriteOpeningCarriesStableOriginalAuthorityOnlyAfterNameActivation(string command)
     {
         var f = await ReplyHostAsync();
@@ -280,12 +367,15 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         var current = f.ViewModel.CaptureCustomizationHostedVoiceEligibility();
+        var itemDecision = f.ViewModel.CaptureCustomizationItemDecision();
         current().Should().BeTrue();
+        itemDecision().Should().BeTrue();
         if (change is "input") { await f.RunAsync("unrelated command"); }
         if (change is "disabled") { await f.ViewModel.WithdrawVoiceConsentCommand.ExecuteAsync(); }
         if (change is "owner") { f.ViewModel.BindVoiceOwnershipGate(() => false); }
         if (change is "name") { await f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser); }
         current().Should().Be(change is "none" or "input");
+        itemDecision().Should().Be(change is "none" or "input");
         await f.ViewModel.DisposeAsync();
     }
 }

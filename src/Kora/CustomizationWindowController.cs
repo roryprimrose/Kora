@@ -345,6 +345,7 @@ internal sealed partial class CustomizationWindowController(
         {
             spokenReviewLifetime?.Dispose();
             spokenReviewLifetime = null;
+            writeAnswer = null;
             busy = false; voiceRequest = null; PublishVoiceTarget();
         }
     }
@@ -516,9 +517,19 @@ internal sealed partial class CustomizationWindowController(
         deletionRecoverySource = null;
         baseline = null; draft = []; selectedFile = null;
         ShowDraft();
+        IInstructionMutationReview.Answer? readAnswer = null;
+        var originalCurrent = current;
         if (selected is { Kind: CustomizationKind.Skill, Scope: CustomizationScope.User })
         {
             var revision = draftRevision;
+            bool ReadCurrent() => originalCurrent() && revision == draftRevision && source == selected;
+            var decision = ItemDecision("Review shared skill read consent",
+                "Read this exact selected personal skill package for private inspection and, if compatible, a disabled Kora adaptation. "
+                + "Bounded strict UTF-8 inspection: at most 32 files, 128 entries, depth four and 1 MiB total. "
+                + "Adaptation accepts ONLY one SKILL.md, with v1 name/version/description and plain inert guidance. "
+                + "Required references, tools, scripts, unknown metadata and other package files are refused, never dropped. "
+                + "Consent permits exact-source freshness rechecks until selection, reload or closure. It does not permit model disclosure, source writes, execution, grants or activation.",
+                ReadCurrent);
             if (await window!.Review("Review shared skill read consent",
                 "Read this exact selected personal skill package for private inspection and, if compatible, a disabled Kora adaptation.\n"
                 + selected.Location
@@ -526,7 +537,8 @@ internal sealed partial class CustomizationWindowController(
                 + "\nAdaptation accepts ONLY one SKILL.md, with v1 name/version/description and plain inert guidance."
                 + "\nRequired references, tools, scripts, unknown metadata and other package files are refused, never dropped."
                 + "\nConsent permits exact-source freshness rechecks until selection, reload or closure. It does not permit model disclosure, source writes, execution, grants or activation.",
-                token, "Read exact shared skill", "Cancel") is not "Read exact shared skill") { return; }
+                decision, token, "Read exact shared skill", "Cancel") is not "Read exact shared skill") { return; }
+            readAnswer = decision.Answer;
             RequireCurrent(() => current() && revision == draftRevision && source == selected, token);
         }
         if (IsInstructionOriginal(selected) && !management.IsInstructionRegistered(selected))
@@ -535,8 +547,11 @@ internal sealed partial class CustomizationWindowController(
             return;
         }
         if (selected.Kind == CustomizationKind.McpServer
-            && !await ConsentMcpRead(selected, current, token))
+            && !await ConsentMcpRead(selected, current, answer => readAnswer = answer, token))
         { source = null; ShowDraft(); return; }
+        using var readContext = readAnswer?.Origin == RequestOrigin.ActivatedVoice
+            && HostActivity.RequireCurrent().Request.Origin != RequestOrigin.ActivatedVoice ? readAnswer.ContinueRead() : null;
+        if (readAnswer is not null) { current = () => originalCurrent() && readAnswer.IsCurrent(); }
         var snapshot = selected.Scope == CustomizationScope.BuiltIn ? bundled[selected.Id]
             : await ReadSelected(selected, recovery, current, token);
         if (snapshot is null) { return; }
@@ -657,7 +672,9 @@ internal sealed partial class CustomizationWindowController(
     private async Task<bool> LeaveDraft(Func<bool> current, CancellationToken token)
     {
         if (!Dirty()) { return true; }
-        var choice = await window!.Review("Unsaved customization", "Save the complete draft, discard it, or keep editing?", token, "Save", "Discard", "Cancel");
+        var decision = ItemDecision("Unsaved customization", "Save the complete draft, discard it, or keep editing?", current);
+        var choice = await window!.Review("Unsaved customization", "Save the complete draft, discard it, or keep editing?",
+            decision, token, "Save", "Discard", "Cancel");
         if (!current()) { return false; }
         return choice is "Discard" || choice is "Save" && await Save(current, token);
     }
@@ -674,15 +691,21 @@ internal sealed partial class CustomizationWindowController(
         var overview = spokenReviewLifetime is not null && IsInstructionOriginal(source)
             ? await InstructionOverview(source, draft.ToArray(), Exact,
                 management.CaptureAuthoringSourceValidation(source, baseline, Exact), token) : null;
-        var saved = await management.Save(source, baseline, draft.ToArray(), async admitted =>
-            source.Kind == CustomizationKind.McpServer ? await ConfirmMcpSave(review, Exact, admitted)
+        async Task<IInstructionMutationReview.Answer> Confirm(CancellationToken admitted)
+        {
+            var approved = source.Kind == CustomizationKind.McpServer ? await ConfirmMcpSave(review, Exact, admitted)
                 : await ReviewWrite("Review complete definition changes", review, source, draft,
                     baseline is null ? "Creates this file. Saving does not run it."
                         : IsInstructionOriginal(source)
                             ? "Replaces this shared original used by other applications and external sync with the displayed draft. Its switch is unchanged. Saving does not run it."
                             : "Replaces this file with the displayed draft. Its switch is unchanged. Saving does not run it.",
-                    "Save", Exact, baseline, admitted, overview) is "Save",
-            Exact, token);
+                    "Save", Exact, baseline, admitted, overview) is "Save";
+            return writeAnswer is { } answer && answer.Accepted == approved
+                ? answer : IInstructionMutationReview.Answer.Capture(approved, Exact);
+        }
+        var saved = await management.Save(source, baseline, draft.ToArray(),
+            _ => throw new InvalidOperationException("Use the admitted save answer."),
+            Exact, token, answerConfirmation: Confirm);
         if (saved is null) { return false; }
         RequireCurrent(current, token);
         baseline = saved; draft = saved.Files.ToList();
@@ -1035,7 +1058,7 @@ internal sealed partial class CustomizationWindowController(
             or nameof(MainViewModel.ProviderProfileConfigurationStatus))
         {
             RetirePromptAuthoring();
-            CancelOwnedReviews();
+            if (ownedConfigurationCurrent?.Invoke() != true) { CancelOwnedReviews(); }
             if (selectedConfigurationCurrent?.Invoke() == false) { selectedCancellation?.Cancel(); }
             return;
         }

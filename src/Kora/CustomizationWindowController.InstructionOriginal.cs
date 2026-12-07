@@ -120,7 +120,12 @@ internal sealed partial class CustomizationWindowController
             + "\nIt does not merge external changes or adopt an external BOM/newline change, write a file or enable content. A separate fresh Save review is mandatory."
             + "\nDiscard and reload replaces only the in-memory draft. Keep draft/Cancel retain the previous base."
             + "\nCreate Kora copy remains an independent destination choice.";
-        var choice = await window!.Review("Compare personal instruction original", text, token,
+        var decision = ItemDecision("Compare personal instruction original",
+            "Rebase keeps the complete draft unchanged but adopts this exact current base. "
+            + "It does not merge external changes or adopt an external BOM/newline change, write a file or enable content. A separate fresh Save review is mandatory. "
+            + "Discard and reload replaces only the in-memory draft. Keep draft/Cancel retain the previous base. "
+            + "Create Kora copy remains an independent destination choice.", Exact);
+        var choice = await window!.Review("Compare personal instruction original", text, decision, token,
             "Keep draft", "Rebase complete draft", "Discard and reload", "Cancel");
         RequireCurrent(Exact, token);
         if (choice is not ("Rebase complete draft" or "Discard and reload")) { return; }

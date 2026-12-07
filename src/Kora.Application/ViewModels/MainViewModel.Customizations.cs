@@ -119,12 +119,16 @@ public sealed partial class MainViewModel
     private Task ExecuteCustomizationCommand(CustomizationCommand command, Func<bool> admitted)
     {
         if (command.Operation is "HostedDecision")
-        { return AnswerCustomizationHostedReview(command, admitted); }
+        {
+            Interlocked.Increment(ref customizationItemAnswerRevision);
+            return AnswerCustomizationHostedReview(command, admitted);
+        }
         if (CustomizationRequested is { } handler)
         {
             if (HostActivity.RequireCurrent().Request.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
                 && command.Operation is "Delete" or "SaveAdaptation" or "Save"
-                    or "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal" or "SaveMcpServer")
+                    or "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal" or "SaveMcpServer"
+                    or "Select" or "Reload" or "Create" or "Rename" or "Finish rename" or "Restore previous version" or "Update from saved file")
             {
                 if (!command.HasActivation || !admitted())
                 {
@@ -135,7 +139,9 @@ public sealed partial class MainViewModel
                 {
                     ReviewContinuation = command.Operation is "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal"
                         ? CaptureInstructionOriginalReview().IsCurrent
-                        : command.Operation is "SaveMcpServer" ? CaptureMcpSaveReview().IsCurrent : CaptureCustomizationReviewContinuation(),
+                        : command.Operation is "SaveMcpServer" ? CaptureMcpSaveReview().IsCurrent
+                        : command.Operation is "Select" or "Reload" or "Create" or "Rename" or "Finish rename" or "Restore previous version" or "Update from saved file"
+                            ? CaptureCustomizationItemDecision() : CaptureCustomizationReviewContinuation(),
                 };
             }
             return handler(command with { IsCurrent = admitted });

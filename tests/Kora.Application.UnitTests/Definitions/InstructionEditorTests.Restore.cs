@@ -9,6 +9,36 @@ namespace Kora.Application.UnitTests.Definitions;
 public sealed partial class InstructionEditorTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestoreAttributesTheWriteToTheFinalAnswerNotThePreview(bool voiceFinal)
+    {
+        await using var f = new Fixture();
+        var previous = f.Files.Current!;
+        var saved = await Save(f, previous, Snapshot("Current").Document.Text, new Review());
+        f.Catalogue.Publish(f.Revisions.Reconcile([Candidate(saved.Current!)]));
+        f.Audit.Events.Clear();
+        var point = new OwnedInstructionRestorePoint(previous, saved.Current!);
+        var review = new Review
+        {
+            Answer = async current =>
+            {
+                IInstructionMutationReview.Answer? answer = null;
+                await Kora.Application.Hosting.HostRequestRunner.RunAsync(voiceFinal
+                    ? Kora.Core.Hosting.RequestOrigin.ActivatedVoice : Kora.Core.Hosting.RequestOrigin.LocalUi, () =>
+                {
+                    answer = IInstructionMutationReview.Answer.Capture(true, current);
+                    return Task.CompletedTask;
+                });
+                return answer!;
+            },
+        };
+        var result = await f.Actions.Restore(point, (_, _) => Task.FromResult(true), review, f.Eligible, CancellationToken.None);
+        result.Published.Should().BeTrue();
+        f.Audit.Events.Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
+            (voiceFinal ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
+    [Theory]
     [InlineData(false, "\n")]
     [InlineData(true, "\r\n")]
     [InlineData(true, "\r")]

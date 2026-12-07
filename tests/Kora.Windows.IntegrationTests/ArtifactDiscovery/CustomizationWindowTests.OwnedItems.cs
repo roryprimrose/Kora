@@ -11,6 +11,75 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 // Kora-owned instructions and prompts edited in the Customizations window: Save / Save as copy and the item's ⋯ menu.
 public sealed partial class CustomizationWindowTests
 {
+    private static readonly string[] SpokenOwnedMutationAuditActions = ["definition.instruction.rename", "definition.instruction.save"];
+    [Fact]
+    public Task NativeRenameAndRestoreAcceptExactSpokenAnswersAndAuditTheFinalAnswerChannel() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession(syntheticVoice: true);
+            var speech = new SelectedSourceSpeech();
+            f.SpeechOverride = speech;
+            await f.InitializeAsync();
+            f.Main.BindVoiceOwnershipGate(() => true);
+            await f.Main.SetVoiceConsentAsync(true);
+            await using var host = OwnedHost.Create(f);
+            var path = await host.Write(CustomizationKind.Instruction, "example",
+                OwnedHost.Text(CustomizationKind.Instruction, "example", "PRIVATE FIRST BODY."));
+            await host.Run("instructions edit example");
+            var window = host.Window!;
+            ChooseItemAction(window, "Rename");
+            window.View.RenameInput.Text = "renamed";
+            Click(window, "Rename");
+            var rename = await host.NextDialog();
+            await SayItemDecision(f, "Rename");
+            await WaitForSpokenReview(f, speech, 1);
+            await host.Controller.WaitForOperation();
+            rename.IsVisible.Should().BeFalse();
+            File.Exists(path).Should().BeFalse(window.Status.Text);
+            path = OwnedHost.PathOf(f, CustomizationKind.Instruction, "renamed");
+            File.ReadAllText(path).Should().Contain("PRIVATE FIRST BODY.");
+            window.Editor.Text = window.Editor.Text!.Replace("PRIVATE FIRST BODY.", "PRIVATE SECOND BODY.", StringComparison.Ordinal);
+            await host.Save();
+            var second = File.ReadAllBytes(path);
+            window.Editor.Text += "\nPRIVATE UNSENT BODY.";
+            ChooseItemAction(window, "Restore previous version");
+            var dirty = await host.NextDialog();
+            await SayItemDecision(f, "Discard my changes");
+            await WaitForSpokenReview(f, speech, 2);
+            var preview = await host.NextDialog();
+            dirty.IsVisible.Should().BeFalse();
+            File.ReadAllBytes(path).Should().Equal(second);
+            await SayItemDecision(f, "Continue");
+            await WaitForSpokenReview(f, speech, 3);
+            var confirm = await host.NextDialog();
+            preview.IsVisible.Should().BeFalse();
+            File.ReadAllBytes(path).Should().Equal(second, "preview consent is not save permission");
+            await SayItemDecision(f, "Confirm save");
+            await WaitForSpokenReview(f, speech, 4);
+            await host.Controller.WaitForOperation();
+            File.ReadAllText(path).Should().Contain("PRIVATE FIRST BODY.").And.NotContain("PRIVATE SECOND BODY.")
+                .And.NotContain("PRIVATE UNSENT BODY.");
+            speech.Spoken.Should().HaveCount(4).And.OnlyContain(text => !text.Contains("PRIVATE", StringComparison.Ordinal));
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi, async () =>
+            {
+                foreach (var action in SpokenOwnedMutationAuditActions)
+                {
+                    var audit = await f.Evidence.QueryAsync(new()
+                    { Source = Kora.Core.Diagnostics.EvidenceSource.Audit, ActionId = action }, null, f.Token);
+                    audit.Records.Should().HaveCount(2).And.OnlyContain(record => record.Audit!.Initiator
+                        == Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
+                }
+            });
+        });
+
+    private static async Task SayItemDecision(Kora.NativeUxFixture.NativeUxFixtureSession f, string label)
+    {
+        await f.Main.BeginPushToTalkAsync();
+        f.Voice.IsListening.Should().BeTrue(f.Main.ListeningStatus);
+        await f.Main.EndPushToTalkAsync();
+        f.Voice.PublishTranscript(f.Main.AssistantName + ", " + label);
+    }
+
     [Theory]
     [InlineData(CustomizationKind.Instruction)]
     [InlineData(CustomizationKind.Prompt)]
@@ -373,11 +442,16 @@ public sealed partial class CustomizationWindowTests
     [InlineData("confirm")]
     [InlineData("cancel")]
     [InlineData("privacy")]
+    [InlineData("spoken")]
     public Task UpdateFromSavedFileKeepsTheDraftAndTheNextSaveBuildsOnTheChangedFile(string choice) =>
         HeadlessSession.RunAsync(async () =>
         {
-            using var f = OwnedSession();
+            using var f = OwnedSession(syntheticVoice: choice is "spoken");
+            var speech = new SelectedSourceSpeech();
+            if (choice is "spoken") { f.SpeechOverride = speech; }
             await f.InitializeAsync();
+            if (choice is "spoken")
+            { f.Main.BindVoiceOwnershipGate(() => true); await f.Main.SetVoiceConsentAsync(true); }
             await using var host = OwnedHost.Create(f);
             var first = OwnedHost.Text(CustomizationKind.Instruction, "example", "Saved body.");
             var path = await host.Write(CustomizationKind.Instruction, "example", first);
@@ -406,7 +480,14 @@ public sealed partial class CustomizationWindowTests
                 File.ReadAllBytes(path).Should().Equal(ArtifactFileDocument.Encode(external, true), "nothing is saved");
                 return;
             }
-            Click(review, choice is "confirm" ? "Update from saved file" : "Cancel");
+            if (choice is "spoken")
+            {
+                await SayItemDecision(f, "Update from saved file");
+                await WaitForSpokenReview(f, speech, 1);
+                speech.Spoken.Should().ContainSingle().Which.Should().NotContain("Saved body.")
+                    .And.NotContain("Changed elsewhere.").And.NotContain("My draft.").And.NotContain(path);
+            }
+            else { Click(review, choice is "confirm" ? "Update from saved file" : "Cancel"); }
             await host.Controller.WaitForOperation();
             window.Editor.Text.Should().Be(draft, "updating never merges or changes your text");
             File.ReadAllBytes(path).Should().Equal(ArtifactFileDocument.Encode(external, true), "updating saves nothing");

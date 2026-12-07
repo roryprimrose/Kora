@@ -10,6 +10,21 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class ArtifactDirectoryConfigurationServiceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InclusionWritePreservesDefaultAttributionAndAcceptsAnExplicitAnswerInitiator(bool explicitVoice)
+    {
+        var preferences = new Preferences();
+        var audit = new Audit();
+        var service = new ArtifactDirectoryConfigurationService(preferences, audit);
+        var server = new string('d', 64);
+        if (explicitVoice) { service.SetMcpServerIncluded(server, true, SecurityAuditInitiator.VoiceCommand); }
+        else { service.SetMcpServerIncluded(server, true); }
+        service.Load().IncludedMcpServerIds.Should().Contain(server);
+        audit.Events.Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
+            (explicitVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
     [Fact]
     public void CapabilityWritesPreserveOtherSourcesAndServerSuppressionPreservesChildChoices()
     {

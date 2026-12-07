@@ -1,6 +1,7 @@
 using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
 using Kora.Core.Hosting;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora.Application.Definitions;
 
@@ -54,7 +55,8 @@ public sealed partial class OwnedInstructionEditorActions
     public Task<OwnedInstructionSnapshot?> Rename(OwnedInstructionRenameReview review,
         Func<OwnedInstructionRenameReview, CancellationToken, Task<bool>> exactConfirmation,
         Func<OwnedInstructionSnapshot, OwnedInstructionSnapshot, bool> reconcile,
-        Func<bool> eligible, CancellationToken token) =>
+        Func<bool> eligible, CancellationToken token,
+        Func<OwnedInstructionRenameReview, CancellationToken, Task<InstructionMutationAnswer>>? answerConfirmation = null) =>
         admission.Run(eligible, async (request, session, current, admitted) =>
         {
             var native = RenameStore;
@@ -62,16 +64,18 @@ public sealed partial class OwnedInstructionEditorActions
             { throw new InvalidDataException("Rename review belongs to a different owned kind."); }
             if (!ReferenceEquals(review.Candidates, catalogue.Candidates))
             { throw new InvalidOperationException("Rename reference/catalogue consequences changed. Review again."); }
-            if (!await exactConfirmation(review, admitted).ConfigureAwait(false)) { return null; }
+            var answer = answerConfirmation is null ? null
+                : await answerConfirmation(review, admitted).ConfigureAwait(false);
+            if (answer is null ? !await exactConfirmation(review, admitted).ConfigureAwait(false) : !answer.Accepted) { return null; }
             if (!ReferenceEquals(review.Candidates, catalogue.Candidates))
             { throw new InvalidOperationException("Rename reference/catalogue consequences changed during confirmation."); }
-            await admission.Publish(request, session, current, static () => true, admitted).ConfigureAwait(false);
+            await admission.Publish(request, session, current, static () => true, admitted, answer).ConfigureAwait(false);
             var proposal = review.Proposal;
             var audit = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                 Kind == ArtifactKind.Prompt
                     ? review.Recovery is null ? "definition.prompt.rename" : "definition.prompt.recover-rename"
                     : review.Recovery is null ? "definition.instruction.rename" : "definition.instruction.recover-rename",
-                SecurityAuditOutcome.Requested, request.Origin == RequestOrigin.ActivatedVoice
+                SecurityAuditOutcome.Requested, (answer?.CommitOrigin(request.Origin) ?? request.Origin) == RequestOrigin.ActivatedVoice
                     ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, review.AuditTarget);
             auditLog.Write(audit);
             var published = false;
@@ -81,7 +85,7 @@ public sealed partial class OwnedInstructionEditorActions
                 var reloadRevision = catalogue.ReloadFailureRevision;
                 var heldCandidates = review.Candidates.Select(item => Matches(item, proposal.Source.Name)
                     ? item with { IsUseEnabled = false } : item).ToArray();
-                bool RenameCurrent() => current() && catalogue.ReloadFailureRevision == reloadRevision
+                bool RenameCurrent() => current() && (answer is null || answer.IsCurrent()) && catalogue.ReloadFailureRevision == reloadRevision
                     && catalogue.Candidates.SequenceEqual(heldCandidates);
                 HoldRevision(proposal.Source.Name);
                 HoldRevision(proposal.DestinationName, existingOnly: true);
@@ -90,7 +94,7 @@ public sealed partial class OwnedInstructionEditorActions
                     {
                         ValidateRenameNamespace(proposal);
                         return operation();
-                    }, admitted).AsTask();
+                    }, admitted, answer).AsTask();
                 var saved = review.Recovery is null
                     ? await native.Rename(proposal, RenameCurrent, Commit, admitted).ConfigureAwait(false)
                     : await native.RecoverRename(review.Recovery, RenameCurrent, Commit, admitted).ConfigureAwait(false);
@@ -100,7 +104,7 @@ public sealed partial class OwnedInstructionEditorActions
                     if (!reconcile(proposal.Source, saved))
                     { throw new IOException("Renamed source catalogue reconciliation is unconfirmed. Keep both identities held and explicitly reopen/reconcile."); }
                     return true;
-                }, admitted).ConfigureAwait(false);
+                }, admitted, answer).ConfigureAwait(false);
                 auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded, "exact-rename-readback-reconciled"));
                 return saved;
             }

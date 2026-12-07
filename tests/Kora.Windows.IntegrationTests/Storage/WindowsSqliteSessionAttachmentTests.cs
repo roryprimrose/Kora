@@ -17,6 +17,60 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed partial class WindowsSqliteSessionAttachmentTests
 {
     [Theory]
+    [InlineData("voice")]
+    [InlineData("native-review")]
+    [InlineData("copy")]
+    [InlineData("expired")]
+    [InlineData("gate")]
+    [InlineData("generation")]
+    public async Task VoiceRemovalRequiresExactSingleUseVoiceInventoryAndPreservesOrigin(string boundary)
+    {
+        using var fixture = await Initialize();
+        var retained = await Attach(fixture, Encoding.UTF8.GetBytes("VOICE_REMOVE_EXACT_BODY_92763"));
+        fixture.Request = Request(retained.Session, boundary is "native-review" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
+        var review = await fixture.RunAsync(() => fixture.Store.PreviewRemoval(retained.Session, fixture.Token));
+        if (boundary is "copy") { review = review with { }; }
+        if (boundary is "expired") { fixture.Time.Now = fixture.Time.Now.AddMinutes(2); }
+        if (boundary is "generation")
+        {
+            await NewControl(fixture, retained.Session);
+            await fixture.RunAsync(async () =>
+            {
+                await fixture.Store.ChangeIdleLifecycleAsync(fixture.Request, new(1), false, () => true, fixture.Token);
+                await fixture.Tasks.CommitAsync(new(fixture.Request, new(2), HostTaskState.Succeeded), 1, fixture.Token);
+            });
+        }
+        fixture.Request = Request(retained.Session, RequestOrigin.ActivatedVoice);
+        await fixture.RunAsync(async () => await fixture.Store.RecordControlIntentAsync(fixture.Request, fixture.Token));
+        var remove = () => fixture.RunAsync(async () =>
+            await fixture.Store.Remove(fixture.Request, review, () => boundary is not "gate", fixture.Token));
+        if (boundary is "voice")
+        {
+            await remove();
+            (await fixture.RunAsync(() => fixture.Store.ReadAttachment(retained.Session, fixture.Token))).Should().BeNull();
+            new FileInfo(fixture.DatabasePath + "-journal").Length.Should().Be(0);
+            Encoding.UTF8.GetString(File.ReadAllBytes(fixture.DatabasePath)).Should().NotContain("VOICE_REMOVE_EXACT_BODY_92763");
+            var envelope = ReadString(fixture, "SELECT envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;");
+            using var decoded = System.Text.Json.JsonDocument.Parse(envelope);
+            decoded.RootElement.GetProperty("Request").GetProperty("Origin").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+            decoded.RootElement.GetProperty("Audit").GetProperty("Initiator").GetInt32().Should().Be((int)SecurityAuditInitiator.VoiceCommand);
+            envelope.Should().NotContain("VOICE_REMOVE_EXACT_BODY_92763");
+        }
+        else
+        {
+            await remove.Should().ThrowAsync<InvalidOperationException>();
+            if (boundary is "voice")
+            {
+                fixture.Reopen();
+                await fixture.Store.InitializeAsync(fixture.Token);
+                (await fixture.RunAsync(() => fixture.Store.ReadAttachment(retained.Session, fixture.Token))).Should().BeNull();
+            }
+            (await fixture.RunAsync(() => fixture.Store.ReadAttachment(retained.Session, fixture.Token)))!.File.Reference.Should().Be(retained.File.Reference);
+        }
+        await remove.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("# exact café\r\n🙂 retained historical marker\n")]
     public async Task NativeCapturePersistsOriginalBomBytesReopensExactSourceAndCitationsThenRemovesAllOwnedDatabaseCopies(string text)

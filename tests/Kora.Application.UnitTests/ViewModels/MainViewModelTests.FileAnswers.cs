@@ -207,13 +207,18 @@ public sealed partial class MainViewModelTests
         host.FileAnswerVoiceRequested += (_, request) => request.TryBind(() => current,
             () => throw new InvalidOperationException(), () => current = false);
         var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        f.TextToSpeech.BeforeSpeak = () => f.Voice.AfterStart = () => opened.TrySetResult();
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.AfterStart = () =>
+        {
+            f.Voice.AfterStart = null;
+            if (sourceChange) { host.ClearFilePreview(); }
+            else { current = false; }
+            opened.TrySetResult();
+        };
         var run = f.RaiseActivatedTranscriptAsync("Kora, answer file question private", 1);
         await opened.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        if (sourceChange) { host.ClearFilePreview(); }
-        else { current = false; }
         f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
         await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        host.Transcript.Should().Be("Automatic confirmation window closed without an exact reply. Nothing was confirmed.");
         model.AdmissionCalls.Should().Be(0);
         f.Voice.IsCaptureQuiescent.Should().BeTrue();
         await f.RaiseActivatedTranscriptAsync("Kora, confirm file answer", 1);

@@ -8,23 +8,29 @@ namespace Kora;
 internal sealed partial class CustomizationWindowController
 {
     private static readonly JsonSerializerOptions McpEntryJson = new() { WriteIndented = true };
-    private async Task<bool> ConsentMcpRead(CustomizationSource selected, Func<bool> current, CancellationToken token)
+    private async Task<bool> ConsentMcpRead(CustomizationSource selected, Func<bool> current,
+        Action<Kora.Application.Definitions.IInstructionMutationReview.Answer?> admittedAnswer, CancellationToken token)
     {
         if (selected.Scope != CustomizationScope.Kora)
         {
             window!.Status.Text = "Personal and additional MCP files remain metadata-only here. No endpoint, launch configuration or credentials were disclosed. Add one explicit Kora HTTPS entry instead.";
             return false;
         }
+        var decision = ItemDecision("Review private MCP source read",
+            "Read only this exact selected entry into native HTTPS fields. Other entries stay undisclosed and unchanged. "
+            + "Only url and optional type http are editable. Additional root fields and unsupported or sensitive selected-entry fields fail closed. "
+            + "No model disclosure, source inclusion, connection, account, discovery, tool or grant is approved.", current);
         var choice = await window!.Review("Review private MCP source read",
             selected.Name + "\n" + selected.Id + "\n" + selected.Location
             + "\nRead only this exact selected entry into native HTTPS fields. Other entries stay undisclosed and unchanged."
             + "\nOnly url and optional type http are editable. Additional root fields and unsupported or sensitive selected-entry fields fail closed."
             + "\nNo model disclosure, source inclusion, connection, account, discovery, tool or grant is approved.",
-            token, "Read selected HTTPS entry", "Cancel");
+            decision, token, "Show selected HTTPS entry", "Cancel");
         RequireCurrent(current, token);
-        if (choice is not "Read selected HTTPS entry")
+        if (choice is not "Show selected HTTPS entry")
         { window.Status.Text = "MCP source read cancelled. No endpoint was disclosed and nothing was written."; }
-        return choice is "Read selected HTTPS entry";
+        admittedAnswer(decision.Answer);
+        return choice is "Show selected HTTPS entry";
     }
 
     private void ShowMcpFields()

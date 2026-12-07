@@ -27,8 +27,13 @@ public sealed partial class InstructionEditorTests
     [InlineData("catalogue")]
     [InlineData("collision")]
     [InlineData("uncertain")]
+    [InlineData("typed-saved")]
+    [InlineData("typed-review-cancel")]
+    [InlineData("typed-confirm-cancel")]
     public async Task SkillAdaptationUsesExistingPublicationWithExactSourceAndSeparateOneUseReview(string state)
     {
+        var typed = state.StartsWith("typed-", StringComparison.Ordinal);
+        if (typed) { state = state["typed-".Length..]; }
         await using var f = new Fixture();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var files = new CustomizationFiles(CustomizationKind.Skill, CustomizationScope.User);
@@ -74,8 +79,15 @@ public sealed partial class InstructionEditorTests
             }
             return Task.FromResult(state is not "confirm-cancel");
         }
+        async Task<IInstructionMutationReview.Answer> Answer(CancellationToken token)
+        {
+            IInstructionMutationReview.Answer? answer = null;
+            await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.ActivatedVoice, async () =>
+                answer = IInstructionMutationReview.Answer.Capture(await Confirm(token), () => f.Eligible() && draftCurrent));
+            return answer!;
+        }
         var operation = () => service.SaveSkillAdaptation(adaptation, [adaptation.Proposed], Review, Confirm,
-            () => f.Eligible() && draftCurrent, time, cancellation.Token);
+            () => f.Eligible() && draftCurrent, time, cancellation.Token, typed ? Answer : null);
         if (state is "saved")
         {
             var saved = await operation();
@@ -88,6 +100,8 @@ public sealed partial class InstructionEditorTests
             use.IsChangedOutside(destination.Id, adaptation.Proposed.Digest).Should().BeFalse();
             original.Files.Single().Text.Should().Contain("name: example").And.NotContain("attribution:");
             f.Audit.Events.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+            f.Audit.Events.Should().OnlyContain(entry => entry.Initiator ==
+                (typed ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
         }
         else if (state is "review-cancel" or "confirm-cancel")
         { (await operation()).Should().BeNull(); }

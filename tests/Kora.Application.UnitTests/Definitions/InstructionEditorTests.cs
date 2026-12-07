@@ -24,6 +24,45 @@ public sealed partial class InstructionEditorTests : IDisposable
     public InstructionEditorTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BooleanReviewAdapterPreservesNativeChannelAndReadContinuationRequiresCurrentConsent(bool accepted)
+    {
+        IInstructionMutationReview review = new BooleanReview(accepted);
+        var current = true;
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+        {
+            var original = HostActivity.RequireCurrent().Request;
+            var answer = await review.ConfirmAnswer("example", null, null, () => current, CancellationToken.None);
+            answer.Accepted.Should().Be(accepted);
+            answer.Origin.Should().Be(RequestOrigin.LocalUi);
+            if (accepted)
+            {
+                using var continuation = answer.ContinueRead();
+                HostActivity.RequireCurrent().Request.Should().BeSameAs(original);
+            }
+            else { ((Action)(() => answer.ContinueRead())).Should().Throw<InvalidOperationException>(); }
+            current = false;
+            answer.IsCurrent().Should().BeFalse();
+            ((Action)(() => answer.ContinueRead())).Should().Throw<InvalidOperationException>();
+            ((Action)(() => IInstructionMutationReview.Answer.Capture(true, () => current)))
+                .Should().Throw<InvalidOperationException>();
+        });
+        await HostRequestRunner.RunAsync(RequestOrigin.HostSystem, () =>
+        {
+            ((Action)(() => IInstructionMutationReview.Answer.Capture(true, static () => true)))
+                .Should().Throw<InvalidOperationException>();
+            return Task.CompletedTask;
+        });
+    }
+
+    private sealed class BooleanReview(bool accepted) : IInstructionMutationReview
+    {
+        public Task<bool> Confirm(string name, OwnedInstructionSnapshot? expected, ArtifactFileDocument? proposed,
+            CancellationToken token) => Task.FromResult(accepted);
+    }
+
     private static OwnedInstructionSnapshot Snapshot(string body = "Original", bool native = true, ArtifactKind kind = ArtifactKind.Instruction) =>
         new("example", new string('a', 48), new string('b', 48),
             ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
@@ -31,6 +70,54 @@ public sealed partial class InstructionEditorTests : IDisposable
                 kind, "kora-profile", "example"));
     private static ArtifactDefinition Candidate(OwnedInstructionSnapshot snapshot) =>
         snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision };
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi, RequestOrigin.ActivatedVoice, false)]
+    [InlineData(RequestOrigin.LocalUi, RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.LocalUi, RequestOrigin.ActivatedVoice, true)]
+    public async Task SaveCarriesTheAdmittedAnswerAlongsideTheOriginalRequestAndRejectsRevocation(
+        RequestOrigin start, RequestOrigin reply, bool revoke)
+    {
+        await using var f = new Fixture();
+        var live = true;
+        var source = f.Files.Current!;
+        var proposed = f.Actions.PrepareSave(source.Name, source, Snapshot("Changed").Document.Text);
+        HostRequest? original = null;
+        f.Audit.BeforeWrite = entry =>
+        {
+            if (entry.Outcome == SecurityAuditOutcome.Requested)
+            {
+                HostActivity.RequireCurrent().Request.Should().BeSameAs(original);
+                if (revoke) { live = false; }
+            }
+        };
+        var operation = () => HostRequestRunner.RunAsync(start, async () =>
+        {
+            var result = await f.Actions.Save(source.Name, source, proposed,
+                _ => throw new InvalidOperationException("Use the admitted answer."),
+                f.Eligible, CancellationToken.None, async _ =>
+                {
+                    original = HostActivity.RequireCurrent().Request;
+                    IInstructionMutationReview.Answer? answer = null;
+                    await HostRequestRunner.RunAsync(reply, () =>
+                    {
+                        answer = IInstructionMutationReview.Answer.Capture(true, () => live);
+                        return Task.CompletedTask;
+                    });
+                    HostActivity.RequireCurrent().Request.Should().BeSameAs(original);
+                    return answer!;
+                });
+            result.Published.Should().BeTrue();
+        });
+        if (revoke) { await operation.Should().ThrowAsync<InvalidOperationException>(); }
+        else { await operation(); }
+        f.Files.Writes.Should().Be(revoke ? 0 : 1);
+        f.Audit.Events.Should().OnlyContain(entry => entry.Initiator ==
+            (start == RequestOrigin.ActivatedVoice || reply == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+        if (revoke) { f.Audit.Events.Should().NotContain(entry => entry.Outcome == SecurityAuditOutcome.Succeeded); }
+    }
 
     private static Task<InstructionWriteResult> Save(Fixture f, OwnedInstructionSnapshot? original, string? draft, Review review) =>
         SaveWithCancellation(f, original, draft, review, TestContext.Current.CancellationToken);
@@ -350,7 +437,7 @@ public sealed partial class InstructionEditorTests : IDisposable
     private sealed class Fixture : IAsyncDisposable
     {
         internal readonly AudioControlTestStore Control = new();
-        internal readonly Files Files = new();
+        internal readonly Files Files;
         internal readonly Audit Audit = new();
         internal readonly InstructionRevisionCatalogue Revisions;
         internal readonly ArtifactCatalogue Catalogue;
@@ -359,19 +446,37 @@ public sealed partial class InstructionEditorTests : IDisposable
         internal readonly OwnedInstructionEditorActions Actions;
         internal bool Open = true;
         internal bool Eligible() => Open;
-        internal Fixture(ArtifactKind kind = ArtifactKind.Instruction, IArtifactUsePolicy? usePolicy = null)
+        internal Fixture(ArtifactKind kind = ArtifactKind.Instruction, IArtifactUsePolicy? usePolicy = null, bool promptRename = false)
         {
+            Files = new();
             Files.Current = Snapshot(kind: kind);
             Revisions = new(State, kind);
             Catalogue = new(Revisions.Reconcile([Candidate(Files.Current!)]), usePolicy);
             Admission = new(Control, Control, new HostTaskCoordinator(Control));
-            Actions = new(Files, Admission, Revisions, Catalogue, Audit, new BuiltInCommandRouter(new BuiltInCommandCatalog()), kind);
+            IOwnedInstructionStore store = promptRename ? new PromptRenameFiles(Files) : Files;
+            Actions = new(store, Admission, Revisions, Catalogue, Audit, new BuiltInCommandRouter(new BuiltInCommandCatalog()), kind);
         }
         public ValueTask DisposeAsync()
         {
             Catalogue.Dispose();
             return Admission.DisposeAsync();
         }
+    }
+
+    private sealed class PromptRenameFiles(Files files) : IOwnedInstructionStore, IOwnedPromptRenameStore
+    {
+        public Task<IReadOnlyList<string>> List(CancellationToken token) => files.List(token);
+        public Task<OwnedInstructionSnapshot?> Read(string name, CancellationToken token) => files.Read(name, token);
+        public Task<InstructionWriteResult> Write(string name, OwnedInstructionSnapshot? expected, ArtifactFileDocument? replacement,
+            Func<bool> eligible, Func<Func<InstructionWriteResult>, Task<InstructionWriteResult>> commit, CancellationToken token) =>
+            files.Write(name, expected, replacement, eligible, commit, token);
+        public Task<OwnedInstructionSnapshot> Rename(OwnedInstructionRename proposal, Func<bool> eligible,
+            Func<Func<OwnedInstructionSnapshot>, Task<OwnedInstructionSnapshot>> commit, CancellationToken token) =>
+            files.Rename(proposal, eligible, commit, token);
+        public Task<OwnedInstructionRenameRecovery?> ReadRenameRecovery(CancellationToken token) => files.ReadRenameRecovery(token);
+        public Task<OwnedInstructionSnapshot> RecoverRename(OwnedInstructionRenameRecovery recovery, Func<bool> eligible,
+            Func<Func<OwnedInstructionSnapshot>, Task<OwnedInstructionSnapshot>> commit, CancellationToken token) =>
+            files.RecoverRename(recovery, eligible, commit, token);
     }
 
     private sealed partial class Files : IOwnedInstructionStore, IOwnedInstructionRenameStore
@@ -428,7 +533,12 @@ public sealed partial class InstructionEditorTests : IDisposable
         internal bool Confirmed = true;
         internal int Confirmations;
         internal Action<int>? BeforeConfirm;
+        internal Func<Func<bool>, Task<IInstructionMutationReview.Answer>>? Answer;
         public Task<bool> Confirm(string name, OwnedInstructionSnapshot? expected, ArtifactFileDocument? proposed, CancellationToken token)
         { Confirmations++; BeforeConfirm?.Invoke(Confirmations); return Task.FromResult(Confirmed); }
+        public async Task<IInstructionMutationReview.Answer> ConfirmAnswer(string name, OwnedInstructionSnapshot? expected,
+            ArtifactFileDocument? proposed, Func<bool> current, CancellationToken token) =>
+            Answer is null ? IInstructionMutationReview.Answer.Capture(await Confirm(name, expected, proposed, token), current)
+                : await Answer(current);
     }
 }

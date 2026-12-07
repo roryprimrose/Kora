@@ -68,6 +68,9 @@ public sealed class ArtifactDirectoryConfigurationService(
     }
 
     public ArtifactDirectorySettings SetMcpServerIncluded(string serverId, bool included)
+        => SetMcpServerIncluded(serverId, included, SecurityAuditInitiator.LocalUser);
+
+    public ArtifactDirectorySettings SetMcpServerIncluded(string serverId, bool included, SecurityAuditInitiator initiator)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serverId);
         lock (gate)
@@ -79,7 +82,7 @@ public sealed class ArtifactDirectoryConfigurationService(
                 return settings;
             }
             return SetMcpCapabilities(serverId, included, settings.McpCapabilities,
-                settings.McpCapabilities.Fingerprint(serverId));
+                settings.McpCapabilities.Fingerprint(serverId), initiator);
         }
     }
 
@@ -117,6 +120,10 @@ public sealed class ArtifactDirectoryConfigurationService(
 
     public ArtifactDirectorySettings SetMcpCapabilities(string serverId, bool included,
         McpCapabilitySelection proposed, string expectedFingerprint)
+        => SetMcpCapabilities(serverId, included, proposed, expectedFingerprint, SecurityAuditInitiator.LocalUser);
+
+    private ArtifactDirectorySettings SetMcpCapabilities(string serverId, bool included,
+        McpCapabilitySelection proposed, string expectedFingerprint, SecurityAuditInitiator initiator)
     {
         ArgumentNullException.ThrowIfNull(proposed);
         lock (gate)
@@ -140,7 +147,7 @@ public sealed class ArtifactDirectoryConfigurationService(
             if (included) { includedIds = includedIds.Append(serverId); }
             return Save(new(settings.SkillDirectories, settings.InstructionDirectories, settings.PromptDirectories,
                 settings.AgentDirectories, settings.McpConfigurationFiles, includedIds.ToArray(),
-                settings.UseDefaultDirectories, selection));
+                settings.UseDefaultDirectories, selection), initiator);
         }
     }
 
@@ -171,7 +178,8 @@ public sealed class ArtifactDirectoryConfigurationService(
         }
     }
 
-    private ArtifactDirectorySettings Save(ArtifactDirectorySettings proposed)
+    private ArtifactDirectorySettings Save(ArtifactDirectorySettings proposed,
+        SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser)
     {
         Volatile.Write(ref descriptorObservation, new(checked(descriptorObservation.Revision + 1), false));
         var audit = new SecurityAuditEvent(
@@ -179,7 +187,7 @@ public sealed class ArtifactDirectoryConfigurationService(
                 SecurityAuditCategory.ConfigurationWrite,
                 "configuration.artifact-sources",
                 SecurityAuditOutcome.Requested,
-                SecurityAuditInitiator.LocalUser,
+                initiator,
                 "preferences.device-local");
         auditLog.Write(audit);
         try

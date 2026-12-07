@@ -220,15 +220,20 @@ public sealed partial class CustomizationWindowTests
     [InlineData("complete")]
     [InlineData("privacy")]
     [InlineData("withdraw")]
+    [InlineData("spoken")]
     [InlineData("owner")]
     [InlineData("call")]
     public Task PersonalOriginalRequiresRegistrationAndSeparateSaveWithDirtyConflictRecovery(string state) => HeadlessSession.RunAsync(async () =>
     {
         var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
         Directory.CreateDirectory(parent);
-        using var f = new NativeUxFixtureSession(parent);
+        using var f = new NativeUxFixtureSession(parent, syntheticVoice: state is "spoken");
+        var speech = new SelectedSourceSpeech();
+        if (state is "spoken") { f.SpeechOverride = speech; }
         var calls = new OriginalCallState();
         await f.InitializeAsync(null, callState: calls);
+        if (state is "spoken")
+        { f.Main.BindVoiceOwnershipGate(() => true); await f.Main.SetVoiceConsentAsync(true); }
         await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));
         var profile = Path.Combine(f.LocalRoot, "personal-editor-profile");
         var directory = Path.Combine(profile, "Code", "User", "prompts");
@@ -358,7 +363,12 @@ public sealed partial class CustomizationWindowTests
             (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(external, true));
             var comparison = await BeginReview("Compare external");
             comparison.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(external).And.Contain(proposed);
-            Choose(comparison, "Keep draft");
+            if (state is "spoken")
+            {
+                await SayItemDecision(f, "Keep draft");
+                await WaitForSpokenReview(f, speech, 1);
+            }
+            else { Choose(comparison, "Keep draft"); }
             await controller.WaitForOperation();
             editor.Editor.Text.Should().Be(proposed);
             comparison = await BeginReview("Compare external");
@@ -368,7 +378,15 @@ public sealed partial class CustomizationWindowTests
             editor.Status.Text.Should().Contain("changed again");
             editor.Editor.Text.Should().Be(proposed);
             comparison = await BeginReview("Compare external");
-            Choose(comparison, "Rebase complete draft");
+            if (state is "spoken")
+            {
+                await SayItemDecision(f, "Rebase complete draft");
+                await WaitForSpokenReview(f, speech, 2);
+                speech.Spoken.Should().OnlyContain(summary => !summary.Contains(path, StringComparison.Ordinal)
+                    && !summary.Contains("Exact retained draft.", StringComparison.Ordinal)
+                    && !summary.Contains("External source.", StringComparison.Ordinal));
+            }
+            else { Choose(comparison, "Rebase complete draft"); }
             await controller.WaitForOperation();
             editor.Status.Text.Should().Contain("Nothing written or enabled");
             saveReview = await BeginReview("Save");

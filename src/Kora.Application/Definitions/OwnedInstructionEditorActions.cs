@@ -2,6 +2,7 @@
 using Kora.Core.Auditing;
 using Kora.Core.Hosting;
 using Kora.Core.Commands;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora.Application.Definitions;
 
@@ -55,20 +56,23 @@ public sealed partial class OwnedInstructionEditorActions(
 
     public Task<InstructionWriteResult> Save(string name, OwnedInstructionSnapshot? expected,
         ArtifactFileDocument? replacement, Func<CancellationToken, Task<bool>> exactConfirmation,
-        Func<bool> eligible, CancellationToken token) =>
+        Func<bool> eligible, CancellationToken token,
+        Func<CancellationToken, Task<InstructionMutationAnswer>>? answerConfirmation = null) =>
         admission.Run(eligible, async (request, session, current, admitted) =>
         {
             if (expected is not null && expected.Document.Definition.Kind != Kind
                 || replacement is not null && replacement.Definition.Kind != Kind)
             { throw new InvalidDataException("The exact mutation belongs to a different owned kind."); }
-            if (!await exactConfirmation(admitted).ConfigureAwait(false))
+            var answer = answerConfirmation is null
+                ? null : await answerConfirmation(admitted).ConfigureAwait(false);
+            if (answer is null ? !await exactConfirmation(admitted).ConfigureAwait(false) : !answer.Accepted)
             { return new InstructionWriteResult(false, false, false, expected); }
             admitted.ThrowIfCancellationRequested();
-            await admission.Publish(request, session, current, static () => true, admitted).ConfigureAwait(false);
+            await admission.Publish(request, session, current, static () => true, admitted, answer).ConfigureAwait(false);
             var audit = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                 replacement is null ? Kind == ArtifactKind.Instruction ? "definition.instruction.delete" : "definition.prompt.delete"
                     : Kind == ArtifactKind.Instruction ? "definition.instruction.save" : "definition.prompt.save",
-                SecurityAuditOutcome.Requested, request.Origin == RequestOrigin.ActivatedVoice
+                SecurityAuditOutcome.Requested, (answer?.CommitOrigin(request.Origin) ?? request.Origin) == RequestOrigin.ActivatedVoice
                     ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
                 Kind == ArtifactKind.Instruction ? "definition.owned-instruction" : "definition.owned-prompt");
             auditLog.Write(audit);
@@ -79,10 +83,11 @@ public sealed partial class OwnedInstructionEditorActions(
             try
             {
                 if (!unchanged) { HoldRevision(name); }
-                var result = await store.Write(name, expected, replacement, current,
-                    operation => admission.Publish(request, session, current, operation, admitted).AsTask(), admitted).ConfigureAwait(false);
+                bool WriteCurrent() => current() && (answer is null || answer.IsCurrent());
+                var result = await store.Write(name, expected, replacement, WriteCurrent,
+                    operation => admission.Publish(request, session, WriteCurrent, operation, admitted, answer).AsTask(), admitted).ConfigureAwait(false);
                 publicationObserved = result.Published;
-                await admission.Publish(request, session, current, static () => true, admitted).ConfigureAwait(false);
+                await admission.Publish(request, session, current, static () => true, admitted, answer).ConfigureAwait(false);
                 if (result.Conflict) { HoldRevision(name); }
                 auditLog.Write(audit.WithOutcome(result.Conflict ? SecurityAuditOutcome.Failed : SecurityAuditOutcome.Succeeded,
                     result.Conflict ? "base-conflict" : null));

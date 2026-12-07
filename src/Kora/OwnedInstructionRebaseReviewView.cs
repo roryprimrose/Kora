@@ -31,13 +31,9 @@ internal sealed class OwnedInstructionRebaseReviewView : UserControl
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new(0, 10) };
         var confirm = new Button { Content = "Update from saved file" };
         AutomationProperties.SetName(confirm, "Compare future saves with the saved file now. Your changes stay as they are and nothing is saved.");
-        confirm.Click += (_, _) =>
-        {
-            if (current is null) { return; }
-            if (Current()) { DecisionRequested?.Invoke(true); } else { Withdraw(); }
-        };
+        confirm.Click += (_, _) => Answer(true);
         var cancel = new Button { Content = "Cancel" };
-        cancel.Click += (_, _) => { if (current is not null) { DecisionRequested?.Invoke(false); } };
+        cancel.Click += (_, _) => Answer(false);
         buttons.Children.Add(confirm); buttons.Children.Add(cancel);
         DockPanel.SetDock(buttons, Dock.Bottom);
         root.Children.Add(buttons);
@@ -68,6 +64,12 @@ internal sealed class OwnedInstructionRebaseReviewView : UserControl
     }
 
     internal void Start() { if (Current()) { timer.Start(); } else { Withdraw(); } }
+    internal void Answer(bool accepted)
+    {
+        if (current is null) { return; }
+        if (!accepted || Current()) { DecisionRequested?.Invoke(accepted); }
+        else { Withdraw(); }
+    }
     private bool Current() => current?.Invoke() == true;
     private void OnTick(object? sender, EventArgs args) { if (!Current()) { Withdraw(); } }
 

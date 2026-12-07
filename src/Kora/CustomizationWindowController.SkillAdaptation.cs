@@ -1,4 +1,5 @@
 using System.Text;
+using Kora.Application.Definitions;
 
 using Kora.Core.Customizations;
 
@@ -31,7 +32,7 @@ internal sealed partial class CustomizationWindowController
         selectedFile = null;
         draftRevision++;
         ShowDraft();
-        window.Status.Text = "Kora adaptation draft only. Original untouched; attribution is fixed. Optionally edit plain guidance, then Review and save for complete source/proposal review and separate disabled publication confirmation. No model or runtime authority is used.";
+        window.Status.Text = "Kora adaptation draft only. Original untouched; attribution is fixed. Optionally edit plain guidance, then Review and save for complete source/proposal review and separate confirmation. Its switch is on after saving. No model or runtime authority is used.";
     }
 
     private async Task<bool> SaveAdaptation(Func<bool> current, CancellationToken token)
@@ -45,7 +46,7 @@ internal sealed partial class CustomizationWindowController
         bool Exact() => current() && revision == draftRevision && ReferenceEquals(skillAdaptation, proposal)
             && source == proposal.Destination && ReferenceEquals(catalogue.SourceCandidates, adaptationCatalogue)
             && catalogue.ReloadFailureRevision == adaptationReloadFailure;
-        var review = new StringBuilder("CREATE A NEW DISABLED KORA SKILL\nOriginal remains untouched. No model disclosure, tools, grants, dependency authority or activation are inherited.\n"
+        var review = new StringBuilder("CREATE A NEW KORA SKILL. ITS SWITCH IS ON AFTER SAVING.\nOriginal remains untouched. No model disclosure, tools, grants, dependency authority or activation are inherited.\n"
             + "\nORIGINAL SOURCE\n" + proposal.Original.Source.Location
             + "\n\nHOST-CHOSEN OWNED DESTINATION\n" + proposal.Destination.Location);
         foreach (var file in proposal.Original.Files)
@@ -54,18 +55,27 @@ internal sealed partial class CustomizationWindowController
         { review.Append("\n\nCOMPLETE PROPOSED ").Append(file.Name).Append('\n').Append(file.Text); }
         try
         {
-            var saved = await management.SaveSkillAdaptation(proposal, files,
-                async admitted => await ReviewWrite("Review complete skill adaptation", review.ToString(), proposal.Destination, files,
-                    "Creates a new skill with credit to " + proposal.Original.Source.Name + " at " + proposal.Original.Source.Location
-                    + ". The original stays unchanged. No tools or grants are inherited. This step does not save it.",
-                    "Continue to separate save confirmation", Exact, null, admitted) is "Continue to separate save confirmation",
-                async admitted => await ReviewWrite("Confirm skill adaptation", review.ToString()
+            async Task<IInstructionMutationReview.Answer> Confirm(CancellationToken admitted)
+            {
+                var accepted = await ReviewWrite("Confirm skill adaptation", review.ToString()
                     + "\n\nSave this adaptation as a new skill? An existing skill is never overwritten.",
                     proposal.Destination, files, "Creates a new skill with credit to " + proposal.Original.Source.Name
                     + " at " + proposal.Original.Source.Location
                     + ". The original stays unchanged. No existing skill is overwritten. Its switch is on. Saving does not run it or grant tools.",
-                    "Save new skill", Exact, null, admitted) is "Save new skill",
-                Exact, TimeProvider.System, token);
+                    "Save new skill", Exact, null, admitted,
+                    decisionEffect: "Creates a new skill with credit to " + proposal.Original.Source.Name
+                        + ". The original stays unchanged. No existing skill is overwritten. Its switch is on. Saving does not run it or grant tools.") is "Save new skill";
+                return writeAnswer ?? IInstructionMutationReview.Answer.Capture(accepted, Exact);
+            }
+            var saved = await management.SaveSkillAdaptation(proposal, files,
+                async admitted => await ReviewWrite("Review complete skill adaptation", review.ToString(), proposal.Destination, files,
+                    "Creates a new skill with credit to " + proposal.Original.Source.Name + " at " + proposal.Original.Source.Location
+                    + ". The original stays unchanged. No tools or grants are inherited. This step does not save it.",
+                    "Continue to separate save confirmation", Exact, null, admitted,
+                    decisionEffect: "Creates a new skill with credit to " + proposal.Original.Source.Name
+                        + ". The original stays unchanged. No tools or grants are inherited. This step does not save it. Its switch is on after saving.") is "Continue to separate save confirmation",
+                async admitted => (await Confirm(admitted)).Accepted,
+                Exact, TimeProvider.System, token, Confirm);
             if (saved is null) { return false; }
             RequireCurrent(Exact, token);
             skillAdaptation = null;

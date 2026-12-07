@@ -14,6 +14,19 @@ internal sealed partial class CustomizationWindowController
     private CustomizationView.SpokenDecision ItemDecision(string operation, string consequence, Func<bool> current) =>
         new(main, (source?.Name ?? window!.Kind.ToString()) + ". " + operation + ". " + consequence, current);
 
+    private async Task<InstructionMutationAnswer?> ReviewAuthoring(string title, string text, string consequence,
+        string choice, Func<bool> current, CancellationToken token)
+    {
+        using var handover = voiceRequest?.OpenAuthoringDecision(choice, TimeProvider.System);
+        var decision = new CustomizationView.SpokenDecision(main,
+            source!.Kind + " " + source.Name + ". " + consequence, current)
+        { IsAuthoring = true, AuthoringDecision = handover };
+        var result = await window!.Review(title, text, decision, token, choice, "Cancel");
+        if (!string.Equals(result, choice, StringComparison.Ordinal)) { return null; }
+        if (decision.Answer is null) { handover?.Accept(choice, Kora.Core.Hosting.RequestOrigin.LocalUi); }
+        return decision.Answer ?? InstructionMutationAnswer.Capture(true, current);
+    }
+
     private bool IsSpokenWriteReview() => pendingCommand?.Operation switch
     {
         "Delete" or "SaveAdaptation" => true,

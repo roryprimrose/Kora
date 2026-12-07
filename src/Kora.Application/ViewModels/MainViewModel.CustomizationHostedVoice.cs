@@ -14,6 +14,8 @@ public sealed partial class MainViewModel
         public IReadOnlyList<string>? Choices { get; init; }
         public string? DecisionReadback { get; init; }
         public Func<string, RequestOrigin, Func<bool>, Task>? AnswerChoiceAsync { get; init; }
+        public bool IsAuthoring { get; init; }
+        public CustomizationVoiceRequest.AuthoringDecision? AuthoringDecision { get; init; }
     }
 
     private sealed record CustomizationItemDecisionCapture(Func<bool> StableInput, Func<bool> Channel)
@@ -49,6 +51,32 @@ public sealed partial class MainViewModel
     private CustomizationHostedReviewTarget? customizationHostedReview;
     private bool customizationHostedReplyPending;
     private bool customizationReadbackCompleted;
+    private bool customizationAuthoringBusy;
+
+    public bool IsCustomizationAuthoringReply(string text) => customizationHostedReview is { IsAuthoring: true } target
+        && CustomizationCommand.Parse(text, AssistantName) is { Operation: "HostedDecision" } command
+        && target.Choices?.Contains(command.Text, StringComparer.Ordinal) == true;
+
+    public Func<bool> CaptureCustomizationAuthoringObservation()
+    {
+        var text = CommandText;
+        var inputRevision = Interlocked.Read(ref promptInputRevision);
+        var answers = Interlocked.Read(ref customizationItemAnswerRevision);
+        var admission = CaptureManualCallInput(HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi, CallPolicyRevision);
+        var input = CaptureSkillReviewEligibility(admission with { Eligible = admission.SkillQuestionEligible });
+        var name = assistantNameConfiguration.Get().Revision;
+        var configuration = CaptureCustomizationHostedConfiguration();
+        return () =>
+        {
+            var currentText = CommandText;
+            if (IsCustomizationAuthoringReply(currentText)) { text = currentText; }
+            return input() && CanRevealPrivatePresentation && !IsProtectedCall
+                && assistantNameConfiguration.Get().Revision == name && configuration()
+                && string.Equals(currentText, text, StringComparison.Ordinal)
+                && inputRevision + Interlocked.Read(ref customizationItemAnswerRevision) - answers
+                    == Interlocked.Read(ref promptInputRevision);
+        };
+    }
 
     private Func<bool> CaptureCustomizationReviewContinuation()
     {
@@ -78,6 +106,8 @@ public sealed partial class MainViewModel
         { throw new InvalidOperationException("One exact selected-source review already owns the reply target."); }
         customizationHostedReview = target;
         customizationReadbackCompleted = false;
+        customizationAuthoringBusy = target.IsAuthoring && IsBusy;
+        if (customizationAuthoringBusy) { IsBusy = false; }
     }
 
     public async Task ReadCustomizationReview(CustomizationHostedReviewTarget target, CancellationToken token)
@@ -101,7 +131,12 @@ public sealed partial class MainViewModel
 
     public void ReleaseCustomizationHostedReview(CustomizationHostedReviewTarget target)
     {
-        if (ReferenceEquals(customizationHostedReview, target)) { customizationHostedReview = null; }
+        if (ReferenceEquals(customizationHostedReview, target))
+        {
+            customizationHostedReview = null;
+            if (customizationAuthoringBusy) { IsBusy = true; }
+            customizationAuthoringBusy = false;
+        }
     }
 
     private async Task AnswerCustomizationHostedReview(CustomizationCommand command, Func<bool> admitted)

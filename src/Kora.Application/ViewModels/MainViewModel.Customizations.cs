@@ -7,6 +7,13 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private static readonly HashSet<string> CustomizationVoiceReviewOperations = new(StringComparer.Ordinal)
+    {
+        "Delete", "SaveAdaptation", "Save", "RegisterInstructionOriginal", "WithdrawInstructionOriginal",
+        "SaveInstructionOriginal", "SaveMcpServer", "Select", "Reload", "Create", "Rename", "Finish rename",
+        "Restore previous version", "Update from saved file", "Refine",
+    };
+
     public event Func<CustomizationCommand, Task>? CustomizationRequested;
     private Func<Task<bool>>? customizationShutdown;
     public void BindCustomizationShutdown(Func<Task<bool>>? shutdown) => customizationShutdown = shutdown;
@@ -95,8 +102,11 @@ public sealed partial class MainViewModel
             && voiceOwnershipEligible() && Interlocked.Read(ref voiceOwnershipBindingRevision) == ownership;
     }
 
-    private void CaptureCustomizationVoice(CustomizationVoiceTarget? target) =>
+    private void CaptureCustomizationVoice(CustomizationVoiceTarget? target)
+    {
+        customizationHostedReview?.AuthoringDecision?.Capture(voiceRecognition.Generation);
         Volatile.Write(ref capturedCustomizationVoiceTarget, target);
+    }
 
     private async Task ExecuteCustomizationVoice(CustomizationVoiceTarget? target, string text)
     {
@@ -126,9 +136,7 @@ public sealed partial class MainViewModel
         if (CustomizationRequested is { } handler)
         {
             if (HostActivity.RequireCurrent().Request.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
-                && command.Operation is "Delete" or "SaveAdaptation" or "Save"
-                    or "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal" or "SaveMcpServer"
-                    or "Select" or "Reload" or "Create" or "Rename" or "Finish rename" or "Restore previous version" or "Update from saved file")
+                && CustomizationVoiceReviewOperations.Contains(command.Operation))
             {
                 if (!command.HasActivation || !admitted())
                 {
@@ -140,7 +148,8 @@ public sealed partial class MainViewModel
                     ReviewContinuation = command.Operation is "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal"
                         ? CaptureInstructionOriginalReview().IsCurrent
                         : command.Operation is "SaveMcpServer" ? CaptureMcpSaveReview().IsCurrent
-                        : command.Operation is "Select" or "Reload" or "Create" or "Rename" or "Finish rename" or "Restore previous version" or "Update from saved file"
+                        : string.Equals(command.Operation, "Refine", StringComparison.Ordinal)
+                            || command.Operation is "Select" or "Reload" or "Create" or "Rename" or "Finish rename" or "Restore previous version" or "Update from saved file"
                             ? CaptureCustomizationItemDecision() : CaptureCustomizationReviewContinuation(),
                 };
             }

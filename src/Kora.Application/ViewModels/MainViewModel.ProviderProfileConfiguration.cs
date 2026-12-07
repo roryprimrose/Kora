@@ -34,6 +34,7 @@ public sealed partial class MainViewModel
     private long providerFieldPreviewCallRevision;
     private long providerServiceDraftRevision;
     private long providerFieldPreviewSelectionRevision;
+    private long providerProfileSynchronizations;
     private ProviderProfileOption? selectedProviderReasoningField;
     private ProviderProfileOption? selectedProviderContextField;
 
@@ -240,7 +241,16 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void OnProviderProfileConfigurationChanged(object? sender, EventArgs args) => uiDispatcher.Post(SynchronizeProviderProfileConfiguration);
+    private void OnProviderProfileConfigurationChanged(object? sender, EventArgs args)
+    {
+        // A synchronization that starts after this change already shows it. Repeating it later would undo the page's
+        // newer selection, such as the service a Settings refresh just checked.
+        var observed = Interlocked.Read(ref providerProfileSynchronizations);
+        uiDispatcher.Post(() =>
+        {
+            if (Interlocked.Read(ref providerProfileSynchronizations) == observed) { SynchronizeProviderProfileConfiguration(); }
+        });
+    }
     private void OnProviderSuggestionChanged(object? sender, EventArgs args) => uiDispatcher.Post(() =>
     {
         if (disposed) { return; }
@@ -250,6 +260,7 @@ public sealed partial class MainViewModel
     private void SynchronizeProviderProfileConfiguration()
     {
         if (disposed) { return; }
+        Interlocked.Increment(ref providerProfileSynchronizations);
         // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
         OnPropertyChanged(nameof(ProviderServiceChoices));
         SelectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == providerProfileConfiguration!.Get().Desired?.Service);

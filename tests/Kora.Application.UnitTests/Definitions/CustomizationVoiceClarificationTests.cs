@@ -16,6 +16,111 @@ namespace Kora.Application.UnitTests.Definitions;
 [Collection("Host tracing")]
 public sealed class CustomizationVoiceClarificationTests
 {
+    [Theory]
+    [InlineData("Interpret editor intent", false)]
+    [InlineData("Send for local authoring", true)]
+    [InlineData("Use proposed draft", true)]
+    public void AuthoringDecisionTransfersOnlyItsSingleAdmittedCapture(string label, bool voice)
+    {
+        var generation = 7L;
+        var request = new CustomizationVoiceRequest(new(new(CustomizationKind.Instruction, CustomizationScope.Kora,
+            "example", "example.instructions.md", false, false), () => true), "private",
+            HostRequest.Create(RequestOrigin.ActivatedVoice), () => true, () => generation);
+        using var decision = request.OpenAuthoringDecision(label, TimeProvider.System);
+        request.IsAuthoringDecisionCurrent.Should().BeTrue();
+        if (voice)
+        {
+            generation++;
+            request.IsCurrent.Should().BeFalse();
+            decision.Capture(generation);
+            request.IsAuthoringDecisionCurrent.Should().BeTrue();
+        }
+        decision.Accept(label, voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        request.IsCurrent.Should().BeTrue();
+        request.IsAuthoringDecisionCurrent.Should().BeFalse();
+        decision.IsCurrent.Should().BeFalse();
+        decision.Dispose();
+        request.IsCurrent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("generic")]
+    [InlineData("other")]
+    [InlineData("expired")]
+    [InlineData("authority")]
+    [InlineData("target")]
+    [InlineData("generation")]
+    [InlineData("missing-capture")]
+    [InlineData("native-after-capture")]
+    [InlineData("other-origin")]
+    [InlineData("duplicate-capture")]
+    [InlineData("skipped-generation")]
+    [InlineData("foreign-generation")]
+    [InlineData("expired-capture")]
+    [InlineData("cancel")]
+    public void AuthoringDecisionRejectsWrongStaleOrUnadmittedReplies(string state)
+    {
+        var generation = 0L;
+        var admitted = true;
+        var target = new CustomizationVoiceTarget(new(CustomizationKind.Instruction, CustomizationScope.Kora,
+            "example", "example.instructions.md", false, false), () => true);
+        var request = new CustomizationVoiceRequest(target, "private", HostRequest.Create(RequestOrigin.ActivatedVoice),
+            () => admitted, () => generation);
+        var time = new QuestionReplyFixture.ReplyTime();
+        using var decision = request.OpenAuthoringDecision("Send for local authoring", time);
+        if (state is "expired-capture") { time.Advance(TimeSpan.FromMinutes(2)); }
+        if (state is not ("missing-capture" or "other-origin"))
+        {
+            generation += state is "skipped-generation" ? 2 : 1;
+            decision.Capture(state is "foreign-generation" ? generation + 1 : generation);
+        }
+        switch (state)
+        {
+            case "expired": time.Advance(TimeSpan.FromMinutes(2)); break;
+            case "authority": admitted = false; break;
+            case "target": target.Retire(); break;
+            case "generation": generation++; break;
+            case "duplicate-capture": decision.Capture(generation); break;
+        }
+        var label = state is "generic" ? "yes" : state is "other" ? "Use proposed draft"
+            : state is "cancel" ? "Cancel" : "Send for local authoring";
+        var origin = state is "native-after-capture" ? RequestOrigin.LocalUi
+            : state is "other-origin" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice;
+        Action accept = () => decision.Accept(label, origin);
+        if (state is "cancel") { accept(); }
+        else { accept.Should().Throw<InvalidOperationException>(); }
+        request.IsCurrent.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("untouched")]
+    [InlineData("captured")]
+    [InlineData("lost")]
+    [InlineData("invalid-label")]
+    [InlineData("duplicate")]
+    [InlineData("retired")]
+    public void AuthoringDecisionDisposalCannotRenewLostInputOrOverlapAnotherDecision(string state)
+    {
+        var generation = 0L;
+        var request = new CustomizationVoiceRequest(new(new(CustomizationKind.Instruction, CustomizationScope.Kora,
+            "example", "example.instructions.md", false, false), () => true), "private",
+            HostRequest.Create(RequestOrigin.ActivatedVoice), () => true, () => generation);
+        if (state is "retired") { request.Retire(); }
+        if (state is "invalid-label" or "retired")
+        {
+            ((Action)(() => request.OpenAuthoringDecision(state is "invalid-label" ? "Save" : "Use proposed draft",
+                TimeProvider.System))).Should().Throw<InvalidOperationException>();
+            return;
+        }
+        using var decision = request.OpenAuthoringDecision("Use proposed draft", TimeProvider.System);
+        if (state is "duplicate")
+        { ((Action)(() => request.OpenAuthoringDecision("Use proposed draft", TimeProvider.System))).Should().Throw<InvalidOperationException>(); }
+        if (state is "captured" or "lost") { generation++; }
+        if (state is "captured") { decision.Capture(generation); }
+        decision.Dispose();
+        request.IsCurrent.Should().Be(state is "untouched" or "duplicate");
+    }
+
     [Fact]
     public void Other_input_channels_cannot_be_relabelled_as_editor_voice()
     {

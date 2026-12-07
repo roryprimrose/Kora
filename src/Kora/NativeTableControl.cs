@@ -243,6 +243,7 @@ internal sealed partial class NativeTableControl : StackPanel
             return;
         }
         target.BringIntoView();
+        target.UpdateLayout();
         if (!Admit()) { return; }
         var focused = target.Focus();
         if (!Admit()) { return; }

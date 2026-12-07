@@ -29,6 +29,9 @@ public sealed class CustomizationTests
     [InlineData("Keep draft")]
     [InlineData("Rebase complete draft")]
     [InlineData("Discard and reload")]
+    [InlineData("Interpret editor intent")]
+    [InlineData("Send for local authoring")]
+    [InlineData("Use proposed draft")]
     public void Item_choice_grammar_preserves_the_displayed_label_and_requires_an_exact_phrase(string choice)
     {
         var command = CustomizationCommand.Parse("Nova, " + choice.ToLowerInvariant(), "Nova");

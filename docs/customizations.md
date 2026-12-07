@@ -19,6 +19,13 @@ the separate Save confirmation to write the reviewed file. A voice answer to tha
 final confirmation is recorded as a voice decision, even when the review began
 with a click.
 
+The authoring reviews also accept **Interpret editor intent**, **Send for local
+authoring**, **Use proposed draft** or **Cancel**, only while that exact choice is
+displayed. Activate voice separately for each answer. The summary describes the
+action, not your recognized request, editor metadata, draft, explanation or
+proposal. A voice answer to a click-started disclosure sends the local model
+request as a voice-origin request. It does not approve any later decision.
+
 **Choose a task:** [browse](#browse-by-type-and-source), [edit or add](#edit-or-add),
 [disable or enable use](#disable-or-enable-kora-use), [delete one owned definition](#delete-one-owned-single-file-definition),
 [run a built-in skill](#run-a-built-in-skill), edit [instructions and prompts](instruction-editor.md), or open the dedicated
@@ -328,9 +335,9 @@ In **Customizations > Prompts**, choose **Kora**, enter a new ID and select **Ad
 Save checks the exact source again after staging, immediately before publication. An edit or replacement during staging keeps your draft and withholds the write. If an attempt requires recovery, inspect the exact source and **Review recovery** before another Save; cancellation is not a promise of rollback. The final comparison remains optimistic, not a lock against concurrent content edits.
 
 1. Describe the repeatable **request**, not a skill workflow or system instruction, in the request field. Enter the required literal names in the separate host-owned field, for example `topic,audience`, in their intended first-use order. Empty means no inputs; otherwise declare at most eight distinct native names without spaces, defaults or expressions.
-2. Select **Ask Kora (review local disclosure)**. Review the exact description, complete current source, destination and declared literals. Only **Send for local authoring** authorizes this local, tool-free model disclosure. The existing typed or activated-voice refinement route reaches the same draft and independent native reviews.
+2. Select **Ask Kora (review local disclosure)**. Review the exact description, complete current source, destination and declared literals. Only **Send for local authoring** authorizes this local, tool-free model disclosure. Choose that button or say the current assistant name followed by **Send for local authoring**. The existing typed or activated-voice refinement route reaches the same draft and separate reviews.
 3. Inspect **Review proposed draft**: the exact complete template/source and required literals. Model output may replace only the request body; metadata, format, attribution, filename and BOM stay host-owned. Missing, additional, malformed or oversized literals/proposals are rejected without stripping or truncation.
-4. **Use proposed draft** changes memory only. Separately select **Save**, inspect the complete original/proposed source and destination, then **Save disabled**. Cancellation retains the draft; changed sources and occupied new destinations require explicit recovery, not an automatic overwrite.
+4. Choose **Use proposed draft**, or say the current assistant name followed by **Use proposed draft**. This changes memory only. Separately select **Save**, inspect the complete original/proposed source and destination, then **Save disabled**. Cancellation retains the draft; changed sources and occupied new destinations require explicit recovery, not an automatic overwrite.
 5. A saved prompt keeps its switch; while it's on, Kora uses it when you ask. Select `/prompt <id>`, enter every required literal, inspect **Preview complete expanded USER REQUEST**, and separately review/confirm submission to one explicitly chosen Active session ([existing use operation](instruction-editor.md#prepare-required-native-prompt-inputs)).
 
 The [host validator](../src/Kora.Application/Definitions/PromptTemplateAuthoring.cs) uses the existing native parser: names start with a lowercase ASCII letter and contain only lowercase letters, digits or hyphens, at most 64 characters. Each value is nonblank and bounded to 512 UTF-16 units / 2,048 UTF-8 bytes; the expanded request is bounded to 4,096 / 16,384. Substitution visits original markers once: marker-looking input stays literal. No reads, secrets, defaults, expressions, recursive expansion, tools, automatic activation or submission are added.
@@ -353,6 +360,11 @@ use is disabled. No tools or hosted-provider fallback are allowed. If local-mode
 admission is unavailable or rejected, the operation reports that outcome and
 keeps the draft.
 
+Choose **Send for local authoring**, or activate voice and say the current
+assistant name followed by that exact label. At the proposal review, separately
+choose or say **Use proposed draft** in the same way. **Cancel** cancels only the
+current review; generic "yes" does not confirm it.
+
 Review the explanation and complete proposed files. **Use proposed draft** only
 changes the in-memory draft; **Save** and runtime enablement remain
 separate. Editing the draft/request while a review or generation is pending
@@ -373,6 +385,10 @@ open in the background does not claim general speech.
 First, **Review editor voice routing disclosure** shows the exact recognized
 request and minimal editor metadata for local, tool-free intent interpretation.
 No artifact files or session conversations are supplied at this stage.
+Choose **Interpret editor intent**, or activate voice again and say the current
+assistant name followed by **Interpret editor intent**. This one answer belongs
+only to the displayed routing decision and expires with it. An unrelated capture,
+changed item, privacy, ownership or call policy cannot renew the original request.
 An uncertain or unrelated request opens **Choose voice target**: explicitly
 choose refinement/discussion of this artifact, or **Cancel**. For another
 artifact, a session or a New request, cancel and use its explicit route; Kora

@@ -30,6 +30,12 @@ function Inspect-Fixture {
     & (Join-Path $PSScriptRoot 'Inspect-Publish.ps1') -Payload $copy -Revision $manifest.revision `
         -Rid $Rid -EvidenceDirectory (Join-Path $OutputDirectory $Name) -BuildOrigin 'Owned static contract fixture; never loaded'
 }
+$excludedNative = Join-Path $copy 'soft_oal.dll'
+[IO.File]::WriteAllText($excludedNative, 'Synthetic excluded native bytes; never loaded.')
+Expect-PublishFailure 'Native inspection refuses excluded OpenAL before PE parsing' {
+    Inspect-Fixture 'excluded-openal'
+} 'OpenAL native assets are not admitted'
+Remove-Item -LiteralPath $excludedNative
 $expectedMachine = if ($Rid -ceq 'win-x64') { 'Amd64' } else { 'I386' }
 if ($manifest.schema -ne 2 -or $manifest.inspectorVersion -cne $script:PublishInspectionVersion -or
     $manifest.inspectionProfile -cne $script:PublishInspectionProfile -or $manifest.rid -cne $Rid -or

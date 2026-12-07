@@ -105,6 +105,8 @@ public sealed partial class CustomizationWindowTests
     [InlineData("late-request")]
     [InlineData("late-draft")]
     [InlineData("late-input")]
+    [InlineData("decision-input")]
+    [InlineData("unrelated-decision-input")]
     [InlineData("late-catalogue")]
     [InlineData("late-source")]
     public async Task PromptAuthoringCompletesDescriptionProposalLiteralValidationDisabledSaveAndReviewedSubmission(string action)
@@ -225,6 +227,18 @@ public sealed partial class CustomizationWindowTests
             {
                 await promptStore.Write("example", null, ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(draft, false),
                     ArtifactKind.Prompt, "kora-profile", "example"), () => true, f.Token);
+            }
+            if (action is "decision-input" or "unrelated-decision-input")
+            {
+                f.Main.CommandText = action is "decision-input" ? f.Main.AssistantName + ", Send for local authoring" : "unrelated input";
+                if (action is "unrelated-decision-input")
+                {
+                    await generation;
+                    adapter.Calls.Should().Be(0);
+                    native.Editor.Text.Should().Be(draft);
+                    File.Exists(path).Should().BeFalse();
+                    return;
+                }
             }
             Choose(disclosure, action is "cancel-disclosure" ? "Cancel" : "Send for local authoring");
             if (late)

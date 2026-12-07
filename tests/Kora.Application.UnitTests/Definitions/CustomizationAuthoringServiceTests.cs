@@ -27,6 +27,47 @@ public sealed class CustomizationAuthoringServiceTests : IDisposable
     public void Dispose() => listener.Dispose();
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AuthoringEnvelopeUsesTheAcceptedVoiceAnswerRatherThanTheOpeningClick(bool prompt, bool interpret)
+    {
+        var store = new AudioControlTestStore();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        IInstructionMutationReview.Answer answer;
+        using (var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            answer = IInstructionMutationReview.Answer.Capture(true, static () => true);
+            voice.Complete(HostOperationOutcome.Completed);
+        }
+        await using var admission = new InstructionControlAdmission(store, store, new(store));
+        var kind = prompt ? CustomizationKind.Prompt : CustomizationKind.Instruction;
+        var fileName = prompt ? "example.prompt.md" : "example.instructions.md";
+        var file = new CustomizationFile(fileName, ArtifactFileDocument.Encode(CustomizationLayout.Template(kind, "example"), false));
+        var runner = new AuthoringRunner
+        {
+            Answer = interpret ? "{\"intent\":\"edit\"}" : prompt ? "{\"body\":\"Proposed request.\"}"
+                : System.Text.Json.JsonSerializer.Serialize(new { explanation = "An edit", files = new[] { new { name = fileName, text = file.Text } } }),
+        };
+        var service = new CustomizationAuthoringService(admission, runner, TimeProvider.System);
+        using var continuation = answer.ContinueRead();
+        if (interpret)
+        { await service.Interpret(new(kind, CustomizationScope.Kora, "example", fileName, false, false), "Refine it", () => true, Token); }
+        else
+        {
+            await service.Refine(new("file.example", kind, CustomizationScope.Kora, "example", "owned", fileName),
+                [file], new(null, RequiredPromptInputs: ""), "Refine it", () => true, Token);
+        }
+        runner.Context!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        runner.Context.ToolMode.Should().Be(ModelToolMode.None);
+        runner.Joined.Should().BeTrue();
+        continuation.Complete(HostOperationOutcome.Completed);
+    }
+
+    [Theory]
     [InlineData("{\"body\":\"Summarize ${input:topic}.\"}", "current")]
     [InlineData("{\"unsupported\":\"Needs file access\"}", "unsupported")]
     [InlineData("{\"body\":\"one\",\"body\":\"two\"}", "invalid")]

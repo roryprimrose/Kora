@@ -25,6 +25,100 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class CustomizationWindowTests
 {
+    [Theory]
+    [InlineData(false, CustomizationKind.Instruction, false)]
+    [InlineData(true, CustomizationKind.Instruction, false)]
+    [InlineData(false, CustomizationKind.Prompt, false)]
+    [InlineData(true, CustomizationKind.Prompt, false)]
+    [InlineData(false, CustomizationKind.Instruction, true)]
+    public Task AuthoringDecisionsAcceptSeparateSpokenLabelsWithoutSpeakingOrSavingContent(bool voiceStarted, CustomizationKind kind,
+        bool commandStarted) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: true);
+            var speech = new SelectedSourceSpeech();
+            f.SpeechOverride = speech;
+            await f.InitializeAsync();
+            f.Main.BindVoiceOwnershipGate(() => true);
+            await f.Main.SetVoiceConsentAsync(true);
+            await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var profile = Path.Combine(f.LocalRoot, "authoring-decisions");
+            var store = new WindowsCustomizationStore(f, profile, Path.Combine(f.LocalRoot, "authoring-user"));
+            using var catalogue = EmbeddedArtifactCatalogue.Load();
+            var management = new CustomizationManagementService(store, admission, new ArtifactUsePreferences(f), catalogue, f.Audit);
+            var directories = new LocalArtifactDirectoryPreferences(f);
+            using var reload = new ArtifactCatalogueReloadService(catalogue, f, directories,
+                new ArtifactDirectoryConfigurationService(directories, f.Audit),
+                new McpServerConfigurationService(f, directories, profile),
+                NullLogger<ArtifactCatalogueReloadService>.Instance, profileRoamingRoot: profile);
+            var authoring = new Authoring();
+            using var controller = new CustomizationWindowController(f.Main, management, authoring, catalogue, reload,
+                () => true, () => 1, NullLogger<CustomizationWindowController>.Instance);
+            CustomizationWindow? editor = null;
+            var next = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((view, _) =>
+            {
+                if (view is CustomizationWindow selected) { editor = selected; }
+                else if (view.Title?.StartsWith("Review", StringComparison.Ordinal) == true) { next.TrySetResult(view); }
+            });
+            controller.Bind();
+            f.Main.CommandText = kind == CustomizationKind.Prompt ? "add a prompt named example" : "add an instruction named example";
+            await f.Main.RunTypedCommand.ExecuteAsync();
+            var native = editor!;
+            var original = native.Editor.Text;
+            native.Request.Text = "PRIVATE AUTHORING REQUEST";
+            if (commandStarted)
+            {
+                await f.Main.BeginPushToTalkAsync();
+                await f.Main.EndPushToTalkAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", instructions refine");
+            }
+            else if (voiceStarted)
+            {
+                await ActivateEditor(native);
+                await f.Main.BeginPushToTalkAsync();
+                await f.Main.EndPushToTalkAsync();
+                f.Voice.PublishTranscript("PRIVATE AUTHORING REQUEST for this artifact");
+                var routing = await next.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                authoring.InterpretCalls.Should().Be(0);
+                next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                await SayItemDecision(f, "Interpret editor intent");
+                await next.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                routing.IsVisible.Should().BeFalse();
+                authoring.InterpretOrigin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+            }
+            else
+            {
+                native.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Ask Kora (review local disclosure)"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            var disclosure = await next.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+            disclosure.Title.Should().Be("Review model authoring disclosure");
+            authoring.Calls.Should().Be(0);
+            var observation = f.Main.CaptureCustomizationAuthoringObservation();
+            observation().Should().BeTrue("the displayed disclosure must retain its authoring input");
+            var candidates = catalogue.Candidates;
+            next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await SayItemDecision(f, "Send for local authoring");
+            observation().Should().BeTrue("an exact separate answer must preserve the authoring input");
+            catalogue.Candidates.Should().BeSameAs(candidates);
+            (await Task.WhenAny(next.Task, controller.WaitForOperation())).Should().BeSameAs(next.Task,
+                "authoring must reach proposal review; status: {0}; reply: {1}", native.Status.Text, f.Main.Transcript);
+            var proposal = await next.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+            proposal.Title.Should().Be("Review proposed draft");
+            authoring.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+            native.Editor.Text.Should().Be(original);
+            await SayItemDecision(f, "Use proposed draft");
+            await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+            native.Editor.Text.Should().Contain("Model proposal.");
+            speech.Spoken.Should().HaveCount(voiceStarted ? 3 : 2).And.OnlyContain(text =>
+                !text.Contains("PRIVATE", StringComparison.Ordinal) && !text.Contains("Model proposal.", StringComparison.Ordinal));
+            speech.Spoken.Last().Should().Contain("Save is still a separate review");
+            (await store.List(f.Token)).Should().BeEmpty("adopting a proposal never saves or enables it");
+        });
+
     [Fact]
     public Task TrayCustomizationEntryReusesTheExistingGuardedManagementWindow() => HeadlessSession.RunAsync(async () =>
     {
@@ -680,6 +774,8 @@ public sealed partial class CustomizationWindowTests
 
     private sealed class Authoring : ICustomizationAuthoring
     {
+        internal Kora.Core.Hosting.RequestOrigin? InterpretOrigin { get; private set; }
+        internal Kora.Core.Hosting.RequestOrigin? Origin { get; private set; }
         internal CustomizationVoiceIntent Intent { get; set; } = CustomizationVoiceIntent.Edit;
         internal int InterpretCalls { get; private set; }
         internal bool PreserveFiles { get; set; }
@@ -687,6 +783,7 @@ public sealed partial class CustomizationWindowTests
             Func<bool> eligible, CancellationToken token)
         {
             InterpretCalls++;
+            InterpretOrigin = Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin;
             return Task.FromResult(Intent);
         }
         internal int Calls { get; private set; }
@@ -698,6 +795,7 @@ public sealed partial class CustomizationWindowTests
             Func<CancellationToken, Task>? validateSource = null)
         {
             Calls++;
+            Origin = Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin;
             Context = context;
             Started?.TrySetResult();
 #pragma warning disable VSTHRD003 // Controlled provider barrier deliberately ignores cancellation until released.

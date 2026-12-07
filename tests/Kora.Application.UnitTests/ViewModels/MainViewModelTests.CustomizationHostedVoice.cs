@@ -5,11 +5,88 @@ using Kora.Core.Voice;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
 using Kora.Core.Communication;
+using Kora.Application.Definitions;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("current")]
+    [InlineData("not-authoring")]
+    [InlineData("no-choices")]
+    [InlineData("wrong-label")]
+    [InlineData("other-command")]
+    [InlineData("unrecognized")]
+    public async Task AuthoringObservationRecognizesOnlyItsDisplayedDecision(string state)
+    {
+        var f = await ReplyHostAsync();
+        f.ViewModel.IsCustomizationAuthoringReply("Kora, Send for local authoring").Should().BeFalse();
+        var observation = f.ViewModel.CaptureCustomizationAuthoringObservation();
+        var target = new MainViewModel.CustomizationHostedReviewTarget("Send for local authoring", string.Empty,
+            observation, (_, _, _) => Task.CompletedTask)
+        {
+            IsAuthoring = state is not "not-authoring",
+            Choices = state is "no-choices" ? null : ["Send for local authoring", "Cancel"],
+        };
+        f.ViewModel.BindCustomizationHostedReview(target);
+        var text = state switch
+        {
+            "wrong-label" => "Kora, Use proposed draft",
+            "other-command" => "show customizations",
+            "unrecognized" => "yes",
+            _ => "Kora, Send for local authoring",
+        };
+        f.ViewModel.IsCustomizationAuthoringReply(text).Should().Be(state is "current");
+        if (state is "current")
+        {
+            f.ViewModel.CommandText = text;
+            observation().Should().BeTrue("the displayed exact decision is not unrelated composer input");
+        }
+        f.ViewModel.ReleaseCustomizationHostedReview(target);
+        observation().Should().BeTrue();
+        f.ViewModel.CustomizationRequested += _ => Task.CompletedTask;
+        await f.RunAsync("show customizations");
+        observation().Should().BeFalse("unrelated input retires authoring");
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task AuthoringReplyCaptureTemporarilyReleasesBusyAndTransfersOnlyTheDisplayedDecision()
+    {
+        var f = await ReplyHostAsync();
+        f.ViewModel.PublishCustomizationVoiceTarget(EditorVoiceTarget());
+        var calls = 0;
+        f.ViewModel.BindCustomizationVoice(async request =>
+        {
+            calls++;
+            f.ViewModel.IsBusy.Should().BeTrue();
+            var observation = f.ViewModel.CaptureCustomizationAuthoringObservation();
+            observation().Should().BeTrue();
+            using var decision = request.OpenAuthoringDecision("Interpret editor intent", TimeProvider.System);
+            var target = new MainViewModel.CustomizationHostedReviewTarget("Interpret editor intent", string.Empty,
+                () => decision.IsCurrent, (_, _, _) => Task.CompletedTask)
+            { IsAuthoring = true, AuthoringDecision = decision };
+            f.ViewModel.BindCustomizationHostedReview(target);
+            try
+            {
+                f.ViewModel.IsBusy.Should().BeFalse();
+                await f.ViewModel.BeginPushToTalkAsync();
+                await f.ViewModel.EndPushToTalkAsync();
+                request.IsCurrent.Should().BeFalse();
+                decision.IsCurrent.Should().BeTrue();
+                decision.Accept("Interpret editor intent", RequestOrigin.ActivatedVoice);
+                request.IsCurrent.Should().BeTrue();
+            }
+            finally { f.ViewModel.ReleaseCustomizationHostedReview(target); }
+            f.ViewModel.IsBusy.Should().BeTrue("the original operation still owns model work");
+        });
+        await f.RaiseActivatedTranscriptAsync("make this clearer", 1);
+        calls.Should().Be(1);
+        f.ViewModel.IsBusy.Should().BeFalse();
+        await f.ViewModel.DisposeAsync();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -56,6 +133,9 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("Save my changes", true)]
+    [InlineData("Interpret editor intent", true)]
+    [InlineData("Send for local authoring", true)]
+    [InlineData("Use proposed draft", true)]
     [InlineData("Discard my changes", true)]
     [InlineData("Cancel", true)]
     [InlineData("Save", false)]
@@ -68,7 +148,8 @@ public sealed partial class MainViewModelTests
         var target = new MainViewModel.CustomizationHostedReviewTarget("Save my changes", "PRIVATE DRAFT",
             () => true, (_, _, _) => throw new InvalidOperationException("Boolean decisions cannot select a displayed label."))
         {
-            Choices = ["Save my changes", "Discard my changes", "Cancel"],
+            Choices = ["Save my changes", "Discard my changes", "Cancel",
+                "Interpret editor intent", "Send for local authoring", "Use proposed draft"],
             DecisionReadback = "example. Restoring the previous version replaces your unsaved changes.",
             AnswerChoiceAsync = (label, origin, current) =>
             {
@@ -176,6 +257,7 @@ public sealed partial class MainViewModelTests
     [InlineData("Kora, instructions recover-rename")]
     [InlineData("Kora, instructions restore")]
     [InlineData("Kora, instructions rebase")]
+    [InlineData("Kora, instructions refine")]
     public async Task VoiceWriteOpeningCarriesStableOriginalAuthorityOnlyAfterNameActivation(string command)
     {
         var f = await ReplyHostAsync();
@@ -209,6 +291,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var current = f.ViewModel.CaptureCustomizationHostedConfiguration();
+        var authoring = f.ViewModel.CaptureCustomizationAuthoringObservation();
         current().Should().BeTrue();
         if (change is "mode")
         {
@@ -224,6 +307,20 @@ public sealed partial class MainViewModelTests
         }
         if (change is "input") { f.ViewModel.CommandText = "Kora, Read this exact source"; }
         current().Should().Be(change is "none" or "input");
+        authoring().Should().Be(change is "none");
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task VoiceListDoesNotReceiveAuthoringOrWriteReviewAuthority()
+    {
+        var f = await ReplyHostAsync();
+        CustomizationCommand? received = null;
+        f.ViewModel.CustomizationRequested += command => { received = command; return Task.CompletedTask; };
+        await f.RaiseActivatedTranscriptAsync("Kora, instructions list", 1);
+        received.Should().NotBeNull();
+        received!.Operation.Should().Be("List");
+        received.ReviewContinuation.Should().BeNull();
         await f.ViewModel.DisposeAsync();
     }
 

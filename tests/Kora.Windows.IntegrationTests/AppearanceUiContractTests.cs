@@ -163,6 +163,7 @@ public sealed class AppearanceUiContractTests
             "Response window",
             "Response visibility",
             "Keep responses on top",
+            "Escape hides Kora",
             "Conversation side",
             "Presence",
             "Show presence",

@@ -23,10 +23,12 @@ public sealed partial class AdaptiveInteractionTests
             using var f = new Fixture();
             await f.Initialize();
             await f.Run("show sessions");
+            await f.Run("select the first session");
             var window = f.Window!;
             window.ShowSessions(expanded, activate: false);
             await window.SessionView.Operation;
             f.Model.ComposerBody = "Unsent Escape regression";
+            f.Model.ComposerBody.Should().Be("Unsent Escape regression");
             foreach (var mode in Enum.GetValues<EscapeHidesKoraMode>())
             {
                 (await f.Native.Main.SetEscapeHidesKoraAsync(mode)).Should().BeTrue();

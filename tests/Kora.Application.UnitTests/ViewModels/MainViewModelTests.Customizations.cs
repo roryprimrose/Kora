@@ -80,7 +80,7 @@ public sealed partial class MainViewModelTests
     [InlineData("create kora adaptation adapted")]
     [InlineData("save skill adaptation")]
     [InlineData("open new request")]
-    [InlineData("get appearance.presence-size")]
+    [InlineData("get settings.appearance.presence.presence-size")]
     [InlineData("use dark mode")]
     [InlineData("set speech rate to 1")]
     [InlineData("preview clipboard")]
@@ -230,7 +230,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CustomizationRequested += _ => { dispatched++; return Task.CompletedTask; };
         await f.RunAsync("Kora, show customizations");
         dispatched.Should().Be(0);
-        f.ViewModel.ResponseBody.Should().Contain("can't be used for commands");
+        f.ViewModel.ResponseBody.Should().Be("The assistant's name cannot be used for commands right now, so no customization changed. Type the command without the name, or review the assistant name.");
         await f.RunAsync("show customizations");
         dispatched.Should().Be(1);
 

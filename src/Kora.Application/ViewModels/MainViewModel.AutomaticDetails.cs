@@ -18,7 +18,7 @@ public sealed partial class MainViewModel
         var input = Interlocked.Read(ref workspaceSurfaceInputRevision);
         var commandInput = Interlocked.Read(ref attachmentCatalogueComposerRevision);
         var capture = voiceRecognition.CaptureGeneration;
-        bool Current() => IsCallMutationHostEligible && !IsProtectedCall && !IsResponseInteractionPending && !HasResponseActions && voiceRecognition.IsCaptureQuiescent
+        bool Current() => IsCallMutationHostEligible && !IsProtectedCall && !IsResponseInteractionPending && voiceRecognition.IsCaptureQuiescent
             && composerDictation?.IsActive != true && !IsSpeaking
             && binding == Interlocked.Read(ref settingsOwnershipBindingRevision) && owner == settingsOwnershipRevision()
             && privacy == privacyObservation.Current.TopologyRevision && recovery == Interlocked.Read(ref voiceRecoveryRevision)
@@ -77,7 +77,8 @@ public sealed partial class MainViewModel
         {
             CurrentResponseActionLog.CurrentResponseActionFailed(logger, exception.GetType().Name);
             if (Current())
-            { Transcript = "Automatic Markdown Details unavailable; the saved default was not applied. Inspect preference state and audit. The completed answer is unchanged."; }
+            { ReportTranscriptFeedback("The answer's formatted Details couldn't open automatically. Check Markdown display in Settings > Responses and its audit result. The completed answer is unchanged.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open Markdown display", "settings.responses.presentation.markdown-display")]); }
         }
     }
 }

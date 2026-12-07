@@ -10,12 +10,12 @@ public sealed class ProviderModeCommandTests
 {
     [Theory]
     [InlineData("list provider settings", AppearanceCommandOperation.List, null)]
-    [InlineData("get providers.default-mode", AppearanceCommandOperation.Get, null)]
-    [InlineData("status providers.default-mode", AppearanceCommandOperation.Get, null)]
-    [InlineData("reset providers.default-mode", AppearanceCommandOperation.Reset, null)]
-    [InlineData("set providers.default-mode to LocalOnly", AppearanceCommandOperation.Set, ModelProviderMode.LocalOnly)]
-    [InlineData("set providers.default-mode to localfirst", AppearanceCommandOperation.Set, ModelProviderMode.LocalFirst)]
-    [InlineData("set providers.default-mode to HostedPreferred", AppearanceCommandOperation.Set, ModelProviderMode.HostedPreferred)]
+    [InlineData("get settings.providers.default-mode", AppearanceCommandOperation.Get, null)]
+    [InlineData("status settings.providers.default-mode", AppearanceCommandOperation.Get, null)]
+    [InlineData("reset settings.providers.default-mode", AppearanceCommandOperation.Reset, null)]
+    [InlineData("set settings.providers.default-mode to LocalOnly", AppearanceCommandOperation.Set, ModelProviderMode.LocalOnly)]
+    [InlineData("set settings.providers.default-mode to localfirst", AppearanceCommandOperation.Set, ModelProviderMode.LocalFirst)]
+    [InlineData("set settings.providers.default-mode to HostedPreferred", AppearanceCommandOperation.Set, ModelProviderMode.HostedPreferred)]
     public void ExactCommandsShareTypedAndCurrentNameVoiceGrammar(string text, AppearanceCommandOperation operation, ModelProviderMode? mode)
     {
         foreach (var prefix in new[] { "", "Nova, ", "Nova " })
@@ -25,19 +25,19 @@ public sealed class ProviderModeCommandTests
     }
 
     [Theory]
-    [InlineData("set providers.default-mode to 1")]
-    [InlineData("set providers.default-mode to Unknown")]
-    [InlineData("set providers.default-mode to LocalOnly,LocalFirst")]
-    [InlineData("set providers.default-mode to local only")]
-    [InlineData("set providers.session-mode to LocalOnly")]
-    [InlineData("get providers.default-mode extra")]
-    [InlineData("reset providers.default-mode all")]
-    [InlineData("set providers.default-mode to LocalOnly\n")]
+    [InlineData("set settings.providers.default-mode to 1")]
+    [InlineData("set settings.providers.default-mode to Unknown")]
+    [InlineData("set settings.providers.default-mode to LocalOnly,LocalFirst")]
+    [InlineData("set settings.providers.default-mode to local only")]
+    [InlineData("set settings.providers.session-mode to LocalOnly")]
+    [InlineData("get settings.providers.default-mode extra")]
+    [InlineData("reset settings.providers.default-mode all")]
+    [InlineData("set settings.providers.default-mode to LocalOnly\n")]
     public void MalformedSettingsAreClarifiedNotInferred(string text) =>
         ProviderModeCommand.Parse(text, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
 
     [Theory]
-    [InlineData("old get providers.default-mode")]
+    [InlineData("old get settings.providers.default-mode")]
     [InlineData("Nova Scotia list provider settings")]
     [InlineData("ordinary request")]
     public void UnrelatedInputIsNotASetting(string text) => ProviderModeCommand.Parse(text, "Nova").Should().BeNull();
@@ -45,7 +45,7 @@ public sealed class ProviderModeCommandTests
     [Fact]
     public void ExactInputAndCompleteResultByteLimitsAreEnforced()
     {
-        var prefix = "set providers.default-mode to ";
+        var prefix = "set settings.providers.default-mode to ";
         var exact = prefix + new string('a', SessionCommand.MaximumInputBytes - Encoding.UTF8.GetByteCount(prefix));
         ProviderModeCommand.Parse(exact, "Kora")!.Error.Should().Be(ProviderModeCommand.Syntax);
         ProviderModeCommand.Parse(exact + "a", "Kora")!.Error.Should().Contain("UTF-8");

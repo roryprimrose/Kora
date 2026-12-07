@@ -103,7 +103,7 @@ public sealed partial class MainViewModel
     {
         if (command.Target == WorkspaceSurfaceTarget.Invalid)
         {
-            ReportHostInteractionFailure("Kora didn't recognise that. Try one of these: "
+            ReportHostInteractionFailure($"{AssistantName} didn't recognise that. Try one of these: "
                 + string.Join(", ", WorkspaceSurfaceCommand.FixedPhrases) + ".");
             return;
         }
@@ -155,9 +155,16 @@ public sealed partial class MainViewModel
             if (!Stable() || !InputCurrent()) { retired = true; }
             return !retired;
         }
-        if (!Admitted() || WorkspaceSurfaceRequested is not { } handler)
+        if (!Admitted())
         {
-            ReportHostInteractionFailure("Kora can't open that right now. Try again in a moment.");
+            ReportHostInteractionFailure(IsProtectedCall
+                ? "That window cannot be opened during a protected call. Wait until the call has ended, then make a new request."
+                : "That window was not opened because the original request or app access changed. Make a new request in the unlocked app.");
+            return;
+        }
+        if (WorkspaceSurfaceRequested is not { } handler)
+        {
+            ReportHostInteractionFailure("That window is not available in this app instance because its window service is not connected. There is no available setup action here.");
             return;
         }
         if (command.Target == WorkspaceSurfaceTarget.WaitingQuestions)
@@ -328,8 +335,8 @@ public sealed partial class MainViewModel
             if (navigation.Outcome != WorkspaceSurfaceNavigationOutcome.Completed)
             {
                 ReportHostInteractionFailure(navigation.Outcome == WorkspaceSurfaceNavigationOutcome.Cancelled
-                    ? "Something changed while Kora was checking for waiting questions. Try again."
-                    : "Kora couldn't check for waiting questions. Open Needs answer and choose Refresh to try again.");
+                    ? "Access to waiting questions changed. Open Needs answer and choose Refresh to check the current questions."
+                    : $"{AssistantName} couldn't check waiting questions. Open Needs answer and choose Refresh to check their current state.");
             }
         }
         catch

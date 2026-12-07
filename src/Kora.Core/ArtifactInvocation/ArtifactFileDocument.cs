@@ -151,7 +151,7 @@ public sealed partial class ArtifactFileDocument
             if (value.Length >= 2 && value[0] == value[^1] && value[0] is '\'' or '"')
             { value = value[1..^1]; }
             if (!metadata.TryAdd(key, value))
-            { throw new InvalidDataException("Duplicate definition frontmatter."); }
+            { throw ArtifactValidationErrors.Create(ArtifactValidationFailureKind.DuplicateMetadata, "Duplicate definition frontmatter."); }
         }
         if (!closed) { throw new InvalidDataException("Unterminated definition frontmatter."); }
         var body = new List<string>();
@@ -226,12 +226,12 @@ public sealed partial class ArtifactFileDocument
             || Metadata.TryGetValue("kora-format", out var version)
                 && !(string.Equals(version, "1", StringComparison.Ordinal)
                     || string.Equals(version, "2", StringComparison.Ordinal) && Definition.Kind == ArtifactKind.Prompt))
-        { throw new InvalidDataException("Unsupported metadata or reader version. External editing is required; fork is not implemented."); }
+        { throw ArtifactValidationErrors.Create(ArtifactValidationFailureKind.UnsupportedMetadata, "Unsupported metadata or reader version. External editing is required; fork is not implemented."); }
         if (Definition.Kind == ArtifactKind.Prompt
             && (!Metadata.ContainsKey("name") || !Metadata.ContainsKey("description")
                 || !string.Equals(Metadata.GetValueOrDefault("kora-format"), "2", StringComparison.Ordinal)
                     && Definition.Content.Contains("${", StringComparison.Ordinal)))
-        { throw new InvalidDataException("Owned prompt editing supports named, described literal saved requests only; parameter or substitution syntax is incompatible."); }
+        { throw ArtifactValidationErrors.Create(ArtifactValidationFailureKind.UnsupportedSubstitution, "Owned prompt editing supports named, described literal saved requests only; parameter or substitution syntax is incompatible."); }
     }
 
     public static byte[] Encode(string text, bool bom)
@@ -243,7 +243,7 @@ public sealed partial class ArtifactFileDocument
             return bom ? [.. Encoding.UTF8.Preamble, .. encoded] : encoded;
         }
         catch (EncoderFallbackException exception)
-        { throw new InvalidDataException("The draft is not valid Unicode.", exception); }
+        { throw ArtifactValidationErrors.Create(ArtifactValidationFailureKind.InvalidUnicode, "The draft is not valid Unicode.", exception); }
     }
 
     private static string Slug(string value)

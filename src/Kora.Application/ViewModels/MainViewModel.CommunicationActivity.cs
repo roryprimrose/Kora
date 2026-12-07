@@ -28,16 +28,16 @@ public sealed partial class MainViewModel
     {
         get
         {
-            if (communicationActivity is null) { return "Automatic call detection isn’t available."; }
+            if (communicationActivity is null) { return "Automatic call detection isn't available in this app instance. You can use Manual call mode in Settings > Calls."; }
             var current = communicationActivity;
             var observed = current.Observation;
-            return (!current.IsQualified ? "Automatic call detection isn’t available on this PC."
+            return (!current.IsQualified ? "Automatic call detection isn't available on this PC. You can use Manual call mode in Settings > Calls."
                     : current.Selection == CommunicationActivitySelection.None ? "Call detection is off." : "Call detection is on.")
                 + $" Current status: {current.CurrentState}."
-                + (current.PreferencesAvailable ? "" : " Your saved choice couldn’t be read, so Kora stays quiet.")
-                + (current.ResourceReleaseFailed ? " Call detection couldn’t stop cleanly; restart Kora." : "")
+                + (current.PreferencesAvailable ? "" : $" Your saved choice couldn’t be read, so {AssistantName} stays quiet.")
+                + (current.ResourceReleaseFailed ? $" Call detection couldn't stop cleanly. Close and reopen {AssistantName} before using it again." : "")
                 + (observed is null ? "" : $" Last checked {LocalTimeDisplay.Format(observed.ObservedAt)}.")
-                + " Kora only notices that a call app is using audio. It never records.";
+                + $" {AssistantName} only notices that a call app is using audio. It never records.";
         }
     }
 

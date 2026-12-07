@@ -66,7 +66,7 @@ internal sealed partial class SessionsViewModel
         set { if (value is not null) { LocalEventReasonFilter = value.Value; } }
     }
     public string LocalEventFilterStatus => !eventFilter.IsValid
-        ? "Kora doesn't recognise that filter. Clear the filters to see notices."
+        ? $"{AssistantNameDisplay.Current.Name} doesn't recognise that filter. Clear the filters to see notices."
         : !EventSourceCurrent ? "Notices haven't loaded. Refresh the session to see them."
         : LocalEvents.Count.ToString(CultureInfo.InvariantCulture) + " of "
             + eventSnapshot!.Events.Count.ToString(CultureInfo.InvariantCulture)
@@ -106,7 +106,7 @@ internal sealed partial class SessionsViewModel
     }
     public string RoutineQuietStatus => localEvents is { } broker
         ? "Quiet routine notices: " + (broker.RoutineQuiet.Enabled ? "On" : "Off")
-            + (broker.IsAvailable ? string.Empty : " (Kora can't check this right now; refresh to try again)")
+            + (broker.IsAvailable ? string.Empty : $" ({AssistantNameDisplay.Current.Name} can't check this right now; refresh to try again)")
             + $". Hides routine work and maintenance notices until you turn it off or {AssistantNameDisplay.Current.Name} restarts. "
             + "Failures, questions and anything that needs you still show."
         : "Quiet routine notices aren't available right now.";

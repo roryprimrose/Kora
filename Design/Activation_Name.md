@@ -50,11 +50,11 @@ user-facing assistant identity.
 
 ## Settings and Persistence
 
-The single-instance Settings window exposes the shared typed `assistant.name`
+The single-instance Settings window exposes the shared typed `settings.speech-audio.input.name`
 state. Native **Apply name / Reset name to Kora**, exact typed commands and
 explicitly activated voice share the same audited host configuration workflow.
 Schema/default/bounds/revision/provenance are discoverable with
-`list assistant settings` and `get assistant.name`; exact `set/reset` accepts
+`list assistant settings` and `get settings.speech-audio.input.name`; exact `set/reset` accepts
 only this one existing display/PTT command-prefix option. Model mutation remains
 unavailable. See [the bounded contract](User_Configuration.md#delivered-bounded-assistant-displayptt-prefix-r10).
 

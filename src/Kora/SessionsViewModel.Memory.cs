@@ -274,7 +274,7 @@ internal sealed partial class SessionsViewModel
     {
         Failure(logger, exception.GetType().Name);
         if (closed || !access.CanInspect) { return; }
-        status += " Kora couldn't show the memory result. Refresh the memory list to check it.";
+        status += $" {AssistantNameDisplay.Current.Name} couldn't show the memory result. Refresh the memory list to check it.";
         OnPropertyChanged(nameof(Status));
     }
 

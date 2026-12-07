@@ -371,7 +371,7 @@ No automatic retry, reacquisition, profile substitution or consent change occurs
 Native adapters, OS/shared runtimes, other profiles and user originals are preserved
 ([fixture coverage](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeModelRemovalTests.cs)).
 
-The existing `speech.input` grammar also supports exact component install/remove
+The existing `settings.speech-audio.input.components` grammar also supports exact component install/remove
 review and separate confirm/cancel by typed or activated voice. Voice reads the
 complete component, asset inventory and bytes through the speech/privacy policy;
 forbidden readback refuses the route. Original channel, currentness and

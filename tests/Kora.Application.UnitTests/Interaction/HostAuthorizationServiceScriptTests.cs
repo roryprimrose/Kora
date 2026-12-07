@@ -195,7 +195,7 @@ public sealed class HostAuthorizationServiceScriptTests
         presented.Question!.Spec.Text.Should().StartWith("Review the script \"Script written by Claude\" before it runs.")
             .And.Contain("The model wrote this script. In the model's own words, it's for: \"List the Data folder.\"")
             .And.Contain(@"Run program C:\Tools\Reports\report.exe (asks first)")
-            .And.Contain("if the model changes anything in it, Kora asks again");
+            .And.Contain("if the model changes anything in it, I ask again");
         review.ReviewText.Should().Be(text);
         var approved = await fixture.RunAsync(() => fixture.Authorization.ApproveAsync(presented.Question.Key, new([scope]),
             RequestOrigin.LocalUi, CancellationToken.None));

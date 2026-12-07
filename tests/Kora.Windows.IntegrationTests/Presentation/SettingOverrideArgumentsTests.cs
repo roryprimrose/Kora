@@ -23,8 +23,8 @@ public sealed class SettingOverrideArgumentsTests
     [Fact]
     public void EndOfOptionsPreservesSubsequentSettingShapedOperands()
     {
-        var args = SettingOverrideArguments.Parse(["--", "--appearance.theme=dark", "--response-window.always-show=true"]);
-        args.RemainingArguments.Should().Equal("--", "--appearance.theme=dark", "--response-window.always-show=true");
+        var args = SettingOverrideArguments.Parse(["--", "--settings.appearance.theme-and-reading.theme=dark", "--settings.appearance.response-window.always-show=true"]);
+        args.RemainingArguments.Should().Equal("--", "--settings.appearance.theme-and-reading.theme=dark", "--settings.appearance.response-window.always-show=true");
     }
 
 #if DEBUG
@@ -40,7 +40,7 @@ public sealed class SettingOverrideArgumentsTests
         var original = ResponseWindowSettings.Default with { EscapeHides = EscapeHidesKoraMode.Workbench };
         saved.SaveResponseWindowSettings(original);
         store.Writes = 0;
-        var effective = SettingOverrideArguments.Parse(["--response-window.escape-hides=" + value]).Apply(saved);
+        var effective = SettingOverrideArguments.Parse(["--settings.appearance.response-window.escape-hides=" + value]).Apply(saved);
         effective.LoadResponseWindowSettings()!.EscapeHides.Should().Be(mode);
         store.Writes.Should().Be(0);
         effective.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { Position = new(30, 40) });
@@ -60,10 +60,10 @@ public sealed class SettingOverrideArgumentsTests
         saved.SaveThemeMode(ApplicationThemeMode.Light);
         store.Writes = 0;
         var args = SettingOverrideArguments.Parse([
-            "--response-window.always-show=true",
+            "--settings.appearance.response-window.always-show=true",
             "--manual-startup",
-            "--appearance.theme=dark",
-            "--appearance.response-timeout=60"]);
+            "--settings.appearance.theme-and-reading.theme=dark",
+            "--settings.appearance.response-window.response-timeout=60"]);
         ManualStartupPresentationController.AppliesToLaunch(args.RemainingArguments).Should().BeTrue();
         var effective = args.Apply(saved);
         effective.LoadResponseWindowSettings().Should().Be(original with { AlwaysShow = true });
@@ -85,8 +85,8 @@ public sealed class SettingOverrideArgumentsTests
     {
         var store = new Store();
         var effective = SettingOverrideArguments.Parse([
-            "--response-window.always-show=true",
-            "--response-window.topmost=always"]).Apply(Preferences(store));
+            "--settings.appearance.response-window.always-show=true",
+            "--settings.appearance.response-window.topmost=always"]).Apply(Preferences(store));
         effective.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { Position = new(50, 60) });
         Preferences(store).LoadResponseWindowSettings().Should().Be(ResponseWindowSettings.Default with { Position = new(50, 60) });
         var writes = store.Writes;
@@ -98,20 +98,20 @@ public sealed class SettingOverrideArgumentsTests
     }
 
     [Theory]
-    [InlineData("appearance.theme=dark", AppearanceOption.Theme)]
-    [InlineData("appearance.reader-text-scale=125", AppearanceOption.ReaderTextScale)]
-    [InlineData("appearance.reduced-motion=true", AppearanceOption.ReducedMotion)]
-    [InlineData("appearance.presence-display=false", AppearanceOption.PresenceDisplay)]
-    [InlineData("appearance.presence-timeout=60", AppearanceOption.PresenceTimeout)]
-    [InlineData("appearance.response-timeout=1", AppearanceOption.ResponseTimeout)]
-    [InlineData("appearance.presence-size=300", AppearanceOption.PresenceSize)]
-    [InlineData("appearance.dot-size=100", AppearanceOption.DotSize)]
-    [InlineData("appearance.dot-density=100", AppearanceOption.DotDensity)]
-    [InlineData("appearance.movement-speed=100", AppearanceOption.MovementSpeed)]
-    [InlineData("appearance.speech-scaling=false", AppearanceOption.SpeechScaling)]
-    [InlineData("appearance.speech-scale-amount=100", AppearanceOption.SpeechScaleAmount)]
-    [InlineData("appearance.native-presence-renderer=false", AppearanceOption.NativePresenceRenderer)]
-    [InlineData("appearance.conversation-on-right=true", AppearanceOption.ConversationOnRight)]
+    [InlineData("settings.appearance.theme-and-reading.theme=dark", AppearanceOption.Theme)]
+    [InlineData("settings.appearance.theme-and-reading.reader-text-scale=125", AppearanceOption.ReaderTextScale)]
+    [InlineData("settings.appearance.theme-and-reading.reduced-motion=true", AppearanceOption.ReducedMotion)]
+    [InlineData("settings.appearance.presence.show=false", AppearanceOption.PresenceDisplay)]
+    [InlineData("settings.appearance.presence.presence-timeout=60", AppearanceOption.PresenceTimeout)]
+    [InlineData("settings.appearance.response-window.response-timeout=1", AppearanceOption.ResponseTimeout)]
+    [InlineData("settings.appearance.presence.presence-size=300", AppearanceOption.PresenceSize)]
+    [InlineData("settings.appearance.presence.dot-size=100", AppearanceOption.DotSize)]
+    [InlineData("settings.appearance.presence.dot-density=100", AppearanceOption.DotDensity)]
+    [InlineData("settings.appearance.presence.movement-speed=100", AppearanceOption.MovementSpeed)]
+    [InlineData("settings.appearance.presence.speech-scaling=false", AppearanceOption.SpeechScaling)]
+    [InlineData("settings.appearance.presence.speech-scale-amount=100", AppearanceOption.SpeechScaleAmount)]
+    [InlineData("settings.appearance.presence.native-presence-renderer=false", AppearanceOption.NativePresenceRenderer)]
+    [InlineData("settings.appearance.response-window.conversation-on-right=true", AppearanceOption.ConversationOnRight)]
     public void AppearanceOverridesUseExistingValidationAndRefuseResetWithoutPersistence(string assignment, AppearanceOption option)
     {
         var store = new Store();
@@ -140,8 +140,8 @@ public sealed class SettingOverrideArgumentsTests
     }
 
     [Theory]
-    [InlineData("appearance-theme.txt", "appearance.theme=dark")]
-    [InlineData("response-window.txt", "response-window.always-show=true")]
+    [InlineData("appearance-theme.txt", "settings.appearance.theme-and-reading.theme=dark")]
+    [InlineData("response-window.txt", "settings.appearance.response-window.always-show=true")]
     public void OverridesDoNotConcealMalformedSavedState(string file, string assignment)
     {
         var store = new Store();
@@ -154,30 +154,37 @@ public sealed class SettingOverrideArgumentsTests
     }
 
     [Theory]
-    [InlineData("--appearance.theme")]
-    [InlineData("--Appearance.theme=dark")]
-    [InlineData("--appearance.theme=")]
+    [InlineData("--settings.appearance.theme-and-reading.theme")]
+    [InlineData("--Settings.appearance.theme-and-reading.theme=dark")]
+    [InlineData("--settings.appearance.theme-and-reading.theme=")]
     [InlineData("--appearance.unknown=true")]
     [InlineData("--response-window.unknown=true")]
-    [InlineData("--appearance.theme=123")]
-    [InlineData("--appearance.response-timeout=0")]
-    [InlineData("--appearance.response-timeout=61")]
-    [InlineData("--response-window.always-show=1")]
-    [InlineData("--response-window.topmost=invalid")]
-    [InlineData("--response-window.escape-hides=invalid")]
-    [InlineData("--response-window.escape-hides=both --response-window.escape-hides=never")]
-    [InlineData("--appearance.theme=dark --appearance.theme=light")]
-    [InlineData("--response-window.always-show=true --response-window.always-show=false")]
+    [InlineData("--settings.appearance.theme-and-reading.theme=123")]
+    [InlineData("--settings.appearance.response-window.response-timeout=0")]
+    [InlineData("--settings.appearance.response-window.response-timeout=61")]
+    [InlineData("--settings.appearance.response-window.always-show=1")]
+    [InlineData("--settings.appearance.response-window.topmost=invalid")]
+    [InlineData("--settings.appearance.response-window.escape-hides=invalid")]
+    [InlineData("--settings.appearance.response-window.escape-hides=both --settings.appearance.response-window.escape-hides=never")]
+    [InlineData("--settings.appearance.theme-and-reading.theme=dark --settings.appearance.theme-and-reading.theme=light")]
+    [InlineData("--settings.appearance.response-window.always-show=true --settings.appearance.response-window.always-show=false")]
     public void MalformedUnsupportedAndDuplicateOverridesAreRefused(string command) =>
         FluentActions.Invoking(() => SettingOverrideArguments.Parse(command.Split(' '))).Should().Throw<ArgumentException>();
+
+    [Theory]
+    [InlineData("--appearance.theme=dark")]
+    [InlineData("--appearance.presence-display=false")]
+    [InlineData("--response-window.always-show=true")]
+    public void OldSettingIdsCannotApplyDebugOverrides(string command) =>
+        FluentActions.Invoking(() => SettingOverrideArguments.Parse([command])).Should().Throw<ArgumentException>();
 
     [Fact]
     public void OverriddenAppearanceWritesAndReaderCommitStartAreRefusedButUnrelatedWritesRemainAvailable()
     {
         var store = new Store();
         var effective = SettingOverrideArguments.Parse([
-            "--appearance.theme=dark",
-            "--appearance.reader-text-scale=125"]).Apply(Preferences(store));
+            "--settings.appearance.theme-and-reading.theme=dark",
+            "--settings.appearance.theme-and-reading.reader-text-scale=125"]).Apply(Preferences(store));
         effective.Invoking(x => x.SaveThemeMode(ApplicationThemeMode.Light)).Should().Throw<InvalidOperationException>();
         effective.Invoking(x => x.BeginReaderTextScaleWrite()).Should().Throw<InvalidOperationException>();
         effective.Invoking(x => x.SaveReaderTextScalePercent(150)).Should().Throw<InvalidOperationException>();
@@ -192,8 +199,8 @@ public sealed class SettingOverrideArgumentsTests
     public void MultipleSettingsAndUnrelatedOptionsAreRoutedIndependently()
     {
         var args = SettingOverrideArguments.Parse([
-            "--future-option=value", "--appearance.theme=dark", "--future-mode", "value",
-            "--response-window.always-show=true", "--provider.config=file"]);
+            "--future-option=value", "--settings.appearance.theme-and-reading.theme=dark", "--future-mode", "value",
+            "--settings.appearance.response-window.always-show=true", "--provider.config=file"]);
         args.RemainingArguments.Should().Equal("--future-option=value", "--future-mode", "value", "--provider.config=file");
         var store = new Store();
         var effective = args.Apply(Preferences(store));
@@ -217,11 +224,11 @@ public sealed class SettingOverrideArgumentsTests
     }
 #else
     [Theory]
-    [InlineData("--appearance.theme")]
-    [InlineData("--appearance.theme=dark")]
-    [InlineData("--response-window.always-show=true")]
-    [InlineData("--response-window.escape-hides=both")]
-    [InlineData("--Appearance.theme=dark")]
+    [InlineData("--settings.appearance.theme-and-reading.theme")]
+    [InlineData("--settings.appearance.theme-and-reading.theme=dark")]
+    [InlineData("--settings.appearance.response-window.always-show=true")]
+    [InlineData("--settings.appearance.response-window.escape-hides=both")]
+    [InlineData("--Settings.appearance.theme-and-reading.theme=dark")]
     public void ReleaseRefusesOverridesRatherThanSilentlyStarting(string command) =>
         FluentActions.Invoking(() => SettingOverrideArguments.Parse(command.Split(' ')))
             .Should().Throw<ArgumentException>().WithMessage("*only in Debug*");

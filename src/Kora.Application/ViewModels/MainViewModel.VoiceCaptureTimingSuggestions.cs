@@ -114,7 +114,7 @@ public sealed partial class MainViewModel
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             ApplicationLog.Error(logger, exception, "Reviewing an exact registered setting suggestion");
             if (!disposed && IsHostInputEligible)
-            { ShowFailure("Setting not confirmed.", exception.Message + " Inspect saved state and audit; no automatic retry or rollback."); }
+            { ShowFailure("Setting not confirmed.", "The cause is unknown." + " Inspect saved state and audit; no automatic retry or rollback."); }
         }
     }
 
@@ -125,7 +125,7 @@ public sealed partial class MainViewModel
         var token = CancellationToken.None;
         SettingSuggestionReadback readback = SpeakExactQuestionAsync;
         if (proposal is RegisteredSettingProposal.Appearance
-            || proposal is RegisteredSettingProposal.Reset && RegisteredSettingRegistry.Get(setting).Id.StartsWith("appearance.", StringComparison.Ordinal))
+            || proposal is RegisteredSettingProposal.Reset && RegisteredSettingRegistry.Get(setting).Id.StartsWith("settings.appearance.", StringComparison.Ordinal))
         {
             var review = await AppearanceSuggestionReview.ReviewAsync(appearanceConfiguration, communicationPolicy, time,
                 message, live, validate, token, setting, readback);

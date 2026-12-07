@@ -54,7 +54,7 @@ public sealed partial class MainViewModelTests
         AddInstalledSuggestionVoice(f);
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = "set speech.voice to kokoro / female";
+        model.Answer = "set settings.speech-audio.output.voice to kokoro / female";
         await SubmitSpeechSuggestion(f, store, sourceVoice);
         var retained = store.RequestMessage;
         var before = f.Audit.Events.Count;
@@ -123,7 +123,7 @@ public sealed partial class MainViewModelTests
         AddInstalledSuggestionVoice(f);
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = string.Equals(loss, "foreign", StringComparison.Ordinal) ? "set speech.provider to kokoro" : "set speech.voice to kokoro / female";
+        model.Answer = string.Equals(loss, "foreign", StringComparison.Ordinal) ? "set settings.speech-audio.setup.provider to kokoro" : "set settings.speech-audio.output.voice to kokoro / female";
         await SubmitSpeechSuggestion(f, store, voice: true);
         f.TextToSpeech.ClearSpokenResponse();
         var spoken = f.TextToSpeech.SpeakCalls;
@@ -191,7 +191,7 @@ public sealed partial class MainViewModelTests
         AddInstalledSuggestionVoice(f);
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f, bindSpeech: false);
-        model.Answer = "set speech.voice to kokoro / female";
+        model.Answer = "set settings.speech-audio.output.voice to kokoro / female";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         using var input = HostActivity.BeginRoot(new(new(Guid.NewGuid()), message.Request.SessionId,

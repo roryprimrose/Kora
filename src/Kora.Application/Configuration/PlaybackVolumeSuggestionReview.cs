@@ -62,9 +62,9 @@ public sealed class PlaybackVolumeSuggestionReview : IDisposable
             + (proposed is null ? "Reset removes the saved preference; the authoritative default is unsaved (default). " : string.Empty)
             + "Scope: shared device-local, Kora-owned speech only, not system/device/call volume. "
             + "Nothing has changed. Applies to NEXT eligible speech only; this answer is never synthesized or replayed. "
-            + "Zero blocks future synthesis and automatic playback; full output remains visual. "
+            + "Zero blocks future synthesis and automatic playback; the full response remains on screen. "
             + "Confirm exact volume change separately, or Cancel. Review expires in 60 seconds. "
-            + (current.Recovery ?? "Full visual output remains available.")
+            + (current.Recovery ?? "The full response on screen remains available.")
         : string.Empty;
 
     public static async Task<PlaybackVolumeSuggestionReview> ReviewAsync(PlaybackVolumeConfigurationService configuration,
@@ -82,7 +82,7 @@ public sealed class PlaybackVolumeSuggestionReview : IDisposable
         {
             RegisteredSettingProposal.Volume proposal => (PlaybackVolume?)proposal.Value,
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.PlaybackVolume } => null,
-            _ => throw new InvalidDataException("Request one exact speech.playback-volume Set or Reset suggestion only."),
+            _ => throw new InvalidDataException("Request one exact settings.speech-audio.output.playback-volume Set or Reset suggestion only."),
         };
         var state = configuration.Get();
         if (!state.Available)

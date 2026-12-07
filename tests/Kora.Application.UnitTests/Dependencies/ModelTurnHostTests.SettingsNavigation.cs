@@ -10,7 +10,7 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     private const string ViewSettingCall =
-        """{"kind":"toolCalls","calls":[{"callId":"view_1","capabilityId":"settings.view","input":{"query":"speech.windows-rate"}}]}""";
+        """{"kind":"toolCalls","calls":[{"callId":"view_1","capabilityId":"settings.view","input":{"query":"settings.speech-audio.output.windows-rate"}}]}""";
 
     [Theory]
     [InlineData(RequestOrigin.LocalUi)]
@@ -35,7 +35,7 @@ public sealed partial class ModelTurnHostTests
             f.Context(toolMode: ModelToolMode.InteractiveConversation), Token);
         var result = admission.Turn is { } turn ? await host.RunAsync(turn, Token) : admission.Result;
         result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
-        queries.Should().Equal("speech.windows-rate");
+        queries.Should().Equal("settings.speech-audio.output.windows-rate");
         transport.Requests.Should().HaveCount(2);
         var receipt = (ModelToolResultMessage)transport.Requests[1].Messages[1];
         using var json = JsonDocument.Parse(receipt.Result.ToArray());

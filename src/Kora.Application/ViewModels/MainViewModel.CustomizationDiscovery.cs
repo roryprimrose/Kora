@@ -113,11 +113,11 @@ public sealed partial class MainViewModel
             || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
         {
-            ReportHostInteractionFailure($"Kora couldn't search your customizations. Type the request, or start with \"{AssistantName}\" when speaking, then try again. Nothing was shared.");
+            ReportHostInteractionFailure($"{AssistantName} couldn't search your customizations. Type the request, or start with \"{AssistantName}\" when speaking, then try again. Nothing was shared.");
             return;
         }
         if (CustomizationDiscoveryRequested is not { } route)
-        { ReportHostInteractionFailure("Customization search isn't available right now. Try again in a moment."); return; }
+        { ReportHostInteractionFailure("Customization search isn't available in this app instance. There is no available setup action here."); return; }
         if (command.Action is "Invalid")
         { ReportHostInteractionFailure("Use one exact discovery command and displayed numbers. Nothing was read, shared or run."); return; }
         if (input.Origin == RequestOrigin.ActivatedVoice && IsProtectedCall

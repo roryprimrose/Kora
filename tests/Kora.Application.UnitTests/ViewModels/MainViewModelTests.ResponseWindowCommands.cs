@@ -36,14 +36,14 @@ public sealed partial class MainViewModelTests
         model.ShouldHideOnEscape(true).Should().BeFalse();
         await model.SetResponseWindowPositionAsync(new(10, 20));
         fixture.WindowActions.Clear();
-        await fixture.RunAsync("set response-window.escape-hides to " + text);
+        await fixture.RunAsync("set settings.appearance.response-window.escape-hides to " + text);
         model.EscapeHidesKora.Should().Be(mode);
         await fixture.RunAsync("status escape hides kora");
-        model.Transcript.Should().Contain("response-window.escape-hides = " + mode);
+        model.Transcript.Should().Contain("settings.appearance.response-window.escape-hides = " + mode);
         model.ResponseWindowPosition.Should().Be(new ResponseWindowPosition(10, 20));
         model.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.CompactOnly);
         model.SelectedEscapeHides.Mode.Should().Be(mode);
-        await fixture.RunAsync("reset response-window.escape-hides");
+        await fixture.RunAsync("reset settings.appearance.response-window.escape-hides");
         model.SelectedEscapeHides.Mode.Should().Be(EscapeHidesKoraMode.Never);
         model.SelectedEscapeHides = model.EscapeHidesOptions.Single(choice => choice.Mode == EscapeHidesKoraMode.Both);
         await model.PreferenceUpdate;
@@ -103,11 +103,11 @@ public sealed partial class MainViewModelTests
     {
         var fixture = await Fixture.CreateInitializedAsync();
         fixture.ViewModel.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.CompactOnly);
-        await fixture.RunAsync("set response-window.topmost to " + value);
+        await fixture.RunAsync("set settings.appearance.response-window.topmost to " + value);
         fixture.ViewModel.ResponseWindowTopmostMode.Should().Be(mode);
-        await fixture.RunAsync("get response-window.topmost");
+        await fixture.RunAsync("get settings.appearance.response-window.topmost");
         fixture.ViewModel.Transcript.Should().Contain("= " + mode);
-        await fixture.RunAsync("reset response-window.topmost");
+        await fixture.RunAsync("reset settings.appearance.response-window.topmost");
         fixture.ViewModel.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.CompactOnly);
         fixture.ViewModel.IsResponseAlwaysVisible.Should().BeFalse();
     }
@@ -128,14 +128,14 @@ public sealed partial class MainViewModelTests
         foreach (var text in new[]
         {
             "keep responses visible", "stop keeping response window on top",
-            "get response-window.always-show", "status response window topmost",
+            "get settings.appearance.response-window.always-show", "status response window topmost",
         })
         {
             await fixture.RunAsync("Kora, " + text);
         }
-        fixture.ViewModel.Transcript.Should().Contain("response-window.topmost = Never");
+        fixture.ViewModel.Transcript.Should().Contain("settings.appearance.response-window.topmost = Never");
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(new ResponseWindowSettings(true, false, position));
-        await fixture.RunAsync("reset response-window.always-show");
+        await fixture.RunAsync("reset settings.appearance.response-window.always-show");
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(new ResponseWindowSettings(false, false, position));
         await fixture.RunAsync("reset response window topmost");
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(new ResponseWindowSettings(false, ResponseWindowTopmostMode.CompactOnly, position));
@@ -157,10 +157,10 @@ public sealed partial class MainViewModelTests
         fixture.WindowActions.Clear();
         await fixture.RunAsync("list response window settings");
         fixture.ViewModel.Transcript.Should().Contain("declared defaults; no saved preference")
-            .And.Contain("response-window.always-show = false").And.Contain("response-window.topmost = CompactOnly");
-        await fixture.RunAsync("get response-window.topmost");
+            .And.Contain("settings.appearance.response-window.always-show = false").And.Contain("settings.appearance.response-window.topmost = CompactOnly");
+        await fixture.RunAsync("get settings.appearance.response-window.topmost");
         fixture.ViewModel.Transcript.Should().Contain("declared defaults; no saved preference");
-        await fixture.RunAsync("reset response-window.topmost");
+        await fixture.RunAsync("reset settings.appearance.response-window.topmost");
         fixture.ViewModel.Transcript.Should().Contain("unchanged; no write or effect");
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().BeNull();
         fixture.Audit.Events.Should().HaveCount(events);
@@ -228,7 +228,7 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("Kora, keep responses visible");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no response-window setting changed. Type the command without the name, or review the assistant name.");
         fixture.ViewModel.BindCallOwnershipGate(() => false);
         await fixture.ViewModel.ExecuteResponseWindowCommandAsync(
             new(AppearanceCommandOperation.Get, ResponseWindowOption.Topmost), SecurityAuditInitiator.TypedCommand,
@@ -245,7 +245,7 @@ public sealed partial class MainViewModelTests
         var fixture = await Fixture.CreateInitializedAsync();
         if (malformed) { fixture.AppearancePreferences.LoadException = new InvalidDataException("Invalid window state"); }
         else { fixture.AppearancePreferences.ResponseWindowSettings = new(true, false, new(9, 10)); }
-        await fixture.RunAsync("set response-window.topmost to false");
+        await fixture.RunAsync("set settings.appearance.response-window.topmost to false");
         fixture.ViewModel.Transcript.Should().Contain("not confirmed");
         (await fixture.ViewModel.SetResponseAlwaysVisibleAsync(true)).Should().BeFalse();
         fixture.AppearancePreferences.SavedResponseWindowSettings.Should().BeNull();
@@ -304,7 +304,7 @@ public sealed partial class MainViewModelTests
         if (terminalAuditFailure)
         {
             fixture.AppearancePreferences.SavedResponseWindowSettings!.AlwaysShow.Should().BeTrue();
-            await fixture.RunAsync("get response-window.always-show");
+            await fixture.RunAsync("get settings.appearance.response-window.always-show");
             fixture.ViewModel.Transcript.Should().Contain("uncertain");
         }
         else { fixture.AppearancePreferences.SavedResponseWindowSettings.Should().BeNull(); }

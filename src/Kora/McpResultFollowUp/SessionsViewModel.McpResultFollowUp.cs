@@ -95,9 +95,9 @@ internal sealed partial class SessionsViewModel
         mcpFollowUpReview = await mcpFollowUpWorkflow.ReviewAsync(source, mcpFollowUpQuestion, Current, lifetime.Token);
         mcpFollowUpOutcome = mcpFollowUpReview.Decision.Kind switch
         {
-            McpResultSourceUseKind.QualifiedLocalOnly => "Check the tool result, where it came from and your question, then confirm if you want Kora to answer from it.",
-            McpResultSourceUseKind.Denied => "Kora isn't allowed to answer from this tool result. Nothing was sent.",
-            _ => "Kora can't answer from tool results yet. Nothing was sent.",
+            McpResultSourceUseKind.QualifiedLocalOnly => $"Check the tool result, where it came from and your question, then confirm if you want {AssistantNameDisplay.Current.Name} to answer from it.",
+            McpResultSourceUseKind.Denied => $"{AssistantNameDisplay.Current.Name} isn't allowed to answer from this tool result. Nothing was sent.",
+            _ => "Answering from this tool result is unavailable because its required source-use check is not ready. Nothing was sent. No safe override is available here.",
         };
         NotifyMcpFollowUp();
         if (mcpFollowUpWorkflow.AutomaticConsent is not null && mcpFollowUpReview.CanConfirm)
@@ -120,13 +120,13 @@ internal sealed partial class SessionsViewModel
                 .ConfirmAsync(review, Current, lifetime.Token);
             if (!Current()) { throw new OperationCanceledException("The exact observation's private presentation changed."); }
             PublishConversationCompletion(receipt.Message);
-            mcpFollowUpOutcome = receipt.Message.AssistantResponse is { } answer ? "Kora\n" + answer.Body
-                : "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
+            mcpFollowUpOutcome = receipt.Message.AssistantResponse is { } answer ? $"{AssistantNameDisplay.Current.Name}\n" + answer.Body
+                : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             conversationStatus = string.Empty;
         }
         catch
         {
-            mcpFollowUpOutcome = "Kora isn't sure whether it answered. Check the conversation before asking again.";
+            mcpFollowUpOutcome = $"{AssistantNameDisplay.Current.Name} isn't sure whether it answered. Check the conversation before asking again.";
             throw;
         }
         finally
@@ -153,7 +153,7 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             conversationHeld |= mcpFollowUpWorkflow?.Held == true;
-            mcpFollowUpOutcome = "Kora isn't sure the question was cancelled. Check the conversation before trying again.";
+            mcpFollowUpOutcome = $"{AssistantNameDisplay.Current.Name} isn't sure the question was cancelled. Check the conversation before trying again.";
             NotifyMcpFollowUp();
         }
     }

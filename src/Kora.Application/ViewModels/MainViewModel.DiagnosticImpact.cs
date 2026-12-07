@@ -45,7 +45,7 @@ public sealed partial class MainViewModel
         get
         {
             var preview = diagnosticImpactPreview?.Get();
-            if (preview is null) { return "Diagnostic record preview unavailable. No settings or records were changed."; }
+            if (preview is null) { return "Diagnostic record preview isn't available in this app instance. No settings or records were changed."; }
             var status = preview.Status;
             if (preview.ProposedDays is { } days)
             {
@@ -57,6 +57,19 @@ public sealed partial class MainViewModel
                     + DescribeDiagnosticImpact(result.Links);
             }
             return status + " Preview only. Nothing is deleted, and security records and sessions aren’t included.";
+        }
+    }
+
+    public SettingsFeedbackActions? DiagnosticImpactPreviewStatusFeedback
+    {
+        get
+        {
+            if (diagnosticImpactPreview?.Get() is not null) { return null; }
+            var control = Interlocked.Read(ref diagnosticImpactControlRevision);
+            var owner = auditImpactOwnerRevision();
+            return new([new(ResponseActionKind.OpenSettings, "Open diagnostic record storage", "settings.logging.diagnostics.sqlite-diagnostic-retention-days")],
+                () => !disposed && diagnosticImpactPreview?.Get() is null
+                    && control == Interlocked.Read(ref diagnosticImpactControlRevision) && owner == auditImpactOwnerRevision());
         }
     }
 
@@ -91,6 +104,7 @@ public sealed partial class MainViewModel
     private void NotifyDiagnosticImpactPreview()
     {
         OnPropertyChanged(nameof(DiagnosticImpactPreviewStatus));
+        OnPropertyChanged(nameof(DiagnosticImpactPreviewStatusFeedback));
         OnPropertyChanged(nameof(CanPreviewDiagnosticImpact));
         OnPropertyChanged(nameof(CanCancelDiagnosticImpact));
         OnPropertyChanged(nameof(CanClearDiagnosticImpact));

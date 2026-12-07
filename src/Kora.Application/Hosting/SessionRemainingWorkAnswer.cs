@@ -29,7 +29,7 @@ public sealed record SessionRemainingWorkAnswer(
             ConversationExecutionPhase.Waiting => "waiting for admitted resources",
             ConversationExecutionPhase.Running => "running",
             ConversationExecutionPhase.Cancelling => "cancelling, not joined",
-            ConversationExecutionPhase.Completing => "confirming terminal storage",
+            ConversationExecutionPhase.Completing => "confirming final-status storage",
             ConversationExecutionPhase.Terminal => "terminal owner observed",
             _ => "no current execution confirmed",
         };
@@ -58,7 +58,7 @@ public sealed record SessionRemainingWorkAnswer(
                 ConversationExecutionPhase.Waiting => "waiting for admitted resources.",
                 ConversationExecutionPhase.Running => "running.",
                 ConversationExecutionPhase.Cancelling => "cancellation accepted; resource join still pending.",
-                ConversationExecutionPhase.Completing => "terminal storage in progress; outcome not yet confirmed.",
+                ConversationExecutionPhase.Completing => "final-status storage in progress; outcome not yet confirmed.",
                 ConversationExecutionPhase.Terminal => "terminal owner observed; not an active execution.",
                 _ => "unconfirmed; no completion inferred.",
             });

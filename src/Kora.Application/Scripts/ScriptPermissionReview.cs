@@ -108,7 +108,7 @@ public sealed class ScriptPermissionReview
     {
         var text = found.Resources.Length switch
         {
-            0 => "Kora found no program or website requests in this script.",
+            0 => "I found no program or website requests in this script.",
             1 => "This script may " + InterpretAccess(found.Resources[0]) + ".",
             _ => string.Create(CultureInfo.InvariantCulture,
                 $"This script may run {found.Resources.Count(item => item.Resource.Kind == ScriptResourceKind.Program)} programs and contact {found.Resources.Count(item => item.Resource.Kind == ScriptResourceKind.WebAddress)} websites."),
@@ -117,7 +117,7 @@ public sealed class ScriptPermissionReview
         { text += " " + AccessRisk(ScriptResourceKind.Program); }
         if (found.Resources.Any(item => item.Resource.Kind == ScriptResourceKind.WebAddress))
         { text += " " + AccessRisk(ScriptResourceKind.WebAddress); }
-        return text + " Scripts cannot use files or folders directly. Kora cannot tell everything this script will do from these checks."
+        return text + " Scripts cannot use files or folders directly. I cannot tell everything this script will do from these checks."
             + " Anything it works out while running is checked when used. The full script is on screen in Review exact record.";
     }
 
@@ -164,7 +164,7 @@ public sealed class ScriptPermissionReview
                 $"The model wrote this script. In the model's own words, it's for: \"{purpose}\"\n");
         }
         if (found.Resources.IsEmpty)
-        { text.Append("Kora didn't find any programs or websites in it.\n"); }
+        { text.Append("I didn't find any programs or websites in it.\n"); }
         else
         {
             text.Append("It may use:\n");
@@ -183,7 +183,7 @@ public sealed class ScriptPermissionReview
         text.Append("Scripts can't use files or folders yet. ");
         text.Append(identity.ModelPurpose is null
             ? "Always allow runs this script without this review next time, until the script changes."
-            : "Always allow runs this exact script without this review next time; if the model changes anything in it, Kora asks again.");
+            : "Always allow runs this exact script without this review next time; if the model changes anything in it, I ask again.");
         return text.ToString();
     }
 

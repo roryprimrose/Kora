@@ -22,10 +22,10 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetMarkdownDisplayCommand { get; private set; } = null!;
     public AsyncCommand ConfirmMarkdownDisplayCommand { get; private set; } = null!;
     public AsyncCommand CancelMarkdownDisplayCommand { get; private set; } = null!;
-    public string MarkdownDisplayStatus => markdownDisplay?.Description ?? "Markdown display preferences are not composed; no saved default is applied.";
+    public string MarkdownDisplayStatus => markdownDisplay?.Description ?? "Markdown display settings aren't available in this app instance, so no saved default is applied. There is no available setup action here.";
 
     /// <summary>A plain note for Settings, shown only while the setting can't be used; the dropdown shows its value.</summary>
-    public string? MarkdownDisplayNote => markdownDisplay?.Current is null ? "This setting isn't available right now." : null;
+    public string? MarkdownDisplayNote => markdownDisplay?.Current is null ? "This setting isn't available in this app instance. There is no available setup action here." : null;
     public string MarkdownDisplayReviewText => markdownDisplayReview?.Description ?? "No Markdown display change is awaiting confirmation.";
     public bool CanControlMarkdownDisplay => markdownDisplay is not null && !disposed && !markdownDisplayActive
         && IsCallMutationHostEligible && CanRevealPrivatePresentation && !IsResponseInteractionPending && !IsBusy && CanEnterRetainedAnswerRead;
@@ -85,11 +85,16 @@ public sealed partial class MainViewModel
     {
         var origin = OriginalOrigin(initiator);
         var native = markdownDisplayNativeLifetime;
+        if (markdownDisplay is null)
+        {
+            Transcript = "Markdown display settings are unavailable in this app instance. There is no available setup action here.";
+            return;
+        }
         if (!CanControlMarkdownDisplay || initiator is not
                 (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
             || initiator == SecurityAuditInitiator.LocalUser && !native())
         {
-            Transcript = "Markdown preference unavailable: use original input in the current owning unlocked host with no active task, dictation or pending question/approval. Nothing was answered or cancelled.";
+            Transcript = "To change Markdown display, use the unlocked window that owns this request. Finish the current task, dictation, question or approval first. Nothing was answered or cancelled.";
             return;
         }
         if (command.Operation == MarkdownDisplayCommand.OperationType.Invalid)
@@ -97,7 +102,7 @@ public sealed partial class MainViewModel
         if (command.Operation == MarkdownDisplayCommand.OperationType.Cancel)
         {
             CancelMarkdownDisplayReview();
-            Transcript = "Markdown preference review cancelled. No preference write or other interaction was cancelled.";
+            Transcript = "Markdown display review cancelled. No setting was saved and no other interaction was cancelled.";
             return;
         }
         var service = markdownDisplay!;
@@ -116,6 +121,7 @@ public sealed partial class MainViewModel
             && settingsOwnershipRevision() == owner && Interlocked.Read(ref settingsOwnershipBindingRevision) == binding
             && assistantNameConfiguration.Get().Revision == name
             && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, markdownDisplayNativeLifetime) && native());
+        string? failureReason = null;
         markdownDisplayActive = true;
         NotifyMarkdownDisplay();
         try
@@ -127,7 +133,11 @@ public sealed partial class MainViewModel
             }
             else if (command.Operation == MarkdownDisplayCommand.OperationType.Confirm)
             {
-                var candidate = markdownDisplayReview ?? throw new InvalidOperationException("Review this exact change first; Save is separate.");
+                if (markdownDisplayReview is not { } candidate)
+                {
+                    failureReason = "Review this exact change first; Save is separate.";
+                    throw new InvalidOperationException(failureReason);
+                }
                 markdownDisplayReview = null;
                 if (!await service.ConfirmAsync(candidate, origin, initiator, communicationPolicy, Eligible, CancellationToken.None))
                 { throw new InvalidOperationException("Original call/channel policy denied Markdown preference confirmation."); }
@@ -135,11 +145,20 @@ public sealed partial class MainViewModel
             else
             {
                 var value = command.Operation == MarkdownDisplayCommand.OperationType.Reset ? MarkdownDisplayPreference.Default
-                    : command.Value ?? markdownDisplayReview?.Value ?? throw new InvalidOperationException("Choose Rendered or Source first.");
+                    : command.Value ?? markdownDisplayReview?.Value;
+                if (value is not { } choice)
+                {
+                    failureReason = "Choose Rendered or Source first.";
+                    throw new InvalidOperationException(failureReason);
+                }
                 CancelMarkdownDisplayReview();
-                markdownDisplayReview = await service.ReviewAsync(value, origin, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
+                markdownDisplayReview = await service.ReviewAsync(choice, origin, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
             }
-            if (!Eligible()) { throw new InvalidOperationException("Markdown preference host admission changed before presentation."); }
+            if (!Eligible())
+            {
+                failureReason = "The app's access changed before the result could be shown.";
+                throw new InvalidOperationException(failureReason);
+            }
             Transcript = markdownDisplayReview?.Description ?? service.Description;
             admittingInput = false;
         }
@@ -149,7 +168,9 @@ public sealed partial class MainViewModel
             CancelMarkdownDisplayReview();
             ApplicationLog.Error(logger, exception, "Controlling reviewed Markdown display preference");
             if (!disposed)
-            { Transcript = "Markdown preference not confirmed. " + exception.Message + " Inspect saved state and audit before explicit recovery; no automatic retry."; }
+            { ReportTranscriptFeedback("Markdown preference not confirmed. " + (failureReason ?? "The cause is unknown.")
+                + " Check the saved setting and audit records before reviewing a new change.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open Markdown display", "settings.responses.presentation.markdown-display")]); }
         }
         finally { markdownDisplayActive = false; if (!disposed) { NotifyMarkdownDisplay(); } }
     }

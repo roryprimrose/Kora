@@ -56,7 +56,7 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
     public bool Available { get { lock (gate) { return !consumed && observation is not null && Current(); } } }
     internal bool BelongsTo(OrdinaryTurnDeadlineConfigurationService owner) => ReferenceEquals(configuration, owner);
     public string Description => Available
-        ? $"work.active-deadline-minutes: Current saved: {(observation!.Saved is { } saved ? $"{saved.Minutes} minutes" : "default five minutes (not saved)")}; "
+        ? $"settings.sessions.execution.active-deadline-minutes: Current saved: {(observation!.Saved is { } saved ? $"{saved.Minutes} minutes" : "default five minutes (not saved)")}; "
             + $"effective: {observation.Effective.Minutes} minutes. Proposed: {(proposed is { } value ? $"{value.Minutes} minutes" : "reset to default five minutes (not saved)")}. "
             + "Default: five minutes. Scope: shared device-local, future ordinary task dispatch only. "
             + "Running turns are unchanged. This is the check-in interval: ordinary turns keep running and ask whether to continue after each interval. "
@@ -80,7 +80,7 @@ public sealed class OrdinaryTurnDeadlineSuggestionReview : IDisposable
         {
             RegisteredSettingProposal.OrdinaryDeadline proposal => proposal.Value,
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.OrdinaryTurnDeadline } => (OrdinaryTurnDeadline?)null,
-            _ => throw new InvalidDataException("Review one exact work.active-deadline-minutes Set or Reset only."),
+            _ => throw new InvalidDataException("Review one exact settings.sessions.execution.active-deadline-minutes Set or Reset only."),
         };
         var owner = new OrdinaryTurnDeadlineSuggestionReview(configuration, policy, time, request, message, value, eligible, validateSource, readback);
         try

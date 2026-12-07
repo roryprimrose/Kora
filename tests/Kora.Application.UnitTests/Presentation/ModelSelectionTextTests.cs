@@ -52,7 +52,7 @@ public sealed class ModelSelectionTextTests
         var text = ModelSelectionText.Services(Snapshot());
 
         text.Should().Be("AI services. On-device (Ollama): 7 models. GitHub Copilot: you need to sign in to GitHub Copilot. "
-            + "Claude: 1 model. Codex: Codex isn't available in Kora yet. Default service: Claude.");
+            + "Claude: 1 model. Codex: Codex isn't available to me yet. Default service: Claude.");
     }
 
     [Fact]
@@ -127,7 +127,9 @@ public sealed class ModelSelectionTextTests
             .Should().EndWith(", set for this session.");
         ModelSelectionText.ChatModel(Draft(new(ProviderService.Copilot))).Should().Be(
             "This session's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
-        ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit, held: true)).Should().StartWith("This session's last model change is awaiting inspection");
+        ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit, held: true)).Should()
+            .StartWith("This session's last model change could not be confirmed")
+            .And.Contain("Inspect its saved choice in Sessions").And.Contain("Nothing was retried");
     }
 
     [Theory]
@@ -135,8 +137,8 @@ public sealed class ModelSelectionTextTests
     [InlineData(ProviderSelectionAvailability.ServiceUnset, "no AI service is selected", "Choose a service in Settings, Providers.")]
     [InlineData(ProviderSelectionAvailability.NoSavedChoice, "no default Claude model is saved", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.SessionChoiceConflict, "don't match its service", "app defaults for this session")]
-    [InlineData(ProviderSelectionAvailability.LocalNotInstalled, "Ollama isn't installed", "Install Ollama")]
-    [InlineData(ProviderSelectionAvailability.ServiceUnavailable, "Claude isn't available in Kora yet", "Choose another service.")]
+    [InlineData(ProviderSelectionAvailability.LocalNotInstalled, "Ollama isn't installed", "Install from the on-device AI model's actions menu when offered")]
+    [InlineData(ProviderSelectionAvailability.ServiceUnavailable, "Claude isn't available to me yet", "Choose another service.")]
     [InlineData(ProviderSelectionAvailability.SignInRequired, "sign in to Claude", "Sign in under")]
     [InlineData(ProviderSelectionAvailability.CatalogueExpired, "Claude's model list is out of date", "Refresh Claude")]
     [InlineData(ProviderSelectionAvailability.AccountChanged, "your Claude account changed", "Choose a Claude model")]

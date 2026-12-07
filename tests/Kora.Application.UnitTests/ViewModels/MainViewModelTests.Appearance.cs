@@ -62,7 +62,8 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.AppearanceUpdate;
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ResponseTitle.Should().Be("Reduced motion preference is not confirmed.");
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("couldn't be confirmed")
+            .And.Contain("Check the saved setting and its audit result");
         fixture.AppearancePreferences.ReducedMotionEnabled.Should()
             .Be(boundary == SecurityAuditOutcome.Succeeded ? true : null);
         fixture.ViewModel.CanReviewSettingsUndo.Should().BeFalse();
@@ -84,7 +85,8 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsReducedMotionEnabled.Should().BeTrue();
         fixture.AppearancePreferences.ReducedMotionEnabled.Should().BeTrue();
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("Reduced motion save denied.");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.")
+            .And.NotContain("Reduced motion save denied.");
         fixture.Audit.Events.Should().Contain(item => item.ActionId == "configuration.reduced-motion"
             && item.Outcome == SecurityAuditOutcome.Failed);
         fixture.Audit.Events.Should().NotContain(item => item.ActionId == "configuration.reduced-motion"
@@ -97,7 +99,7 @@ public sealed partial class MainViewModelTests
     public async Task Renderer_get_distinguishes_unsaved_startup_choice_from_a_domain_default()
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        await fixture.RunAsync("get appearance.native-presence-renderer");
+        await fixture.RunAsync("get settings.appearance.presence.native-presence-renderer");
         fixture.ViewModel.ResponseBody.Should().Contain("Startup choice is effective; no saved preference.");
         await fixture.ViewModel.DisposeAsync();
     }
@@ -253,14 +255,14 @@ public sealed partial class MainViewModelTests
     {
         var fixture = await Fixture.CreateInitializedAsync();
         await fixture.RunAsync("list appearance settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("appearance.theme").And.Contain("appearance.speech-scale-amount")
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.appearance.theme-and-reading.theme").And.Contain("settings.appearance.presence.speech-scale-amount")
             .And.Contain("appearance-only").And.NotContain("call.audio");
-        await fixture.RunAsync("get appearance.theme");
+        await fixture.RunAsync("get settings.appearance.theme-and-reading.theme");
         fixture.ViewModel.ResponseBody.Should().Contain("system").And.Contain("revision");
-        await fixture.RunAsync("reset appearance.theme");
+        await fixture.RunAsync("reset settings.appearance.theme-and-reading.theme");
         fixture.ViewModel.ResponseTitle.Should().Contain("unchanged");
         fixture.ViewModel.ResponseBody.Should().Contain("no saved preference");
-        await fixture.RunAsync("set appearance.presence-timeout to -10");
+        await fixture.RunAsync("set settings.appearance.presence.presence-timeout to -10");
         fixture.ViewModel.State.Should().Be(AssistantState.Information);
         fixture.ViewModel.ResponseTitle.Should().Contain("Clarify");
         fixture.ViewModel.PresenceTimeoutSeconds.Should().Be(PresenceSettings.DefaultTimeoutSeconds);
@@ -269,10 +271,11 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ThemeMode = ApplicationThemeMode.Dark;
         await fixture.ViewModel.AppearanceUpdate;
         fixture.AppearancePreferences.SaveException = new IOException("owned fixture failure");
-        await fixture.RunAsync("reset appearance.theme");
+        await fixture.RunAsync("reset settings.appearance.theme-and-reading.theme");
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ThemeMode.Should().Be(ApplicationThemeMode.Dark);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("owned fixture failure");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.")
+            .And.NotContain("owned fixture failure");
 
     }
 
@@ -312,7 +315,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set appearance theme to dark");
         fixture.AppearancePreferences.SavedMode.Should().BeNull();
         fixture.ViewModel.ThemeMode.Should().Be(ApplicationThemeMode.System);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("unlocked local host");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("To change appearance, use the unlocked window that owns Settings.");
         fixture.ViewModel.SetThemeMode(ApplicationThemeMode.Dark).Should().BeFalse();
         await fixture.ViewModel.ResetThemeCommand.ExecuteAsync();
         await fixture.ViewModel.ExecuteAppearanceCommandAsync(

@@ -78,9 +78,9 @@ public sealed class SettingsChoiceLoadingTests
     }
 
     [Theory]
-    [InlineData("appearance.theme")]
-    [InlineData("display.speech-text")]
-    [InlineData("calls.feedback-mode")]
+    [InlineData("settings.appearance.theme-and-reading.theme")]
+    [InlineData("settings.responses.presentation.speech-text")]
+    [InlineData("settings.calls.output.feedback-mode")]
     public async Task Settings_cards_keep_text_and_controls_readable_when_the_workbench_narrows(string id)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -121,8 +121,8 @@ public sealed class SettingsChoiceLoadingTests
                     control.Bounds.Bottom.Should().BeLessThanOrEqualTo(grid.Bounds.Height);
                 }
                 input.Bounds.Intersects(cog.Bounds).Should().BeFalse();
-                AutomationProperties.GetName(Choice(view, id is "appearance.theme" ? "Application theme"
-                    : id is "display.speech-text" ? "Speech caption mode" : "Response mode during calls"))
+                AutomationProperties.GetName(Choice(view, id is "settings.appearance.theme-and-reading.theme" ? "Application theme"
+                    : id is "settings.responses.presentation.speech-text" ? "Speech caption mode" : "Response mode during calls"))
                     .Should().NotBeNullOrWhiteSpace();
 
                 owner.Width = 1040;

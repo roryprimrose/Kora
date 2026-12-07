@@ -98,7 +98,7 @@ internal sealed partial class CustomizationWindowController
         if (busy || window is not { IsNativePresented: true } opened || SelectedPackage() is not { } package)
         { window?.Status.Text = "Select a built-in skill to run."; return; }
         var run = lastSession ? executeBoundBundled : executeBundled;
-        if (run is null) { opened.Status.Text = "Running built-in skills isn't available right now."; return; }
+        if (run is null) { opened.Status.Text = "Built-in skill execution is not available in this window because its run service is missing. No safe run is available here."; return; }
         run(package);
     }
 }

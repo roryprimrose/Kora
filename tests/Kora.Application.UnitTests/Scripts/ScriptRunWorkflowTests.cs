@@ -831,7 +831,7 @@ public sealed class ScriptRunWorkflowTests
     [InlineData(ScriptRunOutcome.Invalid, "\"Tidy\" has mistakes, so it didn't run.", "PowerShell found these mistakes:\nLine 2: Missing brace")]
     [InlineData(ScriptRunOutcome.Cancelled, "\"Tidy\" was stopped.", "stays changed")]
     [InlineData(ScriptRunOutcome.TimedOut, "\"Tidy\" took too long, so it was stopped.", "stays changed")]
-    [InlineData(ScriptRunOutcome.Unavailable, "Scripts can't run right now.", "Settings > Readiness")]
+    [InlineData(ScriptRunOutcome.Unavailable, "Scripts can't run right now.", "Settings, Readiness")]
     [InlineData(ScriptRunOutcome.Failed, "\"Tidy\" couldn't finish.", "stopped unexpectedly")]
     public void Reports_say_plainly_what_happened(ScriptRunOutcome outcome, string title, string body)
     {

@@ -71,7 +71,7 @@ internal sealed partial class SessionsViewModel
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + "). The instruction doesn't apply to your next message."
+                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + "). The instruction doesn't apply to your next message."
                 : string.Empty;
         }
         finally { ClearInstructionReview(); }

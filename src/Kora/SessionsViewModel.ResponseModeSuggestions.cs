@@ -31,19 +31,20 @@ internal sealed partial class SessionsViewModel
     {
         using var review = responseModeReview ?? throw new InvalidOperationException("Review an exact response-mode suggestion first.");
         responseModeReview = null;
+        var feedbackSource = CaptureConversationFeedbackSource();
         try
         {
             var saved = await (confirmResponseModeSuggestion
                 ?? throw new InvalidOperationException("Response-mode confirmation is unavailable."))(review, lifetime.Token);
-            conversationStatus = saved
-                ? string.Empty
-                : UnconfirmedResponseModeSave;
+            SetConversationSettingsResult(saved, string.Empty, UnconfirmedResponseModeSave,
+                "settings.responses.output.default-mode", "Open Default response mode", feedbackSource);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
-        { throw new InvalidOperationException(UnconfirmedResponseModeSave, exception); }
+        { throw new ConversationSettingsFeedbackException(UnconfirmedResponseModeSave,
+            "settings.responses.output.default-mode", "Open Default response mode", feedbackSource, exception); }
     });
 
-    private const string UnconfirmedResponseModeSave = "Kora isn't sure the response mode change was saved. Check Settings before trying again.";
+    private const string UnconfirmedResponseModeSave = "The Default response mode change may have been saved, but it could not be confirmed. Check the current value in Default response mode before changing it again.";
 
     private void CancelResponseModeSuggestion()
     {

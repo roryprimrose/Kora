@@ -25,7 +25,7 @@ public sealed partial class ResponseModeConfigurationServiceTests
         if (saved) { f.Preferences.Mode = native.Preferences.Mode = ResponseOutputMode.VisualOnly; }
         f.Service.Observe();
         native.Service.Observe();
-        var message = ModeSuggestion("reset responses.default-mode");
+        var message = ModeSuggestion("reset settings.responses.output.default-mode");
         ResponseModeSuggestionReview review;
         using (ModeInput(message))
         {
@@ -60,7 +60,7 @@ public sealed partial class ResponseModeConfigurationServiceTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private static ConversationMessage ModeSuggestion(string text = "set responses.default-mode to VoiceOnly",
+    private static ConversationMessage ModeSuggestion(string text = "set settings.responses.output.default-mode to VoiceOnly",
         RequestOrigin origin = RequestOrigin.LocalUi)
     {
         var request = HostRequest.Create(origin);
@@ -86,7 +86,7 @@ public sealed partial class ResponseModeConfigurationServiceTests
         if (saved) { f.Preferences.Mode = ResponseOutputMode.VisualOnly; }
         f.Service.Observe();
         var current = f.Service.Get();
-        var message = ModeSuggestion($"set responses.default-mode to {mode}");
+        var message = ModeSuggestion($"set settings.responses.output.default-mode to {mode}");
         var reads = 0;
         Task Validate(CancellationToken _) { reads++; return Task.CompletedTask; }
         ResponseModeSuggestionReview review;
@@ -145,7 +145,7 @@ public sealed partial class ResponseModeConfigurationServiceTests
     {
         await using var f = new Fixture();
         f.Service.Observe();
-        var message = ModeSuggestion(failure is "foreign-setting" ? "set appearance.theme to dark" : "set responses.default-mode to VoiceOnly",
+        var message = ModeSuggestion(failure is "foreign-setting" ? "set settings.appearance.theme-and-reading.theme to dark" : "set settings.responses.output.default-mode to VoiceOnly",
             failure is "voice-protected" or "voice-unknown" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         var request = new HostRequest(new(Guid.NewGuid()), message.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
         if (failure is "foreign-session") { request = HostRequest.Create(RequestOrigin.LocalUi); }
@@ -276,7 +276,7 @@ public sealed partial class ResponseModeConfigurationServiceTests
         f.Service.Observe();
         var reset = failure.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { failure = failure[6..]; }
-        var message = ModeSuggestion(reset ? "reset responses.default-mode" : "set responses.default-mode to VoiceOnly");
+        var message = ModeSuggestion(reset ? "reset settings.responses.output.default-mode" : "set settings.responses.output.default-mode to VoiceOnly");
         var live = true;
         var reads = 0;
         Task Validate(CancellationToken _)

@@ -42,13 +42,26 @@ public sealed partial class MainViewModel
         get
         {
             var preview = auditImpactPreview?.Get();
-            if (preview is null) { return "Security record preview unavailable. No settings or records were changed."; }
+            if (preview is null) { return "Security record preview isn't available in this app instance. No settings or records were changed."; }
             var heading = preview.Status;
             if (preview.ProposedDays is { } days)
             {
                 heading += $" Proposed storage period: {days.ToString(CultureInfo.InvariantCulture)} days.";
             }
             return heading + DescribeAuditImpact(preview.RequiredAuthority) + DescribeAuditImpact(preview.DiagnosticProjection);
+        }
+    }
+
+    public SettingsFeedbackActions? AuditImpactPreviewStatusFeedback
+    {
+        get
+        {
+            if (auditImpactPreview?.Get() is not null) { return null; }
+            var control = auditImpactControlRevision;
+            var owner = auditImpactOwnerRevision();
+            return new([new(ResponseActionKind.OpenSettings, "Open security record storage", "settings.logging.security-audit.audit-retention-days")],
+                () => !disposed && auditImpactPreview?.Get() is null
+                    && control == auditImpactControlRevision && owner == auditImpactOwnerRevision());
         }
     }
 
@@ -71,6 +84,7 @@ public sealed partial class MainViewModel
     private void NotifyAuditImpactPreview()
     {
         OnPropertyChanged(nameof(AuditImpactPreviewStatus));
+        OnPropertyChanged(nameof(AuditImpactPreviewStatusFeedback));
         OnPropertyChanged(nameof(CanPreviewAuditImpact));
         PreviewAuditImpactCommand.NotifyCanExecuteChanged();
     }

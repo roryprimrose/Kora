@@ -111,31 +111,55 @@ internal static class SettingsText
         ? (mode switch
         {
             SpeechTextMode.Off => "Captions are off. ",
-            SpeechTextMode.CurrentSentence => "Current sentence requested. Captions are unavailable without exact-profile qualified alignment; the complete answer remains visual. ",
-            _ => "Show the words Kora speaks. ",
+            SpeechTextMode.CurrentSentence => "Current sentence captions are requested. They require verified sentence timing for the selected playback profile; otherwise the complete answer remains on screen. Choose Show spoken words in the Speech captions setting to use whole-utterance captions. ",
+            _ => "Show the words I speak. ",
         }) + Source(state.Source)
             + " Word emphasis saved: " + (state.SavedCaptionOptions is { } savedCaption
                 ? savedCaption.WordEmphasis ? "on" : "off" : "not saved")
             + "; effective preference: " + (state.EffectiveCaptionOptions?.WordEmphasis == true ? "on" : "off")
-            + ". Actual emphasis requires qualified source alignment; unavailable profiles keep ordinary text."
+            + ". Word emphasis needs verified timing for the selected voice and playback profile. Without it, captions keep ordinary text."
         : Unavailable(state.Recovery);
 
-    public static string Describe(ProviderProfileConfigurationState state)
+    public static string Describe(ProviderProfileConfigurationState state, ProviderCapabilityCatalogue? catalogue = null)
     {
         if (!state.ConfigurationAvailable) { return Unavailable(state.Recovery); }
         var service = state.Desired?.Service ?? ProviderService.Unset;
         return $"Default service: {Service(service)}. "
             + (state.Effective is { } profile
-                ? Describe(profile)
+                ? Describe(profile, catalogue)
                 : "No model is ready to use with these settings."
                     + (state.Desired?.For(service) is { } retained
-                        ? " Saved choice retained: " + Describe(retained) + " Refresh or explicitly select another model; no replacement was made."
-                        : " Choose a current advertised model when the service is available."))
+                        ? " Your saved choice is kept: " + Describe(retained, catalogue) + " Use Refresh in Default service and model's actions menu, or choose another model. No replacement was selected."
+                        : " Choose a model from the current list when the service is available."))
             + " " + Source(state.Saved is null ? "default" : "saved");
     }
 
-    public static string Describe(ProviderProfileTuple profile) =>
-        $"Account: {profile.Account.Value}; model: {profile.Model.Value}; thinking level: {profile.Reasoning.Value}; conversation size: {profile.Context.Value}.";
+    public static string Describe(ProviderProfileTuple profile, ProviderCapabilityCatalogue? catalogue = null,
+        bool distinguishChoices = false)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        // Labels describe this observed snapshot, not present-time availability or permission to use a model.
+        if (catalogue is null || ProviderProfileRules.Resolve(profile, catalogue, catalogue.ObservedAt) is not { } model)
+        {
+            return "The model and option names cannot be confirmed for this account. "
+                + "Use Refresh in Default service and model's actions menu.";
+        }
+        var reasoning = model.Reasoning.Single(option => option.Id == profile.Reasoning);
+        var context = model.Context.Single(option => option.Id == profile.Context);
+        var modelLabel = model.Label;
+        var reasoningLabel = reasoning.Label;
+        var contextLabel = context.Label;
+        if (distinguishChoices && catalogue.Models.Count(item =>
+            string.Equals(item.Label, model.Label, StringComparison.OrdinalIgnoreCase)) is > 1)
+        { modelLabel += $" ({model.Id.Value})"; }
+        if (distinguishChoices && model.Reasoning.Count(option =>
+            string.Equals(option.Label, reasoning.Label, StringComparison.OrdinalIgnoreCase)) > 1)
+        { reasoningLabel += $" ({reasoning.Id.Value})"; }
+        if (distinguishChoices && model.Context.Count(option =>
+            string.Equals(option.Label, context.Label, StringComparison.OrdinalIgnoreCase)) > 1)
+        { contextLabel += $" ({context.Id.Value})"; }
+        return $"Model: {modelLabel}; thinking level: {reasoningLabel}; conversation size: {contextLabel}.";
+    }
 
     public static string Describe(SpeechConfigurationState state) =>
         (state.IsAvailable ? $"Voice: {state.EffectiveVoice!.Name}. " + Source(state.IsSaved ? "saved" : "default")
@@ -158,6 +182,6 @@ internal static class SettingsText
     };
 
     private static string Unavailable(string? recovery) =>
-        "Setting unavailable."
-        + (string.IsNullOrWhiteSpace(recovery) ? " Refresh to check again." : " " + recovery);
+        "This setting could not be used."
+        + (string.IsNullOrWhiteSpace(recovery) ? " The cause and a safe recovery action are not known for this state." : " " + recovery);
 }

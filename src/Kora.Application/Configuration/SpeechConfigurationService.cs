@@ -66,14 +66,14 @@ public sealed partial class SpeechConfigurationService(
                 InvalidSavedSelection(logger, exception);
                 selection = null;
                 saved = true;
-                error = "The saved speech selection is invalid. Choose an installed voice or use reset speech.provider.";
+                error = "Your saved speech choice is invalid. Choose an installed voice in Speech voice before using Reset speech voice. No download is performed.";
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 SelectionReadFailed(logger, exception);
                 selection = null;
                 saved = true;
-                error = "The saved speech selection could not be read. Repair local preference access and refresh, or explicitly choose an installed voice.";
+                error = "Your saved speech choice could not be read. Choose an exact installed voice in Speech voice to recover, or check access to the saved preference. This setting has no Refresh action.";
             }
             SpeechConfigurationState next;
             try
@@ -84,7 +84,7 @@ public sealed partial class SpeechConfigurationService(
             {
                 CatalogueReadFailed(logger, exception);
                 next = new(selection, null, [], [], state?.Revision ?? 0, saved,
-                    "Installed speech discovery failed. Repair the local assets/access and refresh. Visual responses remain available; no provider is substituted.");
+                    "Installed speech voices could not be listed. Check access to the local voice assets before making another choice. On-screen responses remain available; no other provider was selected. Speech voice has no Refresh action.");
             }
             try
             {
@@ -96,7 +96,7 @@ public sealed partial class SpeechConfigurationService(
             {
                 SummaryLimitsReadFailed(logger, exception);
                 next = next with { SummaryLimits = null, AreSummaryLimitsSaved = true,
-                    SummaryLimitsRecovery = "Spoken summary limits could not be read or are invalid. Ordinary speech is unavailable; repair the local file and refresh. Unknown companion limits cannot be defaulted by a per-option reset. Full results remain visual." };
+                    SummaryLimitsRecovery = "Spoken summary limits could not be read or are invalid, so ordinary speech is unavailable. Use Spoken summary limits in Settings to inspect the shown values. Resetting one limit cannot assume an unknown companion value, and this setting has no Refresh action. No safe recovery has been established for unreadable companion values. Full results remain on screen." };
             }
             if (state is null || !Equivalent(state, next))
             {
@@ -272,7 +272,8 @@ public sealed partial class SpeechConfigurationService(
                         : exception is UnauthorizedAccessException ? "access-denied" : "catalogue-unavailable"));
                 activity.Complete(HostOperationOutcome.Failed);
                 SaveFailed(logger, descriptor.Id, exception);
-                return new(false, current, exception.Message);
+                return new(false, current,
+                    "The speech-setting change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
             }
             auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded));
             activity.Complete(HostOperationOutcome.Completed);
@@ -297,7 +298,7 @@ public sealed partial class SpeechConfigurationService(
         var voice = voices.FirstOrDefault(item => string.Equals(item.ProviderId, provider?.Id, StringComparison.Ordinal)
             && string.Equals(item.Id, selection?.VoiceId ?? provider?.DefaultVoiceId, StringComparison.Ordinal));
         return new(selection, error is null ? voice : null, Array.AsReadOnly(providers), Array.AsReadOnly(voices), revision, saved,
-            error ?? (voice is null ? "The selected provider or voice is unavailable. Choose a ready installed choice or reset; visual responses remain available. Nothing is downloaded or substituted." : null));
+            error ?? (voice is null ? "The selected speech provider or voice is unavailable. Choose a ready installed voice in Speech voice, or choose Reset speech voice from its actions menu. On-screen responses remain available; nothing is downloaded or substituted." : null));
     }
 
     internal Task<string?> StartSummarySpeechAsync(string text, CallCommunicationPolicy policy,
@@ -321,7 +322,7 @@ public sealed partial class SpeechConfigurationService(
             if (!measured.Fits(limits))
             {
                 SummarySpeechRefused(logger, "over-limit");
-                return $"Speech withheld: the complete result is {measured.Sentences} sentences/{measured.Words} words, exceeding the configured {limits.Sentences}-sentence/{limits.Words}-word caps. No text was shortened; the full result is available visually.";
+                return $"Speech withheld: the complete result is {measured.Sentences} sentences/{measured.Words} words, exceeding the configured {limits.Sentences}-sentence/{limits.Words}-word caps. No text was shortened; the full result is available on screen.";
             }
             Task Start()
             {

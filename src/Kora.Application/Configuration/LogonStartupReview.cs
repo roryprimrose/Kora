@@ -21,7 +21,7 @@ public sealed class LogonStartupReview
     internal long CallRevision { get; }
     internal DateTimeOffset Expires { get; }
     public string Description => $"Review: {(Value is null ? "reset to Off and remove saved intent" : Value.Value ? "enable" : "disable")} "
-        + "Start Kora at Windows user logon for this installed version and current Windows account only. "
+        + "Start the assistant at Windows user logon for this installed version and current Windows account only. "
         + $"Current registration: {Registration.Enabled}; saved intent: {Saved?.ToString() ?? "unsaved"}. "
         + "No change yet. Confirm separately within 60 seconds or Cancel. No launch, listening, provider, network or permission change. "
         + "Next logon is an ordinary fresh launch; ongoing voice consent and every instance, private-storage, unlocked-session and audio gate still apply.";

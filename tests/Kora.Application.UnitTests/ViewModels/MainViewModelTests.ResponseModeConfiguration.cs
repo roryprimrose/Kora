@@ -63,10 +63,10 @@ public sealed partial class MainViewModelTests
         var starts = fixture.Voice.StartCalls;
         await fixture.RunAsync("Kora, list response settings");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"default\"").And.Contain("\"saved\":null");
-        await fixture.RunAsync("set responses.default-mode to VisualOnly");
+        await fixture.RunAsync("set settings.responses.output.default-mode to VisualOnly");
         fixture.ViewModel.DefaultResponseMode.Should().Be(ResponseOutputMode.VisualOnly);
         fixture.OutputPreferences.SavedMode.Should().Be(ResponseOutputMode.VisualOnly);
-        await fixture.RunAsync("status responses.default-mode");
+        await fixture.RunAsync("status settings.responses.output.default-mode");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"saved\"").And.Contain("\"effective\":\"VisualOnly\"");
         await fixture.ViewModel.RefreshResponseModeCommand.ExecuteAsync();
         fixture.ViewModel.SelectedResponseModeChoice = fixture.ViewModel.ResponseModeChoices.Single(choice => choice.Mode == ResponseOutputMode.VoiceOnly);
@@ -76,9 +76,9 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ResetResponseModeCommand.ExecuteAsync();
         fixture.ViewModel.DefaultResponseMode.Should().Be(ResponseOutputMode.Hybrid);
         fixture.Voice.StartCalls.Should().Be(starts);
-        await fixture.RaiseActivatedTranscriptAsync("Kora, set responses.default-mode to VisualOnly", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, set settings.responses.output.default-mode to VisualOnly", 1);
         fixture.OutputPreferences.SavedMode.Should().Be(ResponseOutputMode.VisualOnly);
-        await fixture.RaiseActivatedTranscriptAsync("Kora, reset responses.default-mode", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, reset settings.responses.output.default-mode", 1);
         fixture.OutputPreferences.SavedMode.Should().Be(ResponseOutputMode.Hybrid);
         fixture.Voice.StartCalls.Should().Be(starts + 2);
         fixture.TextToSpeech.SpokenText.Should().BeNull();
@@ -86,7 +86,7 @@ public sealed partial class MainViewModelTests
         fixture.AudioPreferences.SavedOutputDeviceId.Should().BeNull();
         fixture.OutputPreferences.SavedMutedOutputVisualFallback.Should().BeNull();
         fixture.Preferences.SavedVoiceId.Should().BeNull();
-        fixture.Voice.StartedPhrases.Should().Contain("set responses.default-mode to VisualOnly");
+        fixture.Voice.StartedPhrases.Should().Contain("set settings.responses.output.default-mode to VisualOnly");
     }
 
     [Fact]
@@ -97,11 +97,11 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.QueueResponseMode = ResponseOutputMode.VisualOnly;
         fixture.ViewModel.TaskResponseMode = ResponseOutputMode.Hybrid;
-        await fixture.RunAsync("set responses.default-mode to VoiceOnly");
+        await fixture.RunAsync("set settings.responses.output.default-mode to VoiceOnly");
         fixture.ViewModel.ResponseBody.Should().Contain("\"desired\":\"VoiceOnly\"").And.Contain("\"effective\":\"Hybrid\"");
         fixture.ViewModel.QueueResponseMode.Should().Be(ResponseOutputMode.VisualOnly);
         fixture.ViewModel.TaskResponseMode.Should().Be(ResponseOutputMode.Hybrid);
-        await fixture.RaiseActivatedTranscriptAsync("get responses.default-mode", 1);
+        await fixture.RaiseActivatedTranscriptAsync("get settings.responses.output.default-mode", 1);
         fixture.CallState.SetState(CallState.Unknown);
         await fixture.Dispatcher.LastInvocation;
         using (var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
@@ -113,7 +113,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"denied\"");
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.ViewModel.IsSpeechResponseEnabled.Should().BeFalse();
-        await fixture.RunAsync("reset responses.default-mode");
+        await fixture.RunAsync("reset settings.responses.output.default-mode");
         fixture.OutputPreferences.SavedMode.Should().Be(ResponseOutputMode.Hybrid);
     }
 
@@ -148,12 +148,12 @@ public sealed partial class MainViewModelTests
         missing.ViewModel.ResponseModeChoices.Should().BeEmpty();
         missing.ViewModel.CanChangeResponseMode.Should().BeFalse();
         missing.ViewModel.ResponseModeConfigurationStatus.Should().Contain("unavailable");
-        await missing.RunAsync("reset responses.default-mode");
+        await missing.RunAsync("reset settings.responses.output.default-mode");
         missing.OutputPreferences.SavedMode.Should().BeNull();
         var fixture = new Fixture(enableResponseModeConfiguration: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set responses.default-mode to 0");
+        await fixture.RunAsync("set settings.responses.output.default-mode to 0");
         fixture.ViewModel.ResponseTitle.Should().Be("Clarify the response setting.");
 
         using var cancelled = new CancellationTokenSource();
@@ -161,7 +161,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ExecuteResponseModeCommandAsync(new(AppearanceCommandOperation.Reset),
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancelled.Token);
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
-        fixture.ViewModel.ResponseModeConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.ResponseModeConfigurationStatus.Should().Be("This setting could not be used. Response preference or admission/evidence is unconfirmed. Inspect saved state before a fresh request; full visual remains, no automatic retry.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.ResetResponseModeCommand.ExecuteAsync();
         fixture.OutputPreferences.SavedMode.Should().BeNull();
@@ -191,10 +191,10 @@ public sealed partial class MainViewModelTests
                 fixture.Session.IsUnlocked = false;
             }
         };
-        await fixture.RunAsync("get responses.default-mode");
+        await fixture.RunAsync("get settings.responses.output.default-mode");
         fixture.OutputPreferences.SavedMode.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
-        if (stage is "receipt") { fixture.ViewModel.ResponseModeConfigurationStatus.Should().Contain("Setting unavailable"); }
+        if (stage is "receipt") { fixture.ViewModel.ResponseModeConfigurationStatus.Should().Be("This setting could not be used. Response preference or admission/evidence is unconfirmed. Inspect saved state before a fresh request; full visual remains, no automatic retry."); }
         if (stage is "disposed") { fixture.ViewModel.CanChangeResponseMode.Should().BeFalse(); }
     }
 
@@ -206,8 +206,8 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         var starts = fixture.Voice.StartCalls;
-        await fixture.RunAsync("set speech.playback-volume to 0");
-        await fixture.RunAsync("set responses.default-mode to VoiceOnly");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 0");
+        await fixture.RunAsync("set settings.responses.output.default-mode to VoiceOnly");
         fixture.VolumePreferences.Value.Should().Be(new Kora.Core.Configuration.PlaybackVolume(0));
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
@@ -215,7 +215,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ResetResponseModeCommand.ExecuteAsync();
         fixture.VolumePreferences.Value.Should().Be(new Kora.Core.Configuration.PlaybackVolume(0));
         fixture.OutputPreferences.SavedMode.Should().Be(ResponseOutputMode.Hybrid);
-        await fixture.RunAsync("reset speech.playback-volume");
+        await fixture.RunAsync("reset settings.speech-audio.output.playback-volume");
         fixture.VolumePreferences.Value.Should().BeNull();
         fixture.ViewModel.SelectedPlaybackVolume.Should().Be(100);
         fixture.TextToSpeech.SpokenText.Should().BeNull();

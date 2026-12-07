@@ -161,7 +161,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         SetResults(value.Packages, null);
         var selector = this.FindControl<ComboBox>("SharedPackageSelector")!;
         selector.SelectedIndex = busy || value.Packages.Count == 0 ? -1 : 0;
-        this.FindControl<TextBlock>("SharedSearchStatus")!.Text = $"{value.Packages.Count} admitted snapshots; All includes unavailable entries. Inspection alone cannot invoke.";
+        this.FindControl<TextBlock>("SharedSearchStatus")!.Text = $"{value.Packages.Count} checked snapshots. All includes unavailable entries. Inspection alone does not permit running a skill.";
         Report($"{value.Packages.Count} pinned local snapshots. No scripts or references read. Live sources can change; recheck before relying on the displayed revision.");
     }
 
@@ -198,7 +198,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         this.FindControl<TextBlock>("SharedSearchStatus")!.Text = string.Empty;
         this.FindControl<ComboBox>("SharedPackageSelector")!.ItemsSource = Array.Empty<string>();
         ClearSelection();
-        Report("No admitted catalogue. Select an exact registered source and explicitly choose List selected source.");
+        Report("No current catalogue is available for inspection. Choose a registered source, then choose List selected source to read it.");
     }
 
     private void ClearSelection()
@@ -256,7 +256,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         if (catalogue is null)
         {
             ClearCatalogue();
-            this.FindControl<TextBlock>("SharedSearchStatus")!.Text = "No admitted catalogue. Explicitly list the selected registered source first.";
+            this.FindControl<TextBlock>("SharedSearchStatus")!.Text = "No current catalogue is available for inspection. Choose List selected source for the selected registered source first.";
             return;
         }
         var selected = SelectedPackage;
@@ -268,13 +268,13 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
                 (SkillCatalogueOrder)this.FindControl<ComboBox>("SharedOrder")!.SelectedIndex);
             SetResults(matching, selected);
             this.FindControl<TextBlock>("SharedSearchStatus")!.Text =
-                $"{results.Count} of {catalogue.Packages.Count} admitted snapshots from the exact selected source. Inspection alone cannot invoke."
-                + (selected is not null && SelectedPackage is null ? " Selection excluded; private source panes cleared. Select a result explicitly." : string.Empty);
+                $"{results.Count} of {catalogue.Packages.Count} checked snapshots from the selected source. Inspection alone does not permit running a skill."
+                + (selected is not null && SelectedPackage is null ? " The selected item no longer matches. Its private source panes were cleared; explicitly choose a result." : string.Empty);
         }
         catch (Exception exception) when (exception is InvalidDataException or ArgumentException)
         {
             SetResults([], null);
-            this.FindControl<TextBlock>("SharedSearchStatus")!.Text = $"Search rejected: {exception.Message} No results or selection published.";
+            this.FindControl<TextBlock>("SharedSearchStatus")!.Text = "The catalogue search was rejected. No results or selection were shown. Check the displayed search format and filter choices, then choose Search.";
         }
     }
 
@@ -285,7 +285,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         SetResults([], null);
         Report("Filters or order edited. No source read or revision recheck performed.");
         this.FindControl<TextBlock>("SharedSearchStatus")!.Text =
-            "Filters or order edited; selection and private source panes cleared. Choose Search to filter and order admitted snapshots without reading the source.";
+            "Filters or order changed. The selection and private source panes were cleared. Choose Search to filter and sort the existing checked snapshots without reading the source.";
     }
 
     private void SetResults(IReadOnlyList<SharedSkillSnapshot> matching, SharedSkillSnapshot? selected)

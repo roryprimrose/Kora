@@ -34,6 +34,13 @@ Open Settings by:
 - saying **"Kora, open settings"**; or
 - entering **open settings** as a typed command.
 
+Search by words or a setting ID. IDs start with `settings.` and follow the
+sections on the left, for example `settings.appearance.startup.autostart`.
+Enter a whole leading path such as `settings.appearance.presence` to show that
+section only. `settings.readiness` opens Readiness. Old IDs no longer work;
+your saved preferences are unchanged. Use **Copy Setting ID** in a setting's
+cog menu to get its current ID.
+
 Only one Settings window opens at a time. Its title includes the running version.
 
 Refresh and Reset actions are in the cog menu at the top right of the relevant
@@ -100,8 +107,8 @@ the review says why. Every proposal still needs acknowledgment. Saved values
 use the same audited atomic storage; corrupt or unconfirmed values leave these
 rules unavailable. See [untargeted requests](session-routing.md#untargeted-requests).
 Their setting IDs, from the card's **Copy Setting ID**, are
-`voice.destination.continue-last-chat`, `voice.destination.new-chat-after` and
-`voice.destination.one-off`.
+`settings.speech-audio.input.continue-last-chat`, `settings.speech-audio.input.new-chat-after` and
+`settings.speech-audio.input.one-off`.
 
 ## Compact controls
 
@@ -159,12 +166,12 @@ Ordinary conversation turns never silently time out. Instead, after each check-i
 In **Settings > Sessions**, use **Refresh** in the **Ordinary turn check-in interval** cog menu, choose **1-60 whole minutes**, then **Save**. **Reset to 5 minutes** restores the default.
 The status shows the confirmed saved/default value; editing the field alone changes nothing ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadline.cs)).
 
-Typed or activated voice can use `get work.active-deadline-minutes`, `status work.active-deadline-minutes`, `set work.active-deadline-minutes to 10`, or `reset work.active-deadline-minutes`.
+Typed or activated voice can use `get settings.sessions.execution.active-deadline-minutes`, `status settings.sessions.execution.active-deadline-minutes`, `set settings.sessions.execution.active-deadline-minutes to 10`, or `reset settings.sessions.execution.active-deadline-minutes`.
 These routes use the same host admission, preference readback and required audit ([configuration owner](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineConfigurationService.cs)).
 
 An original local user can also select an exact retained model answer containing
-`set work.active-deadline-minutes to 10` (canonical whole minutes 1-60), or
-`reset work.active-deadline-minutes`, using **Review setting suggestion...**.
+`set settings.sessions.execution.active-deadline-minutes to 10` (canonical whole minutes 1-60), or
+`reset settings.sessions.execution.active-deadline-minutes`, using **Review setting suggestion...**.
 Read current saved/default and proposed values, then separately confirm or
 cancel in that same current native conversation surface within 60 seconds.
 Review is inert; only confirmed audited atomic write/readback changes the
@@ -260,7 +267,7 @@ If stopping is not accepted (for example the answer is already finishing), your 
 In Settings, **Independent ordinary conversations** lets you choose a maximum of **1** or **2** (default **2**). The choice applies when changed.
 Refresh is in the card's top-right cog menu, named **Ordinary conversation execution maximum actions** for accessibility. Its **Refresh ordinary conversation execution maximum** action keeps the same private-host admission as Review; an unavailable preference leaves the controls disabled. Opening the menu changes no preference. Reviewing or saving starts no work and cancels no work ([shared preference workflow](../src/Kora.Application/Configuration/ConversationExecutionConfigurationService.cs)).
 
-Equivalent original typed or activated commands are `get conversations.execution-maximum`, `review conversations.execution-maximum to 1` (or `2`), `confirm conversations.execution-maximum`, and `cancel conversations.execution-maximum`.
+Equivalent original typed or activated commands are `get settings.responses.execution.execution-maximum`, `review settings.responses.execution.execution-maximum to 1` (or `2`), `confirm settings.responses.execution.execution-maximum`, and `cancel settings.responses.execution.execution-maximum`.
 Confirmation must use the original review's channel and current private host admission; call restrictions still apply. Assistant answers cannot confirm this preference ([command route](../src/Kora.Application/ViewModels/MainViewModel.ConversationExecution.cs)).
 
 This is **desired demand, not qualified effective capacity**. A saved two does not make an unavailable provider ready or prove independent transports, account capacity or hardware readiness.
@@ -311,11 +318,11 @@ option IDs and structured output.
 ### Review an assistant appearance suggestion
 
 In a local UI conversation, ask for a theme, native reader text scale or presence
-suggestion. An admitted model can answer with one exact `set appearance.theme
-to dark` (also `system` or `light`) or `set appearance.reader-text-scale to 125`
+suggestion. An admitted model can answer with one exact `set settings.appearance.theme-and-reading.theme
+to dark` (also `system` or `light`) or `set settings.appearance.theme-and-reading.reader-text-scale to 125`
 suggestion, using the registered reader percentage range. For a less distracting
-presence, the complete answer can be `set appearance.movement-speed to 50` or
-`set appearance.presence-display to false`. The existing presence timeout,
+presence, the complete answer can be `set settings.appearance.presence.movement-speed to 50` or
+`set settings.appearance.presence.show to false`. The existing presence timeout,
 size, dot size/density, speech scaling and speech scale amount are also supported;
 see the exact [registered IDs, types and bounds](setting-proposals.md).
 Presence answers require exact lowercase IDs and syntax, canonical decimal
@@ -351,7 +358,7 @@ The same review shows the owner's actual reset outcome and provenance before a d
 
 ### Review a response-timeout suggestion
 
-Ask for the existing response-window hide delay in an Active conversation. One admitted answer is `set appearance.response-timeout to 15`: an exact canonical integer from 1 through 60 seconds, default 5. This is not a provider/request deadline ([preference](settings-appearance-and-voice.md#independent-visibility-timeouts), [registered values](setting-proposals.md)).
+Ask for the existing response-window hide delay in an Active conversation. One admitted answer is `set settings.appearance.response-window.response-timeout to 15`: an exact canonical integer from 1 through 60 seconds, default 5. This is not a provider/request deadline ([preference](settings-appearance-and-voice.md#independent-visibility-timeouts), [registered values](setting-proposals.md)).
 
 Choose **Review setting suggestion...** on that exact answer in either conversation window, or type `review response timeout suggestion` for the host-pinned successful answer. Activated voice uses the current name, for example **"Kora, review response timeout suggestion"**. Review shows current/proposed seconds, saved/default provenance and shared device-local scope; it saves nothing ([shared review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs)).
 
@@ -505,7 +512,7 @@ is delivered; [single-conversation apply-now](#exact-existing-session-controls) 
 
 **Settings > Logging** provides **Refresh diagnostic settings** and **Save
 diagnostic storage limit**; the card's top-right cog offers **Reset diagnostic
-storage to 30 days**. The single `logging.sqlite-diagnostic-retention-days` option accepts
+storage to 30 days**. The single `settings.logging.diagnostics.sqlite-diagnostic-retention-days` option accepts
 an exact integer **1–365**, default/reset **30**. Discovery/status shows saved or
 default provenance, desired/effective days, fresh revisions and explicit recovery.
 The [exact typed/current-name activated commands](commands-records-and-devices.md#sqlite-diagnostic-retention)
@@ -551,7 +558,7 @@ explicit action.
 
 **Settings > Logging** also provides **Refresh security record settings** and
 **Save security record storage limit**; the card's top-right cog offers
-**Reset security record storage to 90 days**. `logging.audit-retention-days` admits
+**Reset security record storage to 90 days**. `settings.logging.security-audit.audit-retention-days` admits
 canonical integers **30–365**, default/reset **90**; typed/current-name
 ACTIVATED get/status/set/reset use this same workflow. `list logging settings`
 reports both complete admitted options and saved/default/effective provenance.
@@ -667,7 +674,7 @@ provider fallback or confidence-based handoff.
 - **Claude**: **Sign in to Claude** opens a private window where you paste a Claude API key. Kora checks it with Anthropic, then saves it in Windows Credential Manager for your Windows account. When signed in, the button becomes **Sign out of Claude**, which deletes the saved key. See [Claude sign-in](claude-requests.md#sign-in-to-claude).
 - **GitHub Copilot**: Kora runs Copilot through the GitHub Copilot CLI on this PC and shows whether it's installed and supported. If it's missing or too old, select **Install GitHub Copilot CLI** or **Update GitHub Copilot CLI**, then **Install and verify**; **Sign in with GitHub** is available once the CLI is verified. It shows a sign-in code, copies it to your clipboard and opens github.com/login/device so you can paste it and approve Kora. When signed in, the button becomes **Sign out of GitHub Copilot**. See [Install the GitHub Copilot CLI](copilot-requests.md#install-the-github-copilot-cli) and [Sign in with GitHub](copilot-requests.md#sign-in-with-github).
 
-Sign-in and sign-out are native-only. The exact `sign in providers.app.service` command can open the window for the desired service, but every step still needs your clicks, and a saved credential is never shown again. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
+Sign-in and sign-out are native-only. The exact `sign in settings.providers.default-service` command can open the window for the desired service, but every step still needs your clicks, and a saved credential is never shown again. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
 
 ### App default service and desired profiles
 
@@ -682,7 +689,7 @@ Typed [individual edits](commands.md#inspect-or-change-app-provider-profiles) re
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
 
-This is independent of the unchanged **LocalOnly** `providers.default-mode` safety default and existing bootstrap local-model switches. Only subsequent eligible provider-neutral policy turns consume profiles; app edits never reroute/cancel/retry an admitted turn or change the buffered local bootstrap reasoner.
+This is independent of the unchanged **LocalOnly** `settings.providers.default-mode` safety default and existing bootstrap local-model switches. Only subsequent eligible provider-neutral policy turns consume profiles; app edits never reroute/cancel/retry an admitted turn or change the buffered local bootstrap reasoner.
 
 Durable session inheritance/overrides use the separate Sessions controls below. Generic unscoped “Use Claude” and one-turn directives remain deferred; existing [app-scoped commands](commands.md#inspect-or-change-app-provider-profiles) never alias session changes. Larger context choices cannot override Kora's limits. Failed/unconfirmed writes require inspecting saved state and audit/control receipts before explicit repair and refresh, not automatic retry.
 

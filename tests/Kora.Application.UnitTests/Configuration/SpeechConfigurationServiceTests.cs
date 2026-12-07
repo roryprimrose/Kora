@@ -135,7 +135,7 @@ public sealed partial class SpeechConfigurationServiceTests(ITestOutputHelper ou
         fixture.Service.Reload();
         fixture.Service.Get().IsAvailable.Should().BeFalse();
         fixture.Service.Get().Selection!.VoiceId.Should().Be("removed");
-        fixture.Service.Get().Recovery.Should().Contain("Nothing is downloaded or substituted");
+        fixture.Service.Get().Recovery.Should().Contain("nothing is downloaded or substituted");
         var missing = () => fixture.Propose(SpeechOption.Voice, "missing");
         missing.Should().Throw<ArgumentOutOfRangeException>();
         fixture.Apply(fixture.Propose(SpeechOption.Voice, "second")).Succeeded.Should().BeTrue();
@@ -285,7 +285,8 @@ public sealed partial class SpeechConfigurationServiceTests(ITestOutputHelper ou
             service.Reload();
             var before = service.Get();
             before.IsAvailable.Should().BeFalse();
-            before.Recovery.Should().Contain("discovery failed");
+            before.Recovery.Should().Contain("Installed speech voices could not be listed")
+                .And.Contain("no other provider was selected").And.Contain("On-screen responses remain available");
             var proposal = service.ProposeReset(SpeechOption.Provider, before.Revision, 0,
                 RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser);
             service.Apply(proposal, fixture.Policy, static () => true, TestContext.Current.CancellationToken)

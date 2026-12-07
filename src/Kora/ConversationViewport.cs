@@ -181,7 +181,7 @@ internal sealed class ConversationViewport
                 || container.TranslatePoint(default, scroll) is not { } point
                 || point.Y + container.Bounds.Height <= 0 || point.Y >= scroll.Viewport.Height) { continue; }
             positions[id] = new(MessageAnchor.From(message), point.Y, following);
-            SetStatus(following ? "Following the admitted conversation tail."
+            SetStatus(following ? "Following the latest messages in the current conversation."
                 : "Earlier reading position kept. New updates can be read deliberately without moving focus.", actionable: false);
             ReportFollowing();
             return;
@@ -211,15 +211,15 @@ internal sealed class ConversationViewport
                 else
                 {
                     anchorUnavailable = true;
-                    SetStatus("The exact earlier message/revision is not on this admitted page. "
-                        + "Read its page again or choose New updates; no replacement anchor was selected.", actionable: true);
+                    SetStatus("The earlier message and its exact version are not on this page. "
+                        + "Read its page again or choose New updates. No replacement reading position was selected.", actionable: true);
                 }
             }
             pending = false;
             restoredOffset = scroll.Offset;
             if (!anchorUnavailable)
             {
-                SetStatus(position.Following ? "Following the admitted conversation tail."
+                SetStatus(position.Following ? "Following the latest messages in the current conversation."
                     : "Earlier reading position kept. New updates can be read deliberately without moving focus.", actionable: false);
             }
         }

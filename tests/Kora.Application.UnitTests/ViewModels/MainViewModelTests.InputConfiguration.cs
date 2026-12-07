@@ -33,12 +33,12 @@ public sealed partial class MainViewModelTests
             json.RootElement.GetProperty("effective").GetString().Should().Be("mic");
             json.RootElement.GetProperty("choices").GetArrayLength().Should().Be(3);
         }
-        await f.RunAsync("set speech.input-device to Headset");
+        await f.RunAsync("set settings.speech-audio.input.device to Headset");
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.ViewModel.ResponseTitle.Should().Contain("Exact");
-        await f.RunAsync("set speech.input-device to MIC");
+        await f.RunAsync("set settings.speech-audio.input.device to MIC");
         f.AudioPreferences.MicrophoneId.Should().BeNull();
-        await f.RunAsync("set speech.input-device to mic");
+        await f.RunAsync("set settings.speech-audio.input.device to mic");
         f.AudioPreferences.MicrophoneId.Should().Be("mic");
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.ViewModel.IsListening.Should().BeFalse();
@@ -51,15 +51,15 @@ public sealed partial class MainViewModelTests
             f.ViewModel.Microphones.Single(item => string.Equals(item.Id, "second", StringComparison.Ordinal)),
             f.ViewModel.MicrophoneTopologyRevision, TestContext.Current.CancellationToken);
         f.AudioPreferences.MicrophoneId.Should().Be("second");
-        await f.RunAsync("get speech.input-device");
+        await f.RunAsync("get settings.speech-audio.input.device");
         f.ViewModel.ResponseBody.Should().Contain("second").And.Contain("input-preference-only");
-        await f.RunAsync("reset speech.input-device");
+        await f.RunAsync("reset settings.speech-audio.input.device");
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.ViewModel.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
         await f.ViewModel.EnableListeningFromTrayAsync(f.ViewModel.MicrophoneTopologyRevision);
-        await f.RaiseActivatedTranscriptAsync("Kora, set speech.input-device to second", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.input.device to second", 1);
         f.AudioPreferences.MicrophoneId.Should().Be("second");
         f.Audit.Events.Should().Contain(item => item.ActionId == InputDevicePreferenceService.AuditAction
             && item.Initiator == SecurityAuditInitiator.VoiceCommand && item.Outcome == SecurityAuditOutcome.Succeeded);
@@ -82,9 +82,9 @@ public sealed partial class MainViewModelTests
             json.RootElement.GetProperty("source").GetString().Should().Be("saved");
             json.RootElement.GetProperty("recovery").GetString().Should().Contain("unavailable");
         }
-        await f.RunAsync("set speech.input-device to missing");
+        await f.RunAsync("set settings.speech-audio.input.device to missing");
         f.ViewModel.ResponseTitle.Should().Contain("Exact");
-        await f.RunAsync("reset speech.input-device");
+        await f.RunAsync("reset settings.speech-audio.input.device");
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.Voice.Microphones = [new("other", "Headset")];
         f.Voice.DefaultMicrophoneId = "other";
@@ -99,7 +99,7 @@ public sealed partial class MainViewModelTests
         f.Voice.Microphones = [];
         f.Voice.DefaultMicrophoneId = null;
         await f.RunAsync("list input settings");
-        await f.RunAsync("reset speech.input-device");
+        await f.RunAsync("reset settings.speech-audio.input.device");
         f.ViewModel.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
@@ -123,9 +123,9 @@ public sealed partial class MainViewModelTests
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.Audit.Events.Should().Contain(item => item.ActionId == InputDevicePreferenceService.AuditAction
             && item.Initiator == SecurityAuditInitiator.VoiceCommand && item.Outcome == SecurityAuditOutcome.Denied);
-        await f.RunAsync("set speech.input-device to mic");
+        await f.RunAsync("set settings.speech-audio.input.device to mic");
         f.AudioPreferences.MicrophoneId.Should().Be("mic");
-        await f.RunAsync("reset speech.input-device");
+        await f.RunAsync("reset settings.speech-audio.input.device");
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
     }
@@ -143,7 +143,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.SelectMicrophoneAsync(current, f.ViewModel.MicrophoneTopologyRevision - 1);
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.ViewModel.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
-        await f.RunAsync("get speech.input-device extra");
+        await f.RunAsync("get settings.speech-audio.input.device extra");
         f.ViewModel.ResponseTitle.Should().Contain("Clarify");
 
     }
@@ -193,7 +193,7 @@ public sealed partial class MainViewModelTests
                 f.CallState.SetState(CallState.Active);
             }
         };
-        await f.RunAsync("set speech.input-device to mic");
+        await f.RunAsync("set settings.speech-audio.input.device to mic");
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.ViewModel.ResponseBody.Should().Contain("not-confirmed");
     }
@@ -207,7 +207,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         if (audit) { f.Audit.BeforeWrite = _ => throw new IOException("fixture evidence failure"); }
         else { f.AudioPreferences.MicrophoneSaveException = new UnauthorizedAccessException("fixture atomic failure"); }
-        await f.RunAsync("set speech.input-device to mic");
+        await f.RunAsync("set settings.speech-audio.input.device to mic");
         f.ViewModel.ResponseBody.Should().Contain("not-confirmed").And.Contain("evidence failed");
         f.ViewModel.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
         f.AudioPreferences.MicrophoneId.Should().BeNull();
@@ -248,7 +248,7 @@ public sealed partial class MainViewModelTests
                 json.RootElement.GetProperty("effective").ValueKind.Should().Be(JsonValueKind.Null);
                 json.RootElement.GetProperty("recovery").GetString().Should().Contain("unavailable");
             }
-            if (string.Equals(mode, "owner", StringComparison.Ordinal)) { f.ViewModel.ResponseTitle.Should().Be("Input configuration unavailable."); }
+            if (string.Equals(mode, "owner", StringComparison.Ordinal)) { f.ViewModel.ResponseTitle.Should().Be("Microphone settings aren't available."); }
         }
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.Voice.StartCalls.Should().Be(0);
@@ -267,7 +267,7 @@ public sealed partial class MainViewModelTests
         if (string.Equals(kind, "observation", StringComparison.Ordinal)) { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { MicrophoneAccess = MicrophoneAccessState.Unknown }; }
         if (string.Equals(kind, "null", StringComparison.Ordinal)) { f.ViewModel.SelectedMicrophone = null; f.ViewModel.SelectedMicrophone = null; }
         if (string.Equals(kind, "topology", StringComparison.Ordinal)) { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 10 }; }
-        await f.RunAsync("get speech.input-device");
+        await f.RunAsync("get settings.speech-audio.input.device");
         using var json = JsonDocument.Parse(f.ViewModel.ResponseBody);
         json.RootElement.GetProperty("effective").ValueKind.Should().Be(JsonValueKind.Null);
         f.AudioPreferences.MicrophoneId.Should().BeNull();
@@ -303,7 +303,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindCallOwnershipGate(static () => false);
         await f.ViewModel.ExecuteInputDeviceCommandAsync(new(AppearanceCommandOperation.Get),
             SecurityAuditInitiator.TypedCommand, TestContext.Current.CancellationToken);
-        f.ViewModel.ResponseTitle.Should().Be("Input configuration unavailable.");
+        f.ViewModel.ResponseTitle.Should().Be("Microphone settings aren't available.");
         f.ViewModel.ResponseBody.Should().NotContain("Headset");
     }
 
@@ -331,7 +331,7 @@ public sealed partial class MainViewModelTests
         f.AudioPreferences.MicrophoneId = id;
         if (fail) { f.Voice.GetMicrophonesException = new IOException("metadata unavailable"); }
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("get speech.input-device");
+        await f.RunAsync("get settings.speech-audio.input.device");
         using var json = JsonDocument.Parse(f.ViewModel.ResponseBody);
         json.RootElement.GetProperty("desired").GetString().Should().Be(id);
         json.RootElement.GetProperty("source").GetString().Should().Be("saved");
@@ -365,7 +365,7 @@ public sealed partial class MainViewModelTests
         };
         using var incoming = new Activity("provider.untrusted").SetIdFormat(ActivityIdFormat.W3C).Start();
         incoming.AddBaggage("kora.session.id", "provider-selected-session");
-        await f.RunAsync("set speech.input-device to private-id");
+        await f.RunAsync("set settings.speech-audio.input.device to private-id");
         requests.Should().HaveCount(2);
         requests[1].Should().BeSameAs(requests[0]);
         traces.Should().OnlyContain(trace => trace == traces[0]);
@@ -389,7 +389,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.Voice.StopCalls.Should().BeGreaterThan(0);
-        await f.RunAsync("get speech.input-device");
+        await f.RunAsync("get settings.speech-audio.input.device");
         using var json = JsonDocument.Parse(f.ViewModel.ResponseBody);
         json.RootElement.GetProperty("source").GetString().Should().Be("unavailable");
         json.RootElement.GetProperty("desired").ValueKind.Should().Be(JsonValueKind.Null);
@@ -418,13 +418,13 @@ public sealed partial class MainViewModelTests
         {
             if (item.Outcome == SecurityAuditOutcome.Succeeded) { throw new IOException("terminal evidence unavailable"); }
         };
-        await f.RunAsync("set speech.input-device to mic");
+        await f.RunAsync("set settings.speech-audio.input.device to mic");
         f.ViewModel.ResponseBody.Should().Contain("not-confirmed").And.Contain("unavailable");
         f.AudioPreferences.MicrophoneId.Should().Be("mic");
         f.ViewModel.ToggleListeningCommand.CanExecute(null).Should().BeFalse();
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.Audit.BeforeWrite = null;
-        await f.RunAsync("reset speech.input-device");
+        await f.RunAsync("reset settings.speech-audio.input.device");
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.ViewModel.ToggleListeningCommand.CanExecute(null).Should().BeTrue();
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();

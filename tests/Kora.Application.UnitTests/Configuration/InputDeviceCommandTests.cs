@@ -12,10 +12,10 @@ public sealed class InputDeviceCommandTests
 {
     [Theory]
     [InlineData("list input settings", AppearanceCommandOperation.List, null)]
-    [InlineData("Kora, GET speech.input-device", AppearanceCommandOperation.Get, null)]
-    [InlineData("Kora reset speech.input-device", AppearanceCommandOperation.Reset, null)]
-    [InlineData("set speech.input-device to Exact ID", AppearanceCommandOperation.Set, "Exact ID")]
-    [InlineData("Kora, set speech.input-device to system-default", AppearanceCommandOperation.Set, "system-default")]
+    [InlineData("Kora, GET settings.speech-audio.input.device", AppearanceCommandOperation.Get, null)]
+    [InlineData("Kora reset settings.speech-audio.input.device", AppearanceCommandOperation.Reset, null)]
+    [InlineData("set settings.speech-audio.input.device to Exact ID", AppearanceCommandOperation.Set, "Exact ID")]
+    [InlineData("Kora, set settings.speech-audio.input.device to system-default", AppearanceCommandOperation.Set, "system-default")]
     public void Exact_shapes_preserve_ID_case_and_do_not_select_friendly_names(
         string input, AppearanceCommandOperation operation, string? value)
     {
@@ -28,12 +28,12 @@ public sealed class InputDeviceCommandTests
     [Theory]
     [InlineData("list input")]
     [InlineData("list input settings extra")]
-    [InlineData("get speech.input-device extra")]
-    [InlineData("reset speech.input-device to system-default")]
-    [InlineData("set speech.input-device")]
-    [InlineData("set speech.input-device to")]
-    [InlineData("get speech.input")]
-    [InlineData("get speech.input-device\n")]
+    [InlineData("get settings.speech-audio.input.device extra")]
+    [InlineData("reset settings.speech-audio.input.device to system-default")]
+    [InlineData("set settings.speech-audio.input.device")]
+    [InlineData("set settings.speech-audio.input.device to")]
+    [InlineData("get settings.speech-audio.input.device-extra")]
+    [InlineData("get settings.speech-audio.input.device\n")]
     public void Incomplete_extra_or_control_shapes_are_clarification_not_model_work(string input)
     {
         var result = InputDeviceCommand.Parse(input, "Kora");
@@ -45,15 +45,15 @@ public sealed class InputDeviceCommandTests
     [InlineData("hello")]
     [InlineData("Kora")]
     [InlineData("Koralist input settings")]
-    [InlineData("Kora! get speech.input-device")]
-    [InlineData("get speech.provider")]
+    [InlineData("Kora! get settings.speech-audio.input.device")]
+    [InlineData("get settings.speech-audio.setup.provider")]
     [InlineData("set input device to Headset")]
     public void Other_commands_are_not_aliases(string input) => InputDeviceCommand.Parse(input, "Kora").Should().BeNull();
 
     [Fact]
     public void Original_input_has_the_existing_1024_UTF8_byte_limit_even_with_prefix()
     {
-        const string prefix = "Kora, set speech.input-device to ";
+        const string prefix = "Kora, set settings.speech-audio.input.device to ";
         var accepted = prefix + new string('x', SessionCommand.MaximumInputBytes - Encoding.UTF8.GetByteCount(prefix));
         InputDeviceCommand.Parse(accepted, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Set);
         InputDeviceCommand.Parse(accepted + "x", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);

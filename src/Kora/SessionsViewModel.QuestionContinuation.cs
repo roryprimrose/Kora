@@ -24,7 +24,7 @@ internal sealed partial class SessionsViewModel
         if (QuestionPresenter is not { } presenter)
         {
             Failure(logger, nameof(InvalidOperationException));
-            conversationStatus = "Kora can't ask follow-up questions right now. Nothing was sent.";
+            conversationStatus = $"{AssistantNameDisplay.Current.Name} can't ask follow-up questions right now. Nothing was sent.";
             NotifyConversation();
             return;
         }
@@ -64,7 +64,7 @@ internal sealed partial class SessionsViewModel
                     if (composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
                     { composerBody = string.Empty; }
                     RememberUnsent();
-                    conversationStatus = "Kora has a question about your message. Answer it in the question window.";
+                    conversationStatus = $"{AssistantNameDisplay.Current.Name} has a question about your message. Answer it in the question window.";
                     conversationBusy = false;
                     busy = false;
                     released = true;
@@ -102,8 +102,7 @@ internal sealed partial class SessionsViewModel
             }
             if (PresentLive())
             {
-                conversationStatus = "Kora isn't sure whether your message was sent: " + exception.Message
-                    + " Check the conversation before sending it again.";
+                conversationStatus = "This message's send could not be confirmed. Check its original conversation before sending it again.";
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }

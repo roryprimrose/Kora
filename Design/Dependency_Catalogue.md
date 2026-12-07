@@ -192,7 +192,7 @@ verification, removal and version compatibility. Installed is not selected,
 qualified or consented for microphone use.
 
 Existing optional speech data supports native and exact typed/activated
-`speech.input` install/remove reviews with separate confirm/cancel. Voice must
+`settings.speech-audio.input.components` install/remove reviews with separate confirm/cancel. Voice must
 read the complete inventory and bytes under the speech/privacy policy; removal
 still rejects unknown/shared/absent data. Removing the active recognizer stops
 voice input, with native reinstall retained in Settings > Speech & audio

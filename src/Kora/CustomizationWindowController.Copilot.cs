@@ -13,7 +13,7 @@ internal sealed partial class CustomizationWindowController
         if (window is { } opened)
         {
             opened.Status.Text = selectedCancellation is null ? "No selected hosted operation is currently owned."
-                : "Selected " + selectedProvider + " cancellation requested. Resources remain owned until the operation physically joins; no rollback is claimed.";
+                : "Selected " + selectedProvider + " cancellation requested. Resources stay owned until the work finishes stopping; undo is not confirmed.";
         }
     }
 

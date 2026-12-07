@@ -344,7 +344,7 @@ an unquiesced provider slot prematurely.
 
 Ordinary conversation turns, local or hosted, have no whole-turn time limit
 ([decision](Decision_Register.md#turn-lifetime-check-ins---2026-11-28)). After
-each check-in interval of active time (`work.active-deadline-minutes`, default
+each check-in interval of active time (`settings.sessions.execution.active-deadline-minutes`, default
 five minutes) the running-turn status in that session shows one check-in card:
 **Keep going for another interval**, **Keep going for these minutes** (1-60),
 **Keep running until done** or **Stop this turn**. The turn keeps running and

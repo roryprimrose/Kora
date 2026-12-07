@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using System.Globalization;
 
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -59,8 +59,8 @@ public sealed class SessionRetentionCommandService(
                     pending = new(review, Live, control, new(activity.Activity!.Context));
                 }
                 activity.Complete(HostOperationOutcome.Completed);
-                return new("review", "Review the exact unchanged UTC dates, generation, exemption audit revision, original channel and expiry. "
-                    + "Ordinary retention may archive/delete soon, including already-due dates. Typed confirmation opens the exact native review; "
+                return new("review", "Review the unchanged dates shown in local time, session generation, retention-exemption audit revision, original channel and expiry. "
+                    + "Ordinary retention may archive/delete soon, including already-due dates. Typed confirmation opens the exact on-screen review; "
                     + "voice confirmation changes the SESSION hold only after complete spoken readback. This is not an operation grant or memory permission.")
                 { RetentionReview = review };
             }
@@ -70,7 +70,7 @@ public sealed class SessionRetentionCommandService(
             if (command.Operation == SessionCommandOperation.RetentionCancel)
             {
                 activity.Complete(HostOperationOutcome.Completed);
-                return new("cancelled", "Memory-only retention review discarded. No native review opened or hold changed.");
+                return new("cancelled", "Memory-only retention review discarded. No on-screen review opened or hold changed.");
             }
             if (command.Operation != SessionCommandOperation.RetentionConfirm)
             { throw new InvalidOperationException("Only exact retention status, review, confirm or cancel is supported."); }
@@ -107,8 +107,8 @@ public sealed class SessionRetentionCommandService(
                         + (previous.Review.Keep
                             ? "Keep this session. Automatic session archiving and deletion will be held while kept. "
                             : "Use ordinary retention. Automatic archiving or deletion may occur soon, including already-due dates. ")
-                        + "Recorded archive due UTC " + state.ArchiveDue.ToString("O", CultureInfo.InvariantCulture)
-                        + ". Recorded delete due UTC " + state.DeleteDue.ToString("O", CultureInfo.InvariantCulture)
+                        + "Recorded archive due " + LocalTimeDisplay.Format(state.ArchiveDue)
+                        + ". Recorded delete due " + LocalTimeDisplay.Format(state.DeleteDue)
                         + ". These dates and the original activity clock stay unchanged. "
                         + "No apply-now cleanup, operation grant, memory permission or provider permission.";
                     await speak(text, OriginalLive, token).ConfigureAwait(false);
@@ -133,7 +133,7 @@ public sealed class SessionRetentionCommandService(
             }
             activity.Complete(HostOperationOutcome.Completed);
             return new("native-review", "Exact native retention review opened. NO hold change or audit commit is claimed. "
-                + "Only a genuine new native confirmation uses the existing authoritative action; the original command was consumed.")
+                + "Only a genuine new on-screen confirmation uses the existing authoritative action; the original command was consumed.")
             { RetentionReview = previous.Review };
         }
         catch (OperationCanceledException)

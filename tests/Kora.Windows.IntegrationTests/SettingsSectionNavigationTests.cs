@@ -149,7 +149,7 @@ public sealed class SettingsSectionNavigationTests
             using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
             f.Main.CommandText = phrase;
             await f.Main.RunTypedCommand.ExecuteAsync();
-            f.Main.Transcript.Should().StartWith("Settings section opened.");
+            f.Main.Transcript.Should().Be("Settings opened. No setting or permission changed.");
             var window = Window(controller);
             window.IsVisible.Should().BeTrue();
             var tabs = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
@@ -203,7 +203,7 @@ public sealed class SettingsSectionNavigationTests
             disposed.Should().Throw<InvalidOperationException>();
             f.Main.CommandText = "open response settings";
             await f.Main.RunTypedCommand.ExecuteAsync();
-            f.Main.Transcript.Should().Contain("not bound");
+            f.Main.Transcript.Should().Be("The Settings window is unavailable in this app session. No setting changed. Use Documentation for recovery guidance.");
         });
     }
 

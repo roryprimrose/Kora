@@ -85,12 +85,12 @@ Typed **answer question**, **hear then answer** and **cancel question** address 
 ## Speech data commands
 
 The wake word data is managed through **Listen for "Kora"** (see [Wake word](#wake-word)).
-Typed or activated voice can use **get speech.input components**, then
-**review speech.input install hands-free-cpu-data** or
-**review speech.input remove hands-free-cpu-data**. Kora reviews that exact
+Typed or activated voice can use **get settings.speech-audio.input.components components**, then
+**review settings.speech-audio.input.components install hands-free-cpu-data** or
+**review settings.speech-audio.input.components remove hands-free-cpu-data**. Kora reviews that exact
 component, its planned assets and current managed inventory with total bytes.
-Separately use **confirm speech.input component** or
-**cancel speech.input component**
+Separately use **confirm settings.speech-audio.input.components component** or
+**cancel settings.speech-audio.input.components component**
 ([grammar](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
 Voice reads the complete review through the speech-output/privacy policy;
@@ -162,22 +162,22 @@ Only the listed chords are supported; other editing, navigation and system combi
 
 In **Settings > Speech & audio > Speech capture timing**, enter decimal **seconds** using a dot in any of the four fields. Each value applies when you press Enter or leave the field; an invalid value is not saved. **Reset capture timing** in the cog restores all four defaults ([native controls](../src/Kora/SettingsWindow.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
 
-- `voice.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
-- `voice.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds
-- `voice.trailing-silence` - Default: 1 second. Supported bounds: 0.5-3 seconds
-- `voice.maximum-capture` - Default: 60 seconds. Supported bounds: 10-60 seconds
+- `settings.speech-audio.input.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
+- `settings.speech-audio.input.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds
+- `settings.speech-audio.input.trailing-silence` - Default: 1 second. Supported bounds: 0.5-3 seconds
+- `settings.speech-audio.input.maximum-capture` - Default: 60 seconds. Supported bounds: 10-60 seconds
 
 These are reject-only bounds, with at most seven fractional digits; values are never clamped. Each reset restores only that option, preserving its companions ([timing contract](../src/Kora.Core/Voice/VoiceCaptureTiming.cs)).
 
 An admitted model may suggest one exact timing Set or Reset in its retained final answer.
 Use **Review setting suggestion...** on that answer in Sessions or the compact conversation.
 Review shows the full current/proposed tuple and saved/default state, then requires a separate **Confirm exact setting change** in the current native surface.
-For example, `set voice.trailing-silence to 2.5` proposes more pause without changing a current capture.
+For example, `set settings.speech-audio.input.trailing-silence to 2.5` proposes more pause without changing a current capture.
 The host verifies the exact retained source, current session, revisions, privacy, call policy and native lifetime again before the same audited timing save/readback.
 Review expires after 60 seconds. Cancel retires pending source checks; it does not promise rollback of a write already started.
 Unconfirmed persistence or audit remains unavailable until explicit inspection/recovery, with no automatic retry ([proposal workflow](setting-proposals.md)).
 
-Typed input and already activated voice share `get voice.timing`, `status voice.timing`, `list voice timing settings`, `set voice.command-start-wait to 7`, `set voice.reply-start-wait to 20`, `set voice.trailing-silence to 2`, or `set voice.maximum-capture to 40`. Complete review with `confirm voice.timing` or `cancel voice.timing`; `reset voice.maximum-capture` proposes 60 seconds while preserving the other timing fields ([command grammar](../src/Kora.Application/Configuration/VoiceCaptureTimingCommand.cs)).
+Typed input and already activated voice share `get voice.timing`, `status voice.timing`, `list voice timing settings`, `set settings.speech-audio.input.command-start-wait to 7`, `set settings.speech-audio.input.reply-start-wait to 20`, `set settings.speech-audio.input.trailing-silence to 2`, or `set settings.speech-audio.input.maximum-capture to 40`. Complete review with `confirm voice.timing` or `cancel voice.timing`; `reset settings.speech-audio.input.maximum-capture` proposes 60 seconds while preserving the other timing fields ([command grammar](../src/Kora.Application/Configuration/VoiceCaptureTimingCommand.cs)).
 
 Confirmed timing is device-local and applies to the **next eligible capture**. An in-flight capture retains its snapshot until closure. Replies still address only the exact live question; speech-start expiry never answers or dismisses it. The 60-second hard utterance bound, transcript cap, open/cleanup deadlines and response-window timeout are unchanged ([activated consumer](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.cs), [capture limits](../src/Kora.Windows/Audio/VoiceCaptureLimits.cs)).
 
@@ -191,11 +191,11 @@ The deterministic timing and lifecycle tests prove propagation and fencing, not 
 
 In Settings, the speech input profile changes only through **Listen for "Kora"** (see [Wake word](#wake-word)). A refused switch leaves the preference unchanged ([shared action](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs)).
 
-Typed input and already activated voice use `get speech.input`, `status speech.input`, or `set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime`. Set opens the same review; complete it with exact `confirm speech.input` or `cancel speech.input`. Confirmation must use the original channel ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
+Typed input and already activated voice use `get settings.speech-audio.input.components`, `status settings.speech-audio.input.components`, or `set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime`. Set opens the same review; complete it with exact `confirm settings.speech-audio.input.components` or `cancel settings.speech-audio.input.components`. Confirmation must use the original channel ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
 The admitted operation retains one request through review, confirmation, runtime retirement and commit. Protected/unknown calls keep their original-channel restrictions; a voice request is not relabelled as native input. Consent, ownership, privacy, microphone, call, assistant-name and configuration-generation changes require fresh review ([host route](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs), [selection service](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs)).
 
-The profile setting `speech.input` and microphone setting `speech.input-device` remain separate exact options. Profile commands never intercept microphone inspection, selection or recovery ([profile parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs), [microphone commands](../src/Kora.Application/ViewModels/MainViewModel.InputConfiguration.cs)).
+The profile setting `settings.speech-audio.input.components` and microphone setting `settings.speech-audio.input.device` remain separate exact options. Profile commands never intercept microphone inspection, selection or recovery ([profile parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs), [microphone commands](../src/Kora.Application/ViewModels/MainViewModel.InputConfiguration.cs)).
 
 The shipped catalogue offers the existing Windows activated recognizer with `WindowsManaged` / `CaptureLifetime`. Actual installed English recognizer, microphone and permission availability is checked at explicit capture, not claimed by review ([catalogue](../src/Kora.Core/Voice/SpeechInputProfileCatalogue.cs), [Windows factory](../src/Kora.Windows/Audio/WindowsActivatedCaptureFactory.cs)).
 
@@ -239,7 +239,7 @@ If native recorder release or disposal fails or is itself cancelled, the compari
 separate Kora-owned Windows-provider preference: canonical integer -10..10,
 engine-normal/default/reset 0, with no percentage or words-per-minute mapping.
 Native Settings and exact `list rate settings` / get/status/set/reset
-`speech.windows-rate` share admitted audited persistence. Kokoro explicitly
+`settings.speech-audio.output.windows-rate` share admitted audited persistence. Kokoro explicitly
 does not support this option and its synthesis remains unchanged. Saving retires
 active/queued output; only future eligible Windows synthesis consumes the native
 setter. There is no replay, automatic trial, capture/consent, provider/asset or
@@ -250,7 +250,7 @@ explicitly unavailable; acoustic qualification is not claimed.
 microphone selection and consent. It is integer 0-100, default 100 (original
 unscaled output), applying only to owned Windows/Kokoro speech. Zero prevents
 synthesis and automatic playback with full visual recovery. Settings and exact
-`list volume settings` / `get/status/set/reset speech.playback-volume` share
+`list volume settings` / `get/status/set/reset settings.speech-audio.output.playback-volume` share
 audited admitted persistence. Saving retires old output; raising/resetting
 never replays it. No global/call volume, microphone, permission, provider,
 rate or output-device policy changes. Unknown capability/evidence is explicit
@@ -430,7 +430,7 @@ implementation; they do not claim wake/acoustic or installed qualification.
 
 The configured [display / PTT command-prefix name](settings-appearance-and-voice.md#assistant-display--ptt-command-prefix-name)
 is not a production wake profile. Native Apply/reset and exact
-`list assistant settings`, `get/set/reset assistant.name` share typed audited
+`list assistant settings`, `get/set/reset settings.speech-audio.input.name` share typed audited
 configuration. A name change closes and retires the old capture/grammar and
 queued transcript/completion generations, including session/artifact prefixes.
 It never replays a turn, reopens capture or releases a run hold. Explicitly
@@ -587,7 +587,7 @@ Kora Settings. Typed commands and visual output continue to work.
 
 ### Review an installed voice suggestion
 
-Supply an exact already installed `provider / voice ID` when asking an eligible model for a future speech choice. Its entire answer must be `set speech.voice to <provider / voice ID>`. In either Sessions conversation size, choose **Review setting suggestion...** on that exact successful answer ([shared review](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs)).
+Supply an exact already installed `provider / voice ID` when asking an eligible model for a future speech choice. Its entire answer must be `set settings.speech-audio.output.voice to <provider / voice ID>`. In either Sessions conversation size, choose **Review setting suggestion...** on that exact successful answer ([shared review](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs)).
 
 Review both current/proposed provider and voice, saved/default provenance, shared device-local scope and next-operation timing. Separately choose **Confirm exact setting change** or **Cancel setting review**.
 Exact typed or current-name activated voice uses `review installed voice suggestion`, then `confirm installed voice change` or `cancel installed voice review` ([commands](../src/Kora.Application/Configuration/InstalledSpeechVoiceSuggestionCommand.cs)).
@@ -608,7 +608,7 @@ setup; headphones reduce the chance of Kora hearing itself.
 ## Ordinary spoken summary caps
 
 **Settings > Speech & audio > Spoken summary limits** and exact
-`speech.summary-sentences` / `speech.summary-words` commands share device-local
+`settings.speech-audio.output.summary-sentences` / `settings.speech-audio.output.summary-words` commands share device-local
 caps: **1-3 sentences / 1-80 words**, default **3 / 80**.
 The complete ordinary result, including spoken title and warnings, must fit
 both. Over-cap text is not truncated or paraphrased: speech is withheld with
@@ -637,7 +637,7 @@ The audio output list contains:
 
 Refresh metadata, choose an exact presented endpoint, and explicitly save; reset
 selects System and removes only Kora's override. Native Settings and exact
-`list output settings` / get/status/set/reset `speech.output-device` commands
+`list output settings` / get/status/set/reset `settings.speech-audio.output.device` commands
 share persisted host session/generation admission, original-channel call/privacy
 gates and audited atomic persistence. Neither draft selection nor save/reset
 starts audio or changes Windows defaults, global mute/volume, microphone consent,

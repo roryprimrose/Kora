@@ -34,7 +34,7 @@ public sealed partial class NewRequestComposerTests : IDisposable
         var c = f.Composer;
         var changes = 0;
         c.PropertyChanged += (_, _) => changes++;
-        c.Status.Should().Contain("Relatedness inference is unavailable");
+        c.Status.Should().Contain("Automatic conversation matching is unavailable");
         c.AssistantResponse.Should().BeNull();
         c.Dirty.Should().BeFalse();
         c.CanReview.Should().BeFalse();

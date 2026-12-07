@@ -32,7 +32,7 @@ public sealed partial class MainViewModelTests
                 await fixture.ViewModel.SaveResponseModeCommand.ExecuteAsync();
             }
             else if (route is "activated") { await fixture.RaiseActivatedTranscriptAsync("Nova, " + phrase, 1); }
-            else { await fixture.RunAsync(route is "enum" ? "set responses.default-mode to " + mode : "Nova, " + phrase); }
+            else { await fixture.RunAsync(route is "enum" ? "set settings.responses.output.default-mode to " + mode : "Nova, " + phrase); }
 
             fixture.OutputPreferences.SavedMode.Should().Be(mode, route);
             fixture.ViewModel.DefaultResponseMode.Should().Be(mode);
@@ -114,7 +114,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.SaveResponseModeCommand.ExecuteAsync();
         fixture.OutputPreferences.SavedMode.Should().BeNull();
         fixture.ViewModel.ResponseBody.Should().Contain("Inspect and choose again");
-        fixture.ViewModel.ResponseModeConfigurationStatus.Should().StartWith("Setting unavailable.");
+        fixture.ViewModel.ResponseModeConfigurationStatus.Should().Be("This setting could not be used. Response preference or admission/evidence is unconfirmed. Inspect saved state before a fresh request; full visual remains, no automatic retry.");
 
         await fixture.RunAsync("use spoken responses");
         fixture.OutputPreferences.SavedMode.Should().Be(ResponseOutputMode.VoiceOnly);
@@ -129,7 +129,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         var starts = fixture.Voice.StartCalls;
-        await fixture.RunAsync("set speech.playback-volume to 0");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 0");
         await fixture.RunAsync("use spoken responses");
         fixture.ViewModel.ResponseBody.Should().Contain("\"desired\":\"VoiceOnly\"").And.Contain("\"effective\":\"VoiceOnly\"")
             .And.Contain("\"speechEligible\":false").And.Contain("\"mandatoryVisual\":true");
@@ -208,7 +208,7 @@ public sealed partial class MainViewModelTests
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancellation.Token);
 
         fixture.OutputPreferences.SavedMode.Should().BeNull();
-        fixture.ViewModel.ResponseModeConfigurationStatus.Should().StartWith("Setting unavailable.");
+        fixture.ViewModel.ResponseModeConfigurationStatus.Should().Be("This setting could not be used. Response preference or admission/evidence is unconfirmed. Inspect saved state before a fresh request; full visual remains, no automatic retry.");
         fixture.ViewModel.ResponseTitle.Should().Be("Response preference not confirmed.");
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
@@ -219,7 +219,7 @@ public sealed partial class MainViewModelTests
             fixture.OutputPreferences.SaveException = null;
             await fixture.RunAsync("use spoken and visual responses");
             fixture.OutputPreferences.SavedMode.Should().BeNull();
-            fixture.ViewModel.ResponseModeConfigurationStatus.Should().StartWith("Setting unavailable.");
+            fixture.ViewModel.ResponseModeConfigurationStatus.Should().Be("This setting could not be used. Response preference or admission/evidence is unconfirmed. Inspect saved state before a fresh request; full visual remains, no automatic retry.");
         }
     }
 

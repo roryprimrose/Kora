@@ -10,9 +10,9 @@ public sealed record CommunicationActivityCommand(
     AppearanceCommandOperation Operation, CommunicationActivitySelection Selection = CommunicationActivitySelection.None,
     string? Error = null)
 {
-    public const string OptionId = "calls.activity-source";
-    public const string Syntax = "list call observation settings | get calls.activity-source | status calls.activity-source | "
-        + "set calls.activity-source to None|WindowsCommunicationsAudio | reset calls.activity-source";
+    public const string OptionId = "settings.calls.detection.activity-source";
+    public const string Syntax = "list call observation settings | get settings.calls.detection.activity-source | status settings.calls.detection.activity-source | "
+        + "set settings.calls.detection.activity-source to None|WindowsCommunicationsAudio | reset settings.calls.detection.activity-source";
     public static IReadOnlyList<string> FixedPhrases { get; } =
     [
         "list call observation settings", "get " + OptionId, "status " + OptionId, "reset " + OptionId,
@@ -27,10 +27,10 @@ public sealed record CommunicationActivityCommand(
             && (char.IsWhiteSpace(text[name.Length]) || text[name.Length] == ','))
         { text = text[name.Length..].TrimStart(' ', ',', '\t'); }
         if (!text.StartsWith("list call observation", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("get calls.activity", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("status calls.activity", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("set calls.activity", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset calls.activity", StringComparison.OrdinalIgnoreCase)) { return null; }
+            && !text.StartsWith("get settings.calls.detection.activity", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("status settings.calls.detection.activity", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.calls.detection.activity", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.calls.detection.activity", StringComparison.OrdinalIgnoreCase)) { return null; }
         if (Encoding.UTF8.GetByteCount(input) > SessionCommand.MaximumInputBytes || input.Any(char.IsControl))
         { return new(AppearanceCommandOperation.Clarify, Error: Syntax); }
         if (text.Equals(FixedPhrases[0], StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.List); }

@@ -58,7 +58,7 @@ public sealed partial class MainViewModelTests
             fixture.ViewModel.SetupTasks.Should().ContainSingle().Which.State.Should().Be(SetupTaskState.Running);
             setupStates.Should().OnlyContain(task => task.State == SetupTaskState.Running,
                 "installation is not the completion of Install and verify");
-            fixture.ViewModel.LocalModelSetupStatus.Should().Be("Validating local inference readiness.");
+            fixture.ViewModel.LocalModelSetupStatus.Should().Be("Checking that the on-device AI model is ready.");
             fixture.ViewModel.LocalModelSetupProgress.Should().NotBe(100);
             fixture.ViewModel.IsLocalModelSetupProgressIndeterminate.Should().BeTrue();
             fixture.ViewModel.CanInstallLocalModel.Should().BeFalse();
@@ -104,7 +104,7 @@ public sealed partial class MainViewModelTests
         {
             fixture.ViewModel.ResponseTitle.Should().Be("Setup cancelled.");
             fixture.ViewModel.ResponseBody.Should().Be(
-                "Local model installation was stopped; refresh readiness to check partial progress.");
+                "On-device model setup was cancelled. Some installation steps may already have completed. Open Readiness and choose Refresh to check.");
             fixture.ViewModel.LocalModelSetupStatus.Should().Be("Local model setup was cancelled.");
             fixture.ViewModel.LocalModelSetupProgress.Should().NotBe(100);
             fixture.ViewModel.SetupTasks.Should().ContainSingle().Which.State.Should().Be(SetupTaskState.Cancelled);
@@ -136,8 +136,8 @@ public sealed partial class MainViewModelTests
         {
             fixture.ViewModel.ResponseTitle.Should().Be("Local model setup failed.");
             fixture.ViewModel.ResponseBody.Should().Be(failProbe
-                ? "Verification failed."
-                : "Local inference did not pass the readiness check: Final verification.");
+                ? "On-device model setup did not finish. The cause is not known from this message. Open Readiness and choose Refresh to check completed steps before starting setup again."
+                : "The on-device model did not pass its final readiness check. Open Readiness and choose Refresh to inspect the installed state before starting setup again.");
             fixture.ViewModel.LocalModelSetupProgress.Should().NotBe(100);
             fixture.ViewModel.SetupTasks.Should().ContainSingle().Which.State.Should().Be(SetupTaskState.Failed);
             fixture.ViewModel.Dependencies.Should().ContainSingle()

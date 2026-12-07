@@ -13,7 +13,7 @@ internal sealed partial class SessionsViewModel
         if (command?.Address is not { } address || command.Error is not null)
         {
             conversationStatus = "To summarise a web page, type get web page followed by its full address (starting with http:// or https://). "
-                + "Kora asks for permission to visit the site unless you've already allowed it. Nothing was sent.";
+                + $"{AssistantNameDisplay.Current.Name} asks for permission to visit the site unless you've already allowed it. Nothing was sent.";
             NotifyConversation();
             return Task.CompletedTask;
         }

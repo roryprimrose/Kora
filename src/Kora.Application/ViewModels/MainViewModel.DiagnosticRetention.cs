@@ -75,7 +75,7 @@ public sealed partial class MainViewModel
         var nativeLifetime = diagnosticRetentionNativeLifetime;
         if (!CanChangeDiagnosticRetention || initiator == SecurityAuditInitiator.LocalUser && !nativeLifetime())
         {
-            if (!disposed) { Transcript = "SQLite diagnostic retention requires the owning unlocked host and no pending exact question/approval."; }
+            if (!disposed) { Transcript = "To change diagnostic record storage, finish the pending question or approval and use the unlocked window that owns Settings."; }
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -124,16 +124,16 @@ public sealed partial class MainViewModel
             if (IsSpeaking) { Transcript = result; }
             else { PresentResponse(AssistantState.Information, "SQLite diagnostic retention.", result, refreshOutput: false); }
         }
-        catch (ArgumentOutOfRangeException exception)
+        catch (ArgumentOutOfRangeException)
         {
-            PresentDiagnosticRetentionFailure("Choose exact integer diagnostic days from 1 through 365.", exception.Message);
+            PresentDiagnosticRetentionFailure("Choose exact integer diagnostic days from 1 through 365.", "Enter a whole-number diagnostic storage period from 1 through 365 days. Check the saved period before making another change.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or OperationCanceledException or TimeoutException)
         {
             diagnosticRetentionConfiguration!.HoldUnavailable();
             ApplicationLog.Error(logger, exception, "Configuring SQLite diagnostic retention");
-            PresentDiagnosticRetentionFailure("SQLite diagnostic retention not confirmed.", exception.Message);
+            PresentDiagnosticRetentionFailure("SQLite diagnostic retention not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {
@@ -153,7 +153,7 @@ public sealed partial class MainViewModel
     private async Task ExecuteDiagnosticImpactPreviewAsync(DiagnosticRetentionDays days, bool activationPrefixed,
         RequestOrigin origin, SecurityAuditInitiator initiator, Func<bool> eligible, CancellationToken token)
     {
-        const string refused = "Diagnostic record preview is unavailable. Choose a shorter period in Settings and refresh its retention setting. Nothing was saved or deleted.";
+        const string refused = "Diagnostic record preview needs a shorter storage period and current access. In Settings > Logging, choose a shorter Diagnostics period and use Refresh from its menu. Nothing was saved or deleted.";
         var owner = auditImpactOwnerRevision();
         var control = Interlocked.Read(ref diagnosticImpactControlRevision);
         bool Eligible() => eligible() && owner == auditImpactOwnerRevision()
@@ -162,7 +162,8 @@ public sealed partial class MainViewModel
         if (diagnosticImpactPreview is null || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || !Eligible()
             || origin == RequestOrigin.ActivatedVoice && (!IsSpeechResponseEnabled || IsSpeaking || textToSpeech.IsSpeaking))
         {
-            Transcript = refused;
+            ReportTranscriptFeedback(refused,
+                actions: [new(ResponseActionKind.OpenSettings, "Open diagnostic record storage", "settings.logging.diagnostics.sqlite-diagnostic-retention-days")]);
             return;
         }
         diagnosticRetentionControlActive = true;
@@ -190,7 +191,8 @@ public sealed partial class MainViewModel
         {
             diagnosticImpactPreview.Retire(refused);
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "preview-unavailable");
-            if (!disposed) { Transcript = refused; }
+            if (!disposed) { ReportTranscriptFeedback(refused,
+                actions: [new(ResponseActionKind.OpenSettings, "Open diagnostic record storage", "settings.logging.diagnostics.sqlite-diagnostic-retention-days")]); }
         }
         finally
         {

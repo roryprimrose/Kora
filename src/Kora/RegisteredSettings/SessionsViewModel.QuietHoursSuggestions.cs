@@ -39,21 +39,22 @@ internal sealed partial class SessionsViewModel
             RequireQuietHoursNativeInput(originalInput);
             using var review = quietHoursSuggestionReview ?? throw new InvalidOperationException("Review the exact quiet-hours answer first.");
             quietHoursSuggestionReview = null;
+            var feedbackSource = CaptureConversationFeedbackSource();
             try
             {
                 var saved = await (confirmQuietHoursSuggestion
                     ?? throw new InvalidOperationException("Quiet-hours confirmation is unavailable."))(review, lifetime.Token);
-                conversationStatus = saved
-                    ? string.Empty
-                    : UnconfirmedQuietHoursSave;
+                SetConversationSettingsResult(saved, string.Empty, UnconfirmedQuietHoursSave,
+                    "settings.speech-audio.quiet-hours.quiet-hours", "Open Quiet hours", feedbackSource);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
-            { throw new InvalidOperationException(UnconfirmedQuietHoursSave, exception); }
+            { throw new ConversationSettingsFeedbackException(UnconfirmedQuietHoursSave,
+                "settings.speech-audio.quiet-hours.quiet-hours", "Open Quiet hours", feedbackSource, exception); }
             finally { CancelQuietHoursSuggestion(); }
         });
     }
 
-    private const string UnconfirmedQuietHoursSave = "Kora isn't sure the quiet hours change was saved. Check Settings before trying again.";
+    private const string UnconfirmedQuietHoursSave = "The Quiet hours change may have been saved, but it could not be confirmed. Check the current value in Quiet hours before changing it again.";
 
     private static void RequireQuietHoursNativeInput(HostActivity? originalInput)
     {

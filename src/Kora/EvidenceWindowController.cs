@@ -28,6 +28,7 @@ internal sealed class EvidenceWindowController(
     private Action<EvidenceView>? presentWorkbench;
     private bool disposed;
     private long windowRevision;
+    internal SettingsFeedbackActions? OpenFailureFeedback { get; private set; }
     private readonly List<Task> exportOperations = [];
 
     internal void BindExports(EvidenceViewModel model)
@@ -66,7 +67,7 @@ internal sealed class EvidenceWindowController(
 
     internal void Open()
     {
-        if (Open(static () => true) is { } failure) { main.ReportHostInteractionFailure(failure); }
+        if (Open(static () => true) is { } failure) { ReportOpenFailure(failure); }
     }
 
     internal PickerOpenerTarget? CaptureExportPicker()
@@ -100,6 +101,7 @@ internal sealed class EvidenceWindowController(
 
     private string? Open(Func<bool> admitted)
     {
+        OpenFailureFeedback = null;
         if (disposed || !access.CanInspect || !admitted())
         {
             return "Evidence can't open right now. Make sure your PC is unlocked and you're not in a call, then try again.";
@@ -136,10 +138,18 @@ internal sealed class EvidenceWindowController(
                     viewOwner = window;
                 }
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException exception)
             {
                 model.Close();
-                return "Evidence can't open because Kora couldn't read your text size setting. Check the text size in Settings, then try again.";
+                main.LogSettingsFeedbackFailure(exception);
+                var revision = windowRevision;
+                SettingsFeedbackActions? feedback = null;
+                feedback = new([new(ResponseActionKind.OpenSettings, "Check Reading text size",
+                    "settings.appearance.theme-and-reading.reader-text-scale")],
+                    () => !disposed && admitted() && access.CanInspect && main.CanRevealPrivatePresentation
+                        && revision == windowRevision && ReferenceEquals(OpenFailureFeedback, feedback));
+                OpenFailureFeedback = feedback;
+                return $"Evidence cannot open because {AssistantNameDisplay.Current.Name} could not read Reading text size. Check that setting before opening Evidence again.";
             }
             if (!admitted()) { CloseView(); return "Evidence stopped opening because something changed. Try again."; }
             viewOwner.Closed += OnOwnerClosed;
@@ -163,7 +173,7 @@ internal sealed class EvidenceWindowController(
     {
         var failure = Open(admitted);
         if (failure is not null)
-        { main.ReportHostInteractionFailure(failure); return false; }
+        { ReportOpenFailure(failure); return false; }
         var target = view ?? throw new InvalidOperationException("The native audit view is unavailable.");
         var model = target.DataContext as EvidenceViewModel
             ?? throw new InvalidOperationException("The native audit query owner is unavailable.");
@@ -193,7 +203,7 @@ internal sealed class EvidenceWindowController(
     internal async Task<bool> PrepareEvidenceVoiceAsync(MainViewModel.EvidenceVoiceCapture request)
     {
         var failure = Open(() => request.IsAdmitted);
-        if (failure is not null) { main.ReportHostInteractionFailure(failure); return false; }
+        if (failure is not null) { ReportOpenFailure(failure); return false; }
         var target = view!;
         var model = (EvidenceViewModel)target.DataContext!;
         var revision = windowRevision;
@@ -208,6 +218,13 @@ internal sealed class EvidenceWindowController(
         var page = model.ResultText;
         return read && request.TryBindPage(model.Records.Count, model.CanNext,
             () => Presented() && filters == model.FilterRevision && ReferenceEquals(page, model.ResultText));
+    }
+
+    private void ReportOpenFailure(string detail)
+    {
+        var feedback = OpenFailureFeedback;
+        main.ReportHostInteractionFailure("Evidence", detail, feedback?.Actions,
+            feedback is null ? null : () => feedback.IsCurrent);
     }
 
     internal async Task<bool> PrepareTraceAsync(EvidenceTracePreparation request)

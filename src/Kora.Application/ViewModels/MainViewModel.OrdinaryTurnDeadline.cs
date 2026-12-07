@@ -97,9 +97,9 @@ public sealed partial class MainViewModel
             or InvalidOperationException or ArgumentOutOfRangeException or OperationCanceledException)
         {
             ordinaryDeadlineObservation = null;
-            OrdinaryDeadlineStatus = "Future task deadline unavailable: " + exception.Message;
+            OrdinaryDeadlineStatus = "Future task deadline unavailable: " + "The cause is unknown. No safe recovery is currently available from this message.";
             ApplicationLog.Error(logger, exception, "Configuring ordinary turn check-in interval");
-            ShowFailure("Task deadline not confirmed.", exception.Message);
+            ShowFailure("Task deadline not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {

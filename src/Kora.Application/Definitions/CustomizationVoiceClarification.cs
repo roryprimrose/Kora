@@ -68,7 +68,7 @@ public sealed partial class CustomizationVoiceClarification : IAsyncDisposable
         lock (gate)
         {
             if (!CanAnswerByVoice)
-            { status = "Voice reply unavailable. Microphone closed; use the native choices."; }
+            { status = "Voice reply unavailable. Microphone closed; use the on-screen choices."; }
             else
             {
                 started = true;
@@ -102,7 +102,7 @@ public sealed partial class CustomizationVoiceClarification : IAsyncDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            Cancel("Voice reply failed. No operation continued; start a fresh request or use native input.");
+            Cancel("Voice reply failed. No operation continued; start a fresh request or use on-screen input.");
             activity.Complete(HostOperationOutcome.Failed);
         }
     }

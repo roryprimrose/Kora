@@ -119,7 +119,7 @@ internal sealed partial class SessionsViewModel
         var effect = operation switch
         {
             NoticeVoiceCommand.Operation.ReadExactResult when CanReadExactNoticeResult =>
-                "Display the selected terminal notice's exact retained result. No notice or answer content will be spoken; no action or model request.",
+                "Show the exact saved result of the selected completed notice. Neither notice nor answer content will be spoken. This does not run an action or make a model request.",
             NoticeVoiceCommand.Operation.Quiet when CanChangeRoutineQuiet =>
                 "Quiet routine Work and Maintenance notices for this run, across sessions. Required questions, failures and work are unchanged; no backlog replay.",
             NoticeVoiceCommand.Operation.ClearQuiet when CanChangeRoutineQuiet =>
@@ -229,8 +229,7 @@ internal sealed partial class SessionsViewModel
             if (!closed)
             {
                 ClearLocalEvents();
-                status = "Kora couldn't open that notice: " + exception.Message
-                    + " Refresh and try again. No question was answered.";
+                status = $"{AssistantNameDisplay.Current.Name} could not open that notice. The cause is unknown. Refresh the session, select the current notice and review it. No question was answered.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);

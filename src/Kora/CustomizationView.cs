@@ -20,6 +20,7 @@ namespace Kora;
 internal sealed partial class CustomizationView : UserControl, IDisposable
 {
     private readonly Window owner;
+    private readonly MainViewModel feedbackMain;
     private readonly NativeViewLifetime nativeLifetime;
     private bool disposed;
     internal Window Owner => owner;
@@ -96,6 +97,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal CustomizationView(Action<string> run, MainViewModel main, Window owner)
     {
         this.owner = owner;
+        feedbackMain = main;
         Request.PropertyChanged += (_, change) =>
         { if (change.Property == TextBox.TextProperty) { Interlocked.Increment(ref copilotInputRevision); } };
         CopilotTarget.PropertyChanged += (_, change) =>

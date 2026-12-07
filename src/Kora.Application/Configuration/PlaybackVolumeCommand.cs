@@ -8,11 +8,11 @@ public sealed record PlaybackVolumeCommand(AppearanceCommandOperation Operation,
 {
     public AudioPreferenceAdjustment? Adjustment { get; init; }
 
-    public const string OptionId = "speech.playback-volume";
-    public const string Syntax = "list volume settings | get speech.playback-volume | status speech.playback-volume | "
-        + "set speech.playback-volume to <integer 0-100> | reset speech.playback-volume | speak louder | speak quieter. "
+    public const string OptionId = "settings.speech-audio.output.playback-volume";
+    public const string Syntax = "list volume settings | get settings.speech-audio.output.playback-volume | status settings.speech-audio.output.playback-volume | "
+        + "set settings.speech-audio.output.playback-volume to <integer 0-100> | reset settings.speech-audio.output.playback-volume | speak louder | speak quieter. "
         + "Relative steps are up to 10 percentage points, stopping explicitly at 0/100; already at the boundary is unchanged. "
-        + "Kora speech only; 0 blocks synthesis and keeps full visual output. Reset restores unscaled 100. Never replays stopped speech.";
+        + "My speech only; 0 blocks synthesis and keeps the full response on screen. Reset restores unscaled 100. Never replays stopped speech.";
     public static IReadOnlyList<string> FixedPhrases { get; } =
         ["list volume settings", "get " + OptionId, "status " + OptionId, "reset " + OptionId, "speak louder", "speak quieter"];
 
@@ -30,10 +30,10 @@ public sealed record PlaybackVolumeCommand(AppearanceCommandOperation Operation,
         var relative = text.StartsWith("speak louder", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("speak quieter", StringComparison.OrdinalIgnoreCase);
         if (!relative && !text.StartsWith("list volume", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("get speech.playback", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("status speech.playback", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("set speech.playback", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset speech.playback", StringComparison.OrdinalIgnoreCase))
+            && !text.StartsWith("get settings.speech-audio.output.playback", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("status settings.speech-audio.output.playback", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.speech-audio.output.playback", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.speech-audio.output.playback", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

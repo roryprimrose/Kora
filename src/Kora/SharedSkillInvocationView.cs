@@ -60,15 +60,15 @@ internal sealed class SharedSkillInvocationView : UserControl, IDisposable
         panel.Children.Add(new TextBlock
         {
             Text = (mcp
-                ? "Complete inert untrusted guidance for ONE exact host-admitted read-only MCP tool and local continuation. "
-                    + "Independently choose an included server and delegated account, enter the unchanged request and exact JSON arguments. "
-                    + "Source, current discovery/schema, permission and egress reviews remain separate. No scripts, other tools or hosted disclosure. "
+                ? "Complete untrusted guidance for one exact host-allowed read-only MCP tool and an on-device continuation. "
+                    + "Separately choose an included server and delegated account, and enter the unchanged request and exact JSON arguments. "
+                    + "Source reading, current discovery/schema, permission and outside-data-transfer reviews remain separate. No scripts, other tools or online model disclosure. "
                 : toolCapable
-                ? "Complete inert untrusted instructions. Local model only; one or two explicit destinations, at most one host WebPageGet call per destination. "
-                    + "Source reading, model context consent and per-action permission are separate. No scripts, agents, MCP or hosted disclosure. "
-                    + "Select a target, then review the exact tool revision. "
-                : "Complete inert untrusted instructions. Local model only; ZERO tools, network or side effects. ")
-                + "Enablement is separate, memory-only, expires in two minutes and is single-use. Closing or admission/source changes revoke it.",
+                ? "Complete untrusted instructions, on-device model only. One or two explicit destinations, with at most one host WebPageGet call per destination. "
+                    + "Source reading, model-context consent and approval for each action are separate. No scripts, agents, MCP or online model disclosure. "
+                    + "Choose a target, then review the exact tool version. "
+                : "Complete untrusted instructions, on-device model only. No tools, network or side effects. ")
+                + "In every mode, enabling is separate, kept only in memory, expires in two minutes and allows one use. Closing or source/permission changes invalidate it.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         panel.Children.Add(Instructions);

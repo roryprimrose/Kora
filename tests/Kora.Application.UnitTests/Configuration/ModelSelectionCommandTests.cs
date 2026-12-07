@@ -36,7 +36,7 @@ public sealed class ModelSelectionCommandTests
     [InlineData("what Claude models are available and use one")]
     [InlineData("use Claude")]
     [InlineData("what Gemini models are available")]
-    [InlineData("list providers.app.models for Claude")]
+    [InlineData("list settings.providers.models for Claude")]
     [InlineData("")]
     public void OtherInputIsLeftForOtherCommands(string input) => ModelSelectionCommand.Parse(input, "Kora").Should().BeNull();
 

@@ -4,11 +4,52 @@ using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
+using Kora.Windows.Storage;
 
 namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteKoraEntryTests
 {
+    [Fact]
+    public async Task SettingsLinksSurviveReadbackAndRestartButNeverEnterAuditOrMarkers()
+    {
+        using var f = await Initialize();
+        SettingsLink[] links = [new("Review microphone", "settings.speech-audio.input.device")];
+        var entry = await Retain(f, "show microphone", KoraEntryRetention.Content, "Microphone unavailable",
+            "Choose another microphone.", settingsLinks: links);
+        entry.SettingsLinks.Should().Equal(links);
+        var marker = await Retain(f, "show readiness", KoraEntryRetention.Marker, "Private title", "Private body",
+            settingsLinks: links);
+        marker.SettingsLinks.Should().BeEmpty();
+        HostInteractionCodec.Encode(marker).Should().NotContain("SettingsLinks",
+            "entries without links must keep their original canonical persisted encoding");
+        WindowsSqliteConversationTests.AuditText(f).Should().NotContain("Review microphone")
+            .And.NotContain("settings.speech-audio.input.device").And.NotContain("Choose another microphone.");
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.ReadKoraEntriesAsync(f.Request.SessionId, f.Token)).Should().Equal(entry, marker);
+    }
+
+    [Fact]
+    public async Task InvalidSettingsLinkIsRejectedBeforeAnyAuditOrEntry()
+    {
+        using var f = await Initialize();
+        var request = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        var admission = await f.Store.AdmitKoraEntryAsync(request,
+            await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token), "show readiness", f.Token);
+        await f.Store.RecordControlIntentAsync(request, f.Token);
+        var audits = f.Count("security_audit_events");
+        var tasks = f.Count("host_tasks");
+        await FluentActions.Awaiting(() => f.Store.RetainKoraEntryAsync(admission, KoraEntryRetention.Content,
+                KoraEntryOutcome.Information, "Setup needed", "Review setup.", static () => true, f.Token,
+                [new("Open setup", "legacy.readiness")]).AsTask())
+            .Should().ThrowAsync<InvalidDataException>();
+        f.Count("security_audit_events").Should().Be(audits);
+        f.Count("host_tasks").Should().Be(tasks);
+        f.Count("conversation_kora_entries").Should().Be(0);
+    }
+
     [Fact]
     public async Task EntriesKeepTheirChatPositionAreAuditedWithoutContentAndSurviveRestart()
     {
@@ -183,7 +224,8 @@ public sealed class WindowsSqliteKoraEntryTests
     }
 
     private static async Task<KoraConversationEntry> Retain(InteractionStorageFixture f, string command,
-        KoraEntryRetention retention, string title, string body, RequestOrigin origin = RequestOrigin.LocalUi)
+        KoraEntryRetention retention, string title, string body, RequestOrigin origin = RequestOrigin.LocalUi,
+        IReadOnlyList<SettingsLink>? settingsLinks = null)
     {
         var request = new HostRequest(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), origin);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
@@ -191,7 +233,7 @@ public sealed class WindowsSqliteKoraEntryTests
             await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token), command, f.Token);
         await f.Store.RecordControlIntentAsync(request, f.Token);
         return await f.Store.RetainKoraEntryAsync(admission, retention, KoraEntryOutcome.Information, title, body,
-            static () => true, f.Token);
+            static () => true, f.Token, settingsLinks);
     }
 
     private static async Task<InteractionStorageFixture> Initialize()

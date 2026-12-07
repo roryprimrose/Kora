@@ -120,7 +120,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     {
         var presented = IsNativePresented && IsActive;
         var enablementShown = presented && settingsTabs.IsSettingVisible(CallVoiceEnablementId);
-        var available = presented && (settingsTabs.IsSettingVisible("calls.voice-activation") || enablementShown);
+        var available = presented && (settingsTabs.IsSettingVisible("settings.calls.input.voice-activation") || enablementShown);
         if (callActivationAvailable != available)
         {
             callActivationAvailable = available;
@@ -220,7 +220,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         view.IsVisible = maintenance is not null;
     }
 
-    public void ShowVoiceRecovery() => settingsTabs.RevealSetting("speech.input-device");
+    public void ShowVoiceRecovery() => settingsTabs.RevealSetting("settings.speech-audio.input.device");
 
     public void ShowFilter(string query)
     {
@@ -325,7 +325,49 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         HideInstallConfirmation(name);
         try { await model.InstallCopilotCliAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { model.ReportHostInteractionFailure("GitHub Copilot CLI setup could not be completed. " + exception.Message); }
+        {
+            model.ReportHostInteractionFailure(exception, "GitHub Copilot CLI setup could not finish.",
+                "Open Readiness and choose Refresh to check what changed before installing or updating again.",
+                [new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness")]);
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia Click requires void; the guarded navigation is awaited and failures are reported.")]
+    private async void OnPowerShellSetupFeedbackClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Button { Tag: ResponseAction action } button) { return; }
+        Exception? reported = null;
+        try
+        {
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                () => model.RunNativeSettingsFeedbackOperationAsync(async () =>
+                {
+                    Func<bool>? sourceCurrent = null;
+                    try
+                    {
+                        nativeLifetime.Refresh();
+                        if (!nativeLifetime.IsPresented || !nativeLifetime.IsActive) { return; }
+                        var current = nativeLifetime.Capture();
+                        sourceCurrent = () => current() && !disposed && IsNativePresented && IsActive
+                            && button.IsEffectivelyVisible && ReferenceEquals(model.PowerShellSetupAction, action);
+                        await model.ExecutePowerShellSetupActionAsync(action, sourceCurrent);
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or IOException
+                        or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+                    {
+                        model.LogSettingsFeedbackFailure(exception);
+                        reported = exception;
+                        if (sourceCurrent?.Invoke() == true) { model.ShowSettingsFeedbackFailure(); }
+                        throw;
+                    }
+                }));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            if (!ReferenceEquals(exception, reported)) { model.LogSettingsFeedbackFailure(exception); }
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -335,7 +377,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         HideInstallConfirmation("LocalModel");
         try { await model.InstallLocalModelAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { model.ReportHostInteractionFailure("Local model setup could not be completed. " + exception.Message); }
+        {
+            model.ReportHostInteractionFailure(exception, "On-device model setup could not finish.",
+                "On-device model setup could not finish. The cause is unknown. Choose Refresh in Readiness to inspect the installed state before another Install review.",
+                [new(ResponseActionKind.OpenSettings, "Review Readiness", "settings.readiness")]);
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -345,7 +391,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         HideInstallConfirmation("PowerShell");
         try { await model.InstallPowerShellAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { model.ReportHostInteractionFailure("PowerShell setup could not be completed. " + exception.Message); }
+        {
+            model.ReportHostInteractionFailure(exception, "PowerShell setup could not finish.",
+                "PowerShell setup could not finish. The cause is unknown. Choose Refresh in Readiness to inspect the installed state before another Install review.",
+                [new(ResponseActionKind.OpenSettings, "Review Readiness", "settings.readiness")]);
+        }
     }
 
     private void ShowInstallConfirmation(string name, string disclosure)

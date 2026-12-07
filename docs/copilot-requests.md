@@ -69,7 +69,7 @@ handoff after the local model is unavailable. In **Sessions**, select a
 conversation, enter or dictate a message and choose **Submit**. A session
 override can supersede the app default.
 
-The exact command `sign in providers.app.service` (typed or spoken) only opens
+The exact command `sign in settings.providers.default-service` (typed or spoken) only opens
 this window for the desired service; every sign-in step still needs your clicks.
 ## Hosted sends are automatic
 

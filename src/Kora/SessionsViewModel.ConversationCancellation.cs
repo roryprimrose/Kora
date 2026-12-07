@@ -30,7 +30,7 @@ internal sealed partial class SessionsViewModel
     public string RunningConversationStatus => closed || !access.CanInspect ? string.Empty
         : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } observed
             && conversation?.IsExecutionProgressCurrent(observed) != true
-            ? "This may be out of date, and Kora may still be working. Refresh the conversation to check."
+            ? $"This may be out of date, and {AssistantNameDisplay.Current.Name} may still be working. Refresh the conversation to check."
             : runningConversationStatus;
     public bool ShowsRunningConversationStatus => !closed && access.CanInspect
         && !string.Equals(RunningConversationStatus, routineRunningConversationStatus, StringComparison.Ordinal);
@@ -126,10 +126,10 @@ internal sealed partial class SessionsViewModel
                         : "Writing an answer. ")
                         + "Cancel stops only this message."
                     : "Working on your message. Cancel stops only this message.",
-                ConversationExecutionPhase.Cancelling => "Stopping. Kora is waiting for the work to stop.",
+                ConversationExecutionPhase.Cancelling => $"Stopping. {AssistantNameDisplay.Current.Name} is waiting for the work to stop.",
                 ConversationExecutionPhase.Completing => "Finishing. It's too late to cancel this answer.",
                 ConversationExecutionPhase.Terminal => "Finished: " + observation.Outcome + ".",
-                _ => "Kora isn't sure how this message ended. Check the conversation before sending it again.",
+                _ => $"{AssistantNameDisplay.Current.Name} isn't sure how this message ended. Check the conversation before sending it again.",
             }) + (observation.Resources is { } resources
                 ? $" Running now: {resources.OwnedLeases} of {resources.EffectiveCeiling} allowed at once; waiting: {resources.WaitingRequests}."
                 : string.Empty);
@@ -169,7 +169,7 @@ internal sealed partial class SessionsViewModel
             if (Live())
             {
                 runningConversation = null;
-                runningConversationStatus = "Kora couldn't check what's running: " + exception.Message;
+                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} could not check the running work. Its current state is unknown. Refresh the conversation before stopping or sending another message.";
                 NotifyConversationCancellation();
             }
         }
@@ -197,8 +197,7 @@ internal sealed partial class SessionsViewModel
             if (Live() && runningConversation?.Phase is not ConversationExecutionPhase.Terminal)
             {
                 runningConversation = null;
-                runningConversationStatus = "Kora isn't sure the message was stopped: " + exception.Message
-                    + " Check the conversation before trying again.";
+                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} could not confirm that this message stopped. Refresh the conversation before another stop or send.";
             }
         }
         finally

@@ -17,12 +17,12 @@ public sealed record MicrophoneChoice(MicrophoneDevice Device, string Title, str
         {
             return systemDefault is { } current
                 ? new(device, AudioDevicePresentation.SystemDefaultTitle, AudioDevicePresentation.UsesDefault(current.Name), current.Kind, isAvailable)
-                : new(device, AudioDevicePresentation.SystemDefaultTitle, "Windows has no default microphone", MicrophoneKind.Microphone, false);
+                : new(device, AudioDevicePresentation.SystemDefaultTitle, "Windows has no default microphone. Choose a connected microphone in Settings > Speech & audio.", MicrophoneKind.Microphone, false);
         }
 
         return isAvailable
             ? new(device, device.Name, AudioDevicePresentation.Describe(device), device.Kind, true)
-            : new(device, device.Name, "Unavailable · not connected or disabled", device.Kind, false);
+            : new(device, device.Name, "This microphone isn't connected or is disabled. Choose an available microphone in Settings > Speech & audio.", device.Kind, false);
     }
 
     /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>

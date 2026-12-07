@@ -13,7 +13,7 @@ public sealed class AuditRetentionConfigurationService(
 {
     private readonly Lock gate = new();
     private AuditRetentionState state = new(null, null, "unavailable", 0,
-        "Kora hasn't read security record storage in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
+        "I haven't read security record storage in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
     private AuditRetentionProposal? proposal;
     private WorkSessionAuthorization? session;
     private RequestOrigin origin;

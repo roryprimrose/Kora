@@ -118,8 +118,8 @@ call activation setting as **gate-all**:
 - **Call voice activation:** add the device-local **Allow voice to enable call
   voice activation**, default Off, changed only by a native Calls click. It has
   no voice/model or registered-setting route. Off refuses every voice-on
-  proposal, including the existing `set calls.voice-activation to On` /
-  `confirm calls.voice-activation` route even with Calls open. On permits the
+  proposal, including the existing `set settings.calls.input.voice-activation to On` /
+  `confirm settings.calls.input.voice-activation` route even with Calls open. On permits the
   route without the native Calls surface, after a complete privacy readback
   that call audio may be captured while Kora listens during calls and a separate
   confirmation. Voice-off and native activation controls remain available.
@@ -603,7 +603,7 @@ The product owner rejected copy-and-paste token entry as "a really bad design" a
 - **Storage:** persist provider credentials in Windows Credential Manager (generic credentials, current user on this computer, DPAPI-protected); refresh automatically where the provider supports it; delete them on **Sign out**; audit every sign-in, refresh, use and sign-out. Never write them to SQLite, preferences, logs or audit content. This supersedes the memory-only, five-minute volatile account model. The Credential Manager custody is readable by other processes running as the same Windows user; that residual exposure matches the Copilot CLI's own storage ([Copilot CLI credential storage](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)).
 - **Claude:** a one-time native API-key sign-in with a link to the Claude Console API keys page; Anthropic does not permit third-party Claude.ai login ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Sign-in is offered in ordinary builds; the Claude Development Preview capability and the unavailable deployment approval source are retired. The explicit native **Sign in** is the account-use consent.
 - **Copilot:** Kora runs the GitHub OAuth device flow with a Kora-registered GitHub App (expiring `ghu_` tokens refreshed by `ghr_` without a client secret, as documented for device-flow tokens in [refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)), commits its public client ID as a build property, discovers and verifies the installed GitHub-signed Copilot runtime (1.x, at least the SDK-pinned version) without path entry or hourly approval, and passes the token with `UseLoggedInUser=false`.
-- **Voice:** sign-in and sign-out stay original-user native UI. The exact `sign in providers.app.service` command may only open the native sign-in window.
+- **Voice:** sign-in and sign-out stay original-user native UI. The exact `sign in settings.providers.default-service` command may only open the native sign-in window.
 
 Saved model choices bind to a stable opaque account ID and a content-derived catalogue revision, so they survive restart while the account and catalogue are unchanged; changed accounts or catalogues still make them unavailable without substitution. A definitive provider rejection removes the saved credential and requires sign-in again; transient failures keep it. Sign-out and account switching invalidate live use and cached catalogues per [Identity and Credentials](Security_Data_Flows.md#identity-and-credentials).
 
@@ -782,7 +782,7 @@ provider, tool or authority.
 | ID | Decision |
 |---|---|
 | T1 | No ordinary conversation turn (local Ollama or hosted Copilot/Claude) silently times out. A check-in model replaces the fixed hard whole-turn limits. |
-| T2 | When a running ordinary turn reaches the user's ordinary-turn setting (`work.active-deadline-minutes`, default 5 minutes, now the check-in interval), Kora posts a check-in in that session: keep going for another interval, keep going for a chosen 1-60 minutes, keep running until done, or Stop. The turn keeps running while the check-in is pending. An unanswered check-in retires when the turn finishes. Stop uses the existing audited running-conversation cancellation path with a truthful outcome. |
+| T2 | When a running ordinary turn reaches the user's ordinary-turn setting (`settings.sessions.execution.active-deadline-minutes`, default 5 minutes, now the check-in interval), Kora posts a check-in in that session: keep going for another interval, keep going for a chosen 1-60 minutes, keep running until done, or Stop. The turn keeps running while the check-in is pending. An unanswered check-in retires when the turn finishes. Stop uses the existing audited running-conversation cancellation path with a truthful outcome. |
 | T3 | Check-ins, and session questions generally where not already supported, accept voice answers in the same way permission cards accept spoken approval: exact single target, readback, assistant-name activation and the protected-call spoken-approval policy. |
 | T4 | Permission cards block with no time limit. While any permission card for a turn is open, every clock of that turn pauses: context expiry checks, the runtime deadline, the ordinary check-in interval and transport conversation deadlines. Clocks resume after the decision. The pause is reusable through a turn-owned host-wait scope. |
 | T5 | Hosted account/credential leases are renewed or revalidated for long turns without bypassing any admission, egress or audit boundary. |

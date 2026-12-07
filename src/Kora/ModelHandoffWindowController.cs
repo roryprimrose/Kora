@@ -230,7 +230,7 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
         {
             review?.Revoke();
             ClearContent();
-            SetStatus("Handoff review or execution is unconfirmed. Inspect the exact original conversation and host receipts before any deliberate new request. Closure or cancellation is not proof of no send or physical stop. No retry was performed.");
+            SetStatus("The handoff review or its execution could not be confirmed. Inspect the original conversation and host receipts before any new request. Closing or cancelling does not prove that nothing was sent or that work physically stopped. Nothing was retried.");
             UpdateButtons();
         }
     }

@@ -118,6 +118,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
     private StackPanel CreateSignIn(ProviderSignInStatus current, Func<bool> live, CancellationToken token, out Action start)
     {
         var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var statusFeedback = new Kora.Controls.FeedbackActionsView { Model = main };
         var code = new SelectableTextBlock { FontSize = 28, FontWeight = Avalonia.Media.FontWeight.SemiBold, IsVisible = false };
         Avalonia.Automation.AutomationProperties.SetName(code, "GitHub sign-in code");
         var copyCode = new Button { Content = "Copy code" };
@@ -146,14 +147,20 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
             main.PublishCopilotSignInPhase(approved ? CopilotSignInPhase.FinishFailed : CopilotSignInPhase.SignInFailed);
             code.IsVisible = codeActions.IsVisible = false;
             const string again = " Nothing was saved. To start again, select Sign in with GitHub.";
-            status.Text = exception switch
+            var message = exception switch
             {
                 ProviderSignInRejectedException rejected => rejected.Message + again,
                 TimeoutException => "The code expired." + again,
                 IOException => "Windows Credential Manager couldn't save the sign-in." + again,
-                _ when approved => "GitHub approved Kora, but the GitHub Copilot CLI couldn't finish setup." + again,
-                _ => "Kora couldn't reach GitHub to sign in. Check your internet connection." + again,
+                _ when approved => "GitHub approved the registered Kora GitHub App, but the GitHub Copilot CLI couldn't finish setup." + again,
+                _ => $"{AssistantNameDisplay.Current.Name} could not finish signing in to GitHub Copilot. The cause is unknown. Nothing was saved. Check the account status before starting a new Sign in with GitHub.",
             };
+            status.Text = message;
+            if (exception is not ProviderSignInRejectedException and not TimeoutException and not IOException)
+            {
+                statusFeedback.SetStatusFeedback(status, message,
+                    [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+            }
         }
         var signIn = new AsyncCommand(async () =>
         {
@@ -181,17 +188,17 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                 var address = pending.VerificationUri.AbsoluteUri;
                 status.Text = (copied, opened) switch
                 {
-                    (true, true) => "Code copied. Paste it on the GitHub page that opened, then approve Kora.",
-                    (true, false) => "Code copied. Go to " + address + ", paste it, then approve Kora.",
-                    (false, true) => "Enter this code on the GitHub page that opened, then approve Kora.",
-                    _ => "Go to " + address + ", enter this code, then approve Kora.",
+                    (true, true) => "Code copied. Paste it on the GitHub page that opened, then approve the registered Kora GitHub App.",
+                    (true, false) => "Code copied. Go to " + address + ", paste it, then approve the registered Kora GitHub App.",
+                    (false, true) => "Enter this code on the GitHub page that opened, then approve the registered Kora GitHub App.",
+                    _ => "Go to " + address + ", enter this code, then approve the registered Kora GitHub App.",
                 } + expires;
                 void Approved() => Dispatcher.UIThread.Post(() =>
                 {
                     if (!live()) { return; }
                     approved = true;
                     code.IsVisible = codeActions.IsVisible = false;
-                    status.Text = "GitHub approved Kora. Finishing setup…";
+                    status.Text = "GitHub approved the registered Kora GitHub App. Finishing setup…";
                     main.PublishCopilotSignInPhase(CopilotSignInPhase.Finishing);
                 });
                 var completing = admission.RunObservedAsync(RequestOrigin.LocalUi, live, async ct =>
@@ -221,21 +228,21 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         {
             if (pending is null || !live()) { return; }
             status.Text = await TryCopyAsync(code, pending.UserCode, live)
-                ? "Code copied. Paste it on the GitHub page, then approve Kora."
-                : "Kora couldn't copy the code. Select it and copy it, then enter it at " + pending.VerificationUri.AbsoluteUri + ".";
+                ? "Code copied. Paste it on the GitHub page, then approve the registered Kora GitHub App."
+                : $"{AssistantNameDisplay.Current.Name} couldn't copy the code. Select it and copy it, then enter it at " + pending.VerificationUri.AbsoluteUri + ".";
         }, Failure);
         openGitHub.Command = new AsyncCommand(async () =>
         {
             if (pending is null || !live()) { return; }
             if (!await TryOpenAsync(pending, live, token) && live())
-            { status.Text = "Kora couldn't open your browser. Go to " + pending.VerificationUri.AbsoluteUri + " and enter the code."; }
+            { status.Text = $"{AssistantNameDisplay.Current.Name} couldn't open your browser. Go to " + pending.VerificationUri.AbsoluteUri + " and enter the code."; }
         }, Failure);
         Refresh();
         start = Start;
         return new StackPanel
         {
             Margin = new Thickness(16), Spacing = 12, Orientation = Orientation.Vertical,
-            Children = { status, code, codeActions, checkAgain },
+            Children = { status, statusFeedback, code, codeActions, checkAgain },
         };
     }
 
@@ -269,6 +276,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
     private StackPanel CreateSignOut(Func<bool> live, CancellationToken token)
     {
         var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var statusFeedback = new Kora.Controls.FeedbackActionsView { Model = main };
         var signOut = new Button { Content = "Sign out" };
         signOut.Click += (_, _) =>
         {
@@ -281,7 +289,12 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 SetupFailed(logger, exception.GetType().Name);
-                status.Text = "Kora couldn't finish signing out. Copilot use has stopped; the saved sign-in may still be on this computer. Try again.";
+                if (live())
+                {
+                    statusFeedback.SetStatusFeedback(status,
+                        $"{AssistantNameDisplay.Current.Name} could not confirm sign-out. Copilot use has stopped, but the saved sign-in may still be on this computer. Check the Copilot account status before another sign-out.",
+                        [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+                }
             }
         };
         var authorizations = new Button { Content = "Open GitHub app authorizations", IsEnabled = browser is not null };
@@ -289,7 +302,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         {
             var outcome = await browser!.LaunchAsync(ExternalBrowserDestination.Validate(AuthorizationsAddress)!, live, token);
             if (outcome != ExternalBrowserLaunchOutcome.Accepted && live())
-            { status.Text = "Kora couldn't open your browser. Go to " + AuthorizationsAddress + "."; }
+            { status.Text = $"{AssistantNameDisplay.Current.Name} couldn't open your browser. Go to " + AuthorizationsAddress + "."; }
         }, exception => SetupFailed(logger, exception.GetType().Name));
         var cancel = new Button { Content = "Cancel" };
         cancel.Click += (_, _) => Close();
@@ -305,7 +318,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { signOut, authorizations, cancel } },
-                status,
+                status, statusFeedback,
             },
         };
     }
@@ -330,7 +343,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             SetupFailed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Kora couldn't confirm Copilot sign-in stopped. Sign-in stays unavailable until it finishes stopping.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm Copilot sign-in stopped. Sign-in stays unavailable until it finishes stopping.");
         }
         finally
         {

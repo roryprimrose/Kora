@@ -16,14 +16,14 @@ internal sealed partial class CustomizationWindowController
             && draftRevision == revision;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
-        var text = "Delete exactly this Kora-owned single-file definition, not its directory or another source.\n"
+        var text = "Delete only this Kora-owned single-file definition, not its directory or another source.\n"
             + selected.Kind + " / " + selected.Name + "\n" + selected.Location
             + "\n\nCOMPLETE REVIEWED DISK SOURCE\n" + reviewed.Files.Single().Text
-            + "\n\nUnsaved editor content is retained, not saved or deleted. Source recovery must be completed first."
-            + "\nThe source is held against future use before deletion. Existing reviews/selections retire through the same use policy and catalogue reload."
-            + "\nCaptured admitted work is not physically cancelled. Independent grants, history and audit remain; no cascade or reference rewriting occurs."
-            + "\nOther applications, sync and external references are not exhaustively inventoried. Restoring bytes does not enable them."
-            + "\nNo backup/archive, automatic rollback or retry is provided.";
+            + "\n\nUnsaved editor text is kept; it is neither saved nor deleted. Finish source recovery first."
+            + "\nThe source is blocked from future use before deletion. Existing reviews and selections become invalid through the same use policy and catalogue reload."
+            + "\nAlready accepted work is not physically cancelled. Separate grants, history and audit stay unchanged; related records and external references are not rewritten or removed."
+            + "\nOther applications, sync and external references have not all been inventoried. Restoring file bytes does not enable their use."
+            + "\nNo backup, archive, automatic undo or repeat is provided.";
         var deleted = false;
         try
         {
@@ -49,8 +49,8 @@ internal sealed partial class CustomizationWindowController
             await Refresh(current, token);
             RequireCurrent(Exact, token);
             window!.Status.Text = reloaded
-                ? "Exact owned source deleted and catalogue reloaded. Draft retained; Save cannot recreate the missing baseline. Use a distinct explicit Kora copy to recover it. No unrelated definition or grant was removed."
-                : "Exact owned source deleted, but catalogue reload failed. Source remains held; draft retained. Resolve reload before further use. No rollback is claimed.";
+                ? "The exact owned source was deleted and the catalogue reloaded. Your draft is kept. Save cannot recreate the deleted original; use a distinct Kora copy to recover it. No unrelated definition or grant was removed."
+                : "The exact owned source was deleted, but the catalogue could not reload. The source stays blocked and your draft is kept. Resolve that reload failure before further use. Undo is not confirmed; no automatic recreation or repeat is available.";
         }
         catch (Exception exception) when ((deleted || exception is CustomizationDeletionUnconfirmedException)
             && exception is not OutOfMemoryException)

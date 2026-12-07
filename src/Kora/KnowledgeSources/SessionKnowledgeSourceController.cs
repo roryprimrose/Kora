@@ -18,8 +18,8 @@ namespace Kora.KnowledgeSources;
 internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<Window?> owner,
     Func<SessionKnowledgeSourceWorkflow> createWorkflow, TimeProvider? time = null)
 {
-    private const string LinkDisclosure = "Link one of your knowledge sources to ask questions about it in this conversation. "
-        + "Nothing is copied into the conversation, and Kora only opens the source when you choose Open linked source. "
+    private static string LinkDisclosure => "Link one of your knowledge sources to ask questions about it in this conversation. "
+        + $"Nothing is copied into the conversation, and {AssistantNameDisplay.Current.Name} only opens the source when you choose Open linked source. "
         + "If the source is refreshed, turned off or removed, the link stops working; unlink it and link it again. "
         + "Unlinking doesn't change the source or the conversation.";
     private Action? close;
@@ -30,7 +30,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
     {
         Kora.Application.Hosting.SessionConversationService.RequireOriginalSource(origin);
         if (close is not null) { throw new InvalidOperationException("Close the open documentation source window first."); }
-        var parent = owner() ?? throw new InvalidOperationException("Kora couldn't open the documentation source window. Try again.");
+        var parent = owner() ?? throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} couldn't open the documentation source window. Try again.");
         await using var workflow = createWorkflow();
         var clock = time ?? TimeProvider.System;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -209,7 +209,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             if (args.Property == TextBox.TextProperty)
             {
                 RetireInput();
-                status.Text = "Question changed. Choose Find excerpts to check it before Kora answers.";
+                status.Text = $"Question changed. Choose Find excerpts to check it before {AssistantNameDisplay.Current.Name} answers.";
             }
         };
         async Task FindExcerpts(CancellationToken cancellationToken)
@@ -228,7 +228,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 + (omitted > 0 ? $" Other matches not included: {omitted}." : string.Empty) + "\n\n"
                 + string.Join("\n\n", exact.Search.Citations.Select(citation => exact.DescribeCitation(citation) + "\n" + citation.Excerpt))
                 + "\n\nThe answer comes from the AI model on this PC and uses only these excerpts. No tools or online services are used. "
-                + "Files may contain private information; Kora checks for some, but can't catch everything. "
+                + $"Files may contain private information; {AssistantNameDisplay.Current.Name} checks for some, but can't catch everything. "
                 + "The question and answer are saved in this conversation like the rest of its history. "
                 + "Choose Get answer before " + LocalTimeDisplay.Format(exact.ExpiresAt) + ".";
             status.Text = "Check the question and excerpts below, then choose Get answer.";
@@ -343,7 +343,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                     reviewAdmission = () => Current() && admitted();
                     voiceReview = command.Action;
                     detail.Text = readback;
-                    status.Text = "Check the details below. Kora will speak them before voice confirmation is available.";
+                    status.Text = $"Check the details below. {AssistantNameDisplay.Current.Name} will speak them before voice confirmation is available.";
                 }, RequestOrigin.ActivatedVoice);
                 await operation;
                 return readback ?? throw new InvalidOperationException("Source review did not complete.");

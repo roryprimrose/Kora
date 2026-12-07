@@ -67,7 +67,7 @@ public sealed partial class MainViewModel
     {
         if (HostActivity.HasScope && HostActivity.Current?.Request.Origin != RequestOrigin.LocalUi)
         {
-            Transcript = "Current response action unavailable: this is not an original native UI request.";
+            Transcript = "This response action cannot be used from this request. Use the control on the current visible response in the unlocked app.";
             return Task.CompletedTask;
         }
         var input = CaptureCurrentResponseInput(CaptureManualCallInput(RequestOrigin.LocalUi, CallPolicyRevision),
@@ -92,12 +92,12 @@ public sealed partial class MainViewModel
             || (origin == RequestOrigin.ActivatedVoice) != (initiator == SecurityAuditInitiator.VoiceCommand)
             || origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(original))
         {
-            Transcript = "Current response command was not accepted. " + CurrentResponseCommand.Syntax;
+            Transcript = $"The response command was not accepted. Use the syntax below from typed input, or begin a new voice command with {AssistantName}. " + CurrentResponseCommand.Syntax;
             return;
         }
         if (action == CurrentResponseAction.Help)
         {
-            Transcript = CurrentResponseCommand.Syntax + " Only the exact visible ordinary response is eligible. Questions, approvals, previews and private/retired sources are refused. No pin, preferences, model, speech or copy action.";
+            Transcript = CurrentResponseCommand.Syntax + " These commands apply only to the current visible reply. They do not act on questions, approvals, previews, private replies or closed replies, and do not pin, change settings, send model requests, speak or copy content.";
             return;
         }
         var input = captured ?? CaptureCurrentResponseInput(
@@ -108,7 +108,7 @@ public sealed partial class MainViewModel
     private async Task ExecuteCurrentResponseAsync(CurrentResponseAction action, CurrentResponseInput input,
         SecurityAuditInitiator initiator)
     {
-        const string unavailable = "Current response action unavailable: the exact ordinary source, input, privacy, ownership or native acknowledgement is no longer valid. Nothing was replaced or approved.";
+        const string unavailable = "The current reply could not be opened or dismissed because its source, input, privacy, app ownership or window confirmation changed. Use the current visible reply's controls in the unlocked app. Nothing was replaced or approved.";
         Transcript = unavailable;
         var presenter = currentResponsePresentation;
         var binding = Interlocked.Read(ref currentResponseBindingRevision);
@@ -149,7 +149,7 @@ public sealed partial class MainViewModel
                             source.ModelAnswer is null ? DetailContentKind.PlainText : DetailContentKind.Markdown,
                             DetailContentOrigin.FinalizedResponse,
                             DetailSensitivity.DisclosureConfirmationRequired, "Current response",
-                            source.ModelAnswer is null ? "Exact ordinary response" : "Exact model answer. Generated locally; verify important details.",
+                            source.ModelAnswer is null ? "Exact ordinary response" : "Model answer. Check important details.",
                             source.ModelAnswer?.Body ?? source.Title + Environment.NewLine + source.Body,
                             new(request.SessionId, request.RequestId, request.TaskId));
                         confirmed = await presenter.OpenDetailsAsync(content, Admitted) && Admitted() && lifetime();
@@ -167,7 +167,7 @@ public sealed partial class MainViewModel
         {
             CurrentResponseActionLog.CurrentResponseActionFailed(logger, exception.GetType().Name);
             if (exception is Configuration.MarkdownDisplayConfigurationService.CaptureUnavailableException && Admitted() && lifetime())
-            { Transcript = exception.Message + " The current response is unchanged; no new viewer was published."; }
+            { Transcript = "The current reply's details could not be captured. The reply is unchanged and no new viewer opened. Use the current response controls after the display issue is resolved."; }
             if (requested)
             {
                 try { await WriteAuditAsync(audit.WithOutcome(SecurityAuditOutcome.Failed)); }

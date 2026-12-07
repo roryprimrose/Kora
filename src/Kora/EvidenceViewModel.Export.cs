@@ -71,13 +71,13 @@ internal sealed partial class EvidenceViewModel
             }
             catch (OperationCanceledException)
             {
-                if (Live()) { status = "Evidence export cancelled. No automatic retry or rollback is claimed."; }
+                if (Live()) { status = "Evidence export cancelled. It will not repeat automatically; undo is not confirmed."; }
                 activity.Complete(HostOperationOutcome.Cancelled);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 Failure(logger, exception.GetType().Name);
-                if (Live()) { status = "Evidence export unavailable or unconfirmed. No automatic retry or rollback is claimed; inspect any selected destination before a fresh review."; }
+                if (Live()) { status = "Evidence export unavailable or unconfirmed. It will not repeat automatically; undo is not confirmed; inspect any selected destination before a fresh review."; }
             }
             finally
             {

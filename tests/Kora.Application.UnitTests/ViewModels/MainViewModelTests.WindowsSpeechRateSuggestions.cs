@@ -24,7 +24,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = "set speech.windows-rate to " + rate.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        model.Answer = "set settings.speech-audio.output.windows-rate to " + rate.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await SubmitSpeechSuggestion(f, store, sourceVoice);
         var retained = store.RequestMessage;
         f.TextToSpeech.ClearSpokenResponse();
@@ -83,7 +83,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = loss is "foreign" ? "set speech.playback-volume to 30" : "set speech.windows-rate to -1";
+        model.Answer = loss is "foreign" ? "set settings.speech-audio.output.playback-volume to 30" : "set settings.speech-audio.output.windows-rate to -1";
         await SubmitSpeechSuggestion(f, store, voice: true);
         f.TextToSpeech.ClearSpokenResponse();
         if (loss is not "confirm-first") { await f.RunAsync("review rate suggestion"); }
@@ -91,7 +91,7 @@ public sealed partial class MainViewModelTests
         if (loss is "unprefixed") { await f.RaiseActivatedTranscriptAsync("confirm rate change", 1); }
         if (loss is "call") { f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; }
         if (loss is "source") { store.RequestMessage = store.RequestMessage! with { Body = "changed exact source" }; }
-        if (loss is "settings") { await f.RunAsync("set speech.windows-rate to 5"); }
+        if (loss is "settings") { await f.RunAsync("set settings.speech-audio.output.windows-rate to 5"); }
         if (loss is "owner") { f.ViewModel.BindCallOwnershipGate(() => false); }
         if (loss is "privacy") { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 2 }; }
         if (loss is "rebind") { BindSpeechSuggestions(f); }
@@ -143,7 +143,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f, bindSpeech: false);
-        model.Answer = "set speech.windows-rate to -1";
+        model.Answer = "set settings.speech-audio.output.windows-rate to -1";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         using var input = HostActivity.BeginRoot(new(new(Guid.NewGuid()), message.Request.SessionId,

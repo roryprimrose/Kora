@@ -319,7 +319,7 @@ public sealed partial class DetailViewerTests
         var viewer = new DetailViewerState(Item(source: new('s', 256)));
         viewer.Search(new('s', 256)).Should().BeTrue();
         viewer.Search(new('s', 257)).Should().BeFalse();
-        viewer.Status.Should().Contain("nothing was truncated");
+        viewer.Status.Should().Contain("Nothing was shortened");
         viewer.MatchLength.Should().Be(0);
         var nullQuery = () => viewer.Search(null!);
         nullQuery.Should().Throw<ArgumentNullException>();
@@ -338,7 +338,7 @@ public sealed partial class DetailViewerTests
         var viewer = new DetailViewerState(Item(source: "alpha alpha"));
         viewer.Find(query, SnapshotFindDirection.First).Should().BeFalse();
         viewer.SearchQuery.Should().Be(query);
-        viewer.Status.Should().Contain("rejected").And.Contain("nothing was truncated");
+        viewer.Status.Should().Contain("Enter a nonempty, single-line Find query").And.Contain("Nothing was shortened");
         viewer.CanNavigateFind.Should().BeFalse();
     }
 

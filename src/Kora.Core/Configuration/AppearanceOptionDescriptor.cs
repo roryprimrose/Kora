@@ -17,5 +17,7 @@ public sealed record AppearanceOptionDescriptor(
     public string ApplicationTiming => "immediate-after-save";
     public bool IsCallSensitive => false;
     public bool CanReset => true;
-    public string SpokenName => Id.Replace('.', ' ').Replace('-', ' ');
+    public string SpokenName => "appearance " + System.Text.RegularExpressions.Regex
+        .Replace(Option.ToString(), "(?<lower>[a-z])(?<upper>[A-Z])", "${lower} ${upper}",
+            System.Text.RegularExpressions.RegexOptions.NonBacktracking).ToLowerInvariant();
 }

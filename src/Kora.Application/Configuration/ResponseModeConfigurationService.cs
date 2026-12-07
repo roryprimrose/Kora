@@ -19,7 +19,7 @@ public sealed partial class ResponseModeConfigurationService(
     private long revision;
     private bool applying;
     private bool held = true;
-    private string? recovery = "Kora hasn't read the device-default response mode in this window yet. To read it now, "
+    private string? recovery = "I haven't read the device-default response mode in this window yet. To read it now, "
         + Presentation.SettingsText.RefreshFromActionsMenu + ".";
 
     public event EventHandler? Changed;

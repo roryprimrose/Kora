@@ -277,7 +277,7 @@
             <TextBlock Text="!" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource KoraWindowBackgroundBrush}"
                 HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <TextBlock Text="Microphone unavailable · choose another" TextDecorations="Underline" VerticalAlignment="Center" />
+          <TextBlock Text="The microphone is unavailable. Choose another microphone." TextDecorations="Underline" VerticalAlignment="Center" />
         </StackPanel>
       </Button>
       </Panel>
@@ -396,20 +396,8 @@
           </Button>
         </Grid>
       </Border>
-      <ItemsControl ItemsSource="{Binding ResponseActions}" IsVisible="{Binding HasResponseActions}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <WrapPanel Orientation="Horizontal" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Button Classes="response-link" Tag="{Binding}" Click="OnResponseActionClicked" Margin="0,0,12,0">
-              <TextBlock Text="{Binding Label}" TextDecorations="Underline" />
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ResponseFeedback}"
+                                    IsVisible="{Binding HasResponseActions}" />
       <ItemsControl ItemsSource="{Binding WebResultDetailActions}" IsVisible="{Binding HasWebResultDetails}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
@@ -432,6 +420,7 @@
       </ItemsControl>
       <TextBlock Text="{Binding WebResultDetailStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
           IsVisible="{Binding WebResultDetailStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding WebResultDetailStatusFeedback}" />
       <TextBlock Text="{Binding WebSummaryStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
           IsVisible="{Binding WebSummaryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <ItemsControl ItemsSource="{Binding WebSummaryConfirmations}" IsVisible="{Binding !!$self.ItemCount}">

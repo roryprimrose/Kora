@@ -23,17 +23,17 @@ public sealed class OrdinaryTurnDeadlineSuggestionReviewTests : IDisposable
     public OrdinaryTurnDeadlineSuggestionReviewTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
 
-    internal static ConversationMessage Answer(string text = "set work.active-deadline-minutes to 10") =>
+    internal static ConversationMessage Answer(string text = "set settings.sessions.execution.active-deadline-minutes to 10") =>
         QuietHoursSuggestionReviewTests.Answer(text);
     internal static HostActivity Input(ConversationMessage message) => QuietHoursSuggestionReviewTests.Input(message);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("set work.active-deadline-minutes to 1", 1, false)]
-    [InlineData("set work.active-deadline-minutes to 10", 10, true)]
-    [InlineData("set work.active-deadline-minutes to 60", 60, false)]
-    [InlineData("reset work.active-deadline-minutes", null, true)]
-    [InlineData("reset work.active-deadline-minutes", null, false)]
+    [InlineData("set settings.sessions.execution.active-deadline-minutes to 1", 1, false)]
+    [InlineData("set settings.sessions.execution.active-deadline-minutes to 10", 10, true)]
+    [InlineData("set settings.sessions.execution.active-deadline-minutes to 60", 60, false)]
+    [InlineData("reset settings.sessions.execution.active-deadline-minutes", null, true)]
+    [InlineData("reset settings.sessions.execution.active-deadline-minutes", null, false)]
     public async Task ExactRetainedAdviceHasNoWriteUntilSeparateNativeAuditedConfirmation(string text, int? minutes, bool saved)
     {
         await using var f = new OrdinaryDeadlineConfigurationFixture();
@@ -150,7 +150,7 @@ public sealed class OrdinaryTurnDeadlineSuggestionReviewTests : IDisposable
     {
         await using var f = new OrdinaryDeadlineConfigurationFixture();
         var time = new ReviewTime();
-        var message = Answer(fault is "other-setting" ? "set speech.playback-volume to 30" : "set work.active-deadline-minutes to 10");
+        var message = Answer(fault is "other-setting" ? "set settings.speech-audio.output.playback-volume to 30" : "set settings.sessions.execution.active-deadline-minutes to 10");
         if (fault is "malformed") { message = message with { AssistantResponse = null }; }
         if (fault is "unsuccessful")
         { message = message with { Version = 1, Revision = 2, Outcome = ModelTurnOutcome.Denied, Execution = null, ExecutionMetadataRevision = null, AssistantResponse = null }; }

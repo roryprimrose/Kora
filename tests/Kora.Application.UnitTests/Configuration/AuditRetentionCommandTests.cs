@@ -46,23 +46,23 @@ public sealed class AuditRetentionCommandTests
         {
             AuditRetentionCommand.Parse(phrase, "Kora")?.Preview.Should().BeNull(phrase);
             DiagnosticRetentionCommand.Parse(phrase, "Kora")?.Preview.Should().BeNull(phrase);
-            foreach (var fresh in new[] { "preview logging.audit-retention-days 30", "preview logging.sqlite-diagnostic-retention-days 1" })
+            foreach (var fresh in new[] { "preview settings.logging.security-audit.audit-retention-days 30", "preview settings.logging.diagnostics.sqlite-diagnostic-retention-days 1" })
             {
                 fresh.StartsWith(phrase, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
                 phrase.StartsWith(fresh, StringComparison.OrdinalIgnoreCase).Should().BeFalse(phrase);
             }
         }
-        DiagnosticRetentionCommand.Parse("preview logging.audit-retention-days 30", "Kora").Should().BeNull();
-        AuditRetentionCommand.Parse("preview logging.sqlite-diagnostic-retention-days 1", "Kora").Should().BeNull();
-        AuditRetentionCommand.Parse("preview logging.audit-retention-days\n30", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
-        AuditRetentionCommand.Parse("preview logging.audit-retention-days " + new string('1', 1024), "Kora")!.Error.Should().Contain("1024");
+        DiagnosticRetentionCommand.Parse("preview settings.logging.security-audit.audit-retention-days 30", "Kora").Should().BeNull();
+        AuditRetentionCommand.Parse("preview settings.logging.diagnostics.sqlite-diagnostic-retention-days 1", "Kora").Should().BeNull();
+        AuditRetentionCommand.Parse("preview settings.logging.security-audit.audit-retention-days\n30", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        AuditRetentionCommand.Parse("preview settings.logging.security-audit.audit-retention-days " + new string('1', 1024), "Kora")!.Error.Should().Contain("1024");
     }
 
     [Theory]
-    [InlineData("get logging.audit-retention-days", AppearanceCommandOperation.Get)]
-    [InlineData("status logging.audit-retention-days", AppearanceCommandOperation.Get)]
-    [InlineData("reset logging.audit-retention-days", AppearanceCommandOperation.Reset)]
-    [InlineData("set logging.audit-retention-days to 365", AppearanceCommandOperation.Set)]
+    [InlineData("get settings.logging.security-audit.audit-retention-days", AppearanceCommandOperation.Get)]
+    [InlineData("status settings.logging.security-audit.audit-retention-days", AppearanceCommandOperation.Get)]
+    [InlineData("reset settings.logging.security-audit.audit-retention-days", AppearanceCommandOperation.Reset)]
+    [InlineData("set settings.logging.security-audit.audit-retention-days to 365", AppearanceCommandOperation.Set)]
     public void Exact_current_name_grammar_native_typed_and_activated_contract(string text, AppearanceCommandOperation operation)
     {
         foreach (var prefix in new[] { "", "Nova ", "Nova, " })
@@ -96,21 +96,21 @@ public sealed class AuditRetentionCommandTests
     }
 
     [Theory]
-    [InlineData("set logging.audit-retention-days to ")]
-    [InlineData("reset logging.audit-retention-days now")]
-    [InlineData("get logging.audit-retention-days\n")]
-    [InlineData("get logging.audit-retention-days-other")]
+    [InlineData("set settings.logging.security-audit.audit-retention-days to ")]
+    [InlineData("reset settings.logging.security-audit.audit-retention-days now")]
+    [InlineData("get settings.logging.security-audit.audit-retention-days\n")]
+    [InlineData("get settings.logging.security-audit.audit-retention-days-other")]
     public void Reserved_malformed_audit_input_is_not_model_dispatch(string text) =>
         AuditRetentionCommand.Parse(text, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
 
     [Fact]
     public void Other_registry_scopes_names_and_unbounded_input_do_not_gain_authority()
     {
-        foreach (var text in new[] { "Kora", "Korax, get logging.audit-retention-days", "show history", "Nova, get logging.audit-retention-days",
-            "list logging settings", "get logging.sqlite-diagnostic-retention-days" })
+        foreach (var text in new[] { "Kora", "Korax, get settings.logging.security-audit.audit-retention-days", "show history", "Nova, get settings.logging.security-audit.audit-retention-days",
+            "list logging settings", "get settings.logging.diagnostics.sqlite-diagnostic-retention-days" })
         {
             AuditRetentionCommand.Parse(text, "Kora").Should().BeNull();
         }
-        AuditRetentionCommand.Parse("set logging.audit-retention-days" + new string('x', 1024), "Kora")!.Error.Should().Contain("1024");
+        AuditRetentionCommand.Parse("set settings.logging.security-audit.audit-retention-days" + new string('x', 1024), "Kora")!.Error.Should().Contain("1024");
     }
 }

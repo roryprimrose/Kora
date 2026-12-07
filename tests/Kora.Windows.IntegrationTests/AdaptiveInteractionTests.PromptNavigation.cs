@@ -115,7 +115,7 @@ public sealed partial class AdaptiveInteractionTests
             window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
             model.Source.Should().Be(EvidenceSource.AuthorityAudit);
             model.SessionFilter.Should().BeEmpty();
-            model.Status.Should().Contain("Application-wide committed authority audit");
+            model.Status.Should().Contain("Showing the application's committed authority audit, one native page at a time.");
             model.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
             model.ResultText.Should().NotBeEmpty();
             f.Model.ComposerBody.Should().Be("independent audit inspection input");

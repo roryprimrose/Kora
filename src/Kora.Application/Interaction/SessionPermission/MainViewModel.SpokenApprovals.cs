@@ -16,7 +16,7 @@ public sealed partial class MainViewModel
             ? "Review: enable spoken Once and Session approvals during protected calls on this device. Spoken Always also requires its separate setting. Confirm this downgrade explicitly; mandatory authentication and privacy remain."
             : "Review: disable spoken approvals during protected calls. Exact grants and session permission levels will not change."
         : communicationPolicy.Current.Settings.AllowSpokenApprovalsDuringCalls
-            ? "On. Kora reads back what you’re approving."
+            ? "On. I read back what you're approving."
             : "Off. During calls, approve with the on-screen buttons.";
 
     public AsyncCommand ReviewSpokenApprovalsCommand => reviewSpokenApprovals ??= new(async () =>

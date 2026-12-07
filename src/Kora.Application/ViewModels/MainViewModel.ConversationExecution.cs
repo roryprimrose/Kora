@@ -21,7 +21,7 @@ public sealed partial class MainViewModel
         set => SetProperty(ref selectedConversationExecutionLimit, value);
     }
     public string ConversationExecutionStatus => conversationExecution is null
-        ? "Ordinary-conversation execution preferences unavailable."
+        ? "Conversation execution settings aren't available in this app instance. There is no available setup action here."
         : conversationExecution.Description + (conversationExecution.Review is { } review ? "\n" + review.Description : string.Empty);
     public bool CanChangeConversationExecution => conversationExecution is not null && !disposed
         && IsCallMutationHostEligible && !conversationExecutionControlActive && !IsResponseInteractionPending;
@@ -97,7 +97,7 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or saving ordinary conversation execution maximum");
-            ShowFailure("Conversation execution preference not confirmed.", exception.Message);
+            ShowFailure("Conversation execution preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {

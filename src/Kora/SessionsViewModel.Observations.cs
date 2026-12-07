@@ -23,7 +23,7 @@ internal sealed partial class SessionsViewModel
         if (choices.Length != 1)
         {
             conversationStatus = choices.Length == 0
-                ? "Kora can't find that result in this conversation. Name a result shown in the conversation."
+                ? $"{AssistantNameDisplay.Current.Name} can't find that result in this conversation. Name a result shown in the conversation."
                 : "More than one result matches. Choose one of the links, or say \"open observed result\" followed by its full name.";
             NotifyConversation();
             return false;

@@ -194,9 +194,9 @@ public sealed partial class MainViewModel
     {
         QuietHoursSchedule schedule;
         try { schedule = QuietHoursSchedule.Weekly(QuietHoursDays, QuietHoursStart, QuietHoursEnd, QuietHoursZone); }
-        catch (ArgumentException exception)
+        catch (ArgumentException)
         {
-            ShowFailure("Quiet hours not changed.", exception.Message);
+            ShowFailure("Quiet hours not changed.", "The cause is unknown. No safe recovery is currently available from this message.");
             return;
         }
         await ExecuteQuietHoursCommandAsync(new(AppearanceCommandOperation.Set, schedule), SecurityAuditInitiator.LocalUser);

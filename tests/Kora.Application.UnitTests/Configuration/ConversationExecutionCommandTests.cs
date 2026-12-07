@@ -7,15 +7,15 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class ConversationExecutionCommandTests
 {
     [Theory]
-    [InlineData("get conversations.execution-maximum", ConversationExecutionOperation.Get, null)]
-    [InlineData("Kora, review conversations.execution-maximum to 1", ConversationExecutionOperation.Review, 1)]
-    [InlineData("review conversations.execution-maximum to 2", ConversationExecutionOperation.Review, 2)]
-    [InlineData("confirm conversations.execution-maximum", ConversationExecutionOperation.Confirm, null)]
-    [InlineData("cancel conversations.execution-maximum", ConversationExecutionOperation.Cancel, null)]
-    [InlineData("set conversations.execution-maximum to 2", ConversationExecutionOperation.Clarify, null)]
-    [InlineData("review conversations.execution-maximum to 3", ConversationExecutionOperation.Clarify, null)]
-    [InlineData("review conversations.execution-maximum to 01", ConversationExecutionOperation.Clarify, null)]
-    [InlineData("get conversations.execution-maximum\n", ConversationExecutionOperation.Clarify, null)]
+    [InlineData("get settings.responses.execution.execution-maximum", ConversationExecutionOperation.Get, null)]
+    [InlineData("Kora, review settings.responses.execution.execution-maximum to 1", ConversationExecutionOperation.Review, 1)]
+    [InlineData("review settings.responses.execution.execution-maximum to 2", ConversationExecutionOperation.Review, 2)]
+    [InlineData("confirm settings.responses.execution.execution-maximum", ConversationExecutionOperation.Confirm, null)]
+    [InlineData("cancel settings.responses.execution.execution-maximum", ConversationExecutionOperation.Cancel, null)]
+    [InlineData("set settings.responses.execution.execution-maximum to 2", ConversationExecutionOperation.Clarify, null)]
+    [InlineData("review settings.responses.execution.execution-maximum to 3", ConversationExecutionOperation.Clarify, null)]
+    [InlineData("review settings.responses.execution.execution-maximum to 01", ConversationExecutionOperation.Clarify, null)]
+    [InlineData("get settings.responses.execution.execution-maximum\n", ConversationExecutionOperation.Clarify, null)]
     public void ExactCommandsNeverAuthorizeDispatch(string input, ConversationExecutionOperation operation, int? limit)
     {
         var result = ConversationExecutionCommand.Parse(input, "Kora")!;

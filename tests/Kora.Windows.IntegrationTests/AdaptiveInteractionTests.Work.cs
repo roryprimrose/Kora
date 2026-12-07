@@ -154,7 +154,7 @@ public sealed partial class AdaptiveInteractionTests
             finally { pending.TrySetResult(new(AllWorkStopResult.OutcomeKind.PartialUnconfirmed)); }
             await operation;
             model.StopAllResult.Should().BeNull("a late terminal result cannot repopulate a retired presentation");
-            model.StopAllStatus.Should().Contain("retired");
+            model.StopAllStatus.Should().Be("The Stop All review ended. Reopening the overview does not restore that review or its confirmation.");
             model.CanStopAll.Should().BeTrue("the next explicit operation must perform a fresh review");
             f.Admission.Calls.Should().Be(0);
         });

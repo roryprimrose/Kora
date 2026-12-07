@@ -87,7 +87,7 @@ public sealed partial class SessionsConversationTests
             service.Observe();
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
             var expected = mode ?? ResponseModeConfigurationService.ResetMode;
-            var adapter = new SummaryAnswerAdapter(mode is null ? "reset responses.default-mode" : $"set responses.default-mode to {mode}");
+            var adapter = new SummaryAnswerAdapter(mode is null ? "reset settings.responses.output.default-mode" : $"set settings.responses.output.default-mode to {mode}");
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             model.BindResponseModeSuggestions((message, live, validate, token) =>
@@ -109,7 +109,7 @@ public sealed partial class SessionsConversationTests
                 button.DataContext.Should().BeSameAs(answer);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
-                model.RegisteredSettingsDescription.Should().Contain("responses.default-mode: Hybrid/VoiceOnly/VisualOnly");
+                model.RegisteredSettingsDescription.Should().Contain("settings.responses.output.default-mode: Hybrid/VoiceOnly/VisualOnly");
                 model.RegisteredSettingSuggestionDescription.Should().Be(model.ResponseModeSuggestionDescription)
                     .And.Contain("Current saved: unsaved (default)").And.Contain("configured effective: Hybrid")
                     .And.Contain($"Proposed: {expected}").And.Contain("shared device-local").And.Contain("NEXT eligible response")
@@ -159,7 +159,7 @@ public sealed partial class SessionsConversationTests
         var service = new ResponseModeConfigurationService(preferences, admission, audit, new VolumeSuggestionPlayback());
         service.Observe();
         using var policy = new CallCommunicationPolicy(new SummaryCallState());
-        await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set responses.default-mode to VoiceOnly"));
+        await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set settings.responses.output.default-mode to VoiceOnly"));
         var model = composed.Model;
         void Bind() => model.BindResponseModeSuggestions((message, live, validate, token) =>
             ResponseModeSuggestionReview.ReviewAsync(service, policy, f.Time, message, live, validate, token),
@@ -207,7 +207,7 @@ public sealed partial class SessionsConversationTests
         var service = new ResponseModeConfigurationService(preferences, admission, audit, new VolumeSuggestionPlayback());
         service.Observe();
         using var policy = new CallCommunicationPolicy(new SummaryCallState());
-        var adapter = new SummaryAnswerAdapter("set responses.default-mode to VoiceOnly");
+        var adapter = new SummaryAnswerAdapter("set settings.responses.output.default-mode to VoiceOnly");
         await using var composed = new Composition(f, adapter: adapter);
         var model = composed.Model;
         model.BindResponseModeSuggestions((message, live, validate, token) =>

@@ -125,7 +125,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("get providers.session.profile for " + policy.Session.SessionId.Value.ToString("D"));
         f.ViewModel.ResponseTitle.Should().Be("Session provider policy not confirmed.");
-        f.ViewModel.ResponseBody.Should().Contain("complete byte bound");
+        f.ViewModel.ResponseBody.Should().Contain("64 KiB display limit").And.Contain("no partial details were shown");
         policy.Snapshot.Revision.Should().Be(0);
 
     }

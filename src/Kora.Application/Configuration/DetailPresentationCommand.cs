@@ -7,9 +7,9 @@ namespace Kora.Application.Configuration;
 
 public sealed record DetailPresentationCommand(DetailPresentationOperation Operation, DetailPresentationMode? Value = null)
 {
-    public const string OptionId = "responses.detail-presentation";
-    public const string Syntax = "get responses.detail-presentation | status responses.detail-presentation | "
-        + "set responses.detail-presentation to Offer|LinkOnly|OpenAutomatically | reset responses.detail-presentation | "
+    public const string OptionId = "settings.responses.presentation.detail-presentation";
+    public const string Syntax = "get settings.responses.presentation.detail-presentation | status settings.responses.presentation.detail-presentation | "
+        + "set settings.responses.presentation.detail-presentation to Offer|LinkOnly|OpenAutomatically | reset settings.responses.presentation.detail-presentation | "
         + "confirm detail presentation change | cancel detail presentation change | stop asking about details | offer detailed results. "
         + "always open detailed results. Set/reset prepare a review, not a write. Automatic opening is future-only and nonactivating.";
     public static IReadOnlyList<string> FixedPhrases { get; } =

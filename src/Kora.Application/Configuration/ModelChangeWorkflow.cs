@@ -291,7 +291,7 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         var plan = sessions!.PlanPick(draft, new(service, model.Id, reasoning));
         if (plan.Desired is { } desired) { return (sessions.ReviewPick(draft, desired), null); }
         return (null, Refuse(plan.Detail is not null
-            ? model.Label + " needs a choice Kora won't make for you. Say 'use " + model.Label + " with "
+            ? model.Label + " needs a choice I won't make for you. Say 'use " + model.Label + " with "
                 + model.Reasoning[0].Label + " effort for this session', or use the session's model picker. Nothing was changed."
             : ModelSelectionText.Unavailable(model.Label, service, plan.Availability)));
     }

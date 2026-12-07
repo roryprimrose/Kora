@@ -11,9 +11,9 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class AdaptiveInteractionTests
 {
     [Theory]
-    [InlineData("show setting speech.windows-rate", "speech.windows-rate", "speech.windows-rate")]
-    [InlineData("show appearance.presence.show", "appearance.presence.show", "appearance.presence.show")]
-    [InlineData("show settings for Reduced motion", "Reduced motion", "appearance.reduced-motion")]
+    [InlineData("show setting settings.speech-audio.output.windows-rate", "settings.speech-audio.output.windows-rate", "settings.speech-audio.output.windows-rate")]
+    [InlineData("show settings.appearance.presence.show", "settings.appearance.presence.show", "settings.appearance.presence.show")]
+    [InlineData("show settings for Reduced motion", "Reduced motion", "settings.appearance.theme-and-reading.reduced-motion")]
     public async Task OriginalSettingRequestPrefillsTheSharedPaneWithoutRetargetingOrSubmittingConversationText(
         string command, string filter, string id)
     {
@@ -39,15 +39,15 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.SelectedSessionRecord.Should().Be(selected);
             f.Model.ComposerBody.Should().Be("keep this unsent");
             await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi,
-                () => f.Native.Main.ShowSettingFilterAsync("appearance.presence.show", static () => true, CancellationToken.None));
-            browser.Filter.Should().Be("appearance.presence.show");
+                () => f.Native.Main.ShowSettingFilterAsync("settings.appearance.presence.show", static () => true, CancellationToken.None));
+            browser.Filter.Should().Be("settings.appearance.presence.show");
             browser.MatchCount.Should().Be(1);
-            browser.IsSettingVisible("appearance.presence.show").Should().BeTrue();
+            browser.IsSettingVisible("settings.appearance.presence.show").Should().BeTrue();
             f.Admission.Calls.Should().Be(0);
             await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi,
                 () => f.Native.Main.ShowSettingFilterAsync("voice speed", static () => true, CancellationToken.None));
             browser.Filter.Should().Be("voice speed");
-            browser.IsSettingVisible("speech.windows-rate").Should().BeTrue();
+            browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue();
             f.Model.ComposerBody.Should().Be("keep this unsent");
         });
     }

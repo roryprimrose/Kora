@@ -34,8 +34,10 @@ public sealed partial class MainViewModelTests
         }
         f.ImpactReader.OnCurrent = Observe;
         f.DiagnosticImpactReader.OnCurrent = Observe;
-        await f.RunAsync(diagnostic ? "preview logging.sqlite-diagnostic-retention-days 1" : "preview logging.audit-retention-days 30");
-        f.ViewModel.Transcript.Should().Contain("preview is unavailable");
+        await f.RunAsync(diagnostic ? "preview settings.logging.diagnostics.sqlite-diagnostic-retention-days 1" : "preview settings.logging.security-audit.audit-retention-days 30");
+        f.ViewModel.Transcript.Should().Be(diagnostic
+            ? "Diagnostic record preview needs a shorter storage period and current access. In Settings > Logging, choose a shorter Diagnostics period and use Refresh from its menu. Nothing was saved or deleted."
+            : "Security record preview needs a shorter storage period and current access. In Settings > Logging, choose a shorter Security audit period and use Refresh from its menu. Nothing was saved or deleted.");
         f.TextToSpeech.SpokenText.Should().BeNull();
         f.Audit.Events.Where(item => item.ActionId.EndsWith("impact-preview", StringComparison.Ordinal))
             .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed);
@@ -52,10 +54,10 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableAuditRetention: true, enableAuditImpact: true);
         await using var admission = f.AuditAdmission;
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("set assistant.name to Nova");
+        await f.RunAsync("set settings.speech-audio.input.name to Nova");
         f.TextToSpeech.ClearSpokenResponse();
-        if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, preview logging.audit-retention-days 30", 1); }
-        else { await f.RunAsync("preview logging.audit-retention-days 30"); }
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, preview settings.logging.security-audit.audit-retention-days 30", 1); }
+        else { await f.RunAsync("preview settings.logging.security-audit.audit-retention-days 30"); }
         f.ViewModel.Transcript.Should().Contain("1 newly due records").And.Contain("0 newly due records")
             .And.Contain("Nothing is saved or deleted").And.NotContain("stamp");
         f.ImpactReader.Requests.Should().HaveCount(2);
@@ -99,7 +101,7 @@ public sealed partial class MainViewModelTests
         await using var auditAdmission = f.AuditAdmission;
         await using var diagnosticAdmission = f.DiagnosticAdmission;
         await f.ViewModel.InitializeAsync();
-        await f.RaiseActivatedTranscriptAsync("Kora, get logging.audit-retention-days", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, get settings.logging.security-audit.audit-retention-days", 1);
         f.TextToSpeech.ClearSpokenResponse();
         if (boundary is "output") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
         if (boundary is "call") { f.CallState.SetState(CallState.Active); }
@@ -131,7 +133,9 @@ public sealed partial class MainViewModelTests
                     SecurityAuditInitiator.VoiceCommand, TestContext.Current.CancellationToken);
             }
         }
-        f.ViewModel.Transcript.Should().Contain("preview is unavailable");
+        f.ViewModel.Transcript.Should().Be(diagnostic
+            ? "Diagnostic record preview needs a shorter storage period and current access. In Settings > Logging, choose a shorter Diagnostics period and use Refresh from its menu. Nothing was saved or deleted."
+            : "Security record preview needs a shorter storage period and current access. In Settings > Logging, choose a shorter Security audit period and use Refresh from its menu. Nothing was saved or deleted.");
         f.AuditPreferences.Value.Should().BeNull();
         f.DiagnosticPreferences.Value.Should().BeNull();
         f.Audit.Events.Where(item => item.ActionId.EndsWith("impact-preview", StringComparison.Ordinal))
@@ -247,7 +251,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ResetAuditRetentionCommand.ExecuteAsync();
         fixture.ViewModel.SelectedAuditRetentionDays.Should().Be(90);
         fixture.ViewModel.AuditRetentionStatus.Should().Contain("Using the default");
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.TextToSpeech.ClearSpokenResponse();
         var starts = fixture.Voice.StartCalls;
         await fixture.RaiseActivatedTranscriptAsync("Nova, set " + AuditRetentionCommand.OptionId + " to 90", 1);
@@ -301,11 +305,11 @@ public sealed partial class MainViewModelTests
         invalidPrefix.NamePreferences.Name = "Supported Commands";
         await invalidPrefix.ViewModel.InitializeAsync();
         await invalidPrefix.RunAsync("Kora, get " + AuditRetentionCommand.OptionId);
-        invalidPrefix.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        invalidPrefix.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no audit retention changed. Type the command without the name, or review the assistant name.");
         await invalidPrefix.RunAsync("get " + AuditRetentionCommand.OptionId);
         invalidPrefix.ViewModel.ResponseBody.Should().Contain(AuditRetentionCommand.OptionId);
         await invalidPrefix.RunAsync("Kora, list logging settings");
-        invalidPrefix.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        invalidPrefix.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no diagnostic retention changed. Type the command without the name, or review the assistant name.");
         await invalidPrefix.RunAsync("list logging settings");
         invalidPrefix.ViewModel.ResponseBody.Should().Contain(DiagnosticRetentionCommand.OptionId);
         invalidPrefix.ViewModel.Dispose();

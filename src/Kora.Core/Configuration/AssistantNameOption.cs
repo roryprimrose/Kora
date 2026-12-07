@@ -3,7 +3,7 @@ namespace Kora.Core.Configuration;
 public static class AssistantNameOption
 {
     public const int SchemaVersion = 1;
-    public const string Id = "assistant.name";
+    public const string Id = "settings.speech-audio.input.name";
     public const string SpokenName = "assistant name";
     public const string AuditAction = "configuration.assistant-name";
     public const string Type = "string";

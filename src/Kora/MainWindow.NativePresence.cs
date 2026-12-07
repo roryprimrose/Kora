@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         nativePresenceFailed = true;
         nativePresence?.Suspend();
         DesktopLog.Error(logger, exception, "Presenting the opt-in native presence");
-        viewModel.ReportPresenceRendererStatus($"Experimental animation mode is unavailable. Choose Standard in Settings; {AssistantNameDisplay.Current.Name} did not switch automatically.");
+        viewModel.ReportPresenceRendererStatus($"Experimental animation mode is unavailable. Choose Standard in Animation mode; {AssistantNameDisplay.Current.Name} did not switch automatically.");
         HidePresenceWindow();
         viewModel.ReportHostInteractionFailure(
             "The experimental animation stopped working, so it's hidden. Everything else keeps working. "

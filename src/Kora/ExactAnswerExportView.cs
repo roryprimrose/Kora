@@ -122,7 +122,7 @@ internal sealed class ExactAnswerExportView : UserControl
             {
                 reportFailure(exception.GetType().Name);
                 status.Text = !IsRetired && admitted()
-                    ? "Export unconfirmed. No automatic retry or rollback is claimed. Inspect the selected destination before any fresh review."
+                    ? "Export unconfirmed. It will not repeat automatically. Saving and undo are not confirmed. Inspect the selected destination before any fresh review."
                     : string.Empty;
                 activity.Complete(HostOperationOutcome.Failed);
             }
@@ -171,9 +171,9 @@ internal sealed class ExactAnswerExportView : UserControl
     {
         ExactAnswerExportOutcome.Saved => "Saved and exact UTF-8 bytes verified: " + path
             + ". The file was not opened. Kora deletion does not remove this export.",
-        ExactAnswerExportOutcome.Cancelled => "Export cancelled before publication. No answer file was published.",
+        ExactAnswerExportOutcome.Cancelled => "Export cancelled before saving. No answer file was saved.",
         ExactAnswerExportOutcome.NotWritten => "Export refused or failed before publication. Choose a new destination through a fresh review; no file was replaced.",
         _ => "Export effect uncertain. A file may exist at " + path
-            + ". Do not retry automatically. Inspect that destination; no successful save or rollback is claimed.",
+            + ". Do not retry automatically. Inspect that destination; saving and undo are not confirmed.",
     };
 }

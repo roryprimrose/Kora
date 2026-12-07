@@ -21,7 +21,7 @@ public sealed partial class SettingsView
         if (skillRuntimeSetup is not null) { return; }
         var revision = ownershipRevision();
         skillRuntimeSetup = new(model, setup,
-            () => !disposed && IsNativePresented && ownershipRevision() == revision && settingsTabs.IsSettingVisible("setup.readiness"));
+            () => !disposed && IsNativePresented && ownershipRevision() == revision && settingsTabs.IsSettingVisible("settings.readiness"));
         this.FindControl<StackPanel>("SkillRuntimeSetupHost")!.Children.Add(skillRuntimeSetup);
         foreach (var name in SkillRuntimeMenuItems) { this.FindControl<MenuItem>(name)!.IsVisible = true; }
     }

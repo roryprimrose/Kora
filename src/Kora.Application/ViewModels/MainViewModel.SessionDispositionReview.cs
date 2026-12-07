@@ -96,8 +96,11 @@ public sealed partial class MainViewModel
             ApplicationLog.SessionDispositionReviewFailed(logger, exception.GetType().Name);
             if (!eligible()) { return; }
             ShowFailure(operation + " review unavailable.", command.ApplyRetention
-                ? "Kora couldn't confirm apply-now. Refresh the conversation's retention metadata and check the Sessions result before requesting a fresh review."
-                : "Removal is unconfirmed. Restore private native ownership, inspect exact receipts and revisions, and request a fresh review; do not retry automatically.");
+                ? $"{AssistantName} couldn't confirm apply-now. Refresh the conversation's retention metadata and check the Sessions result before requesting a fresh review."
+                : "Removal is unconfirmed. Restore private native ownership, inspect exact receipts and revisions, and request a fresh review; do not retry automatically.",
+                actions: command.ApplyRetention
+                    ? [new(ResponseActionKind.OpenSettings, "Open conversation retention", "settings.sessions.retention")]
+                    : null);
         }
     }
 

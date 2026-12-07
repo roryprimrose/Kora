@@ -13,19 +13,19 @@ public sealed record SpeechInputCommand(AppearanceCommandOperation Operation, Sp
 {
     public sealed record ComponentAction(SpeechComponentOperation? Operation = null, string? ComponentId = null, bool? Decision = null);
 
-    public const string ComponentSyntax = "get speech.input components | review speech.input install <exact-component-id> | "
-        + "review speech.input remove <exact-component-id> | confirm speech.input component | cancel speech.input component. "
+    public const string ComponentSyntax = "get settings.speech-audio.input.components components | review settings.speech-audio.input.components install <exact-component-id> | "
+        + "review settings.speech-audio.input.components remove <exact-component-id> | confirm settings.speech-audio.input.components component | cancel settings.speech-audio.input.components component. "
         + "Review the complete inventory and bytes before separate confirmation. Preparing data never enables the microphone or selects a profile.";
-    public const string Syntax = "get speech.input | set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime. "
-        + "For an independently host-qualified configured name: set speech.input to pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime. "
-        + "Review, then confirm speech.input or cancel speech.input. "
+    public const string Syntax = "get settings.speech-audio.input.components | set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime. "
+        + "For an independently host-qualified configured name: set settings.speech-audio.input.components to pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime. "
+        + "Review, then confirm settings.speech-audio.input.components or cancel settings.speech-audio.input.components. "
         + "Only exact supported, installed and independently qualified tuples can be confirmed. Existing unavailable desired preferences are retained until an explicit compatible switch. No download, listening enablement, capture or fallback.";
     public static IReadOnlyList<string> FixedPhrases { get; } =
-        ["get speech.input", "status speech.input", "set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime",
-            "set speech.input to pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime",
-            "confirm speech.input", "cancel speech.input", "get speech.input components",
-            "review speech.input install hands-free-cpu-data", "review speech.input remove hands-free-cpu-data",
-            "confirm speech.input component", "cancel speech.input component"];
+        ["get settings.speech-audio.input.components", "status settings.speech-audio.input.components", "set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime",
+            "set settings.speech-audio.input.components to pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime",
+            "confirm settings.speech-audio.input.components", "cancel settings.speech-audio.input.components", "get settings.speech-audio.input.components components",
+            "review settings.speech-audio.input.components install hands-free-cpu-data", "review settings.speech-audio.input.components remove hands-free-cpu-data",
+            "confirm settings.speech-audio.input.components component", "cancel settings.speech-audio.input.components component"];
 
     public static SpeechInputCommand? Parse(string input, string assistantName)
     {
@@ -36,20 +36,20 @@ public sealed record SpeechInputCommand(AppearanceCommandOperation Operation, Sp
         {
             text = text[name.Length..].TrimStart(' ', ',', '\t');
         }
-        if (!TargetsProfile("get speech.input") && !TargetsProfile("status speech.input")
-            && !TargetsProfile("set speech.input") && !TargetsProfile("confirm speech.input")
-            && !TargetsProfile("cancel speech.input") && !TargetsProfile("review speech.input")) { return null; }
+        if (!TargetsProfile("get settings.speech-audio.input.components") && !TargetsProfile("status settings.speech-audio.input.components")
+            && !TargetsProfile("set settings.speech-audio.input.components") && !TargetsProfile("confirm settings.speech-audio.input.components")
+            && !TargetsProfile("cancel settings.speech-audio.input.components") && !TargetsProfile("review settings.speech-audio.input.components")) { return null; }
         bool TargetsProfile(string prefix) => text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && (text.Length == prefix.Length || char.IsWhiteSpace(text[prefix.Length]));
         if (Encoding.UTF8.GetByteCount(input) > SessionCommand.MaximumInputBytes || input.Any(char.IsControl))
         { return new(AppearanceCommandOperation.Clarify, Error: Syntax); }
-        if (text.Equals("get speech.input components", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("get settings.speech-audio.input.components components", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Get, Component: new()); }
-        if (text.Equals("confirm speech.input component", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("confirm settings.speech-audio.input.components component", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Set, Component: new(Decision: true)); }
-        if (text.Equals("cancel speech.input component", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("cancel settings.speech-audio.input.components component", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Set, Component: new(Decision: false)); }
-        if (TargetsProfile("review speech.input"))
+        if (TargetsProfile("review settings.speech-audio.input.components"))
         {
             var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 4 && (parts[2].Equals("install", StringComparison.OrdinalIgnoreCase)
@@ -63,13 +63,13 @@ public sealed record SpeechInputCommand(AppearanceCommandOperation Operation, Sp
             }
             return new(AppearanceCommandOperation.Clarify, Error: ComponentSyntax);
         }
-        if (text.Equals("get speech.input", StringComparison.OrdinalIgnoreCase)
-            || text.Equals("status speech.input", StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Get); }
-        if (text.Equals("confirm speech.input", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("get settings.speech-audio.input.components", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("status settings.speech-audio.input.components", StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Get); }
+        if (text.Equals("confirm settings.speech-audio.input.components", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Set, ReviewDecision: true); }
-        if (text.Equals("cancel speech.input", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("cancel settings.speech-audio.input.components", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Set, ReviewDecision: false); }
-        const string prefix = "set speech.input to ";
+        const string prefix = "set settings.speech-audio.input.components to ";
         if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
             var parts = text[prefix.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);

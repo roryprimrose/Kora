@@ -126,7 +126,7 @@
                    ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Inclusive positive audit sequence end; empty means Any" />
         </WrapPanel>
         <TextBlock TextWrapping="Wrap"
-                   Text="Event name and exception type are exact case-sensitive diagnostic metadata, not messages, stack traces or content. Empty means Any; otherwise bounded plain text without surrounding whitespace or controls. Audit sequence bounds are inclusive positive canonical 64-bit integers, ordered from to until; empty means Any. Null metadata never matches an exact or range predicate. Sequence is committed ordering metadata only, not authority, completeness, freshness, replay position or permission. All predicates compose with AND. Clear advanced resets these fields to Any without reading." />
+                   Text="Event name and exception type match exact, case-sensitive diagnostic metadata, not messages, stack traces or content. Leave a field empty for Any. Otherwise use valid text within its limits, without surrounding spaces or control characters. Audit sequence bounds include both ends. Use positive standard 64-bit integers, with From no greater than Until; empty means Any. Missing metadata does not match a value or range. A sequence number shows saved commit order only. It does not prove permission, completeness, freshness, replay position or identity. All filters apply together. Clear advanced resets these fields to Any without reading." />
         <WrapPanel>
           <TextBox Text="{Binding FromFilter}" PlaceholderText="From inclusive: 2026-10-10T00:00:00Z" Width="380" Margin="0,0,10,8"
                    ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Inclusive evidence time range start" />
@@ -166,7 +166,7 @@
                AutomationProperties.Name="Evidence status and storage limitations" />
     <StackPanel Grid.Row="5" Spacing="6">
       <TextBlock TextWrapping="Wrap"
-                 Text="Literal Find in this exact serialized page only: case-sensitive, unchanged spaces, nonoverlapping, no wrap or occurrence count. No retained-source search. Ctrl+F focuses query; Enter finds first; F3 / Shift+F3 moves next / previous. Query is volatile; no copy/paste." />
+                 Text="Find searches only this exact serialized page, not saved source records. Case and spaces must match. Matches do not overlap or wrap, and no occurrence count is provided. Ctrl+F focuses the query; Enter finds the first match; F3 and Shift+F3 move next and previous. The query stays only in memory; copy and paste are unavailable." />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBox x:Name="LiteralQuery" Text="{Binding FindQuery}" Width="380" AcceptsReturn="False"
                  IsEnabled="{Binding CanFind}"

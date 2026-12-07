@@ -86,14 +86,17 @@ public sealed partial class MainViewModel
             AssistantNameSettingStatus = result.Error!;
             ShowFailure(string.Equals(result.Reason, "invalid-name", StringComparison.Ordinal) ? "The assistant name is invalid."
                 : string.Equals(result.Reason, "capture-stop-failed", StringComparison.Ordinal) ? "The assistant name could not be changed."
-                : "The assistant name could not be saved.", result.Error!);
+                : "The assistant name could not be saved.", result.Error!,
+                [string.Equals(result.Reason, "capture-stop-failed", StringComparison.Ordinal)
+                    ? new(ResponseActionKind.OpenSettings, "Review microphone recovery", "settings.speech-audio.input")
+                    : new(ResponseActionKind.OpenSettings, "Review my name", "settings.speech-audio.input.name")]);
         }
         else if (result.Changed)
         {
             // Queued after the rename's own hold update, so that update cannot overwrite the resumed state.
             if (resumeListening) { await uiDispatcher.InvokeAsync(() => StartListeningAsync(announceReadiness: false)); }
             if (resumeListening && !IsVoiceEnabled) { return; }
-            ShowSuccess($"{AssistantName} is ready.", $"Use {AssistantName} on screen, in spoken responses and when addressing the assistant."
+            ShowSuccess($"My name is now {AssistantName}.", $"Use {AssistantName} when speaking to me."
                 + (resumeListening ? " Listening is still on." : string.Empty));
         }
         else { AssistantNameInput = AssistantName; }

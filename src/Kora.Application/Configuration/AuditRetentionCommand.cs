@@ -8,7 +8,7 @@ public sealed record AuditRetentionCommand(AppearanceCommandOperation Operation,
 {
     public AuditRetentionDays? Preview { get; init; }
     public bool ActivationPrefixed { get; init; }
-    public const string OptionId = "logging.audit-retention-days";
+    public const string OptionId = "settings.logging.security-audit.audit-retention-days";
     public const string Syntax = "get " + OptionId + " | status " + OptionId
         + " | set " + OptionId + " to <integer 30-365> | reset " + OptionId
         + " | preview " + OptionId + " <integer 30-365>"

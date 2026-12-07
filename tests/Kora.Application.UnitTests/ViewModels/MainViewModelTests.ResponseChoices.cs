@@ -58,7 +58,8 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.PrepareResponseChoicesCommand.ExecuteAsync();
 
         fixture.ViewModel.InCallFeedbackChoices.Should().BeEmpty();
-        fixture.ViewModel.InCallFeedbackStatus.Should().Contain("unavailable");
+        fixture.ViewModel.InCallFeedbackStatus.Should().Be("This setting could not be used. Call feedback or admission/evidence is unconfirmed. "
+            + "Inspect saved state and audit/intent receipts before explicit repair and refresh; full visual remains, no automatic retry.");
         fixture.ViewModel.CanInspectInCallFeedbackNative.Should().BeTrue("the failed load releases the control");
         fixture.ViewModel.CanChangeInCallFeedbackNative.Should().BeFalse();
         fixture.ViewModel.ResponseTitle.Should().Be(title);

@@ -161,8 +161,8 @@ internal sealed partial class OwnedSkillEditorController
                 },
                 (result, admitted) => opened.ShowFixtureResult(result, () => Current() && result.Preview.IsCurrent(), admitted), cancellation.Token);
             opened.Report(shown
-                ? "SIMULATED example finished and joined. Structure/example behavior only, not harmlessness or qualification. Nothing saved, enabled, retained as facts or invoked as a real task."
-                : "SIMULATED test not started. No model or tools invoked; nothing saved or enabled.");
+                ? "The SIMULATED example finished and its work has fully stopped. It tests structure and example behavior only, not safety or required qualification. Nothing was saved, enabled, kept as facts or run as a real task."
+                : "The SIMULATED test was not started. No model or tools ran; nothing was saved or enabled.");
         }
         finally { timer.Stop(); fixtureLifetime = null; }
     }

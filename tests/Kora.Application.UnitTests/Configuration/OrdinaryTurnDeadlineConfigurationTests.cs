@@ -180,12 +180,12 @@ public sealed class OrdinaryTurnDeadlineConfigurationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("get work.active-deadline-minutes", AppearanceCommandOperation.Get, null)]
-    [InlineData("Kora, status work.active-deadline-minutes", AppearanceCommandOperation.Get, null)]
-    [InlineData("set work.active-deadline-minutes to 10", AppearanceCommandOperation.Set, "10")]
-    [InlineData("reset work.active-deadline-minutes", AppearanceCommandOperation.Reset, null)]
-    [InlineData("set work.active-deadline-minutes", AppearanceCommandOperation.Clarify, null)]
-    [InlineData("get work.active-deadline-minutes\n", AppearanceCommandOperation.Clarify, null)]
+    [InlineData("get settings.sessions.execution.active-deadline-minutes", AppearanceCommandOperation.Get, null)]
+    [InlineData("Kora, status settings.sessions.execution.active-deadline-minutes", AppearanceCommandOperation.Get, null)]
+    [InlineData("set settings.sessions.execution.active-deadline-minutes to 10", AppearanceCommandOperation.Set, "10")]
+    [InlineData("reset settings.sessions.execution.active-deadline-minutes", AppearanceCommandOperation.Reset, null)]
+    [InlineData("set settings.sessions.execution.active-deadline-minutes", AppearanceCommandOperation.Clarify, null)]
+    [InlineData("get settings.sessions.execution.active-deadline-minutes\n", AppearanceCommandOperation.Clarify, null)]
     public void CanonicalCommandsKeepRetiredQueueProductSeparate(string input, AppearanceCommandOperation operation, string? value)
     {
         var parsed = OrdinaryTurnDeadlineCommand.Parse(input, "Kora")!;
@@ -198,7 +198,7 @@ public sealed class OrdinaryTurnDeadlineConfigurationTests : IDisposable
     [Fact]
     public void OversizedDeadlineInputIsClarifiedWithoutParsingValue()
     {
-        OrdinaryTurnDeadlineCommand.Parse("set work.active-deadline-minutes to " + new string('1', 1024), "Kora")!
+        OrdinaryTurnDeadlineCommand.Parse("set settings.sessions.execution.active-deadline-minutes to " + new string('1', 1024), "Kora")!
             .Operation.Should().Be(AppearanceCommandOperation.Clarify);
     }
 }

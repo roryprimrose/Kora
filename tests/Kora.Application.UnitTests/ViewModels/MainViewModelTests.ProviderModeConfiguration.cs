@@ -23,9 +23,9 @@ public sealed partial class MainViewModelTests
         f.TextToSpeech.ClearSpokenResponse();
         await f.RunAsync("Kora, list provider settings");
         f.ViewModel.ResponseBody.Should().Contain("\"source\":\"default\"").And.Contain("\"desired\":\"LocalOnly\"");
-        await f.RunAsync("set providers.default-mode to HostedPreferred");
+        await f.RunAsync("set settings.providers.default-mode to HostedPreferred");
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.HostedPreferred);
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         f.ViewModel.ResponseBody.Should().Contain("\"saved\":\"HostedPreferred\"");
         await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
         f.ViewModel.SelectedProviderModeChoice = f.ViewModel.ProviderModeChoices.Single(choice => choice.Mode == ModelProviderMode.LocalFirst);
@@ -33,9 +33,9 @@ public sealed partial class MainViewModelTests
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.LocalFirst);
         await f.ViewModel.ResetProviderModeCommand.ExecuteAsync();
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.LocalOnly);
-        await f.RaiseActivatedTranscriptAsync("Kora, set providers.default-mode to LocalFirst", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.providers.default-mode to LocalFirst", 1);
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.LocalFirst);
-        f.Voice.StartedPhrases.Should().Contain("set providers.default-mode to HostedPreferred");
+        f.Voice.StartedPhrases.Should().Contain("set settings.providers.default-mode to HostedPreferred");
         f.TextToSpeech.SpokenText.Should().BeNull();
 
         f.ProviderPreferences.Pending.Should().BeFalse();
@@ -86,20 +86,20 @@ public sealed partial class MainViewModelTests
         var missing = new Fixture();
         missing.ViewModel.ProviderModeChoices.Should().BeEmpty();
         missing.ViewModel.ProviderModeConfigurationStatus.Should().Contain("unavailable");
-        await missing.RunAsync("reset providers.default-mode");
+        await missing.RunAsync("reset settings.providers.default-mode");
         var f = new Fixture(enableProviderModeConfiguration: true);
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         await f.ViewModel.Invoking(model => model.SaveProviderModeCommand.ExecuteAsync()).Should().ThrowAsync<InvalidOperationException>();
         await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
         f.ViewModel.ProviderModeConfigurationStatus.Should().Contain("On-device only for new sessions");
-        await f.RunAsync("set providers.default-mode to 1");
+        await f.RunAsync("set settings.providers.default-mode to 1");
         f.ViewModel.ResponseTitle.Should().Be("Clarify the provider setting.");
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
         await f.ViewModel.ExecuteProviderModeCommandAsync(new(AppearanceCommandOperation.Reset),
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancelled.Token);
-        f.ViewModel.ProviderModeConfigurationStatus.Should().Contain("Setting unavailable");
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. Kora couldn't confirm the AI service mode, so it isn't shown and can't be changed. To check it again, choose Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page).");
         f.ViewModel.Dispose();
         await f.ViewModel.ResetProviderModeCommand.ExecuteAsync();
         f.ProviderPreferences.Mode.Should().BeNull();
@@ -157,7 +157,7 @@ public sealed partial class MainViewModelTests
             if (stage is "presentation" && string.Equals(args.PropertyName, nameof(f.ViewModel.ResponseBody), StringComparison.Ordinal))
             { f.Session.IsUnlocked = false; }
         };
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         f.ProviderPreferences.Mode.Should().BeNull();
     }
 
@@ -173,9 +173,9 @@ public sealed partial class MainViewModelTests
         {
             if (notified || !string.Equals(args.PropertyName, nameof(f.ViewModel.CanChangeProviderMode), StringComparison.Ordinal)) { return; }
             notified = true;
-            reentrant = f.RunAsync("reset providers.default-mode");
+            reentrant = f.RunAsync("reset settings.providers.default-mode");
         };
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         await reentrant!;
         f.ProviderPreferences.Mode.Should().BeNull();
     }
@@ -198,7 +198,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Prefer on-device for new sessions. Saved on this device.");
 
         // A typed change retires the dropdown's choices without reading them again, so the page says how to fill it.
-        await f.RunAsync("set providers.default-mode to HostedPreferred");
+        await f.RunAsync("set settings.providers.default-mode to HostedPreferred");
         f.ViewModel.ProviderModeChoices.Should().BeEmpty();
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Prefer online for new sessions. Saved on this device. To change it, choose "
             + "Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page).");
@@ -228,10 +228,10 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableProviderModeConfiguration: true, enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
 
-        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Setting unavailable. Kora reads AI service preferences when it first needs them, for example when a session starts, "
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. I read AI service preferences when I first need them, for example when a session starts, "
             + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from the actions menu beside the "
             + "Providers heading (the gear icon at the top right of this page).");
-        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("Setting unavailable. Kora checks your AI services only when you ask, because checking reads "
+        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. I check your AI services only when you ask, because checking reads "
             + "Ollama on this PC and your signed-in AI accounts. To check them now, choose Refresh from this setting's actions menu (the gear icon on the right).");
     }
 
@@ -278,7 +278,7 @@ public sealed partial class MainViewModelTests
         }
         f.ProviderPreferences.Mode.Should().BeNull();
         f.ProviderPreferences.LoadException = new InvalidDataException("corrupt");
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         f.ViewModel.State.Should().Be(AssistantState.Failure);
     }
 }

@@ -37,11 +37,11 @@ public sealed partial class MainViewModelTests
         };
         await Run("stop asking about details", main.LinkOnlyDetailPresentationCommand.ExecuteAsync);
         var detailReview = main.DetailPresentationReviewText;
-        await Run("review conversations.execution-maximum to 1", main.ReviewConversationExecutionCommand.ExecuteAsync);
+        await Run("review settings.responses.execution.execution-maximum to 1", main.ReviewConversationExecutionCommand.ExecuteAsync);
         main.DetailPresentationReviewText.Should().Be(detailReview);
         settings.Preferences.Writes.Should().Be(0);
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
-        await Run("confirm conversations.execution-maximum", main.ConfirmConversationExecutionCommand.ExecuteAsync);
+        await Run("confirm settings.responses.execution.execution-maximum", main.ConfirmConversationExecutionCommand.ExecuteAsync);
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
         settings.Preferences.Writes.Should().Be(0);
@@ -52,14 +52,14 @@ public sealed partial class MainViewModelTests
         settings.Preferences.Writes.Should().Be(1);
         settings.Service.IsOfferCurrent(epoch).Should().BeFalse();
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
-        await Run("review conversations.execution-maximum to 2", main.ReviewConversationExecutionCommand.ExecuteAsync);
-        await Run("reset responses.detail-presentation", main.ResetDetailPresentationCommand.ExecuteAsync);
+        await Run("review settings.responses.execution.execution-maximum to 2", main.ReviewConversationExecutionCommand.ExecuteAsync);
+        await Run("reset settings.responses.presentation.detail-presentation", main.ResetDetailPresentationCommand.ExecuteAsync);
         await Run("confirm detail presentation change", main.ConfirmDetailPresentationCommand.ExecuteAsync);
         settings.Preferences.Value.Should().Be(DetailPresentationMode.Offer);
         settings.Preferences.Writes.Should().Be(2);
         settings.Service.IsOfferCurrent(epoch).Should().BeFalse("reset must not revive the earlier epoch");
         main.CanConfirmConversationExecution.Should().BeTrue();
-        await Run("cancel conversations.execution-maximum", main.CancelConversationExecutionCommand.ExecuteAsync);
+        await Run("cancel settings.responses.execution.execution-maximum", main.CancelConversationExecutionCommand.ExecuteAsync);
         main.CanConfirmConversationExecution.Should().BeFalse();
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
@@ -73,18 +73,18 @@ public sealed partial class MainViewModelTests
     {
         var uncomposed = new Fixture();
         using var main = uncomposed.ViewModel;
-        main.DetailPresentationStatus.Should().Be("Detail preference controls are not composed.");
-        main.DetailPresentationNote.Should().Be("This setting isn't available right now.");
+        main.DetailPresentationStatus.Should().Be("Extra-details settings aren't available in this app instance. There is no available setup action here.");
+        main.DetailPresentationNote.Should().Be("This setting isn't available in this app instance. There is no available setup action here.");
         main.CanControlDetailPresentation.Should().BeFalse();
         main.CanControlDetailPresentationNative.Should().BeFalse();
         await main.InspectDetailPresentationCommand.ExecuteAsync();
-        main.Transcript.Should().Contain("unavailable");
+        main.Transcript.Should().Be("To change extra-details settings, use the unlocked window that owns this request. Finish the current task, dictation, question or approval first. Nothing was answered or cancelled.");
         await using var settings = new DetailPresentationConfigurationServiceTests.Fixture();
         settings.Preferences.LoadFailure = new InvalidDataException("Synthetic corrupt detail preference");
         var corrupt = new Fixture(detailPresentationConfiguration: settings.Service);
         using var corruptMain = corrupt.ViewModel;
         corruptMain.DetailPresentationStatus.Should().Contain("unavailable");
-        corruptMain.DetailPresentationNote.Should().Be("This setting isn't available right now.");
+        corruptMain.DetailPresentationNote.Should().Be("This setting isn't available in this app instance. There is no available setup action here.");
         settings.Service.CaptureOfferEpoch().Should().BeNull();
         settings.Preferences.Writes.Should().Be(0);
     }
@@ -97,7 +97,7 @@ public sealed partial class MainViewModelTests
         using var main = f.ViewModel;
         await main.InitializeAsync();
         await main.InspectDetailPresentationCommand.ExecuteAsync();
-        main.Transcript.Should().Contain("unavailable", "the native Settings lifetime is not visible");
+        main.Transcript.Should().Be("To change extra-details settings, use the unlocked window that owns this request. Finish the current task, dictation, question or approval first. Nothing was answered or cancelled.", "the native Settings lifetime is not visible");
         main.BindDetailPresentationNativeLifetime(static () => true);
         await main.InspectDetailPresentationCommand.ExecuteAsync();
         main.Transcript.Should().Contain("Offer (unsaved default)");
@@ -123,7 +123,7 @@ public sealed partial class MainViewModelTests
         await main.InitializeAsync();
         if (corruptName) { await f.RunAsync("stop asking about details"); }
         else { await f.RaiseActivatedTranscriptAsync("stop asking about details", 1); }
-        main.Transcript.Should().Contain("current assistant-name voice prefix");
+        main.Transcript.Should().Be("Response details was not changed. Type the command yourself, or start the voice command with Kora.");
         settings.Preferences.Writes.Should().Be(0);
         main.DetailPresentationReviewText.Should().Be("No detail preference change is awaiting confirmation.");
 
@@ -157,8 +157,8 @@ public sealed partial class MainViewModelTests
         await main.InitializeAsync();
         settings.Preferences.Value = DetailPresentationMode.LinkOnly;
         settings.Service.Changed += (_, _) => main.BindCallOwnershipGate(static () => false);
-        await f.RunAsync("get responses.detail-presentation");
-        main.Transcript.Should().Contain("not confirmed").And.Contain("host admission changed before presentation");
+        await f.RunAsync("get settings.responses.presentation.detail-presentation");
+        main.Transcript.Should().Be("Detail preference not confirmed. The original request or app access changed. Open the current extra-details setting and review the saved value and audit result before making another change.");
         settings.Preferences.Writes.Should().Be(0);
 
     }
@@ -176,7 +176,9 @@ public sealed partial class MainViewModelTests
         var execute = typeof(MainViewModel).GetMethod("ExecuteDetailPresentation", BindingFlags.Instance | BindingFlags.NonPublic)!;
         await ((Task)execute.Invoke(main, [new DetailPresentationCommand(DetailPresentationOperation.Review),
             nonUser ? SecurityAuditInitiator.ModelSuggestion : SecurityAuditInitiator.TypedCommand, null])!);
-        main.Transcript.Should().Contain(nonUser ? "unavailable" : "Choose Offer or LinkOnly");
+        main.Transcript.Should().Be(nonUser
+            ? "To change extra-details settings, use the unlocked window that owns this request. Finish the current task, dictation, question or approval first. Nothing was answered or cancelled."
+            : "Detail preference not confirmed. Choose Offer, LinkOnly or OpenAutomatically for extra details, then review the change before confirming it.");
         settings.Preferences.Writes.Should().Be(0);
 
     }

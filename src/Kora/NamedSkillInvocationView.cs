@@ -47,9 +47,9 @@ internal sealed class NamedSkillInvocationView : UserControl, IDisposable
         panel.Children.Add(new TextBlock { Text = "Requested literal name: " + name, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock
         {
-            Text = "Names are untrusted data, not authority. Inspection below explicitly reads all bounded saved owned packages "
+            Text = "Names are untrusted content, not permission to act. Inspection explicitly reads saved owned packages within the limits "
                 + "and the SKILL.md files in every already registered shared root. No references, new roots or other context are read. "
-                + "No model is selected or invoked. Errors invalidate the complete lookup; no source shadows another.",
+                + "No model is selected or run. An error invalidates the entire lookup; one source cannot hide another.",
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(new TextBlock

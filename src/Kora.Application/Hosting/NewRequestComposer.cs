@@ -29,7 +29,7 @@ public sealed partial class NewRequestComposer(
     private SessionWorkspaceEntry? target;
     private ConversationResponse? assistantResponse;
     private ActivityLink[] creationLinks = [];
-    private string status = "Relatedness inference is unavailable. Explicitly create a fresh New session; no selected, named, recent or Done session is inferred.";
+    private string status = "Automatic conversation matching is unavailable. Explicitly create a new conversation; no existing conversation is selected for you.";
 
     public string Body
     {
@@ -157,7 +157,7 @@ public sealed partial class NewRequestComposer(
             if (!closed && access.CanInspect)
             {
                 RetireReview();
-                status = "Unconfirmed: " + exception.GetType().Name
+                status = "The request outcome could not be confirmed"
                     + ". Memory draft retained. Inspect exact creation/request/task receipts; no rollback, second target or automatic retry.";
             }
             else { ClearPrivate(); }

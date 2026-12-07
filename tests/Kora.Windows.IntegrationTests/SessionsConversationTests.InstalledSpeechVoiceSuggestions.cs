@@ -41,7 +41,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var speech = new SpeechConfigurationService(preferences, catalogue, audit, NullLogger<SpeechConfigurationService>.Instance);
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
-            var adapter = new SummaryAnswerAdapter("set speech.voice to kokoro / " + voiceId);
+            var adapter = new SummaryAnswerAdapter("set settings.speech-audio.output.voice to kokoro / " + voiceId);
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             model.BindInstalledSpeechVoiceSuggestions((message, live, validate, token) =>
@@ -121,7 +121,7 @@ public sealed partial class SessionsConversationTests
         var audit = new AuditLog();
         var speech = new SpeechConfigurationService(preferences, catalogue, audit, NullLogger<SpeechConfigurationService>.Instance);
         using var policy = new CallCommunicationPolicy(new SummaryCallState());
-        var adapter = new SummaryAnswerAdapter("set speech.voice to kokoro / shared");
+        var adapter = new SummaryAnswerAdapter("set settings.speech-audio.output.voice to kokoro / shared");
         await using var composed = new Composition(f, adapter: adapter);
         var model = composed.Model;
         model.BindInstalledSpeechVoiceSuggestions((message, live, validate, token) =>

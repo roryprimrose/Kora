@@ -62,7 +62,7 @@ public sealed partial class MainViewModel
             or UnauthorizedAccessException or OperationCanceledException or TimeoutException or HttpRequestException)
         {
             ApplicationLog.Error(logger, exception, "Reading AI service and model information");
-            if (!disposed) { ShowFailure("AI service information unavailable.", exception.Message + " Nothing was changed."); }
+            if (!disposed) { ShowFailure("AI service information unavailable.", "The cause is unknown. No safe recovery is currently available from this message." + " Nothing was changed."); }
         }
         finally
         {
@@ -100,7 +100,7 @@ public sealed partial class MainViewModel
             or UnauthorizedAccessException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Reading the selected chat's model");
-            if (!disposed) { ShowFailure("This session's model is unavailable.", exception.Message + " Nothing was changed."); }
+            if (!disposed) { ShowFailure("This session's model is unavailable.", "The cause is unknown. No safe recovery is currently available from this message." + " Nothing was changed."); }
         }
         finally
         {

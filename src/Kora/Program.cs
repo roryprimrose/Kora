@@ -89,7 +89,8 @@ internal static class Program
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             WindowsInstanceCoordinator.ReportStartupFailure(
-                $"Kora could not prove its Windows ownership/launch identity: {exception.Message}");
+                "Kora could not verify its Windows instance ownership. Startup was stopped. No safe takeover is available from this message.");
+            Console.Error.WriteLine("Startup ownership diagnostic: " + exception.GetType().FullName);
             return 1;
         }
 
@@ -242,7 +243,7 @@ internal static class Program
                         {
                             failure ??= ExceptionDispatchInfo.Capture(exception);
                             WindowsInstanceCoordinator.ReportStartupFailure(
-                                $"Kora could not complete its safe ownership transition: {exception.Message}");
+                                "Kora could not finish its instance handover. No clean ownership release is confirmed. Check the owned process before a new launch.");
                         }
                     }
                 }

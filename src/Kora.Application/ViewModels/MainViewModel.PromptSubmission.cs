@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
         {
             if (!await promptSubmission.SetAsync(change(state.Defaults), state.Revision, CallPolicyRevision, origin,
                 SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
-            { ShowFailure("Submission default denied.", "Current call/channel policy refused the change. Inspect before retrying."); }
+            { ShowFailure("Submission default denied.", "The current call or input method doesn't allow this change. Check the setting before making a new request."); }
         }
         finally
         {

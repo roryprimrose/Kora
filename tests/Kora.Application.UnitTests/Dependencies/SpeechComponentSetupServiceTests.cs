@@ -483,7 +483,9 @@ public sealed class SpeechComponentSetupServiceTests : IDisposable
             unknown.Storage.Should().BeNull();
             unknown.Runtime.Compatibility.Should().Be(SpeechComponentCompatibility.Unknown);
             unknown.Runtime.Functional.Should().Be(SpeechComponentFunctionalEvidence.Unknown);
-            unknown.Description.Should().Contain("Unknown").And.Contain("Fixture read denied.");
+            unknown.Description.Should().Contain("Unknown").And.Contain("speech-component inspection failed")
+                .And.Contain("get settings.speech-audio.input.components components")
+                .And.NotContain("Fixture read denied.");
             unknown.CanOffer.Should().BeFalse();
         }
         fixture.Store.Prepares.Should().Be(0);

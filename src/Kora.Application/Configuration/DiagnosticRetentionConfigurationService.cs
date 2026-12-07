@@ -13,7 +13,7 @@ public sealed class DiagnosticRetentionConfigurationService(
 {
     private readonly Lock gate = new();
     private DiagnosticRetentionState state = new(null, null, "unavailable", 0,
-        "Kora hasn't read diagnostic record storage in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
+        "I haven't read diagnostic record storage in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
     private DiagnosticRetentionProposal? proposal;
     private WorkSessionAuthorization? session;
     private RequestOrigin origin;

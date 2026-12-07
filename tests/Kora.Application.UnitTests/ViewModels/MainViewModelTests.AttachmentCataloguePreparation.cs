@@ -81,7 +81,8 @@ public sealed partial class MainViewModelTests
         else { await f.RunAsync(PrepareCatalogue); }
         presenter.Ids.Should().Equal(Guid.Parse(CatalogueSessionId));
         presenter.Origins.Should().Equal(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
-        f.ViewModel.Transcript.Should().Contain("PREPARED").And.Contain("No I/O").And.Contain("AND-composed")
+        f.ViewModel.Transcript.Should().Contain("filters are ready for review").And.Contain("No search or read has run")
+            .And.Contain("The other filters still apply together").And.Contain("Check every visible filter, then choose Search")
             .And.NotContain(CatalogueSessionId);
         f.ViewModel.ResponseTitle.Should().Be(title);
         f.ViewModel.ResponseBody.Should().Be(body);
@@ -164,7 +165,9 @@ public sealed partial class MainViewModelTests
         await f.RunAsync(PrepareCatalogue);
         if (newerInput is not null) { await newerInput; }
         presenter.Ids.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Be(string.Equals(loss, "unbound", StringComparison.Ordinal)
+            ? "The attachment search window isn't available in this app instance. No search or file read was started."
+            : "The attachment search window or access to it changed. Open the current search window before making a new request.");
 
     }
 
@@ -250,7 +253,11 @@ public sealed partial class MainViewModelTests
         await f.Voice.RaiseTranscriptAsync((loss is "unprefixed" ? "" : "Kora, ") + PrepareCatalogue, 1);
         if (consentChange is not null) { await consentChange; }
         presenter.Ids.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().BeOneOf(
+            "To prepare the attachment search, type the request or begin speaking with the current assistant name.",
+            "The attachment search window or access to it changed. Open the current search window before making a new request.",
+            "Attachment preparation was not opened because the original voice input or app access changed. Use the control in the unlocked app, or make a new Push-to-talk request.",
+            "Attachment catalogue preparation unavailable: native focus/preparation was not acknowledged. No search or read was authorized.");
     }
 
     [Fact]
@@ -261,7 +268,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindAttachmentCataloguePreparation(presenter);
         await HostRequestRunner.RunAsync(RequestOrigin.HostSystem, () => f.RunAsync(PrepareCatalogue));
         presenter.Ids.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Be("To prepare the attachment search, type the request or begin speaking with the current assistant name.");
     }
 
     [Theory]
@@ -286,7 +293,9 @@ public sealed partial class MainViewModelTests
         }
         await f.RunAsync(PrepareCatalogue);
         presenter.Ids.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Be(string.Equals(state, "name", StringComparison.Ordinal)
+            ? "To prepare the attachment search, type the request or begin speaking with the current assistant name."
+            : "The attachment search window or access to it changed. Open the current search window before making a new request.");
     }
 
     [Theory]
@@ -296,7 +305,7 @@ public sealed partial class MainViewModelTests
     {
         var f = new Fixture();
         await InvokeTranscriptForTest(f.ViewModel, PrepareCatalogue, initiator);
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Be("To prepare the attachment search, type the request or begin speaking with the current assistant name.");
     }
 
     private sealed class CataloguePreparationFake : IAttachmentCataloguePreparation

@@ -25,8 +25,8 @@ public sealed partial class SettingsView
             { throw new InvalidOperationException("Private native knowledge source management is unavailable."); }
             OpenKnowledgeSources().Activate();
             return Task.CompletedTask;
-        }, exception => model.ReportHostInteractionFailure(
-            "Knowledge source management unavailable. Failure type: " + exception.GetType().Name));
+        }, exception => model.ReportHostInteractionFailure(exception, "Knowledge source management could not open.",
+            "Knowledge source management could not open. The cause is unknown. No source-management action is confirmed; no safe recovery is available from this message."));
     }
 
     private KnowledgeSourcesView OpenKnowledgeSources()

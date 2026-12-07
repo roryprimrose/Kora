@@ -33,7 +33,7 @@ internal sealed partial class SessionsViewModel
             + "\nEffective output remains subject to live privacy/call/output policy. VoiceOnly cannot hide required visuals."
             + "\nComplete unchanged input:\n" + review.Body
             + "\nConfirm separately once or cancel. Session/app preferences and later tasks are unchanged."
-        : "Choose how Kora replies to one message, check the message, then confirm. Choosing alone doesn't send anything or change your settings.";
+        : $"Choose how {AssistantNameDisplay.Current.Name} replies to one message, check the message, then confirm. Choosing alone doesn't send anything or change your settings.";
 
     public Task ReviewTaskOutputAsync() => RunConversationAsync(async (target, live) =>
     {
@@ -51,7 +51,7 @@ internal sealed partial class SessionsViewModel
             RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original input, output choice or conversation changed."); }
         taskOutputReview = result.RequestReview;
-        conversationStatus = "Check your message and how Kora will reply, then confirm. Nothing has been sent.";
+        conversationStatus = $"Check your message and how {AssistantNameDisplay.Current.Name} will reply, then confirm. Nothing has been sent.";
     });
 
     private Action? taskOutputSubmissionStarted;

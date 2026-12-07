@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
     {
         if (!CanChangeResponseMode)
         {
-            if (!disposed) { Transcript = "Response-mode control requires the current owning unlocked host, admitted audio session and no pending question/approval."; }
+            if (!disposed) { Transcript = "To change response output, finish the pending question or approval and use the unlocked window that owns the audio request."; }
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -132,10 +132,18 @@ public sealed partial class MainViewModel
             {
                 if (preserveResponse || IsResponseInteractionPending)
                 {
-                    Transcript = "Response preference not confirmed. " + exception.Message;
+                    ReportTranscriptFeedback("Response preference not confirmed. The choice, saved setting or app access may have changed. "
+                        + "Inspect and choose again in response output settings; check the saved value and audit records before saving.",
+                        actions: [new(ResponseActionKind.OpenSettings, "Open response output", ResponseModeCommand.OptionId)]);
                     PreserveSpokenResponseFailure("Response preference not confirmed; the complete response remains visual.");
                 }
-                else { ShowFailure("Response preference not confirmed.", exception.Message); }
+                else
+                {
+                    ShowFailure("Response preference not confirmed.",
+                        "The choice, saved setting or app access may have changed. Inspect and choose again in response output settings; "
+                        + "check the saved value and audit records before saving.",
+                        actions: [new(ResponseActionKind.OpenSettings, "Open response output", ResponseModeCommand.OptionId)]);
+                }
             }
         }
         finally

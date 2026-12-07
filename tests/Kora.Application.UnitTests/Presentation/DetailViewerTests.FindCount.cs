@@ -73,7 +73,8 @@ public sealed partial class DetailViewerTests
         viewer.Find(query, SnapshotFindDirection.First).Should().BeFalse();
         AssertCountUnavailable(viewer);
         viewer.SearchQuery.Should().Be(query);
-        viewer.Status.Should().Contain("rejected");
+        viewer.Status.Should().Contain("Enter a nonempty, single-line Find query")
+            .And.Contain("Nothing was shortened");
     }
 
     [Fact]
@@ -115,7 +116,7 @@ public sealed partial class DetailViewerTests
         viewer.Find("source", SnapshotFindDirection.First).Should().BeTrue();
         viewer.Close();
         AssertCountUnavailable(viewer);
-        viewer.FindSummary.Should().Be("Literal Find unavailable.");
+        viewer.FindSummary.Should().Be("Find is unavailable for this view. Use a view that supports literal text search.");
     }
 
     [Theory]
@@ -131,7 +132,7 @@ public sealed partial class DetailViewerTests
         admitted = false;
         AssertCountUnavailable(viewer);
         viewer.Content.Should().BeNull();
-        viewer.FindSummary.Should().Be("Literal Find unavailable.");
+        viewer.FindSummary.Should().Be("Find is unavailable for this view. Use a view that supports literal text search.");
         viewer.Find("source", SnapshotFindDirection.Next).Should().BeFalse();
     }
 

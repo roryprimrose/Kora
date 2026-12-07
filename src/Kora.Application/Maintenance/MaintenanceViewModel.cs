@@ -55,7 +55,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     private int checkIntervalHours = MaintenanceSettings.DefaultIntervalHours;
     private MaintenanceSettings? savedSettings;
     private string? preferenceError;
-    private string message = "Unknown: not checked. Maintenance network access is off by default.";
+    private string message = "Updates have not been checked. Release checks are off by default; enable public GitHub release checks in Maintenance to check for updates.";
     private IMaintenanceCommands? cachedCommands;
     private Func<bool> nativeCachedAdmission = static () => true;
 
@@ -84,7 +84,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             {
                 var version = result!.Release!.Version;
                 return "Open release version " + version.ToString() + " at " + CanonicalRelease.Page(version).AbsoluteUri
-                    + " in your external browser, outside Kora. No installer is downloaded or run. "
+                    + " in your external browser, outside this app. No installer is downloaded or run. "
                     + "Say maintenance confirm separately to open, or maintenance cancel.";
             }
             var networkDisclosure = "This contacts the network destination " + new Uri(CanonicalRelease.ApiRoot).Host
@@ -451,7 +451,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             automaticChecksSuspended = false;
             nextCheck ??= time.GetUtcNow();
             scheduledCause = Activity.Current?.Context ?? default;
-            message = value ? "Maintenance metadata network access enabled; initial check scheduled when settings and host admission permit. Save to retain this choice."
+            message = value ? "Maintenance metadata network access enabled; initial check scheduled when settings and required host access and safety checks permit. Save to retain this choice."
                 : "Unknown: maintenance network disabled. Previous verification is historical only.";
             if (!value) { result = null; }
             Schedule();
@@ -584,8 +584,8 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     {
         preferencesBlocked = true;
         configuredChecksPending = false;
-        preferenceError = "Saved settings could not be loaded or confirmed (" + exception.GetType().Name
-            + "). Automatic and manual checks remain off. Review the settings and save again to recover.";
+        preferenceError = "Update settings could not be loaded or their saved outcome confirmed. "
+            + "Automatic and manual checks remain off. Review the settings and save again to recover.";
         Invalidate();
         networkEnabled = false;
         ReportFailure(exception);
@@ -757,7 +757,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             }
             audit.Write(record.WithOutcome(SecurityAuditOutcome.Succeeded));
             confirmed = true;
-            message = "Canonical release page requested in the browser. No replacement artifact downloaded or installed by Kora.";
+            message = "Canonical release page requested in the browser. I did not download or install a replacement artifact.";
             auditActivity.Complete(HostOperationOutcome.Completed);
             activity.Complete(HostOperationOutcome.Completed);
         }
@@ -952,7 +952,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     {
         if (disposed) { return; }
         result = null;
-        message = "Unknown: maintenance operation failed: " + exception.GetType().Name + ". Start a fresh native review; no success claimed.";
+        message = "The maintenance operation failed and its outcome is unknown. Inspect the current check, browser or setup state before starting a new review; no success is claimed.";
         Failure(logger, exception.GetType().Name);
         Notify();
     }

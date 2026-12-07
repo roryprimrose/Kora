@@ -84,7 +84,7 @@ public sealed partial class MainViewModelTests
         await (Task)control.Invoke(main, [command, SecurityAuditInitiator.TypedCommand, false])!;
         retireAfterObservation.Should().BeFalse("the authority change must actually occur");
         main.ResponseTitle.Should().Be("Microphone operation refused.", main.ResponseBody);
-        main.ResponseBody.Should().Contain("admission changed during readback");
+        main.ResponseBody.Should().Be("The microphone input or app access changed during the review. Review the current microphone and listening permission before making a new request.");
         f.Audit.Events.Should().BeEmpty();
         f.AudioPreferences.SavedMicrophoneId.Should().BeNull();
         f.VoiceConsent.Consent.Should().BeTrue();

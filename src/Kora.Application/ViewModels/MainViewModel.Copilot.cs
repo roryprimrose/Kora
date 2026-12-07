@@ -3,7 +3,7 @@ namespace Kora.Application.ViewModels;
 public sealed partial class MainViewModel
 {
     private Func<bool> copilotSetupQuiescent = static () => true;
-    private string copilotAccountStatus = "Not signed in.";
+    private string copilotAccountStatus = "Not signed in. Use the sign-in button below to connect this account.";
     private bool isCopilotSignedIn;
     public event EventHandler? CopilotAccountSetupRequested;
     public void ConfigureCopilotAccount() => CopilotAccountSetupRequested?.Invoke(this, EventArgs.Empty);

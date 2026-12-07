@@ -34,9 +34,9 @@ internal sealed class NamedConversationChoiceView : UserControl
         var root = new StackPanel { Margin = new(16), Spacing = 12 };
         root.Children.Add(new TextBlock
         {
-            Text = "Choose one exact conversation, then explicitly open it. No request will be sent. "
-                + (page.Next is null ? "All matches in this bounded scan are shown."
-                    : "This is a bounded match page; use Sessions metadata search for further matches."),
+            Text = "Choose one conversation, then explicitly open it. No request will be sent. "
+                + (page.Next is null ? "All matches in this limited scan are shown."
+                    : "This is one page of matches; use the session metadata search in Sessions for more."),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         choices.ItemsSource = page.Records.Select((entry, index) => new Choice(entry,

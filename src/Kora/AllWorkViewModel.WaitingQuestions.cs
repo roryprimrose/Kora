@@ -65,7 +65,7 @@ internal sealed partial class AllWorkViewModel
             else { Dispatcher.UIThread.Post(Retire); }
         });
         using var activity = HostActivity.BeginChild(HostActivityLayer.Desktop, HostOperation.Request);
-        status = "Reading a fresh Needs answer-only bounded observation; no saved name, task or lifecycle filters.";
+        status = "Reading a fresh page of Needs answer results only. Saved name, task and lifecycle filters are not used.";
         Notify();
         try
         {
@@ -91,7 +91,7 @@ internal sealed partial class AllWorkViewModel
             or TimeoutException or UnauthorizedAccessException)
         {
             ClearPage();
-            if (!closed) { status = "Waiting questions unavailable: " + exception.GetType().Name + ". No empty success or all-clear; Refresh."; }
+            if (!closed) { status = "Waiting questions could not be read. No complete result or all-clear is available. Choose Refresh to request a fresh private read."; }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
             return WorkspaceSurfaceNavigationOutcome.Unavailable;

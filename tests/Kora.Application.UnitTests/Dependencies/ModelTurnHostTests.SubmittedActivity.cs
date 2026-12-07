@@ -89,7 +89,7 @@ public sealed partial class ModelTurnHostTests
         completing!.Retiring.Should().Be(1);
         var held = service.ReadSubmittedWorkActivity();
         held.CompletionUnconfirmed.Should().BeTrue();
-        held.Format().Should().Contain("Resource release or terminal retention unavailable/unconfirmed")
+        held.Format().Should().Contain("Resource release or saving the final status unavailable/unconfirmed")
             .And.Contain("Owned work remains held").And.NotContain("private original");
         f.Adapter.Calls.Should().Be(1);
     }

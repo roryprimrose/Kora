@@ -11,7 +11,7 @@ internal sealed partial class SessionInteractionView
         if (!DetailsVisible || !IsEffectivelyVisible || observedModel?.CanPresentDetails != true
             || evidenceAdmission?.Invoke() == false || TopLevel.GetTopLevel(this)?.IsVisible != true)
         {
-            DetailNavigationStatus.Text = "Expand details unavailable: explicitly open an admitted result in the visible session workspace.";
+            DetailNavigationStatus.Text = "Open a result in this session's visible Workbench before choosing Expand details.";
             return;
         }
         if (splitBeforeExpansion is not null)
@@ -23,7 +23,7 @@ internal sealed partial class SessionInteractionView
         var available = ReadingPanes.Bounds.Width - DetailsDivider.Width;
         if (!double.IsFinite(available) || available < ConversationPane.MinWidth + DetailsPane.MinWidth)
         {
-            DetailNavigationStatus.Text = "Expand details unavailable: the current reading area cannot fit both minimum pane widths.";
+            DetailNavigationStatus.Text = "The reading area is too narrow to show both panes. Details cannot expand at this size; keep reading in the current pane.";
             return;
         }
         splitBeforeExpansion = (ReadingPanes.ColumnDefinitions[0].Width, ReadingPanes.ColumnDefinitions[2].Width);

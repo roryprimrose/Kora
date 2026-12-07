@@ -93,7 +93,7 @@ public sealed partial class MainViewModel
         {
             CancelExceptionReportVoiceReview();
             ApplicationLog.Error(logger, exception, "Reviewing or confirming the exception report operation");
-            Transcript = "Exception report operation unconfirmed. Nothing was posted by Kora; inspect the browser before retrying.";
+            Transcript = $"Exception report operation unconfirmed. Nothing was posted by {AssistantName}; inspect the browser before retrying.";
         }
         finally { exceptionReportVoicePending = false; }
         if (reply is { } confirmed)

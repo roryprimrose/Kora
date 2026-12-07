@@ -111,7 +111,7 @@ internal sealed partial class InstructionUseController(MainViewModel main, Instr
             submitting = true;
             main.RetireInstructionUseReview(exact.Id);
             target.Confirm.IsEnabled = false;
-            target.Status.Text = "Submitting the original one-shot local request. Stop joins owned work; it does not claim rollback.";
+            target.Status.Text = "Submitting the original one-time local request. Stop waits for the work to finish stopping; it does not confirm undo.";
             var receipt = await workflow.ConfirmAsync(exact.Id, () => Current() && eligible(), CancellationToken.None);
             if (!Current() || !ReferenceEquals(window, target))
             { throw new OperationCanceledException("Private instruction result presentation was revoked."); }
@@ -123,7 +123,7 @@ internal sealed partial class InstructionUseController(MainViewModel main, Instr
             }
             target.Status.Text = "Retained original USER request. HOST " + receipt.Message.Outcome + " / "
                 + receipt.Message.Reason + " | task " + receipt.Task.State
-                + ". No instruction applies to the next request. No automatic retry.";
+                + ". No instruction applies to the next request. It will not repeat automatically.";
             target.Result.Text = receipt.Message.AssistantResponse is { } answer
                 ? "Genuine local ASSISTANT answer\n" + answer.Body : "No assistant answer retained.";
             return null;
@@ -206,7 +206,7 @@ internal sealed partial class InstructionUseController(MainViewModel main, Instr
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Kora couldn't confirm the instruction stopped cleanly.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm the instruction stopped cleanly.");
         }
     }
 

@@ -233,7 +233,9 @@ public sealed partial class AppearanceConfigurationServiceTests
         result.Outcome.Should().Be(AppearanceApplyOutcome.Failed);
         result.Succeeded.Should().BeFalse();
         result.State.Should().Be(before);
-        result.Error.Should().Contain("fixture");
+        result.Error.Should().Contain("appearance change failed")
+            .And.Contain("Check the current saved setting and audit records")
+            .And.NotContain("fixture");
         notifications.Should().Be(0);
         fixture.Store.Text.Should().BeEmpty();
         fixture.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed);

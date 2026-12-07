@@ -17,7 +17,7 @@ public sealed class SpeechConfigurationTests
         foreach (var descriptor in SpeechOptionRegistry.Options)
         {
             SpeechOptionRegistry.Get(descriptor.Option).Should().BeSameAs(descriptor);
-            descriptor.Id.Should().StartWith("speech.");
+            descriptor.Id.Should().StartWith("settings.speech-audio.");
             descriptor.SpokenName.Should().StartWith("speech ");
             descriptor.Default.Should().NotBeEmpty();
             descriptor.ResetEffect.Should().Contain(descriptor.IsSummaryLimit ? "cap" : "default voice");

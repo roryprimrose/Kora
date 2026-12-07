@@ -81,7 +81,7 @@ public sealed class ResponseModeSuggestionReview : IDisposable
         {
             RegisteredSettingProposal.ResponseMode proposal => (proposal.Value, false),
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.ResponseMode } => (ResponseModeConfigurationService.ResetMode, true),
-            _ => throw new InvalidDataException("Request one exact responses.default-mode Set or Reset suggestion only."),
+            _ => throw new InvalidDataException("Request one exact settings.responses.output.default-mode Set or Reset suggestion only."),
         };
         var state = configuration.Get();
         if (!state.Available)

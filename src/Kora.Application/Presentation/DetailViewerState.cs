@@ -9,7 +9,7 @@ public sealed class DetailViewerState : ObservableObject
 {
     private AdmittedDetailContent? content;
     private string renderedText = string.Empty;
-    private string status = "Rendering native-text-v1.";
+    private string status = "Preparing the text view.";
     private DetailRenderState renderState = DetailRenderState.Rendering;
     private bool isSource;
     private string searchQuery = string.Empty;
@@ -35,7 +35,7 @@ public sealed class DetailViewerState : ObservableObject
         this.findAdmission = findAdmission;
         this.validateSource = validateSource;
         Reference = content.Reference;
-        status = $"Rendering {content.Profile}.";
+        status = "Preparing the selected view.";
     }
 
     public DetailContentReference Reference { get; }
@@ -51,7 +51,7 @@ public sealed class DetailViewerState : ObservableObject
     public int MatchLength => MatchStart < 0 ? 0 : searchQuery.Length;
     public int? MatchCount => CanFind() ? matchCount : null;
     public int? MatchOrdinal => CanFind() ? matchOrdinal : null;
-    public string FindSummary => CanFind() ? findSummary : "Literal Find unavailable.";
+    public string FindSummary => CanFind() ? findSummary : "Find is unavailable for this view. Use a view that supports literal text search.";
     public bool FindHost => findHost;
     public bool FindAvailable => CanFind();
     public bool CanNavigateFind => FindAvailable && selected is not null;
@@ -173,7 +173,7 @@ public sealed class DetailViewerState : ObservableObject
         if (!SnapshotLiteralFind.IsValidQuery(query))
         {
             CancelFind();
-            ReportStatus("Literal Find rejected: enter nonempty, bounded, well-formed one-line text without unsafe controls; nothing was truncated.");
+            ReportStatus("Enter a nonempty, single-line Find query within the allowed size, without unsupported control characters or invalid Unicode. Nothing was shortened.");
             return false;
         }
         if (direction != SnapshotFindDirection.First && previous is null)

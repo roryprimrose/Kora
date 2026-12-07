@@ -22,7 +22,7 @@ public sealed record SubmittedWorkActivity(
             + $"cancelling {Cancelling}; retiring {Retiring}; queued {Pending}; accepting {Accepting}; "
             + $"held conversations {HeldConversations}; application hold {(ApplicationHeld ? "held" : "not observed")}. ")
             + (CompletionUnconfirmed
-                ? "Resource release or terminal retention unavailable/unconfirmed. Owned work remains held; no retry or all-clear is inferred. "
+                ? "Resource release or saving the final status unavailable/unconfirmed. Owned work remains held; no retry or all-clear is inferred. "
                 : string.Empty)
             + "Cancelling is a request, not a joined stop. Retiring is still owned. "
             + "Zero current owners does not resolve retained Unknown or Interrupted work. "

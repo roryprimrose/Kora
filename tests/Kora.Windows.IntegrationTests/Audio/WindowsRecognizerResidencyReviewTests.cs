@@ -53,7 +53,7 @@ public sealed class WindowsRecognizerResidencyReviewTests
                 }
                 else if (route is "typed")
                 {
-                    host.Main.CommandText = "set speech.input to windows-activated-v1 WindowsManaged KeepLoaded";
+                    host.Main.CommandText = "set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged KeepLoaded";
                     await host.Main.RunTypedCommand.ExecuteAsync();
                 }
                 else
@@ -68,7 +68,7 @@ public sealed class WindowsRecognizerResidencyReviewTests
                         if (args.PropertyName is nameof(host.Main.HasSpeechInputReview) && host.Main.HasSpeechInputReview)
                         { ready.TrySetResult(); }
                     };
-                    host.Voice.PublishTranscript("Kora, set speech.input to windows-activated-v1 WindowsManaged KeepLoaded");
+                    host.Voice.PublishTranscript("Kora, set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged KeepLoaded");
                     await ready.Task.WaitAsync(TestContext.Current.CancellationToken);
                 }
                 host.Main.HasSpeechInputReview.Should().BeTrue();

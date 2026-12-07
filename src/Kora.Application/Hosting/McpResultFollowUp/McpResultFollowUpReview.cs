@@ -44,7 +44,7 @@ internal sealed class McpResultFollowUpReview : IDisposable
             + "\nUNCHANGED NEW QUESTION\n" + question
             + "\nComplete serialized context: " + contextBytes + " / 32768 UTF-8 bytes."
             + "\n" + LocalSourceRiskPolicy.Disclosure
-            + "\nRetain only this new question and genuine final answer or HOST terminal in this conversation. "
+            + "\nRetain only this new question and genuine final answer or recorded host outcome in this conversation. "
             + "No extra raw source copy, hosted transfer, tool, server refresh, memory write or export. "
             + "Cancellation cannot retract bytes already processed or roll back retained data.";
     }

@@ -133,8 +133,8 @@ public sealed partial class MainViewModelTests
 
         main.ResponseTitle.Should().StartWith("Request destination:");
         main.ResponseBody.Should().Contain(AnswerPresentation.From(DetailOfferAnswer).Brief);
-        if (revoke) { main.Transcript.Should().NotContain("Automatic Markdown Details unavailable"); }
-        else { main.Transcript.Should().Contain("Automatic Markdown Details unavailable").And.Contain("saved default was not applied"); }
+        if (revoke) { main.Transcript.Should().NotContain("The answer's formatted Details couldn't open automatically."); }
+        else { main.Transcript.Should().Be("The answer's formatted Details couldn't open automatically. Check Markdown display in Settings > Responses and its audit result. The completed answer is unchanged."); }
         f.TextToSpeech.SpeakCalls.Should().Be(0, "session routing does not dispatch fallback speech");
         f.Voice.StartCalls.Should().Be(0);
     }

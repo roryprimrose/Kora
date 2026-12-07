@@ -89,7 +89,7 @@ public sealed partial class ResponseWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            ReportPlacementFailure(exception, "Kora couldn't restore where this window was last placed. Your saved position wasn't changed.");
+            ReportPlacementFailure(exception, $"{AssistantNameDisplay.Current.Name} couldn't restore where this window was last placed. Your saved position wasn't changed.");
         }
         finally { placementLoading = false; }
     }
@@ -198,7 +198,7 @@ public sealed partial class ResponseWindow
         try { await Task.Run(() => preferences.Save(snapshot)).ConfigureAwait(false); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            ReportPlacementFailure(exception, "Kora couldn't save where this window is placed, so it may open somewhere else next time.");
+            ReportPlacementFailure(exception, $"{AssistantNameDisplay.Current.Name} couldn't save where this window is placed, so it may open somewhere else next time.");
         }
     }
 

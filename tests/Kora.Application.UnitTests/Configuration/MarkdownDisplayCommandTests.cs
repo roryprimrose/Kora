@@ -7,11 +7,11 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class MarkdownDisplayCommandTests
 {
     [Theory]
-    [InlineData("get responses.markdown-display", MarkdownDisplayCommand.OperationType.Inspect, null)]
-    [InlineData("status responses.markdown-display", MarkdownDisplayCommand.OperationType.Inspect, null)]
-    [InlineData("set responses.markdown-display to Rendered", MarkdownDisplayCommand.OperationType.Review, MarkdownDisplayMode.Rendered)]
-    [InlineData("set responses.markdown-display to Source", MarkdownDisplayCommand.OperationType.Review, MarkdownDisplayMode.Source)]
-    [InlineData("reset responses.markdown-display", MarkdownDisplayCommand.OperationType.Reset, null)]
+    [InlineData("get settings.responses.presentation.markdown-display", MarkdownDisplayCommand.OperationType.Inspect, null)]
+    [InlineData("status settings.responses.presentation.markdown-display", MarkdownDisplayCommand.OperationType.Inspect, null)]
+    [InlineData("set settings.responses.presentation.markdown-display to Rendered", MarkdownDisplayCommand.OperationType.Review, MarkdownDisplayMode.Rendered)]
+    [InlineData("set settings.responses.presentation.markdown-display to Source", MarkdownDisplayCommand.OperationType.Review, MarkdownDisplayMode.Source)]
+    [InlineData("reset settings.responses.presentation.markdown-display", MarkdownDisplayCommand.OperationType.Reset, null)]
     [InlineData("review markdown display change", MarkdownDisplayCommand.OperationType.Review, null)]
     [InlineData("confirm markdown display change", MarkdownDisplayCommand.OperationType.Confirm, null)]
     [InlineData("cancel markdown display change", MarkdownDisplayCommand.OperationType.Cancel, null)]
@@ -23,13 +23,13 @@ public sealed class MarkdownDisplayCommandTests
     }
 
     [Theory]
-    [InlineData("set responses.markdown-display to Source and open all results")]
-    [InlineData("set responses.markdown-display to HTML")]
+    [InlineData("set settings.responses.presentation.markdown-display to Source and open all results")]
+    [InlineData("set settings.responses.presentation.markdown-display to HTML")]
     [InlineData("confirm markdown display changes")]
     [InlineData("cancel markdown display change now")]
     [InlineData("review markdown display something")]
-    [InlineData("get responses.markdown-display\n")]
-    [InlineData("Old, set responses.markdown-display to Source")]
+    [InlineData("get settings.responses.presentation.markdown-display\n")]
+    [InlineData("Old, set settings.responses.presentation.markdown-display to Source")]
     public void RelatedMalformedInputIsConsumedNotSentToModel(string input) =>
         MarkdownDisplayCommand.Parse(input, "Ada")!.Operation.Should().Be(MarkdownDisplayCommand.OperationType.Invalid);
 
@@ -41,6 +41,6 @@ public sealed class MarkdownDisplayCommandTests
 
     [Fact]
     public void OversizedInputIsInvalid() =>
-        MarkdownDisplayCommand.Parse(new string(' ', 17000) + "get responses.markdown-display", "Ada")!.Operation
+        MarkdownDisplayCommand.Parse(new string(' ', 17000) + "get settings.responses.presentation.markdown-display", "Ada")!.Operation
             .Should().Be(MarkdownDisplayCommand.OperationType.Invalid);
 }

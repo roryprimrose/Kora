@@ -10,11 +10,32 @@ namespace Kora.Core.UnitTests.Tools;
 public sealed class SettingsNavigationToolTests
 {
     [Theory]
+    [InlineData("settings", true)]
+    [InlineData("settings.appearance.presence", true)]
+    [InlineData("settings.speech-audio.output.windows-rate", true)]
+    [InlineData("settings.a1-b", true)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("appearance.presence", false)]
+    [InlineData("settings-extra", false)]
+    [InlineData("settings.", false)]
+    [InlineData("settings..voice", false)]
+    [InlineData("settings.1voice", false)]
+    [InlineData("settings.Voice", false)]
+    [InlineData("settings.voice_", false)]
+    [InlineData("settings.voice-", false)]
+    [InlineData("settings.voice--speed", false)]
+    [InlineData("settings.voice speed", false)]
+    [InlineData("settings.voice\nspeed", false)]
+    public void FeedbackDestinationsRequireTheSettingsNamespace(string? path, bool valid) =>
+        SettingsNavigationTool.IsValidNamespace(path).Should().Be(valid);
+
+    [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
     [InlineData("  ", false)]
     [InlineData("voice speed", true)]
-    [InlineData("speech.windows-rate", true)]
+    [InlineData("settings.speech-audio.output.windows-rate", true)]
     [InlineData("voice\nspeed", false)]
     public void QueryValidationIsBoundedAndNeverAnInstructionOrPreference(string? query, bool valid)
     {

@@ -65,7 +65,7 @@ public sealed partial class MainViewModel
         var nativeLifetime = auditRetentionNativeLifetime;
         if (!CanChangeAuditRetention || initiator == SecurityAuditInitiator.LocalUser && !nativeLifetime())
         {
-            if (!disposed) { Transcript = "Audit retention requires the owning unlocked host, available admission and no pending exact question/approval."; }
+            if (!disposed) { Transcript = "To change security record storage, finish the pending question or approval and use the unlocked window that owns Settings."; }
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -106,16 +106,16 @@ public sealed partial class MainViewModel
             if (IsSpeaking) { Transcript = result; }
             else { PresentResponse(AssistantState.Information, "Future-only audit retention.", result, refreshOutput: false); }
         }
-        catch (ArgumentOutOfRangeException exception)
+        catch (ArgumentOutOfRangeException)
         {
-            PresentAuditRetentionFailure("Choose exact integer audit days from 30 through 365.", exception.Message);
+            PresentAuditRetentionFailure("Choose exact integer audit days from 30 through 365.", "Enter a whole-number security record storage period from 30 through 365 days. Check the saved period before making another change.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or OperationCanceledException or TimeoutException)
         {
             auditRetentionConfiguration!.HoldUnavailable();
             ApplicationLog.Error(logger, exception, "Configuring future-only audit retention");
-            PresentAuditRetentionFailure("Audit retention not confirmed.", exception.Message);
+            PresentAuditRetentionFailure("Audit retention not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {
@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
     private async Task ExecuteAuditImpactPreviewAsync(AuditRetentionDays days, bool activationPrefixed,
         RequestOrigin origin, SecurityAuditInitiator initiator, Func<bool> eligible, CancellationToken token)
     {
-        const string refused = "Security record preview is unavailable. Choose a shorter period in Settings and refresh its retention setting. Nothing was saved or deleted.";
+        const string refused = "Security record preview needs a shorter storage period and current access. In Settings > Logging, choose a shorter Security audit period and use Refresh from its menu. Nothing was saved or deleted.";
         var owner = auditImpactOwnerRevision();
         var control = auditImpactControlRevision;
         bool Eligible() => eligible() && owner == auditImpactOwnerRevision() && control == auditImpactControlRevision
@@ -143,7 +143,8 @@ public sealed partial class MainViewModel
         if (auditImpactPreview is null || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || !Eligible()
             || origin == RequestOrigin.ActivatedVoice && (!IsSpeechResponseEnabled || IsSpeaking || textToSpeech.IsSpeaking))
         {
-            Transcript = refused;
+            ReportTranscriptFeedback(refused,
+                actions: [new(ResponseActionKind.OpenSettings, "Open security record storage", "settings.logging.security-audit.audit-retention-days")]);
             return;
         }
         auditRetentionControlActive = true;
@@ -171,7 +172,8 @@ public sealed partial class MainViewModel
         {
             auditImpactPreview.Retire(refused);
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "preview-unavailable");
-            if (!disposed) { Transcript = refused; }
+            if (!disposed) { ReportTranscriptFeedback(refused,
+                actions: [new(ResponseActionKind.OpenSettings, "Open security record storage", "settings.logging.security-audit.audit-retention-days")]); }
         }
         finally
         {

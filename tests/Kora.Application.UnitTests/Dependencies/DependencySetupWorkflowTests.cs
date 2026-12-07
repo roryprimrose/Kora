@@ -28,7 +28,7 @@ public sealed class DependencySetupWorkflowTests
             bootstrapper.Tasks.Tasks.Should().ContainSingle()
                 .Which.State.Should().Be(SetupTaskState.Running);
             transitions.Should().OnlyContain(task => task.State == SetupTaskState.Running);
-            bootstrapper.Tasks.ActiveTask!.Detail.Should().Be("Validating local inference readiness.");
+            bootstrapper.Tasks.ActiveTask!.Detail.Should().Be("Checking that the on-device AI model is ready.");
             if (cancel)
             {
                 await cancellation.CancelAsync();
@@ -93,7 +93,7 @@ public sealed class DependencySetupWorkflowTests
         installer.Calls.Should().Be(1);
         bootstrapper.Observations.Should().BeEmpty();
         bootstrapper.Tasks.Tasks.Should().ContainSingle().Which.Should().BeEquivalentTo(
-            new SetupTask(DependencySetupWorkflow.LocalModelTaskId, probe.TaskName,
+            new SetupTask(DependencySetupWorkflow.LocalModelTaskId, "On-device AI model (Ollama)",
                 SetupTaskState.Cancelled, "Local model setup was cancelled."));
         bootstrapper.Tasks.ActiveTask.Should().BeNull();
     }
@@ -109,7 +109,7 @@ public sealed class DependencySetupWorkflowTests
         {
             if (bootstrapper.Tasks.Tasks.Any(task =>
                 task.State == SetupTaskState.Running
-                && string.Equals(task.Detail, "Validating local inference readiness.", StringComparison.Ordinal)))
+                && string.Equals(task.Detail, "Checking that the on-device AI model is ready.", StringComparison.Ordinal)))
             {
                 cancellation.Cancel();
             }
@@ -198,12 +198,13 @@ public sealed class DependencySetupWorkflowTests
             result.Statuses.Should().ContainSingle().Which.Should().Be(result.Inference);
             result.Inference.Readiness.Should().Be(DependencyReadiness.Ready);
             bootstrapper.Tasks.Tasks.Should().ContainSingle().Which.Should().BeEquivalentTo(
-                new SetupTask(probe.TaskId, probe.TaskName, SetupTaskState.Completed, "Final verification.", 100));
+                new SetupTask(probe.TaskId, "On-device AI model (Ollama)", SetupTaskState.Completed, "Final verification.", 100));
         }
         else
         {
-            await install.Should().ThrowAsync<InvalidOperationException>()
+            var failure = await install.Should().ThrowAsync<DependencyReadinessException>()
                 .WithMessage("Local inference did not pass the readiness check: Final verification.");
+            failure.Which.Status.Readiness.Should().Be(readiness);
             bootstrapper.Tasks.Tasks.Should().ContainSingle().Which.State.Should().Be(SetupTaskState.Failed);
         }
         probe.Exited.Should().BeTrue();

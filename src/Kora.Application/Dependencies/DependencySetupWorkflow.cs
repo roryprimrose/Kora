@@ -25,13 +25,13 @@ public sealed class DependencySetupWorkflow(
         var tasks = bootstrapper.Tasks;
         tasks.Start(
             LocalModelTaskId,
-            "Local model inference (Ollama)",
-            "Preparing approved Ollama and model installation.");
+            "On-device AI model (Ollama)",
+            "Preparing the approved Ollama and model installation.");
         try
         {
             await localModelSetup.InstallAsync(progress, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            const string verifying = "Validating local inference readiness.";
+            const string verifying = "Checking that the on-device AI model is ready.";
             progress.Report(new(verifying));
             tasks.Update(
                 LocalModelTaskId,
@@ -45,7 +45,7 @@ public sealed class DependencySetupWorkflow(
                 string.Equals(status.Id, LocalModelTaskId, StringComparison.Ordinal));
             if (inference.Readiness != DependencyReadiness.Ready)
             {
-                throw new InvalidOperationException(
+                throw new DependencyReadinessException(inference,
                     $"Local inference did not pass the readiness check: {inference.Detail}");
             }
 
@@ -70,7 +70,7 @@ public sealed class DependencySetupWorkflow(
             tasks.Update(
                 LocalModelTaskId,
                 SetupTaskState.Failed,
-                exception.Message);
+                "On-device AI setup failed. Its final state could not be confirmed. Use Refresh in Settings, Readiness to inspect the current state before another installation.");
             throw;
         }
     }
@@ -81,9 +81,10 @@ public sealed class DependencySetupWorkflow(
         InstallAsync(powerShellSetup, powerShellSetup.InstallAsync, progress, new(
             "Checking the approved PowerShell 7 installation.",
             "Installing or reusing PowerShell 7 for this Windows user.",
-            "Verifying PowerShell 7 without a user profile.",
+            "Checking PowerShell 7 without loading your PowerShell profile.",
             "PowerShell setup did not pass readiness verification",
-            "PowerShell installation was cancelled."), cancellationToken);
+            "PowerShell installation was cancelled.",
+            "PowerShell 7 setup failed. Its final state could not be confirmed. Use Refresh in Settings, Readiness to inspect the current state before another installation."), cancellationToken);
 
     public Task<DependencyStatus> InstallCopilotCliAsync(
         IProgress<string> progress,
@@ -93,7 +94,8 @@ public sealed class DependencySetupWorkflow(
             "Installing or updating the GitHub Copilot CLI for this Windows user.",
             "Verifying the GitHub Copilot CLI publisher and version.",
             "GitHub Copilot CLI setup did not pass readiness verification",
-            "GitHub Copilot CLI setup was cancelled."), cancellationToken);
+            "GitHub Copilot CLI setup was cancelled.",
+            "GitHub Copilot CLI setup failed. Its final state could not be confirmed. Use Refresh in Settings, Readiness to inspect the current state before another installation."), cancellationToken);
 
     private async Task<DependencyStatus> InstallAsync(
         ISetupDependencyProbe setup,
@@ -132,11 +134,11 @@ public sealed class DependencySetupWorkflow(
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidOperationException or TimeoutException or Win32Exception)
         {
-            progress.Report(exception.Message);
-            tasks.Update(setup.TaskId, SetupTaskState.Failed, exception.Message);
+            progress.Report(text.Failed);
+            tasks.Update(setup.TaskId, SetupTaskState.Failed, text.Failed);
             throw;
         }
     }
 
-    private sealed record SetupText(string Checking, string Installing, string Verifying, string NotReady, string Cancelled);
+    private sealed record SetupText(string Checking, string Installing, string Verifying, string NotReady, string Cancelled, string Failed);
 }

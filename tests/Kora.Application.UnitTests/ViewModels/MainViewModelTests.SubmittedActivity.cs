@@ -75,7 +75,9 @@ public sealed partial class MainViewModelTests
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Hosting.SessionWorkspaceService>.Instance));
         }
         f.ViewModel.RefreshSubmittedWorkActivity();
-        f.ViewModel.SubmittedWorkActivityStatus.Should().Contain("unavailable").And.NotContain("busy 0");
+        f.ViewModel.SubmittedWorkActivityStatus.Should().Be(fault is "unbound"
+            ? "Submitted activity unavailable. No idle, completion or resource release is inferred. Restore private host access and refresh; inspect exact retained work without replay."
+            : "Submitted work can't be checked right now. Open the conversation in the unlocked window that owns it, then refresh its activity. This does not confirm that work is idle, finished or stopped.").And.NotContain("busy 0");
     }
 
     [Theory]
@@ -105,7 +107,7 @@ public sealed partial class MainViewModelTests
         await using var conversation = new Kora.Application.Hosting.SessionConversationService(store, store, null!, store,
             null!, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Hosting.SessionConversationService>.Instance);
         f.ViewModel.BindRemainingWork(new(null!, conversation, store, clock), conversation);
-        f.ViewModel.SubmittedWorkActivityStatus.Should().Contain("unavailable").And.NotContain("busy 0");
+        f.ViewModel.SubmittedWorkActivityStatus.Should().Be("Submitted work can't be checked right now. Open the conversation in the unlocked window that owns it, then refresh its activity. This does not confirm that work is idle, finished or stopped.").And.NotContain("busy 0");
     }
 
     private sealed class SubmittedActivityClock(Action observe) : TimeProvider

@@ -36,6 +36,11 @@ public sealed partial class AdaptiveInteractionTests
             f.Admission.Calls.Should().Be(0);
             f.Model.ComposerBody.Should().BeEmpty();
             view.FindControl<ItemsControl>("LeadingKoraEntryItems")!.ItemCount.Should().Be(1);
+            var feedback = view.GetVisualDescendants().OfType<Kora.Controls.FeedbackActionsView>()
+                .Single(current => ReferenceEquals(current.Entry, entry));
+            feedback.Model.Should().BeSameAs(f.Native.Main);
+            feedback.Entry.Should().BeSameAs(entry);
+            feedback.FeedbackFactory.Should().NotBeNull();
 
             await f.Model.OpenAsync(f.Model.Sessions.First(row => row.Authority.SessionId != f.Conversation.Authority.SessionId
                 && row.Authority.IsActive));

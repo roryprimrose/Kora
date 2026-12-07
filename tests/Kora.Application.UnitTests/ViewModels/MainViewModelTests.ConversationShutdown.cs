@@ -131,7 +131,7 @@ public sealed partial class MainViewModelTests
             await f.ViewModel.ExitAsync();
         }
         f.WindowActions.Should().NotContain(WindowAction.Close);
-        f.ViewModel.TrayInputStatus.Should().StartWith("Exit not completed");
+        f.ViewModel.TrayInputStatus.Should().Be("Closing did not finish because input, submitted work or a required review could not be confirmed. Review the current closing notice before asking to exit again.");
         f.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
         f.Voice.StartCalls.Should().Be(0);
     }

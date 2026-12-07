@@ -3,6 +3,8 @@ using System.Diagnostics;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 
 namespace Kora;
 
@@ -10,7 +12,20 @@ internal sealed partial class SessionsViewModel
 {
     private ConversationMessage? selectedAnswerRecord;
     private CancellationTokenSource? answerReadCancellation;
-    private string answerReadStatus = "Choose one of Kora's answers to hear it read aloud.";
+    private string? answerReadStatusValue;
+    private long answerReadStatusRevision;
+    private SettingsFeedbackActions? answerReadStatusFeedback;
+    private string? answerReadStatus
+    {
+        get => answerReadStatusValue;
+        set
+        {
+            answerReadStatusValue = value;
+            Interlocked.Increment(ref answerReadStatusRevision);
+            answerReadStatusFeedback = null;
+            OnPropertyChanged(nameof(AnswerReadStatusFeedback));
+        }
+    }
     private long answerSelectionRevision;
 
     public ConversationMessage? SelectedAnswerRecord
@@ -34,7 +49,8 @@ internal sealed partial class SessionsViewModel
         && answerReads is not null && answerReadCancellation is null
         && selectedAnswerRecord?.AssistantResponse is not null;
     public bool CanCancelAnswerRead => answerReadCancellation is not null;
-    public string AnswerReadStatus => answerReadStatus;
+    public string AnswerReadStatus => answerReadStatus ?? $"Choose one of {AssistantNameDisplay.Current.Name}'s answers to hear it read aloud.";
+    public SettingsFeedbackActions? AnswerReadStatusFeedback => answerReadStatusFeedback;
 
     internal Func<CancellationToken, Task>? CaptureSelectedAnswerRead(Func<bool>? channelEligible = null)
     {
@@ -53,11 +69,12 @@ internal sealed partial class SessionsViewModel
             if (Interlocked.Exchange(ref used, 1) != 0 || !Live() || answerReadCancellation is not null
                 || HostActivity.Current is null)
             {
-                answerReadStatus = "Kora couldn't read that answer because the conversation changed. Choose the answer again.";
+                answerReadStatus = $"{AssistantNameDisplay.Current.Name} couldn't read that answer because the conversation changed. Choose the answer again.";
                 NotifyAnswerRead();
                 return;
             }
             var original = HostActivity.RequireCurrent().Request;
+            answerReadStatusFeedback = null;
             ActivityLink[] links = HostActivity.Current?.Activity is { } cause ? [new(cause.Context)] : [];
             using var activity = HostActivity.BeginRoot(new(original.RequestId, target.Authority.SessionId,
                 original.TaskId, original.Origin, original.InvocationId), HostActivityLayer.Desktop, HostOperation.Request, links);
@@ -82,7 +99,17 @@ internal sealed partial class SessionsViewModel
                 or AggregateException)
             {
                 Failure(logger, exception.GetType().Name);
-                answerReadStatus = "Kora isn't sure the answer was read aloud. Check that speech is working in Settings, then try again.";
+                if (Live())
+                {
+                    answerReadStatus = $"{AssistantNameDisplay.Current.Name} could not confirm that the answer was read aloud. Check the speech output setup before requesting another read.";
+                    var readStatusRevision = Interlocked.Read(ref answerReadStatusRevision);
+                    SettingsFeedbackActions? frame = null;
+                    frame = new([new(ResponseActionKind.OpenSettings, "Open Speech output", "settings.speech-audio.output")],
+                        () => ReferenceEquals(answerReadStatusFeedback, frame) && Live()
+                            && readStatusRevision == Interlocked.Read(ref answerReadStatusRevision)
+                            && answerReadCancellation is null && answerRevision == Interlocked.Read(ref answerSelectionRevision));
+                    answerReadStatusFeedback = frame;
+                }
                 activity.Complete(HostOperationOutcome.Failed);
             }
             finally
@@ -109,13 +136,14 @@ internal sealed partial class SessionsViewModel
 
     private Task ReportAnswerReadUnavailable()
     {
-        answerReadStatus = "Choose one of Kora's answers in this session to hear it read aloud.";
+        answerReadStatus = $"Choose one of {AssistantNameDisplay.Current.Name}'s answers in this session to hear it read aloud.";
         NotifyAnswerRead();
         return Task.CompletedTask;
     }
 
     public void CancelAnswerRead()
     {
+        answerReadStatusFeedback = null;
         answerReadCancellation?.Cancel();
         Interlocked.Increment(ref answerSelectionRevision);
     }
@@ -140,5 +168,6 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(CanReadSelectedAnswer));
         OnPropertyChanged(nameof(CanCancelAnswerRead));
         OnPropertyChanged(nameof(AnswerReadStatus));
+        OnPropertyChanged(nameof(AnswerReadStatusFeedback));
     }
 }

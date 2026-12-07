@@ -44,7 +44,9 @@ public sealed partial class OwnedInstructionEditorActions
         try { proposed = PrepareSave(name, original, draft); }
         catch (InvalidDataException exception)
         {
-            failure = exception.Message;
+            failure = (ArtifactValidationErrors.Describe(exception)
+                ?? "The draft could not be validated. Review its structure and current source before preparing a new save.")
+                + " Nothing was saved or enabled by validation.";
             DraftRejected(diagnosticLogger, "unsupported-structure");
         }
         catch (ArgumentException)

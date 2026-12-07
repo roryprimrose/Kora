@@ -19,7 +19,7 @@ public sealed partial class MainViewModel
         bool Eligible() => captured() && privacy() && !IsResponseInteractionPending;
         if (!Eligible() || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
-        { ReportHostInteractionFailure($"Kora can't answer questions about sessions right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking."); return; }
+        { ReportHostInteractionFailure($"{AssistantName} can't answer questions about sessions right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking."); return; }
         if (SessionMetadataRequested is not { } route)
         { ReportHostInteractionFailure("Answering questions about sessions isn't available right now."); return; }
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>

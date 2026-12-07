@@ -90,7 +90,7 @@ internal sealed partial class EvidenceViewModel(
             && page is not null && !HasUnavailableSource(page, EvidenceSource.AuthorityAudit);
         if (completed)
         {
-            status = "Application-wide committed authority audit; bounded native display only. No automatic speech, model disclosure or operation approval. " + status;
+            status = "Showing the application's committed authority audit, one native page at a time. This does not speak automatically, disclose content to a model or approve an operation. " + status;
             Notify();
         }
         return completed;
@@ -195,8 +195,8 @@ internal sealed partial class EvidenceViewModel(
             var sourceFailed = HasUnavailableSource(result, target.Source);
             status = $"{result.Status}: {result.Records.Count} records. "
                 + (sourceFailed
-                    ? "An included source could not be read; no complete or empty-success result is claimed. Verify access and start a fresh search. "
-                    : result.Cursor is not null ? "More bounded pages available. " : "End of this filtered snapshot. ")
+                    ? "An included source could not be read. A complete or empty result is not confirmed. Verify source access, then start a fresh search. "
+                    : result.Cursor is not null ? "More pages are available. " : "End of this filtered snapshot. ")
                 + result.Disclosure;
             activity.Complete(sourceFailed ? HostOperationOutcome.Failed : HostOperationOutcome.Completed);
         }
@@ -221,8 +221,11 @@ internal sealed partial class EvidenceViewModel(
         {
             if (closed || revision == filterRevision)
             {
-                Clear("Evidence query failed: " + exception.GetType().Name
-                    + ". Use nonempty hyphenated GUIDs, exact nonzero lowercase hexadecimal W3C trace (32) / span (16) IDs, ISO timestamps with Z or an explicit offset, canonical signed 32-bit event IDs, positive ordered 64-bit audit sequence bounds, and exact bounded category/action/event-name/exception-type/trace metadata text without surrounding whitespace or controls. Due bounds require ordered canonical UTC yyyy-MM-ddTHH:mm:ss.fffffff+00:00; only empty means Any. Trace source version requires text only with Exact; Any, Absent and Present require empty text. Verify range, defined kind/flags choices and private storage access, then start a fresh search. No empty success or replacement database is claimed.");
+                Clear("The Evidence search failed. Its cause is not established by this message.\n"
+                    + "Check the fields: nonzero hyphenated GUIDs; nonzero lowercase W3C trace IDs (32 hex characters) and span IDs (16); timestamps with Z or an explicit offset; standard signed 32-bit event IDs; and positive ordered 64-bit audit sequence bounds.\n"
+                    + "Category, action, event-name, exception-type and trace metadata text must fit its limits and contain no surrounding spaces, control or format characters.\n"
+                    + "Due bounds must be ordered and use UTC yyyy-MM-ddTHH:mm:ss.fffffff+00:00. Only empty means Any. Trace source version requires text with Exact; Any, Absent and Present require an empty field.\n"
+                    + "Verify the ranges, defined kind/flags choices and private storage access before a fresh search. No empty result or replacement database is confirmed.");
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);

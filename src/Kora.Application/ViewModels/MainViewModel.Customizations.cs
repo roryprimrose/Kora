@@ -102,7 +102,7 @@ public sealed partial class MainViewModel
     {
         if (target is null || !target.IsCurrent || customizationVoice is not { } handler)
         {
-            ReportHostInteractionFailure("Kora couldn't tell which editor that was for, so nothing was changed. Click in the editor and try again, or type the change instead.");
+            ReportHostInteractionFailure($"{AssistantName} couldn't tell which editor that was for, so nothing was changed. Click in the editor and try again, or type the change instead.");
             return;
         }
         var call = CallPolicyRevision;
@@ -146,7 +146,7 @@ public sealed partial class MainViewModel
             }
             return handler(command with { IsCurrent = admitted });
         }
-        ReportHostInteractionFailure("The Customizations window isn't available right now, so nothing was changed. Try again in a moment.");
+        ReportHostInteractionFailure("The Customizations window isn't available in this app instance. Nothing was changed; there is no available setup action here.");
         return Task.CompletedTask;
     }
 }

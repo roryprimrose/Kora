@@ -49,7 +49,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanReadCurrentResponse.Should().BeFalse();
         f.TextToSpeech.StopCalls.Should().Be(stops);
         f.ViewModel.IsVisualResponseVisible.Should().BeTrue();
-        f.ViewModel.ResponseOutputStatus.Should().Contain("release remains unconfirmed");
+        f.ViewModel.ResponseOutputStatus.Should().Contain("I could not confirm that speech stopped. The full reply remains visible. After resolving the audio output issue, use Stop speaking; no speech will be replayed automatically.");
         f.TextToSpeech.PlaybackFrame = new SpeechPlaybackFrame(true, 0.5);
         f.ViewModel.RefreshSpeechPlaybackFrame();
         f.ViewModel.IsSpeechPlaybackActive.Should().BeTrue();
@@ -185,7 +185,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.PreviewVoiceCommand.ExecuteAsync();
         f.TextToSpeech.SpeakCalls.Should().Be(speaks);
         f.ViewModel.IsSpeaking.Should().BeTrue();
-        f.ViewModel.ResponseOutputStatus.Should().Contain("release remains unconfirmed");
+        f.ViewModel.ResponseOutputStatus.Should().Contain("I could not confirm that speech stopped. The full reply remains visible. After resolving the audio output issue, use Stop speaking; no speech will be replayed automatically.");
         await f.ViewModel.StopSpeakingFromTrayAsync();
     }
 

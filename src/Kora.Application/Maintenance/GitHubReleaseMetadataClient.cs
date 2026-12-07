@@ -43,14 +43,14 @@ public sealed partial class GitHubReleaseMetadataClient(
         ReleaseCheck result;
         try
         {
-            if (!Enum.IsDefined(channel)) { throw new InvalidDataException("Unknown release channel."); }
+            if (!Enum.IsDefined(channel)) { throw new MetadataValidationException("Unknown release channel."); }
             var current = ReleaseVersion.Parse(currentVersion);
             _ = CanonicalRelease.Rid(architecture);
             if (version is not null)
             {
                 _ = ReleaseVersion.Parse(version.ToString());
                 if (channel == ReleaseChannel.Production && version.Beta is not null)
-                { throw new InvalidDataException("The requested version is not admitted by the selected release policy."); }
+                { throw new MetadataValidationException("The requested version is not admitted by the selected release policy."); }
             }
             JsonElement? release;
             if (version is null) { release = await DiscoverAsync(channel, linked.Token).ConfigureAwait(false); }
@@ -68,16 +68,16 @@ public sealed partial class GitHubReleaseMetadataClient(
             {
                 var metadata = ParseRelease(release.Value, channel, architecture);
                 if (version is not null && metadata.Version != version)
-                { throw new InvalidDataException("The published release differs from the requested exact version."); }
+                { throw new MetadataValidationException("The published release differs from the requested exact version."); }
                 await VerifyTagAsync(metadata, linked.Token).ConfigureAwait(false);
                 var manifest = metadata.Assets.Single(asset => string.Equals(asset.Name, "release-manifest.json", StringComparison.Ordinal));
-                if (manifest.Bytes > MaximumManifestBytes) { throw new InvalidDataException("Release manifest exceeds its size bound."); }
+                if (manifest.Bytes > MaximumManifestBytes) { throw new MetadataValidationException("Release manifest exceeds its size bound."); }
                 var bytes = await GetAsync(new(CanonicalRelease.ApiRoot + "/releases/assets/" + Number(manifest.Id)),
                     MaximumManifestBytes, true, linked.Token).ConfigureAwait(false);
                 if (bytes.LongLength != manifest.Bytes ||
                     !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), manifest.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException("Release manifest size/digest changed.");
+                    throw new MetadataValidationException("Release manifest size/digest changed.");
                 }
                 using var document = ParseJson(bytes);
                 metadata = metadata with { InstallerProtocol = ValidateManifest(document.RootElement, metadata) };
@@ -89,18 +89,23 @@ public sealed partial class GitHubReleaseMetadataClient(
                 if (final.Id != metadata.Id || final.Version != metadata.Version ||
                     !string.Equals(final.SourceRevision, metadata.SourceRevision, StringComparison.Ordinal) || !final.Assets.SequenceEqual(metadata.Assets))
                 {
-                    throw new InvalidDataException("Published release identity/assets changed during verification.");
+                    throw new MetadataValidationException("Published release identity/assets changed during verification.");
                 }
                 await VerifyTagAsync(metadata, linked.Token).ConfigureAwait(false);
                 linked.Token.ThrowIfCancellationRequested();
                 result = new(metadata.Version.CompareTo(current) > 0 ? ReleaseAvailability.Available : ReleaseAvailability.UpToDate,
-                    "Canonical published metadata is consistent. Installation requires separate exact-version approval; artifacts are unsigned.",
+                    "The published release information passed its consistency checks. Installing it needs separate approval of the exact version; the files are unsigned.",
                     attempted, time.GetUtcNow(), metadata);
             }
         }
         catch (MetadataRequestException exception)
         {
-            result = new(exception.Status, exception.Message, attempted, RetryAt: exception.RetryAt);
+            result = new(exception.Status,
+                "GitHub returned HTTP " + Number((int)exception.StatusCode) + ". "
+                    + (exception.Status == ReleaseAvailability.RateLimited
+                        ? "Release checks are deferred. Wait for the permitted check time in Maintenance before requesting another check."
+                        : "No verified up-to-date status is confirmed. Inspect the current check in Maintenance before requesting another check."),
+                attempted, RetryAt: exception.RetryAt);
         }
         catch (OperationCanceledException)
         {
@@ -109,8 +114,15 @@ public sealed partial class GitHubReleaseMetadataClient(
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException or HttpRequestException or IOException or RegexMatchTimeoutException)
         {
-            result = new(ReleaseAvailability.Unknown, exception is InvalidDataException
-                ? exception.Message : "Metadata transport/JSON failed: " + exception.GetType().Name + ".", attempted);
+            result = new(ReleaseAvailability.Unknown, (exception switch
+            {
+                MetadataValidationException validation => validation.UserMessage,
+                InvalidDataException => "The release information failed its consistency checks.",
+                JsonException => "The release information is not valid JSON.",
+                HttpRequestException => "The network request for release information failed.",
+                IOException => "The release information could not be read.",
+                _ => "Release-information verification exceeded its time limit.",
+            }) + " No verified up-to-date status is confirmed. Inspect the current check in Maintenance before requesting another check.", attempted);
         }
         CheckOutcome(logger, channel, result.Status);
         activity.Complete(result.VerifiedAt is not null ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
@@ -135,7 +147,7 @@ public sealed partial class GitHubReleaseMetadataClient(
             var records = document.RootElement;
             if (records.ValueKind != JsonValueKind.Array || records.GetArrayLength() > PageSize)
             {
-                throw new InvalidDataException("Release enumeration is malformed or exceeds its page bound.");
+                throw new MetadataValidationException("Release enumeration is malformed or exceeds its page bound.");
             }
             foreach (var record in records.EnumerateArray())
             {
@@ -144,8 +156,8 @@ public sealed partial class GitHubReleaseMetadataClient(
                 var tag = Text(record, "tag_name");
                 var version = ParseTag(tag);
                 if (prerelease != (version.Beta is not null))
-                { throw new InvalidDataException("Release prerelease flag conflicts with its canonical stable/beta version."); }
-                if (!tags.Add(tag)) { throw new InvalidDataException("Ambiguous duplicate published version."); }
+                { throw new MetadataValidationException("Release prerelease flag conflicts with its canonical stable/beta version."); }
+                if (!tags.Add(tag)) { throw new MetadataValidationException("Ambiguous duplicate published version."); }
                 if (bestVersion is null || version.CompareTo(bestVersion) > 0)
                 {
                     best = record.Clone();
@@ -154,7 +166,7 @@ public sealed partial class GitHubReleaseMetadataClient(
             }
             if (records.GetArrayLength() < PageSize) { return best; }
         }
-        throw new InvalidDataException("Preview enumeration reached its page bound; latest availability is Unknown.");
+        throw new MetadataValidationException("Preview enumeration reached its page bound; latest availability is Unknown.");
     }
 
     private static ReleaseMetadata ParseRelease(JsonElement record, ReleaseChannel channel, ReleaseArchitecture architecture)
@@ -164,28 +176,28 @@ public sealed partial class GitHubReleaseMetadataClient(
         if (Boolean(record, "draft") || Boolean(record, "prerelease") != (version.Beta is not null) ||
             channel == ReleaseChannel.Production && version.Beta is not null)
         {
-            throw new InvalidDataException("Release is not published in the requested stable/beta channel.");
+            throw new MetadataValidationException("Release is not published in the requested stable/beta channel.");
         }
         if (!string.Equals(Text(record, "url"), CanonicalRelease.ApiRoot + "/releases/" + Number(id), StringComparison.Ordinal) ||
             !string.Equals(Text(record, "html_url"), CanonicalRelease.Page(version).AbsoluteUri, StringComparison.Ordinal))
         {
-            throw new InvalidDataException("Release repository/page identity is not canonical.");
+            throw new MetadataValidationException("Release repository/page identity is not canonical.");
         }
         var source = Text(record, "target_commitish");
-        if (!ShaPattern().IsMatch(source)) { throw new InvalidDataException("Release source is not an immutable revision."); }
+        if (!ShaPattern().IsMatch(source)) { throw new MetadataValidationException("Release source is not an immutable revision."); }
         var body = Text(record, "body");
-        if (body.Length > 32_768) { throw new InvalidDataException("Release notes exceed the metadata bound."); }
+        if (body.Length > 32_768) { throw new MetadataValidationException("Release notes exceed the metadata bound."); }
         var markers = SourcePattern().Matches(body);
         if (markers.Count != 1 || !string.Equals(markers[0].Groups["source"].Value, source, StringComparison.Ordinal))
         {
-            throw new InvalidDataException("Release source marker is missing, ambiguous or changed.");
+            throw new MetadataValidationException("Release source marker is missing, ambiguous or changed.");
         }
         _ = Timestamp(record, "published_at");
         var names = CanonicalRelease.AssetNames(version);
         var assetsElement = Property(record, "assets");
         if (assetsElement.ValueKind != JsonValueKind.Array || assetsElement.GetArrayLength() != names.Count)
         {
-            throw new InvalidDataException("Release must contain exactly the nine published assets.");
+            throw new MetadataValidationException("Release must contain exactly the nine published assets.");
         }
         var assets = new List<ReleaseAsset>();
         var ids = new HashSet<long>();
@@ -202,7 +214,7 @@ public sealed partial class GitHubReleaseMetadataClient(
                 !string.Equals(Text(asset, "browser_download_url"), CanonicalRelease.RepositoryUrl + "/releases/download/v" + version.ToString() + "/" + name, StringComparison.Ordinal) ||
                 size > 2_147_483_648L || (name.EndsWith("-source-tools.zip", StringComparison.Ordinal) && size > 16_777_216))
             {
-                throw new InvalidDataException("Release asset name/ID/origin/state/size/digest is invalid or ambiguous.");
+                throw new MetadataValidationException("Release asset name/ID/origin/state/size/digest is invalid or ambiguous.");
             }
             assets.Add(new(assetId, name, size, digest[7..].ToLowerInvariant()));
         }
@@ -215,22 +227,22 @@ public sealed partial class GitHubReleaseMetadataClient(
             MaximumManifestBytes, false, token).ConfigureAwait(false));
         if (!string.Equals(Text(reference.RootElement, "ref"), "refs/tags/v" + metadata.Version.ToString(), StringComparison.Ordinal))
         {
-            throw new InvalidDataException("Tag identity changed.");
+            throw new MetadataValidationException("Tag identity changed.");
         }
         var target = Property(reference.RootElement, "object").Clone();
         for (var depth = 0; string.Equals(Text(target, "type"), "tag", StringComparison.Ordinal) && depth < 8; depth++)
         {
             var sha = Text(target, "sha");
-            if (!ShaPattern().IsMatch(sha)) { throw new InvalidDataException("Annotated tag revision is malformed."); }
+            if (!ShaPattern().IsMatch(sha)) { throw new MetadataValidationException("Annotated tag revision is malformed."); }
             using var tag = ParseJson(await GetAsync(new(CanonicalRelease.ApiRoot + "/git/tags/" + sha),
                 MaximumManifestBytes, false, token).ConfigureAwait(false));
-            if (!string.Equals(Text(tag.RootElement, "sha"), sha, StringComparison.Ordinal)) { throw new InvalidDataException("Annotated tag identity changed."); }
+            if (!string.Equals(Text(tag.RootElement, "sha"), sha, StringComparison.Ordinal)) { throw new MetadataValidationException("Annotated tag identity changed."); }
             target = Property(tag.RootElement, "object").Clone();
         }
         if (!string.Equals(Text(target, "type"), "commit", StringComparison.Ordinal) ||
             !string.Equals(Text(target, "sha"), metadata.SourceRevision, StringComparison.Ordinal))
         {
-            throw new InvalidDataException("Tag does not resolve to the exact release source revision.");
+            throw new MetadataValidationException("Tag does not resolve to the exact release source revision.");
         }
     }
 
@@ -241,12 +253,12 @@ public sealed partial class GitHubReleaseMetadataClient(
             !Boolean(manifest, "unsigned") || Boolean(manifest, "productionAccepted") ||
             !WorkflowPattern().IsMatch(Text(manifest, "workflowRun")))
         {
-            throw new InvalidDataException("Manifest conflicts with the exact unsigned POC release/source.");
+            throw new MetadataValidationException("Manifest conflicts with the exact unsigned POC release/source.");
         }
         var assets = Property(manifest, "assets");
         if (assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() != 7)
         {
-            throw new InvalidDataException("Manifest must describe exactly seven non-self/checksum assets.");
+            throw new MetadataValidationException("Manifest must describe exactly seven non-self/checksum assets.");
         }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var record in assets.EnumerateArray())
@@ -256,13 +268,13 @@ public sealed partial class GitHubReleaseMetadataClient(
             if (!seen.Add(name) || name is "release-manifest.json" or "SHA256SUMS.txt" || expected is null ||
                 !string.Equals(Text(record, "sha256"), expected.Sha256, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException("Manifest expected final-byte digest/name differs from release assets.");
+                throw new MetadataValidationException("Manifest expected final-byte digest/name differs from release assets.");
             }
         }
         var protocol = 0;
         if (manifest.TryGetProperty("installerProtocol", out var protocolValue)
             && (protocolValue.ValueKind != JsonValueKind.Number || !protocolValue.TryGetInt32(out protocol) || protocol < 0))
-        { throw new InvalidDataException("The installer lifecycle protocol declaration is malformed."); }
+        { throw new MetadataValidationException("The installer lifecycle protocol declaration is malformed."); }
         return protocol;
     }
 
@@ -272,10 +284,10 @@ public sealed partial class GitHubReleaseMetadataClient(
         lock (cacheGate) { cache.TryGetValue(uri, out cached); }
         using var request = CreateRequest(uri, manifest, cached?.ETag);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-        if (response.RequestMessage?.RequestUri != uri) { throw new InvalidDataException("An implicit metadata redirect is not admitted."); }
+        if (response.RequestMessage?.RequestUri != uri) { throw new MetadataValidationException("An implicit metadata redirect is not admitted."); }
         if (response.StatusCode == HttpStatusCode.NotModified)
         {
-            if (cached is null) { throw new InvalidDataException("Conditional response has no verified cached bytes."); }
+            if (cached is null) { throw new MetadataValidationException("Conditional response has no verified cached bytes."); }
             return cached.Bytes;
         }
         byte[] bytes;
@@ -285,11 +297,11 @@ public sealed partial class GitHubReleaseMetadataClient(
             // GitHub's public asset API redirects only the manifest to its asset CDN.
             if (!IsAssetRedirect(location))
             {
-                throw new InvalidDataException("Manifest redirect is not the admitted GitHub asset CDN.");
+                throw new MetadataValidationException("Manifest redirect is not the admitted GitHub asset CDN.");
             }
             using var redirectedRequest = CreateRequest(location!, true, null);
             using var redirected = await http.SendAsync(redirectedRequest, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            if (redirected.RequestMessage?.RequestUri != location) { throw new InvalidDataException("Implicit CDN redirect denied."); }
+            if (redirected.RequestMessage?.RequestUri != location) { throw new MetadataValidationException("Implicit CDN redirect denied."); }
             CheckStatus(redirected);
             bytes = await ReadBoundedAsync(redirected, limit, token).ConfigureAwait(false);
         }
@@ -327,12 +339,10 @@ public sealed partial class GitHubReleaseMetadataClient(
             }
             until = until < now.AddMinutes(1) ? now.AddMinutes(1) : until;
             until = until > now.AddHours(24) ? now.AddHours(24) : until;
-            throw new MetadataRequestException(ReleaseAvailability.RateLimited,
-                "GitHub returned " + Number((int)status) + "; check deferred by rate-limit/backoff.", until);
+            throw new MetadataRequestException(ReleaseAvailability.RateLimited, status, until);
         }
         throw new MetadataRequestException(status == HttpStatusCode.NotFound
-            ? ReleaseAvailability.Unavailable : ReleaseAvailability.Unknown,
-            "GitHub metadata returned HTTP " + Number((int)status) + "; no verified up-to-date claim.", null);
+            ? ReleaseAvailability.Unavailable : ReleaseAvailability.Unknown, status, null);
     }
 
     internal static bool IsAssetRedirect(Uri? location) =>
@@ -354,19 +364,19 @@ public sealed partial class GitHubReleaseMetadataClient(
 
     private static async Task<byte[]> ReadBoundedAsync(HttpResponseMessage response, int limit, CancellationToken token)
     {
-        if (response.Content.Headers.ContentLength > limit) { throw new InvalidDataException("Metadata Content-Length exceeds its bound."); }
+        if (response.Content.Headers.ContentLength > limit) { throw new MetadataValidationException("Metadata Content-Length exceeds its bound."); }
         using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
         int count;
         while ((count = await stream.ReadAsync(chunk, token).ConfigureAwait(false)) != 0)
         {
-            if (buffer.Length + count > limit) { throw new InvalidDataException("Metadata body exceeds its streaming bound."); }
+            if (buffer.Length + count > limit) { throw new MetadataValidationException("Metadata body exceeds its streaming bound."); }
             await buffer.WriteAsync(chunk.AsMemory(0, count), token).ConfigureAwait(false);
         }
         if (response.Content.Headers.ContentLength is { } length && buffer.Length != length)
         {
-            throw new InvalidDataException("Metadata Content-Length changed.");
+            throw new MetadataValidationException("Metadata Content-Length changed.");
         }
         return buffer.ToArray();
     }
@@ -385,7 +395,7 @@ public sealed partial class GitHubReleaseMetadataClient(
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in element.EnumerateObject())
             {
-                if (!names.Add(property.Name)) { throw new InvalidDataException("Duplicate JSON property is not admitted."); }
+                if (!names.Add(property.Name)) { throw new MetadataValidationException("Duplicate JSON property is not admitted."); }
                 RejectDuplicateProperties(property.Value);
             }
         }
@@ -397,28 +407,34 @@ public sealed partial class GitHubReleaseMetadataClient(
 
     private static JsonElement Property(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value)
-            ? value : throw new InvalidDataException("Required metadata field is missing: " + name + ".");
+            ? value : throw new MetadataValidationException("Required metadata field is missing: " + name + ".");
     private static string Text(JsonElement element, string name) => Property(element, name) is { ValueKind: JsonValueKind.String } value
-        ? value.GetString()! : throw new InvalidDataException("Metadata field must be text: " + name + ".");
+        ? value.GetString()! : throw new MetadataValidationException("Metadata field must be text: " + name + ".");
     private static bool Boolean(JsonElement element, string name) => Property(element, name).ValueKind switch
     {
         JsonValueKind.True => true, JsonValueKind.False => false,
-        _ => throw new InvalidDataException("Metadata field must be a boolean: " + name + "."),
+        _ => throw new MetadataValidationException("Metadata field must be a boolean: " + name + "."),
     };
     private static long Positive(JsonElement element, string name) =>
         Property(element, name) is { ValueKind: JsonValueKind.Number } number && number.TryGetInt64(out var value) && value > 0
-            ? value : throw new InvalidDataException("Metadata field must be a positive integer: " + name + ".");
+            ? value : throw new MetadataValidationException("Metadata field must be a positive integer: " + name + ".");
     private static DateTimeOffset Timestamp(JsonElement element, string name) =>
         DateTimeOffset.TryParse(Text(element, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value)
-            ? value : throw new InvalidDataException("Publication timestamp is malformed.");
+            ? value : throw new MetadataValidationException("Publication timestamp is malformed.");
     private static ReleaseVersion ParseTag(string tag) => tag.StartsWith('v')
-        ? ReleaseVersion.Parse(tag[1..]) : throw new InvalidDataException("Release tag is not canonical.");
+        ? ReleaseVersion.Parse(tag[1..]) : throw new MetadataValidationException("Release tag is not canonical.");
     private static string Number(long number) => number.ToString(CultureInfo.InvariantCulture);
 
     private sealed record CachedResponse(string ETag, byte[] Bytes);
-    private sealed class MetadataRequestException(ReleaseAvailability status, string message, DateTimeOffset? retryAt) : Exception(message)
+    private sealed class MetadataValidationException(string userMessage) : IOException("Release metadata validation failed.")
+    {
+        public string UserMessage { get; } = userMessage;
+    }
+
+    private sealed class MetadataRequestException(ReleaseAvailability status, HttpStatusCode statusCode, DateTimeOffset? retryAt) : Exception("Release metadata request failed.")
     {
         public ReleaseAvailability Status { get; } = status;
+        public HttpStatusCode StatusCode { get; } = statusCode;
         public DateTimeOffset? RetryAt { get; } = retryAt;
     }
 

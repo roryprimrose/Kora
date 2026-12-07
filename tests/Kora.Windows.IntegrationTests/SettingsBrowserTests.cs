@@ -12,7 +12,77 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SettingsBrowserTests
 {
-    private static readonly string[] ExactQueries = ["test.option", "TEST.OPTION", "test.legacy-option", "Specific setting"];
+    private static readonly string[] ExactQueries = ["test.option", "TEST.OPTION", "Specific setting"];
+
+    [Fact]
+    public async Task LeadingNamespacesSelectTheirTreeNodeAndExcludeIncidentalWordsAndSegmentPrefixes()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            static Border Setting(string id, string group, string title)
+            {
+                var control = new Border { Child = new TextBlock { Text = title, Classes = { "settings-title" } } };
+                SettingsSearch.SetId(control, id);
+                SettingsSearch.SetGroup(control, group);
+                return control;
+            }
+            var show = Setting("settings.appearance.presence.show", "Presence", "Show presence");
+            var size = Setting("settings.appearance.presence.size", "Presence", "Presence size");
+            var theme = Setting("settings.appearance.theme-and-reading.theme", "Theme and reading", "Theme");
+            var other = Setting("settings.responses.output.mode", "Output", "settings.appearance.presence");
+            var prefix = Setting("settings.appearance.presence-extra.show", "Presence extra", "Other presence");
+            using var browser = new SettingsBrowser
+            {
+                Items =
+                {
+                    new SettingsPage { Header = "Appearance", Content = new StackPanel { Children = { show, size, theme, prefix } } },
+                    new SettingsPage { Header = "Responses", Content = other },
+                },
+            };
+            browser.Initialize();
+            browser.SelectedItem = browser.Items[1];
+            browser.ShowFilter("settings.appearance");
+            browser.MatchCount.Should().Be(4);
+            ((TreeViewItem)browser.SectionTree.SelectedItem!).Header.Should().Be("Appearance");
+            browser.ShowFilter(" SETTINGS.APPEARANCE.PRESENCE ");
+            browser.MatchCount.Should().Be(2);
+            ((TreeViewItem)browser.SectionTree.SelectedItem!).Header.Should().Be("Presence");
+            browser.IsSettingVisible("settings.responses.output.mode").Should().BeFalse();
+            browser.IsSettingVisible("settings.appearance.presence-extra.show").Should().BeFalse();
+            browser.ShowFilter("settings.appearance.presence.show");
+            browser.MatchCount.Should().Be(1);
+            browser.ExactSettingId.Should().Be("settings.appearance.presence.show");
+            browser.ShowFilter("appearance.presence.show");
+            browser.MatchCount.Should().Be(0, "old full IDs are not compatibility aliases or keyword searches");
+            browser.ShowFilter("settings.appearance.pres");
+            browser.MatchCount.Should().Be(0, "partial segments are not namespace paths");
+            browser.ShowFilter("appearance.presence");
+            browser.MatchCount.Should().Be(0, "dotted namespace paths require the settings prefix");
+            browser.ShowFilter("appearance");
+            browser.MatchCount.Should().Be(4, "plain page names still select their section");
+            browser.ShowFilter("settings");
+            browser.MatchCount.Should().Be(5);
+        });
+    }
+
+    [Fact]
+    public async Task PageOnlyNamespaceOpensStatusPages()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var status = new TextBlock { Text = "Ready" };
+            SettingsSearch.SetId(status, "settings.readiness");
+            var readiness = new SettingsPage { Header = "Readiness", ShowsSettingCount = false, Content = status };
+            using var browser = new SettingsBrowser { Items = { readiness } };
+            browser.Initialize();
+            browser.ShowFilter("readiness");
+            browser.SelectedItem.Should().BeSameAs(readiness);
+            browser.IsSettingVisible("settings.readiness").Should().BeTrue();
+            browser.ShowFilter("settings.readiness");
+            browser.SelectedItem.Should().BeSameAs(readiness);
+            browser.IsSettingVisible("settings.readiness").Should().BeTrue();
+        });
+    }
 
     [Fact]
     public async Task ExactIdsAndTitlesExcludeIncidentalDescriptionMatchesAndIdPrefixes()
@@ -22,7 +92,6 @@ public sealed class SettingsBrowserTests
             var first = new Border { Child = new TextBlock { Text = "Specific setting", Classes = { "settings-title" } } };
             var other = new Border { Child = new TextBlock { Text = "Specific setting test.option", Classes = { "settings-description" } } };
             SettingsSearch.SetId(first, "test.option");
-            SettingsSearch.SetAliases(first, "test.legacy-option");
             SettingsSearch.SetId(other, "test.option-extra");
             using var browser = new SettingsBrowser
             {
@@ -75,18 +144,15 @@ public sealed class SettingsBrowserTests
         });
     }
 
-    [Theory]
-    [InlineData("TEST.OPTION", "")]
-    [InlineData("test.other", "test.option")]
-    public async Task DuplicateIdsAndAliasCollisionsFailExplicitly(string otherId, string otherAlias)
+    [Fact]
+    public async Task DuplicateIdsFailExplicitlyIgnoringCase()
     {
         await HeadlessSession.RunAsync(() =>
         {
             var first = new Border();
             var second = new Border();
             SettingsSearch.SetId(first, "test.option");
-            SettingsSearch.SetId(second, otherId);
-            SettingsSearch.SetAliases(second, otherAlias);
+            SettingsSearch.SetId(second, "TEST.OPTION");
             using var browser = new SettingsBrowser
             {
                 Items = { new SettingsPage { Header = "Test", Content = new StackPanel { Children = { first, second } } } },
@@ -96,10 +162,10 @@ public sealed class SettingsBrowserTests
     }
 
     [Theory]
-    [InlineData("APPEARANCE.THEME", "appearance.theme")]
-    [InlineData("reading text size", "appearance.reader-text-scale")]
-    [InlineData("stop the presence dots", "appearance.reduced-motion")]
-    [InlineData("speech.windows-rate", "speech.windows-rate")]
+    [InlineData("SETTINGS.APPEARANCE.THEME-AND-READING.THEME", "settings.appearance.theme-and-reading.theme")]
+    [InlineData("reading text size", "settings.appearance.theme-and-reading.reader-text-scale")]
+    [InlineData("stop the presence dots", "settings.appearance.theme-and-reading.reduced-motion")]
+    [InlineData("settings.speech-audio.output.windows-rate", "settings.speech-audio.output.windows-rate")]
     public async Task SearchMatchesIdsTitlesAndDescriptionsAcrossPages(string query, string id)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -202,7 +268,7 @@ public sealed class SettingsBrowserTests
                 f.Main.AssistantNameInput = "Unsaved Vega";
                 browser.Filter = "Unsaved Vega";
                 Dispatcher.UIThread.RunJobs();
-                browser.IsSettingVisible("assistant.name").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.input.name").Should().BeTrue();
                 browser.MatchCount.Should().Be(1);
                 f.Main.AssistantNameInput = "Unsaved Orion";
                 Dispatcher.UIThread.RunJobs();
@@ -214,11 +280,11 @@ public sealed class SettingsBrowserTests
                 var presence = appearance.Items.Cast<TreeViewItem>().Single(item => item.Header is "Presence");
                 browser.SectionTree.SelectedItem = presence;
                 Dispatcher.UIThread.RunJobs();
-                browser.IsSettingVisible("appearance.speech-scaling").Should().BeTrue();
-                browser.IsSettingVisible("speech.windows-rate").Should().BeFalse();
-                browser.IsSettingVisible("appearance.theme").Should().BeFalse();
+                browser.IsSettingVisible("settings.appearance.presence.speech-scaling").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeFalse();
+                browser.IsSettingVisible("settings.appearance.theme-and-reading.theme").Should().BeFalse();
                 browser.SectionTree.SelectedItem = all;
-                browser.IsSettingVisible("speech.windows-rate").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue();
                 browser.Filter.Should().Be("speech");
                 browser.Filter = string.Empty;
                 Dispatcher.UIThread.RunJobs();
@@ -252,7 +318,7 @@ public sealed class SettingsBrowserTests
                 var output = speech.Items.Cast<TreeViewItem>().Single(item => item.Header is "Output");
                 var setup = speech.Items.Cast<TreeViewItem>().Single(item => item.Header is "Setup");
 
-                browser.Filter = "speech.windows-rate";
+                browser.Filter = "settings.speech-audio.output.windows-rate";
                 Dispatcher.UIThread.RunJobs();
                 browser.MatchCount.Should().Be(1);
                 all.Items.Cast<TreeViewItem>().Where(item => item.IsEffectivelyVisible).Should().Equal(speech);
@@ -264,11 +330,11 @@ public sealed class SettingsBrowserTests
                 Dispatcher.UIThread.RunJobs();
                 browser.SectionTree.SelectedItem = presence;
                 Dispatcher.UIThread.RunJobs();
-                browser.IsSettingVisible("speech.windows-rate").Should().BeFalse();
+                browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeFalse();
                 speech.IsEffectivelyVisible.Should().BeTrue("matching alternatives must remain available outside the selected section");
                 output.IsEffectivelyVisible.Should().BeTrue();
                 browser.SectionTree.SelectedItem = output;
-                browser.IsSettingVisible("speech.windows-rate").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue();
                 presence.IsEffectivelyVisible.Should().BeTrue();
                 browser.Filter.Should().Be("speech");
 
@@ -343,12 +409,12 @@ public sealed class SettingsBrowserTests
                 var saved = f.Main.SavedPlaybackVolume;
                 f.Main.SelectedPlaybackVolume = 73;
                 browser.ShowFilter("73");
-                browser.IsSettingVisible("speech.playback-volume").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.playback-volume").Should().BeTrue();
                 f.Main.SavedPlaybackVolume.Should().Be(saved);
                 var zone = f.Main.QuietHoursZones[^1];
                 f.Main.QuietHoursZone = zone;
                 browser.ShowFilter(zone);
-                browser.IsSettingVisible("notices.quiet-hours").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.quiet-hours.quiet-hours").Should().BeTrue();
                 browser.ShowFilter("no-matching-setting");
                 browser.MatchCount.Should().Be(0);
                 browser.ShowFilter("73");
@@ -382,7 +448,7 @@ public sealed class SettingsBrowserTests
                 browser.ShowFilter("voice speed");
                 browser.SearchField.Text.Should().Be("voice speed");
                 browser.SelectedItem.Should().BeNull();
-                browser.IsSettingVisible("speech.windows-rate").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue();
             }
             finally { window.Close(); }
         });

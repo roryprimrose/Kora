@@ -89,9 +89,12 @@ public sealed partial class MainViewModel
             {
                 if (!eligible() || navigation is null || !navigation.TryOpen(surface, eligible, command.PackageId))
                 {
-                    Transcript = surface == SkillReviewSurface.RuntimeSetup
-                        ? "Kora couldn't open PowerShell setup for built-in skills. Open Settings > Readiness and use the PowerShell card's menu."
-                        : "Skill review navigation is unavailable; no inspector was confirmed opened.";
+                    ReportTranscriptFeedback(surface == SkillReviewSurface.RuntimeSetup
+                        ? $"{AssistantName} couldn't open PowerShell setup for built-in skills. Open Settings > Readiness and use the PowerShell card's menu."
+                        : "Skill review navigation is unavailable; no inspector was confirmed opened.",
+                        actions: surface == SkillReviewSurface.RuntimeSetup
+                            ? [new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness")]
+                            : null);
                     return;
                 }
                 Transcript = surface switch

@@ -107,7 +107,7 @@ public sealed partial class MainViewModelTests
             if (loss is "voice-timeout-source" or "voice-timeout-review")
             {
                 message = message with { AssistantResponse = message.AssistantResponse! with
-                    { Body = "set appearance.response-timeout to 15" } };
+                    { Body = "set settings.appearance.response-window.response-timeout to 15" } };
             }
             var auditCount = f.Audit.Events.Count;
             var current = true;
@@ -170,11 +170,11 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         try
         {
-            await f.RunAsync("set appearance.theme to dark");
+            await f.RunAsync("set settings.appearance.theme-and-reading.theme to dark");
             f.CallState.SetState(call);
             await f.Dispatcher.LastInvocation;
             var message = AppearanceSuggestionMessage();
-            message = message with { AssistantResponse = message.AssistantResponse! with { Body = "reset appearance.theme" } };
+            message = message with { AssistantResponse = message.AssistantResponse! with { Body = "reset settings.appearance.theme-and-reading.theme" } };
             var auditCount = f.Audit.Events.Count;
             AppearanceSuggestionReview review;
             using (AppearanceSuggestionInput(message))

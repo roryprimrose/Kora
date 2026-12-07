@@ -19,11 +19,11 @@ public sealed partial class MainViewModelTests
         f.FeedbackPreferences.Value = InCallFeedbackMode.Inherit;
         await f.ViewModel.InitializeAsync();
         f.ViewModel.BindInCallFeedbackNativeLifetime(static () => true);
-        await f.RunAsync("get calls.feedback-mode");
+        await f.RunAsync("get settings.calls.output.feedback-mode");
         f.ViewModel.BindCallVoiceActivationNativeLifetime(true);
         if (bindEnablement) { BindCallVoiceEnablement(f, store: enablementStore); }
         f.ViewModel.BindSpokenAlwaysApprovalsNativeLifetime(static () => true);
-        await f.RaiseActivatedTranscriptAsync("Kora, get calls.spoken-approvals", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, get settings.calls.input.spoken-approvals", 1);
         f.PrivacyObservation.Current = f.PrivacyObservation.Current;
         f.TextToSpeech.ClearSpokenResponse();
         return f;
@@ -54,13 +54,13 @@ public sealed partial class MainViewModelTests
         var f = await CallSettingsVoiceFixture(store);
         store.Values.Clear();
         f.ViewModel.BindCallVoiceActivationNativeLifetime(nativeOpen);
-        await RunCallSettingVoice(f, "set calls.voice-activation to On");
+        await RunCallSettingVoice(f, "set settings.calls.input.voice-activation to On");
         f.TextToSpeech.SpokenText.Should().Contain("Voice enabling refused").And.Contain("Allow voice to enable call voice activation");
-        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        await RunCallSettingVoice(f, "confirm settings.calls.input.voice-activation");
         f.CallPreferences.SaveCalls.Should().Be(0);
-        await RunCallSettingVoice(f, "set calls.voice-activation to Off");
+        await RunCallSettingVoice(f, "set settings.calls.input.voice-activation to Off");
         f.TextToSpeech.SpokenText.Should().Contain("Proposed Off");
-        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        await RunCallSettingVoice(f, "confirm settings.calls.input.voice-activation");
         f.ViewModel.AllowVoiceActivationDuringCalls.Should().BeFalse();
         f.Audit.Events.Should().Contain(e => e.ActionId == "call.setting.voice-readback"
             && e.Initiator == SecurityAuditInitiator.VoiceCommand && e.Outcome == SecurityAuditOutcome.Denied);
@@ -73,10 +73,10 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
         f.ViewModel.BindCallVoiceActivationNativeLifetime(false);
         var saves = f.CallPreferences.SaveCalls;
-        await RunCallSettingVoice(f, "set calls.voice-activation to On");
-        f.TextToSpeech.SpokenText.Should().Contain("Call audio may be captured").And.Contain("confirm calls.voice-activation");
+        await RunCallSettingVoice(f, "set settings.calls.input.voice-activation to On");
+        f.TextToSpeech.SpokenText.Should().Contain("Call audio may be captured").And.Contain("confirm settings.calls.input.voice-activation");
         f.CallPreferences.SaveCalls.Should().Be(saves);
-        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        await RunCallSettingVoice(f, "confirm settings.calls.input.voice-activation");
         f.ViewModel.AllowVoiceActivationDuringCalls.Should().BeTrue();
         f.CallPreferences.SaveCalls.Should().Be(saves + 1);
     }
@@ -85,7 +85,7 @@ public sealed partial class MainViewModelTests
     public async Task Unbound_opt_in_cannot_authorize_voice_on()
     {
         var f = await CallSettingsVoiceFixture(bindEnablement: false);
-        await RunCallSettingVoice(f, "set calls.voice-activation to On");
+        await RunCallSettingVoice(f, "set settings.calls.input.voice-activation to On");
         f.TextToSpeech.SpokenText.Should().Contain("Voice enabling refused");
         f.CallPreferences.SaveCalls.Should().Be(0);
     }
@@ -108,7 +108,7 @@ public sealed partial class MainViewModelTests
         try
         {
             await entered.Task;
-            await RunCallSettingVoice(f, "set calls.voice-activation to On");
+            await RunCallSettingVoice(f, "set settings.calls.input.voice-activation to On");
             f.TextToSpeech.SpokenText.Should().Contain("Voice enabling refused");
             f.CallPreferences.SaveCalls.Should().Be(0);
         }
@@ -126,10 +126,10 @@ public sealed partial class MainViewModelTests
         var f = await CallSettingsVoiceFixture(store);
         await f.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
         var saves = f.CallPreferences.SaveCalls;
-        await RunCallSettingVoice(f, "set calls.voice-activation to On");
+        await RunCallSettingVoice(f, "set settings.calls.input.voice-activation to On");
         if (value is "pending") { new LocalCallVoiceActivationVoiceEnablementPreferences(store).BeginWrite(); }
         else { store.Values[Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName] = value; }
-        await RunCallSettingVoice(f, "confirm calls.voice-activation");
+        await RunCallSettingVoice(f, "confirm settings.calls.input.voice-activation");
         f.CallPreferences.SaveCalls.Should().Be(saves);
         f.ViewModel.Transcript.Should().NotStartWith("Saved");
     }
@@ -183,11 +183,11 @@ public sealed partial class MainViewModelTests
         if (change is "readback") { f.TextToSpeech.SpeakException = new IOException("synthetic"); }
         if (change is "mute") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
         if (change is "native") { f.ViewModel.BindSpokenAlwaysApprovalsNativeLifetime(static () => false); }
-        await RunCallSettingVoice(f, "set calls.spoken-always-approvals to On");
+        await RunCallSettingVoice(f, "set settings.calls.input.spoken-always-approvals to On");
         if (change is "call") { f.CallState.SetState(CallState.Suspected); await f.ViewModel.CallClosureTask; }
         if (change is "privacy") { f.Session.IsUnlocked = false; }
         if (change is "owner") { f.ViewModel.BindCallOwnershipGate(static () => false); }
-        if (change is "name") { await f.RunAsync("set assistant.name to Nova"); }
+        if (change is "name") { await f.RunAsync("set settings.speech-audio.input.name to Nova"); }
         if (change is "saved") { f.CallPreferences.Settings = new(false, false); }
         if (change is "requested-audit")
         {
@@ -197,7 +197,7 @@ public sealed partial class MainViewModelTests
                 { f.ViewModel.BindCallOwnershipGate(static () => false); }
             };
         }
-        await RunCallSettingVoice(f, change is "wrong-target" ? "confirm calls.spoken-approvals" : "confirm calls.spoken-always-approvals");
+        await RunCallSettingVoice(f, change is "wrong-target" ? "confirm settings.calls.input.spoken-approvals" : "confirm settings.calls.input.spoken-always-approvals");
         f.CallPreferences.SaveCalls.Should().Be(0);
         f.Audit.Events.Should().NotContain(e => e.ActionId == "configuration.call-aware-policy" && e.Outcome == SecurityAuditOutcome.Succeeded);
     }
@@ -224,10 +224,10 @@ public sealed partial class MainViewModelTests
     public async Task VoiceCallSettingActivatedTranscriptsUseTheRegisteredSharedDispatch()
     {
         var f = await CallSettingsVoiceFixture();
-        await f.RaiseActivatedTranscriptAsync("Kora, set calls.spoken-approvals to On", 0.9f);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.calls.input.spoken-approvals to On", 0.9f);
         f.CallPreferences.SaveCalls.Should().Be(0);
-        f.TextToSpeech.SpokenText.Should().Contain("confirm calls.spoken-approvals");
-        await f.RaiseActivatedTranscriptAsync("Kora, confirm calls.spoken-approvals", 0.9f);
+        f.TextToSpeech.SpokenText.Should().Contain("confirm settings.calls.input.spoken-approvals");
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm settings.calls.input.spoken-approvals", 0.9f);
         f.CallPreferences.SaveCalls.Should().Be(1, f.ViewModel.Transcript);
         f.CallPreferences.Settings!.AllowSpokenApprovalsDuringCalls.Should().BeTrue();
     }
@@ -243,7 +243,7 @@ public sealed partial class MainViewModelTests
     public async Task VoiceCallSettingRejectsUnadmittedInputAndMalformedInternalCommands(string failure)
     {
         var f = await CallSettingsVoiceFixture();
-        var command = InCallFeedbackCommand.Parse("set calls.spoken-approvals to On", "Kora")!;
+        var command = InCallFeedbackCommand.Parse("set settings.calls.input.spoken-approvals to On", "Kora")!;
         command = failure switch
         {
             "unknown-target" => command with { SettingId = "calls.unknown" },
@@ -268,16 +268,16 @@ public sealed partial class MainViewModelTests
         var f = await CallSettingsVoiceFixture();
         f.TextToSpeech.SpeakStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = f.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var review = RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+        var review = RunCallSettingVoice(f, "set settings.calls.input.spoken-approvals to On");
         await f.TextToSpeech.SpeakStarted.Task;
-        await RunCallSettingVoice(f, "get calls.voice-activation");
+        await RunCallSettingVoice(f, "get settings.calls.input.voice-activation");
         f.ViewModel.Transcript.Should().Contain("refused");
-        await RunCallSettingVoice(f, "cancel calls.spoken-approvals");
+        await RunCallSettingVoice(f, "cancel settings.calls.input.spoken-approvals");
         release.SetResult();
         await review;
-        await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+        await RunCallSettingVoice(f, "confirm settings.calls.input.spoken-approvals");
         f.CallPreferences.SaveCalls.Should().Be(0);
-        await RunCallSettingVoice(f, "cancel calls.spoken-always-approvals");
+        await RunCallSettingVoice(f, "cancel settings.calls.input.spoken-always-approvals");
         f.ViewModel.Transcript.Should().Contain("Cancelled");
     }
 
@@ -314,20 +314,20 @@ public sealed partial class MainViewModelTests
     public async Task VoiceCallSettingUnchangedOnAndCancelledAuditFailureDoNotMintNewAuthority()
     {
         var f = await CallSettingsVoiceFixture();
-        await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
-        await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+        await RunCallSettingVoice(f, "set settings.calls.input.spoken-approvals to On");
+        await RunCallSettingVoice(f, "confirm settings.calls.input.spoken-approvals");
         var saves = f.CallPreferences.SaveCalls;
         BindSpeechSuggestions(f);
-        await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+        await RunCallSettingVoice(f, "set settings.calls.input.spoken-approvals to On");
         f.TextToSpeech.SpokenText.Should().Contain("Protection is not reduced");
         f.Audit.BeforeWrite = e =>
         {
             if (e.ActionId is "call.setting.voice-cancel") { throw new IOException("synthetic"); }
         };
-        await RunCallSettingVoice(f, "cancel calls.spoken-approvals");
+        await RunCallSettingVoice(f, "cancel settings.calls.input.spoken-approvals");
         f.ViewModel.Transcript.Should().Contain("audit is unconfirmed");
         f.Audit.BeforeWrite = null;
-        await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+        await RunCallSettingVoice(f, "confirm settings.calls.input.spoken-approvals");
         f.CallPreferences.SaveCalls.Should().Be(saves);
     }
 
@@ -342,13 +342,13 @@ public sealed partial class MainViewModelTests
         var f = await CallSettingsVoiceFixture();
         if (approvals)
         {
-            await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
-            await RunCallSettingVoice(f, "confirm calls.spoken-approvals");
+            await RunCallSettingVoice(f, "set settings.calls.input.spoken-approvals to On");
+            await RunCallSettingVoice(f, "confirm settings.calls.input.spoken-approvals");
         }
         if (always)
         {
-            await RunCallSettingVoice(f, "set calls.spoken-always-approvals to On");
-            await RunCallSettingVoice(f, "confirm calls.spoken-always-approvals");
+            await RunCallSettingVoice(f, "set settings.calls.input.spoken-always-approvals to On");
+            await RunCallSettingVoice(f, "confirm settings.calls.input.spoken-always-approvals");
         }
         f.CallState.SetState(CallState.Active);
         await f.ViewModel.CallClosureTask;
@@ -372,7 +372,7 @@ public sealed partial class MainViewModelTests
             if (args.PropertyName is nameof(f.ViewModel.IsSpeaking) && !f.ViewModel.IsSpeaking)
             { f.ViewModel.BindCallOwnershipGate(static () => false); }
         };
-        await RunCallSettingVoice(f, "set calls.spoken-approvals to On");
+        await RunCallSettingVoice(f, "set settings.calls.input.spoken-approvals to On");
         f.ViewModel.Transcript.Should().Contain("unconfirmed");
         f.CallPreferences.SaveCalls.Should().Be(0);
         f.Audit.Events.Should().Contain(e => e.ActionId == "call.setting.voice-readback"
@@ -404,7 +404,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         await details.PresentAsync();
         var preview = fixture.ViewModel.ResponseBody;
-        await fixture.RunAsync("set calls.feedback-mode to Voice");
+        await fixture.RunAsync("set settings.calls.output.feedback-mode to Voice");
         await fixture.ViewModel.ResetInCallFeedbackCommand.ExecuteAsync();
         fixture.ViewModel.ResponseBody.Should().Be(preview);
         fixture.FeedbackPreferences.Value.Should().BeNull();
@@ -427,9 +427,9 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("Kora, list call feedback settings");
         fixture.ViewModel.ResponseBody.Should().Contain("\"default\":\"UI\"").And.Contain("\"source\":\"default\"")
             .And.Contain("\"saved\":null").And.Contain("\"applied\":false");
-        await fixture.RunAsync("set calls.feedback-mode to Both");
+        await fixture.RunAsync("set settings.calls.output.feedback-mode to Both");
         fixture.FeedbackPreferences.Value.Should().Be(InCallFeedbackMode.Both);
-        await fixture.RunAsync("status calls.feedback-mode");
+        await fixture.RunAsync("status settings.calls.output.feedback-mode");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"saved\"").And.Contain("\"desired\":\"Both\"");
         await fixture.ViewModel.RefreshInCallFeedbackCommand.ExecuteAsync();
         fixture.ViewModel.SelectedInCallFeedbackChoice = fixture.ViewModel.InCallFeedbackChoices.Single(choice => choice.Mode == InCallFeedbackMode.Voice);
@@ -439,12 +439,12 @@ public sealed partial class MainViewModelTests
         fixture.FeedbackPreferences.Value.Should().BeNull();
         fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Using the default");
         fixture.Voice.StartCalls.Should().Be(starts);
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.TextToSpeech.ClearSpokenResponse();
-        await fixture.RaiseActivatedTranscriptAsync("Nova, set calls.feedback-mode to Inherit", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Nova, set settings.calls.output.feedback-mode to Inherit", 1);
         fixture.FeedbackPreferences.Value.Should().Be(InCallFeedbackMode.Inherit);
-        fixture.Voice.StartedPhrases.Should().Contain("Nova set calls.feedback-mode to Inherit");
-        await fixture.RaiseActivatedTranscriptAsync("Nova, reset calls.feedback-mode", 1);
+        fixture.Voice.StartedPhrases.Should().Contain("Nova set settings.calls.output.feedback-mode to Inherit");
+        await fixture.RaiseActivatedTranscriptAsync("Nova, reset settings.calls.output.feedback-mode", 1);
         fixture.FeedbackPreferences.Value.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.AudioPreferences.SavedMicrophoneId.Should().BeNull();
@@ -485,7 +485,7 @@ public sealed partial class MainViewModelTests
             fixture.ViewModel.IsSpeechResponseEnabled.Should().BeFalse();
             fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         }
-        await fixture.RunAsync("get calls.feedback-mode");
+        await fixture.RunAsync("get settings.calls.output.feedback-mode");
         fixture.ViewModel.ResponseBody.Should().Contain("\"effective\":\"" + expected + "\"");
         fixture.ViewModel.QueueResponseMode.Should().Be(ResponseOutputMode.VisualOnly);
         fixture.ViewModel.TaskResponseMode.Should().Be(ResponseOutputMode.Hybrid);
@@ -515,7 +515,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"denied\"");
         fixture.Audit.Events.Should().Contain(item => item.ActionId == "configuration.in-call-feedback"
             && item.Initiator == SecurityAuditInitiator.VoiceCommand && item.Outcome == SecurityAuditOutcome.Denied);
-        await fixture.RunAsync("set calls.feedback-mode to Voice");
+        await fixture.RunAsync("set settings.calls.output.feedback-mode to Voice");
         fixture.FeedbackPreferences.Value.Should().Be(InCallFeedbackMode.Voice);
         fixture.ViewModel.AreReusableGrantsIgnored.Should().BeFalse();
         fixture.CallState.SetState(CallState.Unavailable);
@@ -546,7 +546,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsSpeaking.Should().BeFalse();
         fixture.ViewModel.ResponseBody.Should().Be(original);
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
-        await fixture.RunAsync("set calls.feedback-mode to Voice");
+        await fixture.RunAsync("set settings.calls.output.feedback-mode to Voice");
         fixture.ViewModel.IsSpeechResponseEnabled.Should().BeTrue();
         fixture.CallState.SetState(CallState.Unknown);
         await fixture.ViewModel.CallClosureTask;
@@ -573,14 +573,14 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.RefreshInCallFeedbackCommand.ExecuteAsync();
         var choice = fixture.ViewModel.InCallFeedbackChoices[0];
         if (stage is "native") { fixture.ViewModel.BindInCallFeedbackNativeLifetime(static () => true); }
-        if (stage is "name") { await fixture.RunAsync("set assistant.name to Nova"); }
+        if (stage is "name") { await fixture.RunAsync("set settings.speech-audio.input.name to Nova"); }
         if (stage is "call") { fixture.CallState.SetState(CallState.Active); await fixture.ViewModel.CallClosureTask; }
         if (stage is "session") { fixture.ManualCallStore.Authority = fixture.ManualCallStore.Authority! with { SessionId = new(Guid.NewGuid()) }; }
         if (stage is "generation") { fixture.ManualCallStore.Authority = fixture.ManualCallStore.Authority! with { Generation = new(2) }; }
         fixture.ViewModel.SelectedInCallFeedbackChoice = choice;
         await fixture.ViewModel.SaveInCallFeedbackCommand.ExecuteAsync();
         fixture.FeedbackPreferences.Value.Should().BeNull();
-        fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.InCallFeedbackStatus.Should().Be("This setting could not be used. Call feedback or admission/evidence is unconfirmed. Inspect saved state and audit/intent receipts before explicit repair and refresh; full visual remains, no automatic retry.");
 
     }
 
@@ -614,17 +614,17 @@ public sealed partial class MainViewModelTests
         missing.ViewModel.InCallFeedbackChoices.Should().BeEmpty();
         missing.ViewModel.InCallFeedbackStatus.Should().Contain("unavailable");
         missing.ViewModel.CanInspectInCallFeedback.Should().BeFalse();
-        await missing.RunAsync("reset calls.feedback-mode");
+        await missing.RunAsync("reset settings.calls.output.feedback-mode");
         var fixture = new Fixture(enableInCallFeedback: true, feedbackReadFailure: new InvalidDataException("corrupt"));
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         fixture.ViewModel.CanChangeInCallFeedbackNative.Should().BeFalse();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
-        await fixture.RunAsync("get calls.feedback-mode");
+        await fixture.RunAsync("get settings.calls.output.feedback-mode");
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.FeedbackPreferences.ReadFailure = null;
-        await fixture.RunAsync("set calls.feedback-mode to 0");
+        await fixture.RunAsync("set settings.calls.output.feedback-mode to 0");
         fixture.ViewModel.ResponseTitle.Should().Be("Clarify the call feedback setting.");
         await fixture.ViewModel.RefreshInCallFeedbackCommand.ExecuteAsync();
         fixture.ViewModel.BindInCallFeedbackNativeLifetime(static () => false);
@@ -636,7 +636,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ExecuteInCallFeedbackCommandAsync(new(AppearanceCommandOperation.Reset),
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancelled.Token);
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
-        fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.InCallFeedbackStatus.Should().Be("This setting could not be used. Call feedback or admission/evidence is unconfirmed. Inspect saved state and audit/intent receipts before explicit repair and refresh; full visual remains, no automatic retry.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.ResetInCallFeedbackCommand.ExecuteAsync();
         fixture.ViewModel.CanInspectInCallFeedback.Should().BeFalse();
@@ -651,9 +651,9 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("Kora, get calls.feedback-mode");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
-        await fixture.RunAsync("get calls.feedback-mode");
+        await fixture.RunAsync("Kora, get settings.calls.output.feedback-mode");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no call feedback changed. Type the command without the name, or review the assistant name.");
+        await fixture.RunAsync("get settings.calls.output.feedback-mode");
         fixture.ViewModel.ResponseBody.Should().Contain("\"desired\":\"UI\"");
         fixture.FeedbackPreferences.Value.Should().BeNull();
     }
@@ -706,7 +706,7 @@ public sealed partial class MainViewModelTests
             fixture.TextToSpeech.SpeakGate!.TrySetResult();
             await speaking;
         }
-        if (stage is "discovery" or "stop" or "disposed") { fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Setting unavailable"); }
+        if (stage is "discovery" or "stop" or "disposed") { fixture.ViewModel.InCallFeedbackStatus.Should().Be("This setting could not be used. Call feedback or admission/evidence is unconfirmed. Inspect saved state and audit/intent receipts before explicit repair and refresh; full visual remains, no automatic retry."); }
         if (stage is "disposed") { fixture.FeedbackPreferences.Pending.Should().BeTrue(); }
         fixture.Voice.StartCalls.Should().Be(0);
     }

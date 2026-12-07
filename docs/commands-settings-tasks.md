@@ -7,11 +7,11 @@ These commands follow the rules in [Voice and typed commands](commands.md): type
 ### Inspect or change an admitted appearance option
 
 - **list appearance settings**
-- **get appearance.theme**
-- **status appearance.reader-text-scale**
-- **set appearance.reader-text-scale to 200**
-- **set appearance.theme to dark**
-- **reset appearance.theme**
+- **get settings.appearance.theme-and-reading.theme**
+- **status settings.appearance.theme-and-reading.reader-text-scale**
+- **set settings.appearance.theme-and-reading.reader-text-scale to 200**
+- **set settings.appearance.theme-and-reading.theme to dark**
+- **reset settings.appearance.theme-and-reading.theme**
 
 Substitute one of the twelve exact IDs in [Appearance settings](settings-appearance-and-voice.md#appearance).
 The configured assistant-name prefix is supported for typed input and activated
@@ -55,17 +55,17 @@ These aliases use the same admitted service, atomic preference/audit path and li
 They change only Kora's app theme, bounded native reader content typography or presence particle-motion preference: no OS/global UI scale, new content access, permission, speech/caption enablement or model-derived authority
 ([executor](../src/Kora.Application/ViewModels/MainViewModel.Appearance.cs), [reader scope](../Design/Information_Display.md#bounded-native-reader-text-scale)).
 
-**Use reduced motion** sets `appearance.reduced-motion` to true; **follow system motion** sets it to false. False/reset follows Windows and cannot enable motion against a Windows reduced-motion request. Both use the same validated, audited preference as the native checkbox. Exact **get/status/set/reset appearance.reduced-motion** and its spoken target **appearance reduced motion** also work ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs)).
+**Use reduced motion** sets `settings.appearance.theme-and-reading.reduced-motion` to true; **follow system motion** sets it to false. False/reset follows Windows and cannot enable motion against a Windows reduced-motion request. Both use the same validated, audited preference as the native checkbox. Exact **get/status/set/reset settings.appearance.theme-and-reading.reduced-motion** and its spoken target **appearance reduced motion** also work ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs)).
 
 ### Inspect or change an exact output choice
 
 Audio **output endpoint** preference changes are separate:
 
 - **list output settings**
-- **get speech.output-device**
-- **status speech.output-device**
-- **set speech.output-device to `<exact presented endpoint ID>`**
-- **reset speech.output-device**
+- **get settings.speech-audio.output.device**
+- **status settings.speech-audio.output.device**
+- **set settings.speech-audio.output.device to `<exact presented endpoint ID>`**
+- **reset settings.speech-audio.output.device**
 
 Discover first, then use one exact ID; no name/index/fuzzy alias is accepted.
 Native Settings uses the same admitted choice/save/reset workflow. System is
@@ -77,10 +77,10 @@ ownership/privacy changes and failed evidence require explicit refresh/recovery.
 ### Inspect or change Kora playback volume
 
 - **list volume settings**
-- **get speech.playback-volume**
-- **status speech.playback-volume**
-- **set speech.playback-volume to 30**
-- **reset speech.playback-volume**
+- **get settings.speech-audio.output.playback-volume**
+- **status settings.speech-audio.output.playback-volume**
+- **set settings.speech-audio.output.playback-volume to 30**
+- **reset settings.speech-audio.output.playback-volume**
 - **speak louder**
 - **speak quieter**
 
@@ -102,7 +102,7 @@ See [controls and option-specific recovery](settings-appearance-and-voice.md#kor
 
 Typed and current-name ACTIVATED routes use the pinned exact successful
 Active-session answer, not latest-message guessing. The entire answer must be
-`set speech.playback-volume to <canonical integer 0-100>`. Review is inert;
+`set settings.speech-audio.output.playback-volume to <canonical integer 0-100>`. Review is inert;
 confirmation is separate, fresh and expires after 60 seconds. Expanded/compact
 Sessions offer the same exact-answer review and confirmation. Original voice
 at any stage remains voice-restricted under protected/unknown call policy.
@@ -113,12 +113,12 @@ See [complete review and recovery](settings-appearance-and-voice.md#review-an-as
 ### Inspect or change Windows-native speech rate
 
 - **list rate settings**
-- **get speech.windows-rate**
-- **status speech.windows-rate**
-- **set speech.windows-rate to -10**
-- **set speech.windows-rate to 0**
-- **set speech.windows-rate to 10**
-- **reset speech.windows-rate**
+- **get settings.speech-audio.output.windows-rate**
+- **status settings.speech-audio.output.windows-rate**
+- **set settings.speech-audio.output.windows-rate to -10**
+- **set settings.speech-audio.output.windows-rate to 0**
+- **set settings.speech-audio.output.windows-rate to 10**
+- **reset settings.speech-audio.output.windows-rate**
 - **speak faster**
 - **speak slower**
 
@@ -138,17 +138,17 @@ See [controls and option-specific recovery](settings-appearance-and-voice.md#win
 ### Inspect or change Kora's response-window visibility preferences
 
 - **list response window settings**
-- **get response-window.always-show** / **status response window always show**
-- **get response-window.topmost** / **status response window topmost**
-- **set response-window.always-show to true** / **set response-window.always-show to false**
-- **set response-window.topmost to true** / **set response-window.topmost to false**
-- **set response-window.topmost to never** / **set response-window.topmost to compact**
-- **set response-window.topmost to expanded** / **set response-window.topmost to always**
-- **reset response-window.always-show** / **reset response-window.topmost**
-- **get response-window.escape-hides** / **status escape hides kora**
-- **set response-window.escape-hides to never** / **set response-window.escape-hides to chat-window**
-- **set response-window.escape-hides to workbench** / **set response-window.escape-hides to both**
-- **reset response-window.escape-hides**
+- **get settings.appearance.response-window.always-show** / **status response window always show**
+- **get settings.appearance.response-window.topmost** / **status response window topmost**
+- **set settings.appearance.response-window.always-show to true** / **set settings.appearance.response-window.always-show to false**
+- **set settings.appearance.response-window.topmost to true** / **set settings.appearance.response-window.topmost to false**
+- **set settings.appearance.response-window.topmost to never** / **set settings.appearance.response-window.topmost to compact**
+- **set settings.appearance.response-window.topmost to expanded** / **set settings.appearance.response-window.topmost to always**
+- **reset settings.appearance.response-window.always-show** / **reset settings.appearance.response-window.topmost**
+- **get settings.appearance.response-window.escape-hides** / **status escape hides kora**
+- **set settings.appearance.response-window.escape-hides to never** / **set settings.appearance.response-window.escape-hides to chat-window**
+- **set settings.appearance.response-window.escape-hides to workbench** / **set settings.appearance.response-window.escape-hides to both**
+- **reset settings.appearance.response-window.escape-hides**
 - **keep responses visible** / **allow responses to hide**
 - **keep response window on top** / **stop keeping response window on top**
 
@@ -168,7 +168,7 @@ No automatic rewrite, default-save, rollback or retry is claimed ([confirmation 
 
 Use `review response timeout suggestion` to review the exact host-pinned successful answer, then separately `confirm response timeout change` or `cancel response timeout review`. Activated voice requires the current assistant-name prefix. Both conversation windows also offer **Review setting suggestion...** on the exact retained answer ([shared route](../src/Kora.Application/ViewModels/MainViewModel.ResponseTimeoutSuggestions.cs)).
 
-The answer must be one exact `set appearance.response-timeout to <integer>` using canonical digits, 1-60 seconds. It changes only the existing response-window inactivity hide delay, not provider deadlines or Always show. Review saves nothing; original-channel call policy, source, preference, privacy and host checks remain required through commit ([review and recovery](settings.md#review-a-response-timeout-suggestion)).
+The answer must be one exact `set settings.appearance.response-window.response-timeout to <integer>` using canonical digits, 1-60 seconds. It changes only the existing response-window inactivity hide delay, not provider deadlines or Always show. Review saves nothing; original-channel call policy, source, preference, privacy and host checks remain required through commit ([review and recovery](settings.md#review-a-response-timeout-suggestion)).
 
 **Exact per-setting suggestion review**
 
@@ -177,8 +177,8 @@ Use `review setting suggestion <exact registered ID>`, then separately `confirm 
 **Check-in interval suggestions**
 
 An original local user can choose **Review setting suggestion...** on an exact
-successful retained answer containing `set work.active-deadline-minutes to 10`
-(canonical whole minutes 1-60), or `reset work.active-deadline-minutes`.
+successful retained answer containing `set settings.sessions.execution.active-deadline-minutes to 10`
+(canonical whole minutes 1-60), or `reset settings.sessions.execution.active-deadline-minutes`.
 Review shows actual saved/default, effective and proposed values and future-only
 device-local scope; separately confirm or cancel in the same current native
 surface within 60 seconds. The model never executes the suggestion.
@@ -194,15 +194,15 @@ The exact per-setting route above also provides typed/voice review and separate 
 These exact commands share the native reviewed preference workflow. Prefix activated voice with the current assistant name. Set/reset stage a review only; confirmation is separate ([parser](../src/Kora.Application/Configuration/DetailPresentationCommand.cs), [interaction](../src/Kora.Application/ViewModels/MainViewModel.DetailPresentation.cs)).
 
 ```text
-get responses.detail-presentation
-status responses.detail-presentation
-set responses.detail-presentation to Offer
-set responses.detail-presentation to LinkOnly
-set responses.detail-presentation to OpenAutomatically
+get settings.responses.presentation.detail-presentation
+status settings.responses.presentation.detail-presentation
+set settings.responses.presentation.detail-presentation to Offer
+set settings.responses.presentation.detail-presentation to LinkOnly
+set settings.responses.presentation.detail-presentation to OpenAutomatically
 stop asking about details
 offer detailed results
 always open detailed results
-reset responses.detail-presentation
+reset settings.responses.presentation.detail-presentation
 confirm detail presentation change
 cancel detail presentation change
 ```
@@ -216,11 +216,11 @@ Offer remains the default; reset saves Offer. LinkOnly suppresses cues on future
 These exact original typed commands share **Settings > Responses > Future final-answer Markdown Details**. Activated voice requires the current assistant-name prefix. Set and reset prepare an exact review; Save is separate ([parser](../src/Kora.Application/Configuration/MarkdownDisplayCommand.cs), [reviewed writer](../src/Kora.Application/Configuration/MarkdownDisplayConfigurationService.cs)).
 
 ```text
-get responses.markdown-display
-status responses.markdown-display
-set responses.markdown-display to Source
-set responses.markdown-display to Rendered
-reset responses.markdown-display
+get settings.responses.presentation.markdown-display
+status settings.responses.presentation.markdown-display
+set settings.responses.presentation.markdown-display to Source
+set settings.responses.presentation.markdown-display to Rendered
+reset settings.responses.presentation.markdown-display
 review markdown display change
 confirm markdown display change
 cancel markdown display change
@@ -233,19 +233,19 @@ Embedded help, original USER/history/context readers, raw file previews, plain t
 ### Inspect or change the device-default response mode
 
 - **list response settings**
-- **get responses.default-mode**
-- **status responses.default-mode**
-- **set responses.default-mode to Hybrid**
-- **set responses.default-mode to VoiceOnly**
-- **set responses.default-mode to VisualOnly**
-- **reset responses.default-mode**
+- **get settings.responses.output.default-mode**
+- **status settings.responses.output.default-mode**
+- **set settings.responses.output.default-mode to Hybrid**
+- **set settings.responses.output.default-mode to VoiceOnly**
+- **set settings.responses.output.default-mode to VisualOnly**
+- **reset settings.responses.output.default-mode**
 
 Natural exact aliases use the same SET operation, not a toggle or playback command:
 
-- **use visual responses** - `set responses.default-mode to VisualOnly`
-- **use spoken responses** - `set responses.default-mode to VoiceOnly`
-- **use spoken and visual responses** - `set responses.default-mode to Hybrid`
-- **check response mode** - `get responses.default-mode` (desired/effective mode, availability and live output policy)
+- **use visual responses** - `set settings.responses.output.default-mode to VisualOnly`
+- **use spoken responses** - `set settings.responses.output.default-mode to VoiceOnly`
+- **use spoken and visual responses** - `set settings.responses.output.default-mode to Hybrid`
+- **check response mode** - `get settings.responses.output.default-mode` (desired/effective mode, availability and live output policy)
 
 Aliases are case-insensitive with an optional current assistant-name prefix, but no extra words, punctuation or internal whitespace repair. Reserved malformed variants clarify locally; they never answer a pending decision or reach the model. **be quiet** and **stop speaking** remain stop-playback commands; **mute** is not a response-mode alias.
 These aliases do not claim the separate `speak louder`, `speak quieter`, `speak faster` or `speak slower` controls.
@@ -263,12 +263,12 @@ See [controls and option-specific recovery](settings-appearance-and-voice.md#dev
 ### Inspect or change an installed speech choice
 
 - **list speech settings**
-- **get speech.provider**
-- **get speech.voice**
-- **set speech.provider to windows-sapi**
-- **set speech.voice to kokoro / af_heart**
-- **reset speech.provider**
-- **reset speech.voice**
+- **get settings.speech-audio.setup.provider**
+- **get settings.speech-audio.output.voice**
+- **set settings.speech-audio.setup.provider to windows-sapi**
+- **set settings.speech-audio.output.voice to kokoro / af_heart**
+- **reset settings.speech-audio.setup.provider**
+- **reset settings.speech-audio.output.voice**
 
 Use the installed IDs actually listed on your device. Exact spoken option
 names, such as **speech provider**, and the configured assistant-name prefix
@@ -296,12 +296,12 @@ See [the shared native controls](settings-appearance-and-voice.md#speech-provide
 - **reset spoken summary sentence limit**
 - **reset spoken summary word limit**
 - **list speech settings**
-- **get speech.summary-sentences**
-- **get speech.summary-words**
-- **set speech.summary-sentences to 2**
-- **set speech.summary-words to 40**
-- **reset speech.summary-sentences**
-- **reset speech.summary-words**
+- **get settings.speech-audio.output.summary-sentences**
+- **get settings.speech-audio.output.summary-words**
+- **set settings.speech-audio.output.summary-sentences to 2**
+- **set settings.speech-audio.output.summary-words to 40**
+- **reset settings.speech-audio.output.summary-sentences**
+- **reset settings.speech-audio.output.summary-words**
 
 Natural aliases are exact whole utterances. Typed input accepts an optional current-name prefix; activated voice requires it ([dispatch](../src/Kora.Application/ViewModels/MainViewModel.cs)).
 
@@ -346,7 +346,7 @@ See [the full review and recovery rules](settings-appearance-and-voice.md#review
 
 **One retained Reset suggestion**
 
-The complete model answer may be exactly `reset <exact registered ID>`, for example `reset speech.playback-volume`.
+The complete model answer may be exactly `reset <exact registered ID>`, for example `reset settings.speech-audio.output.playback-volume`.
 It remains inert: choose **Review setting suggestion...**, inspect the host-resolved current/default outcome and scope, then separately **Confirm exact setting change** or **Cancel setting review** ([Reset contract](setting-proposals.md#propose-one-reset)).
 
 Existing speech-limit, volume, Windows-rate and response-mode review/confirm/cancel commands also handle Reset from their exact retained source. The exact per-setting commands above additionally handle supported appearance, detail, quiet-hours, capture and check-in Reset suggestions ([review owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs)).

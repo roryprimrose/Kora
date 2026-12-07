@@ -32,7 +32,7 @@ internal static partial class ModelSelectionText
             ProviderSelectionAvailability.SessionChoiceConflict => "this session's saved model choices don't match its service",
             ProviderSelectionAvailability.LocalNotInstalled => "Ollama isn't installed or couldn't be confirmed",
             ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
-                ? "no on-device model is ready" : name + " isn't available in Kora yet",
+                ? "no on-device model is ready" : name + " isn't available to me yet",
             ProviderSelectionAvailability.SignInRequired => "you need to sign in to " + name,
             ProviderSelectionAvailability.CatalogueExpired => name + "'s model list is out of date",
             ProviderSelectionAvailability.AccountChanged => "your " + name + " account changed",
@@ -64,7 +64,7 @@ internal static partial class ModelSelectionText
             ProviderSelectionAvailability.Available => string.Empty,
             ProviderSelectionAvailability.ServiceUnset => "Choose a service in Settings, Providers.",
             ProviderSelectionAvailability.SessionChoiceConflict => "Use the app defaults for this session in Sessions.",
-            ProviderSelectionAvailability.LocalNotInstalled => "Install Ollama, then choose Refresh.",
+            ProviderSelectionAvailability.LocalNotInstalled => "Open Settings, Readiness and choose Install from the on-device AI model's actions menu when offered. Review and confirm the installation separately.",
             ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
                 ? OnDeviceModelRecovery : "Choose another service.",
             ProviderSelectionAvailability.SignInRequired => "Sign in under Settings, Providers, Accounts.",
@@ -193,7 +193,7 @@ internal static partial class ModelSelectionText
 
     public static string ChatModel(SessionProviderDraft draft)
     {
-        if (draft.Saved.Held) { return "This session's last model change is awaiting inspection in Sessions. Nothing was retried."; }
+        if (draft.Saved.Held) { return "This session's last model change could not be confirmed. Inspect its saved choice in Sessions before changing it again. Nothing was retried."; }
         var service = draft.EffectiveService;
         if (draft.Availability != ProviderSelectionAvailability.Available)
         { return Unavailable("This session's model", service, draft.Availability); }

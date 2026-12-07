@@ -40,7 +40,7 @@ internal sealed class CopilotCustomizationController(CopilotCustomizationWorkflo
         Require();
         view.Status.Text = "Original USER request retained in the reviewed Active conversation. HOST "
             + receipt.Message.Outcome + " / " + receipt.Message.Reason + "; task " + receipt.Task.State
-            + ". No automatic retry or continuing customization.";
+            + ". It will not repeat automatically or continue customization.";
         await view.Review("Selected Copilot request receipt", view.Status.Text
             + (receipt.Message.AssistantResponse is { } answer ? "\n\nGenuine ASSISTANT answer\n" + answer.Body : "\nNo assistant answer retained."),
             token, "Close");

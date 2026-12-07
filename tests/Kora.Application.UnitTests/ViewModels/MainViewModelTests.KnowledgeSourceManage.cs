@@ -124,7 +124,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindVoiceOwnershipGate(static () => true);
         await f.ViewModel.InitializeAsync();
         f.ViewModel.BindInCallFeedbackNativeLifetime(static () => true);
-        await f.RunAsync("get calls.feedback-mode");
+        await f.RunAsync("get settings.calls.output.feedback-mode");
         f.TextToSpeech.ClearSpokenResponse();
         BindCallVoiceEnablement(f);
         f.CallState.SetState(CallState.Active);

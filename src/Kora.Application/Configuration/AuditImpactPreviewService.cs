@@ -15,7 +15,7 @@ public sealed class AuditImpactPreviewService : IDisposable
     private readonly AuditRetentionConfigurationService configuration;
     private readonly TimeProvider time;
     private readonly Lock gate = new();
-    private AuditImpactPreviewState state = new("Choose a shorter proposed value, then Preview. Apply-now/deletion unavailable.");
+    private AuditImpactPreviewState state = new("Choose a shorter proposed security-record retention period, then request a preview with preview settings.logging.security-audit.audit-retention-days <integer 30-365>. Nothing is applied or deleted.");
     private CancellationTokenSource? scan;
     private ITimer? expiry;
     private Func<bool>? eligible;
@@ -41,7 +41,7 @@ public sealed class AuditImpactPreviewService : IDisposable
         {
             // Presentation notifications write evidence, so idle source changes must not queue more presentation work.
             if (disposed || eligible is null) { return; }
-            RetireLocked("Source or preference changed; preview retired. Preview again.");
+            RetireLocked("The source or retention preference changed, so the preview was discarded. Request a new preview with the exact security-record preview command.");
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -52,7 +52,7 @@ public sealed class AuditImpactPreviewService : IDisposable
         {
             if (eligible is not null && !Current())
             {
-                RetireLocked("Preview retired; source, preference or host state changed. Preview again.");
+                RetireLocked("The source, preference or required access changed, so the preview was discarded. Request a new preview after checking the current retention period.");
             }
             return state;
         }
@@ -86,7 +86,7 @@ public sealed class AuditImpactPreviewService : IDisposable
         DateTimeOffset cutoff;
         lock (gate)
         {
-            RetireLocked("Preview unavailable; choose valid shorter days and an owning unlocked desktop.");
+            RetireLocked("The security-record preview is unavailable. Choose 30-365 days, shorter than the current period, and request it from the owning unlocked desktop.");
             ObjectDisposedException.ThrowIf(disposed, this);
             proposed = AuditRetentionDays.Parse(value);
             var saved = configuration.GetObservation();
@@ -103,7 +103,7 @@ public sealed class AuditImpactPreviewService : IDisposable
             cutoff = time.GetUtcNow();
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
             scan = cancellation;
-            state = new("Scanning bounded committed audit metadata only.", proposed.Days, cutoff);
+            state = new("Reading a limited set of saved security-record metadata only.", proposed.Days, cutoff);
         }
         Changed?.Invoke(this, EventArgs.Empty);
         // Observation correlation cannot establish HostActivity/audit authority or persist a self-invalidating store span.
@@ -133,8 +133,8 @@ public sealed class AuditImpactPreviewService : IDisposable
                     throw new InvalidDataException("The exact store snapshot changed before preview publication.");
                 }
                 state = new(authority.Status == AuditImpactStatus.Complete && projection.Status == AuditImpactStatus.Complete
-                    ? "Complete observation only. Apply-now/deletion unavailable."
-                    : "Incomplete/unavailable source; no complete impact preview. Apply-now/deletion unavailable.",
+                    ? "The preview observation is complete. Nothing was applied or deleted."
+                    : "The source is incomplete or unavailable, so there is no complete preview. Nothing was applied or deleted.",
                     proposed.Days, cutoff, authority, projection);
                 expiry = time.CreateTimer(_ => Expire(requestRevision),
                     null, AuditRetentionImpact.PreviewLifetime, Timeout.InfiniteTimeSpan);
@@ -147,7 +147,7 @@ public sealed class AuditImpactPreviewService : IDisposable
             activity?.SetStatus(ActivityStatusCode.Error);
             lock (gate)
             {
-                if (requestRevision == revision) { RetireLocked("Preview failed/cancelled/timed out; no result. Preview again."); }
+                if (requestRevision == revision) { RetireLocked("The preview failed, was cancelled, or timed out. No result is available. Request a new preview with the exact security-record preview command."); }
             }
             Changed?.Invoke(this, EventArgs.Empty);
             throw;
@@ -172,7 +172,7 @@ public sealed class AuditImpactPreviewService : IDisposable
         lock (gate)
         {
             if (expected != revision) { return; }
-            RetireLocked("Preview timed out; Preview again.");
+            RetireLocked("The preview timed out. Request a new preview with the exact security-record preview command.");
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }

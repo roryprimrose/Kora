@@ -59,10 +59,10 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Related fields may share one review/save panel, but have distinct IDs; a specific
 capture-timing or caption option selects its existing editor without saving it.
 
-In a session's message box, start with your assistant name, for example `Kora, show setting speech.windows-rate`:
+In a session's message box, start with your assistant name, for example `Kora, show setting settings.speech-audio.output.windows-rate`:
 
-- `show setting speech.windows-rate`
-- `show appearance.presence.show`
+- `show setting settings.speech-audio.output.windows-rate`
+- `show settings.appearance.presence.show`
 - `show settings for Reduced motion`
 - `view setting reading text size`
 - `open setting playback volume`
@@ -71,8 +71,8 @@ For activated voice, use the same command after your current assistant name.
 These commands open the pane, choose All settings and prefill the search field.
 They do not require a model. Existing commands such as `open speech settings`
 instead select that page and clear any previous search.
-`appearance.presence.show` identifies **Show presence**; the older
-`appearance.presence-display` still resolves to that same setting.
+`settings.appearance.presence.show` identifies **Show presence**; the older
+`settings.appearance.presence.show` still resolves to that same setting.
 
 When a qualified conversational model with settings navigation is available,
 you can also ask "Where can I change how fast you speak?" Kora can open the same
@@ -552,12 +552,12 @@ Every spoken operation needs its short readback to complete under the normal spe
 
 Native Settings > Providers and exact typed/current-name activated commands:
 
-- `list provider settings` - Discover `providers.default-mode`, choices/default, provenance and revision
-- `get providers.default-mode` / `status providers.default-mode` - Inspect saved/default/unavailable initial mode
-- `set providers.default-mode to LocalOnly` - Privacy-first initial mode
-- `set providers.default-mode to LocalFirst` - Local-first initial mode
-- `set providers.default-mode to HostedPreferred` - Hosted preference only, no adapter/egress admission
-- `reset providers.default-mode` - Save LocalOnly; existing session policies remain unchanged
+- `list provider settings` - Discover `settings.providers.default-mode`, choices/default, provenance and revision
+- `get settings.providers.default-mode` / `status settings.providers.default-mode` - Inspect saved/default/unavailable initial mode
+- `set settings.providers.default-mode to LocalOnly` - Privacy-first initial mode
+- `set settings.providers.default-mode to LocalFirst` - Local-first initial mode
+- `set settings.providers.default-mode to HostedPreferred` - Hosted preference only, no adapter/egress admission
+- `reset settings.providers.default-mode` - Save LocalOnly; existing session policies remain unchanged
 
 Only first policy-bound session initialization consumes this preference.
 Protected/Unknown voice writes refuse; corrupt/unconfirmed state is not a
@@ -615,21 +615,21 @@ Earlier conversation-worded model commands remain accepted as aliases; the sessi
 Native **Settings > Providers** and exact typed/current-name activated commands share app-scoped configuration, not authentication or model execution:
 
 - `list app provider settings` - Discover desired/saved/effective service, exact current catalogue and scope
-- `get providers.app.profile` / `status providers.app.profile` - Inspect saved and effective tuple/account/catalogue state
-- `refresh providers.app.profile` - Explicitly refresh the desired service and its available models without changing saved preferences
-- `list providers.app.models [for Local|Copilot|Claude|Codex]` - View the desired or explicitly addressed service's current models without saving a service change
-- `refresh providers.app.profile for Local|Copilot|Claude|Codex` - Refresh one explicitly addressed service without changing saved preferences
-- `set providers.app.default-service to Unset|Local|Copilot|Claude|Codex` - Explicit desired app service only; retain each service's tuple
-- `reset providers.app.default-service` - Local if supported Ollama installation is observed, otherwise Unset; retain tuples
-- `set providers.app.profile to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision>` - Save the selected service's complete exact advertised tuple, with current opaque account/revision
-- `get/status providers.app.<model|reasoning|context>` - Inspect the same complete app profile and current catalogue
-- `set providers.app.<model|reasoning|context> to <exact-id> for <account-id> at <catalogue-revision>` - Review one field against the current saved complete tuple for the desired app service; retain other exact fields
-- `confirm providers.app.profile <host-issued-confirmation-id>` - Save only that reviewed field and whole complete tuple, with fresh original-user admission
-- `cancel providers.app.profile <host-issued-confirmation-id>` - Discard the review without writing; confirmation cannot be replayed
-- `review providers.app.suggestion` - Review the current unsaved AI service/model tool suggestion under fresh original-user admission
-- `cancel providers.app.suggestion` - Discard an unsaved tool suggestion without writing
-- `reset providers.app.profile` - Clear only the selected service's tuple; no automatic replacement
-- `sign in providers.app.service` - Opens the native sign-in window for the desired Claude or GitHub Copilot service; every sign-in step stays in that window. Other services report Unavailable; no credentials accessed
+- `get settings.providers.profile` / `status settings.providers.profile` - Inspect saved and effective tuple/account/catalogue state
+- `refresh settings.providers.profile` - Explicitly refresh the desired service and its available models without changing saved preferences
+- `list settings.providers.models [for Local|Copilot|Claude|Codex]` - View the desired or explicitly addressed service's current models without saving a service change
+- `refresh settings.providers.profile for Local|Copilot|Claude|Codex` - Refresh one explicitly addressed service without changing saved preferences
+- `set settings.providers.default-service to Unset|Local|Copilot|Claude|Codex` - Explicit desired app service only; retain each service's tuple
+- `reset settings.providers.default-service` - Local if supported Ollama installation is observed, otherwise Unset; retain tuples
+- `set settings.providers.profile to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision>` - Save the selected service's complete exact advertised tuple, with current opaque account/revision
+- `get/status settings.providers.<model|reasoning|context>` - Inspect the same complete app profile and current catalogue
+- `set settings.providers.<model|reasoning|context> to <exact-id> for <account-id> at <catalogue-revision>` - Review one field against the current saved complete tuple for the desired app service; retain other exact fields
+- `confirm settings.providers.profile <host-issued-confirmation-id>` - Save only that reviewed field and whole complete tuple, with fresh original-user admission
+- `cancel settings.providers.profile <host-issued-confirmation-id>` - Discard the review without writing; confirmation cannot be replayed
+- `review settings.providers.suggestion` - Review the current unsaved AI service/model tool suggestion under fresh original-user admission
+- `cancel settings.providers.suggestion` - Discard an unsaved tool suggestion without writing
+- `reset settings.providers.profile` - Clear only the selected service's tuple; no automatic replacement
+- `sign in settings.providers.default-service` - Opens the native sign-in window for the desired Claude or GitHub Copilot service; every sign-in step stays in that window. Other services report Unavailable; no credentials accessed
 
 IDs are exact, case-sensitive, bounded catalogue values; labels/marketing names are not IDs. The revision is a canonical positive integer. Choose all dependent values explicitly; unsupported/provider-managed values cannot be invented. Complete input is at most 1,024 UTF-8 bytes; discovery output is at most 64 KiB and never truncated.
 

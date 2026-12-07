@@ -87,7 +87,7 @@ internal sealed partial class PromptParameterController(
 #pragma warning disable VSTHRD003 // Joins only the exact command just admitted by this controller.
         await activeOperation;
 #pragma warning restore VSTHRD003
-        return opened.Status.Text ?? "Prompt form operation unconfirmed. Inspect the exact form; no automatic retry.";
+        return opened.Status.Text ?? "The prompt form operation could not be confirmed. Inspect this exact form before any new request; nothing is repeated automatically.";
     }
 
     private Task Open(PromptParameterDraft proposed)
@@ -146,7 +146,7 @@ internal sealed partial class PromptParameterController(
         if (draft is null) { return; }
         try { draft.SetValue(name, value); window!.Status.Text = "Input changed. Preview the whole expanded request again."; }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException)
-        { window!.Status.Text = exception.Message; }
+        { window!.Status.Text = "That input is invalid. Use the displayed field format and limits, then preview the complete expanded request again. Nothing was submitted."; }
     }
 
     private void SelectTarget(SessionWorkspaceEntry? selected)
@@ -261,13 +261,13 @@ internal sealed partial class PromptParameterController(
                     + $"Observed metadata: {LocalTimeDisplay.Format(DateTimeOffset.UtcNow)}\nOwned source: {prepared.Expanded.Source.Id} | kind {prepared.Expanded.Source.Kind}\n"
                     + $"Original native revision: {prepared.Expanded.Source.OwnedInstructionRevision}\nOriginal source digest: {prepared.Expanded.Source.Digest}\n"
                     + $"Expanded digest: {prepared.Expanded.Digest} | value revision {prepared.Expanded.ValueRevision}\n"
-                    + "CONFIRMATION: The entire expanded text below will persist as one USER conversation message in this exact session's "
-                    + "private readable SQLite authority (not an encryption claim), with a fresh host task and required audit. Existing retention applies. "
-                    + "Local best-effort reject-only credential screening cannot guarantee secret-free text. No Save anyway or silent redaction. "
-                    + "Source provenance shown here is volatile; only the approved expanded user body is retained. No hidden form values/template/source path are saved. "
-                    + "A separately qualified local host turn may execute admitted read-only tools and retain its genuine ASSISTANT answer. "
-                    + "Unqualified production runtime remains unavailable; no setup, authentication, side effects or rejected-local fallback. "
-                    + "Existing saved drafts and unsaved Sessions composer buffers are unchanged. Cancel writes no conversation message.\n\n"
+                    + "Confirming saves the entire expanded text below as one user message in this exact session's private, readable SQLite store. "
+                    + "This is not a claim of encryption. It creates a fresh host task and required audit; existing retention applies. "
+                    + "Credential screening is best-effort and rejects detected risk. It cannot guarantee secret-free text. There is no Save anyway or silent redaction. "
+                    + "The displayed source metadata is temporary. Only the approved expanded user body is saved; hidden form values, templates and source paths are not. "
+                    + "A local host turn that passes its exact required checks may run allowed read-only tools and save its genuine assistant answer. "
+                    + "If its required checks are unavailable, it stays unavailable. No setup, authentication, side effects or fallback after a local rejection is included. "
+                    + "Existing saved drafts and unsent Sessions message buffers stay unchanged. Cancel writes no conversation message.\n\nComplete expanded request:\n"
                     + prepared.Expanded.UserRequest;
                 await Readback(opened.RetentionReview.Text
                     + "\nEnd of complete expanded request. Say prompt form confirm to retain this request, or prompt form cancel.",
@@ -320,9 +320,9 @@ internal sealed partial class PromptParameterController(
             if (ReferenceEquals(window, opened))
             {
                 opened.Preview.IsEnabled = false;
-                opened.Status.Text = $"Submission unconfirmed; content may already be retained. NEVER automatically retry or infer rollback. "
-                    + $"Inspect exact session {exception.Request.SessionId.Value:D}, request {exception.Request.RequestId.Value:D}, "
-                    + $"task {exception.Request.TaskId.Value:D} through conversation/task receipts.";
+                opened.Status.Text = "Submission could not be confirmed; the content may already be saved. Do not repeat it automatically or assume it was undone. "
+                    + $"Inspect the exact conversation and task receipts for session {exception.Request.SessionId.Value:D}, request {exception.Request.RequestId.Value:D}, "
+                    + $"task {exception.Request.TaskId.Value:D} before a fresh request.";
             }
         }
         catch (OperationCanceledException) { if (ReferenceEquals(window, opened)) { opened.RetirePreview(); } }
@@ -333,8 +333,7 @@ internal sealed partial class PromptParameterController(
             {
                 RetireReview();
                 opened.RetirePreview();
-                opened.Status.Text = exception is InvalidDataException or InvalidOperationException
-                    ? exception.Message : "Prompt preparation unavailable. Cancel and reselect the exact reviewed revision.";
+                opened.Status.Text = "The prompt could not be prepared or its source changed. Cancel this review and select the current prompt revision. Nothing is approved by this error.";
             }
         }
         finally { busy = false; EnableReview(); main.NotifyResponseReadDecisionAvailability(); }

@@ -30,7 +30,7 @@ public sealed class ProviderProfileConfigurationService(
     private long revision;
     private bool held = true;
     private bool applying;
-    private string? recovery = "Kora checks your AI services only when you ask, because checking reads Ollama on this PC and your signed-in AI accounts. To check them now, "
+    private string? recovery = "I check your AI services only when you ask, because checking reads Ollama on this PC and your signed-in AI accounts. To check them now, "
         + Presentation.SettingsText.RefreshFromActionsMenu + ".";
     private ProviderSettingsSuggestion? suggestion;
 
@@ -144,12 +144,12 @@ public sealed class ProviderProfileConfigurationService(
             var effective = !held && desired is { Service: not ProviderService.Unset } && observation is not null
                 && (desired.Service != ProviderService.Local || observation.Installation == LocalProviderInstallation.Installed)
                 && ProviderProfileRules.Resolve(tuple, observation.For(desired.Service), time.GetUtcNow()) is not null ? tuple : null;
-            var status = held ? "Unavailable: configuration/evidence unconfirmed"
-                : desired!.Service == ProviderService.Unset ? "Unset: explicitly choose a service"
-                : effective is not null ? "Catalogue tuple resolved; runtime qualification and egress are independent"
+            var status = held ? "AI service settings or their saved outcome could not be confirmed. Check your saved selections and refresh this setting; no replacement was selected."
+                : desired!.Service == ProviderService.Unset ? "No default AI service is selected. Choose one in Settings, Providers."
+                : effective is not null ? "The selected account, model and options match the current model list. This does not by itself make the runtime ready or approve sending data."
                 : observation!.For(desired.Service).Status == ProviderCatalogueStatus.AuthenticationRequired
-                    ? "AuthenticationRequired: configure the service account in native Settings; independent approval gates still apply"
-                    : "Unavailable: desired service/tuple retained; no current complete account-bound catalogue";
+                    ? "Sign in to the selected service under Accounts in Settings, Providers. Sign-in does not approve a request or bypass its other checks."
+                    : "Your selected service and model choices are kept, but a complete current model list for that account is unavailable. Use Refresh from Default service and model's actions menu in Settings, Providers.";
             return new(revision, saved, desired, effective, status, recovery,
                 observation?.Installation ?? LocalProviderInstallation.Unknown, !held);
         }
@@ -320,13 +320,13 @@ public sealed class ProviderProfileConfigurationService(
             RequireDraft();
             var selected = serviceChoice ?? choices.Single(item => item.Service == desired!.Service);
             if (SavedModelFor(selected) is null || !Same(Read(), saved))
-            { throw new InvalidOperationException("An exact current saved complete tuple is required. Use the complete providers.app.profile draft/save to choose all dependent fields."); }
+            { throw new InvalidOperationException("An exact current saved complete tuple is required. Use the complete settings.providers.profile draft/save to choose all dependent fields."); }
             var current = observation!.For(selected.Service);
             var baseTuple = saved!.For(selected.Service)!;
             // SavedModelFor resolved the saved tuple, so its current snapshot exists.
             var tuple = ProviderProfileRules.ReplaceField(ProviderProfileRules.Capture(baseTuple, current, time.GetUtcNow())!, field, id);
             if (ProviderProfileRules.Resolve(tuple, current, time.GetUtcNow()) is null)
-            { throw new InvalidOperationException("The proposed field and retained reasoning/context IDs are not a supported complete tuple. Use the complete providers.app.profile draft/save; no defaults or substitutes were selected."); }
+            { throw new InvalidOperationException("The proposed field and retained reasoning/context IDs are not a supported complete tuple. Use the complete settings.providers.profile draft/save; no defaults or substitutes were selected."); }
             // Editing another service's tuple must not change the desired default service.
             var choice = new ProviderProfileChoice(desired!.Select(BindReviewed(tuple, current)), revision, owner, session!, origin, remainsAdmitted!,
                 tuple, field: field, baseTuple: baseTuple);

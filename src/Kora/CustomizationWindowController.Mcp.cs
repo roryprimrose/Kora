@@ -63,11 +63,11 @@ internal sealed partial class CustomizationWindowController
         var result = new StringBuilder("ONE KORA-OWNED HTTPS MCP ENTRY\nName: " + source!.Name
             + "\nSource-qualified ID: " + source.Id + "\nSource and destination: " + source.Location
             + "\nNew files use a servers object. Existing servers or mcpServers JSON/JSONC retain all bytes outside the selected entry."
-            + "\nSaving first disables this identity and independently removes MCP inclusion. It does not register or include a removed customization root."
-            + "\nNo authentication, account, grant, discovery, tool, model or network operation is authorized."
-            + "\nThe complete file identity, bytes, stability, security and parent binding are checked immediately before same-file native atomic publication."
-            + "\nThis is optimistic comparison, NOT content compare-and-swap. A last-instant same-name external edit can race replacement."
-            + "\nReadback must match the published identity and exact complete file. Uncertainty stays excluded and requires fresh inspection; no rollback is claimed.\n\n");
+            + "\nSaving disables this server and separately removes it from MCP use. It does not register or include a removed customization root."
+            + "\nNo authentication, account, grant, discovery, tool, model or network operation is approved."
+            + "\nImmediately before replacing this same file, the host checks its complete identity, bytes, stability, security and parent directory binding."
+            + "\nThe final disk comparison does not lock out external edits: a last-moment same-name change can race the replacement."
+            + "\nReadback must match the saved file's identity and complete content. If the result is uncertain, the server stays excluded until fresh inspection. Undo is not confirmed.\n\n");
         var before = baseline?.Files.Single().Text;
         var after = draft.Single().Text;
         result.AppendLine("COMPLETE ORIGINAL ENTRY\n" + (before ?? "(Entry absent; unrelated entries remain unchanged)"));
@@ -89,8 +89,8 @@ internal sealed partial class CustomizationWindowController
             continueChoice, current, baseline, token, readbackOverride: readback), continueChoice, StringComparison.Ordinal)) { return false; }
         RequireCurrent(current, token);
         return await ReviewWrite("Confirm atomic MCP save",
-            review + "\n\nConfirm this exact single-entry publication and readback. The server stays disabled and independently excluded."
-            + "\nCancel makes no configuration or use-control writes. No source-root registration, account or runtime activation is included.",
+            review + "\n\nConfirm this exact single-entry save and readback. The server stays disabled and separately excluded from MCP use."
+            + "\nCancel writes neither configuration nor use controls. No source-root registration, account use or runtime activation is included.",
             source!, draft, effect, "Save disabled and excluded", current, baseline, token, readbackOverride: readback)
             is "Save disabled and excluded" && current();
     }

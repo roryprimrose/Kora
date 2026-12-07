@@ -61,7 +61,7 @@ internal sealed class MixedContextReview : IDisposable
         }
         contributions = units.ToImmutable();
         var preview = new StringBuilder("ONE local-only tool-free answer. Sources remain lower-trust content; no automatic recall, "
-            + "source promotion, remembering, grants or hosted transfer. Only the new request and genuine answer/HOST outcome "
+            + "source promotion, remembering, grants or hosted transfer. Only the new request and genuine answer/recorded host outcome "
             + "are retained, not copies of selected source bodies.\n")
             .Append("Complete serialized input: ").Append(InputUtf8Bytes.ToString(CultureInfo.InvariantCulture))
             .Append(" / 32768 UTF-8 bytes; ").Append(contributions.Length.ToString(CultureInfo.InvariantCulture))

@@ -15,6 +15,30 @@ public sealed class CustomizationTests
     private static readonly string[] InventoryProperties = ["FixedPhrases", "DiscoveryPhrases"];
 
     [Theory]
+    [InlineData("Discard")]
+    [InlineData("Cancel")]
+    [InlineData("Save my changes")]
+    [InlineData("Discard my changes")]
+    [InlineData("Continue")]
+    [InlineData("Confirm save")]
+    [InlineData("Rename")]
+    [InlineData("Finish rename")]
+    [InlineData("Update from saved file")]
+    [InlineData("Read exact shared skill")]
+    [InlineData("Show selected HTTPS entry")]
+    [InlineData("Keep draft")]
+    [InlineData("Rebase complete draft")]
+    [InlineData("Discard and reload")]
+    public void Item_choice_grammar_preserves_the_displayed_label_and_requires_an_exact_phrase(string choice)
+    {
+        var command = CustomizationCommand.Parse("Nova, " + choice.ToLowerInvariant(), "Nova");
+        command!.Operation.Should().Be("HostedDecision");
+        command.Text.Should().Be(choice);
+        command.HasActivation.Should().BeTrue();
+        CustomizationCommand.Parse("Nova, " + choice + " please", "Nova").Should().BeNull();
+    }
+
+    [Theory]
     [InlineData("Continue deletion")]
     [InlineData("Delete exact owned file")]
     [InlineData("Continue to separate save confirmation")]

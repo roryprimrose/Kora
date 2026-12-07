@@ -441,7 +441,44 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     }
 
     internal async Task<string> Review(string title, string text, CancellationToken token, params string[] choices)
-        => await ReviewCore(title, text, null, token, choices);
+        => await ReviewCore(title, text, null, null, token, choices);
+
+    internal sealed class SpokenDecision(MainViewModel main, string readback, Func<bool> current)
+    {
+        internal MainViewModel Main { get; } = main;
+        internal string Readback { get; } = readback;
+        internal Func<bool> Current { get; } = current;
+        internal IInstructionMutationReview.Answer? Answer { get; set; }
+    }
+
+    internal Task<string> Review(string title, string text, SpokenDecision decision,
+        CancellationToken token, params string[] choices) =>
+        ReviewCore(title, text, null, decision, token, choices);
+
+    private MainViewModel.CustomizationHostedReviewTarget BindDecision(SpokenDecision decision,
+        string[] choices, Func<bool> shown, Action<string> complete)
+    {
+        var expires = TimeProvider.System.GetUtcNow() + TimeSpan.FromMinutes(2);
+        bool Current() => decision.Current() && TimeProvider.System.GetUtcNow() < expires;
+        var target = new MainViewModel.CustomizationHostedReviewTarget(choices[0], string.Empty,
+            () => Current() && shown(), (_, _, _) => throw new InvalidOperationException("Use an exact displayed choice."))
+        {
+            Choices = choices.ToArray(),
+            DecisionReadback = decision.Readback + "\nChoices: " + string.Join("; ", choices) + ".",
+            AnswerChoiceAsync = (choice, origin, admitted) =>
+            {
+                if (!admitted()) { throw new OperationCanceledException("Customization decision changed."); }
+                var channel = origin == RequestOrigin.ActivatedVoice
+                    ? decision.Main.CaptureCustomizationItemDecision() : static () => true;
+                decision.Answer = IInstructionMutationReview.Answer.Capture(!string.Equals(choice, choices[^1], StringComparison.Ordinal),
+                    () => Current() && channel());
+                complete(choice);
+                return Task.CompletedTask;
+            },
+        };
+        decision.Main.BindCustomizationHostedReview(target);
+        return target;
+    }
 
     internal async Task<string> ReviewSpoken(string title, string text, string readback, string choice,
         MainViewModel main, Func<bool> current, CancellationToken token)
@@ -499,18 +536,18 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal async Task<CustomizationVoiceChoice> ReviewClarification(string text,
         CustomizationVoiceClarification question, CancellationToken token)
     {
-        await ReviewCore("Choose voice target", text, question, token,
+        await ReviewCore("Choose voice target", text, question, null, token,
             CustomizationVoiceClarification.Spec.Options.Select(option => option.Label).ToArray());
 #pragma warning disable VSTHRD003 // Join this presented question's already completed response and native capture release.
         return await question.Completion;
 #pragma warning restore VSTHRD003
     }
 
-    private async Task<string> ReviewCore(string title, string text, CustomizationVoiceClarification? question,
+    private async Task<string> ReviewCore(string title, string text, CustomizationVoiceClarification? question, SpokenDecision? decision,
         CancellationToken token, params string[] choices)
     {
         if (!Dispatcher.UIThread.CheckAccess())
-        { return await Dispatcher.UIThread.InvokeAsync(() => ReviewCore(title, text, question, token, choices)); }
+        { return await Dispatcher.UIThread.InvokeAsync(() => ReviewCore(title, text, question, decision, token, choices)); }
         token.ThrowIfCancellationRequested();
         CancelReview();
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -577,6 +614,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         openingReview = true;
         try { opened.Show(owner); opened.Activate(); }
         finally { openingReview = false; }
+        var target = decision is null ? null : BindDecision(decision, choices,
+            () => ReferenceEquals(review, opened) && opened.IsVisible, Complete);
         try
         {
             if (question is null) { return await completion.Task; }
@@ -587,6 +626,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         }
         finally
         {
+            if (target is not null) { decision!.Main.ReleaseCustomizationHostedReview(target); }
             if (completeReview == Complete) { completeReview = null; }
             if (question is not null) { question.Changed -= UpdateReply; }
             opened.Close();

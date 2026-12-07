@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using Kora.Application.Definitions;
 using Kora.Core.Artifacts;
 using Kora.Core.Customizations;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora;
 
@@ -13,6 +14,7 @@ internal sealed partial class CustomizationWindowController
     private OwnedInstructionSnapshot? ownedBaseline;
     private OwnedInstructionRestorePoint? lastConfirmedSave;
     private CancellationTokenSource? ownedReviewLifetime;
+    private Func<bool>? ownedConfigurationCurrent;
     private readonly HashSet<CustomizationKind> unfinishedRenames = [];
 
     private OwnedInstructionEditorActions? OwnedActions(CustomizationSource? item) => item switch
@@ -200,16 +202,20 @@ internal sealed partial class CustomizationWindowController
         { throw new InvalidOperationException("Save this item first. There's no saved file to update from."); }
         var text = opened.Editor.Text ?? string.Empty;
         var revision = draftRevision;
-        var input = main.CaptureDefinitionObservationEligibility();
+        var input = main.CaptureCustomizationItemObservation();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         ownedReviewLifetime = cancellation;
-        bool Exact() => !cancellation.IsCancellationRequested && current() && input() && ReferenceEquals(source, selected)
-            && ReferenceEquals(ownedBaseline, original) && draftRevision == revision;
+        var configuration = main.CaptureCustomizationHostedConfiguration();
+        ownedConfigurationCurrent = configuration;
+        bool Exact() => !cancellation.IsCancellationRequested && current() && input() && configuration()
+            && ReferenceEquals(source, selected) && ReferenceEquals(ownedBaseline, original) && draftRevision == revision;
         try
         {
             var result = await actions.RebaseDraft(selected.Name, original, text, (proposal, admitted) =>
                 opened.ReviewRebase(proposal, RebaseDetails(proposal),
-                    () => Exact() && actions.IsDraftValidationCurrent(proposal.Draft.Validation), admitted),
+                    () => Exact() && actions.IsDraftValidationCurrent(proposal.Draft.Validation), admitted,
+                    ItemDecision("Update from saved file", RebaseDetails(proposal),
+                        () => Exact() && actions.IsDraftValidationCurrent(proposal.Draft.Validation))),
                 logger, Exact, cancellation.Token);
             if (!Exact()) { return; }
             if (result is null) { opened.Status.Text = "Update cancelled. Nothing changed."; return; }
@@ -228,7 +234,11 @@ internal sealed partial class CustomizationWindowController
             ShowDraft(text);
             opened.Status.Text = "Your changes now build on the saved file. They are kept as they are and aren't saved yet.";
         }
-        finally { if (ReferenceEquals(ownedReviewLifetime, cancellation)) { ownedReviewLifetime = null; } }
+        finally
+        {
+            if (ReferenceEquals(ownedReviewLifetime, cancellation))
+            { ownedReviewLifetime = null; ownedConfigurationCurrent = null; }
+        }
     }
 
     private static string RebaseDetails(OwnedDraftRebase proposal) =>
@@ -257,7 +267,7 @@ internal sealed partial class CustomizationWindowController
         }
         var original = ownedBaseline;
         var revision = draftRevision;
-        var channel = main.CaptureInstructionRefinementEligibility();
+        var channel = main.CaptureCustomizationItemObservation();
         var expires = DateTimeOffset.UtcNow.AddMinutes(2);
         bool Exact() => current() && channel() && (selected is null || ReferenceEquals(source, selected)) && ReferenceEquals(ownedBaseline, original)
             && draftRevision == revision && DateTimeOffset.UtcNow < expires;
@@ -294,8 +304,10 @@ internal sealed partial class CustomizationWindowController
         OwnedInstructionSnapshot? saved;
         try
         {
-            saved = await actions.Rename(review, (exact, admitted) => ConfirmRename(opened, exact, Exact, admitted),
-                reload.ReconcileRenamedInstruction, Exact, token);
+            saved = await actions.Rename(review,
+                (_, _) => throw new InvalidOperationException("Use the admitted rename answer."),
+                reload.ReconcileRenamedInstruction, Exact, token,
+                (exact, admitted) => ConfirmRename(opened, exact, Exact, admitted));
         }
         catch (InstructionRenameUnconfirmedException exception)
         {
@@ -325,12 +337,12 @@ internal sealed partial class CustomizationWindowController
             + (wasOff ? " It stays switched off." : string.Empty);
     }
 
-    private static async Task<bool> ConfirmRename(CustomizationView opened, OwnedInstructionRenameReview review,
+    private async Task<InstructionMutationAnswer> ConfirmRename(CustomizationView opened, OwnedInstructionRenameReview review,
         Func<bool> current, CancellationToken token)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         { return await Dispatcher.UIThread.InvokeAsync(() => ConfirmRename(opened, review, current, token)); }
-        if (!current()) { return false; }
+        if (!current()) { throw new OperationCanceledException("The rename decision is no longer current."); }
         var proposal = review.Proposal;
         var label = proposal.Source.Document.Definition.Kind == ArtifactKind.Prompt ? "prompt" : "instruction";
         var details = (review.Recovery is null
@@ -341,9 +353,14 @@ internal sealed partial class CustomizationWindowController
                 : "\nThese agents still refer to the old name and won't be changed: "
                     + string.Join(", ", review.Dependents.Select(item => item.Name)) + ".")
             + "\nIf the rename is interrupted, choose Finish rename to complete it. Nothing is undone automatically.";
-        return await opened.Choose(review.Recovery is null ? "Rename " + label : "Finish rename",
+        var decision = ItemDecision(review.Recovery is null ? "Rename" : "Finish rename",
+            $"Rename the {label} {proposal.Source.Name} to {proposal.DestinationName}. "
+            + "Only the file name and the name inside the file change. "
+            + "If the rename is interrupted, choose Finish rename to complete it. Nothing is undone automatically.", current);
+        var accepted = await opened.Choose(review.Recovery is null ? "Rename " + label : "Finish rename",
             details, proposal.Source.Document.Text, proposal.Proposed.Text,
-            [review.Recovery is null ? "Rename" : "Finish rename", "Cancel"], token) == 0 && current();
+            [review.Recovery is null ? "Rename" : "Finish rename", "Cancel"], token, decision) == 0 && current();
+        return decision.Answer ?? InstructionMutationAnswer.Capture(accepted, current);
     }
 
     private async Task RestorePrevious(Func<bool> current, CancellationToken token)
@@ -354,9 +371,11 @@ internal sealed partial class CustomizationWindowController
         { throw new InvalidOperationException("There's no previous version to restore. Restore is available after you save in this window."); }
         if (Dirty())
         {
+            var decision = ItemDecision("Unsaved changes",
+                "Restoring the previous version replaces your unsaved changes. Save them first, discard them, or cancel.", current);
             var choice = await opened.Choose("Unsaved changes",
                 "Restoring the previous version replaces your unsaved changes. Save them first, discard them, or cancel.",
-                point.Current.Document.Text, opened.Editor.Text, ["Save my changes", "Discard my changes", "Cancel"], token);
+                point.Current.Document.Text, opened.Editor.Text, ["Save my changes", "Discard my changes", "Cancel"], token, decision);
             if (!current() || !ReferenceEquals(lastConfirmedSave, point)) { return; }
             if (choice == 0)
             {
@@ -370,12 +389,14 @@ internal sealed partial class CustomizationWindowController
             ShowDraft();
         }
         var revision = draftRevision;
-        var input = main.CaptureInstructionRestoreEligibility();
+        var input = main.CaptureCustomizationItemObservation();
         var clock = restoreTime ?? TimeProvider.System;
         var expiresAt = clock.GetUtcNow().AddMinutes(2);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         ownedReviewLifetime = cancellation;
-        bool Exact() => !cancellation.IsCancellationRequested && current() && input()
+        var configuration = main.CaptureCustomizationHostedConfiguration();
+        ownedConfigurationCurrent = configuration;
+        bool Exact() => !cancellation.IsCancellationRequested && current() && input() && configuration()
             && ReferenceEquals(lastConfirmedSave, point) && ReferenceEquals(ownedBaseline, point.Current)
             && ReferenceEquals(source, selected) && draftRevision == revision && clock.GetUtcNow() < expiresAt;
         try
@@ -384,8 +405,11 @@ internal sealed partial class CustomizationWindowController
                 await Dispatcher.UIThread.InvokeAsync(async () => Exact() && await opened.Choose("Restore previous version",
                     $"Go back to the version of {selected.Name} saved before your last save in this window?\n"
                     + "Left is the saved file now and right is the previous version. You'll confirm the save next.",
-                    point.Current.Document.Text, proposed.Text, ["Continue", "Cancel"], admitted) == 0 && Exact()),
-                new NativeInstructionMutationReview(opened, selected.Location, Exact), Exact, cancellation.Token);
+                    point.Current.Document.Text, proposed.Text, ["Continue", "Cancel"], admitted,
+                    ItemDecision("Restore previous version",
+                        $"Go back to the version of {selected.Name} saved before your last save in this window? "
+                        + "Left is the saved file now and right is the previous version. You'll confirm the save next.", Exact)) == 0 && Exact()),
+                new NativeInstructionMutationReview(opened, selected.Location, Exact, main: main), Exact, cancellation.Token);
             if (!Exact()) { return; }
             if (!result.Published) { opened.Status.Text = "Restore cancelled. Nothing changed."; return; }
             ClearRestore();
@@ -406,6 +430,10 @@ internal sealed partial class CustomizationWindowController
             ClearRestore();
             throw;
         }
-        finally { if (ReferenceEquals(ownedReviewLifetime, cancellation)) { ownedReviewLifetime = null; } }
+        finally
+        {
+            if (ReferenceEquals(ownedReviewLifetime, cancellation))
+            { ownedReviewLifetime = null; ownedConfigurationCurrent = null; }
+        }
     }
 }

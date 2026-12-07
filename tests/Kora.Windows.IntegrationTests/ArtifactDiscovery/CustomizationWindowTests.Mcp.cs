@@ -92,6 +92,7 @@ public sealed partial class CustomizationWindowTests
             }
             var path = Path.Combine(f.RoamingRoot, "Mcp", "mcp.json");
             var existing = state is "existing" or "stale";
+            var consentReadbacks = state is "existing" ? 1 : 0;
             byte[]? original = null;
             if (existing)
             {
@@ -105,7 +106,15 @@ public sealed partial class CustomizationWindowTests
             if (existing)
             {
                 var editing = Run("edit example MCP server");
-                Choose(await Review(), "Read selected HTTPS entry");
+                var consent = await Review();
+                if (state is "existing")
+                {
+                    await Say("Show selected HTTPS entry");
+                    await WaitForSpokenReview(f, speech, 1);
+                    speech.Spoken.Should().ContainSingle().Which.Should().Contain("example")
+                        .And.NotContain("original.invalid").And.NotContain(path).And.NotContain("PRIVATE");
+                }
+                else { Choose(consent, "Show selected HTTPS entry"); }
                 await editing;
             }
             else { await Run("add an MCP server named example"); }
@@ -114,7 +123,7 @@ public sealed partial class CustomizationWindowTests
             var useRevision = use.Revision;
             var inclusion = preferences.Load();
             if (state is "forbidden") { f.Main.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
-            var readback = state is "forbidden" ? Task.CompletedTask : WaitForSpokenReview(f, speech, 1);
+            var readback = state is "forbidden" ? Task.CompletedTask : WaitForSpokenReview(f, speech, 1 + consentReadbacks);
             await Say("save this MCP server");
             var review = await Review();
             await readback;
@@ -156,7 +165,7 @@ public sealed partial class CustomizationWindowTests
             else
             {
                 if (state is "stale") { await File.AppendAllTextAsync(path, "\n ", f.Token); }
-                readback = state is "stale" ? Task.CompletedTask : WaitForSpokenReview(f, speech, 2);
+                readback = state is "stale" ? Task.CompletedTask : WaitForSpokenReview(f, speech, 2 + consentReadbacks);
                 await Say("Continue to separate Save confirmation");
                 if (state is not "stale")
                 {
@@ -176,12 +185,12 @@ public sealed partial class CustomizationWindowTests
                 && !text.Contains("mcp.json", StringComparison.Ordinal));
             if (state is not "forbidden")
             {
-                speech.Spoken[0].Should().Contain("example").And.Contain("endpoint.invalid")
+                speech.Spoken[consentReadbacks].Should().Contain("example").And.Contain("endpoint.invalid")
                     .And.Contain("disabled").And.Contain("excluded").And.Contain("No connection, account or tool is approved");
             }
             if (state is "complete" or "existing")
             {
-                speech.Spoken.Should().HaveCount(2);
+                speech.Spoken.Should().HaveCount(2 + consentReadbacks);
                 (await File.ReadAllTextAsync(path, f.Token)).Should().Contain("https://endpoint.invalid/PRIVATE-ENDPOINT-PATH");
                 management.IsDisabled((await store.List(f.Token)).Single()).Should().BeTrue();
                 mcp.Load().Single().IsIncluded.Should().BeFalse();
@@ -327,7 +336,7 @@ public sealed partial class CustomizationWindowTests
                 mcp.Load().Single().IsIncluded.Should().BeTrue("cancelling source consent must not change independent inclusion");
                 return;
             }
-            Choose(consent, "Read selected HTTPS entry");
+            Choose(consent, "Show selected HTTPS entry");
             await editing;
             editor.McpUrl.Text.Should().Be("https://first.invalid/mcp");
             editor.McpUrl.Text = "https://second.invalid/mcp";

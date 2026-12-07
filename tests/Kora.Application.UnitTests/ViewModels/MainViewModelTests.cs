@@ -2186,7 +2186,7 @@ public sealed partial class MainViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Applying_a_name_retires_capture_and_new_PTT_uses_the_new_grammar()
+    public async Task Applying_a_name_retires_capture_resumes_listening_and_new_PTT_uses_the_new_grammar()
     {
         var fixture = await Fixture.CreateInitializedAsync();
         await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
@@ -2195,11 +2195,12 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.AssistantNameInput = "Nova";
         await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
 
-        fixture.Voice.StopCalls.Should().Be(1);
-        fixture.Voice.StartCalls.Should().Be(1);
+        fixture.Voice.StopCalls.Should().Be(1, "the old-name capture is closed before the name is saved");
+        fixture.Voice.StartCalls.Should().Be(1, "resuming listening does not open the microphone");
         fixture.ViewModel.IsListening.Should().BeFalse();
-        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue("listening that was on stays on after a rename");
+        fixture.ViewModel.ResponseTitle.Should().Be("Nova is ready.");
+        fixture.ViewModel.ResponseBody.Should().Contain("Listening is still on.").And.NotContain("Enable listening");
         await fixture.ViewModel.BeginPushToTalkAsync();
         fixture.Voice.StartCalls.Should().Be(2);
         fixture.Voice.StartedPhrases.Should().Contain("Nova what can you do");
@@ -2208,6 +2209,39 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
         await fixture.ViewModel.PreviewVoiceCommand.ExecuteAsync();
         fixture.TextToSpeech.SpokenText.Should().Be("Hello, I'm Nova.");
+    }
+
+    [Fact]
+    public async Task Applying_a_name_while_listening_is_off_keeps_it_off()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+
+        fixture.ViewModel.AssistantNameInput = "Nova";
+        await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
+
+        fixture.ViewModel.AssistantName.Should().Be("Nova");
+        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse("a rename never turns listening on");
+        fixture.Voice.StartCalls.Should().Be(0);
+        fixture.ViewModel.ResponseBody.Should().NotContain("Listening");
+    }
+
+    [Fact]
+    public async Task Applying_a_name_does_not_resume_listening_when_microphone_permission_was_withdrawn()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
+        fixture.MicrophoneAccess.Status = new(MicrophoneAccessState.Denied, "synthetic");
+
+        fixture.ViewModel.AssistantNameInput = "Nova";
+        await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
+
+        fixture.ViewModel.AssistantName.Should().Be("Nova");
+        fixture.NamePreferences.SavedName.Should().Be("Nova");
+        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse("resuming uses the same readiness checks as startup");
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening cannot be enabled.",
+            "the listening problem is shown rather than a success message that hides it");
     }
 
     [Fact]

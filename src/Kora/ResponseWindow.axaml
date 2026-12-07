@@ -370,10 +370,10 @@
   <Panel x:Name="KoraActivityHolder" Grid.Column="1" Grid.Row="0" IsVisible="False" Margin="12,8,12,0">
     <!-- Moved into the visible chat above its message box at construction; it keeps the main view model. -->
     <StackPanel x:Name="KoraActivity" Spacing="8" VerticalAlignment="Top"
-        AutomationProperties.Name="Kora status, offers and controls for the current response">
+        AutomationProperties.Name="{Binding Name, Source={x:Static local:AssistantNameDisplay.Current}, StringFormat='{}{0} status, offers and controls for the current response'}">
       <Border x:Name="KoraStatusLine" IsVisible="False" Padding="10,6" CornerRadius="6"
           Background="{DynamicResource KoraSurfaceAltBrush}"
-          AutomationProperties.Name="Kora status">
+          AutomationProperties.Name="{Binding Name, Source={x:Static local:AssistantNameDisplay.Current}, StringFormat='{}{0} status'}">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <Panel>
             <Path x:Name="KoraStatusWarningIcon" Classes="status-icon" IsVisible="False"
@@ -383,7 +383,7 @@
           </Panel>
           <ScrollViewer x:Name="KoraStatusViewport" Grid.Column="1" MaxHeight="160" Focusable="True"
               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-              AutomationProperties.Name="Kora status text; scroll to read all of it">
+              AutomationProperties.Name="{Binding Name, Source={x:Static local:AssistantNameDisplay.Current}, StringFormat='{}{0} status text; scroll to read all of it'}">
           <StackPanel Spacing="2">
             <TextBlock x:Name="ResponseTitleText" Text="{Binding ResponseTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock x:Name="ResponseBodyText" Text="{Binding ResponseBody}" FontSize="12" TextWrapping="Wrap"
@@ -391,7 +391,7 @@
           </StackPanel>
           </ScrollViewer>
           <Button x:Name="DismissKoraStatus" Grid.Column="2" Classes="compact-action" VerticalAlignment="Top"
-              Click="OnDismissKoraStatus" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss Kora status">
+              Click="OnDismissKoraStatus" ToolTip.Tip="Dismiss" AutomationProperties.Name="{Binding Name, Source={x:Static local:AssistantNameDisplay.Current}, StringFormat='Dismiss {0} status'}">
             <PathIcon Width="10" Height="10" Data="M 0,1 L 1,0 L 8,7 L 15,0 L 16,1 L 9,8 L 16,15 L 15,16 L 8,9 L 1,16 L 0,15 L 7,8 Z" />
           </Button>
         </Grid>

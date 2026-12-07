@@ -35,6 +35,9 @@ internal sealed partial class SessionInteractionView
         SessionLayout.ColumnSpacing = sidebar && !narrow ? 10 : 0;
         ToggleSessionSidebar.IsVisible = narrow && !compactPresentation;
         HideSessionSidebar.IsVisible = narrow && sidebar && !compactPresentation;
+        ConversationHeadingHost.IsVisible = !compactPresentation;
+        SessionSwitcherButton.IsVisible = compactPresentation;
+        if (!compactPresentation) { SessionSwitcherButton.IsChecked = false; }
         ActivityTab.IsVisible = !compactPresentation;
         ShowActivity.IsVisible = !compactPresentation;
         ReadSessionLogs.IsVisible = !compactPresentation;

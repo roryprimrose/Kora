@@ -276,7 +276,7 @@ public sealed class SessionsWorkWindowTests
             QueueRevision = prior.Revision, WorkRequestId = Guid.NewGuid(), TaskId = Guid.NewGuid(),
         }, RequestOrigin.ActivatedVoice, () => true, fixture.Token);
         await viewer.RemoveQueueEntryAsync();
-        viewer.Status.Should().Contain("revision conflicts");
+        viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
         (await fixture.Store.ReadQueueAsync(fixture.Request.SessionId, fixture.Token)).Entries.Should().HaveCount(2);
         await viewer.RefreshAsync();
         await viewer.SelectAsync(viewer.Sessions.Single());
@@ -307,7 +307,7 @@ public sealed class SessionsWorkWindowTests
         await viewer.RefreshWorkAsync();
         viewer.WorkRecords.Should().BeEmpty();
         viewer.CanCancelWork.Should().BeFalse();
-        viewer.Status.Should().Contain("Disposed");
+        viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
         viewer.HistorySessionId = fixture.Request.SessionId.Value.ToString("D");
         await viewer.ReadHistoryAsync();
         viewer.Status.Should().Contain("This session was deleted");

@@ -152,7 +152,7 @@ public sealed class SessionAttachmentAnswerWindowTests
                 prepared.Should().Be(1);
                 submissions.Should().Be(0);
                 Text(window).Should().Contain(source.File.Text).And.Contain("Question:\nalpha")
-                    .And.Contain("Stored-copy consent did not authorize");
+                    .And.Contain("Permission to store the copy did not approve this disclosure.");
                 confirm.IsEnabled.Should().BeTrue();
                 await ((AsyncCommand)confirm.Command!).ExecuteAsync();
                 submissions.Should().Be(1);

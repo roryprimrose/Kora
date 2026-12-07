@@ -98,8 +98,9 @@ public sealed partial class SessionsConversationTests
                 await controller.ActiveOperation;
                 adapter.Calls.Should().Be(qualified ? 1 : 0, $"{window.Status.Text}; {string.Join("; ", logger.Messages)}");
                 window.Result.Text.Should().Be(qualified ? "earlier ASSISTANT" : "No assistant answer was produced.");
-                window.Status.Text.Should().Contain(qualified ? "Retained terminal Succeeded" : "Retained terminal Unavailable");
+                window.Status.Text.Should().Be("The result was kept in the selected conversation. Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.");
                 var message = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
+                message.Outcome.Should().Be(qualified ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Unavailable);
                 message.Body.Should().Be(input);
                 message.Request.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
                 if (qualified) { message.AssistantResponse!.Body.Should().Be("earlier ASSISTANT"); }
@@ -169,7 +170,7 @@ public sealed partial class SessionsConversationTests
                 {
                     window.Confirm.IsEnabled.Should().BeFalse();
                     reader.Reads.Should().Be(0);
-                    window.Status.Text.Should().Contain("Named agent unavailable");
+                    window.Status.Text.Should().Be("That agent is missing, has more than one matching source, is no longer allowed, or cannot be used. No replacement agent ran. Check the source and start a fresh command.");
                 }
                 else
                 {

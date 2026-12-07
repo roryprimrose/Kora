@@ -322,6 +322,18 @@ integration success. The reviewed `parallel-pr-v1` inventory requires eight
 candidate jobs while main qualification retains all 27 identities. Historical
 `unit-pr-v1` six-job candidates keep their original proof requirements.
 
+Feedback changes must update the affected native contracts as well as portable
+tests. Assert the reviewed user-facing outcome and recovery separately from typed
+retained outcomes and diagnostic exception evidence; raw exception text is not
+ordinary feedback. Include downstream assertions and notification waiters, since
+an obsolete status predicate can stall a test before its final assertion.
+
+Appearance preference writes coalesce by option under one synchronized owner.
+Keep that owner through confirmed-state notifications: an observer can queue
+another value, which must join the same update task rather than start a competing
+drain. Reader readiness is separate from ownership; confirmed typography is
+available to notification observers once its physical write has completed.
+
 Portable policy/architecture fixtures run alongside unit compilation and coverage,
 not inside the unit producer's critical path. Their independent job restores its
 own production/analyzer fixture graph and keeps both Debug/Release boundary checks.

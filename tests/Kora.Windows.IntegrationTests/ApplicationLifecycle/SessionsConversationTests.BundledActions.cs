@@ -88,9 +88,16 @@ public sealed partial class SessionsConversationTests
                         question.FindControl<Button>("SubmitAnswer")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     }
                     await controller.ActiveOperation;
-                    controller.Status.Should().Contain(!qualified ? "Prepare PowerShell for built-in skills in Settings > Readiness"
-                        : index == 2 && !nativeFailure ? "nonterminal/Unknown"
-                        : nativeFailure ? "Windows rejected" : "Windows accepted");
+                    controller.Status.Should().Be(!qualified || index == 2 && !nativeFailure
+                        ? "The action did not run. Nothing was sent to Windows."
+                        : nativeFailure ? "Windows rejected the request. No Windows action is confirmed."
+                        : "Windows accepted the request. Do not repeat it, even if nothing appears to have happened yet; completion is not confirmed.");
+                    if (qualified)
+                    {
+                        var invocation = worker.Invocations[^1];
+                        var retained = await storage.Store.ReadTaskAsync(invocation.SessionId, invocation.TaskId, storage.Token);
+                        retained!.Task.State.Should().Be(nativeFailure ? HostTaskState.Failed : HostTaskState.Unknown);
+                    }
                 }
                 openedQuestions.Should().Be(qualified ? 2 : 0);
                 platform.Requests.Should().HaveCount(qualified ? nativeFailure ? 3 : 2 : 0);
@@ -227,7 +234,7 @@ public sealed partial class SessionsConversationTests
                 await controller.ActiveOperation;
                 if (outcome is "unavailable")
                 {
-                    controller.Status.Should().Contain("Prepare PowerShell for built-in skills in Settings > Readiness");
+                    controller.Status.Should().Be("The action did not run. Nothing was sent to Windows.");
                     worker.Calls.Should().Be(0);
                     grantQuestion.Task.IsCompleted.Should().BeFalse();
                     powerQuestion.Task.IsCompleted.Should().BeFalse();
@@ -237,8 +244,10 @@ public sealed partial class SessionsConversationTests
                     var invocation = worker.Invocations.Single();
                     var terminal = await storage.Store.ReadTaskAsync(invocation.SessionId, invocation.TaskId, storage.Token);
                     terminal!.Task.State.Should().Be(outcome is "accepted" ? HostTaskState.Unknown : HostTaskState.Failed);
-                    controller.Status.Should().Contain(outcome is "accepted" ? "Windows accepted"
-                        : outcome is "failed" ? "Windows rejected" : "didn't run, so nothing was sent to Windows");
+                    controller.Status.Should().Be(outcome is "accepted"
+                        ? "Windows accepted the request. Do not repeat it, even if nothing appears to have happened yet; completion is not confirmed."
+                        : outcome is "failed" ? "Windows rejected the request. No Windows action is confirmed."
+                        : "The action did not run. Nothing was sent to Windows.");
                 }
                 platform.Requests.Should().Equal(outcome is "accepted" or "failed" ? [action] : []);
                 platform.Restorations.Should().Be(platform.Activations);

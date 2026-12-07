@@ -181,7 +181,8 @@ public sealed class DiagramTests
             mermaidRenderer: new MermaidRenderer(available: false));
         var diagram = (MermaidDetailView)view.FindControl<ContentControl>("MermaidContent")!.Content!;
         await diagram.RenderSelectedAsync();
-        diagram.Children.OfType<NamedTextBlock>().Single().Text.Should().Contain("Unavailable").And.Contain("fallback");
+        diagram.Children.OfType<NamedTextBlock>().Single().Text.Should().Contain("Unavailable")
+            .And.Contain("the unchanged source is shown instead. Nothing was truncated or enabled.");
         state.ActiveText.Should().Be(content.Source);
         view.ClearPresentation();
     });

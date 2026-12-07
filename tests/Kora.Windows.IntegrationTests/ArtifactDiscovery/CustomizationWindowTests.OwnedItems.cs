@@ -312,7 +312,7 @@ public sealed partial class CustomizationWindowTests
             Click(await host.NextDialog(), "Rename");
             await host.Controller.WaitForOperation();
             window.View.IsFinishRenameVisible.Should().BeTrue(window.Status.Text);
-            window.Status.Text.Should().Contain("Finish rename");
+            window.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
             (await host.Instructions.ReadRenameRecovery(f.Token)).Should().NotBeNull();
             host.IsUsable(CustomizationKind.Instruction, "example").Should().BeFalse("an unfinished rename is never used");
 

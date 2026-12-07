@@ -77,7 +77,8 @@ public sealed class SkillMetadataSearchWindowTests
                 order.IsEnabled.Should().BeTrue();
                 order.SelectedIndex = -1;
                 Click(window, "SearchSharedPackages");
-                window.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should().StartWith("Search rejected:");
+                window.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should()
+                    .Be("The catalogue search was rejected. No results or selection were shown. Check the displayed search format and filter choices, then choose Search.");
                 AssertPrivatePanesEmpty(window);
                 Click(window, "ClearSharedSearch");
                 order.SelectedIndex.Should().Be(0);
@@ -409,7 +410,8 @@ public sealed class SkillMetadataSearchWindowTests
                     Click(shared, "SearchSharedPackages");
                     shared.FindControl<ComboBox>("SharedPackageSelector")!.Items.Should().BeEmpty();
                     shared.FindControl<TextBox>("SharedQuery")!.Text.Should().Be(query);
-                    shared.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should().StartWith("Search rejected:");
+                    shared.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should()
+                        .Be("The catalogue search was rejected. No results or selection were shown. Check the displayed search format and filter choices, then choose Search.");
                     AssertPrivatePanesEmpty(shared);
                 }
             }
@@ -460,7 +462,8 @@ public sealed class SkillMetadataSearchWindowTests
                 window.SelectedSource.Should().BeNull();
                 ((Action)(() => window.SetCatalogue(newCatalogue))).Should().Throw<InvalidOperationException>();
                 Click(window, "SearchSharedPackages");
-                window.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should().Contain("No admitted catalogue");
+                window.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should()
+                    .Be("No current catalogue is available for inspection. Choose List selected source for the selected registered source first.");
                 AssertReset(window);
             }
             finally { window.Close(); }

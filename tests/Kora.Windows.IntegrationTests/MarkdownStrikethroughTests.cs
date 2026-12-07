@@ -49,7 +49,8 @@ public sealed class MarkdownStrikethroughTests
         result.IsFallback.Should().BeFalse();
         result.Source.Should().Be(source);
         result.SemanticText.Should().Be(semantic);
-        result.Status.Should().Contain(NativeMarkdownStrikethroughProfile.Name).And.Contain("display-only");
+        result.Status.Should().Contain(NativeMarkdownStrikethroughProfile.Name)
+            .And.Contain("Struck-through wording is labelled display text, not a change review, task state, action or permission.");
         var section = result.Sections.Single();
         var span = section.Strikethrough.Single();
         source[span.SourceStart..span.SourceEnd].Should().Be(exactSpan);

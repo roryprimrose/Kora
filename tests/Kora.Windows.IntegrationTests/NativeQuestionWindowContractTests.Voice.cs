@@ -138,7 +138,8 @@ public sealed partial class NativeQuestionWindowContractTests
                 await replies.Quiescence;
 
                 var status = window.FindControl<TextBlock>("VoiceReplyStatus")!;
-                status.Text.Should().Contain("not accepted").And.Contain("native question status");
+                status.Text.Should().Contain("not accepted").And.Contain("The microphone is closed")
+                    .And.Contain("check the question's current on-screen status before answering it");
                 ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Contain("not accepted");
                 capture.IsCaptureQuiescent.Should().BeTrue();
                 model.Completion.IsCompleted.Should().BeFalse();

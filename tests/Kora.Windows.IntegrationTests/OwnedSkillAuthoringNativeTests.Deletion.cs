@@ -157,10 +157,10 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                 .Should().Equal(document.ManifestText, document.Guidance);
             var disclosure = string.Join("\n", sourceReview.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text));
             disclosure.Should().Contain(store.Destination(document)).And.Contain("references: none")
-                .And.Contain("Immutable admitted tasks are not cancelled").And.Contain("independent grants");
+                .And.Contain("Already accepted fixed tasks are not cancelled").And.Contain("separate grants, history and audit are neither erased nor renewed");
             if (observation)
             {
-                disclosure.Should().Contain("application.get_version,readiness.get").And.Contain("No observation steps are run");
+                disclosure.Should().Contain("application.get_version,readiness.get").And.Contain("no observation step runs");
             }
             var originalGuidance = editing.Guidance.Text;
             if (scenario is "draft") { editing.Guidance.Text = "changed draft"; }
@@ -200,7 +200,8 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             if (scenario is "uncertain")
             {
                 string.Join("\n", editing.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text))
-                    .Should().Contain("Mutation is held").And.Contain("Do not retry");
+                    .Should().Contain("Deletion may have happened. Do not retry or recreate the source.")
+                    .And.Contain("deletion, undo and task cancellation are not confirmed.");
                 await Run("owned skill delete example 1.0.0");
                 next.Task.IsCompleted.Should().BeFalse();
             }

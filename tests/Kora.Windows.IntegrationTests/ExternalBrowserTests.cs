@@ -255,7 +255,7 @@ public sealed class ExternalBrowserTests
                 review.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Be("https://example.com/exact?q=reviewed");
                 review.GetVisualDescendants().OfType<TextBlock>().Should().Contain(block =>
                     block.Text != null && block.Text.Contains("cookies", StringComparison.Ordinal)
-                    && block.Text.Contains("Kora cannot stop or close", StringComparison.Ordinal));
+                    && block.Text.Contains("I cannot stop or close the external browser or its background requests", StringComparison.Ordinal));
                 launcher.Calls.Should().Be(0);
                 Click(Button(review, "Cancel"));
                 launcher.Calls.Should().Be(0);

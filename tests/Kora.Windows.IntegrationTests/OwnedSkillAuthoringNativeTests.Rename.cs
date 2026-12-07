@@ -102,7 +102,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             });
             var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var status = window.GetLogicalDescendants().OfType<TextBlock>()
-                .Single(block => block.Text?.StartsWith("Saved immutable", StringComparison.Ordinal) == true);
+                .Single(block => block.Text?.StartsWith("These are saved, fixed, inactive versions.", StringComparison.Ordinal) == true);
             status.PropertyChanged += (_, args) =>
             {
                 if (args.Property == TextBlock.TextProperty)

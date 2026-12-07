@@ -56,7 +56,8 @@ public sealed class SharedSkillWindowContractTests
             if (boundary is "selected")
             {
                 native.Should().NotBeEmpty();
-                string.Join("\n", controller.View!.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)).Should().Contain("host-or-storage-unavailable",
+                string.Join("\n", controller.View!.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)).Should()
+                    .Contain("The shared source could not be read or changed. Nothing was enabled or sent to a model.",
                     "the fixture denies real profile roots rather than admitting speculative registration");
             }
             else { native.Should().BeEmpty(); }

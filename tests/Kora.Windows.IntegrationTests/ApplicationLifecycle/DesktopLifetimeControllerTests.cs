@@ -188,7 +188,7 @@ public sealed class DesktopLifetimeControllerTests
             shutdowns.Should().Be(0);
             released.Should().BeTrue();
             fixture.Main.ResponseTitle.Should().Be("Kora didn't close.");
-            fixture.Main.ResponseBody.Should().Contain("nothing was closed");
+            fixture.Main.ResponseBody.Should().Be("It couldn't confirm that all requests have stopped, so the app stayed open. Check request outcomes in Sessions before closing again.");
         });
 
     [Fact]

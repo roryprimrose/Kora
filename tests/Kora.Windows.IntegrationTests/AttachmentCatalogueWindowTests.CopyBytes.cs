@@ -102,9 +102,10 @@ public sealed partial class AttachmentCatalogueWindowTests
                     await model.Refresh();
                     seen.Last().CopyStatus.Should().Be(choice.Status);
                 }
-                model.Status.Should().Contain("More slots remain");
+                model.Status.Should().Contain("More saved slots remain");
                 await model.Refresh(next: true);
-                model.Status.Should().Contain("No matching retained metadata").And.Contain("not a global total");
+                model.Status.Should().Contain("No saved metadata matches these filters on this page")
+                    .And.Contain("not a total for all attachments");
                 picker.SelectedItem = model.CopyStatuses[0];
                 foreach (var invalid in InvalidByteBounds)
                 {
@@ -120,7 +121,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                         field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
                         await model.Refresh();
                         seen.Count.Should().Be(calls);
-                        model.Status.Should().Contain("InvalidDataException");
+                        model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
+                            .And.NotContain("InvalidDataException");
                     }
                 }
                 minimum.Text = "2";
@@ -139,7 +141,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.MaximumBytesText = "262144";
                 fail = true;
                 await model.Refresh();
-                model.Status.Should().Contain("IOException").And.NotContain("PRIVATE_BYTES_QUERY_SENTINEL");
+                model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
+                    .And.NotContain("IOException").And.NotContain("PRIVATE_BYTES_QUERY_SENTINEL");
                 model.Records.Should().BeEmpty();
                 logger.Messages.Should().OnlyContain(message => !message.Contains("PRIVATE_BYTES_QUERY_SENTINEL", StringComparison.Ordinal));
                 model.Revoke();
@@ -184,7 +187,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.MaximumBytesText = "0";
                 await model.Refresh();
                 model.Records.Should().BeEmpty();
-                model.Status.Should().Contain("No matching retained metadata");
+                model.Status.Should().Contain("No saved metadata matches these filters on this page");
             }
             finally { window.Close(); }
         });

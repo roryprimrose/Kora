@@ -50,7 +50,7 @@ public sealed class EvidenceRequestNavigationTests
         viewer.CanReadRequest.Should().BeTrue();
         await viewer.ReadRequestAsync();
         viewer.Records.Should().HaveCount(2).And.OnlyContain(record => record.Host == request);
-        viewer.RequestSummary.Should().Contain("Requested evidence retained").And.Contain("Failed")
+        viewer.RequestSummary.Should().Contain("Evidence of the request is saved.").And.Contain("Saved final outcomes: Failed.")
             .And.NotContain("Succeeded");
         viewer.Select(viewer.Records.Single(record => record.Audit!.Outcome == SecurityAuditOutcome.Failed));
         viewer.RequestSummary.Should().Contain("provider.unavailable").And.Contain("not an atomic interaction receipt");
@@ -139,13 +139,13 @@ public sealed class EvidenceRequestNavigationTests
         await viewer.SearchAsync();
         viewer.Select(viewer.Records.Single());
         await viewer.ReadRequestAsync();
-        viewer.RequestSummary.Should().Contain("pending or missing evidence").And.NotContain("Succeeded");
+        viewer.RequestSummary.Should().Contain("No final outcome is saved on this page. It may be pending or missing; this does not prove the work is running.").And.NotContain("Succeeded");
         viewer.Select(viewer.Records.Single());
         Mutate(fixture, "DELETE FROM security_audit_events;");
         await viewer.ReadRequestAsync();
         viewer.Records.Should().BeEmpty();
-        viewer.Status.Should().Contain("failed: InvalidDataException");
-        viewer.RequestSummary.Should().NotContain("Requested evidence retained").And.NotContain("Succeeded");
+        viewer.Status.Should().Contain("The Evidence search failed.").And.NotContain("InvalidDataException");
+        viewer.RequestSummary.Should().NotContain("Evidence of the request is saved.").And.NotContain("Succeeded");
         viewer.Close();
     }
 
@@ -221,11 +221,11 @@ public sealed class EvidenceRequestNavigationTests
                 (pageBytes + 1 + recordBytes).Should().BeGreaterThan(EvidencePage.MaximumBytes);
             }
         }
-        viewer.RequestSummary.Should().Contain("Incomplete bounded snapshot").And.Contain("pending or missing");
+        viewer.RequestSummary.Should().Contain("The snapshot is incomplete; choose Next page.").And.Contain("pending or missing");
         viewer.CanNext.Should().BeTrue();
         await viewer.NextAsync();
         viewer.Records.Should().ContainSingle().Which.Audit!.Outcome.Should().Be(SecurityAuditOutcome.Unknown);
-        viewer.RequestSummary.Should().Contain("Recorded terminal outcome: Unknown").And.NotContain("Incomplete");
+        viewer.RequestSummary.Should().Contain("Saved final outcomes: Unknown.").And.NotContain("The snapshot is incomplete");
         reader.Queries[2].Should().Be(reader.Queries[1]);
         reader.Checkpoints[2].Should().NotBeNull();
         viewer.CanNext.Should().BeFalse();
@@ -264,7 +264,7 @@ public sealed class EvidenceRequestNavigationTests
             reader.Release();
             await pending;
             viewer.Records.Should().BeEmpty();
-            viewer.RequestSummary.Should().NotContain("Requested evidence retained");
+            viewer.RequestSummary.Should().NotContain("Evidence of the request is saved.");
             viewer.CanReadRequest.Should().BeFalse();
             viewer.CanReadActivity.Should().BeFalse();
             reader.Calls.Should().Be(2);

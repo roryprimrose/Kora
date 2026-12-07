@@ -33,7 +33,8 @@ public sealed class DocumentationImageRenderingTests
         var result = Renderer.Render(page.Markdown, images: Documents.GetImages());
 
         result.IsFallback.Should().BeFalse(result.Status);
-        result.Status.Should().Contain("Bundled documentation images");
+        result.Status.Should().Contain("Bundled images appear with their text alternatives.")
+            .And.Contain("Nothing is loaded from external files or the network.");
         result.Sections.Where(section => section.Image is not null).Select(section => section.Image!.Asset.Reference)
             .Should().BeEquivalentTo(Documents.GetImages().Keys);
         result.SemanticText.Should().Contain("Image: " + ListeningAlternative)
@@ -186,7 +187,8 @@ public sealed class DocumentationImageRenderingTests
         owner.Show();
         try
         {
-            controller.OpenEmbeddedPage(page, owner).Should().Contain("Bundled documentation images");
+            controller.OpenEmbeddedPage(page, owner).Should().Contain("Bundled images appear with their text alternatives.")
+                .And.Contain("Nothing is loaded from external files or the network.");
             rendered.Single().Sections.Count(section => section.Image is not null).Should().Be(7);
             windows.Single().GetLogicalDescendants().OfType<NativeDocumentImage>().Should().HaveCount(7);
 

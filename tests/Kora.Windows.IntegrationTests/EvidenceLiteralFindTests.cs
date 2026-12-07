@@ -151,7 +151,7 @@ public sealed partial class EvidenceLiteralFindTests
         viewer.FindQuery.Should().Be(query);
         viewer.FindSelection.Should().BeNull();
         viewer.CanMoveFind.Should().BeFalse();
-        viewer.FindStatus.Should().Contain("rejected").And.Contain("nothing was truncated");
+        viewer.FindStatus.Should().Be("Find cannot use this query. Enter nonempty, valid text on one line within the displayed limits, without control or format characters. Nothing was shortened.");
         viewer.ResultText.Should().BeSameAs(text);
         logger.Messages.Should().ContainSingle().Which.Should().Contain(nameof(InvalidDataException)).And.NotContain("private");
         reader.Queries.Should().ContainSingle();
@@ -427,7 +427,7 @@ public sealed partial class EvidenceLiteralFindTests
                     .Single(control => string.Equals(Avalonia.Automation.AutomationProperties.GetName(control),
                         "Evidence status and storage limitations", StringComparison.Ordinal));
                 Click(window, "Search");
-                viewer.Status.Should().StartWith("Unavailable: 0 records.").And.Contain("Verify access")
+                viewer.Status.Should().StartWith("Unavailable: 0 records.").And.Contain("Verify source access")
                     .And.Contain("fresh search").And.NotContain("End of this filtered snapshot");
                 status.Text.Should().Be(viewer.Status);
                 ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Contain(viewer.Status);

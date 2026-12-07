@@ -38,8 +38,10 @@ public sealed partial class MainViewModel
     private string appearanceSettingStatus = AppearanceCommand.Syntax;
     private int readerTextScalePercent = ReaderTextScaleSettings.DefaultPercent;
     private bool isReducedMotionEnabled = ReducedMotionSettings.DefaultEnabled;
+    private readonly Lock appearanceGate = new();
     private readonly Dictionary<AppearanceOption, PendingAppearance> pendingAppearance = [];
-    private bool applyingAppearance;
+    private bool appearanceOwnerActive;
+    private volatile bool applyingAppearance;
     private Task appearancePersistence = Task.CompletedTask;
     private Task appearanceSuggestionPersistence = Task.CompletedTask;
 
@@ -173,6 +175,11 @@ public sealed partial class MainViewModel
         {
             return;
         }
+        ReadConfirmedAppearance();
+    }
+
+    private void ReadConfirmedAppearance()
+    {
         foreach (var descriptor in AppearanceOptions)
         {
             switch (descriptor.Option, appearanceConfiguration.Get(descriptor.Option).Value)
@@ -248,23 +255,50 @@ public sealed partial class MainViewModel
                 && Interlocked.Read(ref voiceRecoveryRevision) == recovery,
             HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Storage, RequestOrigin.LocalUi));
         // A slider may change faster than storage can commit. Retain only its latest absolute value.
-        pendingAppearance[option] = pending;
-        if (timeRenderer) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.Queued); }
-        if (!applyingAppearance) { AppearanceUpdate = DrainAppearanceAsync(); }
+        lock (appearanceGate)
+        {
+            pendingAppearance[option] = pending;
+            if (timeRenderer) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.Queued); }
+            applyingAppearance = true;
+            if (!appearanceOwnerActive) { AppearanceUpdate = DrainAppearanceAsync(); }
+        }
     }
 
     private async Task DrainAppearanceAsync()
     {
-        applyingAppearance = true;
+        appearanceOwnerActive = true;
         var properties = new HashSet<string>(StringComparer.Ordinal);
+        var completed = false;
         try
         {
-            while (pendingAppearance.Count > 0)
+            while (true)
             {
-                var next = pendingAppearance.First();
-                pendingAppearance.Remove(next.Key);
+                KeyValuePair<AppearanceOption, PendingAppearance> next;
+                lock (appearanceGate)
+                {
+                    next = pendingAppearance.FirstOrDefault();
+                    if (next.Value is not null) { pendingAppearance.Remove(next.Key); }
+                    applyingAppearance = next.Value is not null;
+                }
+                if (next.Value is null)
+                {
+                    PublishConfirmedAppearance(properties);
+                    properties.Clear();
+                    lock (appearanceGate)
+                    {
+                        // Confirmation observers may enqueue another value before the owner becomes idle.
+                        if (pendingAppearance.Count > 0) { continue; }
+                        completed = true;
+                        appearanceOwnerActive = false;
+                        return;
+                    }
+                }
                 properties.Add(next.Value.PropertyName);
-                if (disposed) { pendingAppearance.Clear(); return; }
+                if (disposed)
+                {
+                    lock (appearanceGate) { pendingAppearance.Clear(); }
+                    return;
+                }
                 try
                 {
                     using var activity = next.Value.Begin();
@@ -320,19 +354,25 @@ public sealed partial class MainViewModel
         }
         finally
         {
-            applyingAppearance = false;
-            if (!disposed)
+            if (!completed)
             {
-                try { SynchronizeAppearance(); }
-                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-                {
-                    ApplicationLog.Error(logger, exception, "Reading the confirmed appearance state");
-                    AppearanceSettingStatus = "The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.";
-                    ShowFailure("Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.", AppearanceSettingStatus);
-                }
-                foreach (var propertyName in properties) { OnPropertyChanged(propertyName); }
+                lock (appearanceGate) { appearanceOwnerActive = false; applyingAppearance = false; }
+                PublishConfirmedAppearance(properties);
             }
         }
+    }
+
+    private void PublishConfirmedAppearance(HashSet<string> properties)
+    {
+        if (disposed) { return; }
+        try { ReadConfirmedAppearance(); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            ApplicationLog.Error(logger, exception, "Reading the confirmed appearance state");
+            AppearanceSettingStatus = "The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.";
+            ShowFailure("Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.", AppearanceSettingStatus);
+        }
+        foreach (var propertyName in properties) { OnPropertyChanged(propertyName); }
     }
 
     private bool ApplyAppearance(AppearanceOption option, AppearanceValue value,
@@ -444,7 +484,7 @@ public sealed partial class MainViewModel
         {
             if (AdmitAppearanceRequest())
             {
-                applyingAppearance = true;
+                lock (appearanceGate) { appearanceOwnerActive = true; applyingAppearance = true; }
                 try
                 {
                     var work = appearanceConfiguration.ApplyAsync(proposal, CancellationToken.None);
@@ -455,16 +495,22 @@ public sealed partial class MainViewModel
                 finally
                 {
                     appearancePersistence = Task.CompletedTask;
-                    applyingAppearance = false;
+                    lock (appearanceGate) { applyingAppearance = false; }
                     if (!disposed)
                     {
-                        try { SynchronizeAppearance(); }
+                        try { ReadConfirmedAppearance(); }
                         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
                         {
                             ReportUnconfirmedAppearance(exception);
                         }
                     }
-                    if (pendingAppearance.Count > 0) { AppearanceUpdate = DrainAppearanceAsync(); }
+                    Task queued;
+                    lock (appearanceGate)
+                    {
+                        if (pendingAppearance.Count > 0) { queued = AppearanceUpdate = DrainAppearanceAsync(); }
+                        else { appearanceOwnerActive = false; applyingAppearance = false; queued = Task.CompletedTask; }
+                    }
+                    await queued;
                 }
             }
         });

@@ -223,6 +223,10 @@ public sealed class CompactResponseWorkingAreaTests
         {
             using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
             await fixture.InitializeAsync();
+            fixture.Main.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly;
+            fixture.Main.CommandText = "what power action is pending";
+            await fixture.Main.RunTypedCommand.ExecuteAsync();
+            fixture.Main.HasResponseActions.Should().BeFalse();
             var window = new ResponseWindow(fixture.Main);
             try
             {
@@ -468,7 +472,8 @@ public sealed class CompactResponseWorkingAreaTests
                 window.IsExpanded.Should().BeFalse();
                 window.MinWidth.Should().Be(300);
                 var status = window.FindControl<TextBlock>("CompactLayoutStatus")!;
-                status.Text.Should().Contain("Workbench unavailable").And.Contain("320 by 300");
+                status.Text.Should().Contain("This display cannot fit the minimum 320 by 300 work area.")
+                    .And.Contain("Current response controls remain available");
                 status.BringIntoView();
                 window.UpdateLayout();
                 AssertVerticallyInside(window, status);

@@ -121,7 +121,9 @@ public sealed class PendingOperationExplanationTests
                 logger.Messages.Should().ContainSingle().Which.Should().Contain("System.IO.IOException");
                 var completion = () => model.Completion;
                 await completion.Should().ThrowAsync<IOException>();
-                model.Status.Should().Contain("Interaction/storage/audit failed");
+                model.Status.Should().Contain("The question's storage or required audit failed, so its result could not be confirmed.")
+                    .And.Contain("No answer, approval or use is confirmed")
+                    .And.NotContain("private-body-marker").And.NotContain("IOException");
             }
             else { logger.Messages.Should().BeEmpty(); model.Close("Test presentation closed."); }
             (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();

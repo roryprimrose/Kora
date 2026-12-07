@@ -420,7 +420,8 @@
       </ItemsControl>
       <TextBlock Text="{Binding WebResultDetailStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
           IsVisible="{Binding WebResultDetailStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding WebResultDetailStatusFeedback}" />
+      <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding WebResultDetailStatusFeedback}"
+          IsVisible="{Binding !!$self.Children.Count}" />
       <TextBlock Text="{Binding WebSummaryStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
           IsVisible="{Binding WebSummaryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <ItemsControl ItemsSource="{Binding WebSummaryConfirmations}" IsVisible="{Binding !!$self.ItemCount}">

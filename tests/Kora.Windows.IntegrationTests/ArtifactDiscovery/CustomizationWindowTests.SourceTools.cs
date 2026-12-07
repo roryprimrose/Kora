@@ -7,7 +7,9 @@ using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
+using Kora.Application.Presentation;
 using Kora.Application.Voice;
+using Kora.Controls;
 using Kora.Core.Artifacts;
 using Kora.Core.Customizations;
 using Kora.Core.Dependencies;
@@ -245,8 +247,8 @@ public sealed partial class CustomizationWindowTests
             var runs = new List<(string Id, bool LastSession)>();
             host.Controller.BindBundledExecution(package => runs.Add((package.Manifest.Id, false)),
                 package => runs.Add((package.Manifest.Id, true)));
-            var readiness = 0;
-            f.Main.ReadinessRequested += (_, _) => readiness++;
+            var readiness = new SkillReadinessNavigation();
+            f.Main.BindSettingsSectionNavigation(readiness);
             var package = Kora.Definitions.Skills.EmbeddedSkillCatalogue.Load().Packages.First();
             (await host.Controller.OpenBuiltInSkillAsync(package.Manifest.Id, static () => true)).Should().BeTrue();
             var window = host.Window!;
@@ -266,17 +268,41 @@ public sealed partial class CustomizationWindowTests
             package.Manifest.Runtime.Should().StartWith("powershell");
             f.Main.PowerShellDependency?.Readiness.Should().NotBe(DependencyReadiness.Ready);
             view.IsPowerShellWarningVisible.Should().BeTrue();
-            window.GetVisualDescendants().OfType<HyperlinkButton>()
-                .Single(link => Equals(link.Content, "Open Settings > Readiness")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await host.Controller.WaitForOperation();
-            readiness.Should().Be(1, "the link opens Settings at Readiness, where PowerShell is set up");
+            await ActivateEditor(window);
+            var readinessLink = window.GetVisualDescendants().OfType<HyperlinkButton>()
+                .Single(link => Equals(link.Content, "Open Readiness"));
+            readinessLink.IsEnabled.Should().BeTrue();
+            var feedback = readinessLink.Parent.Should().BeOfType<FeedbackActionsView>().Subject;
+            readinessLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await feedback.WhenIdleAsync();
+            readiness.Filters.Should().ContainSingle("the link opens Settings at Readiness, where PowerShell is set up")
+                .Which.Should().Be("settings.readiness");
             runs.Should().HaveCount(2, "opening Readiness runs nothing");
 
             await host.Run("add a skill named example");
             view.IsBuiltInSkillRunVisible.Should().BeFalse("Run is only for built-in skills");
             view.IsPowerShellWarningVisible.Should().BeFalse();
+            feedback.Feedback.Should().BeNull("changing the selected source retires its Settings action");
+            readinessLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await feedback.WhenIdleAsync();
+            readiness.Filters.Should().ContainSingle("the retired warning cannot open Readiness for another source")
+                .Which.Should().Be("settings.readiness");
+            runs.Should().HaveCount(2, "the retired warning never runs a skill");
             host.Controller.IsReviewing(package).Should().BeFalse();
         });
+
+    private sealed class SkillReadinessNavigation : ISettingsSectionNavigation
+    {
+        internal List<string> Filters { get; } = [];
+        public Func<bool> CaptureLifetime() => static () => true;
+        public void Navigate(SettingsSection section, Func<bool> admitted) =>
+            Assert.Fail("The warning must navigate through its exact Settings filter.");
+        public void ShowFilter(string query, Func<bool> admitted)
+        {
+            admitted().Should().BeTrue();
+            Filters.Add(query);
+        }
+    }
 
     private sealed class ClearCallState : Kora.Core.Communication.ICallStateService
     {

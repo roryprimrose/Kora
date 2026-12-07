@@ -123,7 +123,7 @@ public sealed partial class SessionsConversationTests
                     await model.ReviewLocalRequestProfileAsync();
                     await captured();
                     adapter.Profiles.Should().BeEmpty();
-                    model.ConversationStatus.Should().Contain("changed");
+                    model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again.");
                 }
                 if (decision is "cancel") { model.CancelLocalRequestProfile(); }
                 if (decision is "confirm")

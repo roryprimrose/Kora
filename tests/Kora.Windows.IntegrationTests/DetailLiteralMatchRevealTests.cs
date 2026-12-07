@@ -70,7 +70,7 @@ public sealed class DetailLiteralMatchRevealTests
                 state.IsSource.Should().Be(exactSource);
                 state.MatchOrdinal.Should().Be(2);
                 state.MatchCount.Should().Be(2);
-                state.Status.Should().Contain("Selected the exact literal occurrence");
+                state.Status.Should().Be("Selected the exact text match in the current reader. No source was read or copied.");
                 state.Content.Should().BeSameAs(content);
                 content.Source.Should().Be(source);
                 content.Digest.Should().Be(digest);

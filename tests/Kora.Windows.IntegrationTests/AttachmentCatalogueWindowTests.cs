@@ -84,8 +84,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                     await model.Refresh(next: true);
                     if (string.Equals(type, "text/markdown", StringComparison.Ordinal))
                     {
-                        model.Status.Should().Contain("No matching retained metadata on this bounded page")
-                            .And.Contain("not a global total");
+                        model.Status.Should().Contain("No saved metadata matches these filters on this page")
+                            .And.Contain("not a total for all attachments");
                     }
                     model.ClearQuery();
                     model.MediaType.Should().Be(type);
@@ -97,7 +97,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                     model.CanSearch.Should().BeFalse();
                     model.MediaTypeHint.Should().Contain("Invalid");
                     await model.Refresh();
-                    model.Status.Should().Contain("InvalidDataException");
+                    model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
+                        .And.NotContain("InvalidDataException");
                     seen.Count.Should().Be(calls);
                 }
             }
@@ -161,7 +162,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.QueryHint.Should().Contain("Invalid stored session lifecycle");
                 var before = seen.Count;
                 await model.Refresh();
-                model.Status.Should().Contain("InvalidDataException");
+                model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
+                    .And.NotContain("InvalidDataException");
                 seen.Count.Should().Be(before);
             }
             finally { window.Close(); }
@@ -216,7 +218,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                     calls.Should().Be(0);
                 }
                 await model.Refresh();
-                model.Status.Should().Contain("InvalidDataException").And.Contain("canonical ID");
+                model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
+                    .And.Contain("Check the exact ID or text query").And.NotContain("InvalidDataException");
                 calls.Should().Be(0);
                 field.Text = summary.Session.Value.ToString("D");
                 field.Focus();
@@ -245,7 +248,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.Records.Should().BeEmpty();
                 search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.Operation;
-                model.Status.Should().Contain("not found").And.Contain("no fallback");
+                model.Status.Should().Contain("That attachment ID was not found under this filter in this read.")
+                    .And.Contain("Browse was not substituted.");
                 window.FindControl<Button>("ClearQuery")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 model.Mode.Should().Be(AttachmentCatalogueMode.Browse);
                 model.QueryText.Should().BeEmpty();
@@ -416,11 +420,12 @@ public sealed partial class AttachmentCatalogueWindowTests
                     controller.Prepare(owner.SessionId.Value, () => true);
                     controller.View.Should().BeSameAs(originalWindow);
                     model.Records.Should().BeEmpty();
-                    model.Status.Should().Contain("PREPARED");
+                    model.Status.Should().Contain("Query prepared; review needed. Nothing was read, counted or searched.");
                     model.QueryText.Should().Be(owner.SessionId.Value.ToString("D"));
                     fixture.Main.CommandText = "prepare attachment catalogue " + owner.SessionId.Value.ToString("D");
                     await fixture.Main.RunTypedCommand.ExecuteAsync();
-                    fixture.Main.Transcript.Should().Contain("PREPARED");
+                    fixture.Main.Transcript.Should().Contain("Attachment search filters are ready for review. No search or read has run.")
+                        .And.Contain("The other filters still apply together.");
                     controller.View.Should().BeSameAs(originalWindow);
                     model.Records.Should().BeEmpty();
                     model.Mode = AttachmentCatalogueMode.ExactId;

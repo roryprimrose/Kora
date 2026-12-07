@@ -211,7 +211,7 @@ public sealed partial class SessionsConversationTests
                 {
                     preferences.ReadBack().Should().Be(new OrdinaryTurnDeadline(10));
                     FluentActions.Invoking(() => deadline.Capture()).Should().Throw<InvalidDataException>();
-                    model.ConversationStatus.Should().Contain("isn't sure").And.Contain("Check Settings before trying again");
+                    model.ConversationStatus.Should().Be("The Check-in time change may have been saved, but it could not be confirmed. Check the current value in Check-in time before changing it again.");
                 }
                 else { preferences.Load().Should().Be(transition is "disk" ? new OrdinaryTurnDeadline(7) : null); }
                 adapter.Calls.Should().Be(1);
@@ -470,8 +470,7 @@ public sealed partial class SessionsConversationTests
             preferences.LoadThemeMode().Should().BeNull();
         }
         else { preferences.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark, "the failed terminal receipt cannot promise rollback"); }
-        model.ConversationStatus.Should().Contain("isn't sure").And.Contain("was saved")
-            .And.Contain("Check Settings before trying again");
+        model.ConversationStatus.Should().Be("The appearance change may have been saved, but it could not be confirmed. Check the current value in appearance before changing it again.");
         model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
         model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
         audit.Events.Should().HaveCount(failRequested ? 0 : 1);

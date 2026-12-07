@@ -88,7 +88,7 @@ public sealed class AgentProfileHostedEditorTests
                 await Run("agent author inspect example");
                 view.Source.Text.Should().Be(source);
                 view.Source.IsReadOnly.Should().BeTrue();
-                view.Status.Text.Should().Contain("Not selected, enabled or invoked");
+                view.Status.Text.Should().Contain("It has not been selected, enabled or run.");
             }
             extraWindows.Should().Be(0);
             var exit = f.Main.ExitAsync();

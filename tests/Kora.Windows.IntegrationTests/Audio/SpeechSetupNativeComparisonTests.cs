@@ -289,7 +289,8 @@ public sealed class SpeechSetupNativeComparisonTests : IDisposable
             else { capture.DisposeGate.SetResult(); }
             await Task.WhenAll(run, stopping);
             late();
-            comparison.Status.Should().Contain("failed").And.Contain("cleanup is unconfirmed").And.NotContain("attempts joined");
+            comparison.Status.Should().Contain("failed").And.Contain("microphone cleanup could not be confirmed")
+                .And.Contain("No success is claimed.").And.NotContain("attempts joined");
             comparison.Results.Should().BeEmpty();
             comparison.IsRunning.Should().BeFalse();
             comparison.CanTest.Should().BeFalse();

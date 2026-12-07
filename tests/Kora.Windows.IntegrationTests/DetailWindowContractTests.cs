@@ -20,7 +20,8 @@ public sealed class DetailWindowContractTests
         button.Ancestors().Single(element => string.Equals(element.Name.LocalName, "ItemsControl", StringComparison.Ordinal))
             .Attribute("ItemsSource")!.Value.Should().Be("{Binding WebResultDetailActions}");
         Read("ResponseWindow.axaml.cs").Should().Contain("Tag: DetailContentReference reference")
-            .And.Contain("OpenWebResult(reference, this)").And.Contain("ReportWebResultDetailStatus(status)");
+            .And.Contain("OpenWebResult(reference, this)")
+            .And.Contain("ReportWebResultDetailStatus(status, details?.OpenFailureFeedback)");
         Read("DetailWindowController.cs").Should().Contain("BindWebResultSource(viewModel.ResolveWebResultDetails)")
             .And.Contain("WebResultDetailsChanged +=").And.NotContain("WebPageGet").And.NotContain("HttpClient")
             .And.NotContain("Navigate").And.NotContain("Process.Start");
@@ -113,7 +114,8 @@ public sealed class DetailWindowContractTests
     public void DocumentationOnlyOpensItsExactCurrentPageExplicitlyAndRendererIsSharedWithGrants()
     {
         Read("DocumentationView.axaml").Should().Contain("Open details (native)");
-        Read("DocumentationView.axaml.cs").Should().Contain("OpenEmbeddedPage(currentPage, owner)")
+        Read("DocumentationView.axaml.cs").Should().Contain("var page = currentPage ?? throw new InvalidOperationException")
+            .And.Contain("OpenEmbeddedPage(page, owner)")
             .And.Contain("currentPage = page").And.Contain("MarkdownDocumentRenderer.Render(page.Markdown, documentation.GetImages())");
         Read("MarkdownDocumentRenderer.cs").Should().Contain("Renderer.Render(markdown, images: images)").And.NotContain("Markdown.Parse");
         Read("NativeDetailRenderer.cs").Should().Contain("MaximumNestingDepth = NativeDetailProfile.MaximumNesting")

@@ -25,7 +25,7 @@ public sealed class EvidenceAnswerReview
     {
         ConversationText.Validate(question, submission: true);
         if (!LocalFileRetrievalPolicy.TryQuery(question, out _)
-            || original.Origin != RequestOrigin.LocalUi || original.InvocationId is not null)
+            || original.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || original.InvocationId is not null)
         { throw new InvalidDataException("A bounded original local user question is required."); }
         if (new UTF8Encoding(false, true).GetByteCount(serializedPage) > EvidencePage.MaximumBytes)
         { throw new InvalidDataException("The selected complete page exceeds its budget."); }
@@ -49,7 +49,7 @@ public sealed class EvidenceAnswerReview
         Page = serializedPage;
         Question = question;
         Original = original;
-        Destination = HostRequest.Create(RequestOrigin.LocalUi);
+        Destination = HostRequest.Create(original.Origin);
         ExpiresAt = expires;
         Records = records.ToImmutable();
     }

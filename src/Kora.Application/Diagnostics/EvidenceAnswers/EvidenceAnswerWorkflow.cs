@@ -25,7 +25,8 @@ public sealed partial class EvidenceAnswerWorkflow(IEvidenceAnswerSourceUsePolic
             && !input.Activity!.IsStopped && input.Outcome == HostOperationOutcome.Unknown;
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Request);
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
-            "evidence.answer.local", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser,
+            "evidence.answer.local", SecurityAuditOutcome.Requested,
+            review.Original.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
             "evidence.answer.exact-page");
         using var auditActivity = HostActivity.BeginAudit(input.Request, requested);
         var outcome = EvidenceAnswerOutcome.Unavailable;
@@ -51,7 +52,8 @@ public sealed partial class EvidenceAnswerWorkflow(IEvidenceAnswerSourceUsePolic
             var receipt = await conversation.SubmitAsync(review, Current, Validate, token).ConfigureAwait(false);
             await Validate(token).ConfigureAwait(false);
             receipt.Message.Validate();
-            if (receipt.Message.Request.SessionId != review.Destination.SessionId
+            if (receipt.Message.Request.Origin != review.Original.Origin
+                || receipt.Message.Request.SessionId != review.Destination.SessionId
                 || !string.Equals(receipt.Message.Body, review.Question, StringComparison.Ordinal)
                 || receipt.Task.Request != receipt.Message.Request || !receipt.Task.IsTerminal
                 || receipt.Task.State != receipt.Message.ExpectedTaskState)

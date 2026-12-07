@@ -3899,6 +3899,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         var cataloguePreparation = manualInput?.CataloguePreparation
             ?? AttachmentCataloguePreparationCommand.Parse(spokenText, AssistantName);
         var evidenceTraceCommand = EvidenceTraceCommand.Parse(spokenText, AssistantName);
+        if (EvidenceVoiceCommand.Parse(spokenText, AssistantName) is { } evidenceVoiceCommand)
+        {
+            await ExecuteEvidenceVoiceAsync(evidenceVoiceCommand);
+            return;
+        }
         var pendingQuestionCommand = questionTarget?.Command ?? PendingQuestionCommand.Parse(spokenText, AssistantName);
         var currentResponseCommand = CurrentResponseCommand.Parse(spokenText, AssistantName);
         if (currentResponseCommand is null && IsDetailsOfferPending

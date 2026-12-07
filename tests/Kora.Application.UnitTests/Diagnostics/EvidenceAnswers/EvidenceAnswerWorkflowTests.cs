@@ -28,6 +28,19 @@ public sealed class EvidenceAnswerWorkflowTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
+    [InlineData(RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser)]
+    [InlineData(RequestOrigin.ActivatedVoice, SecurityAuditInitiator.VoiceCommand)]
+    public async Task ExactOriginalOriginIsPreservedInReceiptAndAudit(RequestOrigin origin, SecurityAuditInitiator initiator)
+    {
+        var f = new Fixture(origin: origin);
+        using var root = f.Root();
+        var result = await f.Run();
+        result.Outcome.Should().Be(EvidenceAnswerOutcome.Succeeded);
+        result.Receipt!.Message.Request.Origin.Should().Be(origin);
+        f.Events.Should().OnlyContain(item => item.Initiator == initiator);
+    }
+
+    [Theory]
     [InlineData("ordinary private body", "What private record?", EvidenceAnswerOutcome.Succeeded)]
     [InlineData("api_key=example", "What private record?", EvidenceAnswerOutcome.Denied)]
     [InlineData("ordinary private body", "{private", EvidenceAnswerOutcome.Unavailable)]
@@ -118,6 +131,7 @@ public sealed class EvidenceAnswerWorkflowTests : IDisposable
     [InlineData("receipt-task")]
     [InlineData("receipt-terminal")]
     [InlineData("receipt-state")]
+    [InlineData("receipt-origin")]
     public async Task RevocationAndUnconfirmedCompletionCannotPublishAnAnswer(string defect)
     {
         var fixture = new Fixture { Defect = defect };
@@ -139,7 +153,7 @@ public sealed class EvidenceAnswerWorkflowTests : IDisposable
         };
         var result = await fixture.Run(cancellation.Token);
         result.Outcome.Should().Be(defect is "fault" or "receipt-session" or "receipt-body" or "receipt-task"
-            or "receipt-terminal" or "receipt-state" ? EvidenceAnswerOutcome.Unavailable
+            or "receipt-terminal" or "receipt-state" or "receipt-origin" ? EvidenceAnswerOutcome.Unavailable
             : defect is "cancel" ? EvidenceAnswerOutcome.Cancelled : EvidenceAnswerOutcome.Denied);
         result.Receipt.Should().BeNull();
         fixture.Joins.Should().Be(1);
@@ -238,7 +252,7 @@ public sealed class EvidenceAnswerWorkflowTests : IDisposable
         ISessionWorkspaceAccess, ISecurityAuditLog
     {
         internal Fixture(IEvidenceAnswerSourceUsePolicy? policy = null, string body = "private diagnostic body",
-            string question = "What private record?")
+            string question = "What private record?", RequestOrigin origin = RequestOrigin.LocalUi)
         {
             var record = new EvidenceRecord(new(EvidenceSource.Log, new(Guid.NewGuid())),
                 Time.Now, Time.Now.AddHours(1), EvidenceSegmentStatus.Present, null, null, null, null,
@@ -246,7 +260,7 @@ public sealed class EvidenceAnswerWorkflowTests : IDisposable
                 null, null, []);
             Review = new(Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(
                 new(EvidencePageStatus.Available, [record], null, [], EvidencePage.StorageDisclosure))),
-                question, HostRequest.Create(RequestOrigin.LocalUi), Time.Now);
+                question, HostRequest.Create(origin), Time.Now);
             Workflow = new(policy ?? this, this, this, this, Time, Logger);
         }
         internal Clock Time { get; } = new();
@@ -294,7 +308,8 @@ public sealed class EvidenceAnswerWorkflowTests : IDisposable
             await validate(token);
             if (!HoldPolicy && Hold is not null) { await Hold(); }
             BeforeReturn?.Invoke();
-            var request = new HostRequest(new(Guid.NewGuid()), Review.Destination.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            var request = new HostRequest(new(Guid.NewGuid()), Review.Destination.SessionId, new(Guid.NewGuid()),
+                Defect is "receipt-origin" ? RequestOrigin.ActivatedVoice : review.Original.Origin);
             if (Defect is "receipt-session") { request = HostRequest.Create(RequestOrigin.LocalUi); }
             var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
             var body = Unsupported ? EvidenceAnswerResponse.Unsupported : "Validated answer.";

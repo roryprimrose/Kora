@@ -1,8 +1,8 @@
 # Ask about one diagnostic page
 
-**AI analysis is unavailable in this build.** The required check for using
-diagnostic records as model input is unavailable, and no local model is
-approved. You can still [inspect diagnostic records directly](privacy-safety-and-logs.md#read-only-evidence-inspection).
+AI analysis requires both source-use policy admission and a qualified local
+model. If either is unavailable or refuses the request, no answer is claimed.
+You can still [inspect diagnostic records directly](privacy-safety-and-logs.md#read-only-evidence-inspection).
 
 Open **Evidence**, select **Log**, and explicitly **Search / refresh**.
 Expand **Ask about this exact evidence**, enter an original question (at most
@@ -12,8 +12,7 @@ local-use disclosure. This step does not request a model or create a conversatio
 
 Separately choose **Confirm one tool-free local answer in a new conversation**.
 Separate permission to use this diagnostic page and an available local model
-are both required. Confirmation currently reports **Unavailable** without
-calling a model or inventing an answer.
+are both required. Missing admission reports **Unavailable** without inventing an answer.
 
 When independently admitted, one local-only, tool-free request creates a fresh
 **Local context** conversation and retains the original question and validated
@@ -22,6 +21,33 @@ Kora checks references to the selected records, not whether a claim is true.
 Unsupported evidence produces
 an explicit unsupported answer; malformed or foreign citations never become a
 grounded success. Inspect retained results in **Sessions**.
+
+## Voice
+
+Select a conversation in **Sessions**, then say your current activation name
+followed by **search evidence log** to open Evidence and read one bounded Log
+page for that exact conversation. Kora names the selected conversation before
+reading; it does not match a spoken conversation name. Other filters are cleared,
+but the selected conversation filter stays. Without a selected conversation,
+the request is refused. **Next evidence page** continues that same conversation's
+snapshot; it does not restart or broaden the search. Kora speaks only the
+conversation name, record count and whether more pages exist.
+
+With that conversation's complete Log page displayed, say **evidence question \<literal question\>**.
+The same question limits apply. Kora fills the native question and creates its
+review, then speaks a content-free disclosure: one local-only, tool-free request
+uses only this exact page and the on-screen question; a new Local context
+conversation retains the question and validated final answer under conversation
+retention, while diagnostic sources keep their independent expiry.
+The page, question and answer are never spoken. Global searches and answers
+remain available only through the native Evidence controls.
+
+Separately say **confirm evidence answer** or **cancel evidence answer**.
+Automatic voice replies, when enabled and admitted, open exactly one reply
+window after the disclosure. Otherwise repeat the activation name with the
+confirmation or cancellation. Voice preserves its voice origin and audit channel;
+privacy, ownership, call policy, page and question currentness still gate use.
+If speech disclosure is forbidden, use the native review instead.
 
 **Show exact inert record** displays only a record already in the reviewed page.
 It performs no source read, command replay or historical-body reconstruction.

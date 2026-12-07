@@ -61,6 +61,7 @@ internal sealed class EvidenceWindowController(
     {
         main.PrivacyClosureRequested += OnPrivacyClosure;
         main.EvidenceTracePreparationRequested += PrepareTraceAsync;
+        main.EvidenceVoiceRequested += PrepareEvidenceVoiceAsync;
     }
 
     internal void Open()
@@ -189,6 +190,26 @@ internal sealed class EvidenceWindowController(
         finally { Volatile.Write(ref observing, false); main.PropertyChanged -= OnInputChanged; }
     }
 
+    internal async Task<bool> PrepareEvidenceVoiceAsync(MainViewModel.EvidenceVoiceCapture request)
+    {
+        var failure = Open(() => request.IsAdmitted);
+        if (failure is not null) { main.ReportHostInteractionFailure(failure); return false; }
+        var target = view!;
+        var model = (EvidenceViewModel)target.DataContext!;
+        var revision = windowRevision;
+        var native = target.CapturePresentation();
+        bool Presented() => !disposed && request.IsAdmitted && native() && revision == windowRevision
+            && ReferenceEquals(view, target) && ReferenceEquals(target.DataContext, model);
+        if (request.Command.Operation == Kora.Core.Commands.EvidenceVoiceCommand.OperationKind.Question)
+        { return model.ReviewEvidenceAnswerVoice(request, Presented); }
+        var read = await model.ReadLogAsync(request.Command.Operation == Kora.Core.Commands.EvidenceVoiceCommand.OperationKind.Next,
+            request.Conversation.Target.Authority.SessionId, Presented, request.Conversation.IsCurrent);
+        var filters = model.FilterRevision;
+        var page = model.ResultText;
+        return read && request.TryBindPage(model.Records.Count, model.CanNext,
+            () => Presented() && filters == model.FilterRevision && ReferenceEquals(page, model.ResultText));
+    }
+
     internal async Task<bool> PrepareTraceAsync(EvidenceTracePreparation request)
     {
         var revision = windowRevision;
@@ -274,6 +295,7 @@ internal sealed class EvidenceWindowController(
         disposed = true;
         main.PrivacyClosureRequested -= OnPrivacyClosure;
         main.EvidenceTracePreparationRequested -= PrepareTraceAsync;
+        main.EvidenceVoiceRequested -= PrepareEvidenceVoiceAsync;
         CloseView();
     }
 }

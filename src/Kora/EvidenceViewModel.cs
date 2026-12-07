@@ -40,6 +40,40 @@ internal sealed partial class EvidenceViewModel(
 
     public Task SearchAsync() => RunAsync(CreateQuery, next: false);
 
+    private Func<bool>? voiceLogSelection;
+
+    internal bool IsVoiceLogPage(HostId<SessionIdentity> session) => currentQuery?.Source == EvidenceSource.Log
+        && currentQuery.SessionId == session && voiceLogSelection?.Invoke() == true;
+
+    internal async Task<bool> ReadLogAsync(bool next, HostId<SessionIdentity> session,
+        Func<bool> admitted, Func<bool> selectionCurrent)
+    {
+        if (!CanQuery || !admitted() || HostActivity.Current?.Request.Origin != RequestOrigin.ActivatedVoice)
+        { throw new InvalidOperationException("Evidence log requires original idle input and private view admission."); }
+        if (next)
+        {
+            if (!IsVoiceLogPage(session) || page?.Cursor is null)
+            { throw new InvalidOperationException("Search the evidence log before requesting an available next page."); }
+            var original = voiceLogSelection!;
+            await RunAsync(() => currentQuery!, next: true, origin: RequestOrigin.ActivatedVoice,
+                admitted: () => admitted() && original());
+        }
+        else
+        {
+            ClearAdvancedFilters();
+            Source = EvidenceSource.Log;
+            SafeText = string.Empty;
+            SessionFilter = session.Value.ToString("D");
+            TaskFilter = string.Empty;
+            TraceFilter = string.Empty;
+            SpanFilter = string.Empty;
+            voiceLogSelection = selectionCurrent;
+            await RunAsync(CreateQuery, next: false, origin: RequestOrigin.ActivatedVoice, admitted: admitted);
+        }
+        return admitted() && IsVoiceLogPage(session) && page is not null
+            && !HasUnavailableSource(page, EvidenceSource.Log);
+    }
+
     internal async Task<bool> ReadAuditHistoryAsync(RequestOrigin origin, Func<bool> admitted)
     {
         if (!CanQuery || !admitted() || HostActivity.Current?.Request.Origin != origin)

@@ -14,6 +14,35 @@ namespace Kora.Application.UnitTests.Definitions;
 public sealed partial class InstructionEditorTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CustomizationSaveUsesTheVoiceAnswerAndChecksItAtPhysicalCommit(bool revoked)
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles();
+        var service = new CustomizationManagementService(files, f.Admission,
+            new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store()), f.Catalogue, f.Audit);
+        var live = true;
+        files.BeforeCommit = () => { if (revoked) { live = false; } };
+        var operation = () => service.Save(files.Source, files.Current, files.Current.Files,
+            _ => throw new InvalidOperationException("Boolean callback must not run."),
+            f.Eligible, CancellationToken.None, answerConfirmation: async _ =>
+            {
+                IInstructionMutationReview.Answer? answer = null;
+                await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.ActivatedVoice, () =>
+                {
+                    answer = IInstructionMutationReview.Answer.Capture(true, () => live);
+                    return Task.CompletedTask;
+                });
+                return answer!;
+            });
+        if (revoked) { await operation.Should().ThrowAsync<InvalidOperationException>(); }
+        else { (await operation()).Should().NotBeNull(); }
+        files.Writes.Should().Be(revoked ? 0 : 1);
+        f.Audit.Events.Should().OnlyContain(entry => entry.Initiator == SecurityAuditInitiator.VoiceCommand);
+        if (revoked) { f.Audit.Events.Should().NotContain(entry => entry.Outcome == SecurityAuditOutcome.Succeeded); }
+    }
+    [Theory]
     [InlineData(Kora.Core.Hosting.RequestOrigin.LocalUi)]
     [InlineData(Kora.Core.Hosting.RequestOrigin.ActivatedVoice)]
     public async Task Customization_save_audits_the_original_request_channel(Kora.Core.Hosting.RequestOrigin origin)

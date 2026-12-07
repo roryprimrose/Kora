@@ -2,18 +2,24 @@ using System.Globalization;
 
 using Kora.Application.Definitions;
 using Kora.Core.Customizations;
+using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
 namespace Kora;
 
 internal sealed partial class CustomizationWindowController
 {
     private CancellationTokenSource? spokenReviewLifetime;
+    private InstructionMutationAnswer? writeAnswer;
+
+    private CustomizationView.SpokenDecision ItemDecision(string operation, string consequence, Func<bool> current) =>
+        new(main, (source?.Name ?? window!.Kind.ToString()) + ". " + operation + ". " + consequence, current);
 
     private bool IsSpokenWriteReview() => pendingCommand?.Operation switch
     {
         "Delete" or "SaveAdaptation" => true,
         "RegisterInstructionOriginal" or "WithdrawInstructionOriginal" or "SaveInstructionOriginal" => true,
         "SaveMcpServer" => true,
+        "Select" or "Reload" or "Create" or "Rename" or "Finish rename" or "Restore previous version" or "Update from saved file" => true,
         "Save" => source is { Scope: CustomizationScope.Kora, Kind: CustomizationKind.Instruction or CustomizationKind.Prompt },
         _ => false,
     };
@@ -21,10 +27,15 @@ internal sealed partial class CustomizationWindowController
     private async Task<string> ReviewWrite(string title, string text, CustomizationSource selected,
         IReadOnlyList<CustomizationFile> files, string effect, string choice, Func<bool> current,
         CustomizationSnapshot? expected, CancellationToken token, string? overview = null,
-        Func<CancellationToken, Task>? validateSource = null, string? readbackOverride = null)
+        Func<CancellationToken, Task>? validateSource = null, string? readbackOverride = null, string? decisionEffect = null)
     {
         if (spokenReviewLifetime is null)
-        { return await window!.Review(title, text, token, choice, "Cancel"); }
+        {
+            var decision = new CustomizationView.SpokenDecision(main, selected.Name + ". " + title + ". " + (decisionEffect ?? effect), current);
+            var result = await window!.Review(title, text, decision, token, choice, "Cancel");
+            writeAnswer = decision.Answer ?? InstructionMutationAnswer.Capture(string.Equals(result, choice, StringComparison.Ordinal), current);
+            return result;
+        }
         await (validateSource ?? management.CaptureAuthoringSourceValidation(selected, expected, current))(token);
         RequireCurrent(current, token);
         var bytes = files.Sum(file => (long)file.CopyBytes().Length);
@@ -33,7 +44,9 @@ internal sealed partial class CustomizationWindowController
             + " file; " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes. " + effect);
         readback += " Review the full source on screen. Say " + main.AssistantName + ", " + choice
             + ", or " + main.AssistantName + ", Cancel customization review.";
-        return await window!.ReviewSpoken(title, text, readback, choice, main, current, token);
+        var answer = await window!.ReviewSpoken(title, text, readback, choice, main, current, token);
+        writeAnswer = InstructionMutationAnswer.Capture(string.Equals(answer, choice, StringComparison.Ordinal), current);
+        return answer;
     }
 
     private async Task<string> InstructionOverview(CustomizationSource selected, IReadOnlyList<CustomizationFile> files,

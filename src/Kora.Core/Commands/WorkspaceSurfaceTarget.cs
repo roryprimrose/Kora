@@ -18,6 +18,8 @@ public enum WorkspaceSurfaceTarget
     SessionLogs,
     SessionAudit,
     OpenNamedConversation,
+    /// <summary>Choose or cancel the exact presented named-conversation page.</summary>
+    NamedConversationChoice,
     /// <summary>Open All work and complete a fresh bounded Needs answer observation.</summary>
     WaitingQuestions,
     /// <summary>Open an exact named observation from the foreground host-presented conversation page.</summary>

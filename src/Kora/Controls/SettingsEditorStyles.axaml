@@ -70,6 +70,9 @@
     <Setter Property="FontSize" Value="14" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <Style Selector="Border.settings-card > Grid.narrow-settings-card > TextBlock.settings-title">
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
   <!-- An entry that cannot be saved stays red while hovered or focused. -->
   <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement, TextBox.invalid:pointerover /template/ Border#PART_BorderElement, TextBox.invalid:focus /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />

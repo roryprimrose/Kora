@@ -11,6 +11,39 @@ public sealed partial class MainViewModel
         Func<bool, RequestOrigin, Func<bool>, Task> AnswerAsync)
     {
         public string? Readback { get; init; }
+        public IReadOnlyList<string>? Choices { get; init; }
+        public string? DecisionReadback { get; init; }
+        public Func<string, RequestOrigin, Func<bool>, Task>? AnswerChoiceAsync { get; init; }
+    }
+
+    private sealed record CustomizationItemDecisionCapture(Func<bool> StableInput, Func<bool> Channel)
+    {
+        internal bool IsCurrent() => StableInput() && Channel();
+    }
+
+    public Func<bool> CaptureCustomizationItemDecision()
+    {
+        var input = CaptureManualCallInput(RequestOrigin.ActivatedVoice, CallPolicyRevision);
+        return new CustomizationItemDecisionCapture(
+            CaptureSkillReviewEligibility(input with { Eligible = input.SkillQuestionEligible }),
+            CaptureCustomizationHostedVoiceEligibility()).IsCurrent;
+    }
+
+    private long customizationItemAnswerRevision;
+
+    public Func<bool> CaptureCustomizationItemObservation()
+    {
+        var text = CommandText;
+        var inputRevision = Interlocked.Read(ref promptInputRevision);
+        var answers = Interlocked.Read(ref customizationItemAnswerRevision);
+        var input = CaptureManualCallInput(HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi, CallPolicyRevision);
+        var stable = CaptureSkillReviewEligibility(input with { Eligible = input.SkillQuestionEligible });
+        var name = assistantNameConfiguration.Get().Revision;
+        return () => stable() && CanRevealPrivatePresentation && !IsProtectedCall
+            && assistantNameConfiguration.Get().Revision == name
+            && string.Equals(CommandText, text, StringComparison.Ordinal)
+            && inputRevision + Interlocked.Read(ref customizationItemAnswerRevision) - answers
+                == Interlocked.Read(ref promptInputRevision);
     }
 
     private CustomizationHostedReviewTarget? customizationHostedReview;
@@ -89,17 +122,20 @@ public sealed partial class MainViewModel
             || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || origin == RequestOrigin.ActivatedVoice && !command.HasActivation
             || target.Readback is not null && !customizationReadbackCompleted
-            || !string.Equals(command.Text, target.Choice, StringComparison.Ordinal)
+            || (target.Choices is not null ? !target.Choices.Contains(command.Text, StringComparer.Ordinal)
+                : !string.Equals(command.Text, target.Choice, StringComparison.Ordinal)
                 && !string.Equals(command.Text, target.Readback is null ? "Cancel selected hosted request" : "Cancel customization review",
-                    StringComparison.Ordinal) || !Current())
+                    StringComparison.Ordinal)) || !Current())
         { Transcript = refused; return; }
         customizationHostedReplyPending = true;
         try
         {
             if (origin == RequestOrigin.ActivatedVoice && target.Readback is null)
-            { await SpeakExactQuestionAsync(target.Text + "\nDecision: " + command.Text, Current, CancellationToken.None); }
+            { await SpeakExactQuestionAsync((target.DecisionReadback ?? target.Text) + "\nDecision: " + command.Text, Current, CancellationToken.None); }
             if (!Current()) { Transcript = refused; return; }
-            await target.AnswerAsync(string.Equals(command.Text, target.Choice, StringComparison.Ordinal), origin, Current);
+            if (target.AnswerChoiceAsync is { } answer)
+            { await answer(command.Text!, origin, Current); }
+            else { await target.AnswerAsync(string.Equals(command.Text, target.Choice, StringComparison.Ordinal), origin, Current); }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)

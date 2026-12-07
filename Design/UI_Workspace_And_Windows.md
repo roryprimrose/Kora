@@ -32,6 +32,12 @@ flows are unchanged; this rule applies to new or redesigned Settings controls.
 The [inline microphone choice](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)
 is the reference example.
 
+When Settings is narrow, its section list sits above the results and each
+setting's control sits below its title and description, beside its cog. Wider
+layouts retain the side-by-side text, 300-unit control column and cog. Resizing
+keeps the same controls, keyboard order, accessible names and actions; it does
+not change a setting or start an action.
+
 Write setting titles, descriptions and messages in plain English about what the
 setting does for the user. Leave out internal identifiers, command syntax,
 review/confirm mechanics, registry, audit and storage details; keep those in

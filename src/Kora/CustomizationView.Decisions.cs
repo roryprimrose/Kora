@@ -16,11 +16,11 @@ internal sealed partial class CustomizationView
 
     /// <summary>Shows the complete current and proposed text with choices; closing the window chooses the last (cancel) choice.</summary>
     internal async Task<int> Choose(string title, string details, string? original, string? proposed,
-        string[] choices, CancellationToken token)
+        string[] choices, CancellationToken token, SpokenDecision? decision = null)
     {
         token.ThrowIfCancellationRequested();
         if (!Dispatcher.UIThread.CheckAccess())
-        { return await Dispatcher.UIThread.InvokeAsync(() => Choose(title, details, original, proposed, choices, token)); }
+        { return await Dispatcher.UIThread.InvokeAsync(() => Choose(title, details, original, proposed, choices, token, decision)); }
         if (!IsNativePresented) { throw new InvalidOperationException("The Customizations window is no longer shown."); }
         CancelReview();
         var completion = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -71,8 +71,15 @@ internal sealed partial class CustomizationView
         openingReview = true;
         try { dialog.Show(owner); dialog.Activate(); }
         finally { openingReview = false; }
+        var target = decision is null ? null : BindDecision(decision, choices,
+            () => ReferenceEquals(review, dialog) && dialog.IsVisible,
+            choice => { completion.TrySetResult(Array.IndexOf(choices, choice)); dialog.Close(); });
         try { return await completion.Task; }
-        finally { dialog.Close(); }
+        finally
+        {
+            if (target is not null) { decision!.Main.ReleaseCustomizationHostedReview(target); }
+            dialog.Close();
+        }
     }
 
     /// <summary>Shows the saved and edited text side by side, each with its own Find. It closes when the item changes.</summary>
@@ -131,11 +138,12 @@ internal sealed partial class CustomizationView
 
     internal void CloseComparison() => activeComparison?.Close();
 
-    internal async Task<bool> ReviewRebase(OwnedDraftRebase proposal, string details, Func<bool> current, CancellationToken token)
+    internal async Task<bool> ReviewRebase(OwnedDraftRebase proposal, string details, Func<bool> current, CancellationToken token,
+        SpokenDecision? decision = null)
     {
         token.ThrowIfCancellationRequested();
         if (!Dispatcher.UIThread.CheckAccess())
-        { return await Dispatcher.UIThread.InvokeAsync(() => ReviewRebase(proposal, details, current, token)); }
+        { return await Dispatcher.UIThread.InvokeAsync(() => ReviewRebase(proposal, details, current, token, decision)); }
         if (!IsNativePresented || !current()) { throw new InvalidOperationException("The Customizations window is no longer shown."); }
         var native = CapturePresentation();
         var dialog = new OwnedInstructionRebaseReviewWindow(proposal, details, () => native() && current());
@@ -153,9 +161,13 @@ internal sealed partial class CustomizationView
         {
             if (ReferenceEquals(activeRebase, dialog) && dialog.IsVisible) { dialog.Withdraw(); }
         }));
+        var target = decision is null ? null : BindDecision(decision, ["Update from saved file", "Cancel"],
+            () => ReferenceEquals(activeRebase, dialog) && dialog.IsVisible,
+            choice => dialog.Answer(string.Equals(choice, "Update from saved file", StringComparison.Ordinal)));
         try { return await reply == true && current() && !token.IsCancellationRequested; }
         finally
         {
+            if (target is not null) { decision!.Main.ReleaseCustomizationHostedReview(target); }
             dialog.Retire();
             if (ReferenceEquals(activeRebase, dialog)) { activeRebase = null; }
         }

@@ -17,14 +17,17 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     private readonly TextBox search = new()
     {
         PlaceholderText = "Search settings by ID, title, description or value",
-        Width = 440,
-        MaxWidth = double.PositiveInfinity,
+        MaxWidth = 440,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
     };
     private readonly TreeView navigation = new();
     private readonly StackPanel pages = new() { Spacing = 16 };
     private readonly TextBlock resultStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ScrollViewer results;
+    private readonly Grid body;
+    private readonly List<SettingsCardLayout> cardLayouts = [];
+    private bool narrowLayout;
     private readonly List<Entry> entries = [];
     private readonly Dictionary<string, Entry> settingsById = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Entry> settingsByAlias = new(StringComparer.OrdinalIgnoreCase);
@@ -58,7 +61,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         };
-        var body = new Grid { ColumnDefinitions = new("210,*"), ColumnSpacing = 16 };
+        body = new Grid { ColumnDefinitions = new("210,*"), ColumnSpacing = 16 };
         body.Children.Add(navigation);
         Grid.SetColumn(results, 1);
         body.Children.Add(results);
@@ -69,8 +72,22 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         Grid.SetRow(body, 2);
         layout.Children.Add(body);
         Content = layout;
+        SizeChanged += OnSizeChanged;
         search.TextChanged += OnSearchChanged;
         navigation.SelectionChanged += OnSelectionChanged;
+    }
+
+    private void OnSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        var narrow = args.NewSize.Width < 800;
+        if (narrow == narrowLayout) { return; }
+        narrowLayout = narrow;
+        body.ColumnDefinitions = narrow ? new("*,0") : new("210,*");
+        body.RowDefinitions = narrow ? new("120,*") : new("*");
+        body.ColumnSpacing = narrow ? 0 : 16;
+        body.RowSpacing = narrow ? 12 : 0;
+        Grid.SetColumn(results, narrow ? 0 : 1);
+        Grid.SetRow(results, narrow ? 1 : 0);
     }
 
     [Content]
@@ -149,6 +166,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 if (control.GetLogicalAncestors().OfType<Control>().TakeWhile(parent => !ReferenceEquals(parent, page))
                     .Any(parent => SettingsSearch.GetId(parent).Length > 0))
                 { continue; }
+                if (control is Border { Child: Grid grid } && control.Classes.Contains("settings-card")
+                    && grid.ColumnDefinitions.Count == 3 && grid.ColumnDefinitions[1].Width == new GridLength(300))
+                { cardLayouts.Add(new(grid)); }
                 var labels = control.GetLogicalDescendants().OfType<TextBlock>().ToArray();
                 var text = labels
                     .Where(block => block.Classes.Contains("settings-title") || block.Classes.Contains("settings-description")
@@ -267,6 +287,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     {
         if (disposed) { return; }
         disposed = true;
+        SizeChanged -= OnSizeChanged;
+        foreach (var card in cardLayouts) { card.Dispose(); }
+        cardLayouts.Clear();
         search.TextChanged -= OnSearchChanged;
         navigation.SelectionChanged -= OnSelectionChanged;
         foreach (var entry in entries) { entry.Control.PropertyChanged -= OnEntryChanged; }

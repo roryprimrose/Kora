@@ -28,7 +28,10 @@
       <ComboBox ItemsSource="{Binding SessionFilters}" SelectedItem="{Binding SessionFilter, Mode=TwoWay}"
                 IsEnabled="{Binding CanRead}" AutomationProperties.Name="All, Active or Done: ordinary current page filter, or metadata-search scope across pages; no activity or routing" />
     </WrapPanel>
-    <controls:NamedTextBlock Grid.Row="1" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Sessions status and unavailable reasons" />
+    <StackPanel Grid.Row="1">
+      <controls:NamedTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Sessions status and unavailable reasons" />
+      <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding StatusFeedback}" />
+    </StackPanel>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
       <TextBox Text="{Binding NameDraft, Mode=TwoWay}" MaxLength="240" IsEnabled="{Binding CanRead}"
                PlaceholderText="Name: NFC Unicode, up to 120 scalars / 480 UTF-8 bytes"
@@ -77,7 +80,7 @@
         <Button x:Name="CompactConversation" Content="Open the selected session in the Chat window" HorizontalAlignment="Left" />
         <local:AnswerReviewPanel />
         <local:SessionMetricsPanel />
-        <TextBlock Text="Submit retains accepted USER text exactly. A separately qualified local host turn may use admitted read-only tools and retain a genuine ASSISTANT answer. Unqualified production runtime remains explicitly unavailable, with no fallback, history assembly, hosted egress or side effects. Best-effort structural credential checks cannot guarantee secret-free text; no silent redaction. Unsent input stays separately in memory per session while switching topics. No draft saves or autosave." TextWrapping="Wrap" />
+        <TextBlock Text="Submit saves accepted user text exactly. A local host turn that passes its exact required checks may run allowed read-only tools and save a genuine assistant answer. If those checks are unavailable, use stays unavailable; no fallback, added history, online disclosure or side effects are included. Credential screening is best-effort: it cannot guarantee secret-free text and never silently redacts it. While switching sessions, each session keeps its unsent text separately in memory. This composer does not save drafts as you type or autosave." TextWrapping="Wrap" />
         <WrapPanel>
           <Button x:Name="ReadConversation" Content="Read exact conversation" IsEnabled="{Binding CanReadConversation}" />
           <Button x:Name="NextConversation" Content="Next bounded conversation page" IsEnabled="{Binding CanNextConversation}" />
@@ -111,6 +114,7 @@
         </WrapPanel>
         <controls:NamedTextBlock Text="{Binding AnswerReadStatus}" TextWrapping="Wrap"
             AutomationProperties.Name="Exact retained assistant answer speech outcome; selection never starts playback" />
+        <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding AnswerReadStatusFeedback}" />
         <Button x:Name="ReviewExpiredOrdinary" Content="Review expired local text as a NEW ordinary request"
             IsEnabled="{Binding CanReviewExpiredOrdinary}" />
         <ScrollViewer MaxHeight="320">
@@ -193,7 +197,7 @@
           <Button x:Name="CancelRunningConversation" Content="Cancel this running conversation task" IsEnabled="{Binding CanCancelRunningConversation}"
               AutomationProperties.Name="Deliberately request cancellation of the displayed exact running conversation task; waits for owned resources, never rolls back a committed answer" />
         </WrapPanel>
-        <TextBlock Text="Ordinary Submit may propose one exact MCP operation with a fresh result for the Settings-selected provider. Direct Invoke and Read/Preview actions do not submit a model request. HTTPS requires an admitted delegated account; stdio requires exact installed-process and cleanup consent. Processes are not sandboxed. Tool calls require trusted host read-only mappings; unknown tools stay unavailable. Legacy results remain local-only." TextWrapping="Wrap" />
+        <TextBlock Text="An ordinary Submit may propose one exact MCP operation and a fresh result for the provider chosen in Settings. Direct Invoke and Read/Preview do not send a model request. HTTPS needs a permitted delegated account. stdio needs consent for the exact installed process and its cleanup. These processes are not sandboxed. Tool calls require trusted host read-only mappings; unknown tools stay unavailable. Legacy results remain on this device." TextWrapping="Wrap" />
         <ComboBox ItemsSource="{Binding McpServers}" SelectedItem="{Binding SelectedMcpServer, Mode=TwoWay}"
             IsEnabled="{Binding CanCompose}" PlaceholderText="Choose an app-included server" DisplayMemberBinding="{Binding Display}"
             AutomationProperties.Name="Exact configured MCP server for this session operation; no default or connection" />
@@ -217,6 +221,7 @@
         </StackPanel>
         <controls:NamedTextBlock Text="{Binding ConversationStatus}" TextWrapping="Wrap"
             AutomationProperties.Name="Conversation submission, unavailable or legacy recovery status" />
+        <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}" />
         <local:AssistantReplyPanel />
         <Button x:Name="SessionInstructionScopes" Content="Apply or stop an instruction for this Active session"
             IsEnabled="{Binding CanCompose}"
@@ -302,7 +307,7 @@
       <StackPanel Spacing="6">
         <controls:NamedTextBlock Text="{Binding ProviderStatus}" TextWrapping="Wrap"
             AutomationProperties.Name="Exact selected session saved sparse fields, inherited flags, effective unavailable or resolved tuple, account and catalogue provenance; no generation or authentication" />
-        <TextBlock Text="Copy only exact sparse overrides from another admitted session. Null fields keep inheriting; source credentials, grants and authority never transfer. The selected session is the explicit destination. Review complete old/new values, then Confirm separately." TextWrapping="Wrap" />
+        <TextBlock Text="Copy only the explicitly saved override fields from another session that passed the required access checks. Empty fields keep inheriting defaults. Credentials, grants and permission do not transfer. The selected session is the explicit destination. Review the complete old and new values, then separately choose Confirm." TextWrapping="Wrap" />
         <WrapPanel>
           <ComboBox ItemsSource="{Binding ProviderCopySources}" SelectedItem="{Binding ProviderCopySource, Mode=TwoWay}"
               IsEnabled="{Binding CanInspectProviders}" Width="400"
@@ -675,7 +680,7 @@
               <CheckBox Content="Device profile: explicitly manage memories for later conversations on this Windows profile"
                         IsChecked="{Binding DeviceProfileMemory, Mode=TwoWay}" IsEnabled="{Binding CanReadMemories}"
                         AutomationProperties.Name="Choose Device-profile memory instead of Session memory; changing scope clears all selections and reviews" />
-              <TextBlock Text="Unchecked: selected Session scope and lifetime. Checked: Device-profile scope, independent of session Done or deletion. An Active selected conversation and private control are required in either mode. New user proposals stay volatile until separate admission. Never enter credentials, secrets, health information, inferred traits, transient tasks or model claims. Classification is not secrecy detection. Inspect the FULL value, classification and scope, accept review, then separately admit. No automatic recall, model learning or hosted disclosure."
+              <TextBlock Text="Unchecked: Memories use the selected session's scope and lifetime. Checked: Memories use the device profile independently of session Done or deletion. Either mode needs an Active selected conversation and private control. New user proposals stay only in memory until separately accepted. Never enter credentials, secrets, health information, inferred traits, temporary tasks or model claims. Classification cannot detect all secret content. Inspect the FULL value, classification and scope, accept its review, then separately approve its use. Nothing is recalled automatically, learned by the model or disclosed online."
                          TextWrapping="Wrap" />
               <Button x:Name="ListMemories" Content="_List memories in chosen scope" IsEnabled="{Binding CanReadMemories}"
                       AutomationProperties.Name="List exact active selected session memory identity, revision, scope, review, retention and creation time only" />
@@ -821,7 +826,7 @@
                        TextWrapping="Wrap" MaxHeight="240" ScrollViewer.VerticalScrollBarVisibility="Auto"
                        AutomationProperties.Name="Genuine retained assistant answer or explicit HOST failure for the reviewed memory turn; never source text presented as an answer" />
               <TextBlock Text="{Binding ConversationStatus}" TextWrapping="Wrap" />
-              <TextBlock Text="Explicit selected-subset DISABLE or irreversible FORGET. Admitted enabled rows support either; disabled rows support forget. Select with Ctrl/Shift and arrow keys; no automatic Select All. Forget removes application content, keeps a non-reusable identity tombstone, and does not promise physical or forensic erasure."
+              <TextBlock Text="Explicitly choose which selected memories to Disable or irreversibly Forget. Checked, enabled rows support either; disabled rows can only be forgotten. Select with Ctrl or Shift and arrow keys; nothing selects all automatically. Forget removes application content but keeps a non-reusable identity record. It does not promise physical or forensic erasure."
                          TextWrapping="Wrap" />
               <ComboBox x:Name="MemoryBatchOperationChoice" ItemsSource="{Binding MemoryBatchOperations}"
                         SelectedItem="{Binding MemoryBatchOperation, Mode=TwoWay}" IsEnabled="{Binding CanReadMemories}"

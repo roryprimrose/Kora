@@ -194,6 +194,7 @@ public sealed partial class MainViewModel
         var input = originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
         var admittingInput = true;
         var eligible = CaptureLogonStartupEligibility(initiator, origin, input, () => admittingInput);
+        string? failureReason = null;
         logonStartupActive = true;
         NotifyLogonStartup();
         try
@@ -205,10 +206,18 @@ public sealed partial class MainViewModel
             }
             else if (operation == LogonStartupOperation.Confirm)
             {
-                var candidate = logonStartupReview ?? throw new InvalidOperationException("Review this exact change first; confirmation is separate.");
+                if (logonStartupReview is not { } candidate)
+                {
+                    failureReason = "Review this exact change first; confirmation is separate.";
+                    throw new InvalidOperationException(failureReason);
+                }
                 logonStartupReview = null;
                 var accepted = await service.ConfirmAsync(candidate, origin, initiator, communicationPolicy, eligible, CancellationToken.None);
-                if (!accepted) { throw new InvalidOperationException("The original call/channel policy denied startup confirmation."); }
+                if (!accepted)
+                {
+                    failureReason = "The current call rules denied this startup change. Review call settings, then review and confirm the startup change again.";
+                    throw new InvalidOperationException(failureReason);
+                }
             }
             else
             {
@@ -216,7 +225,11 @@ public sealed partial class MainViewModel
                 logonStartupReview = await service.ReviewAsync(operation == LogonStartupOperation.Reset ? null
                     : operation == LogonStartupOperation.Enable, origin, CallPolicyRevision, communicationPolicy, eligible, CancellationToken.None);
             }
-            if (!eligible()) { throw new InvalidOperationException("Startup host admission changed before presentation."); }
+            if (!eligible())
+            {
+                failureReason = "The app's access changed before the result could be shown. The saved outcome is uncertain.";
+                throw new InvalidOperationException(failureReason);
+            }
             Transcript = logonStartupReview?.Description ?? service.Get().Description;
             // A separate voice confirmation has its own freshly admitted capture generation.
             admittingInput = false;
@@ -227,7 +240,11 @@ public sealed partial class MainViewModel
             CancelLogonStartupReview();
             ApplicationLog.Error(logger, exception, "Controlling reviewed Windows logon startup");
             if (!disposed)
-            { Transcript = "Start at logon not confirmed. " + "The cause is unknown." + " Inspect registration, saved intent and audit before manual recovery; no automatic retry."; }
+            {
+                ReportTranscriptFeedback("Start at logon not confirmed. " + (failureReason ?? "The cause is unknown.")
+                    + " Inspect the Windows startup registration, saved startup choice and audit records before making another change.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open automatic startup", "settings.appearance.startup.autostart")]);
+            }
         }
         finally
         {

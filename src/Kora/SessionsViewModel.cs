@@ -68,7 +68,21 @@ internal sealed partial class SessionsViewModel(
     private SessionHistoryEvent? selectedHistory;
     private string historySessionId = string.Empty;
     private string nameDraft = string.Empty;
-    private string status = string.Empty;
+    private string statusValue = string.Empty;
+    private long statusRevision;
+    private SettingsFeedbackActions? statusFeedback;
+    private Func<SettingsFeedbackActions?>? captureDetailsFeedback;
+    private string status
+    {
+        get => statusValue;
+        set
+        {
+            statusValue = value;
+            statusRevision++;
+            statusFeedback = null;
+            OnPropertyChanged(nameof(StatusFeedback));
+        }
+    }
     private string detail = string.Empty;
     private bool busy;
     private bool refreshingWork;
@@ -228,6 +242,8 @@ internal sealed partial class SessionsViewModel(
         set { nameDraft = value; OnPropertyChanged(); Notify(); }
     }
     public string Status => status;
+    public SettingsFeedbackActions? StatusFeedback => statusFeedback;
+    internal void BindDetailsFeedback(Func<SettingsFeedbackActions?> capture) => captureDetailsFeedback = capture;
     public string Detail
     {
         get => eventDetailPresented && !EventSourceCurrent ? string.Empty : detail;
@@ -274,6 +290,17 @@ internal sealed partial class SessionsViewModel(
         if (expectedReference is { } reference && content.Reference != reference)
         { throw new InvalidDataException("The original activity revision is unavailable; no replacement was opened."); }
         status = present(content);
+        if (captureDetailsFeedback?.Invoke() is { } feedback)
+        {
+            var revision = statusRevision;
+            var control = access.ControlRevision;
+            SettingsFeedbackActions? frame = null;
+            frame = new(feedback.Actions, () => !closed && !busy && access.CanInspect
+                && control == access.ControlRevision && selected?.Authority.SessionId == subject && selectionEpoch == epoch
+                && revision == statusRevision && ReferenceEquals(statusFeedback, frame) && feedback.IsCurrent);
+            statusFeedback = frame;
+            OnPropertyChanged(nameof(StatusFeedback));
+        }
         RememberSelectedDetail(DetailPart.History, record.Id);
     }, passive: true);
     public bool CanHistory => CanRead && Guid.TryParseExact(historySessionId, "D", out var id) && id != Guid.Empty;
@@ -802,7 +829,7 @@ internal sealed partial class SessionsViewModel(
                 ClearSelection();
                 clearedPresentation = true;
                 RequestListReload();
-                status = "Sessions aren't available right now. " + exception.Message;
+                status = "Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);

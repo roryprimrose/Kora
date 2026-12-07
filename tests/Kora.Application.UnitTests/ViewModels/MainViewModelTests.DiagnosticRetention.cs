@@ -81,7 +81,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set " + DiagnosticRetentionCommand.OptionId + " to 1 apply now");
         fixture.DiagnosticPreferences.Value.Should().BeNull();
         await fixture.RunAsync("set settings.logging.security-audit.audit-retention-days to 1");
-        fixture.ViewModel.Transcript.Should().Contain("Audit retention requires");
+        fixture.ViewModel.Transcript.Should().Be("To change security record storage, finish the pending question or approval and use the unlocked window that owns Settings.");
         await fixture.RunAsync("set settings.logging.unknown-setting to 1");
         fixture.ViewModel.ResponseTitle.Should().Contain("Clarify");
         fixture.DiagnosticPreferences.WriteFailure = new IOException("atomic save failed");

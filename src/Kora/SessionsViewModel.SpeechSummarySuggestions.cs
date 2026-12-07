@@ -20,17 +20,20 @@ internal sealed partial class SessionsViewModel
     {
         using var review = speechSummaryReview ?? throw new InvalidOperationException("Review an exact speech limit suggestion first.");
         speechSummaryReview = null;
+        var feedbackSource = CaptureConversationFeedbackSource();
         try
         {
             var result = await (confirmSpeechSummarySuggestion
                 ?? throw new InvalidOperationException("Speech limit confirmation is unavailable."))(review, lifetime.Token);
-            conversationStatus = result.Succeeded ? SettingsText.Describe(result.State)
-                : $"{AssistantNameDisplay.Current.Name} isn't sure the speech limit change was saved. " + result.Error
-                    + " Check Settings before trying again.";
+            SetConversationSettingsResult(result.Succeeded, result.Succeeded ? SettingsText.Describe(result.State) : string.Empty,
+                "The speech summary limits change may have been saved, but it could not be confirmed. Check the current value in speech summary limits before changing it again.",
+                "settings.speech-audio.output", "Open speech summary limits", feedbackSource);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} isn't sure the speech limit change was saved. Check Settings before trying again.", exception);
+            throw new ConversationSettingsFeedbackException(
+                "The speech summary limits change may have been saved, but it could not be confirmed. Check the current value in speech summary limits before changing it again.",
+                "settings.speech-audio.output", "Open speech summary limits", feedbackSource, exception);
         }
     });
 

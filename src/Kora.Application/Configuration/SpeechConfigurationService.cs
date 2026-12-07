@@ -66,14 +66,14 @@ public sealed partial class SpeechConfigurationService(
                 InvalidSavedSelection(logger, exception);
                 selection = null;
                 saved = true;
-                error = "Your saved speech choice is invalid. Choose an installed voice in Speech voice, or choose Reset speech voice from its actions menu. No download is performed.";
+                error = "Your saved speech choice is invalid. Choose an installed voice in Speech voice before using Reset speech voice. No download is performed.";
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 SelectionReadFailed(logger, exception);
                 selection = null;
                 saved = true;
-                error = "Your saved speech choice could not be read. Check access to the saved preference before making another change. Speech voice shows the current choice; this setting has no Refresh action.";
+                error = "Your saved speech choice could not be read. Choose an exact installed voice in Speech voice to recover, or check access to the saved preference. This setting has no Refresh action.";
             }
             SpeechConfigurationState next;
             try

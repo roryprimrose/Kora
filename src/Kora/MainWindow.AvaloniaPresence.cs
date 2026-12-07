@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         DesktopLog.Error(logger, exception, "Presenting the standard presence");
         HidePresenceWindow();
         viewModel.ReportPresenceRendererStatus(
-            $"Standard animation mode is unavailable. Choose Experimental in Settings or exit normally; {AssistantNameDisplay.Current.Name} did not switch automatically.");
+            $"Standard animation mode is unavailable. Choose Experimental in Animation mode or exit normally; {AssistantNameDisplay.Current.Name} did not switch automatically.");
         viewModel.ReportHostInteractionFailure(
             "The standard animation stopped working, so it's hidden. Everything else keeps working. "
             + $"Choose Experimental animation in Settings, or exit {AssistantNameDisplay.Current.Name} normally.");

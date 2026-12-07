@@ -625,7 +625,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         {
             state.StopVoiceReply();
             ActivationFailed(exception.GetType().Name);
-            state.ReportOutcome("Native question activation failed. No answer or approval is claimed. Failure type: " + exception.GetType().Name);
+            state.ReportOutcome("The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed.");
         }
         finally { activating = false; }
     }

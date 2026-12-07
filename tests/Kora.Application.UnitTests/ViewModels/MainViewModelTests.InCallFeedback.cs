@@ -580,7 +580,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SelectedInCallFeedbackChoice = choice;
         await fixture.ViewModel.SaveInCallFeedbackCommand.ExecuteAsync();
         fixture.FeedbackPreferences.Value.Should().BeNull();
-        fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.InCallFeedbackStatus.Should().Be("This setting could not be used. Call feedback or admission/evidence is unconfirmed. Inspect saved state and audit/intent receipts before explicit repair and refresh; full visual remains, no automatic retry.");
 
     }
 
@@ -636,7 +636,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ExecuteInCallFeedbackCommandAsync(new(AppearanceCommandOperation.Reset),
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancelled.Token);
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
-        fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.InCallFeedbackStatus.Should().Be("This setting could not be used. Call feedback or admission/evidence is unconfirmed. Inspect saved state and audit/intent receipts before explicit repair and refresh; full visual remains, no automatic retry.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.ResetInCallFeedbackCommand.ExecuteAsync();
         fixture.ViewModel.CanInspectInCallFeedback.Should().BeFalse();
@@ -652,7 +652,7 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("Kora, get settings.calls.output.feedback-mode");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no call feedback changed. Type the command without the name, or review the assistant name.");
         await fixture.RunAsync("get settings.calls.output.feedback-mode");
         fixture.ViewModel.ResponseBody.Should().Contain("\"desired\":\"UI\"");
         fixture.FeedbackPreferences.Value.Should().BeNull();
@@ -706,7 +706,7 @@ public sealed partial class MainViewModelTests
             fixture.TextToSpeech.SpeakGate!.TrySetResult();
             await speaking;
         }
-        if (stage is "discovery" or "stop" or "disposed") { fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Setting unavailable"); }
+        if (stage is "discovery" or "stop" or "disposed") { fixture.ViewModel.InCallFeedbackStatus.Should().Be("This setting could not be used. Call feedback or admission/evidence is unconfirmed. Inspect saved state and audit/intent receipts before explicit repair and refresh; full visual remains, no automatic retry."); }
         if (stage is "disposed") { fixture.FeedbackPreferences.Pending.Should().BeTrue(); }
         fixture.Voice.StartCalls.Should().Be(0);
     }

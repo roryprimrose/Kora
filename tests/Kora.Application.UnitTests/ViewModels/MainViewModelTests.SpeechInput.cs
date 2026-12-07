@@ -34,7 +34,7 @@ public sealed partial class MainViewModelTests
             fixture.ViewModel.HasDetailsQuestion.Should().BeTrue();
         }
         if (kind is "disposed") { fixture.ViewModel.Dispose(); }
-        if (kind is "unbound") { fixture.ViewModel.SpeechInputStatus.Should().Contain("profile selection is unavailable"); }
+        if (kind is "unbound") { fixture.ViewModel.SpeechInputStatus.Should().Be("Speech input selection isn't available in this app instance. Current voice capture is unchanged; there is no available setup action here."); }
         var previous = fixture.ViewModel.ResponseBody;
         fixture.ViewModel.CanChangeSpeechInputNative.Should().BeFalse();
         await fixture.ViewModel.ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Get), SecurityAuditInitiator.TypedCommand);
@@ -101,7 +101,7 @@ public sealed partial class MainViewModelTests
         fixture.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
         fixture.InputRuntime.ProfileGeneration.Number.Should().Be(1);
         await fixture.ViewModel.InspectSpeechInputCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("Kora checks the Windows recognizer");
+        fixture.ViewModel.ResponseBody.Should().Contain("I check the Windows recognizer and the microphone each time you speak.");
         fixture.Voice.StartCalls.Should().Be(starts);
         var activated = await BeginSpeechInputReview(fixture, () =>
             fixture.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime", 1));
@@ -249,10 +249,10 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("Kora, get settings.speech-audio.input.components");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no speech input changed. Type the command without the name, or review the assistant name.");
         fixture.InputPreferences.Value.Should().BeNull();
         await fixture.RunAsync("get settings.speech-audio.input.components");
-        fixture.ViewModel.ResponseBody.Should().Contain("Kora checks the Windows recognizer");
+        fixture.ViewModel.ResponseBody.Should().Contain("I check the Windows recognizer and the microphone each time you speak.");
         fixture.ViewModel.Dispose();
     }
 

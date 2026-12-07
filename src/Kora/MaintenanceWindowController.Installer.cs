@@ -66,7 +66,8 @@ internal sealed partial class MaintenanceWindowController
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm the installer started. Try again.");
+                main.ReportHostInteractionFailure("Installer",
+                    $"{AssistantNameDisplay.Current.Name} could not confirm that the installer started. Check for the installer before another install request; do not start it again automatically.");
                 completion.TrySetException(exception);
             }
             finally { review.Close(); }

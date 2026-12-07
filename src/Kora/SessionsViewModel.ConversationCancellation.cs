@@ -169,7 +169,7 @@ internal sealed partial class SessionsViewModel
             if (Live())
             {
                 runningConversation = null;
-                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't check what's running: " + exception.Message;
+                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} could not check the running work. Its current state is unknown. Refresh the conversation before stopping or sending another message.";
                 NotifyConversationCancellation();
             }
         }
@@ -197,8 +197,7 @@ internal sealed partial class SessionsViewModel
             if (Live() && runningConversation?.Phase is not ConversationExecutionPhase.Terminal)
             {
                 runningConversation = null;
-                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure the message was stopped: " + exception.Message
-                    + " Check the conversation before trying again.";
+                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} could not confirm that this message stopped. Refresh the conversation before another stop or send.";
             }
         }
         finally

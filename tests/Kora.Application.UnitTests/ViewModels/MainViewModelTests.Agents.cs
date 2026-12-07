@@ -211,7 +211,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync("review agent");
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Be("This app instance can't run agents. There is no available setup action here.");
         var calls = 0;
         f.ViewModel.AgentRunRequested += (_, _, _) => { calls++; return Task.CompletedTask; };
         await f.RaiseActivatedTranscriptAsync("agent confirm invocation", 1);
@@ -238,7 +238,7 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         await f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser);
         await f.RunAsync("independent agents");
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Be("This app instance can't run independent agents. There is no available setup action here.");
         var received = new List<RequestOrigin>();
         f.ViewModel.AgentRunSetRequested += (command, origin, eligible) =>
         {

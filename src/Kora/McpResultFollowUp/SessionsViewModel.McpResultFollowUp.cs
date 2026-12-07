@@ -97,7 +97,7 @@ internal sealed partial class SessionsViewModel
         {
             McpResultSourceUseKind.QualifiedLocalOnly => $"Check the tool result, where it came from and your question, then confirm if you want {AssistantNameDisplay.Current.Name} to answer from it.",
             McpResultSourceUseKind.Denied => $"{AssistantNameDisplay.Current.Name} isn't allowed to answer from this tool result. Nothing was sent.",
-            _ => $"{AssistantNameDisplay.Current.Name} can't answer from tool results yet. Nothing was sent.",
+            _ => "Answering from this tool result is unavailable because its required source-use check is not ready. Nothing was sent. No safe override is available here.",
         };
         NotifyMcpFollowUp();
         if (mcpFollowUpWorkflow.AutomaticConsent is not null && mcpFollowUpReview.CanConfirm)
@@ -120,7 +120,7 @@ internal sealed partial class SessionsViewModel
                 .ConfirmAsync(review, Current, lifetime.Token);
             if (!Current()) { throw new OperationCanceledException("The exact observation's private presentation changed."); }
             PublishConversationCompletion(receipt.Message);
-            mcpFollowUpOutcome = receipt.Message.AssistantResponse is { } answer ? "Kora\n" + answer.Body
+            mcpFollowUpOutcome = receipt.Message.AssistantResponse is { } answer ? $"{AssistantNameDisplay.Current.Name}\n" + answer.Body
                 : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             conversationStatus = string.Empty;
         }

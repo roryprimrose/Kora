@@ -125,7 +125,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableConversationExecution: boundary is not "missing");
         if (boundary is "missing")
         {
-            f.ViewModel.ConversationExecutionStatus.Should().Contain("unavailable");
+            f.ViewModel.ConversationExecutionStatus.Should().Be("Conversation execution settings aren't available in this app instance. There is no available setup action here.");
             f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         }
         if (boundary is "owner") { f.ViewModel.BindCallOwnershipGate(static () => false); }
@@ -170,7 +170,7 @@ public sealed partial class MainViewModelTests
         f.NamePreferences.Name = "Supported Commands";
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("Kora, review settings.responses.execution.execution-maximum to 1");
-        f.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        f.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no conversation execution setting changed. Type the command without the name, or review the assistant name.");
         f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         await f.RunAsync("get settings.responses.execution.execution-maximum");
         f.ViewModel.ResponseBody.Should().Contain("Configured future ordinary-conversation maximum");

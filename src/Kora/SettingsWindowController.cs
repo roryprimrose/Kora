@@ -26,6 +26,7 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     private bool disposed;
     private int nativeVisible;
     private long nativeVisibilityRevision;
+    private long navigationLifetimeRevision;
 
     private Kora.Windows.Skills.RuntimeSetup.WindowsBundledRuntimeSetup? skillRuntimeSetup;
     private Func<long>? skillRuntimeOwnership;
@@ -122,8 +123,8 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
     public Func<bool> CaptureLifetime()
     {
-        var revision = Volatile.Read(ref nativeVisibilityRevision);
-        return () => !disposed && Volatile.Read(ref nativeVisibilityRevision) == revision;
+        var revision = Volatile.Read(ref navigationLifetimeRevision);
+        return () => !disposed && Volatile.Read(ref navigationLifetimeRevision) == revision;
     }
 
     public void Navigate(SettingsSection section, Func<bool> admitted)
@@ -303,7 +304,11 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         view = null;
         // An unpresented view was already unbound, and reviews require presentation; closing only has to retire
         // every lifetime captured since, without repeating each view-model notification.
-        if (Volatile.Read(ref nativeVisible) == 0) { Interlocked.Increment(ref nativeVisibilityRevision); }
+        if (Volatile.Read(ref nativeVisible) == 0)
+        {
+            Interlocked.Increment(ref nativeVisibilityRevision);
+            Interlocked.Increment(ref navigationLifetimeRevision);
+        }
         else { BindNativeLifetime(false); }
     }
 
@@ -318,6 +323,8 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
     private void BindNativeLifetime(bool visible)
     {
         // Storage-thread admission must never read Avalonia properties, and older bindings must not revive on reopen.
+        // Navigation may create the first presentation, but cannot survive a presentation being lost.
+        if (!visible && Volatile.Read(ref nativeVisible) == 1) { Interlocked.Increment(ref navigationLifetimeRevision); }
         var revision = Interlocked.Increment(ref nativeVisibilityRevision);
         Volatile.Write(ref nativeVisible, visible && !disposed ? 1 : 0);
         viewModel.BindLogonStartupNativeLifetime(() =>

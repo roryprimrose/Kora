@@ -115,7 +115,7 @@ public sealed partial class MainViewModelTests
             f.ViewModel.AreConversationalRepliesEnabled.Should().BeFalse();
             f.ViewModel.ConversationalReplyStatus.Should().Contain("be read");
             f.ViewModel.ResponseTitle.Should().Be("Automatic voice reply setting not confirmed.");
-            f.ViewModel.ResponseBody.Should().Be("Automatic replies remain unavailable. Inspect saved state and audit before recovery.");
+            f.ViewModel.ResponseBody.Should().Be("Automatic replies remain unavailable. Check the saved setting and its audit result before changing it again.");
             f.ViewModel.CanChangeConversationalReplies.Should().BeFalse();
             f.Voice.IsListening.Should().BeFalse();
             f.TextToSpeech.SpokenText.Should().BeNull();

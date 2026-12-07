@@ -174,7 +174,7 @@ internal sealed partial class NewRequestView : UserControl, IDisposable
         var content = new StackPanel { Margin = new(18), Spacing = 16 };
         content.Children.Add(new TextBlock
         {
-            Text = "Unsent text is memory-only. Discard it and close, or Cancel to keep editing. Existing session and retained history remain; closing is not rollback.\n" + model.TargetLabel + "\n" + model.AttemptLabel,
+            Text = "This unsent text has not been saved. Choose Discard memory draft and close to discard it, or Cancel closing to keep editing. The existing session and saved history remain. Closing does not undo earlier operations.\n" + model.TargetLabel + "\n" + model.AttemptLabel,
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 12 };

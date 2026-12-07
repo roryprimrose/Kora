@@ -51,8 +51,8 @@ public sealed partial class MainViewModelTests
     {
         var unavailable = new Fixture();
         using var main = unavailable.ViewModel;
-        main.MarkdownDisplayStatus.Should().Contain("not composed");
-        main.MarkdownDisplayNote.Should().Be("This setting isn't available right now.");
+        main.MarkdownDisplayStatus.Should().Be("Markdown display settings aren't available in this app instance, so no saved default is applied. There is no available setup action here.");
+        main.MarkdownDisplayNote.Should().Be("This setting isn't available in this app instance. There is no available setup action here.");
         main.CanControlMarkdownDisplay.Should().BeFalse();
         await main.InspectMarkdownDisplayCommand.ExecuteAsync();
         main.Transcript.Should().Contain("unavailable");
@@ -62,9 +62,9 @@ public sealed partial class MainViewModelTests
         using var corrupt = f.ViewModel;
         await corrupt.InitializeAsync();
         corrupt.MarkdownDisplayStatus.Should().Contain("unavailable");
-        corrupt.MarkdownDisplayNote.Should().Be("This setting isn't available right now.");
+        corrupt.MarkdownDisplayNote.Should().Be("This setting isn't available in this app instance. There is no available setup action here.");
         await corrupt.InspectMarkdownDisplayCommand.ExecuteAsync();
-        corrupt.Transcript.Should().Contain("unavailable");
+        corrupt.Transcript.Should().Contain("use the unlocked window that owns this request").And.Contain("Nothing was answered or cancelled");
         corrupt.BindMarkdownDisplayNativeLifetime(static () => true);
         await corrupt.InspectMarkdownDisplayCommand.ExecuteAsync();
         corrupt.Transcript.Should().Contain("not confirmed");
@@ -107,7 +107,7 @@ public sealed partial class MainViewModelTests
         await main.InitializeAsync();
         if (corruptName) { await f.RunAsync("set settings.responses.presentation.markdown-display to Source"); }
         else { await f.RaiseActivatedTranscriptAsync("set settings.responses.presentation.markdown-display to Source", 1); }
-        main.Transcript.Should().Contain("current assistant-name voice prefix");
+        main.Transcript.Should().Be("Markdown display was not changed. Type the command yourself, or start the voice command with Kora.");
         settings.Preferences.Writes.Should().Be(0);
 
     }
@@ -142,7 +142,7 @@ public sealed partial class MainViewModelTests
             [new Kora.Application.Configuration.MarkdownDisplayCommand(
                 Kora.Application.Configuration.MarkdownDisplayCommand.OperationType.Review, MarkdownDisplayMode.Source),
                 SecurityAuditInitiator.ModelSuggestion, null])!);
-        main.Transcript.Should().Contain("unavailable");
+        main.Transcript.Should().Be("To change Markdown display, use the unlocked window that owns this request. Finish the current task, dictation, question or approval first. Nothing was answered or cancelled.");
         settings.Preferences.Writes.Should().Be(0);
 
         f.Voice.StartCalls.Should().Be(0);
@@ -158,7 +158,7 @@ public sealed partial class MainViewModelTests
         settings.Preferences.Value = MarkdownDisplayMode.Source;
         settings.Service.Changed += (_, _) => main.BindCallOwnershipGate(static () => false);
         await f.RunAsync("get settings.responses.presentation.markdown-display");
-        main.Transcript.Should().Contain("not confirmed").And.Contain("host admission changed before presentation");
+        main.Transcript.Should().Contain("not confirmed").And.Contain("access changed before the result could be shown");
         settings.Preferences.Writes.Should().Be(0);
 
     }

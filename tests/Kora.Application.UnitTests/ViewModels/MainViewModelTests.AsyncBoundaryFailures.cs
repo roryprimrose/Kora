@@ -103,7 +103,7 @@ public sealed partial class MainViewModelTests
         (await fixture.ViewModel.ResponseOutputUpdate).Should().Be(!retireTopology);
         fixture.TextToSpeech.OutputEnumerationCalls.Should().Be(enumerations + 1);
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseBody.Should().Be("Power execution is intentionally disabled in this bootstrap proof.");
+        fixture.ViewModel.ResponseBody.Should().Be("This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
         fixture.AudioPreferences.SavedOutputDeviceId.Should().BeNull();
 
         if (retireTopology)
@@ -275,7 +275,7 @@ public sealed partial class MainViewModelTests
             fixture.AppearancePreferences.SaveException = new IOException("Fixture disk failure.");
             fixture.ViewModel.ThemeMode = ApplicationThemeMode.Dark;
             await fixture.ViewModel.AppearanceUpdate;
-            fixture.ViewModel.AppearanceSettingStatus.Should().Contain("Fixture disk failure");
+            fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
             fixture.ViewModel.ThemeMode.Should().Be(ApplicationThemeMode.System);
             return;
         }

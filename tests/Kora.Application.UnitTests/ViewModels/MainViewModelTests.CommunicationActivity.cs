@@ -26,7 +26,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         await activity.Observations.JoinAsync();
         await fixture.RunAsync("Kora, get settings.calls.detection.activity-source");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no call activity source changed. Type the command without the name, or review the assistant name.");
         await fixture.RunAsync("get settings.calls.detection.activity-source");
         fixture.ViewModel.ResponseBody.Should().Contain("Current status");
         await fixture.ViewModel.DisposeAsync();
@@ -198,7 +198,7 @@ public sealed partial class MainViewModelTests
     public async Task Missing_optional_source_has_truthful_passive_status_and_no_mutation_route()
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("detection isn’t available");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Be("Automatic call detection isn't available in this app instance. You can use Manual call mode in Settings > Calls.");
         fixture.ViewModel.CanChangeCommunicationActivity.Should().BeFalse();
         await fixture.ViewModel.InspectCommunicationActivityCommand.ExecuteAsync();
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
@@ -267,7 +267,7 @@ public sealed partial class MainViewModelTests
         await activity.Observations.JoinAsync();
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
         await FluentActions.Awaiting(activity.Observations.JoinAsync).Should().ThrowAsync<InvalidOperationException>();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("couldn’t stop cleanly");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("Call detection couldn't stop cleanly. Close and reopen Kora before using it again.");
         fixture.ViewModel.Dispose();
         await activity.Observations.DisposeAsync();
         await fixture.ViewModel.DisposeAsync();

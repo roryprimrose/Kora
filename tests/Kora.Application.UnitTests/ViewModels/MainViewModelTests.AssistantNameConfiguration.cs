@@ -185,7 +185,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVoiceActivationAvailable.Should().BeFalse();
         fixture.ViewModel.AssistantNameConfigurationDescription.Should().Contain("unavailable");
         fixture.ViewModel.AssistantNameInput = "Nova";
-        fixture.ViewModel.AssistantNameSettingStatus.Should().Contain("invalid or unreadable");
+        fixture.ViewModel.AssistantNameSettingStatus.Should().Contain("because it is invalid, unreadable, or conflicts with a built-in command");
         await fixture.RunAsync("Kora, list assistant settings");
         fixture.ViewModel.ResponseTitle.Should().Be("Assistant prefix routing is unavailable.");
         await fixture.RunAsync("what is your name");
@@ -284,7 +284,9 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.SavedName.Should().Be("Nova");
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.ViewModel.IsListening.Should().BeFalse();
-        fixture.ViewModel.ResponseBody.Should().Contain("grammar unavailable");
+        fixture.ViewModel.ResponseBody.Should().Be("Speech recognition could not start for an unknown reason. Review the speech-input profile in Settings; typed commands remain available.");
+        fixture.ViewModel.ResponseActions.Should().ContainSingle().Which.Should().Be(
+            new ResponseAction(ResponseActionKind.OpenSettings, "Open speech-input profile", "settings.speech-audio.input.profile"));
         await fixture.RunAsync("Nova, get settings.speech-audio.input.name");
         fixture.ViewModel.ResponseBody.Should().Contain("= Nova");
     }
@@ -296,7 +298,7 @@ public sealed partial class MainViewModelTests
         fixture.Voice.PreventQuiescence = true;
         await fixture.ViewModel.SetAssistantNameAsync("Nova");
         fixture.NamePreferences.SavedName.Should().BeNull();
-        fixture.ViewModel.ResponseBody.Should().Contain("shutdown is not confirmed");
+        fixture.ViewModel.ResponseBody.Should().Be("Microphone shutdown could not be confirmed, so the assistant name was not changed. Review microphone recovery and the audit result before changing the name again.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.SetAssistantNameAsync("Nova");
         fixture.NamePreferences.SavedName.Should().BeNull();

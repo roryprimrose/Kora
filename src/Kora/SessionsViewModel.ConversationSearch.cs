@@ -21,7 +21,7 @@ internal sealed partial class SessionsViewModel
     private SessionWorkspaceEntry? conversationSearchTarget;
     private SessionWorkspaceEntry? conversationSearchDetailTarget;
     private long conversationSearchControlRevision;
-    private string conversationSearchStatus = "Search this conversation. Choose Kora's answers to search those instead of your messages.";
+    private string? conversationSearchStatus;
 
     public string ConversationQuery
     {
@@ -37,7 +37,7 @@ internal sealed partial class SessionsViewModel
             NotifyConversationSearch();
         }
     }
-    public string ConversationSearchStatus => conversationSearchStatus;
+    public string ConversationSearchStatus => conversationSearchStatus ?? $"Search this conversation. Choose {AssistantNameDisplay.Current.Name}'s answers to search those instead of your messages.";
     public string ConversationSubmittedFrom
     {
         get => conversationSubmittedFrom;

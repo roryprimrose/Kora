@@ -4,7 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 
 using Kora.Application.Documentation;
+using Kora.Application.Hosting;
 using Kora.Application.ViewModels;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 
 
 namespace Kora;
@@ -53,8 +56,22 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             if (!disposed && IsEffectivelyVisible && owner.IsVisible && owner.WindowState != WindowState.Minimized
                 && viewModel.CanRevealPrivatePresentation && currentPage is not null && detailController is not null)
             {
-                this.FindControl<TextBlock>("DetailOpenStatus")!.Text =
-                    detailController.OpenEmbeddedPage(currentPage, owner);
+                HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
+                {
+                    var page = currentPage ?? throw new InvalidOperationException("The original documentation page is unavailable.");
+                    var text = detailController.OpenEmbeddedPage(page, owner);
+                    var status = this.FindControl<TextBlock>("DetailOpenStatus")
+                        ?? throw new InvalidOperationException("The native details status is unavailable.");
+                    var actions = this.FindControl<Controls.FeedbackActionsView>("DetailOpenFeedback")
+                        ?? throw new InvalidOperationException("The native details feedback is unavailable.");
+                    status.Text = text;
+                    if (detailController.OpenFailureFeedback is { } feedback)
+                    {
+                        actions.SetStatusFeedback(status, text, feedback.Actions,
+                            () => !disposed && ReferenceEquals(currentPage, page) && feedback.IsCurrent);
+                    }
+                    else { actions.Feedback = null; }
+                }, HostActivityLayer.Desktop, HostOperation.Presentation);
             }
         };
 

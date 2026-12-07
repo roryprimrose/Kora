@@ -70,7 +70,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ThemeMode = ApplicationThemeMode.Dark;
         await fixture.ViewModel.AppearanceUpdate;
         fixture.ViewModel.State.Should().Be(Kora.Core.AssistantState.Failure);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.");
         fixture.AppearancePreferences.SavedMode.Should().BeNull();
     }
 
@@ -178,7 +178,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.AppearanceUpdate;
         fixture.AppearancePreferences.SavedPresenceSizePixels.Should().BeNull();
         fixture.ViewModel.PresenceSizePixels.Should().Be(PresenceSettings.DefaultSizePixels);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.");
     }
 
     [Theory]
@@ -265,7 +265,7 @@ public sealed partial class MainViewModelTests
         }
         fixture.AppearancePreferences.NativePresenceRendererEnabled.Should().BeNull();
         fixture.ViewModel.IsNativePresenceRenderer.Should().BeFalse();
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.");
         fixture.Audit.Events.Should().Contain(item => string.Equals(item.ActionId, "configuration.native-presence-renderer", StringComparison.Ordinal)
             && item.Outcome == SecurityAuditOutcome.Denied);
     }

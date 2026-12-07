@@ -53,8 +53,8 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ReaderTextScalePercent = string.Equals(failure, "range", StringComparison.Ordinal) ? 201 : 75;
         await fixture.ViewModel.AppearanceUpdate;
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(100);
-        fixture.ViewModel.ResponseTitle.Should().Be("Native reader text scale is unavailable.");
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.ResponseTitle.Should().Be("Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.");
         if (!string.Equals(failure, "range", StringComparison.Ordinal))
         {
             var open = fixture.ViewModel.EnsureReaderTypographyAvailable;

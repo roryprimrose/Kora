@@ -138,7 +138,7 @@ public sealed partial class MainViewModelTests : IDisposable
             new ViewModelWebAudit()));
         await failed.RunAsync("get web page https://example.com/");
         failed.ViewModel.ResponseTitle.Should().Be("Web page was not retrieved.");
-        failed.ViewModel.ResponseBody.Should().Be("transport failed");
+        failed.ViewModel.ResponseBody.Should().Be("The cause is unknown. No safe recovery is currently available from this message.");
     }
 
     [Fact]
@@ -152,7 +152,8 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.ResponseTitle.Should().Be("Web page was not retrieved.");
         fixture.ViewModel.ResponseBody.Should()
-            .Be("Host admission changed before the retrieved page could be presented.");
+            .Be("The cause is unknown. No safe recovery is currently available from this message.");
+        fixture.ViewModel.ResponseBody.Should().NotContain("content");
     }
 
     [Fact]
@@ -238,7 +239,8 @@ public sealed partial class MainViewModelTests : IDisposable
         model.ArtifactDirectoryStatus.Should().StartWith("1 skill");
         picker.Results.Enqueue(() => directory.ToUpperInvariant());
         await model.AddArtifactDirectoryCommand.ExecuteAsync();
-        model.ResponseBody.Should().Contain("That path is already in the list.");
+        model.ResponseTitle.Should().Be("Artifact and MCP sources were not changed.");
+        model.ResponseBody.Should().Be("The cause is unknown. No safe recovery is currently available from this message.");
         model.AdditionalArtifactDirectories.Should().Equal(directory);
 
         var renamed = Path.Combine(directory, "renamed");
@@ -332,7 +334,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ArtifactPreferences.SaveFailure = null;
         fixture.ArtifactPreferences.LoadFailure = new InvalidDataException("read failed");
         await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseTitle.Should().Be("Artifact and MCP sources are unavailable.");
+        fixture.ViewModel.ResponseTitle.Should().Be("Additional definition and MCP sources couldn't be loaded.");
 
         fixture.ArtifactCatalogue.ReportReloadFailure(new InvalidDataException("invalid candidate"));
         fixture.ViewModel.ResponseTitle.Should().Be("Artifact changes could not be loaded.");
@@ -386,7 +388,7 @@ public sealed partial class MainViewModelTests : IDisposable
         {
             fixture.ViewModel.State.Should().Be(AssistantState.Information);
             fixture.ViewModel.ResponseTitle.Should().Be("Artifact sources reloaded.");
-            fixture.ViewModel.ResponseBody.Should().Contain("exact revision review is still needed");
+            fixture.ViewModel.ResponseBody.Should().Contain("Complete any required version review before using them");
         }
         fixture.ArtifactCatalogue.IsReloadUnavailable.Should().BeFalse();
         fixture.ViewModel.CommandText.Should().Be("Unsent input");
@@ -425,7 +427,7 @@ public sealed partial class MainViewModelTests : IDisposable
         var unavailable = new Fixture();
         unavailable.ViewModel.CanChangeArtifactDirectories.Should().BeFalse();
         unavailable.ViewModel.ArtifactDirectoryStatus.Should()
-            .Be("Artifact directory configuration is unavailable.");
+            .Be("Additional definition sources aren't available in this app instance. There is no available setup action here.");
         unavailable.ViewModel.SelectedArtifactDirectoryKind = ArtifactSourceKind.McpServerConfiguration;
         unavailable.ViewModel.AdditionalArtifactDirectories.Should().BeEmpty();
 
@@ -468,7 +470,7 @@ public sealed partial class MainViewModelTests : IDisposable
     {
         var unavailable = new Fixture();
         unavailable.ViewModel.CanChangePreapprovedUris.Should().BeFalse();
-        unavailable.ViewModel.PreapprovedUriStatus.Should().StartWith("Preapproved address configuration is unavailable");
+        unavailable.ViewModel.PreapprovedUriStatus.Should().Be("Preapproved address settings aren't available in this app instance. There is no available setup action here.");
         await unavailable.ViewModel.ExecutePreapprovedUriCommandAsync(
             new(PreapprovedUriCommandOperation.List),
             SecurityAuditInitiator.LocalUser);
@@ -949,17 +951,13 @@ public sealed partial class MainViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Response_action_rejects_an_unknown_host_action_kind()
+    public async Task Unpublished_unknown_response_action_cannot_navigate()
     {
         var fixture = new Fixture();
         var responseAction = new ResponseAction((ResponseActionKind)int.MaxValue, "Invalid");
-        typeof(MainViewModel).GetProperty(nameof(MainViewModel.ResponseActions))!
-            .SetValue(fixture.ViewModel, new[] { responseAction });
-        var action = () => fixture.ViewModel.ExecuteResponseActionAsync(responseAction);
+        await fixture.ViewModel.ExecuteResponseActionAsync(responseAction);
 
-        await action.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("Unknown response action:*");
-        fixture.ViewModel.ResponseActions.Should().ContainSingle().Which.Should().BeSameAs(responseAction);
+        fixture.ViewModel.ResponseActions.Should().BeEmpty();
         fixture.WindowActions.Should().BeEmpty();
     }
 
@@ -2049,7 +2047,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.ThemeMode.Should().Be(ApplicationThemeMode.System);
         fixture.ViewModel.ResponseTitle.Should().Be("A saved setting is invalid.");
-        fixture.ViewModel.ResponseBody.Should().Be("invalid appearance theme");
+        fixture.ViewModel.ResponseBody.Should().Be("A saved setting could not be read, so it has not been applied. Open the affected setting to review its accepted value.");
     }
 
     [Theory]
@@ -2152,7 +2150,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.AssistantName.Should().Be("Kora");
         fixture.ViewModel.ResponseTitle.Should().Be("A saved setting is invalid.");
-        fixture.ViewModel.ResponseBody.Should().Contain("conflicts with a built-in command");
+        fixture.ViewModel.ResponseBody.Should().Be("A saved setting could not be read, so it has not been applied. Open the affected setting to review its accepted value.");
     }
 
     [Fact]
@@ -2166,7 +2164,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.AssistantName.Should().Be("Nova Prime");
         fixture.ViewModel.AssistantNameInput.Should().Be("Nova Prime");
         fixture.ViewModel.CommandText.Should().Be("Nova Prime, what can you do?");
-        fixture.ViewModel.ResponseTitle.Should().Be("Nova Prime is ready.");
+        fixture.ViewModel.ResponseTitle.Should().Be("My name is now Nova Prime.");
         fixture.ViewModel.ResponseBody.Should().NotContain("Kora");
         fixture.ViewModel.Commands.Should().Contain(command =>
             command.CanonicalPhrase == "show nova prime");
@@ -2209,7 +2207,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.Voice.StartCalls.Should().Be(1, "resuming listening does not open the microphone");
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue("listening that was on stays on after a rename");
-        fixture.ViewModel.ResponseTitle.Should().Be("Nova is ready.");
+        fixture.ViewModel.ResponseTitle.Should().Be("My name is now Nova.");
         fixture.ViewModel.ResponseBody.Should().Contain("Listening is still on.").And.NotContain("Enable listening");
         await fixture.ViewModel.BeginPushToTalkAsync();
         fixture.Voice.StartCalls.Should().Be(2);
@@ -3153,11 +3151,11 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.ResponseTitle.Should().Be(expectedTitle);
         fixture.ViewModel.ResponseBody.Should().Be(exception switch
         {
-            HttpRequestException => "The speech-provider download did not finish. The network request failed. Review provider setup before starting another download.",
+            HttpRequestException => "The speech-provider download did not finish because the network request failed. Review provider setup before starting another download.",
             InvalidDataException => "The downloaded speech provider failed validation and was not accepted. Review provider setup before starting another download.",
             UnauthorizedAccessException => "The speech provider could not be installed because file access was denied. Review provider setup and Troubleshooting for storage-access guidance.",
             IOException => "The speech provider could not be installed because a read or write failed. Review provider setup and Troubleshooting for storage guidance.",
-            _ => "The speech provider could not be prepared. The cause is not known from this message. Review provider setup; typed commands and visual replies remain available.",
+            _ => "The speech provider could not be prepared for an unknown reason. Review provider setup; typed commands and visual replies remain available.",
         });
         fixture.ViewModel.IsSpeechProviderOperationActive.Should().BeFalse();
         fixture.ViewModel.SelectedVoice?.Id.Should().Be("female");
@@ -3290,7 +3288,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.WindowActions.Should().ContainSingle().Which.Should().Be(WindowAction.Show);
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseBody.Should().Be("A shutdown/restart request is awaiting a decision, or no power action is pending. This route cannot send a Windows power request. Use Windows power controls for shutdown or restart.");
+        fixture.ViewModel.ResponseBody.Should().Be("This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
         fixture.ViewModel.ResponseOutputStatus.Should().Contain("Speech playback failed");
         fixture.ViewModel.IsSpeaking.Should().BeFalse();
     }
@@ -3433,6 +3431,7 @@ public sealed partial class MainViewModelTests : IDisposable
     public async Task Configured_response_mode_controls_effective_output_when_speech_is_available()
     {
         var fixture = await Fixture.CreateInitializedAsync();
+        await fixture.RunAsync("what power action is pending");
 
         fixture.ViewModel.ResponseOutputModes.Should().Equal(
             ResponseOutputMode.Hybrid,
@@ -3819,7 +3818,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.CallState.SetState(CallState.Active);
 
         fixture.ViewModel.ResponseTitle.Should().Be("The call-aware output policy could not be applied.");
-        fixture.ViewModel.ResponseBody.Should().Be("dispatcher unavailable");
+        fixture.ViewModel.ResponseBody.Should().Be("The cause is unknown. No safe recovery is currently available from this message.");
     }
 
     [Fact]
@@ -3877,7 +3876,7 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.ViewModel.OpenMicrophonePrivacySettingsCommand.ExecuteAsync();
 
         fixture.ViewModel.ResponseTitle.Should().Be("Windows microphone settings could not be opened.");
-        fixture.ViewModel.ResponseBody.Should().Be("Settings unavailable.");
+        fixture.ViewModel.ResponseBody.Should().Be("Windows microphone privacy settings could not be opened. Open Windows Settings yourself and go to Privacy & security > Microphone.");
     }
 
     [Fact]
@@ -3947,7 +3946,7 @@ public sealed partial class MainViewModelTests : IDisposable
     [MemberData(nameof(ResponsePlaybackFailures))]
     public async Task Response_playback_failure_forces_voice_only_output_to_the_ui(
         Exception exception,
-        string expectedTitle)
+        string expectedRecovery)
     {
         var fixture = await Fixture.CreateInitializedAsync();
         fixture.ViewModel.TaskResponseMode = ResponseOutputMode.VoiceOnly;
@@ -3960,18 +3959,18 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.WindowActions.Should().ContainSingle().Which.Should().Be(WindowAction.Show);
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseOutputStatus.Should().Contain(expectedTitle);
+        fixture.ViewModel.ResponseOutputStatus.Should().Contain(expectedRecovery);
     }
 
     public static TheoryData<Exception, string> ResponsePlaybackFailures => new()
     {
         {
             new ArgumentOutOfRangeException("voice", "removed"),
-            "The selected speech voice is unavailable."
+            "The selected voice could not be used. Choose an installed voice, or choose Refresh in Readiness to check the installed voices again. The full reply stays on screen and is not replayed."
         },
         {
             new InvalidOperationException("response playback failed"),
-            "Text-to-speech is unavailable."
+            "Speech output could not be used. Review speech provider setup and refresh its readiness. The full reply stays on screen and is not replayed."
         },
     };
 
@@ -3991,7 +3990,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.WindowActions.Should().ContainSingle().Which.Should().Be(WindowAction.Show);
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseOutputStatus.Should().Contain("Audio output is unavailable");
+        fixture.ViewModel.ResponseOutputStatus.Should().Contain("The selected audio output is unavailable or muted. Review audio output. The full reply stays on screen; no other device is selected automatically.");
     }
 
     [Fact]
@@ -4010,7 +4009,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseBody.Should().Contain("This route cannot send a Windows power request.");
+        fixture.ViewModel.ResponseBody.Should().Contain("This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
         fixture.WindowActions.Should().ContainSingle().Which.Should().Be(WindowAction.Show);
     }
 
@@ -4030,7 +4029,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.SelectedOutputDevice?.Id.Should().Be("0");
         fixture.ViewModel.SelectedOutputDevice?.IsMuted.Should().BeTrue();
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
-        fixture.ViewModel.OutputDeviceAvailabilityMessage.Should().Contain("Replies stay on screen");
+        fixture.ViewModel.OutputDeviceAvailabilityMessage.Should().Contain("The full reply stays on screen; speech might not be audible.");
     }
 
     [Theory]
@@ -4259,7 +4258,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.State.Should().Be(AssistantState.Information);
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseOutputStatus.Should().Contain("Text-to-speech is unavailable");
+        fixture.ViewModel.ResponseOutputStatus.Should().Contain("Speech output could not be used. Review speech provider setup and refresh its readiness. The full reply stays on screen and is not replayed.");
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.WindowActions.Should().Equal(WindowAction.Show);
     }
@@ -4401,7 +4400,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ResponseTitle.Should().Be("Audio output is unavailable.");
-        fixture.ViewModel.ResponseBody.Should().Be("render endpoints unavailable");
+        fixture.ViewModel.ResponseBody.Should().Be("The cause is unknown. No safe recovery is currently available from this message.");
         fixture.TextToSpeech.SpokenText.Should().NotContain("Built-in commands are ready.");
         fixture.WindowActions.Should().Equal(WindowAction.Show);
     }
@@ -4455,7 +4454,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ResponseTitle.Should().Be("Response preference not confirmed.");
-        fixture.ViewModel.ResponseBody.Should().Be(exception.Message);
+        fixture.ViewModel.ResponseBody.Should().Be("The choice, saved setting or app access may have changed. Inspect and choose again in response output settings; check the saved value and audit records before saving.");
         AssertAuditPair(
             fixture,
             SecurityAuditCategory.ConfigurationWrite,
@@ -4503,7 +4502,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.ViewModel.ResponseOutputStatus.Should().Contain("full response is shown on screen");
         fixture.WindowActions.Should().ContainSingle().Which.Should().Be(WindowAction.Show);
-        fixture.ViewModel.ResponseTitle.Should().Be("Speech output is unavailable.");
+        fixture.ViewModel.ResponseTitle.Should().Be("No speech voice was found. Install a Windows text-to-speech voice, then refresh Readiness.");
     }
 
     [Fact]
@@ -4539,7 +4538,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ResponseTitle.Should().Be("The speech setting was not changed.");
-        fixture.ViewModel.ResponseBody.Should().Be(exception.Message);
+        fixture.ViewModel.ResponseBody.Should().Be("The speech-setting change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
         fixture.ViewModel.SelectedVoice?.Id.Should().Be("female");
         AssertAuditPair(
             fixture,
@@ -4872,13 +4871,18 @@ public sealed partial class MainViewModelTests : IDisposable
     }
 
     [Theory]
-    [InlineData(typeof(ArgumentOutOfRangeException), "The selected speech voice is unavailable.")]
-    [InlineData(typeof(AudioOutputDeviceUnavailableException), "The selected audio output is unavailable.")]
-    [InlineData(typeof(InvalidOperationException), "Text-to-speech is unavailable.")]
-    [InlineData(typeof(IOException), "Voice preview failed.")]
+    [InlineData(typeof(ArgumentOutOfRangeException), "The selected speech voice is unavailable.",
+        "The selected voice could not be used. Choose an installed voice, then choose Preview if you want to hear a sample. Selecting it does not replay speech.")]
+    [InlineData(typeof(AudioOutputDeviceUnavailableException), "The selected speakers or headphones could not be used. Choose an available audio output, then choose Preview if you want to hear a sample. Selecting it does not replay speech.",
+        "The selected speakers or headphones could not be used. Review audio output; visual replies remain available.")]
+    [InlineData(typeof(InvalidOperationException), "Text-to-speech is unavailable.",
+        "The speech provider could not produce a preview. Review provider setup and choose an installed voice.")]
+    [InlineData(typeof(IOException), "Voice preview failed.",
+        "Voice preview did not finish. The cause is not known from this message. Review speech output; typed commands and visual replies remain available.")]
     public async Task Preview_voice_surfaces_expected_playback_failures(
         Type exceptionType,
-        string expectedTitle)
+        string expectedTitle,
+        string expectedBody)
     {
         var fixture = await Fixture.CreateInitializedAsync();
         fixture.TextToSpeech.SpeakException =
@@ -4888,7 +4892,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ResponseTitle.Should().Be(expectedTitle);
-        fixture.ViewModel.ResponseBody.Should().Contain("unavailable");
+        fixture.ViewModel.ResponseBody.Should().Be(expectedBody);
         fixture.ViewModel.IsSpeaking.Should().BeFalse();
         fixture.ViewModel.IsBusy.Should().BeFalse();
     }
@@ -5180,7 +5184,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.HostedModelsEnabled = true;
         await fixture.ViewModel.PreferenceUpdate;
         fixture.ViewModel.HostedModelExecutionDescription.Should().StartWith(
-            "Online AI models are allowed,");
+            "Online models are allowed. Check AI service setup to see which service is available.");
         fixture.ViewModel.HostedModelsEnabled = false;
 
         await fixture.ViewModel.PreferenceUpdate;
@@ -5213,7 +5217,7 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.RunAsync("disable local models");
         await fixture.RunAsync("explain this concept");
         fixture.ViewModel.ResponseTitle.Should().Be("Model request unavailable.");
-        fixture.ViewModel.ResponseBody.Should().StartWith("Nothing was sent.");
+        fixture.ViewModel.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
 
         await fixture.RunAsync("what can you do");
         fixture.ViewModel.ResponseBody.Should().Contain("On-device models are off");
@@ -5266,7 +5270,7 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.RunAsync("explain this concept");
 
         fixture.ViewModel.ResponseTitle.Should().Be("Model request unavailable.");
-        fixture.ViewModel.ResponseBody.Should().StartWith("Nothing was sent.");
+        fixture.ViewModel.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
     }
 
     [Fact]
@@ -5399,7 +5403,7 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.RunAsync(request);
 
         fixture.ViewModel.ResponseTitle.Should().Be("Model request unavailable.");
-        fixture.ViewModel.ResponseBody.Should().StartWith("Nothing was sent.");
+        fixture.ViewModel.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
 
     }
 
@@ -5414,7 +5418,7 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.RunAsync(new string('a', 4097));
 
         fixture.ViewModel.ResponseTitle.Should().Be("Model request unavailable.");
-        fixture.ViewModel.ResponseBody.Should().StartWith("Nothing was sent.");
+        fixture.ViewModel.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
 
     }
 
@@ -5629,7 +5633,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         fixture.ViewModel.ResponseTitle.Should().Be("Local model setup failed.");
         fixture.ViewModel.SetupTasks.Should().ContainSingle().Which.State.Should().Be(SetupTaskState.Failed);
-        fixture.ViewModel.LocalModelSetupStatus.Should().StartWith("Setup failed:");
+        fixture.ViewModel.LocalModelSetupStatus.Should().Be("On-device model setup did not finish. Open Readiness and choose Refresh to check completed steps.");
         fixture.ViewModel.IsLocalModelSetupProgressIndeterminate.Should().BeFalse();
         fixture.ViewModel.IsLocalModelSetupActive.Should().BeFalse();
         AssertAuditPair(fixture, SecurityAuditCategory.ResourceWrite, "local-model.install",
@@ -6613,6 +6617,7 @@ public sealed partial class MainViewModelTests : IDisposable
             var bootstrapper = new DependencyBootstrapper(
                 [Probe],
                 NullLogger<DependencyBootstrapper>.Instance);
+            Bootstrapper = bootstrapper;
             LocalModel = new FakeLocalModelSetup();
             PowerShell = new FakePowerShellSetup();
             CopilotCli = new FakeCopilotCliSetup();
@@ -6843,6 +6848,7 @@ public sealed partial class MainViewModelTests : IDisposable
         public FakeSecurityAuditLog Audit { get; }
 
         public StubProbe Probe { get; }
+        public DependencyBootstrapper Bootstrapper { get; }
 
         public FakeLocalModelSetup LocalModel { get; }
 

@@ -304,7 +304,7 @@ normal rectangles through the existing placement store. Minimize removes private
 eligibility and releases view-owned Details/capture/speech, not conversation
 work or unsent input. Explicit show restores the previous non-minimized state.
 Close retains the existing last-view unsent-input protection and tray lifetime.
-**Escape hides Kora** (`response-window.escape-hides`) controls otherwise
+**Escape hides Kora** (`settings.appearance.response-window.escape-hides`) controls otherwise
 unhandled Escape: **Never** (default), **Chat window**, **Workbench**, or
 **Both**. Never leaves presentation visible. Control-owned Escape closes its
 dropdown/menu or performs its existing local action first. Dismiss and an

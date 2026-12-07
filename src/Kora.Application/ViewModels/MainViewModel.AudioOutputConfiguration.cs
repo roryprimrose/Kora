@@ -243,12 +243,15 @@ public sealed partial class MainViewModel
 
     private void ReportOutputControlFailure(Exception exception, bool preserveResponse)
     {
+        Diagnostics.ApplicationLog.Error(logger, exception, "Changing the speaker preference");
+        const string recovery = "The speaker choice or its saved result could not be confirmed. Use Refresh from the speaker setting's menu, then check the saved choice and audit result before making another change.";
+        ResponseAction[] actions = [new(ResponseActionKind.OpenSettings, "Open speaker settings", "settings.speech-audio.output.device")];
         if (preserveResponse || IsResponseInteractionPending)
         {
-            Transcript = "Output preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
+            ReportTranscriptFeedback("Output preference not confirmed. " + recovery, actions);
             PreserveSpokenResponseFailure("Output preference was not confirmed; the complete interrupted response remains visual.");
         }
-        else { ShowFailure("Output preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
+        else { ShowFailure("Output preference not confirmed.", recovery, actions); }
     }
 
     private void SetOutputDeviceSnapshot(AudioOutputDevice? value)

@@ -57,7 +57,8 @@ public sealed class AttachmentMetadataFindStateTests
         state.Find(SnapshotFindDirection.First);
         state.Count.Should().Be(0);
         state.Ordinal.Should().Be(0);
-        state.Status.Should().StartWith("Invalid");
+        state.Status.Should().StartWith("Enter a nonempty, single-line Find query")
+            .And.Contain("Nothing was shortened");
         state.Edit("aa");
         state.Find(SnapshotFindDirection.First);
         state.Edit("Aa");
@@ -147,7 +148,7 @@ public sealed class AttachmentMetadataFindStateTests
         state.Find(SnapshotFindDirection.First);
         state.Match.Should().Be(new SnapshotLiteralSpan(3, 2));
         state.ExactMatch.Should().Be("Aa");
-        state.Status.Should().Contain("[3, 5)");
+        state.Status.Should().Contain("starts at text position 3").And.Contain("ends before 5 (UTF-16 positions)");
         state.CanNavigate.Should().BeTrue();
         state.Find(SnapshotFindDirection.Next);
         state.Match.Should().Be(new SnapshotLiteralSpan(6, 2));
@@ -187,7 +188,8 @@ public sealed class AttachmentMetadataFindStateTests
         using var state = new AdmittedMetadataFindState(query, () => true);
         state.Edit(query);
         state.Find(SnapshotFindDirection.First);
-        state.Status.Should().StartWith("Invalid");
+        state.Status.Should().StartWith("Enter a nonempty, single-line Find query")
+            .And.Contain("Nothing was shortened");
         state.Match.Should().BeNull();
         state.CanNavigate.Should().BeFalse();
     }
@@ -214,7 +216,8 @@ public sealed class AttachmentMetadataFindStateTests
         {
             state.Edit(invalid);
             state.Find(SnapshotFindDirection.First);
-            state.Status.Should().StartWith("Invalid");
+            state.Status.Should().StartWith("Enter a nonempty, single-line Find query")
+                .And.Contain("Nothing was shortened");
             state.CanNavigate.Should().BeFalse();
         }
         state.Edit("zz");

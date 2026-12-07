@@ -53,7 +53,7 @@ internal sealed partial class StaticHtmlDetailRenderer(
         if (document.IsFallback)
         {
             return Fallback(content, document.Failure.ToString(),
-                $"static-html-v1 rejected ({document.Failure}); exact whole-source fallback. Nothing was stripped or truncated.",
+                $"static-html-v1 rejected ({document.Failure}); the complete unchanged source is shown instead. Nothing was stripped or truncated.",
                 document);
         }
         var clipboardHtml = richClipboardQualified ? ClipboardHtml(document, cancellationToken) : null;

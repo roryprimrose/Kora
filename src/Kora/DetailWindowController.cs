@@ -41,6 +41,7 @@ public sealed partial class DetailWindowController : IDisposable
         new(StringComparer.Ordinal);
     private volatile bool disposed;
     private long sourceEpoch;
+    internal SettingsFeedbackActions? OpenFailureFeedback { get; private set; }
     private long conversationLease;
     private bool validatingConversation;
     private readonly CancellationTokenSource conversationLifetime = new();
@@ -106,6 +107,7 @@ public sealed partial class DetailWindowController : IDisposable
     // This is a host-only route from the guide's explicit button, never an action/schema/model route.
     internal string OpenEmbeddedPage(UserDocumentationPage page, Window? owner)
     {
+        OpenFailureFeedback = null;
         if (disposed || !canAccess()) { return "This Details viewer is closed, or private display and input are unavailable. No content was opened. No safe opening is available from this request."; }
         if (!documentation.GetPages().Contains(page))
         {
@@ -123,6 +125,7 @@ public sealed partial class DetailWindowController : IDisposable
 
     internal string OpenHistoryDetail(AdmittedDetailContent content, Window? owner)
     {
+        OpenFailureFeedback = null;
         if (content.Origin != DetailContentOrigin.SessionHistory || content.HistorySession is null)
         {
             throw new InvalidDataException("Only freshly resolved retained history may enter this detail route.");
@@ -134,6 +137,7 @@ public sealed partial class DetailWindowController : IDisposable
     internal async Task<string> OpenConversationDetailAsync(AdmittedDetailContent content, Window? owner,
         Func<bool> admitted, Func<CancellationToken, Task<AdmittedDetailContent>> resolve, CancellationToken token)
     {
+        OpenFailureFeedback = null;
         if (content.Origin is not (DetailContentOrigin.RetainedConversation or DetailContentOrigin.RetainedAssistant
             or DetailContentOrigin.RetainedLocalObservation or DetailContentOrigin.RetainedAnswerContext) || content.ConversationMessage is null)
         { throw new InvalidDataException("Only an exact retained original conversation record may enter this detail route."); }
@@ -276,6 +280,7 @@ public sealed partial class DetailWindowController : IDisposable
     internal async Task<bool> OpenCurrentResponseAsync(AdmittedDetailContent content, Window? owner, Func<bool> admitted,
         CancellationToken token = default)
     {
+        OpenFailureFeedback = null;
         if (disposed || content.Origin != DetailContentOrigin.FinalizedResponse || !admitted() || !canAccess()) { return false; }
         if (currentResponses.TryGetValue(content.Reference, out var previous)
             && !previous.Content.IsSameSnapshot(content)) { return false; }
@@ -304,6 +309,7 @@ public sealed partial class DetailWindowController : IDisposable
 
     internal async Task<bool> PublishAutomaticDetailsAsync(AutomaticDetailIntent intent, ResponseWindow owner)
     {
+        OpenFailureFeedback = null;
         var content = intent.Content;
         if (disposed || !intent.IsCurrent() || !owner.IsVisible || !owner.IsActive
             || !owner.IsSessionListPresented || windows.ContainsKey(content.Reference))
@@ -388,6 +394,7 @@ public sealed partial class DetailWindowController : IDisposable
 
     internal string OpenWebResult(DetailContentReference reference, Window? owner)
     {
+        OpenFailureFeedback = null;
         var content = webResultSource(reference);
         if (content?.Origin != DetailContentOrigin.RetrievedWebResult || content.WebResult is null
             || content.Reference != reference)
@@ -415,6 +422,7 @@ public sealed partial class DetailWindowController : IDisposable
         Action? acknowledge = null, AutomaticDetailIntent? automatic = null, MarkdownDisplayMode? initialMode = null,
         IReadOnlyDictionary<string, UserDocumentationImage>? embeddedImages = null)
     {
+        OpenFailureFeedback = null;
         if (disposed || !CanAccess(content)) { return "Details unavailable: the privacy/input gate is closed."; }
         DetailViewerState state;
         try
@@ -467,10 +475,18 @@ public sealed partial class DetailWindowController : IDisposable
                 ? new SessionDetailView(primary.SessionView, state, result, Copy, viewModel)
                 : createView(state, result, Copy);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception)
         {
             registry.Close(reference);
-            return "Native detail controls unavailable or reader text scale unconfirmed; inspect preference evidence. No viewer or private render state was retained.";
+            viewModel?.LogSettingsFeedbackFailure(exception);
+            var epoch = sourceEpoch;
+            SettingsFeedbackActions? feedback = null;
+            feedback = new([new(ResponseActionKind.OpenSettings, "Check Reading text size",
+                "settings.appearance.theme-and-reading.reader-text-scale")],
+                () => !disposed && epoch == sourceEpoch && CanAccess(content)
+                    && ReferenceEquals(OpenFailureFeedback, feedback));
+            OpenFailureFeedback = feedback;
+            return "Details cannot open because the native controls or reading text size could not be confirmed. No viewer or private displayed content was kept. Check Reading text size and reopen the current source.";
         }
         if (!CanAccess(content) || state.Generation != generation || state.Content is null)
         {
@@ -696,6 +712,7 @@ public sealed partial class DetailWindowController : IDisposable
     {
         if (disposed) { return; }
         disposed = true;
+        OpenFailureFeedback = null;
         conversationLifetime.Cancel();
         conversationLifetime.Dispose();
         if (conversationValidation is not null) { conversationValidation.Tick -= OnConversationValidation; }

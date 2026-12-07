@@ -36,6 +36,7 @@ public sealed partial class MainViewModel
             && SelectedMicrophone is { } selected && privacyObservation.Current.CanCaptureFrom(selected)
             && EffectiveMicrophone is not null && voiceOwnershipEligible()
             && (origin != RequestOrigin.ActivatedVoice || prefixed && IsVoiceEnabled && CallObservation.AllowActivation);
+        string? refusal = null;
         try
         {
             if (!Admitted())
@@ -53,7 +54,11 @@ public sealed partial class MainViewModel
                 { throw new InvalidOperationException("The microphone review, consent, channel or device changed."); }
                 if (origin == RequestOrigin.ActivatedVoice)
                 { await SpeakExactQuestionAsync(review.Readback, () => Admitted() && review.Current(), CancellationToken.None); }
-                if (!Admitted() || !review.Current()) { throw new InvalidOperationException("Microphone admission changed during readback."); }
+                if (!Admitted() || !review.Current())
+                {
+                    refusal = "The microphone input or app access changed during the review. Review the current microphone and listening permission before making a new request.";
+                    throw new InvalidOperationException("Microphone admission changed during readback.");
+                }
                 microphoneCommandReview = null;
                 var saved = false;
                 if (review.Operation == MicrophoneVoiceCommand.Operation.Select)
@@ -138,7 +143,11 @@ public sealed partial class MainViewModel
             microphoneCommandReview = null;
             if (origin == RequestOrigin.ActivatedVoice)
             { await SpeakExactQuestionAsync(text, Current, CancellationToken.None); }
-            if (!Current()) { throw new InvalidOperationException("Microphone admission changed during readback."); }
+            if (!Current())
+            {
+                refusal = "The microphone input or app access changed during the review. Review the current microphone and listening permission before making a new request.";
+                throw new InvalidOperationException("Microphone admission changed during readback.");
+            }
             if (command.Action != MicrophoneVoiceCommand.Operation.Status)
             { microphoneCommandReview = new(command.Action, device, topology, consent, recovery, origin, Current, PresentationCurrent, text); }
             ShowInformation("Microphone review.", text + (command.Action == MicrophoneVoiceCommand.Operation.Status ? string.Empty
@@ -150,7 +159,11 @@ public sealed partial class MainViewModel
             microphoneCommandReview = null;
             ApplicationLog.Error(logger, exception, "Controlling an exact consent-bound microphone review");
             if (!disposed && IsHostInputEligible)
-            { ShowFailure("Microphone operation refused.", "The cause is unknown." + " Inspect device/consent and audit; no automatic retry."); }
+            {
+                ShowFailure("Microphone operation refused.", refusal
+                    ?? "The microphone request could not be confirmed. Review the microphone, listening permission and audit result before making another change.",
+                    [new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input")]);
+            }
         }
     }
 }

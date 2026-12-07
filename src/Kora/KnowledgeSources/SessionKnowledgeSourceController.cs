@@ -18,7 +18,7 @@ namespace Kora.KnowledgeSources;
 internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<Window?> owner,
     Func<SessionKnowledgeSourceWorkflow> createWorkflow, TimeProvider? time = null)
 {
-    private const string LinkDisclosure = "Link one of your knowledge sources to ask questions about it in this conversation. "
+    private static string LinkDisclosure => "Link one of your knowledge sources to ask questions about it in this conversation. "
         + $"Nothing is copied into the conversation, and {AssistantNameDisplay.Current.Name} only opens the source when you choose Open linked source. "
         + "If the source is refreshed, turned off or removed, the link stops working; unlink it and link it again. "
         + "Unlinking doesn't change the source or the conversation.";

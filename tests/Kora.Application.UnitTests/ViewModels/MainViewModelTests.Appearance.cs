@@ -62,7 +62,8 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.AppearanceUpdate;
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ResponseTitle.Should().Be("Reduced motion preference is not confirmed.");
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("couldn't be confirmed")
+            .And.Contain("Check the saved setting and its audit result");
         fixture.AppearancePreferences.ReducedMotionEnabled.Should()
             .Be(boundary == SecurityAuditOutcome.Succeeded ? true : null);
         fixture.ViewModel.CanReviewSettingsUndo.Should().BeFalse();
@@ -84,7 +85,8 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsReducedMotionEnabled.Should().BeTrue();
         fixture.AppearancePreferences.ReducedMotionEnabled.Should().BeTrue();
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("Reduced motion save denied.");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.")
+            .And.NotContain("Reduced motion save denied.");
         fixture.Audit.Events.Should().Contain(item => item.ActionId == "configuration.reduced-motion"
             && item.Outcome == SecurityAuditOutcome.Failed);
         fixture.Audit.Events.Should().NotContain(item => item.ActionId == "configuration.reduced-motion"
@@ -272,7 +274,8 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("reset settings.appearance.theme-and-reading.theme");
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ThemeMode.Should().Be(ApplicationThemeMode.Dark);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("owned fixture failure");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.")
+            .And.NotContain("owned fixture failure");
 
     }
 
@@ -312,7 +315,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set appearance theme to dark");
         fixture.AppearancePreferences.SavedMode.Should().BeNull();
         fixture.ViewModel.ThemeMode.Should().Be(ApplicationThemeMode.System);
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("unlocked local host");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("To change appearance, use the unlocked window that owns Settings.");
         fixture.ViewModel.SetThemeMode(ApplicationThemeMode.Dark).Should().BeFalse();
         await fixture.ViewModel.ResetThemeCommand.ExecuteAsync();
         await fixture.ViewModel.ExecuteAppearanceCommandAsync(

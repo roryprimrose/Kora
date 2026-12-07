@@ -99,7 +99,7 @@ public sealed partial class MainViewModelTests
         await cancelled.CancelAsync();
         await f.ViewModel.ExecuteProviderModeCommandAsync(new(AppearanceCommandOperation.Reset),
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancelled.Token);
-        f.ViewModel.ProviderModeConfigurationStatus.Should().Contain("Setting unavailable");
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. Kora couldn't confirm the AI service mode, so it isn't shown and can't be changed. To check it again, choose Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page).");
         f.ViewModel.Dispose();
         await f.ViewModel.ResetProviderModeCommand.ExecuteAsync();
         f.ProviderPreferences.Mode.Should().BeNull();
@@ -198,7 +198,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Prefer on-device for new sessions. Saved on this device.");
 
         // A typed change retires the dropdown's choices without reading them again, so the page says how to fill it.
-        await f.RunAsync("set providers.default-mode to HostedPreferred");
+        await f.RunAsync("set settings.providers.default-mode to HostedPreferred");
         f.ViewModel.ProviderModeChoices.Should().BeEmpty();
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Prefer online for new sessions. Saved on this device. To change it, choose "
             + "Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page).");
@@ -228,10 +228,10 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableProviderModeConfiguration: true, enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
 
-        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Setting unavailable. Kora reads AI service preferences when it first needs them, for example when a session starts, "
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. I read AI service preferences when I first need them, for example when a session starts, "
             + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from the actions menu beside the "
             + "Providers heading (the gear icon at the top right of this page).");
-        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("Setting unavailable. Kora checks your AI services only when you ask, because checking reads "
+        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. I check your AI services only when you ask, because checking reads "
             + "Ollama on this PC and your signed-in AI accounts. To check them now, choose Refresh from this setting's actions menu (the gear icon on the right).");
     }
 

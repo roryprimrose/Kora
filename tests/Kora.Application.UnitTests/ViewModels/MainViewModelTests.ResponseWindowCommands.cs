@@ -36,14 +36,14 @@ public sealed partial class MainViewModelTests
         model.ShouldHideOnEscape(true).Should().BeFalse();
         await model.SetResponseWindowPositionAsync(new(10, 20));
         fixture.WindowActions.Clear();
-        await fixture.RunAsync("set response-window.escape-hides to " + text);
+        await fixture.RunAsync("set settings.appearance.response-window.escape-hides to " + text);
         model.EscapeHidesKora.Should().Be(mode);
         await fixture.RunAsync("status escape hides kora");
-        model.Transcript.Should().Contain("response-window.escape-hides = " + mode);
+        model.Transcript.Should().Contain("settings.appearance.response-window.escape-hides = " + mode);
         model.ResponseWindowPosition.Should().Be(new ResponseWindowPosition(10, 20));
         model.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.CompactOnly);
         model.SelectedEscapeHides.Mode.Should().Be(mode);
-        await fixture.RunAsync("reset response-window.escape-hides");
+        await fixture.RunAsync("reset settings.appearance.response-window.escape-hides");
         model.SelectedEscapeHides.Mode.Should().Be(EscapeHidesKoraMode.Never);
         model.SelectedEscapeHides = model.EscapeHidesOptions.Single(choice => choice.Mode == EscapeHidesKoraMode.Both);
         await model.PreferenceUpdate;
@@ -228,7 +228,7 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("Kora, keep responses visible");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no response-window setting changed. Type the command without the name, or review the assistant name.");
         fixture.ViewModel.BindCallOwnershipGate(() => false);
         await fixture.ViewModel.ExecuteResponseWindowCommandAsync(
             new(AppearanceCommandOperation.Get, ResponseWindowOption.Topmost), SecurityAuditInitiator.TypedCommand,

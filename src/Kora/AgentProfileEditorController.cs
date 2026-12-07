@@ -250,7 +250,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         bool Current() => Eligible() && eligible() && native() && ReferenceEquals(window, opened);
         if (!Current()) { throw new InvalidOperationException("Private original authoring admission changed."); }
         if (action is "Open") { return; }
-        if (action is "Cancel") { Retire(); opened.Status.Text = "Save review cancelled. No write requested."; return; }
+        if (action is "Cancel") { Retire(); opened.Status.Text = "Save review cancelled. No save was requested."; return; }
         if (action is "List")
         {
             Retire();
@@ -560,9 +560,8 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
             : "The agent was not saved. Your draft is kept where possible. Inspect it before starting a new Save review.";
         if (window is { } opened && main.CanRevealPrivatePresentation)
         {
-            opened.Status.Text = message + (exception is InvalidDataException or InvalidOperationException
-                ? " " + exception.Message : string.Empty);
+            opened.Status.Text = "The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed.";
         }
-        main.ReportHostInteractionFailure(message);
+        main.ReportHostInteractionFailure("Agent profile", message);
     }
 }

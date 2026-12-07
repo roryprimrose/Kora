@@ -85,6 +85,11 @@ public sealed partial class MainViewModel
     {
         var origin = OriginalOrigin(initiator);
         var native = markdownDisplayNativeLifetime;
+        if (markdownDisplay is null)
+        {
+            Transcript = "Markdown display settings are unavailable in this app instance. There is no available setup action here.";
+            return;
+        }
         if (!CanControlMarkdownDisplay || initiator is not
                 (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
             || initiator == SecurityAuditInitiator.LocalUser && !native())
@@ -116,6 +121,7 @@ public sealed partial class MainViewModel
             && settingsOwnershipRevision() == owner && Interlocked.Read(ref settingsOwnershipBindingRevision) == binding
             && assistantNameConfiguration.Get().Revision == name
             && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, markdownDisplayNativeLifetime) && native());
+        string? failureReason = null;
         markdownDisplayActive = true;
         NotifyMarkdownDisplay();
         try
@@ -127,7 +133,11 @@ public sealed partial class MainViewModel
             }
             else if (command.Operation == MarkdownDisplayCommand.OperationType.Confirm)
             {
-                var candidate = markdownDisplayReview ?? throw new InvalidOperationException("Review this exact change first; Save is separate.");
+                if (markdownDisplayReview is not { } candidate)
+                {
+                    failureReason = "Review this exact change first; Save is separate.";
+                    throw new InvalidOperationException(failureReason);
+                }
                 markdownDisplayReview = null;
                 if (!await service.ConfirmAsync(candidate, origin, initiator, communicationPolicy, Eligible, CancellationToken.None))
                 { throw new InvalidOperationException("Original call/channel policy denied Markdown preference confirmation."); }
@@ -135,11 +145,20 @@ public sealed partial class MainViewModel
             else
             {
                 var value = command.Operation == MarkdownDisplayCommand.OperationType.Reset ? MarkdownDisplayPreference.Default
-                    : command.Value ?? markdownDisplayReview?.Value ?? throw new InvalidOperationException("Choose Rendered or Source first.");
+                    : command.Value ?? markdownDisplayReview?.Value;
+                if (value is not { } choice)
+                {
+                    failureReason = "Choose Rendered or Source first.";
+                    throw new InvalidOperationException(failureReason);
+                }
                 CancelMarkdownDisplayReview();
-                markdownDisplayReview = await service.ReviewAsync(value, origin, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
+                markdownDisplayReview = await service.ReviewAsync(choice, origin, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
             }
-            if (!Eligible()) { throw new InvalidOperationException("Markdown preference host admission changed before presentation."); }
+            if (!Eligible())
+            {
+                failureReason = "The app's access changed before the result could be shown.";
+                throw new InvalidOperationException(failureReason);
+            }
             Transcript = markdownDisplayReview?.Description ?? service.Description;
             admittingInput = false;
         }
@@ -149,7 +168,8 @@ public sealed partial class MainViewModel
             CancelMarkdownDisplayReview();
             ApplicationLog.Error(logger, exception, "Controlling reviewed Markdown display preference");
             if (!disposed)
-            { ReportTranscriptFeedback("Markdown preference not confirmed. " + "The cause is unknown." + " Inspect saved state and audit before explicit recovery; no automatic retry.",
+            { ReportTranscriptFeedback("Markdown preference not confirmed. " + (failureReason ?? "The cause is unknown.")
+                + " Check the saved setting and audit records before reviewing a new change.",
                 actions: [new(ResponseActionKind.OpenSettings, "Open Markdown display", "settings.responses.presentation.markdown-display")]); }
         }
         finally { markdownDisplayActive = false; if (!disposed) { NotifyMarkdownDisplay(); } }

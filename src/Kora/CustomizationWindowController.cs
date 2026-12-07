@@ -241,7 +241,6 @@ internal sealed partial class CustomizationWindowController(
         }
         if (action is "Stop selected Copilot request" or "Stop selected Claude request") { StopSelected(); return; }
         if (action is "Run built-in skill" or "Run built-in skill again") { RunBuiltInSkill(action is "Run built-in skill again"); return; }
-        if (action is "Open readiness") { main.ShowReadiness(); return; }
         if (action is "Shared skill sources")
         {
             if (OpenSharedSkillSources is { } open) { open(); }

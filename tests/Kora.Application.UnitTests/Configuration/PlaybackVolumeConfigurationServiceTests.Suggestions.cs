@@ -295,7 +295,7 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests
             review = await PlaybackVolumeSuggestionReview.ReviewAsync(f.Service, f.Policy, new VolumeSuggestionClock(),
                 message, () => true, _ => Task.CompletedTask, f.Token);
             review.Description.Should().Contain("Current desired: 0%; effective: 0% (saved)")
-                .And.Contain("Kora volume is zero: no synthesis or automatic playback");
+                .And.Contain("My volume is zero, so no speech is generated or played automatically");
         }
         using (review)
         using (var hostile = new Activity("untrusted correlation").Start())

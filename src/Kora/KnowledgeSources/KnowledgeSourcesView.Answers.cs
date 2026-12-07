@@ -304,7 +304,7 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
         LocalFileAnswerOutcome.Succeeded => "Answered.",
         LocalFileAnswerOutcome.Unsupported => "The sources don't answer this question.",
         LocalFileAnswerOutcome.NoEvidence => "Nothing in the sources matches this question.",
-        LocalFileAnswerOutcome.InvalidQuestion => $"{AssistantNameDisplay.Current.Name} can't use that question. Check it isn't empty or too long.",
+        LocalFileAnswerOutcome.InvalidQuestion => "That question cannot be used. Enter a nonempty question within the displayed question limits, then choose Find excerpts.",
         LocalFileAnswerOutcome.ContextLimit => "The question and excerpts are too long. Use fewer excerpts or a shorter question.",
         LocalFileAnswerOutcome.Denied => $"{AssistantNameDisplay.Current.Name} isn't allowed to use these files for an answer right now.",
         LocalFileAnswerOutcome.Stale => "This expired or the source changed. Find excerpts again.",

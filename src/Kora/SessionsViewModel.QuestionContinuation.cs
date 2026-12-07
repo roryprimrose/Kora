@@ -102,8 +102,7 @@ internal sealed partial class SessionsViewModel
             }
             if (PresentLive())
             {
-                conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether your message was sent: " + exception.Message
-                    + " Check the conversation before sending it again.";
+                conversationStatus = "This message's send could not be confirmed. Check its original conversation before sending it again.";
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }

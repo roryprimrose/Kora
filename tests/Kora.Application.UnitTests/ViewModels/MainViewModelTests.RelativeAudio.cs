@@ -173,7 +173,7 @@ public sealed partial class MainViewModelTests
                 SecurityAuditInitiator.TypedCommand, cancelled.Token);
             fixture.RatePreferences.ReadFailure = new InvalidDataException("malformed rate");
             await fixture.RunAsync("speak slower");
-            fixture.ViewModel.WindowsSpeechRateStatus.Should().StartWith("Setting unavailable.");
+            fixture.ViewModel.WindowsSpeechRateStatus.Should().Be("This setting could not be used. The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged.");
         }
         else
         {
@@ -181,7 +181,7 @@ public sealed partial class MainViewModelTests
                 SecurityAuditInitiator.TypedCommand, cancelled.Token);
             fixture.VolumePreferences.ReadFailure = new InvalidDataException("malformed volume");
             await fixture.RunAsync("speak louder");
-            fixture.ViewModel.PlaybackVolumeStatus.Should().StartWith("Setting unavailable.");
+            fixture.ViewModel.PlaybackVolumeStatus.Should().Be("This setting could not be used. Volume preference or admission/evidence is unconfirmed. Inspect saved state and explicitly refresh; no automatic retry.");
         }
         fixture.VolumePreferences.Value.Should().BeNull();
         fixture.RatePreferences.Value.Should().BeNull();

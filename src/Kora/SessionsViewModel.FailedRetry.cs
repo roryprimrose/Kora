@@ -16,7 +16,7 @@ internal sealed partial class SessionsViewModel
         && selectedAnswerRecord?.Outcome is not null;
     public bool CanConfirmFailedRetry => CanReadConversation && access.CanControl && failedRetryReview is not null;
     public string FailedRetryReviewText => !closed && access.CanInspect && failedRetryReview is { FailedSource: { } source } review
-        ? "NEW attempt, not replay. Original failure and unsent input remain unchanged.\n"
+        ? "A new attempt, not replay. The original failure and unsent input stay unchanged.\n"
             + "Conversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nOriginal channel: " + review.Origin + " | provider: " + source.Provider.Provider
             + " | model revision: " + source.Provider.Revision.Value.ToString(CultureInfo.InvariantCulture)
@@ -26,7 +26,7 @@ internal sealed partial class SessionsViewModel
             + "\nCurrent account/profile: " + (review.RetryProviderProfile?.ToString() ?? "Local host policy; no hosted disclosure")
             + "\nReview expires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + "\n" + review.Body
-            + "\nConfirm separately once. Hosted sends still require current native final-byte approval. Existing held queues require their separate explicit Resume; no queue authority is renewed."
+            + "\nConfirm separately once. Online sends still require fresh native review of the final bytes. A held queue still requires its own explicit Resume; this review gives no new permission to resume it."
         : string.Empty;
 
     public Task ReviewFailedRetryAsync() => RunConversationAsync(async (target, live) =>

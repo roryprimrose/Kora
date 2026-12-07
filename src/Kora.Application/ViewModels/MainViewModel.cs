@@ -734,6 +734,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public bool IsResponseInteractionPending => HasDetailsQuestion;
     public IReadOnlyList<ResponseAction> ResponseActions { get; private set; } = [];
+    public SettingsFeedbackActions? ResponseFeedback { get; private set; }
     public bool HasResponseActions => ResponseActions.Count > 0;
     public string CommandInputPlaceholder => HasDetailsQuestion ? "Answer this exact Details question: Yes or Not now"
         : "Type a command or / for artifacts";
@@ -2090,18 +2091,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             return Task.CompletedTask;
         }
 
-        switch (action.Kind)
-        {
-            case ResponseActionKind.OpenSettings:
-                return ExecuteSettingsFeedbackActionAsync(action,
-                    () => responseActionsCurrent() && ResponseActions.Any(candidate => ReferenceEquals(candidate, action)));
-            case ResponseActionKind.OpenVoiceSettings:
-                return ExecuteSettingsFeedbackActionAsync(
-                    new(ResponseActionKind.OpenSettings, action.Label, "settings.speech-audio.input.listening-permission"),
-                    () => responseActionsCurrent() && ResponseActions.Any(candidate => ReferenceEquals(candidate, action)));
-            default:
-                throw new InvalidOperationException($"Unknown response action: {action.Kind}.");
-        }
+        return ExecuteSettingsFeedbackActionAsync(action,
+            () => responseActionsCurrent() && ResponseActions.Any(candidate => ReferenceEquals(candidate, action)));
     }
 
     private Func<bool> responseActionsCurrent = static () => false;
@@ -2114,8 +2105,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
 
         ResponseActions = [];
+        ResponseFeedback = null;
         responseActionsCurrent = static () => false;
         OnPropertyChanged(nameof(ResponseActions));
+        OnPropertyChanged(nameof(ResponseFeedback));
         OnPropertyChanged(nameof(HasResponseActions));
         forceVisualResponse = ShouldForceVisualResponse(
             IsResponseInteractionPending, State);
@@ -2299,7 +2292,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "setup-failed");
             ApplicationLog.Error(logger, exception, "Installing local model dependencies");
             ShowFailure("Local model setup failed.",
-                "On-device model setup did not finish. The cause is not known from this message. Open Readiness and choose Refresh to check completed steps before starting setup again.",
+                exception is DependencyReadinessException
+                    ? "The on-device model did not pass its final readiness check. Open Readiness and choose Refresh to inspect the installed state before starting setup again."
+                    : "On-device model setup did not finish. The cause is not known from this message. Open Readiness and choose Refresh to check completed steps before starting setup again.",
                 [new(ResponseActionKind.OpenSettings, "Review readiness", "settings.readiness")]);
         }
         finally
@@ -2424,8 +2419,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public void ReportHostInteractionFailure(string detail, IReadOnlyList<ResponseAction>? actions) =>
         ShowFailure("The requested operation could not finish.", detail, actions);
 
-    public void ReportHostInteractionFailure(string title, string detail, IReadOnlyList<ResponseAction>? actions = null) =>
-        ShowFailure(title, detail, actions);
+    public void ReportHostInteractionFailure(string title, string detail, IReadOnlyList<ResponseAction>? actions = null,
+        Func<bool>? sourceCurrent = null) =>
+        PresentResponse(AssistantState.Failure, title, detail, actions: actions, actionsCurrent: sourceCurrent);
 
     public void ReportHostInteractionFailure(Exception exception, string title, string detail,
         IReadOnlyList<ResponseAction>? actions = null)
@@ -2450,7 +2446,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public void ShowSettingsFeedbackFailure() =>
         ReportTranscriptFeedback("The requested Settings section could not be confirmed. Use the Settings tree in the current unlocked app. No setting or permission changed.");
 
-    public Action<Exception> SettingsFeedbackFailureReporter => ReportSettingsFeedbackFailure;
 
     public void ReportUnavailable(string title, string detail) => ShowFailure(title, detail);
 
@@ -2752,10 +2747,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
 
             var selectedOutputMuted = EffectiveOutputDevice?.IsMuted == true;
-            var environmentReady = !selectedOutputMuted
+            var completeDeviceLists = microphones.Count > 0 && Voices.Count > 0 && outputDevices.Count > 0;
+            var selectedOutputUnavailable = completeDeviceLists && EffectiveOutputDevice is null;
+            var selectedInputUnavailable = completeDeviceLists && EffectiveMicrophone is null;
+            var environmentReady = !selectedOutputMuted && !selectedOutputUnavailable && !selectedInputUnavailable
                 && microphones.Count > 0 && Voices.Count > 0 && outputDevices.Count > 0;
             var setupTitle = selectedOutputMuted
                 ? "Audio output is muted. Unmute it or raise its Windows volume above zero."
+                : selectedOutputUnavailable ? "The selected speakers or headphones are unavailable."
+                : selectedInputUnavailable ? "The selected microphone is unavailable."
                 : (microphones.Count, Voices.Count, outputDevices.Count) switch
                 {
                     (0, 0, _) or (0, _, 0) => "Voice setup is incomplete. Review the missing microphone, voice or audio output below.",
@@ -2766,6 +2766,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 };
             var setupBody = selectedOutputMuted
                 ? "Unmute the selected Windows audio output or raise its volume above zero. Then refresh the audio output list. Visual replies remain available."
+                : selectedOutputUnavailable ? "Choose an available speaker or headphones in Settings. Your device preference has not been changed, and visual replies remain available."
+                : selectedInputUnavailable ? "Choose an available microphone in Settings. Your device preference has not been changed, and no microphone has been opened."
                 : (microphones.Count, Voices.Count, outputDevices.Count) switch
                 {
                     (0, 0, _) => "Connect a microphone and install a Windows text-to-speech voice. Choose Refresh in Readiness, then review the selected microphone and voice. I have not opened an audio device.",
@@ -2785,7 +2787,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             // A ready check does not replace the current response, including on explicit Refresh.
             if (!environmentReady)
             {
-                var path = selectedOutputMuted ? "settings.speech-audio.output.device"
+                var path = selectedOutputMuted || selectedOutputUnavailable ? "settings.speech-audio.output.device"
+                    : selectedInputUnavailable ? "settings.speech-audio.input.device"
                     : (microphones.Count, Voices.Count, outputDevices.Count) switch
                     {
                         (0, 0, _) or (0, _, 0) => "settings.speech-audio",
@@ -3060,7 +3063,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "download-failed");
             ApplicationLog.Error(logger, exception, "Downloading a speech provider");
             ShowFailure("The speech provider could not be downloaded.",
-                "The speech-provider download did not finish. The network request failed. Review provider setup before starting another download.",
+                "The speech-provider download did not finish because the network request failed. Review provider setup before starting another download.",
                 [new(ResponseActionKind.OpenSettings, "Review speech provider", "settings.speech-audio.setup.provider")]);
             await SpeakCurrentResponseAsync();
         }
@@ -3096,7 +3099,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "provider-unavailable");
             ApplicationLog.Error(logger, exception, "Preparing a speech provider");
             ShowFailure("The speech provider could not be prepared.",
-                "The speech provider could not be prepared. The cause is not known from this message. Review provider setup; typed commands and visual replies remain available.",
+                "The speech provider could not be prepared for an unknown reason. Review provider setup; typed commands and visual replies remain available.",
                 [new(ResponseActionKind.OpenSettings, "Review speech provider", "settings.speech-audio.setup.provider")]);
             await SpeakCurrentResponseAsync();
         }
@@ -3271,14 +3274,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             ApplicationLog.Error(logger, exception, "Previewing with unavailable Kora playback volume");
             PreserveSpokenResponseFailure($"{AssistantName}'s playback volume is zero or could not be read. Review playback volume. The full reply remains visible; changing volume does not replay it.",
-                [new(ResponseActionKind.OpenSettings, "Review playback volume", "settings.speech-audio.output.playback-volume")]);
+                new(ResponseActionKind.OpenSettings, "Review playback volume", "settings.speech-audio.output.playback-volume"));
         }
         catch (WindowsSpeechRateUnavailableException exception)
         {
             ApplicationLog.Error(logger, exception, "Previewing with unavailable Windows speech rate");
             audioPlaybackSettings.HoldRateUnavailable();
             PreserveSpokenResponseFailure("Windows voice speed could not be read. Open Windows voice speed and choose Refresh. The full reply remains visible and is not replayed.",
-                [new(ResponseActionKind.OpenSettings, "Review Windows voice speed", "settings.speech-audio.output.windows-rate")]);
+                new(ResponseActionKind.OpenSettings, "Review Windows voice speed", "settings.speech-audio.output.windows-rate"));
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -3333,7 +3336,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         IsSpeaking = true;
         ApplicationLog.Information(logger, "Speech playback release remains unconfirmed");
         PreserveSpokenResponseFailure("I could not confirm that speech stopped. The full reply remains visible. After resolving the audio output issue, use Stop speaking; no speech will be replayed automatically.",
-            [new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device")]);
+            new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device"));
     }
 
     private async Task StopSpeakingAsync()
@@ -3992,7 +3995,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
         {
-            ReportHostInteractionFailure("Finish or close the open question, approval, review, editor or dictation first, then try opening the conversation again.");
+            ReportHostInteractionFailure("The conversation cannot be opened yet.",
+                "Finish or close the open question, approval, review, editor or dictation first, then try opening the conversation again.");
             return;
         }
         var addressedWorkCommand = ParseAddressedSessionCommand(spokenText, initiator);
@@ -4195,7 +4199,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             var reviewInput = manualInput ?? CaptureManualCallInput(OriginalOrigin(initiator), CallPolicyRevision);
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("The assistant's name cannot be used for commands right now, so no customization changed. Type the command without the name, or review the assistant name.",
+                ReportHostInteractionFailure("The customization could not be changed.",
+                    "The assistant's name cannot be used for commands right now, so no customization changed. Type the command without the name, or review the assistant name.",
                     [new(ResponseActionKind.OpenSettings, "Review assistant name", "settings.speech-audio.input.name")]);
                 return;
             }
@@ -4209,7 +4214,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("The assistant's name cannot be used for commands right now, so no instruction changed. Type the command without the name, or review the assistant name.",
+                ReportHostInteractionFailure("The instruction could not be changed.",
+                    "The assistant's name cannot be used for commands right now, so no instruction changed. Type the command without the name, or review the assistant name.",
                     [new(ResponseActionKind.OpenSettings, "Review assistant name", "settings.speech-audio.input.name")]);
                 return;
             }
@@ -4398,7 +4404,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("The assistant's name cannot be used for commands right now, so no web summary was made. Type the command without the name, or review the assistant name.",
+                ReportHostInteractionFailure("The web summary could not be made.",
+                    "The assistant's name cannot be used for commands right now, so no web summary was made. Type the command without the name, or review the assistant name.",
                     [new(ResponseActionKind.OpenSettings, "Review assistant name", "settings.speech-audio.input.name")]);
                 return;
             }
@@ -4409,7 +4416,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(spokenText, AssistantName))
             {
-                ReportHostInteractionFailure("The assistant's name cannot be used for commands right now, so nothing was sent to the tool. Type the command without the name, or review the assistant name.",
+                ReportHostInteractionFailure("The tool could not be used.",
+                    "The assistant's name cannot be used for commands right now, so nothing was sent to the tool. Type the command without the name, or review the assistant name.",
                     [new(ResponseActionKind.OpenSettings, "Review assistant name", "settings.speech-audio.input.name")]);
                 return;
             }
@@ -4889,7 +4897,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             readFailure = SpeechReadOutcome.Failed;
             LogSpokenResponseFailure(exception, "Playing a response with unavailable Kora playback volume", additionalEligibility is not null);
             PreserveSpokenResponseFailure($"{AssistantName}'s playback volume is zero or could not be read. Review playback volume. The full reply remains visible; changing volume does not replay it.",
-                [new(ResponseActionKind.OpenSettings, "Review playback volume", "settings.speech-audio.output.playback-volume")]);
+                new(ResponseActionKind.OpenSettings, "Review playback volume", "settings.speech-audio.output.playback-volume"));
         }
         catch (WindowsSpeechRateUnavailableException exception)
         {
@@ -4897,7 +4905,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             LogSpokenResponseFailure(exception, "Playing a response with unavailable Windows speech rate", additionalEligibility is not null);
             audioPlaybackSettings.HoldRateUnavailable();
             PreserveSpokenResponseFailure("Windows voice speed could not be read. Open Windows voice speed and choose Refresh. The full reply remains visible and is not replayed.",
-                [new(ResponseActionKind.OpenSettings, "Review Windows voice speed", "settings.speech-audio.output.windows-rate")]);
+                new(ResponseActionKind.OpenSettings, "Review Windows voice speed", "settings.speech-audio.output.windows-rate"));
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -4905,7 +4913,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             LogSpokenResponseFailure(exception, "Playing a response with the selected speech voice", additionalEligibility is not null);
             ClearActiveSpeechVoice();
             PreserveSpokenResponseFailure("The selected voice could not be used. Choose an installed voice, or choose Refresh in Readiness to check the installed voices again. The full reply stays on screen and is not replayed.",
-                [new(ResponseActionKind.OpenSettings, "Choose a voice", "settings.speech-audio.output.voice")]);
+                new(ResponseActionKind.OpenSettings, "Choose a voice", "settings.speech-audio.output.voice"));
         }
         catch (AudioOutputDeviceUnavailableException exception)
         {
@@ -4919,14 +4927,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             LogSpokenResponseFailure(exception, "Playing a response with text-to-speech", additionalEligibility is not null);
             ClearActiveSpeechVoice();
             PreserveSpokenResponseFailure("Speech output could not be used. Review speech provider setup and refresh its readiness. The full reply stays on screen and is not replayed.",
-                [new(ResponseActionKind.OpenSettings, "Review speech provider", "settings.speech-audio.setup.provider")]);
+                new(ResponseActionKind.OpenSettings, "Review speech provider", "settings.speech-audio.setup.provider"));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             readFailure = SpeechReadOutcome.Failed;
             LogSpokenResponseFailure(exception, "Playing a spoken response unexpectedly", additionalEligibility is not null);
             PreserveSpokenResponseFailure("Speech playback failed. The cause is not known from this message. The full reply stays on screen; no speech is replayed automatically. Review audio output.",
-                [new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device")]);
+                new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device"));
         }
         finally
         {
@@ -4997,7 +5005,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             if (preserveResponseOnMute)
             {
                 PreserveSpokenResponseFailure("The selected audio output is unavailable or muted. Review audio output. The full reply stays on screen; no other device is selected automatically.",
-                    [new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device")]);
+                    new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device"));
                 return;
             }
             ShowFailure(
@@ -5032,7 +5040,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             if (preserveResponseOnMute)
             {
                 PreserveSpokenResponseFailure("The selected speakers or headphones are muted or their Windows volume is zero. Unmute them or raise Windows volume. The full reply stays on screen.",
-                    [new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device")]);
+                    new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device"));
                 return;
             }
             ShowFailure("Audio output is muted.",
@@ -5044,7 +5052,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (preserveResponseOnMute)
         {
             PreserveSpokenResponseFailure("The selected speakers or headphones could not be used. Review audio output. The saved device choice is kept; no other device is selected automatically.",
-                [new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device")]);
+                new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device"));
             return;
         }
         SetOutputDeviceSnapshot(null);
@@ -5052,10 +5060,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             [new(ResponseActionKind.OpenSettings, "Review audio output", "settings.speech-audio.output.device")]);
     }
 
-    private void PreserveSpokenResponseFailure(string recovery, IReadOnlyList<ResponseAction>? actions = null)
+    private void PreserveSpokenResponseFailure(string recovery, ResponseAction? action = null)
     {
         spokenSummaryRecovery = recovery;
-        if (actions is { Count: > 0 }) { PublishResponseActions(actions); }
+        if (action is not null) { PublishResponseActions([action]); }
         forceVisualResponse = true;
         NotifyOutputPolicyChanged();
         if (CanRevealPrivatePresentation)
@@ -5158,7 +5166,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                         : "on-device model is unavailable; check Readiness")
                     + Environment.NewLine + Environment.NewLine + DurableVersionQuery.StorageDisclosure,
                     actions: !LocalModelsEnabled || Dependencies.Any(status =>
-                        status.Id == "local.inference" && status.Readiness == DependencyReadiness.Ready)
+                        string.Equals(status.Id, "local.inference", StringComparison.Ordinal)
+                            && status.Readiness == DependencyReadiness.Ready)
                         ? null : [new(ResponseActionKind.OpenSettings, "Review readiness", "settings.readiness")]);
                 break;
             case BuiltInAction.ShowStatus:
@@ -5275,7 +5284,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                         BuiltInAction.ProposeRestart => "Computer restart proposal pending.",
                         _ => "No power action is pending.",
                     },
-                    "A shutdown/restart request is awaiting a decision, or no power action is pending. This route cannot send a Windows power request. Use Windows power controls for shutdown or restart.");
+                    "This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
                 break;
             case BuiltInAction.ShowModelExecution:
                 ShowInformation("Model execution settings", DescribeModelExecution());
@@ -5545,8 +5554,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         bool refreshOutput = true,
         Action? sourceAssigned = null,
         FinalizedModelAnswer? modelAnswer = null,
-        IReadOnlyList<ResponseAction>? actions = null)
+        IReadOnlyList<ResponseAction>? actions = null,
+        Func<bool>? actionsCurrent = null)
     {
+        var preparedActions = actions is null ? null : SettingsFeedbackActions.CopyValidatedActions(actions);
         var replyBody = body;
         RetireCurrentResponseSpeech();
         activeTaskResponseOutput = null;
@@ -5567,11 +5578,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             { body += "\n\n" + AnswerPresentation.Offer; }
         }
         ResponseBody = body;
-        if (actions is { Count: > 0 })
+        if (preparedActions is { Count: > 0 })
         {
-            PublishResponseActions(actions);
+            PublishResponseActions(preparedActions, actionsCurrent);
         }
-        CaptureChatCommandReply(responseState, title, replyBody, actions);
+        CaptureChatCommandReply(responseState, title, replyBody, preparedActions);
         forceVisualResponse = ShouldForceVisualResponse(
             IsResponseInteractionPending, responseState) || HasResponseActions;
         sourceAssigned?.Invoke();
@@ -5598,13 +5609,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
     }
 
-    private void PublishResponseActions(IReadOnlyList<ResponseAction> actions)
+    private void PublishResponseActions(IReadOnlyList<ResponseAction> actions, Func<bool>? originalSourceCurrent = null)
     {
-        ResponseActions = Array.AsReadOnly(actions.ToArray());
+        var published = SettingsFeedbackActions.CopyValidatedActions(actions);
         var current = CaptureSettingsFeedbackSource();
         var revision = Interlocked.Read(ref webResponseRevision);
-        responseActionsCurrent = () => current() && revision == Interlocked.Read(ref webResponseRevision);
+        responseActionsCurrent = () => current() && revision == Interlocked.Read(ref webResponseRevision)
+            && (originalSourceCurrent?.Invoke() ?? true);
+        var sourceCurrent = responseActionsCurrent;
+        var feedback = new SettingsFeedbackActions(published, () => sourceCurrent() && ReferenceEquals(ResponseActions, published));
+        ResponseActions = published;
+        ResponseFeedback = feedback;
         OnPropertyChanged(nameof(ResponseActions));
+        OnPropertyChanged(nameof(ResponseFeedback));
         OnPropertyChanged(nameof(HasResponseActions));
     }
 

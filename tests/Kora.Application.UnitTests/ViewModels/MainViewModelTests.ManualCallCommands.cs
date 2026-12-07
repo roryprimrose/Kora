@@ -272,7 +272,7 @@ public sealed partial class MainViewModelTests
         f.NamePreferences.Name = "Supported Commands";
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("Kora, turn on manual call protection");
-        f.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        f.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no call mode changed. Type the command without the name, or review the assistant name.");
         f.ViewModel.IsManualCallActive.Should().BeFalse();
         await f.RunAsync("turn on manual call protection");
         f.ViewModel.IsManualCallActive.Should().BeTrue();

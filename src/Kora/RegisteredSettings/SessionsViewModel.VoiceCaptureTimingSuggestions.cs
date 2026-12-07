@@ -30,21 +30,22 @@ internal sealed partial class SessionsViewModel
     public Task ConfirmCaptureTimingSuggestionAsync() => RunConversationAsync(async (_, _) =>
     {
         using var review = captureTimingSuggestionReview ?? throw new InvalidOperationException("Review an exact capture timing suggestion first.");
+        var feedbackSource = CaptureConversationFeedbackSource();
         try
         {
             var saved = await (confirmCaptureTimingSuggestion
                 ?? throw new InvalidOperationException("Capture timing confirmation is unavailable."))(review, lifetime.Token);
-            conversationStatus = saved
-                ? string.Empty
-                : UnconfirmedCaptureTimingSave;
+            SetConversationSettingsResult(saved, string.Empty, UnconfirmedCaptureTimingSave,
+                "settings.speech-audio.input", "Open listening timing", feedbackSource);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or OperationCanceledException)
-        { throw new InvalidOperationException(UnconfirmedCaptureTimingSave, exception); }
+        { throw new ConversationSettingsFeedbackException(UnconfirmedCaptureTimingSave,
+            "settings.speech-audio.input", "Open listening timing", feedbackSource, exception); }
         finally { CancelCaptureTimingSuggestion(); }
     }, requireOriginalInput: true);
 
-    private const string UnconfirmedCaptureTimingSave = "Kora isn't sure the listening timing change was saved. Check Settings before trying again.";
+    private const string UnconfirmedCaptureTimingSave = "The listening timing change may have been saved, but it could not be confirmed. Check the current value in listening timing before changing it again.";
 
     private void CancelCaptureTimingSuggestion()
     {

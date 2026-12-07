@@ -50,8 +50,11 @@
       </Border>
 
       <Grid Grid.Column="1" RowDefinitions="Auto,*">
-        <controls:NamedTextBlock x:Name="DetailOpenStatus" Margin="20,8" TextWrapping="Wrap"
-                   AutomationProperties.Name="Native detail open status" />
+        <StackPanel Margin="20,8">
+          <controls:NamedTextBlock x:Name="DetailOpenStatus" TextWrapping="Wrap"
+                     AutomationProperties.Name="Native detail open status" />
+          <controls:FeedbackActionsView x:Name="DetailOpenFeedback" Model="{Binding}" />
+        </StackPanel>
         <ScrollViewer x:Name="DocumentScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
           <StackPanel x:Name="DocumentPanel" Margin="44,36,54,60" MaxWidth="760"
                       HorizontalAlignment="Left" Spacing="4" />

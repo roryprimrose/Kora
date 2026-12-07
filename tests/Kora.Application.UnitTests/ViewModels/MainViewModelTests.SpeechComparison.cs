@@ -24,7 +24,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture();
         f.ViewModel.SpeechComparisonPhrase.Should().BeEmpty();
         f.ViewModel.SpeechComparisonPhrase = "ignored";
-        f.ViewModel.SpeechComparisonStatus.Should().Contain("unavailable");
+        f.ViewModel.SpeechComparisonStatus.Should().Be("Speech setup comparison isn't available in this app instance. There is no available setup action here.");
         f.ViewModel.SpeechComparisonProfiles.Should().BeEmpty();
         f.ViewModel.SpeechComparisonResults.Should().BeEmpty();
         f.ViewModel.CanTestSpeechComparison.Should().BeFalse();

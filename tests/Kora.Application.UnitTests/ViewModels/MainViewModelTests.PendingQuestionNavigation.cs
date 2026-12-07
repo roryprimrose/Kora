@@ -212,7 +212,7 @@ public sealed partial class MainViewModelTests
         f.Dispatcher.BeforeInvoke = () => f.Voice.InvalidateCapture();
         await f.RaiseActivatedTranscriptAsync("Kora, " + PendingNavigation, 1);
         native.FocusCalls.Should().Be(0);
-        f.ViewModel.PendingQuestionNavigationStatus.Should().StartWith("Pending question navigation unavailable:");
+        f.ViewModel.PendingQuestionNavigationStatus.Should().Be("Question navigation was not opened because the original voice input or app access changed. Use the control in the unlocked app, or make a new Push-to-talk request.");
         f.ViewModel.ResponseBody.Should().Be(body);
 
     }

@@ -424,7 +424,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.ViewModel.IsListening.Should().BeFalse();
         f.Voice.IsCaptureQuiescent.Should().BeTrue();
-        f.ViewModel.TrayInputStatus.Should().Be("Microphone closed - voice consent not granted");
+        f.ViewModel.TrayInputStatus.Should().Be("The microphone is off. Allow listening using the microphone consent control in Settings > Speech & audio.");
         var audits = f.Audit.Events.ToArray();
         await f.RunAsync("review speech limit suggestion");
         f.ViewModel.ResponseTitle.Should().Be("Speech limit change unconfirmed.");

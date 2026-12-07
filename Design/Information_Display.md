@@ -101,6 +101,7 @@ Do not use "Try again", "Restart Kora" or "Contact support" as stock advice: the
 
 Preserve the complete review required by the owning [interaction](Interaction_And_Sessions.md) and [security](Security_Data_Flows.md) contracts.
 Explain the action, target, data/destination, scope and relevant retention or irreversible effects in ordinary language; do not hide them behind a shorter confirmation.
+In an explicit AI service change review, show exact model or option identifiers only when display names are ambiguous. Show account identifiers only when needed to distinguish the reviewed account scopes. Ordinary status messages keep friendly names.
 Distinguish local processing from sending information to a named external provider when that distinction is relevant. A clear explanation never replaces required consent, authentication or host-owned approval controls.
 
 Present a readable explanation separately from technical diagnostics. Do not display raw exception text, stack traces, provider payloads or internal reason codes as the ordinary message.

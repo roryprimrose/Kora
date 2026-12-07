@@ -76,8 +76,7 @@
                              Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock x:Name="LogonStartupNote" Text="{Binding LogonStartupNote}" Classes="settings-description" TextWrapping="Wrap"
                              IsVisible="{Binding LogonStartupNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding LogonStartupNoteFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding LogonStartupNoteFeedback}" />
                 </StackPanel>
                 <CheckBox Grid.Row="1" x:Name="LogonStartupToggle" Grid.Column="1" Content="Start automatically"
                           IsChecked="{Binding IsLogonStartupEnabled}" IsEnabled="{Binding CanChangeLogonStartup}"
@@ -97,8 +96,7 @@
                              Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock x:Name="StartupPresentationNote" Text="{Binding StartupPresentationNote}" Classes="settings-description" TextWrapping="Wrap"
                              IsVisible="{Binding StartupPresentationNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding StartupPresentationNoteFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding StartupPresentationNoteFeedback}" />
                 </StackPanel>
                 <ComboBox Grid.Row="1" x:Name="StartupPresentationChoice" Grid.Column="1" ItemsSource="{Binding StartupPresentationChoices}"
                           SelectedItem="{Binding SelectedStartupPresentation}" DisplayMemberBinding="{Binding Label}"
@@ -562,8 +560,7 @@
                       Text="{Binding MicrophoneAvailabilityMessage}"
                       Classes="settings-description"
                       TextWrapping="Wrap" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding MicrophoneChoiceFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding MicrophoneChoiceFeedback}" />
                 </StackPanel>
                 <ComboBox Grid.Row="1" x:Name="MicrophoneChoice" Grid.Column="1" HorizontalAlignment="Stretch"
                     ItemsSource="{Binding MicrophoneChoices}" SelectedItem="{Binding MicrophoneChoice}"
@@ -791,8 +788,7 @@
                              Foreground="{DynamicResource KoraErrorBrush}" IsVisible="{Binding HasWakeWordFailure}" />
                   <TextBlock Text="{Binding WakeWordStatus}" Classes="settings-description" TextWrapping="Wrap"
                              IsVisible="{Binding !HasWakeWordFailure}" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding WakeWordStatusFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding WakeWordStatusFeedback}" />
                 </StackPanel>
                 <CheckBox Grid.Row="1" Grid.Column="1" Content="Listen for &quot;Kora&quot;" IsChecked="{Binding IsWakeWordOn, Mode=OneWay}"
                           IsEnabled="{Binding CanChangeWakeWord}"
@@ -1032,8 +1028,7 @@
                       Text="{Binding AudioOutputConfigurationStatus}"
                       Classes="settings-description"
                       TextWrapping="Wrap" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding AudioOutputConfigurationStatusFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding AudioOutputConfigurationStatusFeedback}" />
                   <TextBlock
                       Text="{Binding OutputDeviceAvailabilityMessage}"
                       Classes="settings-description"
@@ -1211,8 +1206,7 @@
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Show the words {0} says on screen while it speaks. Captions stay for 0–30 seconds afterwards, or until you unpin them.'}"
                       Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding SpeechTextConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding SpeechTextConfigurationStatusFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding SpeechTextConfigurationStatusFeedback}" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding SpeechTextChoices}" SelectedItem="{Binding SelectedSpeechTextChoice}"
@@ -1530,8 +1524,7 @@
                       ApplyCommand="{Binding SaveDiagnosticRetentionCommand}" IsEnabled="{Binding CanChangeDiagnosticRetentionNative}" />
                   <TextBlock Text="{Binding DiagnosticImpactPreviewStatus}" Classes="settings-description" TextWrapping="Wrap"
                              AutomationProperties.Name="Diagnostic storage preview result" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding DiagnosticImpactPreviewStatusFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding DiagnosticImpactPreviewStatusFeedback}" />
                 </StackPanel>
               </Grid>
             </Border>
@@ -1568,8 +1561,7 @@
                       ApplyCommand="{Binding SaveAuditRetentionCommand}" IsEnabled="{Binding CanChangeAuditRetentionNative}" />
                   <TextBlock Text="{Binding AuditImpactPreviewStatus}" Classes="settings-description" TextWrapping="Wrap"
                              AutomationProperties.Name="Read-only audit impact preview status" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding AuditImpactPreviewStatusFeedback}"
-                                                ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding AuditImpactPreviewStatusFeedback}" />
                 </StackPanel>
               </Grid>
             </Border>
@@ -2061,8 +2053,7 @@
             <TextBlock Text="{Binding ProviderProfileDraftStatus}" Classes="settings-description" TextWrapping="Wrap"
                        IsVisible="{Binding ProviderProfileDraftStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="{Binding ProviderSelectedServiceStatus}" Classes="settings-description" TextWrapping="Wrap" />
-            <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ProviderSelectedServiceStatusFeedback}"
-                                          ReportFailure="{Binding SettingsFeedbackFailureReporter}" />
+            <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ProviderSelectedServiceStatusFeedback}" />
             <TextBlock Text="{Binding ProviderSuggestionStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Review AI service suggestion" Command="{Binding ReviewProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
             <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />

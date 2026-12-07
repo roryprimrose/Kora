@@ -90,7 +90,7 @@ internal sealed partial class SessionsViewModel
             PublishConversationCompletion(receipt.Message);
             memoryContextRequest = string.Empty;
             memoryContextOutcome = receipt.Message.AssistantResponse is { } answer
-                ? "Kora\n" + answer.Body
+                ? $"{AssistantNameDisplay.Current.Name}\n" + answer.Body
                 : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             conversationStatus = receipt.Message.AssistantResponse is null
                 ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."

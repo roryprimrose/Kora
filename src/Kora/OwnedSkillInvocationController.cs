@@ -134,7 +134,7 @@ internal sealed partial class OwnedSkillInvocationController(
                 if (!Eligible()) { Retire(); return; }
                 opened.Status.Text = captured.RequiresReferenceConsent
                     ? "Only primary files were read. Review the declaration, then separately authorize exact owned component reads. Nothing enabled or invoked."
-                    : "Review both complete files, then separately Enable. Nothing invoked.";
+                    : "Review both complete files, then separately Enable. Nothing was run.";
                 return;
             }
             if (mcpWindow is not null)
@@ -299,14 +299,14 @@ internal sealed partial class OwnedSkillInvocationController(
             {
                 opened.Clear();
                 if (main.CanRevealPrivatePresentation)
-                { opened.Status.Text = "Owned skill use unavailable or unconfirmed: " + exception.Message + " Inspect the selected conversation before a fresh review; no automatic retry."; }
+                { opened.Status.Text = "Skill use is unavailable or its result could not be confirmed. Inspect the selected conversation before a new review. It will not repeat automatically."; }
             }
             main.ReportHostInteractionFailure($"The skill didn't finish, or {AssistantNameDisplay.Current.Name} couldn't confirm it did. Check the conversation before trying again.");
             if (mcpWindow is { } mcp)
             {
                 mcp.Clear();
                 if (main.CanRevealPrivatePresentation)
-                { mcp.Status.Text = "Owned MCP skill unavailable or unconfirmed: " + exception.Message + " No automatic retry."; }
+                { mcp.Status.Text = "The MCP skill is unavailable or its result could not be confirmed. Inspect its selected conversation before a new review. It will not repeat automatically."; }
             }
         }
         finally { invoking = false; operationPresentation = null; }
@@ -328,7 +328,7 @@ internal sealed partial class OwnedSkillInvocationController(
     {
         try { await Handle(new(action), new(RequestOrigin.LocalUi, Eligible), static () => true); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { UseFailed(logger, exception.GetType().Name); window?.Status.Text = exception.Message; }
+        { UseFailed(logger, exception.GetType().Name); window?.Status.Text = "The skill operation could not finish. The cause is unknown. Inspect its current source and selected conversation before a new review."; }
     }
 #pragma warning restore VSTHRD100
 

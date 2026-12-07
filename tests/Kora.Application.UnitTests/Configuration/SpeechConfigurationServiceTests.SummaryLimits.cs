@@ -65,7 +65,8 @@ public sealed partial class SpeechConfigurationServiceTests
         var recovery = await fixture.Service.StartSummarySpeechAsync("Short.", fixture.Policy, static () => true,
             () => { started = true; return Task.CompletedTask; }, TestContext.Current.CancellationToken);
         started.Should().BeFalse();
-        recovery.Should().Contain("repair");
+        recovery.Should().Contain("Spoken summary limits could not be read or are invalid")
+            .And.Contain("Resetting one limit cannot assume an unknown companion value");
         fixture.Preferences.LimitsLoadFailure = null;
         fixture.Preferences.Limits = new(4, 80);
         fixture.Service.Reload();

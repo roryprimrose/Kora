@@ -45,6 +45,18 @@ public sealed partial class MainViewModel
             && !IsResponseInteractionPending && (origin != RequestOrigin.ActivatedVoice || IsVoiceEnabled && HasVoiceConsent
                 && CallObservation.AllowActivation && Volatile.Read(ref voiceRecoveryRevision) == recoveryRevision);
         SessionProviderDraft? inspected = null;
+        string? failureReason = null;
+        void ShowSessionProviderInformation<T>(string title, T state)
+        {
+            var response = JsonSerializer.Serialize(state, ProviderProfileJsonOptions);
+            if (Encoding.UTF8.GetByteCount(response) > 65536)
+            {
+                failureReason = "The complete provider details exceed the 64 KiB display limit, so no partial details were shown. "
+                    + "Inspect the saved session settings and audit records before making another change.";
+                throw new InvalidDataException(failureReason);
+            }
+            ShowInformation(title, response);
+        }
         try
         {
             if (!Eligible()) { throw new InvalidOperationException("Current input, privacy, ownership or call admission is closed."); }
@@ -137,7 +149,8 @@ public sealed partial class MainViewModel
             { service.Discard(old.Draft); service.Retire(old); sessionProviderProposal = null; }
             ApplicationLog.Error(logger, exception, "Reviewing exact session provider profiles");
             if (!disposed && commandRevision == sessionProviderCommandRevision)
-            { ShowFailure("Session provider policy not confirmed.", "The cause is unknown." + " Inspect exact saved state and audit/control receipts; no rollback, retry or app fallback."); }
+            { ShowFailure("Session provider policy not confirmed.", failureReason ?? "The cause is unknown."
+                + " Inspect the saved session settings and audit records before making another change; no rollback or automatic retry is claimed."); }
         }
         finally
         {
@@ -146,10 +159,4 @@ public sealed partial class MainViewModel
 
     }
 
-    private void ShowSessionProviderInformation<T>(string title, T state)
-    {
-        var response = JsonSerializer.Serialize(state, ProviderProfileJsonOptions);
-        if (Encoding.UTF8.GetByteCount(response) > 65536) { throw new InvalidDataException("Session provider disclosure exceeds its complete byte bound."); }
-        ShowInformation(title, response);
-    }
 }

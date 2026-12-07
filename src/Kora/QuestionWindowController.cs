@@ -74,10 +74,10 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
             if (!disposed && main.CanRevealPrivatePresentation)
             {
                 window?.ReportOutcome(receipt.State == HostTaskState.Cancelled
-                    ? "Exact local-version task and question cancelled before dispatch. Durable terminal/audit committed; no effect ran."
+                    ? "The exact local-version task and question were cancelled before dispatch. Their final record and audit were committed; no effect ran."
                     : $"Local version: {version}\n{DurableVersionQuery.StorageDisclosure}"
                     + $"\nVerified durable receipt: {receipt.State}. No model, grant or external effect was used."
-                    + " Optional explicit question voice input is local and bounded.");
+                    + " Optional explicit question voice input is processed locally within its limits.");
             }
         }
         catch (OperationCanceledException)

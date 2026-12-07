@@ -263,7 +263,7 @@ internal sealed partial class NewRequestView
             var guard = captureDraftFind?.Invoke();
             if (generation != Interlocked.Read(ref draftFindGeneration)) { return; }
             if (!DraftFindAvailable() || guard?.Invoke() != true)
-            { RetireDraftFind(); draftFindStatus.Text = "Draft Find unavailable; no focus claimed."; return; }
+            { RetireDraftFind(); draftFindStatus.Text = "Draft Find unavailable; focus was not moved."; return; }
             if (generation != Interlocked.Read(ref draftFindGeneration)) { return; }
             var focused = draftFindQuery.Focus();
             if (generation != Interlocked.Read(ref draftFindGeneration) || !DraftFindAvailable() || !guard())

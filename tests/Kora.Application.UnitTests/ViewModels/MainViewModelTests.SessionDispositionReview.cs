@@ -374,7 +374,7 @@ public sealed partial class MainViewModelTests
         f.Probe.Gate.SetResult();
         await busy;
         await f.RunAsync("help");
-        f.ViewModel.ResponseBody.Should().Contain(SessionDispositionReviewCommand.Syntax).And.Contain("separate native action");
+        f.ViewModel.ResponseBody.Should().Contain(SessionDispositionReviewCommand.Syntax).And.Contain("confirm separately in the app or with");
     }
 
     private sealed class DispositionPresenter : ISessionDispositionReviewPresenter

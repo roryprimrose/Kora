@@ -96,6 +96,7 @@ public sealed partial class MainViewModel
     {
         try
         {
+            await JoinNativeSettingsFeedbackOperationsAsync();
             await JoinKnowledgeSourcesAsync();
             if (!await claudeShutdown())
             {
@@ -163,6 +164,7 @@ public sealed partial class MainViewModel
 
     private async Task CloseVoluntaryOperationsAsync()
     {
+        await JoinNativeSettingsFeedbackOperationsAsync();
         await CloseResponseReadProposal();
         await ClosePromptPreparation();
         await CloseAgentRun();

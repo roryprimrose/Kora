@@ -137,7 +137,7 @@ public sealed partial class MainViewModelTests
         f.Preferences.SummaryLimits = new(1, 1);
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("what power action is pending");
-        f.ViewModel.ResponseBody.Should().Contain("Power execution is intentionally disabled");
+        f.ViewModel.ResponseBody.Should().Be("This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
         f.ViewModel.ResponseOutputStatus.Should().Contain("Speech withheld");
         f.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         f.TextToSpeech.SpeakCalls.Should().Be(0);
@@ -267,8 +267,8 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(Kora.Core.Dependencies.DependencyReadiness.Ready, "local model ready")]
-    [InlineData(Kora.Core.Dependencies.DependencyReadiness.Failed, "local reasoning unavailable")]
+    [InlineData(Kora.Core.Dependencies.DependencyReadiness.Ready, "on-device model is ready")]
+    [InlineData(Kora.Core.Dependencies.DependencyReadiness.Failed, "on-device model is unavailable; check Readiness")]
     public async Task VersionReportsObservedInferenceAvailabilityWithoutStartingAModel(Kora.Core.Dependencies.DependencyReadiness readiness, string expected)
     {
         var f = new Fixture();
@@ -306,10 +306,10 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("show session metrics", "Session metrics are unavailable")]
-    [InlineData("session metrics active", "Session metrics are unavailable")]
-    [InlineData("session remaining 10000000-0000-0000-0000-000000000001", "Remaining-work answer unavailable")]
-    [InlineData("session remaining invalid", "Remaining-work answer unavailable")]
+    [InlineData("show session metrics", "Session metrics cannot be shown while a question, approval, editor or dictation is open. Finish or close it first. Its decision has not changed.")]
+    [InlineData("session metrics active", "Session metrics cannot be shown while a question, approval, editor or dictation is open. Finish or close it first. Its decision has not changed.")]
+    [InlineData("session remaining 10000000-0000-0000-0000-000000000001", "Remaining work cannot be shown while a question, approval, editor or dictation is open. Finish or close it first. Its decision has not changed.")]
+    [InlineData("session remaining invalid", "Remaining work cannot be shown while a question, approval, editor or dictation is open. Finish or close it first. Its decision has not changed.")]
     [InlineData("open conversation \"Work\"", "then try opening the conversation again")]
     public async Task QuestionArrivingAfterInputAdmissionCannotBeDisplacedByLocalObservation(string text, string refusal)
     {
@@ -336,8 +336,8 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("open conversation \"Work\"", "then try opening the conversation again")]
-    [InlineData("show session metrics", "Session metrics are unavailable")]
-    [InlineData("session remaining 10000000-0000-0000-0000-000000000001", "Remaining-work answer unavailable")]
+    [InlineData("show session metrics", "Session metrics cannot be shown while a question, approval, editor or dictation is open. Finish or close it first. Its decision has not changed.")]
+    [InlineData("session remaining 10000000-0000-0000-0000-000000000001", "Remaining work cannot be shown while a question, approval, editor or dictation is open. Finish or close it first. Its decision has not changed.")]
     public async Task CapturedEditorInputCannotBeRelabelledAsSessionObservation(string text, string refusal)
     {
         var f = await Fixture.CreateInitializedAsync();
@@ -359,7 +359,7 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("ExecuteCustomizationDiscovery", "discover customizations Which can help?", "cannot replace a pending question")]
-    [InlineData("ExecuteInstructionUseCommand", InstructionRequest, "unavailable while a question")]
+    [InlineData("ExecuteInstructionUseCommand", InstructionRequest, "Finish the open question or security review before using an instruction.")]
     [InlineData("ExecuteKnowledgeSourceAnswer", "answer using source \"Notes\": Exact request", "unavailable while a question")]
     [InlineData("ExecuteSkillReviewCommand", "open skill packages", "unavailable while a question")]
     [InlineData("ExecuteSpeechCommandAsync", "list speech settings", "pending question")]
@@ -527,7 +527,7 @@ public sealed partial class MainViewModelTests
         }
         else { await f.RunAsync(entry is "artifact" ? "/lock original request" : "explain this unmatched request"); }
         f.ViewModel.ResponseTitle.Should().Be("Model request unavailable.");
-        f.ViewModel.ResponseBody.Should().StartWith("Nothing was sent.");
+        f.ViewModel.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
         f.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         states.Should().NotContain(AssistantState.Calculating);
         titles.Should().NotContain(title => title.Contains("Thinking locally", StringComparison.Ordinal));
@@ -554,7 +554,7 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync(text);
         f.ViewModel.ResponseTitle.Should().Be("Model request unavailable.");
-        f.ViewModel.ResponseBody.Should().StartWith("Nothing was sent.");
+        f.ViewModel.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
         f.Session.LockCalls.Should().Be(0);
         f.ViewModel.IsResponseInteractionPending.Should().BeFalse();
         f.TextToSpeech.SpokenText.Should().BeNull();

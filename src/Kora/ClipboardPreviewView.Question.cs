@@ -102,7 +102,7 @@ internal sealed partial class ClipboardPreviewView
 #pragma warning disable VSTHRD003 // Joins this view's exact owned answer while leaving the dispatcher available for completion.
             await questionWork;
 #pragma warning restore VSTHRD003
-            if (Current()) { status.Text = "Question cancelled; owned work joined. Review again for any new use."; }
+            if (Current()) { status.Text = "Question cancelled; the work has finished. Review again for any new use."; }
         }
         voiceQuestionTarget = new(snapshot, Current, Present, () => questionReview, Answer, Cancel);
         input.PropertyChanged += (_, args) =>

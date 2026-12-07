@@ -98,6 +98,10 @@ public sealed class AssistantNameConfigurationServiceTests(ITestOutputHelper out
             result.Succeeded.Should().BeFalse();
             result.Reason.Should().Be("invalid-name");
             result.Error.Should().NotBeNullOrEmpty();
+            result.Error.Should().Contain(FormattableString.Invariant($"{AssistantNameRules.MaximumLength} characters"))
+                .And.Contain(FormattableString.Invariant($"{AssistantNameRules.MaximumWordCount} words"))
+                .And.Contain("built-in command")
+                .And.NotContain("Parameter").And.NotContain("Actual value");
             result.State.Name.Should().Be(at);
         }
         fixture.Preferences.Writes.Should().Be(1);
@@ -128,7 +132,7 @@ public sealed class AssistantNameConfigurationServiceTests(ITestOutputHelper out
         bad.Name.Should().BeNull();
         bad.IsAvailable.Should().BeFalse();
         bad.IsSaved.Should().BeTrue();
-        bad.Recovery.Should().Contain("explicitly set/reset");
+        bad.Recovery.Should().Contain("set or reset Assistant name");
         fixture.Service.DisplayName.Should().Be("Kora");
         fixture.Preferences.Writes.Should().Be(0);
         var result = await fixture.ApplyAsync(fixture.Service.ProposeReset(bad.Revision, 0,

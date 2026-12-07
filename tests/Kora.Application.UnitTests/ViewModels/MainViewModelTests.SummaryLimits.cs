@@ -82,7 +82,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SelectedSummaryWords = measured.Words - 1;
         await fixture.RunAsync("what power action is pending");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
-        fixture.ViewModel.ResponseBody.Should().Contain("intentionally disabled");
+        fixture.ViewModel.ResponseBody.Should().Contain("cannot send a Windows power request");
         await fixture.ViewModel.ResetSummaryWordsCommand.ExecuteAsync();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.ViewModel.SelectedSummarySentences = 1;
@@ -134,7 +134,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("what power action is pending");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(3, 1));
-        fixture.ViewModel.ResponseBody.Should().Contain("intentionally disabled");
+        fixture.ViewModel.ResponseBody.Should().Contain("cannot send a Windows power request");
         fixture.ViewModel.IsSpeaking.Should().BeFalse();
         fixture.TextToSpeech.BeforeSpeak = null;
         await fixture.ViewModel.ResetSummaryWordsCommand.ExecuteAsync();

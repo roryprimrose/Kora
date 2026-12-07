@@ -162,7 +162,7 @@ internal sealed partial class NamedSkillInvocationController(
         {
             try { await CloseAndWait(); }
             catch (Exception exception) when (exception is not OutOfMemoryException)
-            { UseFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm the skill closed cleanly."); }
+            { UseFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Close skill", "The requested operation failed or could not be confirmed. The cause is unknown. Inspect the original conversation and affected item before another request; completion or undo is not confirmed."); }
             return;
         }
         if (!active.IsCompleted || !Eligible()) { return; }
@@ -245,7 +245,7 @@ internal sealed partial class NamedSkillInvocationController(
             opened.Choices.ItemsSource = candidates.Choices;
             opened.Choices.SelectedIndex = -1;
             opened.Status.Text = candidates.Choices.Count == 0
-                ? "No exact declared readable name matches in the inspected saved/registered sources. Names are case-sensitive, with no Unicode normalization. Nothing invoked."
+                ? "No exact declared readable name matches in the inspected saved/registered sources. Names are case-sensitive, with no Unicode normalization. Nothing was run."
                 : "Choose one numbered source explicitly, then review it. Duplicates and incompatible kinds never shadow another source; nothing enabled.";
             return;
         }

@@ -308,8 +308,7 @@ internal sealed partial class AgentRunController(MainViewModel main, BoundedAgen
                 if (!Current()) { return; }
                 if (!native()) { return; }
                 opened.Result.Text = result.Message.AssistantResponse?.Body ?? "No assistant answer was produced.";
-                opened.Status.Text = $"Retained terminal {result.Message.Outcome} / {result.Message.Reason}. "
-                    + "Inspect it in the selected conversation in Sessions. No automatic replay.";
+                opened.Status.Text = "The result was kept in the selected conversation. Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.";
             }
             else { throw new InvalidOperationException("Use an exact agent source, request, target, reference review, resolution consent, invocation review, confirm or stop command."); }
             activity.Complete(HostOperationOutcome.Completed);

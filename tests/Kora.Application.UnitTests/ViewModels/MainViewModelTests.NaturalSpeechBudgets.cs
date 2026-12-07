@@ -18,7 +18,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.ViewModel.AssistantName.Should().Be("Nova");
         await fixture.RaiseActivatedTranscriptAsync("set spoken summary word limit to 40", 1);
-        fixture.ViewModel.Transcript.Should().Contain("current assistant-name prefix");
+        fixture.ViewModel.Transcript.Should().Be("No speech setting changed. Begin the voice command with Nova, or type the command yourself.");
         fixture.Preferences.SummaryLimits.Should().BeNull();
         await fixture.RaiseActivatedTranscriptAsync("Aria, set spoken summary word limit to 40", 1);
         fixture.Preferences.SummaryLimits.Should().BeNull();
@@ -127,7 +127,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync(text);
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(4, 40));
-        fixture.ViewModel.ResponseBody.Should().Contain("unknown companion limits cannot be defaulted");
+        fixture.ViewModel.ResponseBody.Should().Be("Spoken summary limits could not be read or are invalid, so ordinary speech is unavailable. Use Spoken summary limits in Settings to inspect the shown values. Resetting one limit cannot assume an unknown companion value, and this setting has no Refresh action. No safe recovery has been established for unreadable companion values. Full results remain on screen.");
         fixture.ViewModel.SelectedSummaryWords.Should().BeNull();
         fixture.ViewModel.SelectedSummarySentences.Should().BeNull();
         fixture.Audit.Events.Should().NotContain(item => item.ActionId.StartsWith("configuration.speech-summary-", StringComparison.Ordinal));
@@ -161,7 +161,7 @@ public sealed partial class MainViewModelTests
         fixture.Preferences.SaveException = new IOException("atomic budget failure");
         await fixture.RunAsync("set spoken summary word limit to 40");
         fixture.ViewModel.ResponseTitle.Should().Be("The speech setting was not changed.");
-        fixture.ViewModel.SpeechSettingStatus.Should().Contain("atomic budget failure");
+        fixture.ViewModel.SpeechSettingStatus.Should().Be("The speech-setting change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
         fixture.Preferences.SummaryLimits.Should().BeNull();
         fixture.Preferences.SaveException = null;
         fixture.Dispatcher.BeforeInvoke = () => fixture.CallState.SetState(CallState.Active);

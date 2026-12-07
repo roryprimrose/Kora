@@ -1,5 +1,6 @@
 using Kora.Application.Network;
 using Kora.Application.Network.ExternalBrowser;
+using Kora.Application.Presentation;
 using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Network;
@@ -30,6 +31,8 @@ public sealed partial class MainViewModel
     public IReadOnlyList<DetailContentReference> WebResultDetailActions =>
         WebResultDetailsReference is { } reference ? [reference] : [];
     public string WebResultDetailStatus { get; private set; } = string.Empty;
+    public SettingsFeedbackActions? WebResultDetailStatusFeedback { get; private set; }
+    private long webResultDetailStatusRevision;
     private ExternalBrowserWorkflow? externalBrowser;
 
     public void BindExternalBrowserWorkflow(ExternalBrowserWorkflow workflow)
@@ -69,10 +72,22 @@ public sealed partial class MainViewModel
 
     public void CancelExternalBrowserReview() => externalBrowser?.Retire();
 
-    internal void ReportWebResultDetailStatus(string status)
+    internal void ReportWebResultDetailStatus(string status, SettingsFeedbackActions? feedback = null)
     {
+        var revision = Interlocked.Increment(ref webResultDetailStatusRevision);
+        var response = Interlocked.Read(ref webResponseRevision);
         WebResultDetailStatus = status;
+        if (feedback is null) { WebResultDetailStatusFeedback = null; }
+        else
+        {
+            var current = CaptureSettingsFeedbackSource();
+            WebResultDetailStatusFeedback = new(feedback.Actions,
+                () => feedback.IsCurrent && current()
+                    && revision == Interlocked.Read(ref webResultDetailStatusRevision)
+                    && response == Interlocked.Read(ref webResponseRevision));
+        }
         OnPropertyChanged(nameof(WebResultDetailStatus));
+        OnPropertyChanged(nameof(WebResultDetailStatusFeedback));
     }
 
     internal AdmittedDetailContent? ResolveWebResultDetails(DetailContentReference reference)

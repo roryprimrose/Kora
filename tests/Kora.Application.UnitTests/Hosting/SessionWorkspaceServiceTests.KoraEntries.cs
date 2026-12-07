@@ -39,9 +39,11 @@ public sealed partial class SessionWorkspaceServiceTests
 
     [Theory]
     [InlineData("content", KoraEntryRetention.Content)]
+    [InlineData("no-links", KoraEntryRetention.Content)]
     [InlineData("marker", KoraEntryRetention.Marker)]
     [InlineData("credential", KoraEntryRetention.Marker)]
     [InlineData("oversized", KoraEntryRetention.Marker)]
+    [InlineData("invalid-link", KoraEntryRetention.Marker)]
     public async Task Reply_content_is_kept_only_when_it_can_be_stored(string reply, KoraEntryRetention expected)
     {
         using var f = new KoraEntryFixture();
@@ -52,12 +54,65 @@ public sealed partial class SessionWorkspaceServiceTests
 
         var entry = await f.Service.RetainKoraEntryAsync(admission,
             reply is "marker" ? KoraEntryRetention.Marker : KoraEntryRetention.Content,
-            KoraEntryOutcome.Information, title, body, () => true, f.Token);
+            KoraEntryOutcome.Information, title, body, () => true, f.Token,
+            reply is "no-links" ? null
+                : [new("Open audio settings", reply is "invalid-link" ? "https://example.test" : "settings.speech-audio.output.device")]);
 
         entry.Retention.Should().Be(expected);
+        if (expected == KoraEntryRetention.Marker)
+        {
+            entry.SettingsLinks.Should().BeEmpty();
+            f.ForwardedLinks.Should().BeNull();
+        }
+        else if (reply is "no-links")
+        {
+            entry.SettingsLinks.Should().BeEmpty();
+            f.ForwardedLinks.Should().BeNull();
+        }
+        else
+        {
+            entry.SettingsLinks.Should().Equal(new SettingsLink("Open audio settings", "settings.speech-audio.output.device"));
+            f.ForwardedLinks.Should().Equal(entry.SettingsLinks);
+        }
         f.AdmissionObserved.Should().BeTrue("the store's commit fence combines host control and the caller's admission");
         f.TaskWrites.Should().ContainSingle("the store commits the terminal receipt with the entry")
             .Which.Request.Should().Be(admission.Request);
+    }
+
+    [Fact]
+    public async Task Retention_forwards_the_validated_link_snapshot_not_a_later_caller_mutation()
+    {
+        using var f = new KoraEntryFixture();
+        var admission = new KoraEntryAdmission(new(new(Guid.NewGuid()), f.Session.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+            f.Session.Generation, 0, 0, DateTimeOffset.UtcNow, "show status");
+        var original = new SettingsLink("Open audio settings", "settings.speech-audio.output.device");
+        SettingsLink[] links = [original];
+        f.BeforeRetain = () => links[0] = new("Changed", "settings.appearance");
+
+        var entry = await f.Service.RetainKoraEntryAsync(admission, KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Status", "Ready", () => true, f.Token, links);
+
+        entry.SettingsLinks.Should().Equal(original);
+        f.ForwardedLinks.Should().NotBeSameAs(links);
+        links[0].Should().NotBe(original);
+        f.RetentionCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Settings_link_metadata_cannot_bypass_revoked_reply_retention_admission()
+    {
+        using var f = new KoraEntryFixture();
+        var admission = new KoraEntryAdmission(new(new(Guid.NewGuid()), f.Session.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+            f.Session.Generation, 0, 0, DateTimeOffset.UtcNow, "show status");
+
+        var retain = () => f.Service.RetainKoraEntryAsync(admission, KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Status", "Ready", () => false, f.Token,
+            [new("Open audio settings", "settings.speech-audio.output.device")]);
+
+        await retain.Should().ThrowAsync<InvalidOperationException>();
+        f.RetentionCalls.Should().Be(0);
+        f.ForwardedLinks.Should().BeNull();
+        f.TaskWrites.Should().BeEmpty();
     }
 
     // A conversation store that keeps the default: it has no Kora entries.
@@ -75,6 +130,9 @@ public sealed partial class SessionWorkspaceServiceTests
     private sealed class KoraEntryFixture : Fixture, ISessionConversationStore
     {
         internal bool AdmissionObserved { get; private set; }
+        internal int RetentionCalls { get; private set; }
+        internal IReadOnlyList<SettingsLink>? ForwardedLinks { get; private set; }
+        internal Action? BeforeRetain { get; set; }
         public bool SupportsKoraEntries => true;
 
         public ValueTask<KoraEntryAdmission> AdmitKoraEntryAsync(HostRequest request, SessionWorkspaceEntry target,
@@ -86,10 +144,14 @@ public sealed partial class SessionWorkspaceServiceTests
             ValueTask.FromResult(System.Collections.Immutable.ImmutableArray<KoraConversationEntry>.Empty);
 
         public ValueTask<KoraConversationEntry> RetainKoraEntryAsync(KoraEntryAdmission admission, KoraEntryRetention retention,
-            KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token)
+            KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token,
+            IReadOnlyList<SettingsLink>? settingsLinks = null)
         {
+            RetentionCalls++;
+            BeforeRetain?.Invoke();
+            ForwardedLinks = settingsLinks;
             AdmissionObserved = admitted();
-            return ValueTask.FromResult(KoraConversationEntry.Create(admission, 1, admission.SubmittedAt, retention, outcome, title, body));
+            return ValueTask.FromResult(KoraConversationEntry.Create(admission, 1, admission.SubmittedAt, retention, outcome, title, body, settingsLinks));
         }
 
         public ValueTask<HostTaskRecord> RecordConversationCredentialRejectionAsync(HostRequest request, HostRevision generation, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();

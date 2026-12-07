@@ -165,6 +165,9 @@
           <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
           <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap"
               IsVisible="{Binding Body, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <controls:FeedbackActionsView Entry="{Binding}"
+              Model="{Binding $parent[local:SessionInteractionView].DataContext.SettingsFeedbackModel}"
+              FeedbackFactory="{Binding $parent[local:SessionInteractionView].DataContext.KoraEntryFeedbackFactory}" />
         </StackPanel>
       </StackPanel>
     </DataTemplate>
@@ -538,6 +541,7 @@
           <controls:NamedTextBlock x:Name="ConversationStatusMessage" Text="{Binding ConversationStatus}" Classes="muted status"
               IsVisible="{Binding ShowsConversationStatus}"
               AutomationProperties.Name="Selected conversation submission, source hold and recovery outcome" />
+          <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}" />
           <ContentControl x:Name="KoraActivityHost" />
           <Border IsVisible="{Binding HasComposerCommandOptions}" MaxHeight="190" Padding="5" CornerRadius="7"
               Background="{DynamicResource KoraSurfaceAltBrush}" BorderBrush="{DynamicResource KoraBorderBrush}" BorderThickness="1">

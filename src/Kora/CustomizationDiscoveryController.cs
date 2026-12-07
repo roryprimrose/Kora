@@ -400,8 +400,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 var receipt = await conversation.SubmitCustomizationDiscovery(reviewed, Current, token);
                 if (!Current()) { return; }
                 opened.Result.Text = receipt.Message.AssistantResponse?.Body
-                    ?? $"Retained terminal: {receipt.Message.Outcome} / {receipt.Message.Reason}. "
-                        + (reviewed.SourceFailure?.Message ?? "No answer or invocation was fabricated.");
+                    ?? "The requested operation failed or could not be confirmed. Inspect its original request and final outcome in the selected conversation before another request; completion or undo is not confirmed.";
                 opened.Status.Text = "The original request and actual answer or final outcome were saved in the selected conversation. No customization was run.";
                 agentProposal = reviewed.AgentProposal;
                 opened.ReviewAgent.IsEnabled = agentProposal is not null && reviewAgent is not null;

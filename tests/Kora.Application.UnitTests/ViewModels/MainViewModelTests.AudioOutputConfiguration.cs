@@ -163,7 +163,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("what power action is pending");
         await fixture.ViewModel.ResponseOutputUpdate;
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseBody.Should().Be("Power execution is intentionally disabled in this bootstrap proof.");
+        fixture.ViewModel.ResponseBody.Should().Be("This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         await fixture.ViewModel.PreviewVoiceCommand.ExecuteAsync();
         fixture.TextToSpeech.SpeakCalls.Should().Be(speechCalls);
@@ -235,7 +235,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsSpeechResponseEnabled.Should().BeFalse();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
-        fixture.ViewModel.ResponseBody.Should().Be("Power execution is intentionally disabled in this bootstrap proof.");
+        fixture.ViewModel.ResponseBody.Should().Be("This route cannot send a Windows power request; use Windows power controls to shut down or restart.");
         fixture.TextToSpeech.SpeakCalls.Should().Be(speechCalls);
         fixture.AudioPreferences.OutputDeviceId.Should().Be("0");
         fixture.AudioPreferences.SavedOutputDeviceId.Should().BeNull();
@@ -414,7 +414,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Be("Exact output syntax");
         fixture.TextToSpeech.OutputEnumerationException = null;
         await fixture.ViewModel.SaveOutputDeviceCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("Refresh output metadata");
+        fixture.ViewModel.ResponseBody.Should().Be("The speaker choice or its saved result could not be confirmed. Use Refresh from the speaker setting's menu, then check the saved choice and audit result before making another change.");
         await fixture.RunAsync("list output settings");
         fixture.ViewModel.ResponseTitle.Should().Be("Output configuration.");
     }
@@ -566,7 +566,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.PreviewVoiceCommand.ExecuteAsync();
         fixture.ViewModel.SelectedOutputDevice.Should().BeNull();
         fixture.AudioPreferences.OutputDeviceId.Should().Be("0");
-        fixture.ViewModel.ResponseTitle.Should().Be("The selected audio output is unavailable.");
+        fixture.ViewModel.ResponseTitle.Should().Be("The selected speakers or headphones could not be used. Choose an available audio output, then choose Preview if you want to hear a sample. Selecting it does not replay speech.");
     }
 
     [Fact]

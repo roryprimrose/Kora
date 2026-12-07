@@ -30,7 +30,7 @@ internal sealed partial class SessionsViewModel
     internal void ReportMixedContextFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't add those messages and memories: " + exception.Message;
+        conversationStatus = $"{AssistantNameDisplay.Current.Name} could not add the selected messages and memories. The cause is unknown. Check the current review before confirming; nothing is approved by this error.";
         NotifyConversation();
     }
     public bool CanOpenMixedContext => CanCompose && memories is not null && instructionUse is not null;
@@ -139,7 +139,7 @@ internal sealed partial class SessionsViewModel
             RememberUnsent();
             mixedBody = string.Empty;
             mixedOutcome = receipt.Message.AssistantResponse is { } answer
-                ? "Kora\n" + answer.Body
+                ? $"{AssistantNameDisplay.Current.Name}\n" + answer.Body
                 : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             conversationStatus = receipt.Message.AssistantResponse is null
                 ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."

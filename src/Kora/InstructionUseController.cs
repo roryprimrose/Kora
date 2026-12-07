@@ -123,7 +123,7 @@ internal sealed partial class InstructionUseController(MainViewModel main, Instr
             }
             target.Status.Text = "Retained original USER request. HOST " + receipt.Message.Outcome + " / "
                 + receipt.Message.Reason + " | task " + receipt.Task.State
-                + ". No instruction applies to the next request. No automatic retry.";
+                + ". No instruction applies to the next request. It will not repeat automatically.";
             target.Result.Text = receipt.Message.AssistantResponse is { } answer
                 ? "Genuine local ASSISTANT answer\n" + answer.Body : "No assistant answer retained.";
             return null;

@@ -111,7 +111,7 @@ public sealed partial class MainViewModelTests
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.CaptionPreferences.Options.Should().BeNull();
         fixture.Audit.Events.Should().NotContain(item => item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
 
@@ -127,7 +127,7 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("Kora, " + input);
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no speech captions changed. Type the command without the name, or review the assistant name.");
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.CaptionPreferences.Options.Should().BeNull();
 
@@ -188,7 +188,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ReportSpeechCaptionDisplayUnavailable();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
         fixture.ViewModel.IsSpeechCaptionPinned.Should().BeFalse();
-        fixture.ViewModel.Transcript.Should().Contain("explicitly choose");
+        fixture.ViewModel.Transcript.Should().Be("The caption display is unavailable. In Settings > Responses, choose a current display or Return to primary. Earlier text is not restored; required panels and caption-setting recovery are unchanged.");
         fixture.ViewModel.RefreshSpeechPlaybackFrame();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
         fixture.TextToSpeech.SpeakGate.SetResult();
@@ -238,7 +238,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.RunAsync("show your window");
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.ViewModel.SpeechCaptionPlacement.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().NotBeNull();
         fixture.TextToSpeech.CaptionPlaybackId.Should().BeNull();
@@ -260,7 +260,7 @@ public sealed partial class MainViewModelTests
         missing.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.Placement;
         missing.ViewModel.SelectedSpeechCaptionOptionChoice.Label.Should().Be("Position on screen");
         missing.ViewModel.SpeechCaptionLabel.Should().Be("CURRENT PLAYBACK - UTTERANCE");
-        missing.ViewModel.SpeechTextConfigurationStatus.Should().Contain("unavailable");
+        missing.ViewModel.SpeechTextConfigurationStatus.Should().Be("Caption settings aren't available in this app instance, so captions remain off. There is no available setup action here.");
         await missing.ViewModel.ResetSpeechTextCommand.ExecuteAsync();
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
@@ -270,7 +270,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ExecuteSpeechTextCommandAsync(new(AppearanceCommandOperation.Reset),
             Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand, cancellationToken: new CancellationToken(true));
         fixture.ViewModel.ResponseTitle.Should().Be("Speech-text preference not confirmed.");
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.ResetSpeechTextCommand.ExecuteAsync();
         fixture.ViewModel.CanChangeSpeechText.Should().BeFalse();

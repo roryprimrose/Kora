@@ -10,7 +10,7 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
-    [InlineData("unset", "No service selected")]
+    [InlineData("unset", "No AI service is selected. Choose a service in Settings > Providers. Built-in commands still work without a model.")]
     [InlineData("missing", "Kora couldn't confirm that Ollama is installed on this PC. Install Ollama, then choose Refresh")]
     [InlineData("auth", "Sign in to Claude under Accounts above to see its models.")]
     [InlineData("current", "1 model available.")]
@@ -36,15 +36,23 @@ public sealed partial class MainViewModelTests
         f.ProfilePreferences.Writes.Should().Be(0);
     }
 
-    [Fact]
-    public async Task ProviderSuggestionsShowExactValuesAndLateNotificationsDoNotRepopulateDisposedPresentation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProviderSuggestionsShowExactValuesAndLateNotificationsDoNotRepopulateDisposedPresentation(bool changedAccount)
     {
         var missing = new Fixture();
         missing.ViewModel.CanReviewProviderSuggestion.Should().BeFalse();
         missing.ViewModel.ProviderSuggestionStatus.Should().Contain("No current AI service suggestion");
-        missing.ViewModel.ProviderSelectedServiceStatus.Should().Contain("No service selected");
+        missing.ViewModel.ProviderSelectedServiceStatus.Should().Be("No AI service is selected. Choose a service in Settings > Providers. Built-in commands still work without a model.");
         var f = new Fixture(enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
+        if (changedAccount)
+        {
+            f.ProfilePreferences.Value = new(ProviderService.Local,
+                [Kora.Application.UnitTests.Configuration.ProviderProfileFieldConfigurationTests.BaseTuple()
+                    with { Account = new("old-account") }]);
+        }
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("get settings.providers.profile");
@@ -62,9 +70,13 @@ public sealed partial class MainViewModelTests
         await f.AppProviderConfiguration.InvokeToolAsync(Kora.Core.Tools.ProviderSettingsTools.Propose,
             """{"service":"Local","model":"exact-model","reasoning":"managed-effort","context":"managed-window","account":"account","revision":1}""",
             () => true, TestContext.Current.CancellationToken);
-        f.ViewModel.ProviderSuggestionStatus.Should().Contain("exact-model").And.Contain("managed-effort");
+        f.ViewModel.ProviderSuggestionStatus.Should().Contain("Advertised fake model").And.Contain("Provider-managed reasoning");
         await f.ViewModel.ReviewProviderSuggestionCommand.ExecuteAsync();
-        f.ViewModel.ProviderFieldPreviewStatus.Should().Contain("exact-model");
+        f.ViewModel.ProviderFieldPreviewStatus.Should().Contain("Advertised fake model").And.NotContain("exact-model");
+        if (changedAccount)
+        {
+            f.ViewModel.ProviderFieldPreviewStatus.Should().Contain("Account: old-account.").And.Contain("Account: account.");
+        }
         await f.ViewModel.CancelProviderFieldCommand.ExecuteAsync();
         f.Dispatcher.DeferPosts = true;
         await f.AppProviderConfiguration.InvokeToolAsync(Kora.Core.Tools.ProviderSettingsTools.Propose,
@@ -323,7 +335,7 @@ public sealed partial class MainViewModelTests
     public async Task Copilot_sign_in_state_switches_the_settings_action_and_rejects_empty_status()
     {
         var f = await Fixture.CreateInitializedAsync();
-        f.ViewModel.CopilotAccountStatus.Should().Be("Not signed in.");
+        f.ViewModel.CopilotAccountStatus.Should().Be("Not signed in. Use the sign-in button below to connect this account.");
         f.ViewModel.CopilotAccountAction.Should().Be("Sign in with GitHub");
         var changed = new List<string?>();
         f.ViewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
@@ -393,7 +405,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync($"set settings.providers.profile to {model} {reasoning} {context} for {account} at {revision}");
         f.ViewModel.ResponseTitle.Should().Be("App provider configuration not confirmed.");
         f.ProfilePreferences.Value.Should().BeNull();
-        f.ViewModel.ProviderProfileConfigurationStatus.Should().Contain("unavailable");
+        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. Provider profile state/evidence is unconfirmed. Inspect saved selections and audit/control receipts before explicit repair and refresh; no fallback or retry.");
 
     }
 

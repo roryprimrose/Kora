@@ -20,16 +20,20 @@ internal sealed partial class SessionsViewModel
     {
         using var review = playbackVolumeReview ?? throw new InvalidOperationException("Review an exact volume suggestion first.");
         playbackVolumeReview = null;
+        var feedbackSource = CaptureConversationFeedbackSource();
         try
         {
             var saved = await (confirmPlaybackVolumeSuggestion
                 ?? throw new InvalidOperationException("Volume confirmation is unavailable."))(review, lifetime.Token);
-            conversationStatus = saved ? string.Empty
-                : $"{AssistantNameDisplay.Current.Name} isn't sure the volume change was saved. Check Settings before trying again.";
+            SetConversationSettingsResult(saved, string.Empty,
+                "The Playback volume change may have been saved, but it could not be confirmed. Check the current value in Playback volume before changing it again.",
+                "settings.speech-audio.output.playback-volume", "Open Playback volume", feedbackSource);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
-            throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} isn't sure the volume change was saved. Check Settings before trying again.", exception);
+            throw new ConversationSettingsFeedbackException(
+                "The Playback volume change may have been saved, but it could not be confirmed. Check the current value in Playback volume before changing it again.",
+                "settings.speech-audio.output.playback-volume", "Open Playback volume", feedbackSource, exception);
         }
     });
 

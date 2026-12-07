@@ -339,9 +339,9 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     {
         await using var fixture = new Fixture();
         fixture.Service.Get().Describe().Should().Contain("Using Windows activated commands.").And.Contain("Using the default.")
-            .And.Contain("Kora checks the Windows recognizer").And.NotContain("isn't in use");
+            .And.Contain("I check the Windows recognizer").And.NotContain("isn't in use");
         fixture.Runtime.HoldUnavailable();
-        fixture.Service.Get().UnavailableReason.Should().Contain("held unavailable or switching");
+        fixture.Service.Get().UnavailableReason.Should().Be("Speech capture is unavailable or switching profiles. No microphone was opened; use typed or on-screen input.");
     }
 
     [Theory]
@@ -560,7 +560,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
                     review.Current.Should().Be(old);
                     review.Proposed.Should().Be(new SpeechInputGeneration(1, SpeechInputSelection.Default));
                     review.Describe().Should().Contain("Required:").And.Contain("Speech input is unavailable.")
-                        .And.Contain("physically joins");
+                        .And.Contain("waits for resource release");
                 }
                 catch (Exception exception)
                 {

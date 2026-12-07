@@ -105,7 +105,7 @@ public sealed partial class ResponseWindow
         if (expanded && area is { } available
             && (available.Width / RenderScaling < 320 || available.Height / RenderScaling < 300))
         {
-            CompactLayoutStatus.Text = "Workbench unavailable: the display cannot fit the minimum 320 by 300 layout. Current response controls remain available.";
+            CompactLayoutStatus.Text = "This display cannot fit the minimum 320 by 300 work area. Current response controls remain available; no safe expanded work area is available at this size.";
             return;
         }
         CompactLayoutStatus.Text = string.Empty;

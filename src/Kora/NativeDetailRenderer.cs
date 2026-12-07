@@ -96,7 +96,7 @@ internal sealed partial class NativeDetailRenderer(
         }
         if (!available)
         {
-            return Fallback(source, "Unavailable", "Renderer unavailable; exact source fallback.", reference);
+            return Fallback(source, "Unavailable", "Renderer unavailable; the unchanged source is shown instead.", reference);
         }
         if (kind is not (DetailContentKind.PlainText or DetailContentKind.Markdown) || !Enum.IsDefined(format))
         {

@@ -3,6 +3,7 @@
 using AwesomeAssertions;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
@@ -397,7 +398,9 @@ public sealed partial class MainViewModelTests
         {
             opened.Should().BeTrue();
             fixture.TextToSpeech.SpokenText.Should().Contain(id).And.Contain("Keep this session")
-                .And.Contain("Recorded archive due UTC").And.Contain("Recorded delete due UTC");
+                .And.Contain("Recorded archive due " + LocalTimeDisplay.Format(DateTimeOffset.UnixEpoch.AddDays(1)))
+                .And.Contain("Recorded delete due " + LocalTimeDisplay.Format(DateTimeOffset.UnixEpoch.AddDays(30)))
+                .And.NotContain("UTC");
             fixture.TextToSpeech.IsSpeaking.Should().BeFalse();
             request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
         };

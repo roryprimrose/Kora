@@ -36,7 +36,7 @@ internal sealed partial class SessionsViewModel
             catch (InvalidDataException exception)
             {
                 InvalidateListSearch();
-                status = $"{AssistantNameDisplay.Current.Name} couldn't sort this page: " + exception.Message + " Search again to fix it.";
+                status = "This session page could not be sorted. The cause is unknown. Search again to load a fresh page; no sorted result is confirmed.";
                 Failure(logger, exception.GetType().Name);
             }
             Notify();

@@ -81,6 +81,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
 
     private StackPanel CreateSignIn(ProviderSignInStatus current, TextBlock status, Func<bool> live, CancellationToken token)
     {
+        var statusFeedback = new Kora.Controls.FeedbackActionsView { Model = main };
         var secret = credential = new TextBox
         { PlaceholderText = "Claude API key", PasswordChar = '*', MaxLength = 1024, Name = "ClaudeCredential" };
         status.Text = current.State is ProviderSignInState.SignInAgain or ProviderSignInState.Unavailable ? current.Message : "";
@@ -110,7 +111,12 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
 #pragma warning disable VSTHRD003 // Join this controller's owned native sign-in operation.
                 await work;
 #pragma warning restore VSTHRD003
-                if (live()) { status.Text = "Signed in to Claude. Choose a Claude model under Default service and model."; }
+                if (live())
+                {
+                    statusFeedback.SetStatusFeedback(status,
+                        "Signed in to Claude. Choose a Claude model under Default service and model.",
+                        [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+                }
             }
             finally
             {
@@ -140,13 +146,14 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
                         + "Windows Credential Manager for your Windows account. Claude usage is billed to the key's Console organization.",
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 },
-                console, secret, signIn, status,
+                console, secret, signIn, status, statusFeedback,
             },
         };
     }
 
     private StackPanel CreateSignOut(TextBlock status, Func<bool> live)
     {
+        var statusFeedback = new Kora.Controls.FeedbackActionsView { Model = main };
         var signOut = new Button { Content = "Sign out" };
         signOut.Click += (_, _) =>
         {
@@ -159,7 +166,12 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 SetupFailed(logger, exception.GetType().Name);
-                status.Text = $"{AssistantNameDisplay.Current.Name} couldn't finish signing out. Claude use has stopped; the saved key may still be on this computer. Try again.";
+                if (live())
+                {
+                    statusFeedback.SetStatusFeedback(status,
+                        $"{AssistantNameDisplay.Current.Name} could not confirm sign-out. Claude use has stopped, but the saved key may still be on this computer. Check the Claude account status before another sign-out.",
+                        [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+                }
             }
         };
         var cancel = new Button { Content = "Cancel" };
@@ -176,7 +188,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 },
                 new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { signOut, cancel } },
-                status,
+                status, statusFeedback,
             },
         };
     }
@@ -197,7 +209,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
         var cancellation = lifetime; lifetime = null;
         try { cancellation?.Cancel(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { SetupFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm Claude sign-in stopped. It will finish stopping before {AssistantNameDisplay.Current.Name} closes."); }
+        { SetupFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Claude sign-in", "The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed."); }
         finally
         {
             cancellation?.Dispose();

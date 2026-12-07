@@ -161,7 +161,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ExecuteResponseModeCommandAsync(new(AppearanceCommandOperation.Reset),
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancelled.Token);
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
-        fixture.ViewModel.ResponseModeConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.ResponseModeConfigurationStatus.Should().Be("This setting could not be used. Response preference or admission/evidence is unconfirmed. Inspect saved state before a fresh request; full visual remains, no automatic retry.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.ResetResponseModeCommand.ExecuteAsync();
         fixture.OutputPreferences.SavedMode.Should().BeNull();
@@ -194,7 +194,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("get settings.responses.output.default-mode");
         fixture.OutputPreferences.SavedMode.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
-        if (stage is "receipt") { fixture.ViewModel.ResponseModeConfigurationStatus.Should().Contain("Setting unavailable"); }
+        if (stage is "receipt") { fixture.ViewModel.ResponseModeConfigurationStatus.Should().Be("This setting could not be used. Response preference or admission/evidence is unconfirmed. Inspect saved state before a fresh request; full visual remains, no automatic retry."); }
         if (stage is "disposed") { fixture.ViewModel.CanChangeResponseMode.Should().BeFalse(); }
     }
 

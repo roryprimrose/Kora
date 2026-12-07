@@ -68,7 +68,7 @@ public sealed class DiagnosticImpactPreviewServiceTests
         }
 
         fixture.Service.Get().Result.Should().BeNull();
-        fixture.Service.Get().Status.Should().Contain("retired");
+        fixture.Service.Get().Status.Should().Contain("preview was discarded").And.Contain("Request a new preview");
         notices.Should().Be(1);
         presentation.Should().BeEmpty();
         fixture.Reader.Requests.Should().ContainSingle();
@@ -185,7 +185,8 @@ public sealed class DiagnosticImpactPreviewServiceTests
         if (status != DiagnosticImpactStatus.Complete)
         {
             fixture.Service.Get().Result!.Logs.Aggregate.Should().BeNull();
-            fixture.Service.Get().Status.Should().Contain("Incomplete/unavailable");
+            fixture.Service.Get().Status.Should().Contain("source is incomplete or unavailable")
+                .And.Contain("no complete preview").And.Contain("No cleanup is promised");
         }
         fixture.Reader.AllUnavailable = true;
         await fixture.Preview();

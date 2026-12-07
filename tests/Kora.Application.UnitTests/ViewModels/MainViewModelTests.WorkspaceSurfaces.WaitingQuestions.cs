@@ -52,8 +52,8 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(WorkspaceSurfaceNavigationOutcome.Unavailable, HostOperationOutcome.Failed, "Kora couldn't check for waiting questions")]
-    [InlineData(WorkspaceSurfaceNavigationOutcome.Cancelled, HostOperationOutcome.Cancelled, "Something changed while Kora was checking")]
+    [InlineData(WorkspaceSurfaceNavigationOutcome.Unavailable, HostOperationOutcome.Failed, "Kora couldn't check waiting questions. Open Needs answer and choose Refresh to check their current state.")]
+    [InlineData(WorkspaceSurfaceNavigationOutcome.Cancelled, HostOperationOutcome.Cancelled, "Access to waiting questions changed. Open Needs answer and choose Refresh to check the current questions.")]
     public async Task NavigationOrReadFailureCannotBecomeCompletedObservation(
         WorkspaceSurfaceNavigationOutcome outcome, HostOperationOutcome terminal, string message)
     {
@@ -77,7 +77,7 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         f.ViewModel.WorkspaceSurfaceRequested += _ => Task.CompletedTask;
         await f.RunAsync("show sessions needing an answer");
-        f.ViewModel.ResponseBody.Should().Contain("couldn't check for waiting questions");
+        f.ViewModel.ResponseBody.Should().Be("Kora couldn't check waiting questions. Open Needs answer and choose Refresh to check their current state.");
     }
 
     [Theory]
@@ -119,7 +119,7 @@ public sealed partial class MainViewModelTests
         release.SetResult();
         await command;
         scope!.Outcome.Should().Be(HostOperationOutcome.Cancelled);
-        f.ViewModel.ResponseBody.Should().Contain("Something changed while Kora was checking");
+        f.ViewModel.ResponseBody.Should().Be("Access to waiting questions changed. Open Needs answer and choose Refresh to check the current questions.");
 
         f.HostStore.Records.Should().BeEmpty();
     }

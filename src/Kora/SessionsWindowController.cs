@@ -681,7 +681,8 @@ internal sealed partial class SessionsWindowController(
         if (main.PinnedModels is { } pinned) { model.BindPinnedModels(pinned); }
         model.BindDictation(main.ComposerDictation);
         model.BindPromptSubmissionDefaults(() => main.PromptSubmissionDefaults);
-        model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions);
+        model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions, main);
+        model.BindDetailsFeedback(() => details?.OpenFailureFeedback);
         main.BindChatReplyRecorder(model);
         model.McpCapabilityObserved = inventory => McpCapabilityObserved?.Invoke(inventory);
         model.ExportExactAnswer = async (source, admitted, resolve, token) =>
@@ -696,6 +697,7 @@ internal sealed partial class SessionsWindowController(
         model.BindCompletionNotices(main);
         model.MetadataAnswerRequested = (caller, admitted) => OpenMetadataAsync(caller, admitted);
         model.PropertyChanged += OnPermissionSourceChanged;
+        AssistantNameDisplay.Current.PropertyChanged += OnAssistantNameFeedbackChanged;
         model.InspectPermissionGrants = (target, admitted) =>
         {
             if (disposed || !main.CanRevealPrivatePresentation || OpenPermissionGrants is null || !admitted())
@@ -775,6 +777,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (window is not null || compact is not null || interaction is not null) { return; }
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
+        AssistantNameDisplay.Current.PropertyChanged -= OnAssistantNameFeedbackChanged;
         main.BindChatReplyRecorder(null);
         model = null;
         presentation = null;
@@ -783,6 +786,8 @@ internal sealed partial class SessionsWindowController(
 
     private void OnPermissionSourceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
         SynchronizePermissionGrants?.Invoke();
+    private void OnAssistantNameFeedbackChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
+        model?.NotifyAssistantNameFeedback();
 
     private void OnAnswerSourceChanging(HostId<SessionIdentity> session)
     {
@@ -902,6 +907,7 @@ internal sealed partial class SessionsWindowController(
     {
         if (disposed) { return; }
         disposed = true;
+        AssistantNameDisplay.Current.PropertyChanged -= OnAssistantNameFeedbackChanged;
         main.BindEvidenceVoiceSelection(null);
         RetirePickerOpeners?.Invoke();
         knowledgeSources?.Close();

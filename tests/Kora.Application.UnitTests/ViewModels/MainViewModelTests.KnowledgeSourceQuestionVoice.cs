@@ -156,7 +156,7 @@ public sealed partial class MainViewModelTests
         f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = "not a confirmation";
         f.ViewModel.PropertyChanged += (_, _) =>
         {
-            if (f.ViewModel.Transcript.StartsWith("Automatic confirmation window closed", StringComparison.Ordinal))
+            if (f.ViewModel.Transcript.StartsWith("The voice confirmation window closed without the required reply.", StringComparison.Ordinal))
             { target.IsCurrent = false; }
         };
         await f.RaiseActivatedTranscriptAsync("Kora, get source answer", 1);

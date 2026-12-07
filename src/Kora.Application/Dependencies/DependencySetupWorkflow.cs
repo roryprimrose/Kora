@@ -45,7 +45,7 @@ public sealed class DependencySetupWorkflow(
                 string.Equals(status.Id, LocalModelTaskId, StringComparison.Ordinal));
             if (inference.Readiness != DependencyReadiness.Ready)
             {
-                throw new InvalidOperationException(
+                throw new DependencyReadinessException(inference,
                     $"Local inference did not pass the readiness check: {inference.Detail}");
             }
 

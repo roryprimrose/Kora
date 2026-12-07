@@ -156,8 +156,7 @@ internal sealed partial class SessionsViewModel
             if (PresentLive())
             {
                 conversationHeld |= exception is ConversationSubmissionUnconfirmedException;
-                conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether your message was sent: " + exception.Message
-                    + " If it wasn't, it's still in the message box. Check the conversation before sending it again.";
+                conversationStatus = "This message's send could not be confirmed. Check its original conversation and waiting messages before sending it again.";
             }
             else if (!sourceAccepted && !closed && access.CanInspect && access.ControlRevision == control && selected == target)
             {
@@ -213,7 +212,7 @@ internal sealed partial class SessionsViewModel
             else
             {
                 conversationHeld = true;
-                conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure how your last message ended. Check the conversation before sending it again.";
+                conversationStatus = "This message's send could not be confirmed. Check its original conversation and waiting messages before sending it again.";
             }
             NotifyConversation();
         }
@@ -325,7 +324,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether that change to waiting messages worked: " + exception.Message + " Refresh to check before trying again."; }
+            if (Live()) { conversationStatus = "The waiting-message change could not be confirmed. Refresh the conversation and inspect each message before another change."; }
         }
         finally { changingPendingConversation = false; NotifyConversation(); }
     }

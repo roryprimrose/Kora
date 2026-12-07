@@ -33,7 +33,7 @@ public sealed partial class MainViewModelTests
         fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.BottomRight, 5, true));
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("saved: on").And.Contain("effective preference: on")
-            .And.Contain("unavailable");
+            .And.Contain("Word emphasis needs verified timing for the selected voice and playback profile. Without it, captions keep ordinary text.");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
 
         fixture.ViewModel.SpeechCaptionEmphasis.Should().BeNull();

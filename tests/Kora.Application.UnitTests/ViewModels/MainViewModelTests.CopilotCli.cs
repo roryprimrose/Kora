@@ -112,6 +112,9 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SetupTasks.Single(task => string.Equals(task.Id, "copilot.cli", StringComparison.Ordinal)).State.Should().Be(SetupTaskState.Cancelled);
         f.ViewModel.IsCopilotCliSetupActive.Should().BeFalse();
         f.ViewModel.ResponseTitle.Should().Be("GitHub Copilot CLI setup cancelled.");
+        f.ViewModel.ResponseBody.Should().Be(
+            "Open Readiness and choose Refresh to check what changed before installing or updating again.");
+        f.ViewModel.ResponseActions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.readiness");
         AssertAuditPair(f, SecurityAuditCategory.ResourceWrite, "copilot.cli.install",
             SecurityAuditInitiator.LocalUser, SecurityAuditOutcome.Cancelled, "user-cancelled");
     }
@@ -128,6 +131,10 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InstallCopilotCliAsync();
 
         f.ViewModel.ResponseTitle.Should().Be("GitHub Copilot CLI setup failed.");
+        f.ViewModel.ResponseBody.Should().Be(
+            "Setup could not be confirmed. Open Readiness and choose Refresh to check what changed before installing or updating again.");
+        f.ViewModel.ResponseBody.Should().NotContain("winget failed.");
+        f.ViewModel.ResponseActions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.readiness");
         f.ViewModel.SetupTasks.Single(task => string.Equals(task.Id, "copilot.cli", StringComparison.Ordinal)).State.Should().Be(SetupTaskState.Failed);
         f.ViewModel.Dependencies.Should().NotContain(status => string.Equals(status.Id, "copilot.cli", StringComparison.Ordinal) && status.Readiness == DependencyReadiness.Ready);
         AssertAuditPair(f, SecurityAuditCategory.ResourceWrite, "copilot.cli.install",

@@ -191,12 +191,13 @@ internal sealed partial class BundledFixedActionController : IDisposable
                 executing.Complete(result.Outcome == FixedSessionEffectOutcome.RequestAccepted
                     ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             }
+            if (result.Outcome == FixedSessionEffectOutcome.Failed) { NativeRequestFailed(logger, result.NativeError); }
             Status = result.Outcome switch
             {
-                FixedSessionEffectOutcome.RequestAccepted => "Windows accepted the request. Don't repeat it, even if nothing seems to have happened yet.",
-                FixedSessionEffectOutcome.Denied => "Windows refused the request, so nothing happened.",
-                FixedSessionEffectOutcome.Failed => $"Windows rejected the request (error {result.NativeError}), so nothing happened.",
-                _ => "Kora couldn't confirm what Windows did with the request. Check before trying again.",
+                FixedSessionEffectOutcome.RequestAccepted => "Windows accepted the request. Do not repeat it, even if nothing appears to have happened yet; completion is not confirmed.",
+                FixedSessionEffectOutcome.Denied => "Windows refused the request. No Windows action is confirmed.",
+                FixedSessionEffectOutcome.Failed => "Windows rejected the request. No Windows action is confirmed.",
+                _ => $"{AssistantNameDisplay.Current.Name} could not confirm what Windows did. Check the computer before making another request.",
             };
             var terminal = await tasks.RecordOutcomeAsync(record,
                 result.Outcome is FixedSessionEffectOutcome.RequestAccepted or FixedSessionEffectOutcome.Unconfirmed

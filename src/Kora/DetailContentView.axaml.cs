@@ -356,7 +356,7 @@ public sealed partial class DetailContentView : UserControl
             if (!findSpan.Focus())
             {
                 state.CancelFind();
-                state.ReportStatus("Literal Find focus unavailable; no match or focus claimed.");
+                state.ReportStatus("Literal Find focus unavailable; no match was selected and focus was not moved.");
             }
             if (!state.FindAvailable || generation != state.Generation) { RequestClose(); }
         }

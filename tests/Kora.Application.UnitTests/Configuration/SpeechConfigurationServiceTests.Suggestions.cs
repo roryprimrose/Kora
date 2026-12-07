@@ -461,7 +461,7 @@ public sealed partial class SpeechConfigurationServiceTests
         {
             review = await SpeechSummarySuggestionReview.ReviewAsync(f.Service, f.Policy, new SuggestionClock(),
                 message, () => true, _ => Task.CompletedTask, TestContext.Current.CancellationToken);
-            review.Description.Should().Contain("unavailable").And.Contain("Nothing is downloaded or substituted");
+            review.Description.Should().Contain("unavailable").And.Contain("nothing is downloaded or substituted");
         }
         using (review)
         using (BeginSpeechInput(SpeechInput(message)))

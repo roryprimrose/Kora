@@ -32,7 +32,7 @@ internal sealed partial class LocalFilePreviewView
         var question = new TextBox
         {
             PlaceholderText = $"Question: {LocalFileRetrievalPolicy.MaximumQueryCharacters} characters / "
-                + $"{LocalFileRetrievalPolicy.MaximumQueryUtf8Bytes} UTF-8 bytes; bounded lexical terms only",
+                + $"{LocalFileRetrievalPolicy.MaximumQueryUtf8Bytes} UTF-8 bytes; uses search terms within the displayed retrieval limits.",
         };
         answerQuestion = question;
         AutomationProperties.SetName(question, "Question using only this exact immutable file snapshot");
@@ -60,7 +60,7 @@ internal sealed partial class LocalFilePreviewView
         var navigate = new Button { Content = "Show exact answer citation", IsEnabled = false };
         navigate.Command = new AsyncCommand(() => NavigateCitation(selection.Resolve, rows, Current,
             _ => Task.FromResult<IReadOnlyList<LocalFileRevision>>([source]), _ => { }),
-            exception => reportFailure("Answer citation unavailable; no source navigation claimed. Failure type: " + exception.GetType().Name));
+            exception => ReportFailure(exception, OperationUnconfirmed));
         rows.SelectionChanged += (_, _) =>
         {
             ClearNavigation();
@@ -111,7 +111,7 @@ internal sealed partial class LocalFilePreviewView
                         "Unavailable: source-use risk screening is incomplete, unknown or not composed. No context or model request is admitted.",
                     LocalFileAnswerOutcome.Denied when result.SourceUseDecision == LocalFileModelUseDecision.Denied =>
                         "Denied: credential-like risk or invalid exact source evidence. No override or model request is admitted.",
-                    LocalFileAnswerOutcome.NoEvidence => "No admitted lexical excerpt supports this question. No model was invoked.",
+                    LocalFileAnswerOutcome.NoEvidence => "No admitted lexical excerpt supports this question. No model was run.",
                     LocalFileAnswerOutcome.Unsupported => "The admitted model response reports no supported answer in the selected evidence.",
                     LocalFileAnswerOutcome.ContextLimit => "Complete serialized context exceeds the host budget. Nothing was silently dropped.",
                     LocalFileAnswerOutcome.Succeeded => "Model-generated claims; exact citation identity is verified, not semantic truth. Verify each source span.\n"
@@ -147,7 +147,7 @@ internal sealed partial class LocalFilePreviewView
             if (!Current()) { return; }
             Invalidate();
             Interlocked.Increment(ref questionRevision);
-            reportFailure("Local file answer unavailable; no answer claimed. Failure type: " + exception.GetType().Name);
+            ReportFailure(exception, OperationUnconfirmed);
         });
         review.Click += (_, _) =>
         {
@@ -193,12 +193,12 @@ internal sealed partial class LocalFilePreviewView
         };
         var panel = new StackPanel { Spacing = 4 };
         void UpdateDisclosure(LocalContextSessionTarget? displayedTarget = null) =>
-            disclosure.Text = "ONE current immutable file only: " + DescribeItem(source) + "\n"
+            disclosure.Text = "Only one current fixed file snapshot: " + DescribeItem(source) + "\n"
                 + LocalContextSessionTarget.FreshSessionDisclosure + "\n"
                 + $"Reviewed session: {(displayedTarget ?? reviewedTarget).Request.SessionId.Value:D}; one-shot task: {(displayedTarget ?? reviewedTarget).Request.TaskId.Value:D}.\n"
-                + "Separate explicit request: send bounded exact excerpts and this question only to an admitted LOCAL model. "
-                + LocalSourceRiskPolicy.Disclosure + " Source-use policy and qualified runtime must independently admit use. "
-                + "No hosted fallback, retention, fresh read, folder expansion, tools or speech. Unavailable gates stay closed.";
+                + "Separately request one on-device answer using only exact excerpts within the limits and this question. The model must pass its required checks. "
+                + LocalSourceRiskPolicy.Disclosure + " Source-use checks and the exact runtime's required checks remain independent. "
+                + "No online fallback, saving, fresh read, folder expansion, tools or speech. If a required check is unavailable, use stays blocked.";
         UpdateDisclosure();
         panel.Children.Add(disclosure);
         panel.Children.Add(question);

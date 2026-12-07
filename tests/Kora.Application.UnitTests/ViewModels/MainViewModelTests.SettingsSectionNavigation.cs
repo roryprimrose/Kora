@@ -215,7 +215,7 @@ public sealed partial class MainViewModelTests
         };
         await f.RunAsync("open audio settings");
         presenter.Sections.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().StartWith(loss == "unbound"
+        f.ViewModel.Transcript.Should().StartWith(string.Equals(loss, "unbound", StringComparison.Ordinal)
             ? "The Settings window is unavailable in this app session."
             : "Settings could not be confirmed open.");
 

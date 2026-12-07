@@ -15,6 +15,40 @@ public sealed partial class MainViewModel
     private Func<long> settingsOwnershipRevision = static () => 0;
     private long settingsOwnershipBindingRevision;
     private long settingsNavigationBindingRevision;
+    private readonly Lock nativeSettingsFeedbackGate = new();
+    private readonly HashSet<Task> nativeSettingsFeedbackOperations = [];
+    private bool NativeSettingsFeedbackAdmissionClosed => Volatile.Read(ref disposed)
+        || Volatile.Read(ref voluntaryShutdownRunning) || Volatile.Read(ref hostExitRequested)
+        || Volatile.Read(ref lifecycleAdmissionClosed);
+
+    public async Task RunNativeSettingsFeedbackOperationAsync(Func<Task> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        if (HostActivity.Current?.Request is not { Origin: RequestOrigin.LocalUi, InvocationId: null })
+        { throw new InvalidOperationException("Native Settings feedback requires its original local UI request."); }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (nativeSettingsFeedbackGate)
+        {
+            if (NativeSettingsFeedbackAdmissionClosed)
+            { throw new InvalidOperationException("Native Settings feedback cannot start while the host is closing."); }
+            nativeSettingsFeedbackOperations.Add(completion.Task);
+        }
+        try { await operation(); }
+        finally
+        {
+            lock (nativeSettingsFeedbackGate)
+            {
+                nativeSettingsFeedbackOperations.Remove(completion.Task);
+                completion.TrySetResult();
+            }
+        }
+    }
+
+    private Task JoinNativeSettingsFeedbackOperationsAsync()
+    {
+        lock (nativeSettingsFeedbackGate)
+        { return Task.WhenAll(nativeSettingsFeedbackOperations); }
+    }
 
     public void BindSettingsSectionNavigation(ISettingsSectionNavigation? navigation)
     {
@@ -66,11 +100,13 @@ public sealed partial class MainViewModel
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
             ApplicationLog.Error(logger, exception, "Opening Settings from current feedback");
-            Transcript = "The requested Settings section could not be confirmed. Use the Settings tree in the current unlocked app. No setting or permission changed.";
+            if (Current() && !token.IsCancellationRequested)
+            { Transcript = "The requested Settings section could not be confirmed. Use the Settings tree in the current unlocked app. No setting or permission changed."; }
         }
     }
 
-    private bool CanUseSettingsFeedback => CanRevealPrivatePresentation && IsCallMutationHostEligible
+    private bool CanUseSettingsFeedback => !NativeSettingsFeedbackAdmissionClosed
+        && CanRevealPrivatePresentation && IsCallMutationHostEligible
         && !IsProtectedCall && !IsBusy && !IsResponseInteractionPending
         && responseReadDecisionsEligible() && ClipboardPreview is null
         && FileReview is null && FolderReview is null && FileRevision is null && FolderRevision is null

@@ -18,7 +18,7 @@ public sealed partial class MainViewModel
         var input = Interlocked.Read(ref workspaceSurfaceInputRevision);
         var commandInput = Interlocked.Read(ref attachmentCatalogueComposerRevision);
         var capture = voiceRecognition.CaptureGeneration;
-        bool Current() => IsCallMutationHostEligible && !IsProtectedCall && !IsResponseInteractionPending && !HasResponseActions && voiceRecognition.IsCaptureQuiescent
+        bool Current() => IsCallMutationHostEligible && !IsProtectedCall && !IsResponseInteractionPending && voiceRecognition.IsCaptureQuiescent
             && composerDictation?.IsActive != true && !IsSpeaking
             && binding == Interlocked.Read(ref settingsOwnershipBindingRevision) && owner == settingsOwnershipRevision()
             && privacy == privacyObservation.Current.TopologyRevision && recovery == Interlocked.Read(ref voiceRecoveryRevision)

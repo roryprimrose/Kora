@@ -142,15 +142,22 @@ public sealed partial class MainViewModel
         var binding = Interlocked.Read(ref settingsOwnershipBindingRevision);
         var name = assistantNameConfiguration.Get().Revision;
         var admittingInput = true;
-        bool Eligible() => !disposed && host()
-            && (!admittingInput || input.Eligible() && input.Origin == origin && input.Revision == CallPolicyRevision
-                && input.AssistantNameRevision == name && input.OwnershipBindingRevision == binding
-                && input.NavigationOwnerRevision == auditImpactOwnerRevision()
-                && input.InputRevision == Interlocked.Read(ref workspaceSurfaceInputRevision))
-            && CanRevealPrivatePresentation && !IsBusy && CanEnterRetainedAnswerRead
-            && settingsOwnershipRevision() == owner && Interlocked.Read(ref settingsOwnershipBindingRevision) == binding
-            && assistantNameConfiguration.Get().Revision == name
-            && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, detailPresentationNativeLifetime) && native());
+        var admissionLost = false;
+        string? refusal = null;
+        bool Eligible()
+        {
+            var current = !disposed && host()
+                && (!admittingInput || input.Eligible() && input.Origin == origin && input.Revision == CallPolicyRevision
+                    && input.AssistantNameRevision == name && input.OwnershipBindingRevision == binding
+                    && input.NavigationOwnerRevision == auditImpactOwnerRevision()
+                    && input.InputRevision == Interlocked.Read(ref workspaceSurfaceInputRevision))
+                && CanRevealPrivatePresentation && !IsBusy && CanEnterRetainedAnswerRead
+                && settingsOwnershipRevision() == owner && Interlocked.Read(ref settingsOwnershipBindingRevision) == binding
+                && assistantNameConfiguration.Get().Revision == name
+                && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, detailPresentationNativeLifetime) && native());
+            admissionLost |= !current;
+            return current;
+        }
         detailPresentationActive = true;
         NotifyDetailPresentation();
         try
@@ -170,8 +177,13 @@ public sealed partial class MainViewModel
             else
             {
                 CancelDetailPresentationReview();
-                detailPresentationReview = await service.ReviewAsync(command.Operation == DetailPresentationOperation.Reset
-                    ? DetailPresentationPreference.Default : command.Value ?? throw new InvalidOperationException("Choose Offer or LinkOnly."),
+                var value = command.Operation == DetailPresentationOperation.Reset ? DetailPresentationPreference.Default : command.Value;
+                if (value is null)
+                {
+                    refusal = "Choose Offer, LinkOnly or OpenAutomatically for extra details, then review the change before confirming it.";
+                    throw new InvalidOperationException("Choose a supported detail presentation mode.");
+                }
+                detailPresentationReview = await service.ReviewAsync(value.Value,
                     origin, CallPolicyRevision, communicationPolicy, Eligible, CancellationToken.None);
             }
             if (!Eligible()) { throw new InvalidOperationException("Detail preference host admission changed before presentation."); }
@@ -185,7 +197,9 @@ public sealed partial class MainViewModel
             CancelDetailPresentationReview();
             ApplicationLog.Error(logger, exception, "Controlling reviewed detail presentation preference");
             if (!disposed)
-            { ReportTranscriptFeedback("Detail preference not confirmed. " + "The cause is unknown." + " Inspect saved state and audit before explicit recovery; no automatic retry.",
+            { ReportTranscriptFeedback("Detail preference not confirmed. " + (refusal ?? (admissionLost
+                    ? "The original request or app access changed. Open the current extra-details setting and review the saved value and audit result before making another change."
+                    : "The change or its saved outcome could not be confirmed. Review the saved value and audit result before making another change.")),
                 actions: [new(ResponseActionKind.OpenSettings, "Open extra-details settings", "settings.responses.presentation.detail-presentation")]); }
         }
         finally { detailPresentationActive = false; NotifyDetailPresentation(); }

@@ -15,7 +15,7 @@ internal sealed partial class SessionsViewModel
     private ConversationAnswerReviewRow? selectedAnswerReview;
     private ConversationAnswerReviewRow? openedAnswerReview;
     private Func<bool>? answerReviewPresentation;
-    private string answerReviewStatus = "See which of Kora's answers you haven't marked as reviewed. Opening an answer doesn't mark it.";
+    private string? answerReviewStatus;
 
     public IReadOnlyList<ConversationAnswerReviewRow> AnswerReviewRows => answerReviewRows;
     public ConversationAnswerReviewRow? SelectedAnswerReview
@@ -31,7 +31,7 @@ internal sealed partial class SessionsViewModel
             NotifyAnswerReviews();
         }
     }
-    public string AnswerReviewStatus => answerReviewStatus;
+    public string AnswerReviewStatus => answerReviewStatus ?? $"See which of {AssistantNameDisplay.Current.Name}'s answers you haven't marked as reviewed. Opening an answer doesn't mark it.";
     public bool CanNextAnswerReviews => CanReadConversation && answerReviewPage?.Next is not null;
     public bool CanOpenAnswerReview => CanReadConversation && selectedAnswerReview is not null && openConversationDetail is not null;
     private bool AnswerReviewChoiceCurrent => !closed && access.CanInspect && access.CanControl

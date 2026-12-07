@@ -9,9 +9,9 @@ public static class ArtifactPublicationValidation
     {
         if (proposed.CommandName is "skill" or "skills" or "instruction" or "instructions" or "prompt"
             or "prompts" or "agent" or "agents" or "definitions" or "help" or "exit" or "settings")
-        { throw new InvalidDataException("The definition cannot shadow a reserved control."); }
+        { throw ArtifactValidationErrors.Create(ArtifactValidationFailureKind.ReservedControl, "The definition cannot shadow a reserved control."); }
         if (proposed.SpokenNames.Any(name => new[] { "use " + name, "run " + name }.Any(phrase => controls.Match(phrase).IsMatch)))
-        { throw new InvalidDataException("The declared definition name would shadow a registered built-in command."); }
+        { throw ArtifactValidationErrors.Create(ArtifactValidationFailureKind.BuiltInCommand, "The declared definition name would shadow a registered built-in command."); }
         using var validated = new ArtifactCatalogue([.. candidates, proposed]);
     }
 }

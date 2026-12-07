@@ -143,7 +143,7 @@ internal sealed partial class SharedSkillInvocationController(
                 ? "Select an existing Active target, review exact target and tool revision, then separately enable. No action permission granted."
                 : referenceConsent is not null
                     ? "Review the exact declaration. Authorize only those local reads, or use 'shared skill review invocation' to confirm this displayed declaration. Enablement remains separate."
-                    : "Review all instructions, then separately enable this exact revision. Nothing invoked.";
+                    : "Review all instructions, then separately enable this exact revision. Nothing was run.";
         }
         catch { Close(); throw; }
         }
@@ -312,7 +312,7 @@ internal sealed partial class SharedSkillInvocationController(
             referenceConsent = null;
             opened.Instructions.Text = capturedReview.Text;
             opened.SetReferenceConsent(false);
-            opened.Status.Text = "Complete primary and declared reference contents captured. Review ALL content, then separately enable. Nothing invoked.";
+            opened.Status.Text = "Complete primary and declared reference contents captured. Review ALL content, then separately enable. Nothing was run.";
             return;
         }
         var captured = review ?? throw new InvalidOperationException("Exact skill review is unavailable.");

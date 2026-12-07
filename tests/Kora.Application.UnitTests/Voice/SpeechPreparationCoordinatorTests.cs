@@ -124,7 +124,8 @@ public sealed class SpeechPreparationCoordinatorTests
         using var coordinator = new SpeechPreparationCoordinator(service, logger);
         coordinator.Request(Voice("af_heart"), static () => true);
         await coordinator.WaitForQuiescenceAsync();
-        coordinator.Status.Should().Contain("failed");
+        coordinator.Status.Should().Contain("could not be prepared").And.Contain("cause is not known")
+            .And.Contain("Use Refresh in Readiness");
         logger.Failure.Should().BeSameAs(failure);
         fail = false;
         coordinator.Request(Voice("af_heart"), static () => true);

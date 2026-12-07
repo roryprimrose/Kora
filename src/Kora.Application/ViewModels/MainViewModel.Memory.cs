@@ -34,6 +34,15 @@ public sealed partial class MainViewModel
             ShowInformation("Memory command not accepted.", command.Error!);
             return;
         }
+        if (memoryCommands is null)
+        {
+            if (IsHostInputEligible)
+            {
+                ShowFailure("Memory command not confirmed.",
+                    "The private memory management service is unavailable in this app instance. No memory command ran. There is no available setup action here.");
+            }
+            return;
+        }
         var origin = initiator switch
         {
             SecurityAuditInitiator.VoiceCommand => RequestOrigin.ActivatedVoice,
@@ -47,7 +56,7 @@ public sealed partial class MainViewModel
                 && CallObservation.AllowActivation && Volatile.Read(ref voiceRecoveryRevision) == recovery);
         try
         {
-            var service = memoryCommands ?? throw new InvalidOperationException("The private memory management service is unavailable.");
+            var service = memoryCommands;
             var result = await service.ExecuteAsync(command, origin, Eligible, CancellationToken.None);
             if (!Eligible()) { return; }
             // Do not speak, attach to history or send inspected memory to a provider.

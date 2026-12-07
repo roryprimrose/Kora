@@ -107,7 +107,7 @@ public sealed partial class MainViewModel
         capture.State = state;
         capture.Title = title;
         capture.Body = body;
-        capture.Actions = actions is { Count: > 0 } ? Array.AsReadOnly(actions.ToArray()) : [];
+        capture.Actions = actions is null ? [] : Array.AsReadOnly(actions.ToArray());
     }
 
     private void ReportSettingsCommandFeedback(string body, string path)

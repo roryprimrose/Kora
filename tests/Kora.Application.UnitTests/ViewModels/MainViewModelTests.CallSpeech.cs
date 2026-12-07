@@ -557,7 +557,7 @@ public sealed partial class MainViewModelTests
         if (!stopThrows)
         {
             await f.ViewModel.StopSpeechCommand.ExecuteAsync();
-            f.ViewModel.ResponseBody.Should().Contain("release remains unconfirmed");
+            f.ViewModel.ResponseBody.Should().Be("I could not confirm that speech stopped. After resolving the audio output issue, use Stop speaking. Reviewed call speech will not be replayed.");
             f.ViewModel.StopSpeechCommand.CanExecute(null).Should().BeTrue();
         }
         f.TextToSpeech.RemainSpeakingOnStop = false;

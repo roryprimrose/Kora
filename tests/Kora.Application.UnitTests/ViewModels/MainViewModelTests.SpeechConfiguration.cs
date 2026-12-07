@@ -167,7 +167,7 @@ public sealed partial class MainViewModelTests
         fixture.Preferences.SaveException = new IOException("fixture atomic failure");
         await fixture.RunAsync("reset settings.speech-audio.output.voice");
         fixture.ViewModel.ResponseTitle.Should().Be("The speech setting was not changed.");
-        fixture.ViewModel.SpeechSettingStatus.Should().Contain("fixture atomic failure");
+        fixture.ViewModel.SpeechSettingStatus.Should().Be("The speech-setting change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
         fixture.Preferences.SaveException = null;
         fixture.Dispatcher.BeforeInvoke = fixture.ViewModel.Dispose;
         await fixture.RunAsync("reset settings.speech-audio.setup.provider");

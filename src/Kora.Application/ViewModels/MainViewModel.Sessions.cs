@@ -159,6 +159,13 @@ public sealed partial class MainViewModel
             ShowInformation("Session commands unavailable.", "The trusted durable workspace service is not bound. Use the native Sessions workspace when available.");
             return;
         }
+        if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand))
+        {
+            var denied = new SessionCommandResult("not-confirmed",
+                "Session commands require the original trusted user input. Type the command yourself in the unlocked app, or start a new voice command.");
+            ShowFailure("Session command not confirmed.", Encoding.UTF8.GetString(SessionCommandResult.Serialize(denied)));
+            return;
+        }
         if (!Eligible())
         {
             if (knowledgeSourceCommand)
@@ -180,6 +187,7 @@ public sealed partial class MainViewModel
         }
         var originalForegroundReview = foregroundRequestReview;
         var inputEligible = command.IsPendingClear ? BindPendingClearInput(command, origin, Eligible) : Eligible;
+        string? failureReason = null;
         if (command.IsPendingClear) { SetPendingClearReview(null); }
         try
         {
@@ -308,7 +316,12 @@ public sealed partial class MainViewModel
             {
                 if (foregroundConfirmation) { ForegroundRequestSubmitted?.Invoke(submitted); }
                 if (originalRequests!.TakeDetailsOffer(submitted) is { } detailsRequest) { PresentDetailsOffer(detailsRequest); }
-                await PinSpeechSummarySuggestionAsync(submitted, Eligible, sessionCommands);
+                if (!await PinSpeechSummarySuggestionAsync(submitted, Eligible, sessionCommands))
+                {
+                    failureReason = "The exact successful submission receipt is no longer current. The speech-limit suggestion was not retained. "
+                        + "Inspect the original request in its conversation before reviewing another suggestion.";
+                    throw new InvalidOperationException(failureReason);
+                }
             }
             if (result.RequestSubmission is not null && originalForegroundReview?.TaskResponseMode is not null)
             {
@@ -393,9 +406,9 @@ public sealed partial class MainViewModel
             }
             if (disposed || !IsHostInputEligible) { return; }
             var result = new SessionCommandResult("not-confirmed",
-                "The cause is unknown. No safe recovery is currently available from this message." + " Resolve current questions/work and privacy/ownership/storage gates, "
-                + "then inspect the exact ID and revisions before a fresh request. "
-                + "A mutation may already have committed before a receipt failure; no rollback or automatic retry is claimed.");
+                failureReason ?? "The cause is unknown. Resolve current questions or work and check app access and storage, "
+                    + "then inspect the original request and audit records before making a fresh request. "
+                    + "A change may already have been saved before its receipt failed; no rollback or automatic retry is claimed.");
             ShowFailure("Session command not confirmed.", command.RequestForegroundTarget || originalForegroundReview is not null
                 ? result.Message : Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
         }

@@ -19,7 +19,7 @@ internal sealed partial class SessionsViewModel
     private bool contentOpening;
     private bool observingContentSources;
     private ConversationPage? locatedContentPage;
-    private string contentSearchStatus = "Search your messages and Kora's answers across all conversations.";
+    private string? contentSearchStatus;
 
     public string ContentQuery
     {
@@ -37,7 +37,7 @@ internal sealed partial class SessionsViewModel
 
     public IReadOnlyList<ContentMatch> ContentMatches =>
         !closed && access.CanInspect && contentControl == access.ControlRevision ? contentMatches : [];
-    public string ContentSearchStatus => contentSearchStatus;
+    public string ContentSearchStatus => contentSearchStatus ?? $"Search your messages and {AssistantNameDisplay.Current.Name}'s answers across all conversations.";
     public bool CanSearchContent => CanRead && conversation is not null && !contentSearching && !contentOpening;
     public bool CanNextContentSearch => CanSearchContent && contentControl == access.ControlRevision
         && contentPosition is { Complete: false };

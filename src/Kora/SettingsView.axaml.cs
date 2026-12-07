@@ -325,7 +325,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         HideInstallConfirmation(name);
         try { await model.InstallCopilotCliAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { model.ReportHostInteractionFailure("GitHub Copilot CLI setup could not be completed. " + exception.Message); }
+        {
+            model.ReportHostInteractionFailure(exception, "GitHub Copilot CLI setup could not finish.",
+                "Open Readiness and choose Refresh to check what changed before installing or updating again.",
+                [new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness")]);
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -333,18 +337,36 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private async void OnPowerShellSetupFeedbackClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is not Button { Tag: ResponseAction action } button) { return; }
+        Exception? reported = null;
         try
         {
-            nativeLifetime.Refresh();
-            var current = nativeLifetime.Capture();
             await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
-                () => model.ExecutePowerShellSetupActionAsync(action,
-                    () => current() && !disposed && IsNativePresented && IsActive && button.IsEffectivelyVisible));
+                () => model.RunNativeSettingsFeedbackOperationAsync(async () =>
+                {
+                    Func<bool>? sourceCurrent = null;
+                    try
+                    {
+                        nativeLifetime.Refresh();
+                        if (!nativeLifetime.IsPresented || !nativeLifetime.IsActive) { return; }
+                        var current = nativeLifetime.Capture();
+                        sourceCurrent = () => current() && !disposed && IsNativePresented && IsActive
+                            && button.IsEffectivelyVisible && ReferenceEquals(model.PowerShellSetupAction, action);
+                        await model.ExecutePowerShellSetupActionAsync(action, sourceCurrent);
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or IOException
+                        or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+                    {
+                        model.LogSettingsFeedbackFailure(exception);
+                        reported = exception;
+                        if (sourceCurrent?.Invoke() == true) { model.ShowSettingsFeedbackFailure(); }
+                        throw;
+                    }
+                }));
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
-            model.ReportSettingsFeedbackFailure(exception);
+            if (!ReferenceEquals(exception, reported)) { model.LogSettingsFeedbackFailure(exception); }
         }
     }
 

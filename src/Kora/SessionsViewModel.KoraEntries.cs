@@ -17,13 +17,16 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     private Func<string, IReadOnlyList<ArtifactCommandOption>>? findChatCommandOptions;
     private ImmutableArray<KoraConversationEntry> koraEntries = [];
     private HostId<SessionIdentity>? koraEntriesSession;
+    public MainViewModel? SettingsFeedbackModel { get; private set; }
 
     internal void BindChatCommands(Func<string, bool> detect, Func<string, Task<ChatCommandResult>> run,
-        Func<string, IReadOnlyList<ArtifactCommandOption>>? options = null)
+        Func<string, IReadOnlyList<ArtifactCommandOption>>? options = null, MainViewModel? feedbackModel = null)
     {
         isChatCommand = detect;
         runChatCommand = run;
         findChatCommandOptions = options;
+        SettingsFeedbackModel = feedbackModel;
+        OnPropertyChanged(nameof(SettingsFeedbackModel));
     }
 
     /// <summary>Artifact slash-command suggestions for the message being typed.</summary>
@@ -161,7 +164,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         NotifyConversation();
     }
 
-    private static IReadOnlyList<SettingsLink> RetainedSettingsLinks(ChatCommandResult reply) =>
+    private static SettingsLink[] RetainedSettingsLinks(ChatCommandResult reply) =>
         reply.Retention != KoraEntryRetention.Content ? [] : reply.Actions.Select(action =>
             action.Kind == ResponseActionKind.OpenSettings && action.SettingsPath is { } path
                 ? new SettingsLink(action.Label, path)

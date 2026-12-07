@@ -54,6 +54,7 @@
       </WrapPanel>
       <controls:NamedTextBlock Text="{Binding AnswerReadStatus}" TextWrapping="Wrap"
           AutomationProperties.Name="Exact retained assistant answer speech outcome; selection never starts playback" />
+      <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding AnswerReadStatusFeedback}" />
       <TextBox x:Name="ConversationQuery" Text="{Binding ConversationQuery, Mode=TwoWay}" IsEnabled="{Binding CanReadConversation}"
           PlaceholderText="Search retained USER words or typed HOST outcome/reason/task state in only this exact selected session"
           AutomationProperties.Name="Shared private exact-session conversation lexical query; memory-only, not composer input, a model instruction or global search" />
@@ -120,6 +121,7 @@
       </StackPanel>
       <controls:NamedTextBlock Text="{Binding ConversationStatus}" TextWrapping="Wrap"
           AutomationProperties.Name="Actual shared conversation submission, unavailable or legacy recovery outcome" />
+      <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}" />
       <local:ModelMemoryProposalPanel />
       <local:AssistantReplyPanel />
       <TextBlock Text="{Binding RegisteredSettingsDescription}" TextWrapping="Wrap" />

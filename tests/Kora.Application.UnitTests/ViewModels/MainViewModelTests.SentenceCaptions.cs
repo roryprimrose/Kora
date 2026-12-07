@@ -1,4 +1,5 @@
-﻿using AwesomeAssertions;
+﻿using System.Text.Json;
+using AwesomeAssertions;
 using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Voice;
@@ -60,7 +61,7 @@ public sealed partial class MainViewModelTests
         }
         else { await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentSentence"); }
         fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentSentence);
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("They require verified sentence timing for the selected playback profile; otherwise the complete answer remains on screen.");
         if (route is "activated")
         {
             fixture.Voice.StartedPhrases.Should().Contain("set settings.responses.presentation.speech-text to CurrentSentence");
@@ -71,7 +72,12 @@ public sealed partial class MainViewModelTests
         fixture.Audit.Events.Should().Contain(item => string.Equals(item.ActionId, "configuration.speech-text", StringComparison.Ordinal)
             && item.Outcome == SecurityAuditOutcome.Succeeded);
         await fixture.RunAsync("status settings.responses.presentation.speech-text");
-        fixture.ViewModel.ResponseBody.Should().Contain("\"effective\":\"CurrentSentence\"").And.Contain("unavailable");
+        using (var status = JsonDocument.Parse(fixture.ViewModel.ResponseBody))
+        {
+            status.RootElement.GetProperty("effective").GetString().Should().Be("CurrentSentence");
+            status.RootElement.GetProperty("recovery").GetString().Should().Be(
+                "CurrentSentence is a saved request, not alignment readiness. Sentence captions are unavailable without exact-profile qualified playback evidence; the complete answer remains on screen.");
+        }
         await fixture.RunAsync("reset settings.responses.presentation.speech-text");
         fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.Off);
     }

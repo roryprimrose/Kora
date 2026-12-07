@@ -124,7 +124,7 @@ internal sealed partial class LocalFilePreviewView
                 folderAnswerReview = result.Review;
                 candidates.ItemsSource = result.Review?.RetrievedSearch.Citations;
                 status.Text = result.Review is not { } retrieved
-                    ? $"Folder excerpt review: {result.Outcome}. No model was invoked; no answer claimed."
+                    ? $"Folder excerpt review: {result.Outcome}. No model was run; no answer claimed."
                     : $"Choose whole excerpts from {retrieved.Search.Citations.Count} retrieved citations, then review your chosen set. "
                         + "None is selected for model context by default. Highlighting text or Find matches grants no context authority.\n"
                         + $"Total matching chunks: {retrieved.Search.MatchingChunks}; bounded retrieval omitted other matches: {retrieved.Search.Truncated}.";
@@ -139,28 +139,28 @@ internal sealed partial class LocalFilePreviewView
         {
             if (!Current()) { return; }
             Invalidate();
-            reportFailure("Folder excerpt review unavailable; no model invoked. Failure type: " + exception.GetType().Name);
+            ReportFailure(exception, OperationUnconfirmed);
         });
         reviewChosen.Command = new AsyncCommand(() =>
         {
             if (busy || confirmed || !Current() || folderAnswerReview is not { } retrieved) { return Task.CompletedTask; }
             InvalidateChosen();
             reviewed = retrieved.SelectEvidence(candidates.SelectedItems!.Cast<LocalFileCitation>().ToArray());
-            status.Text = $"REVIEW NEEDED. Original question (unchanged):\n{reviewed.Question}\n"
-                + $"User-selected scope only: {reviewed.Search.Citations.Count} selected excerpts / {reviewed.ExcerptUtf8Bytes} UTF-8 bytes "
-                + $"(global limits: {LocalFileRetrievalPolicy.MaximumCitations} citations / {LocalFileRetrievalPolicy.MaximumExcerptUtf8Bytes} excerpt bytes; "
-                + $"{ModelContextEnvelope.MaximumInputUtf8Bytes} complete serialized bytes; excess is rejected, never truncated).\n"
-                + $"User omitted {reviewed.RetrievedSearch.Citations.Count - reviewed.Search.Citations.Count} retrieved excerpts. "
-                + $"Total matching chunks: {reviewed.RetrievedSearch.MatchingChunks}; bounded retrieval omitted other matches: {reviewed.RetrievedSearch.Truncated}.\n"
-                + "Complete chosen excerpts and exact source/revision/digest/UTF-16 locations are below. "
-                + "The answer cannot claim review of omitted sections or the full folder.\n"
+            status.Text = $"Review needed. Original question (unchanged):\n{reviewed.Question}\n"
+                + $"Only your chosen excerpts will be used: {reviewed.Search.Citations.Count} excerpts / {reviewed.ExcerptUtf8Bytes} UTF-8 bytes.\n"
+                + $"Limits: {LocalFileRetrievalPolicy.MaximumCitations} excerpts; {LocalFileRetrievalPolicy.MaximumExcerptUtf8Bytes} excerpt bytes; "
+                + $"{ModelContextEnvelope.MaximumInputUtf8Bytes} bytes for the complete serialized context. Excess is rejected, not shortened.\n"
+                + $"You omitted {reviewed.RetrievedSearch.Citations.Count - reviewed.Search.Citations.Count} retrieved excerpts. "
+                + $"Total matching chunks: {reviewed.RetrievedSearch.MatchingChunks}; retrieval omitted other matches: {reviewed.RetrievedSearch.Truncated}.\n"
+                + "Complete chosen excerpts and their exact source/version/digest/text positions are below. "
+                + "The answer cannot claim to have reviewed omitted sections or the whole folder.\n"
                 + LocalContextSessionTarget.FreshSessionDisclosure + "\n"
                 + $"Reviewed session: {reviewed.Target.Request.SessionId.Value:D}; task: {reviewed.Target.Request.TaskId.Value:D}. "
-                + $"Original context deadline (not renewed by selection): {LocalTimeDisplay.Format(reviewed.ExpiresAt)}.\n"
-                + "Confirm separately for ONE LocalOnly tool-free answer using only this unchanged question and chosen evidence. "
+                + $"Original expiry: {LocalTimeDisplay.Format(reviewed.ExpiresAt)}. Choosing excerpts does not extend the deadline.\n"
+                + "Separately confirm one on-device, tool-free answer using only this unchanged question and chosen evidence. "
                 + LocalSourceRiskPolicy.Disclosure
-                + " Choice is not risk approval: the whole original evidence-bearing file, question and excerpts still require source-use admission. "
-                + "No hosted fallback, tools, speech, persistence or fresh reads.";
+                + " Choosing excerpts is not risk approval. The whole evidence-bearing original file, question and excerpts still need the separate source-use check. "
+                + "No online fallback, tools, speech, saving or fresh source reads.";
             rows.ItemsSource = reviewed.Search.Citations;
             confirm.IsEnabled = reviewed.IsCurrent(DateTimeOffset.UtcNow);
             return Task.CompletedTask;
@@ -175,7 +175,7 @@ internal sealed partial class LocalFilePreviewView
             if (!exactReview.IsCurrent(DateTimeOffset.UtcNow))
             {
                 InvalidateChosen();
-                status.Text = "The original review expired or was revoked. No model was invoked. Search and review again explicitly.";
+                status.Text = "The original review expired or was revoked. No model was run. Search and review again explicitly.";
                 return;
             }
             var generation = folderAnswerGeneration;
@@ -194,24 +194,23 @@ internal sealed partial class LocalFilePreviewView
                     (_, current, token) => answer(exactReview, current, token), Admitted);
                 if (result is null || !Admitted()) { return; }
                 lastAnswer = result;
-                status.Text = $"Folder answer: {result.Outcome}; source-use: {result.SourceUseDecision}; execution: {result.ExecutionReason}.\n"
-                    + (result.Outcome switch
+                status.Text = (result.Outcome switch
                     {
-                        LocalFileAnswerOutcome.Succeeded => "Model-generated claims; citation identity is verified, not semantic truth. Verify each exact source span.\n"
+                        LocalFileAnswerOutcome.Succeeded => "This is a model-generated answer. Source citations are checked, not the truth of its claims. Verify each exact source passage.\n"
                             + string.Join("\n\n", result.Claims.Select((claim, index) => $"{index + 1}. {claim.Text}\n"
                                 + string.Join("\n", claim.Citations.Select(DescribeCitation)))),
-                        LocalFileAnswerOutcome.Unsupported => "The local model reports no supported answer in the reviewed evidence.",
-                        LocalFileAnswerOutcome.SourceUseUnavailable => "Required source-use risk admission is unavailable. Preview consent is not model-use consent.",
+                        LocalFileAnswerOutcome.Unsupported => "The on-device model found no supported answer in the reviewed evidence.",
+                        LocalFileAnswerOutcome.SourceUseUnavailable => "The required source-risk check is unavailable. Preview permission is not permission to send the source to the model. No safe override is available.",
                         LocalFileAnswerOutcome.Denied when result.SourceUseDecision == LocalFileModelUseDecision.Denied =>
-                            "Denied: credential-like risk or invalid exact source evidence. No override or model request is admitted.",
-                        LocalFileAnswerOutcome.ContextLimit => "The complete serialized context exceeds the host limit. Nothing was silently dropped.",
-                        _ => "No answer claimed. Review again only after checking source admission, question and local runtime.",
+                            "Use was refused because of credential-like risk or invalid exact source evidence. No override or model request is allowed.",
+                        LocalFileAnswerOutcome.ContextLimit => "The complete serialized context exceeds the host limit. Nothing was silently omitted.",
+                        _ => "No answer is confirmed. Check source permission, the question and the local runtime before a fresh review; do not repeat automatically.",
                     })
                     + $"\nUser-selected excerpts only: {exactReview.Search.Citations.Count}; "
                     + $"user omitted {exactReview.RetrievedSearch.Citations.Count - exactReview.Search.Citations.Count} retrieved excerpts. "
                     + $"Matching chunks: {exactReview.RetrievedSearch.MatchingChunks}; retrieval omitted other matches: {exactReview.RetrievedSearch.Truncated}. "
                     + "No claim of reviewing omitted sections or the full folder. "
-                    + "This confirmation is consumed; no automatic retry.";
+                    + "This confirmation has been used; it will not repeat automatically.";
                 rows.ItemsSource = result.Outcome == LocalFileAnswerOutcome.Succeeded
                     ? result.Claims.SelectMany(claim => claim.Citations).Distinct().ToArray() : null;
             }
@@ -220,12 +219,12 @@ internal sealed partial class LocalFilePreviewView
         {
             if (!Current()) { return; }
             Invalidate();
-            reportFailure("Folder answer unavailable; no answer claimed. Failure type: " + exception.GetType().Name);
+            ReportFailure(exception, OperationUnconfirmed);
         });
         bool AnswerCurrent() => Current() && reviewed is { } exact && exact.IsCurrent(DateTimeOffset.UtcNow);
         navigate.Command = new AsyncCommand(() => NavigateCitation(selection.Resolve, rows, AnswerCurrent,
             _ => Task.FromResult(source.Files), selectFile),
-            exception => reportFailure("Exact folder answer citation unavailable. Failure type: " + exception.GetType().Name));
+            exception => ReportFailure(exception, OperationUnconfirmed));
         rows.SelectionChanged += (_, _) =>
         {
             ClearNavigation();

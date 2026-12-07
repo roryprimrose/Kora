@@ -91,7 +91,7 @@ internal sealed class EvidencePageExportWindow : Window
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 reportFailure(exception.GetType().Name);
-                if (!IsRetired && admitted()) { status.Text = "Export unconfirmed. No automatic retry or rollback is claimed."; }
+                if (!IsRetired && admitted()) { status.Text = "Export unconfirmed. It will not repeat automatically; undo is not confirmed."; }
             }
         }
 
@@ -102,8 +102,8 @@ internal sealed class EvidencePageExportWindow : Window
     internal static string Describe(EvidencePageExportOutcome outcome, string path) => outcome switch
     {
         EvidencePageExportOutcome.Saved => "Saved and exact UTF-8 JSON bytes verified: " + path + ". The file was not opened. Kora deletion does not remove this export.",
-        EvidencePageExportOutcome.Cancelled => "Evidence export cancelled before publication. No evidence file was published.",
+        EvidencePageExportOutcome.Cancelled => "Evidence export cancelled before saving. No evidence file was saved.",
         EvidencePageExportOutcome.NotWritten => "Evidence export refused or failed before publication. No file was replaced. Start a fresh review with a new destination.",
-        _ => "Evidence export effect uncertain. A file may exist at " + path + ". Do not retry automatically; inspect that destination. No successful save or rollback is claimed.",
+        _ => "Evidence export effect uncertain. A file may exist at " + path + ". Do not retry automatically; inspect that destination. Saving and undo are not confirmed.",
     };
 }

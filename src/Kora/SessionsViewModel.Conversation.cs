@@ -1,6 +1,8 @@
 using System.Globalization;
 
 using Kora.Application.Dependencies;
+using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -39,7 +41,20 @@ internal sealed partial class SessionsViewModel
     private long composerBufferRevision;
     internal long ComposerRevision => Interlocked.Read(ref composerBufferRevision);
     private const string InitialConversationStatus = "Select a session to see its conversation.";
-    private string conversationStatus = InitialConversationStatus;
+    private string conversationStatusValue = InitialConversationStatus;
+    private long conversationStatusRevision;
+    private SettingsFeedbackActions? conversationStatusFeedback;
+    private string conversationStatus
+    {
+        get => conversationStatusValue;
+        set
+        {
+            conversationStatusValue = value;
+            Interlocked.Increment(ref conversationStatusRevision);
+            conversationStatusFeedback = null;
+            OnPropertyChanged(nameof(ConversationStatusFeedback));
+        }
+    }
     // Routine receipts stay readable through ConversationStatus; the chat shows only outcomes that need attention.
     private string? routineConversationStatus = InitialConversationStatus;
     internal Func<Task<ComposerDraftDecision>>? DecideComposerDraft { get; set; }
@@ -79,6 +94,52 @@ internal sealed partial class SessionsViewModel
         }
     }
     public string ConversationStatus => conversationStatus;
+    public SettingsFeedbackActions? ConversationStatusFeedback => conversationStatusFeedback;
+    internal void NotifyAssistantNameFeedback()
+    {
+        OnPropertyChanged(nameof(AnswerReadStatus));
+        OnPropertyChanged(nameof(AnswerReviewStatus));
+        OnPropertyChanged(nameof(ContentSearchStatus));
+        OnPropertyChanged(nameof(ConversationSearchStatus));
+    }
+
+    private Func<bool> CaptureConversationFeedbackSource()
+    {
+        var target = selected;
+        var epoch = selectionEpoch;
+        var control = access.ControlRevision;
+        return () => !closed && access.CanInspect && access.CanControl && target is not null
+            && ReferenceEquals(selected, target) && target.Authority.IsActive && epoch == selectionEpoch
+            && control == access.ControlRevision && !conversationSourceHeld && !conversationBusy;
+    }
+
+    private void SetConversationSettingsFeedback(string text, string path, string label, Func<bool> source)
+    {
+        conversationStatus = text;
+        var revision = Interlocked.Read(ref conversationStatusRevision);
+        SettingsFeedbackActions? frame = null;
+        frame = new([new(ResponseActionKind.OpenSettings, label, path)],
+            () => ReferenceEquals(conversationStatusFeedback, frame)
+                && revision == Interlocked.Read(ref conversationStatusRevision) && source());
+        conversationStatusFeedback = frame;
+        OnPropertyChanged(nameof(ConversationStatusFeedback));
+    }
+
+    private void SetConversationSettingsResult(bool succeeded, string success, string unconfirmed,
+        string path, string label, Func<bool> source)
+    {
+        if (succeeded) { conversationStatus = success; }
+        else { SetConversationSettingsFeedback(unconfirmed, path, label, source); }
+    }
+
+    private sealed class ConversationSettingsFeedbackException(string message, string path, string label,
+        Func<bool> source, Exception? inner = null) : InvalidOperationException(message, inner)
+    {
+        internal string Path { get; } = path;
+        internal string Label { get; } = label;
+        internal Func<bool> SourceCurrent { get; } = source;
+    }
+    private sealed class ConversationRecoveryException(string message) : InvalidOperationException(message);
     public bool ShowsConversationStatus => conversationStatus.Length != 0
         && !string.Equals(conversationStatus, routineConversationStatus, StringComparison.Ordinal);
     private void SetRoutineConversationStatus(string routine) => conversationStatus = routineConversationStatus = routine;
@@ -154,6 +215,16 @@ internal sealed partial class SessionsViewModel
                 content, DetailLive, Resolve, lifetime.Token);
         if (!DetailLive()) { throw new OperationCanceledException("Search match navigation was revoked."); }
         conversationStatus = detailStatus;
+        if (captureDetailsFeedback?.Invoke() is { } feedback)
+        {
+            var revision = Interlocked.Read(ref conversationStatusRevision);
+            SettingsFeedbackActions? frame = null;
+            frame = new(feedback.Actions, () => DetailLive()
+                && revision == Interlocked.Read(ref conversationStatusRevision)
+                && ReferenceEquals(conversationStatusFeedback, frame) && feedback.IsCurrent);
+            conversationStatusFeedback = frame;
+            OnPropertyChanged(nameof(ConversationStatusFeedback));
+        }
         RememberSelectedDetail(submittedContext ? DetailPart.Context : observationId is null ? assistant ? DetailPart.Assistant : DetailPart.Original : DetailPart.Observation,
             message.Request.RequestId.Value, observationId);
     }, sourceRead: true, searchDetailEpoch:
@@ -219,10 +290,12 @@ internal sealed partial class SessionsViewModel
     public async Task SubmitConversationAsync(PromptSubmissionMode? mode, bool voice = false)
     {
         if (assistantReply) { await ReviewAssistantReplyAsync(); return; }
+        var feedbackSource = CaptureConversationFeedbackSource();
         var defaults = promptSubmissionDefaults();
         if ((mode ?? (voice ? defaults?.Voice : defaults?.Send)) is not { } resolved)
         {
-            conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't tell how to send this message. Choose Queue or Stop and send from the Send arrow, or check Settings. Nothing was sent.";
+            SetConversationSettingsFeedback("The send preference could not be read. Nothing was sent. Choose Queue or Stop and send from the Send arrow for this message, or check Message submission defaults.",
+                "settings.speech-audio.input.submission-defaults", "Open Message submission defaults", feedbackSource);
             NotifyConversation();
             return;
         }
@@ -240,7 +313,8 @@ internal sealed partial class SessionsViewModel
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 Failure(logger, exception.GetType().Name);
-                conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't find the model chosen in Settings. Nothing was sent. Check Settings > Providers.";
+                SetConversationSettingsFeedback("The model selected in Settings could not be found. Nothing was sent. Check Default service and model and choose an available model.",
+                    "settings.providers", "Open Providers", feedbackSource);
                 NotifyConversation();
                 return;
             }
@@ -348,7 +422,7 @@ internal sealed partial class SessionsViewModel
         try
         {
             if (submission && assistantReply && !replyOperation)
-            { throw new InvalidOperationException("Reply mode requires its own exact source review and separate local-only confirmation. Cancel reply before another submission route."); }
+            { throw new ConversationRecoveryException("Reply mode requires its own exact source review and separate local-only confirmation. Cancel reply before another submission route. Nothing was sent."); }
             if (submission && (conversationHeld || conversationSourceHeld))
             { throw new InvalidOperationException("Submission is held; inspect the exact conversation/task receipts before proceeding."); }
             await operation(target, Live);
@@ -365,8 +439,7 @@ internal sealed partial class SessionsViewModel
             else if (sourceRead && exception is Kora.Application.Configuration.MarkdownDisplayConfigurationService.CaptureUnavailableException
                 && Live())
             {
-                conversationStatus = exception.Message
-                    + " The conversation and your unsent message are unchanged.";
+                conversationStatus = "The conversation match could not be opened. The cause is unknown. Search again for a current match. Your unsent message is unchanged.";
             }
             else if (sourceRead && exception is ConversationSnapshotChangedException && Live())
             {
@@ -390,8 +463,18 @@ internal sealed partial class SessionsViewModel
             else if (Live())
             {
                 conversationHeld |= submission && exception is ConversationSubmissionUnconfirmedException;
-                conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether that worked: " + exception.Message
-                    + " Your unsent message is kept. Check the conversation before trying again.";
+                if (exception is ConversationSettingsFeedbackException feedback)
+                {
+                    SetConversationSettingsFeedback(feedback.Message, feedback.Path, feedback.Label, feedback.SourceCurrent);
+                }
+                else if (exception is ConversationRecoveryException recovery)
+                {
+                    conversationStatus = recovery.Message;
+                }
+                else
+                {
+                    conversationStatus = $"{AssistantNameDisplay.Current.Name} could not confirm whether this message was sent. Check its original conversation before sending again.";
+                }
                 if (exception is ConversationSubmissionUnconfirmedException)
                 {
                     conversationStatus += " It may still have been sent.";

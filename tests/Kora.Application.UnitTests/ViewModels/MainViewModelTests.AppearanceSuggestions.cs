@@ -348,7 +348,7 @@ public sealed partial class MainViewModelTests
             {
                 var result = await f.ViewModel.ConfirmAppearanceSuggestionAsync(review, TestContext.Current.CancellationToken);
                 result.Outcome.Should().Be(AppearanceApplyOutcome.Failed);
-                result.Error.Should().Contain("Synthetic preference write unavailable");
+                result.Error.Should().Be("The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
                 result.State.Value.Should().Be(descriptor.Default);
                 review.Available.Should().BeFalse();
                 await f.ViewModel.Invoking(model => model.ConfirmAppearanceSuggestionAsync(review, TestContext.Current.CancellationToken))

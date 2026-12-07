@@ -34,7 +34,7 @@ public sealed partial class MainViewModelTests
         await using var unboundAdmission = unbound.OutputAdmission;
         unbound.ViewModel.WindowsSpeechRateStatus.Should().Contain("unavailable");
         await unbound.ViewModel.RefreshWindowsSpeechRateCommand.ExecuteAsync();
-        unbound.ViewModel.Transcript.Should().Contain("owning unlocked host");
+        unbound.ViewModel.Transcript.Should().Be("To change speech speed, finish the pending question or approval and use the unlocked window that owns the audio request.");
         unbound.ViewModel.Dispose();
         await unbound.ViewModel.RefreshWindowsSpeechRateCommand.ExecuteAsync();
         var fixture = new Fixture(enableWindowsSpeechRate: true);
@@ -176,7 +176,7 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
-        fixture.ViewModel.WindowsSpeechRateStatus.Should().Contain("unconfirmed");
+        fixture.ViewModel.WindowsSpeechRateStatus.Should().Be("This setting could not be used. The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged.");
         fixture.RatePreferences.ReadFailure = new UnauthorizedAccessException();
         await fixture.RunAsync("get settings.speech-audio.output.windows-rate");
         fixture.ViewModel.ResponseTitle.Should().Be("Windows rate preference not confirmed.");
@@ -193,7 +193,7 @@ public sealed partial class MainViewModelTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         await fixture.ViewModel.ExecuteWindowsSpeechRateCommandAsync(new(AppearanceCommandOperation.Get), SecurityAuditInitiator.TypedCommand, cancelled.Token);
-        fixture.ViewModel.WindowsSpeechRateStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.WindowsSpeechRateStatus.Should().Be("This setting could not be used. The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged.");
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         if (configured)
         {
-            fixture.ViewModel.WindowsSpeechRateStatus.Should().Contain("unconfirmed");
+            fixture.ViewModel.WindowsSpeechRateStatus.Should().Be("This setting could not be used. The Windows voice-speed preference or its outcome could not be confirmed. Inspect the saved value, then choose Refresh from Windows voice speed's actions menu. No automatic retry is made; Kokoro remains unchanged.");
             fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         }
         fixture.RatePreferences.Pending.Should().BeFalse();
@@ -369,6 +369,6 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.CanInspectWindowsSpeechRateNative.Should().BeFalse();
         fixture.ViewModel.CanChangeWindowsSpeechRateNative.Should().BeFalse();
         await fixture.ViewModel.RefreshWindowsSpeechRateCommand.ExecuteAsync();
-        fixture.ViewModel.Transcript.Should().Contain("owning unlocked host");
+        fixture.ViewModel.Transcript.Should().Be("To change speech speed, finish the pending question or approval and use the unlocked window that owns the audio request.");
     }
 }

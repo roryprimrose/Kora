@@ -17,7 +17,9 @@ public sealed class StaticHtmlViewerTests
         var registry = new DetailViewerRegistry();
         var live = true;
         var viewer = registry.Open(content, true, () => live);
-        viewer.Status.Should().Contain(StaticHtmlProfile.Name);
+        viewer.Status.Should().Be("Preparing the selected view.");
+        viewer.Content.Should().BeSameAs(content);
+        viewer.Content!.Profile.Should().Be(StaticHtmlProfile.Name);
         var document = StaticHtmlParser.Parse(content.Source, TestContext.Current.CancellationToken);
         var generation = viewer.Generation;
         viewer.CompleteRender(generation, document.SemanticText, "Rendered strict inert fragment.", false).Should().BeTrue();

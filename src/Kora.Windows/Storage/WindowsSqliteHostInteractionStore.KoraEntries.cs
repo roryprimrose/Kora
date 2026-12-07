@@ -60,12 +60,12 @@ public sealed partial class WindowsSqliteHostInteractionStore
 
     public async ValueTask<KoraConversationEntry> RetainKoraEntryAsync(KoraEntryAdmission admission,
         KoraEntryRetention retention, KoraEntryOutcome outcome, string title, string body, Func<bool> admitted,
-        CancellationToken token)
+        CancellationToken token, IReadOnlyList<SettingsLink>? settingsLinks = null)
     {
         ArgumentNullException.ThrowIfNull(admission);
         ArgumentNullException.ThrowIfNull(admitted);
         // Reject invalid or credential-like content before any intent is recorded.
-        _ = KoraConversationEntry.Create(admission, 1, admission.SubmittedAt, retention, outcome, title, body);
+        var proposed = KoraConversationEntry.Create(admission, 1, admission.SubmittedAt, retention, outcome, title, body, settingsLinks);
         var request = admission.Request;
         var retained = await RunHostMutationAsync(request, "conversation.kora-entry", (connection, transaction, intent, audit) =>
         {
@@ -78,7 +78,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
             if (count >= KoraConversationEntry.MaximumSessionEntries) { throw new KoraEntryCapacityException(); }
             var completedAt = time.GetUtcNow().ToUniversalTime();
             var entry = KoraConversationEntry.Create(admission, count + 1,
-                completedAt < admission.SubmittedAt ? admission.SubmittedAt : completedAt, retention, outcome, title, body);
+                completedAt < admission.SubmittedAt ? admission.SubmittedAt : completedAt, retention, outcome, title, body,
+                proposed.SettingsLinks);
             var completed = intent.Next(HostTaskState.Succeeded);
             var sequence = AppendAudit(connection, transaction, intent, session.Authority, audit,
                 changes: [KoraEntryChange(entry), TaskChange(completed)], requestedAudit: ConversationRequestedAudit(audit));

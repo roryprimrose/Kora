@@ -170,7 +170,7 @@ They remain separate from the appearance registry, output response mode, speech 
 **Escape hides Kora** offers **Never** (default), **Chat window**, **Workbench**
 and **Both**. It only hides Kora when no control handles Escape; an open
 dropdown or menu closes first. Hiding preserves work and unsent session text.
-Use `set response-window.escape-hides to never/chat-window/workbench/both`,
+Use `set settings.appearance.response-window.escape-hides to never/chat-window/workbench/both`,
 or the spoken target `escape hides kora`, with `get`, `status`, `set` or `reset`.
 The inline dropdown has the same **Reset setting** and **Copy Setting ID** cog
 as the other response-window preferences.

@@ -143,7 +143,7 @@ public sealed partial class MainViewModelTests
         fixture.CallPreferences.SavedSettings.Should().BeNull();
         fixture.ViewModel.CallProtectionLimitations.Should().Contain("detection isn’t available");
         fixture.ViewModel.CallManualStatus.Should().Contain("resets when Kora restarts");
-        if (!Enum.IsDefined(automatic)) { fixture.ViewModel.CallStateStatus.Should().Contain("invalid"); }
+        if (!Enum.IsDefined(automatic)) { fixture.ViewModel.CallStateStatus.Should().Be("The call detection result could not be read. Call protections stay on. Open call detection to check the activity source."); }
         fixture.ViewModel.CanEnableCallVisualProtection.Should().BeFalse();
         fixture.ViewModel.CanDisableCallVoiceActivation.Should().BeTrue();
         fixture.ViewModel.CallVoiceActivationButtonText.Should().Be("Disable voice activation during calls");

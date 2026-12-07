@@ -297,7 +297,7 @@ string.Equals(loss, "voice-protected", StringComparison.Ordinal) ? RequestOrigin
         using var input = BeginSpeechInput(SpeechInput(message));
         using var review = await InstalledSpeechVoiceSuggestionReview.ReviewAsync(f.Service, f.Policy, new SuggestionClock(),
             message, () => true, _ => Task.CompletedTask, TestContext.Current.CancellationToken);
-        review.Description.Should().Contain("effective: unavailable").And.Contain("selected provider or voice is unavailable")
+        review.Description.Should().Contain("effective: unavailable").And.Contain("selected speech provider or voice is unavailable")
             .And.Contain("Proposed provider: kokoro; voice: second");
         f.Preferences.Writes.Should().Be(0);
     }

@@ -366,7 +366,7 @@ public sealed partial class MainViewModelTests
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakException = new InvalidOperationException("private-answer-fragment");
         await fixture.RunAsync("read that aloud");
-        fixture.ViewModel.ResponseBody.Should().Contain("Power execution is");
+        fixture.ViewModel.ResponseBody.Should().Contain("cannot send a Windows power request");
         log.Exceptions.Should().NotContain(exception => exception != null
             && exception.Message.Contains("private-answer-fragment", StringComparison.Ordinal));
         log.Messages.Should().NotContain(message => message.Contains("private-answer-fragment", StringComparison.Ordinal));

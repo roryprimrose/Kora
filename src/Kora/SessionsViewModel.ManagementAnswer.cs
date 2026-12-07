@@ -82,7 +82,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { managementText = $"{AssistantNameDisplay.Current.Name} couldn't prepare this question: " + exception.Message; }
+            if (Live()) { managementText = "The question about this session could not be prepared. The cause is unknown. Check the selected session and review the question again."; }
         }
         finally { managementBusy = false; NotifyManagementAnswer(); }
     }
@@ -109,7 +109,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { managementText = $"{AssistantNameDisplay.Current.Name} isn't sure whether it answered: " + exception.Message; }
+            if (Live()) { managementText = "The answer about this session could not be confirmed. Check the original conversation before asking again."; }
         }
         finally
         {

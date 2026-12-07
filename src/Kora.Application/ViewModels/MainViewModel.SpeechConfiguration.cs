@@ -107,7 +107,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or InvalidOperationException)
         {
-            ShowInformation("Choose an installed speech setting.", "The cause is unknown.");
+            ReportSpeechChoiceFailure(option, current, exception);
             return;
         }
         ApplySpeechProposal(proposal);
@@ -173,7 +173,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or InvalidOperationException)
         {
-            ShowInformation("Choose an installed speech setting.", "The cause is unknown.");
+            ReportSpeechChoiceFailure(descriptor.Option, current, exception);
             return Task.CompletedTask;
         }
         return uiDispatcher.InvokeAsync(() =>
@@ -184,6 +184,17 @@ public sealed partial class MainViewModel
             }
             return Task.CompletedTask;
         });
+    }
+
+    private void ReportSpeechChoiceFailure(SpeechOption option, SpeechConfigurationState current, Exception exception)
+    {
+        Diagnostics.ApplicationLog.Error(logger, exception, "Preparing a speech preference change");
+        var descriptor = SpeechOptionRegistry.Get(option);
+        var recovery = descriptor.IsSummaryLimit
+            ? current.SummaryLimitsRecovery ?? "Choose a whole number within the sentence or word limit shown in Settings."
+            : current.Recovery ?? "Choose one installed provider or voice listed in Settings. Missing or ambiguous voices cannot be selected.";
+        ShowInformation("Choose an installed speech setting.", recovery,
+            actions: [new(ResponseActionKind.OpenSettings, "Open speech setting", descriptor.Id)]);
     }
 
     private static string DescribeSpeechConfiguration(SpeechConfigurationState state) =>

@@ -47,7 +47,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync("agent author");
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Be("This app instance can't create or edit agent profiles. There is no available setup action here.");
         var received = 0;
         f.ViewModel.AgentProfileAuthoringRequested += (_, _, _) => { received++; return Task.CompletedTask; };
         await f.RaiseActivatedTranscriptAsync("agent author", 1);

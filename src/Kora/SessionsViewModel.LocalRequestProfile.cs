@@ -91,7 +91,11 @@ internal sealed partial class SessionsViewModel
     {
         CancelLocalRequestProfile();
         if (failed && requestProfileService != ProviderService.Local)
-        { throw new InvalidOperationException("Selected-failure recovery requires an explicitly reviewed LOCAL profile. Nothing was submitted."); }
+        {
+            throw new ConversationSettingsFeedbackException(
+                "Selected-failure recovery requires an explicitly reviewed LOCAL profile. Choose the on-device service and its model and options, then review the new request. Nothing was submitted.",
+                "settings.providers.session.profile", "Open session provider settings", CaptureConversationFeedbackSource());
+        }
         var draft = providerDraft ?? throw new InvalidOperationException("Refresh providers for this exact Active session.");
         if (!RequestProfileServices.Contains(requestProfileService))
         { throw new InvalidOperationException("Choose an existing Local, Copilot or Claude request route."); }

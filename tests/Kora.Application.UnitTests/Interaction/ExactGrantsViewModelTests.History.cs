@@ -294,7 +294,8 @@ public sealed partial class ExactGrantsViewModelTests
     [InlineData(3)]
     public async Task ForeignAndOversizedHistoryFailsClosedWithTypedPrivateFreeFailureSurface(int change)
     {
-        await using var f = new Fixture();
+        var logger = new EnabledLogger();
+        await using var f = new Fixture(logger);
         await f.InspectAsync();
         f.State.HistoryInitiatorFilter = "LocalUser";
         var page = History(f);
@@ -304,7 +305,8 @@ public sealed partial class ExactGrantsViewModelTests
         else { page = page with { Next = new string('x', 66000) }; }
         f.Store.HistoryResult = page;
         f.State.ReadHistoryCommand.Execute(null);
-        f.State.Message.Should().Contain("unavailable").And.Contain(nameof(InvalidDataException));
+        f.State.Message.Should().Contain("could not be confirmed").And.NotContain(nameof(InvalidDataException));
+        logger.Last.Should().Contain(nameof(InvalidDataException));
         f.State.HistoryRows.Should().BeEmpty();
         f.State.Busy.Should().BeFalse();
     }
@@ -312,12 +314,15 @@ public sealed partial class ExactGrantsViewModelTests
     [Fact]
     public async Task FailedHistoryReadHasNoEmptySuccessOrPrivateFailureBody()
     {
-        await using var f = new Fixture();
+        var logger = new EnabledLogger();
+        await using var f = new Fixture(logger);
         await f.InspectAsync();
         f.State.HistoryInitiatorFilter = "LocalUser";
         f.Store.ReadFailure = new IOException("private-user-provider-body");
         f.State.ReadHistoryCommand.Execute(null);
-        f.State.Message.Should().Contain("unavailable").And.Contain(nameof(IOException)).And.NotContain("private-user-provider-body");
+        f.State.Message.Should().Contain("could not be confirmed").And.NotContain(nameof(IOException))
+            .And.NotContain("private-user-provider-body");
+        logger.Last.Should().Contain(nameof(IOException)).And.NotContain("private-user-provider-body");
         f.State.HistoryRows.Should().BeEmpty();
         f.State.CanRevoke.Should().BeFalse();
     }

@@ -41,7 +41,12 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
     internal async Task InitializeAsync()
     {
         try { await ConfigureAsync(main.EffectiveGlobalPttShortcut); }
-        catch (InvalidOperationException) { main.ReportHostInteractionFailure("The push-to-talk shortcut couldn't be set up. Another app may be using it, so choose a different shortcut in Settings."); }
+        catch (InvalidOperationException exception)
+        {
+            main.ReportHostInteractionFailure(exception, "Global push-to-talk",
+                "The push-to-talk shortcut could not be registered. Another app may be using it. Choose a different shortcut; no fallback shortcut was selected.",
+                [new(ResponseActionKind.OpenSettings, "Open Global push-to-talk", "settings.speech-audio.input.global-ptt")]);
+        }
     }
 
     private async Task ConfigureAsync(GlobalPttShortcut? shortcut)
@@ -61,8 +66,9 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or ObjectDisposedException)
         {
-            main.ReportGlobalPttRegistration("Registration unavailable. " + exception.Message + ". No fallback shortcut.");
-            throw new InvalidOperationException("Global push-to-talk registration unavailable. " + exception.Message, exception);
+            const string failed = "The push-to-talk shortcut could not be registered. The cause is unknown. No fallback shortcut was selected. Check the shortcut setting before another registration.";
+            main.ReportGlobalPttRegistration(failed);
+            throw new InvalidOperationException(failed, exception);
         }
     }
 
@@ -101,8 +107,10 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
     private void OnNativeFailure(Exception exception) => Dispatcher.UIThread.Post(() =>
     {
         RequestRelease();
-        main.ReportGlobalPttRegistration("Native input unavailable. No fallback shortcut.");
-        main.ReportHostInteractionFailure("The push-to-talk shortcut stopped working. Set it again in Settings.");
+        main.ReportGlobalPttRegistration("Windows input for the push-to-talk shortcut is unavailable. No fallback shortcut was selected. Check the shortcut setting; no working registration is confirmed.");
+        main.ReportHostInteractionFailure(exception, "Global push-to-talk",
+            "The push-to-talk shortcut stopped working. Set it again in Global push-to-talk.",
+            [new(ResponseActionKind.OpenSettings, "Open Global push-to-talk", "settings.speech-audio.input.global-ptt")]);
     });
 
     public void Dispose()

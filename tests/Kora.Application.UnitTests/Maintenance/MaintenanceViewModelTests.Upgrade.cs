@@ -34,7 +34,7 @@ public sealed partial class MaintenanceViewModelTests
         launcher.Assets.Single().Name.Should().Be("Kora-Setup-1.2.3-win-x64.exe");
         f.Client.Calls.Should().Be(3);
         f.State.UpgradeApproved.Should().BeFalse();
-        f.State.Status.Should().Contain("does not claim installation success");
+        f.State.Status.Should().Contain("I do not claim installation success from process startup");
         f.Audit.Events.Should().Contain(item => item.ActionId == "maintenance.start-installer"
             && item.Outcome == SecurityAuditOutcome.Succeeded);
         await f.State.UpgradeAsync();

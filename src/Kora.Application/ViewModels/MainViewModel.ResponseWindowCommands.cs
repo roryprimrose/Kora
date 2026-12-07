@@ -101,7 +101,9 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or changing response-window preferences");
-            Transcript = "Response-window preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
+            ReportTranscriptFeedback("Response-window preference not confirmed. The current saved values are unconfirmed, "
+                + "and a previous write may be uncertain. Check the saved values and audit records before making another change.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open chat window settings", "settings.appearance.response-window")]);
         }
     }
 

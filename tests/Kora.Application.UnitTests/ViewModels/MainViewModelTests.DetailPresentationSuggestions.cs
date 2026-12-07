@@ -322,7 +322,7 @@ public sealed partial class MainViewModelTests
             .Should().ThrowAsync<InvalidOperationException>();
         main.BindDetailPresentationNativeLifetime(static () => true);
         await main.LinkOnlyDetailPresentationCommand.ExecuteAsync();
-        main.Transcript.Should().Contain("unavailable");
+        main.Transcript.Should().Be("To change extra-details settings, use the unlocked window that owns this request. Finish the current task, dictation, question or approval first. Nothing was answered or cancelled.");
         var disposal = main.DisposeAsync().AsTask();
         work.IsCompleted.Should().BeFalse();
         disposal.IsCompleted.Should().BeFalse();

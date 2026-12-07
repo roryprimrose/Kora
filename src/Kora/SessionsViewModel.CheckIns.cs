@@ -76,8 +76,7 @@ internal sealed partial class SessionsViewModel
             Failure(logger, exception.GetType().Name);
             if (Live())
             {
-                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure it got your answer: " + exception.Message
-                    + $" {AssistantNameDisplay.Current.Name} keeps working unless it stopped. Check the conversation.";
+                runningConversationStatus = $"{AssistantNameDisplay.Current.Name} could not confirm your check-in answer. Work may still be running. Refresh the conversation to inspect it before answering again.";
             }
         }
         finally

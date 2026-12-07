@@ -80,9 +80,9 @@ internal sealed partial class SessionsViewModel
             var impact = review.Disposition;
             stopAndDeleteStatus = "Conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default)
                 + (review.Phase == SessionStopAndDeletePhase.Running
-                    ? "\nStop this conversation's one reviewed running request, wait for its actual owned provider/tool resources, then delete this conversation."
-                    : "\nThis conversation's previously reviewed work physically stopped. This fresh review authorizes only its logical deletion; it will not stop another request.")
-                + "\nUnsent/pending input shown exactly below is discarded only after confirmed deletion. Other conversations' input is unchanged."
+                    ? "\nStop this conversation's one reviewed running request, wait for its provider/tool resources to finish stopping, then delete this conversation."
+                    : "\nThe previously reviewed work has physically stopped. This fresh review permits only logical deletion; it will not stop another request.")
+                + "\nThe exact unsent/pending input below is discarded only after deletion is confirmed. Other conversations' input stays unchanged."
                 + "\n--- input ---\n" + (input.Length == 0 ? "(empty)" : input) + "\n--- end input ---"
                 + "\nRetained messages: " + impact.ConversationMessages.ToString(CultureInfo.InvariantCulture)
                 + "; legacy saved text: " + impact.SavedConversationDrafts.ToString(CultureInfo.InvariantCulture)
@@ -90,8 +90,8 @@ internal sealed partial class SessionsViewModel
                 + "; screenshots: " + impact.Screenshots.ToString(CultureInfo.InvariantCulture)
                 + "; session grants: " + impact.ScopedGrants.ToString(CultureInfo.InvariantCulture)
                 + ".\n" + Kora.Core.Storage.SessionDispositionPreview.Scope
-                + "\nIf stopping succeeds but deletion cannot complete, work stays stopped and the conversation is not confirmed deleted. No rollback, automatic retry, secure physical erasure or remote deletion is promised."
-                + "\nReview only. Cancel is the default; use the separate Confirm stop and delete action to proceed.";
+                + "\nIf stopping succeeds but deletion does not finish, work stays stopped and deletion is not confirmed. No undo, automatic repeat, secure physical erasure or remote deletion is promised."
+                + "\nThis is review only. Cancel is the default. Separately choose Confirm stop and delete to proceed.";
             stopAndDeleteReview = review;
             stopAndDeleteAdmission = Live;
         }
@@ -99,7 +99,7 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             if (!closed && access.CanInspect)
-            { stopAndDeleteStatus = $"{AssistantNameDisplay.Current.Name} couldn't prepare to stop and delete: " + exception.Message + " Nothing was stopped or deleted."; }
+            { stopAndDeleteStatus = "The stop-and-delete review could not be prepared. The cause is unknown. Nothing was stopped or deleted. Refresh the conversation before starting a new review."; }
         }
         finally { stopAndDeleteBusy = false; NotifyStopAndDelete(); }
     }
@@ -175,7 +175,7 @@ internal sealed partial class SessionsViewModel
             stopAndDeleteStatus = result.Outcome switch
             {
                 SessionStopAndDeleteOutcome.Deleted => string.Empty,
-                SessionStopAndDeleteOutcome.WorkStoppedNotDeleted => "The work stopped, but the conversation wasn't deleted. Refresh and try again.",
+                SessionStopAndDeleteOutcome.WorkStoppedNotDeleted => "The work stopped, but the conversation was not deleted. Refresh to inspect it, then start a fresh deletion review if needed.",
                 SessionStopAndDeleteOutcome.StopUnconfirmed => $"{AssistantNameDisplay.Current.Name} asked the work to stop but isn't sure it has. The conversation wasn't deleted. Check it before trying again.",
                 SessionStopAndDeleteOutcome.DeletionUnconfirmed => $"The work stopped, but {AssistantNameDisplay.Current.Name} isn't sure the conversation was deleted. Refresh the list to check before trying again.",
                 _ => "Nothing was stopped or deleted. Refresh and review again if you still want to.",

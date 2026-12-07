@@ -33,7 +33,7 @@ public sealed partial class MainViewModelTests
         if (fault is "prefix")
         {
             await f.RunAsync("Kora, get settings.sessions.execution.active-deadline-minutes");
-            model.Transcript.Should().Contain("prefix routing is unavailable");
+            model.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no task deadline changed. Type the command without the name, or review the assistant name.");
             await f.RunAsync("get settings.sessions.execution.active-deadline-minutes");
             model.SavedOrdinaryDeadlineMinutes.Should().Be(5);
         }

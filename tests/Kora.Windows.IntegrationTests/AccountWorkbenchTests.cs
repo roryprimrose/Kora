@@ -172,7 +172,7 @@ public sealed class AccountWorkbenchTests
                             "after GitHub approves, the code is no longer needed while setup finishes");
                         native.Main.CopilotSignInPhase.Should().Be(CopilotSignInPhase.Finishing);
                         view.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text)
-                            .Should().Contain("GitHub approved Kora. Finishing setup…");
+                            .Should().Contain("GitHub approved the registered Kora GitHub App. Finishing setup…");
                         Withdraw(shell, "hide");
                         controller.PresentedView.Should().BeNull();
                         await f.Client.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), native.Token);
@@ -235,7 +235,7 @@ public sealed class AccountWorkbenchTests
                 settings.Show();
                 settings.View.RefreshNativePresentation();
                 settings.View.IsNativePresented.Should().BeTrue();
-                settings.View.ShowFilter("providers.app.default-service");
+                settings.View.ShowFilter("settings.providers.default-service");
                 Dispatcher.UIThread.RunJobs();
                 settings.UpdateLayout();
 

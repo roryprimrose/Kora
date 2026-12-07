@@ -986,8 +986,13 @@ public sealed partial class MainViewModel
             {
                 ShowFailure(exception is ArgumentOutOfRangeException
                     ? "The selected microphone is unavailable."
-                    : "Windows speech recognition is unavailable.", "The cause is unknown. No safe recovery is currently available from this message.",
-                    actions: [new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")]);
+                    : "Windows speech recognition is unavailable.",
+                    exception is ArgumentOutOfRangeException
+                        ? "The selected microphone could not be opened. Choose an available microphone in Settings before enabling listening again."
+                        : "Speech recognition could not start for an unknown reason. Review the speech-input profile in Settings; typed commands remain available.",
+                    actions: [exception is ArgumentOutOfRangeException
+                        ? new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")
+                        : new(ResponseActionKind.OpenSettings, "Open speech-input profile", "settings.speech-audio.input.profile")]);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

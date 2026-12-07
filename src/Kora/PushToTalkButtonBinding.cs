@@ -192,7 +192,7 @@ internal sealed class PushToTalkButtonBinding : IDisposable
 
     internal sealed class Gesture(MainViewModel main, bool tapToTalk, Action changed, TimeProvider? time = null,
         string startFailure = "Push-to-talk couldn't start listening. Try again.",
-        string releaseFailure = $"{AssistantNameDisplay.Current.Name} couldn't confirm it stopped listening when push-to-talk finished.")
+        string? releaseFailure = null)
     {
         private static readonly TimeSpan HoldThreshold = TimeSpan.FromMilliseconds(300);
         private readonly TimeProvider clock = time ?? TimeProvider.System;
@@ -254,7 +254,7 @@ internal sealed class PushToTalkButtonBinding : IDisposable
 #pragma warning restore VSTHRD003
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
-            { main.ReportHostInteractionFailure(releaseFailure); }
+            { main.ReportHostInteractionFailure(releaseFailure ?? $"{AssistantNameDisplay.Current.Name} couldn't confirm it stopped listening when push-to-talk finished."); }
             finally { stopping = false; changed(); }
         }
     }

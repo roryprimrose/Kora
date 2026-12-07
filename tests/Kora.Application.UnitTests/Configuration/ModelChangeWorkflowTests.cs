@@ -144,7 +144,7 @@ public sealed class ModelChangeWorkflowTests
         f.Profiles.Catalogue.OnlyService = ProviderService.Local;
 
         (await Review(f, Workflow(f), new(ModelChangeKind.SessionModel, Name: "compatible model"))).Text
-            .Should().StartWith("Same inert label needs a choice Kora won't make for you.");
+            .Should().StartWith("Same inert label needs a choice I won't make for you.");
         f.Snapshot.Revision.Should().Be(0);
     }
 
@@ -263,7 +263,7 @@ public sealed class ModelChangeWorkflowTests
     }
 
     [Theory]
-    [InlineData(ProviderService.Claude, "x", "Claude's model list isn't available because Claude isn't available in Kora yet. Choose another service.")]
+    [InlineData(ProviderService.Claude, "x", "Claude's model list isn't available because Claude isn't available to me yet. Choose another service.")]
     [InlineData(ProviderService.Local, "gemini", "On-device (Ollama) doesn't offer gemini. Nothing was changed.")]
     [InlineData(ProviderService.Local, "same inert label", "Several models match same inert label. 1: Same inert label. 2: Same inert label. 3: Same inert label. Say 'number' and a number, like 'number 1', or say the full name. Nothing was changed yet.")]
     public async Task AppModelNamesThatCannotBeResolvedAreRefused(ProviderService service, string name, string expected)

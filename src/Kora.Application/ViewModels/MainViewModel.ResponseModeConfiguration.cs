@@ -132,10 +132,18 @@ public sealed partial class MainViewModel
             {
                 if (preserveResponse || IsResponseInteractionPending)
                 {
-                    Transcript = "Response preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
+                    ReportTranscriptFeedback("Response preference not confirmed. The choice, saved setting or app access may have changed. "
+                        + "Inspect and choose again in response output settings; check the saved value and audit records before saving.",
+                        actions: [new(ResponseActionKind.OpenSettings, "Open response output", ResponseModeCommand.OptionId)]);
                     PreserveSpokenResponseFailure("Response preference not confirmed; the complete response remains visual.");
                 }
-                else { ShowFailure("Response preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
+                else
+                {
+                    ShowFailure("Response preference not confirmed.",
+                        "The choice, saved setting or app access may have changed. Inspect and choose again in response output settings; "
+                        + "check the saved value and audit records before saving.",
+                        actions: [new(ResponseActionKind.OpenSettings, "Open response output", ResponseModeCommand.OptionId)]);
+                }
             }
         }
         finally

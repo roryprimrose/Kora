@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 using Kora.Core.Authorization;
+using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 
@@ -16,8 +18,8 @@ internal static class HostInteractionCodec
         RespectRequiredConstructorParameters = true,
         AllowDuplicateProperties = false,
         MaxDepth = 16,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { KoraConversationEntry.ConfigureSerialization } },
     };
-
     internal static string Encode<T>(T value)
     {
         var json = JsonSerializer.Serialize(value, Options);

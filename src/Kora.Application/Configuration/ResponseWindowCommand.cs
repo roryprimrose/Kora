@@ -13,7 +13,7 @@ public sealed record ResponseWindowCommand(
         + "set settings.appearance.response-window.always-show to true/false | set settings.appearance.response-window.topmost to never/compact/expanded/always | reset <exact ID>. "
         + "Topmost true/false remain aliases for always/never. Spoken targets: response window always show, response window topmost. "
         + "Natural commands: keep responses visible | allow responses to hide | keep response window on top | stop keeping response window on top. "
-        + "get/status/reset response-window.escape-hides | set response-window.escape-hides to never/chat-window/workbench/both. "
+        + "get/status/reset settings.appearance.response-window.escape-hides | set settings.appearance.response-window.escape-hides to never/chat-window/workbench/both. "
         + "Spoken target: Escape hides Kora. Each change affects only that device-local preference; no response is opened or restored.";
 
     private static readonly IReadOnlyDictionary<string, ResponseWindowCommand> Commands = BuildCommands();

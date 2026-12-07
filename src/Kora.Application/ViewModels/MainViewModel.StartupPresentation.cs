@@ -75,7 +75,12 @@ public sealed partial class MainViewModel
             if (operation == StartupVoiceOperation.Cancel) { CancelStartupPresentationReview(); }
             else if (operation == StartupVoiceOperation.Confirm)
             {
-                var (candidate, current) = startupVoiceReview ?? throw new InvalidOperationException("Review this exact startup change first.");
+                if (startupVoiceReview is not { } review)
+                {
+                    Transcript = "Manual startup presentation not confirmed. Review this exact startup change first.";
+                    return;
+                }
+                var (candidate, current) = review;
                 await startupPresentation.ConfirmAsync(candidate, communicationPolicy, () => Eligible() && current(),
                     CancellationToken.None, origin, initiator);
                 startupVoiceReview = null;

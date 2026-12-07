@@ -2,6 +2,8 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
@@ -133,9 +135,52 @@ public sealed partial class ResponseWindow
     private void OnSettingsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowSettings,
             HostActivityLayer.Desktop, HostOperation.Presentation);
-    private void OnMicrophoneWarning(object? sender, RoutedEventArgs args) =>
-        HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.RequestVoiceRecovery,
-            HostActivityLayer.Desktop, HostOperation.Presentation);
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Native click boundary joins the owned operation and reports all nonfatal failures.")]
+    private async void OnMicrophoneWarning(object? sender, RoutedEventArgs args)
+    {
+        Exception? reported = null;
+        try
+        {
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => viewModel.RunNativeSettingsFeedbackOperationAsync(async () =>
+            {
+                NativeViewLifetime? native = null;
+                Func<bool> current = () => false;
+                try
+                {
+                    if (sender is not Control control)
+                    { throw new InvalidOperationException("The microphone recovery click has no original native control."); }
+                    native = new NativeViewLifetime(control, this, () => viewModel.CanRevealPrivatePresentation);
+                    var active = native.IsActive && native.IsPresented;
+                    var presented = native.Capture();
+                    var revision = sessionPresentationEpoch;
+                    var topology = viewModel.MicrophoneTopologyRevision;
+                    var microphone = viewModel.SelectedMicrophone;
+                    var action = new ResponseAction(ResponseActionKind.OpenSettings, "Choose a microphone", "settings.speech-audio.input.device");
+                    current = () => active && presented() && !sessionWindowClosed && revision == sessionPresentationEpoch
+                        && topology == viewModel.MicrophoneTopologyRevision && microphone == viewModel.SelectedMicrophone
+                        && viewModel.IsMicrophoneUnavailable;
+                    var feedback = new SettingsFeedbackActions([action], current);
+                    await feedback.ExecuteAsync(viewModel, action, current);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    viewModel.LogSettingsFeedbackFailure(exception);
+                    reported = exception;
+                    if (current()) { viewModel.ShowSettingsFeedbackFailure(); }
+                    throw;
+                }
+                finally { native?.Dispose(); }
+            }));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            if (!ReferenceEquals(exception, reported))
+            {
+                viewModel.LogSettingsFeedbackFailure(exception);
+            }
+        }
+    }
     private void OnHelpActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowDocumentation,
             HostActivityLayer.Desktop, HostOperation.Presentation);

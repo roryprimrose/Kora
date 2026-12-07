@@ -85,7 +85,9 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         await model.InitializeAsync();
         model.BindSpeechInputNativeLifetime(static () => true);
-        model.VoiceTimingStatus.Should().Contain(configured ? "Speech input isn’t ready yet" : "couldn’t be read");
+        model.VoiceTimingStatus.Should().Be(configured
+            ? "Using the default timings. Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio."
+            : "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them.");
         model.CanReviewVoiceTiming.Should().Be(configured);
         model.CanConfirmVoiceTiming.Should().BeFalse();
         model.VoiceTimingReviewStatus.Should().Contain("No capture timing");
@@ -97,7 +99,7 @@ public sealed partial class MainViewModelTests
             f.CaptureTimingConfiguration!.Reload();
             model.CanReviewVoiceTiming.Should().BeFalse();
             await f.RunAsync("get voice.timing");
-            model.VoiceTimingStatus.Should().Contain("couldn’t be read");
+            model.VoiceTimingStatus.Should().Contain("The saved capture timings couldn't be read, so voice capture is off.");
         }
     }
 
@@ -223,7 +225,7 @@ public sealed partial class MainViewModelTests
         f.NamePreferences.Name = "Supported Commands";
         await model.InitializeAsync();
         await f.RunAsync("Kora, set settings.speech-audio.input.command-start-wait to 7");
-        model.Transcript.Should().Contain("Assistant prefix routing is unavailable");
+        model.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no recording duration changed. Type the command without the name, or review the assistant name.");
         f.CaptureTimingPreferences.Writes.Should().Be(0);
         await f.RunAsync("get voice.timing");
         model.ResponseTitle.Should().Be("Capture timing.");

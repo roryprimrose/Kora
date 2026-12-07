@@ -63,7 +63,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("what Claude models are available");
-        f.ViewModel.ResponseBody.Should().Be("Claude's model list isn't available because Claude isn't available in Kora yet. Choose another service.");
+        f.ViewModel.ResponseBody.Should().Be("Claude's model list isn't available because Claude isn't available to me yet. Choose another service.");
         f.ProfileCatalogue.BeforeObservation = () => throw new HttpRequestException("Synthetic offline service");
         await f.RunAsync("what Claude models are available");
         f.ViewModel.ResponseTitle.Should().Be("AI service information unavailable.");

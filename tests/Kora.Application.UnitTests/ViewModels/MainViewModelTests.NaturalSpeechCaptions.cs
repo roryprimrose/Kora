@@ -23,7 +23,7 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync(command);
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no speech captions changed. Type the command without the name, or review the assistant name.");
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.ViewModel.IsSpeechCaptionPinned.Should().BeFalse();
         await fixture.RunAsync("inspect speech caption settings");
@@ -119,7 +119,9 @@ public sealed partial class MainViewModelTests
                 SecurityAuditInitiator.TypedCommand, cancellationToken: new CancellationToken(true));
         }
         else { await fixture.RunAsync("turn on speech captions"); }
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain(stage is "missing" ? "unavailable" : "Setting unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be(stage is "missing"
+            ? "Caption settings aren't available in this app instance, so captions remain off. There is no available setup action here."
+            : "This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.ViewModel.SelectedSpeechTextChoice.Should().BeNull();
         fixture.ViewModel.SpeechCaptionPlacement.Should().BeNull();
         fixture.ViewModel.IsSpeechCaptionVisible.Should().BeFalse();

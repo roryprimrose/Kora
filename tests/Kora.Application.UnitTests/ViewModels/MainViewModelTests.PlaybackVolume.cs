@@ -19,7 +19,7 @@ public sealed partial class MainViewModelTests
         await using var unboundAdmission = unbound.OutputAdmission;
         unbound.ViewModel.PlaybackVolumeStatus.Should().Contain("unavailable");
         await unbound.ViewModel.RefreshPlaybackVolumeCommand.ExecuteAsync();
-        unbound.ViewModel.Transcript.Should().Contain("owning unlocked host");
+        unbound.ViewModel.Transcript.Should().Be("To change volume, finish the pending question or approval and use the unlocked window that owns the audio request.");
         var fixture = new Fixture(enablePlaybackVolume: true);
         await using var pendingDetails = new PendingDetailsQuestion(fixture);
         await using var admission = fixture.OutputAdmission;
@@ -311,7 +311,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         await fixture.ViewModel.PreviewVoiceCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("Kora playback volume is zero or unavailable");
+        fixture.ViewModel.ResponseBody.Should().Be("Kora's playback volume is zero or could not be read. Review playback volume. Changing it will not replay stopped speech.");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         await fixture.RunAsync("speak louder");
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(10));
@@ -379,7 +379,7 @@ public sealed partial class MainViewModelTests
         cancelled.Cancel();
         await fixture.ViewModel.ExecutePlaybackVolumeCommandAsync(new(AppearanceCommandOperation.Get),
             SecurityAuditInitiator.TypedCommand, cancelled.Token);
-        fixture.ViewModel.PlaybackVolumeStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.PlaybackVolumeStatus.Should().Be("This setting could not be used. Volume preference or admission/evidence is unconfirmed. Inspect saved state and explicitly refresh; no automatic retry.");
     }
 
     [Fact]

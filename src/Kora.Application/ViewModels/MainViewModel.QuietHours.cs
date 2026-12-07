@@ -114,6 +114,7 @@ public sealed partial class MainViewModel
             && assistantNameConfiguration.Get().Revision == name && HasVoiceConsent == consent
             && Interlocked.Read(ref voiceRecoveryRevision) == recovery
             && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, quietHoursNativeLifetime) && native());
+        string? failureReason = null;
         quietHoursActive = true;
         NotifyQuietHours();
         try
@@ -123,7 +124,10 @@ public sealed partial class MainViewModel
                 var candidate = quietHoursReview ?? throw new InvalidOperationException("Review this exact schedule before separate confirmation.");
                 quietHoursReview = null;
                 if (!await service.ConfirmAsync(candidate, origin, initiator, communicationPolicy, Eligible, CancellationToken.None))
-                { throw new InvalidOperationException("Quiet-hours confirmation was denied by current call/channel policy."); }
+                {
+                    failureReason = "The current call rules denied this change. Review call settings, then review and confirm the schedule again.";
+                    throw new InvalidOperationException(failureReason);
+                }
             }
             else
             {
@@ -150,7 +154,12 @@ public sealed partial class MainViewModel
         {
             CancelQuietHoursReview();
             QuietHoursControlFailed(logger, exception.GetType().Name);
-            if (!disposed) { Transcript = "Quiet hours not confirmed. " + service.Get().Description + " " + "The cause is unknown. No safe recovery is currently available from this message."; }
+            if (!disposed)
+            {
+                ReportTranscriptFeedback("Quiet hours not confirmed. " + service.Get().Description + " "
+                    + (failureReason ?? "The cause is unknown. Check the saved schedule and audit records before making another change."),
+                    actions: [new(ResponseActionKind.OpenSettings, "Open quiet hours", QuietHoursCommand.OptionId)]);
+            }
         }
         finally { quietHoursActive = false; NotifyQuietHours(); }
     }

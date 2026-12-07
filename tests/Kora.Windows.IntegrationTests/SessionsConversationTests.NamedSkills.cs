@@ -149,7 +149,7 @@ public sealed partial class SessionsConversationTests
                     { throw new InvalidOperationException(window.Status.Text); }
                     var consent = await questionShown.Task.WaitAsync(TimeSpan.FromSeconds(20), native.Token);
                     var model = ((QuestionView)consent.Content!).State;
-                    model.Question.Spec.Text.Should().Contain("all bounded saved owned packages")
+                    model.Question.Spec.Text.Should().Contain("all saved owned packages within the read limits")
                         .And.Contain("every already registered shared root").And.NotContain("file count");
                     window.Choices.Items.Should().BeEmpty();
                     adapter.Calls.Should().Be(0);

@@ -337,7 +337,7 @@ public sealed partial class MainViewModelTests
         missing.ViewModel.CanChangeQuietHoursNative.Should().BeFalse();
         await missing.RunAsync("get settings.speech-audio.quiet-hours.quiet-hours");
         missing.ViewModel.Transcript.Should().Contain("requires");
-        missing.ViewModel.QuietHoursStatus.Should().Contain("unavailable");
+        missing.ViewModel.QuietHoursStatus.Should().Be("Quiet hours aren't available in this app instance. There is no available setup action here.");
         missing.ViewModel.Dispose();
         await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
         var f = new Fixture(quietHoursConfiguration: quiet.Service);
@@ -349,6 +349,6 @@ public sealed partial class MainViewModelTests
         f.ViewModel.Dispose();
         quiet.Preferences.Pending = true;
         using var unreadable = new Fixture(quietHoursConfiguration: quiet.CreateService()).ViewModel;
-        unreadable.QuietHoursStatus.Should().Be("Quiet hours couldn’t be read, so scheduled notices stay quiet.");
+        unreadable.QuietHoursStatus.Should().Be("Quiet hours couldn't be read, so scheduled notices stay quiet. Check Quiet hours in Settings > Speech & audio before changing it.");
     }
 }

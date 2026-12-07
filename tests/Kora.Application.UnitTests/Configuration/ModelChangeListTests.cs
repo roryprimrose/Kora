@@ -73,7 +73,7 @@ public sealed class ModelChangeListTests
         (await Choose(f, workflow, 7)).Should().Be(new ModelChangeOutcome("Model not changed.",
             "Say a number from 1 to 6, or the full name. Nothing was changed."));
         workflow.HasList.Should().BeTrue();
-        (await Choose(f, workflow, 6)).Text.Should().StartWith(new string('M', 256) + " needs a choice Kora won't make for you.");
+        (await Choose(f, workflow, 6)).Text.Should().StartWith(new string('M', 256) + " needs a choice I won't make for you.");
         f.Snapshot.Revision.Should().Be(0);
     }
 

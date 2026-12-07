@@ -63,7 +63,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanConfirmProviderField.Should().BeTrue();
         var preview = f.ViewModel.ProviderFieldPreviewStatus;
         preview.Should().Contain("Current:").And.Contain("Proposed:").And.Contain("Nothing is saved until you confirm")
-            .And.Contain("Account: account").And.NotContain("preferenceRevision").And.Contain(id);
+            .And.NotContain("Account: account").And.NotContain("preferenceRevision").And.Contain(id);
         var confirm = "confirm settings.providers.profile " + f.ViewModel.ProviderFieldConfirmationId!.Value.ToString("D");
         if (route is "native") { await f.ViewModel.ConfirmProviderFieldCommand.ExecuteAsync(); }
         if (route is "typed") { await f.RunAsync(confirm); }
@@ -162,7 +162,12 @@ public sealed partial class MainViewModelTests
         f.ProfilePreferences.Writes.Should().Be(0);
         f.ViewModel.ProviderFieldConfirmationId.Should().BeNull();
         f.ViewModel.ResponseTitle.Should().Be("App provider configuration not confirmed.");
-        if (failure is "incompatible" or "missing-base") { f.ViewModel.ResponseBody.Should().Contain("complete settings.providers.profile draft/save"); }
+        if (failure is "incompatible" or "missing-base")
+        {
+            f.ViewModel.ResponseBody.Should().Contain("Review the complete model, thinking level and conversation size")
+                .And.Contain("saved choices and audit records");
+            f.ViewModel.ResponseActions.Should().ContainSingle(action => action.SettingsPath == "settings.providers");
+        }
 
     }
 

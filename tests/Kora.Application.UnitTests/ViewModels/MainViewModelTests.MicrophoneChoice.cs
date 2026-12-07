@@ -106,7 +106,7 @@ public sealed partial class MainViewModelTests
         var pin = f.ViewModel.MicrophoneChoice!;
         pin.Device.Id.Should().Be("mic");
         pin.IsUnavailable.Should().BeTrue();
-        pin.Detail.Should().Be("Unavailable · not connected or disabled");
+        pin.Detail.Should().Be("This microphone isn't connected or is disabled. Choose an available microphone in Settings > Speech & audio.");
         f.ViewModel.IsMicrophoneUnavailable.Should().Be(consent);
         raised.Should().BeTrue();
 
@@ -127,7 +127,7 @@ public sealed partial class MainViewModelTests
 
         var system = f.ViewModel.MicrophoneChoice!;
         system.Device.Should().BeSameAs(SystemAudioDevices.Microphone);
-        system.Detail.Should().Be("Windows has no default microphone");
+        system.Detail.Should().Be("Windows has no default microphone. Choose a connected microphone in Settings > Speech & audio.");
         system.IsUnavailable.Should().BeTrue();
         f.ViewModel.IsMicrophoneUnavailable.Should().BeTrue();
     }

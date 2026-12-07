@@ -248,7 +248,7 @@ public sealed partial class MainViewModelTests
                 json.RootElement.GetProperty("effective").ValueKind.Should().Be(JsonValueKind.Null);
                 json.RootElement.GetProperty("recovery").GetString().Should().Contain("unavailable");
             }
-            if (string.Equals(mode, "owner", StringComparison.Ordinal)) { f.ViewModel.ResponseTitle.Should().Be("Input configuration unavailable."); }
+            if (string.Equals(mode, "owner", StringComparison.Ordinal)) { f.ViewModel.ResponseTitle.Should().Be("Microphone settings aren't available."); }
         }
         f.AudioPreferences.MicrophoneId.Should().BeNull();
         f.Voice.StartCalls.Should().Be(0);
@@ -303,7 +303,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindCallOwnershipGate(static () => false);
         await f.ViewModel.ExecuteInputDeviceCommandAsync(new(AppearanceCommandOperation.Get),
             SecurityAuditInitiator.TypedCommand, TestContext.Current.CancellationToken);
-        f.ViewModel.ResponseTitle.Should().Be("Input configuration unavailable.");
+        f.ViewModel.ResponseTitle.Should().Be("Microphone settings aren't available.");
         f.ViewModel.ResponseBody.Should().NotContain("Headset");
     }
 

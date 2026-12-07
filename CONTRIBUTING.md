@@ -328,6 +328,12 @@ retained outcomes and diagnostic exception evidence; raw exception text is not
 ordinary feedback. Include downstream assertions and notification waiters, since
 an obsolete status predicate can stall a test before its final assertion.
 
+Appearance preference writes coalesce by option under one synchronized owner.
+Keep that owner through confirmed-state notifications: an observer can queue
+another value, which must join the same update task rather than start a competing
+drain. Reader readiness is separate from ownership; confirmed typography is
+available to notification observers once its physical write has completed.
+
 Portable policy/architecture fixtures run alongside unit compilation and coverage,
 not inside the unit producer's critical path. Their independent job restores its
 own production/analyzer fixture graph and keeps both Debug/Release boundary checks.

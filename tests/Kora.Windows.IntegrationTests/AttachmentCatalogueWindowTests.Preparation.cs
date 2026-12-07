@@ -108,7 +108,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.CanFindMetadata.Should().BeFalse();
                 model.CanNext.Should().BeFalse();
                 model.CanNavigate.Should().BeFalse();
-                model.Status.Should().Contain("No I/O").And.Contain("AND-composed");
+                model.Status.Should().Contain("Nothing was read, counted or searched.")
+                    .And.Contain("Other filters still all apply together.");
                 var field = window.FindControl<TextBox>("AttachmentQueryText")!;
                 field.IsFocused.Should().BeTrue();
                 ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Contain("exact session ID");
@@ -176,7 +177,7 @@ public sealed partial class AttachmentCatalogueWindowTests
         await pending;
         model.QueryText.Should().Be(id.ToString("D"));
         model.Mode.Should().Be(AttachmentCatalogueMode.ExactId);
-        model.Status.Should().Contain("PREPARED");
+        model.Status.Should().Contain("Query prepared; review needed. Nothing was read, counted or searched.");
         model.Records.Should().BeEmpty();
         lateOpen.Should().BeFalse();
         reads.Should().Be(navigation ? 1 : 2);

@@ -96,7 +96,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             native.Main.CommandText = "/replacement";
             await native.Main.RunTypedCommand.ExecuteAsync();
             native.Main.ResponseTitle.Should().Be("Model request unavailable.");
-            native.Main.ResponseBody.Should().StartWith("Nothing was sent.");
+            native.Main.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
             native.Main.IsResponseInteractionPending.Should().BeFalse();
             await ObserveChange(native.ArtifactCatalogue,
                 () => native.ArtifactCatalogue.Artifacts.Any(item =>
@@ -292,7 +292,7 @@ public sealed class ArtifactCatalogueReloadServiceTests : IDisposable
             native.Main.CommandText = "/recovered";
             await native.Main.RunTypedCommand.ExecuteAsync();
             native.Main.ResponseTitle.Should().Be("Model request unavailable.");
-            native.Main.ResponseBody.Should().StartWith("Nothing was sent.");
+            native.Main.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
             native.Main.IsResponseInteractionPending.Should().BeFalse();
         });
     }

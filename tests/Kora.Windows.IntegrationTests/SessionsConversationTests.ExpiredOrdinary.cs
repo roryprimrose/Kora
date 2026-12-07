@@ -210,7 +210,7 @@ public sealed partial class SessionsConversationTests
                 await model.ReviewExpiredOrdinaryAsync();
                 model.CanConfirmExpiredOrdinary.Should().BeFalse();
                 model.ExpiredOrdinaryReviewText.Should().BeEmpty();
-                model.ConversationStatus.Should().Contain("exact current session generation");
+                model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again.");
                 await model.ConfirmExpiredOrdinaryAsync();
                 model.CanCompose.Should().BeTrue();
                 model.ComposerBody.Should().Be("independent current-generation input");

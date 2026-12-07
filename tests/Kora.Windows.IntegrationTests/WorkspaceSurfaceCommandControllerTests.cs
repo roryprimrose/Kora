@@ -150,7 +150,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             opens.Should().Be(0);
             f.Commands!.Dispose();
             await f.Run("open all work");
-            f.Native.Main.ResponseBody.Should().Contain("can't open that right now");
+            f.Native.Main.ResponseBody.Should().Be("That window was not opened because the original request or app access changed. Make a new request in the unlocked app.");
             opens.Should().Be(0);
         });
     }

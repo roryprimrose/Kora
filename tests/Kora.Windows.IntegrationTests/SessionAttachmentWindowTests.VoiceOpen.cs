@@ -158,7 +158,9 @@ public sealed partial class SessionAttachmentWindowTests
             { await ((Func<Task>)(async () => await port.StopAsync())).Should().ThrowAsync<NotSupportedException>(); }
             else { await port.StopAsync(); }
             port.IsQuiescent.Should().BeTrue();
-            fixture.Main.ResponseBody.Should().Contain("No completion is claimed");
+            fixture.Main.ResponseBody.Should().Contain(unexpected
+                ? "The requested operation is not confirmed complete."
+                : "Folder or file selection could not be completed. The reason is unknown. No completion is confirmed.");
         });
 
     private sealed class HeldVoicePicker : IUserFilePicker

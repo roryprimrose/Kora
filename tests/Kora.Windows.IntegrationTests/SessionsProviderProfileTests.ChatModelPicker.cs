@@ -75,7 +75,7 @@ public sealed partial class SessionsProviderProfileTests
 
         await viewer.OpenChatModelsAsync();
         await viewer.ApplyChatModelAsync(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Claude).Rows.Single());
-        viewer.ChatModelStatus.Should().Be("That choice isn't available because Claude isn't available in Kora yet. Choose another service.");
+        viewer.ChatModelStatus.Should().Be("That choice isn't available because Claude isn't available to me yet. Choose another service.");
         (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(picked.Revision);
         prefs.Load()!.Serialize().Should().Be(appBytes);
     }

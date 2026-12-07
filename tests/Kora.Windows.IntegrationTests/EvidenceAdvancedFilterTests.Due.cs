@@ -73,7 +73,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         var viewer = Viewer(reader);
         viewer.FromDueFilter = text;
         await viewer.SearchAsync();
-        viewer.Status.Should().Contain("failed").And.Contain("canonical UTC");
+        viewer.Status.Should().Contain("failed").And.Contain("UTC yyyy-MM-ddTHH:mm:ss.fffffff+00:00");
         viewer.FromDueFilter.Should().Be(text);
         viewer.FromDueFilter = "";
         viewer.UntilDueFilter = text;
@@ -114,7 +114,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             viewer.UntilDueFilter = Edge.ToString("O", CultureInfo.InvariantCulture);
             await viewer.SearchAsync();
             reader.Queries.Should().HaveCount(2);
-            viewer.Status.Should().Contain("ArgumentException");
+            viewer.Status.Should().Contain("Due bounds must be ordered").And.NotContain("ArgumentException");
             viewer.ClearAdvancedFilters();
             viewer.FromDueFilter.Should().BeEmpty();
             viewer.UntilDueFilter.Should().BeEmpty();

@@ -96,7 +96,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                 {
                     model.MetadataFindQuery = invalid;
                     first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    model.MetadataFindStatus.Should().StartWith("Invalid");
+                    model.MetadataFindStatus.Should().StartWith("Enter a nonempty, single-line Find query")
+                        .And.Contain("Nothing was shortened.");
                     span.IsVisible.Should().BeFalse();
                     next.IsEnabled.Should().BeFalse();
                 }

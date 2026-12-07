@@ -89,7 +89,7 @@ public sealed partial class SessionsConversationTests
                 {
                     await controller.ObserveOperation(2);
                     adapter.Active.Should().Be(1);
-                    window.Runs[1].Status.Text.Should().Contain("resource-blocked");
+                    window.Runs[1].Status.Text.Should().Be("The run is unavailable, waiting for capacity, no longer allowed, cancelled, or unconfirmed. Inspect the selected conversation. Completion and undo are not confirmed.");
                     window.Runs[1].Result.Text.Should().BeEmpty();
                 }
                 adapter.Finish(first, "native first genuine answer");
@@ -102,7 +102,7 @@ public sealed partial class SessionsConversationTests
                     await controller.ObserveOperation(2);
                     window.Runs[1].Result.Text.Should().Be("native second genuine answer");
                     await Command("agent run 1 stop");
-                    window.Runs[0].Status.Text.Should().Contain("joined");
+                    window.Runs[0].Status.Text.Should().Be("Stopped. This run's work and source access have finished.");
                     window.Runs[1].Result.Text.Should().Be("native second genuine answer");
                     await Command("independent agents close");
                 }

@@ -37,7 +37,7 @@ public sealed partial class SessionsConversationTests
             model.BindPromptSubmissionDefaults(static () => null);
             model.ComposerBody = "stop and keep this text";
             await model.SubmitConversationAsync();
-            model.ConversationStatus.Should().StartWith("Kora couldn't tell how to send this message.");
+            model.ConversationStatus.Should().Be("The send preference could not be read. Nothing was sent. Choose Queue or Stop and send from the Send arrow for this message, or check Message submission defaults.");
             model.ComposerBody.Should().Be("stop and keep this text", "typed text is never interpreted as a spoken choice");
             (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Should().BeEmpty();
             await model.SubmitConversationAsync(PromptSubmissionMode.StopAndSend);

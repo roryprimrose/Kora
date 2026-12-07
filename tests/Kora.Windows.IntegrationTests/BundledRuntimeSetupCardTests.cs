@@ -116,7 +116,7 @@ public sealed class BundledRuntimeSetupCardTests
                     .And.Contain(BundledRuntimeSetupFixture.Installation.InventoryDigest);
                 if (decision is "readback")
                 {
-                    result.Should().Contain("not confirmed");
+                    result.Should().Contain("The PowerShell registration operation could not be confirmed.");
                     await FluentActions.Awaiting(() => window.ExecuteAsync(SkillRuntimeSetupAction.Confirm,
                         RequestOrigin.ActivatedVoice, () => true, Speak)).Should().ThrowAsync<InvalidOperationException>();
                 }
@@ -192,7 +192,8 @@ public sealed class BundledRuntimeSetupCardTests
             await FluentActions.Awaiting(() => setup.InspectAsync(CancellationToken.None)).Should().ThrowAsync<InvalidOperationException>();
             release.SetResult();
             await work;
-            (await cancelling).Should().Contain("all owned I/O joined");
+            (await cancelling).Should().Contain("PowerShell setup was cancelled and its file access has finished.")
+                .And.Contain("No runtime was run.");
             fixture.Saved.Writes.Should().Be(0);
             host.Close();
         });

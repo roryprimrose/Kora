@@ -286,7 +286,7 @@ public sealed partial class EvidenceLiteralFindTests
                 match.Text.Should().BeNullOrEmpty();
                 body.FontSize.Should().Be(baseline);
                 match.FontSize.Should().Be(baseline);
-                fixture.Main.ResponseBody.Should().Contain("preference evidence");
+                fixture.Main.ResponseBody.Should().Be("The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.");
                 var nextViewer = Viewer(reader);
                 try
                 {

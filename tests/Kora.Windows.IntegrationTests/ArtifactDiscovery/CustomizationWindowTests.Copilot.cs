@@ -162,12 +162,7 @@ public sealed partial class CustomizationWindowTests
             if (stop is "dirty-draft" or "missing-source" or "workflow-unavailable")
             {
                 await controller.WaitForOperation();
-                editor.Status.Text.Should().Be((stop switch
-                {
-                    "dirty-draft" => "Save or reload the current customization draft before running the selected source with Copilot. No request was submitted.",
-                    "missing-source" => "Select and load one saved exact source before running it with Copilot. No request was submitted.",
-                    _ => "Selected Copilot workflow is unavailable. No source was read or request submitted.",
-                }).Replace("Copilot", provider, StringComparison.Ordinal));
+                editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                 next.Task.IsCompleted.Should().BeFalse();
                 (await f.Interactions.ReadConversationPageAsync(target.Authority.SessionId, null, 25, f.Token)).Messages.Should().BeEmpty();
                 (await File.ReadAllBytesAsync(source.Location, f.Token)).Should().Equal(original.CopyBytes());

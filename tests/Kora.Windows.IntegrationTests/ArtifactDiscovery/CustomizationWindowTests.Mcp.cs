@@ -284,7 +284,7 @@ public sealed partial class CustomizationWindowTests
             var review = await NextReview();
             var reviewText = review.GetVisualDescendants().OfType<TextBox>().Single().Text!;
             reviewText.Should().Contain("COMPLETE PROPOSED ENTRY").And.Contain("EXACT ENTRY REPLACEMENT DIFF")
-                .And.Contain(path).And.Contain("https://first.invalid/mcp").And.Contain("independently removes MCP inclusion");
+                .And.Contain(path).And.Contain("https://first.invalid/mcp").And.Contain("Saving disables this server and separately removes it from MCP use.");
             File.Exists(path).Should().BeFalse();
             if (route is "cancel-review") { Choose(review, "Cancel"); }
             else if (route is "changed-review") { editor.McpUrl.Text = "https://changed.invalid/mcp"; }

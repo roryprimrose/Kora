@@ -78,7 +78,8 @@ public sealed partial class DetailWindowControllerTests
         f.Views.Should().BeEmpty();
         f.Accessible = true;
         f.FailCreate = true;
-        f.Controller.OpenWebResult(content.Reference, null).Should().Contain("controls unavailable");
+        f.Controller.OpenWebResult(content.Reference, null).Should().Contain("native controls or reading text size could not be confirmed")
+            .And.Contain("No viewer or private displayed content was kept.");
         f.Views.Should().BeEmpty();
         f.FailCreate = false;
         f.Controller.OpenWebResult(content.Reference, null).Should().Contain("plain text");
@@ -220,7 +221,8 @@ public sealed partial class DetailWindowControllerTests
         using var fixture = new Fixture();
         fixture.Controller.OpenEmbeddedPage(new("untrusted", "Injected", "source"), null).Should().Contain("not the current");
         fixture.Accessible = false;
-        fixture.Controller.OpenEmbeddedPage(fixture.Documents.GetStartPage(), null).Should().Contain("privacy");
+        fixture.Controller.OpenEmbeddedPage(fixture.Documents.GetStartPage(), null).Should()
+            .Be("This Details viewer is closed, or private display and input are unavailable. No content was opened. No safe opening is available from this request.");
         fixture.Views.Should().BeEmpty();
         fixture.Accessible = true;
         for (var index = 1; index < 9; index++)
@@ -340,7 +342,8 @@ public sealed partial class DetailWindowControllerTests
         fixture.Controller.OpenEmbeddedPage(page, null);
         fixture.Controller.Dispose();
         fixture.Views.Should().OnlyContain(item => item.Cleared);
-        fixture.Controller.OpenEmbeddedPage(page, null).Should().Contain("privacy/input");
+        fixture.Controller.OpenEmbeddedPage(page, null).Should()
+            .Be("This Details viewer is closed, or private display and input are unavailable. No content was opened. No safe opening is available from this request.");
     }
 
     [Fact]

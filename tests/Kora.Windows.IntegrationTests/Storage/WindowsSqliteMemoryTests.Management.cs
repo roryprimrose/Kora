@@ -52,8 +52,7 @@ public sealed partial class WindowsSqliteMemoryTests
             viewer.MemoryDraft.Should().BeEmpty();
             viewer.MemoryDetail.Should().BeEmpty();
             viewer.CanReviewMemory.Should().BeFalse();
-            viewer.Status.Should().StartWith("Sessions aren't available right now.")
-                .And.Contain("Kora can't open memory right now.");
+            viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
         }
         finally { viewer.Close(); }
     }

@@ -39,8 +39,8 @@ public sealed class EvidenceViewModelTests
         };
         await viewer.SearchAsync();
         viewer.Status.Should().StartWith("Unavailable: 0 records.")
-            .And.Contain("could not be read").And.Contain("no complete or empty-success")
-            .And.Contain("Verify access").And.Contain("fresh search").And.NotContain("End of this filtered snapshot");
+            .And.Contain("could not be read").And.Contain("A complete or empty result is not confirmed")
+            .And.Contain("Verify source access").And.Contain("fresh search").And.NotContain("End of this filtered snapshot");
         viewer.ResultText.Should().Contain("\"Status\":\"Unavailable\"").And.Contain("\"UnavailableSources\":[");
         viewer.Records.Should().BeEmpty();
         viewer.CanFind.Should().BeFalse();
@@ -139,7 +139,7 @@ public sealed class EvidenceViewModelTests
         var viewer = new EvidenceViewModel(new(reader, new Access(), TimeProvider.System,
             NullLogger<DurableEvidenceQuery>.Instance), () => true, NullLogger<EvidenceViewModel>.Instance) { Source = source };
         await viewer.SearchAsync();
-        viewer.Status.Should().StartWith("ScanLimitReached: 1 records. More bounded pages available.")
+        viewer.Status.Should().StartWith("ScanLimitReached: 1 records. More pages are available.")
             .And.EndWith(source == EvidenceSource.AuthorityAudit ? EvidencePage.AuthorityDisclosure : EvidencePage.StorageDisclosure);
         viewer.CanNext.Should().BeTrue();
         viewer.CanFind.Should().BeFalse();
@@ -183,7 +183,7 @@ public sealed class EvidenceViewModelTests
         viewer.Status.Should().StartWith("Unavailable");
         viewer.SessionFilter = "not-a-guid";
         await viewer.SearchAsync();
-        viewer.Status.Should().Contain("FormatException");
+        viewer.Status.Should().Contain("nonzero hyphenated GUIDs").And.NotContain("FormatException");
         viewer.Close();
         viewer.Close();
         viewer.CanQuery.Should().BeFalse();

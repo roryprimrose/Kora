@@ -379,7 +379,8 @@ public sealed class WindowsSqliteSessionMetadataTests
         model.Detail.Should().Contain("Metadata revision: 3");
         model.NameDraft = "a\nb";
         await model.RenameAsync();
-        model.Status.Should().Contain("single-line");
+        model.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.")
+            .And.NotContain("single-line");
         model.NameDraft.Should().BeEmpty();
         model.Sessions.Should().BeEmpty();
         await model.RefreshAsync();

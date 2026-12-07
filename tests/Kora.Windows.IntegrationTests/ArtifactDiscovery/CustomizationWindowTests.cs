@@ -68,7 +68,7 @@ public sealed partial class CustomizationWindowTests
         await navigation.Task.WaitAsync(f.Token);
         windows.Should().ContainSingle();
         f.Main.ResponseTitle.Should().Be("Customizations can't open right now.");
-        f.Main.ResponseBody.Should().Contain("another copy of Kora is in charge");
+        f.Main.ResponseBody.Should().Be("Kora hasn't confirmed ownership of this app instance. Use the instance that owns the session; private windows stay closed until ownership is confirmed.");
         authoring.Calls.Should().Be(0);
         authoring.InterpretCalls.Should().Be(0);
         f.Main.IsVoiceEnabled.Should().BeFalse();
@@ -168,7 +168,7 @@ public sealed partial class CustomizationWindowTests
                 authoring.Calls.Should().Be(0);
                 editor.Editor.Text.Should().Be(original);
                 editor.Editor.IsReadOnly.Should().BeTrue();
-                editor.Status.Text.Should().Contain("Built-ins require");
+                editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                 return;
             }
             var routing = await next.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
@@ -250,7 +250,7 @@ public sealed partial class CustomizationWindowTests
                     await operation.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
                     next.Task.IsCompleted.Should().BeFalse();
                     editor.Editor.Text.Should().Be(original);
-                    editor.Status.Text.Should().Contain("Discussion returned changed files");
+                    editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                 }
                 else
                 {

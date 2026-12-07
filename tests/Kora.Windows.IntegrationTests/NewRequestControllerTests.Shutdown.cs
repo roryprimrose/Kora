@@ -71,7 +71,7 @@ public sealed partial class NewRequestControllerTests
                 var target = f.LifecycleTarget ?? throw new InvalidOperationException("The pending fixture queue is unavailable.");
                 (await f.Interactions.ReadQueueAsync(target.SessionId, TestContext.Current.CancellationToken)).Entries
                     .Should().Contain(entry => entry.State == SessionQueueState.Pending);
-                f.Main.TrayInputStatus.Should().StartWith("Exit not completed");
+                f.Main.TrayInputStatus.Should().Be("Closing did not finish because input, submitted work or a required review could not be confirmed. Review the current closing notice before asking to exit again.");
             }
             f.Main.BindConversationShutdown(null);
         });

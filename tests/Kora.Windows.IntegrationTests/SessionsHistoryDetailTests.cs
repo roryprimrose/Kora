@@ -75,7 +75,7 @@ public sealed class SessionsHistoryDetailTests
                 access.CanInspect = false;
                 await viewer.OpenHistoryDetailAsync();
                 viewer.Detail.Should().BeEmpty();
-                viewer.Status.Should().Contain("unavailable");
+                viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
             }
             finally { window.Close(); }
             viewer.HistoryRecords.Should().BeEmpty();

@@ -171,7 +171,7 @@ public sealed class AllWorkWaitingQuestionNavigationTests
             {
                 f.Model.Records.Should().BeEmpty();
                 (await f.All.WaitingQuestionOperation).Should().Be(WorkspaceSurfaceNavigationOutcome.Unavailable);
-                f.Native.Main.ResponseBody.Should().Contain("couldn't check for waiting questions");
+                f.Native.Main.ResponseBody.Should().Contain("couldn't check waiting questions");
             }
 
             else
@@ -272,7 +272,7 @@ public sealed class AllWorkWaitingQuestionNavigationTests
             f.Navigation!.Outcome.Should().Be(WorkspaceSurfaceNavigationOutcome.Unavailable);
             f.Commands.Dispose();
             await f.RunTyped(Phrase);
-            f.Native.Main.ResponseBody.Should().Contain("couldn't check for waiting questions");
+            f.Native.Main.ResponseBody.Should().Contain("couldn't check waiting questions");
             f.Store.ForbiddenCalls.Should().Be(0);
         });
     }

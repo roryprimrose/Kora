@@ -78,13 +78,13 @@ public sealed partial class SessionsViewModelTests
         viewer.Sessions.Should().ContainSingle();
         var audits = fixture.Count("security_audit_events");
         await viewer.ChangeLifecycleAsync(active: false);
-        viewer.Status.Should().Contain("Select the exact subject");
+        viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
         viewer.Sessions.Should().BeEmpty();
         fixture.Count("security_audit_events").Should().Be(audits);
         await viewer.RefreshAsync();
         access.CanInspect = false;
         await viewer.RefreshAsync();
-        viewer.Status.Should().Contain("unavailable");
+        viewer.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
         viewer.Sessions.Should().BeEmpty();
         viewer.Detail.Should().BeEmpty();
         viewer.Close();

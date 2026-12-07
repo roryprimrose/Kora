@@ -813,7 +813,7 @@ public sealed partial class SessionsMemoryFilterTests
         f.Model.MemoryRecords.Should().BeEmpty();
         f.Model.CanFilterMemories.Should().BeFalse();
         AssertEmptyRanges(f.Model);
-        f.Model.Status.Should().Contain("Sessions aren't available right now");
+        f.Model.Status.Should().Be("Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.");
     }
 
     private static IEnumerable<MemorySummary> ExpectedOrder(IEnumerable<MemorySummary> rows, MemorySnapshotOrder order) =>

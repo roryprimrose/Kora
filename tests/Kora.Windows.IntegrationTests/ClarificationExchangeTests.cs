@@ -26,7 +26,8 @@ public sealed class ClarificationExchangeTests
                 Kind = SessionHistoryKind.Gap, Availability = SessionHistoryAvailability.Gap },
         ]), null);
         exchange.Records.Should().ContainSingle().Which.Should().Contain("same question");
-        exchange.Status.Should().Contain("1 exact").And.Contain("gap").And.Contain("cannot be attributed");
+        exchange.Status.Should().Contain("1 observations for this exact request/task among 4 records checked")
+            .And.Contain("Some history is missing; it cannot be assigned to this turn.");
     }
 
     [Theory]
@@ -72,7 +73,8 @@ public sealed class ClarificationExchangeTests
             .And.Contain("Accepted choice: second").And.Contain("ActivatedVoice").And.Contain("Option first: First choice");
         exchange.Records[1].Should().Contain("Observed task outcome: Cancelled");
         exchange.Records[2].Should().Contain("Observed host decision: Cancelled");
-        exchange.Status.Should().Contain("Baseline").And.Contain("No replay").And.Contain("not a guarantee");
+        exchange.Status.Should().Contain("Earlier order and content are unavailable.")
+            .And.Contain("cannot be replayed").And.Contain("the full exchange is not guaranteed");
         exchange.Withdraw();
         exchange.Records.Should().BeEmpty();
         exchange.Page.Should().BeNull();
@@ -87,11 +89,12 @@ public sealed class ClarificationExchangeTests
         var cursor = new SessionHistoryCursor(message.Request.SessionId, new(1), 51, 50);
         exchange.Present(new(message.Request.SessionId, new(1), false, 51, rows, cursor), null);
         exchange.Records.Should().BeEmpty();
-        exchange.Status.Should().Contain("Partial exchange").And.Contain("not proof");
+        exchange.Status.Should().Contain("The exchange is incomplete")
+            .And.Contain("No matching records on this page does not prove that no clarification happened.");
         exchange.Page!.Next.Should().Be(cursor);
         exchange.Present(new(message.Request.SessionId, new(1), false, 51, [Event(message, 51)], null), cursor);
         exchange.Records.Should().ContainSingle();
-        exchange.Status.Should().Contain("End of this fixed").And.Contain("earlier pages are not held");
+        exchange.Status.Should().Contain("End of this fixed").And.Contain("earlier pages are not kept here");
         exchange.Invoking(owner => owner.Present(new(message.Request.SessionId, new(1), false, 52,
             [Event(message, 52)], null), cursor)).Should().Throw<InvalidDataException>();
     }

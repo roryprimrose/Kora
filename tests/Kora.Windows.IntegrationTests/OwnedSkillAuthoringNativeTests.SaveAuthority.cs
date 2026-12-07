@@ -318,7 +318,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
                 saved.Should().NotBeNull("authority withdrawal after the native commit is not rollback");
                 saved!.Document.RevisionDigest.Should().Be(draft.RevisionDigest);
                 createAudit.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Unknown);
-                status.Should().Contain("Publication may have occurred").And.Contain("Do not retry Save");
+                status.Should().Contain("The package may have been saved. Do not repeat Save. Use List and Reopen for the same ID and version to inspect it; undo and invocation are not confirmed.");
                 retainedDraft.Should().Be(draft.Guidance);
             }
             else

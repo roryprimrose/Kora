@@ -82,7 +82,7 @@ public sealed partial class SessionsConversationTests
                 }
                 else { review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
                 await window.StopAndDeleteOperation;
-                model.StopAndDeleteStatus.Should().Contain("Review only");
+                model.StopAndDeleteStatus.Should().Contain("This is review only. Cancel is the default. Separately choose Confirm stop and delete to proceed.");
                 model.StopAndDeleteStatus.Should().Contain(SessionDispositionPreview.Scope)
                     .And.Contain("owned SQLite cells/free pages").And.Contain("verified empty before completion");
                 if (reviewedInput.Length != 0) { model.StopAndDeleteStatus.Should().Contain(reviewedInput); }
@@ -220,7 +220,7 @@ public sealed partial class SessionsConversationTests
                 await confirmation;
                 if (change is not "privacy")
                 {
-                    model.StopAndDeleteStatus.Should().Contain("The work stopped, but the conversation wasn't deleted");
+                    model.StopAndDeleteStatus.Should().StartWith("The work stopped, but the conversation was not deleted. Refresh to inspect it, then start a fresh deletion review if needed.");
                     model.ComposerBody.Should().Be("keep this memory");
                 }
                 (await f.Store.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeFalse();
@@ -229,7 +229,7 @@ public sealed partial class SessionsConversationTests
                 if (change is "cancel")
                 {
                     await model.ReviewStopAndDeleteAsync();
-                    model.StopAndDeleteStatus.Should().Contain("previously reviewed work physically stopped");
+                    model.StopAndDeleteStatus.Should().Contain("The previously reviewed work has physically stopped. This fresh review permits only logical deletion; it will not stop another request.");
                     await model.ConfirmStopAndDeleteAsync();
                     model.StopAndDeleteStatus.Should().BeEmpty("a completed stop and delete is routine");
                     model.ComposerBody.Should().BeEmpty();

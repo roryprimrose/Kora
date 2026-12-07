@@ -45,7 +45,7 @@ public sealed class NativeDetailRendererTests
         result.SemanticText.Should().Contain("one two three")
             .And.Contain("> - nested").And.Contain("3. first").And.Contain("4. second")
             .And.Contain("destination: javascript:alert").And.Contain("inert destination");
-        result.Status.Should().Contain("inert").And.Contain("plain text");
+        result.Status.Should().Contain("External links cannot run actions").And.Contain("emphasis appears as plain text");
         var controls = MarkdownDocumentRenderer.CreateControls(result);
         controls.Should().HaveCount(result.Sections.Count);
         controls.Should().OnlyContain(control => control is SelectableTextBlock

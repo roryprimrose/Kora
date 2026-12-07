@@ -72,11 +72,12 @@ public sealed partial class SessionsConversationTests
                     window.Confirm.IsEnabled.Should().BeTrue(window.Status.Text);
                     window.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await controller.ActiveOperation;
-                    window.Status.Text.Should().Contain("Retained terminal Succeeded");
+                    window.Status.Text.Should().Be("The result was kept in the selected conversation. Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.");
                     window.Result.Text.Should().Be("Answer based on the original observation.");
                     window.Input.Text.Should().Be("Exact original agent task");
                     window.Source.Text.Should().Be(source.Metadata.CanonicalPath);
                     retained = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
+                    retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                     retained.Observations.Should().NotBeNull("the native reader needs the original callback receipt, not model prose");
                     var item = retained.Observations!.Items.Should().ContainSingle().Subject;
                     item.CapabilityId.Should().Be(id);
@@ -204,10 +205,11 @@ public sealed partial class SessionsConversationTests
                 await NamedAgentInput(native, "agent review invocation", false);
                 await NamedAgentInput(native, "agent confirm invocation", false);
                 await controller.ActiveOperation;
-                window.Status.Text.Should().Contain("Retained terminal QuotaExceeded");
+                window.Status.Text.Should().Be("The result was kept in the selected conversation. Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.");
                 window.Result.Text.Should().Be("No assistant answer was produced.");
                 window.Confirm.IsEnabled.Should().BeFalse();
                 var failed = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
+                failed.Outcome.Should().Be(ModelTurnOutcome.QuotaExceeded);
                 failed.AssistantResponse.Should().BeNull();
                 failed.Observations.Should().BeNull();
                 await NamedAgentInput(native, "agent confirm invocation", false);

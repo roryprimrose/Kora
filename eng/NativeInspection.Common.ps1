@@ -3,6 +3,15 @@
 $script:PublishInspectionVersion = '1.0.0'
 $script:PublishInspectionProfile = 'windows-framework-dependent-v1'
 
+function Assert-NoOpenAlNativeAssets {
+    param([string] $Payload)
+    $unsupported = @(Get-ChildItem -LiteralPath $Payload -Recurse -File -Force |
+        Where-Object Name -In 'soft_oal.dll', 'OpenAL32.dll', 'libopenal.so', 'libopenal.dylib')
+    if ($unsupported.Count -ne 0) {
+        throw "OpenAL native assets are not admitted for Kora's Windows-only synthesis profile: $($unsupported.FullName -join ', ')."
+    }
+}
+
 function Get-StandardSqliteNativeAsset {
     param($NativeAssets)
     $sqlite = @($NativeAssets | Where-Object published -CEQ 'e_sqlite3.dll')

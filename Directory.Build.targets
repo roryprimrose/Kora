@@ -1,4 +1,27 @@
 <Project>
+  <!-- Package asset exclusions do not propagate through project references; every Windows consumer must exclude Kokoro's unused OpenAL backend. -->
+  <ItemGroup Condition="'$(TargetFramework)' != '' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <PackageReference Include="Silk.NET.OpenAL.Soft.Native" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="RejectKoraOpenAlNativeAssets" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_KoraOpenAlNativeAsset Include="@(NativeCopyLocalItems)"
+                             Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'Silk.NET.OpenAL.Soft.Native'" />
+    </ItemGroup>
+    <Error Condition="'@(_KoraOpenAlNativeAsset)' != ''"
+           Text="OpenAL native assets are not admitted for Kora's Windows-only synthesis profile: @(_KoraOpenAlNativeAsset). Preserve the excluded Silk.NET.OpenAL.Soft.Native assets." />
+  </Target>
+  <Target Name="RejectKoraPublishedOpenAlNativeAssets" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <_KoraPublishedOpenAlNativeAsset Include="@(ResolvedFileToPublish)"
+                             Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Silk.NET.OpenAL.Soft.Native'
+                               Or '%(ResolvedFileToPublish.Filename)' == 'soft_oal'
+                               Or '%(ResolvedFileToPublish.Filename)' == 'OpenAL32'
+                               Or '%(ResolvedFileToPublish.Filename)' == 'libopenal'" />
+    </ItemGroup>
+    <Error Condition="'@(_KoraPublishedOpenAlNativeAsset)' != ''"
+           Text="OpenAL native assets are not admitted for Kora's Windows-only synthesis profile: @(_KoraPublishedOpenAlNativeAsset). Preserve the excluded Silk.NET.OpenAL.Soft.Native assets." />
+  </Target>
   <Target Name="ResolveKoraBuildVersion" BeforeTargets="PrepareForBuild;GetAssemblyVersion"
           Condition="'$(KoraResolveBuildVersion)' == 'true'">
     <PropertyGroup>

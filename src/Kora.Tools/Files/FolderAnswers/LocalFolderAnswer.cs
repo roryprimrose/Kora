@@ -124,12 +124,14 @@ public sealed partial class LocalFolderAnswer(LocalFilePreview preview, ILocalFi
     private static bool AdmittedInput(LocalContextSessionTarget target)
     {
         var context = HostActivity.RequireCurrent();
-        return context.Outcome == HostOperationOutcome.Unknown && context.Request.Origin == RequestOrigin.LocalUi
+        return context.Outcome == HostOperationOutcome.Unknown
+            && context.Request.Origin is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice
             && context.Request.InvocationId is null && ReferenceEquals(context.Request, target.SourceRequest);
     }
 
     private static SecurityAuditEvent Requested(string action) => new(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
-        action, SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "folder.answer.selected-revision");
+        action, SecurityAuditOutcome.Requested, HostActivity.RequireCurrent().Request.Origin == RequestOrigin.ActivatedVoice
+            ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "folder.answer.selected-revision");
 
     private void Commit(SecurityAuditEvent requested, LocalFileAnswerOutcome outcome) =>
         audit.Write(requested.WithOutcome(outcome is LocalFileAnswerOutcome.Succeeded or LocalFileAnswerOutcome.Unsupported

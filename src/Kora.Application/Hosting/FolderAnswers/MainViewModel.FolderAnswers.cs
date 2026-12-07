@@ -23,13 +23,17 @@ public sealed partial class MainViewModel
     {
         var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
         var callRevision = CallPolicyRevision;
-        bool Current() => nativeCurrent() && IsClipboardEligible(origin, callRevision);
+        var voiceCurrent = folderAnswerVoiceOperationCurrent;
+        bool Current() => nativeCurrent() && IsClipboardEligible(origin, callRevision)
+            && (origin != RequestOrigin.ActivatedVoice || voiceCurrent?.Invoke() == true);
         if (!FolderAnswerEligible(exactSource, origin, Current) || FolderRevision is not { } source)
         {
             return new(LocalFileAnswerOutcome.Denied);
         }
         var input = new HostRequest(new(Guid.NewGuid()), source.Review.Request.SessionId, source.Review.Request.TaskId, origin);
-        var target = LocalContextSessionTarget.ReviewedFresh(input, HostRequest.Create(origin));
+        var target = origin == RequestOrigin.ActivatedVoice ? folderAnswerVoiceActive!.Target
+            : LocalContextSessionTarget.ReviewedFresh(input, HostRequest.Create(origin));
+        input = target.SourceRequest;
         using var activity = HostActivity.BeginRoot(input, HostActivityLayer.Application, HostOperation.Request,
             [new ActivityLink(source.Review.Cause)]);
         var result = await folderAnswer!.PrepareAsync(exactSource, question, target, Current, token);
@@ -45,9 +49,12 @@ public sealed partial class MainViewModel
     {
         var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
         var callRevision = CallPolicyRevision;
-        bool Current() => nativeCurrent() && IsClipboardEligible(origin, callRevision);
+        var voiceCurrent = folderAnswerVoiceOperationCurrent;
+        bool Current() => nativeCurrent() && IsClipboardEligible(origin, callRevision)
+            && (origin != RequestOrigin.ActivatedVoice || voiceCurrent?.Invoke() == true);
         if (!FolderAnswerEligible(review.Source.Reference, origin, Current)
-            || !ReferenceEquals(FolderRevision, review.Source))
+            || !ReferenceEquals(FolderRevision, review.Source)
+            || origin == RequestOrigin.ActivatedVoice && !ReferenceEquals(folderAnswerVoiceActive!.Selected, review))
         {
             return LocalFileAnswerResult.Empty(LocalFileAnswerOutcome.Denied);
         }
@@ -65,7 +72,11 @@ public sealed partial class MainViewModel
     }
 
     private bool FolderAnswerEligible(LocalFolderReference exactSource, RequestOrigin origin, Func<bool> current) =>
-        !(HostActivity.HasScope && HostActivity.Current is null) && origin == RequestOrigin.LocalUi
+        !(HostActivity.HasScope && HostActivity.Current is null)
+        && (origin == RequestOrigin.LocalUi && folderAnswerVoiceActive is null || origin == RequestOrigin.ActivatedVoice
+            && folderAnswerVoiceActive is { } voice && voice.Source == exactSource
+            && folderAnswerVoiceOperationCurrent!()
+            && ReferenceEquals(HostActivity.Current?.Request, voice.Target.SourceRequest))
         && folderAnswer is not null && current() && FolderRevision is { } source && source.Reference == exactSource
         && (HostActivity.Current is not { } input || input.Request.InvocationId is null
             && input.Request.SessionId == source.Review.Request.SessionId && input.Request.TaskId == source.Review.Request.TaskId);

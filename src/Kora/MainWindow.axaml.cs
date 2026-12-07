@@ -541,6 +541,7 @@ public sealed partial class MainWindow : Window
             or nameof(MainViewModel.IsCancelTaskVisible)
             or nameof(MainViewModel.IsLocalModelSetupActive)
             or nameof(MainViewModel.IsPowerShellSetupActive)
+            or nameof(MainViewModel.IsCopilotCliSetupActive)
             or nameof(MainViewModel.IsResponseInteractionPending)
             or nameof(MainViewModel.HasResponseActions))
         {

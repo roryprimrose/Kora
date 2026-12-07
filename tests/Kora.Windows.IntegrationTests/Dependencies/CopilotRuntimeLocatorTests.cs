@@ -17,7 +17,8 @@ public sealed class CopilotRuntimeLocatorTests
         using var locator = Create(paths, [@"Q:\absent\GitHubCopilotCLI\copilot.exe", @"Q:\absent\WinGet\copilot.exe"]);
         var status = locator.Observe();
         status.State.Should().Be(CopilotRuntimeState.NotInstalled);
-        status.Message.Should().Contain("winget install GitHub.Copilot");
+        status.Message.Should().Contain("Install GitHub Copilot CLI");
+        status.UpdatablePath.Should().BeNull();
         (await locator.ResolveAsync(Token)).Should().BeNull();
     }
 
@@ -34,7 +35,16 @@ public sealed class CopilotRuntimeLocatorTests
         using var locator = Create(paths, [executable], version: version);
         var status = locator.Observe();
         status.State.Should().Be(expected);
-        if (expected == CopilotRuntimeState.Unsupported) { status.Message.Should().Contain("winget upgrade GitHub.Copilot"); }
+        if (version is "1.0.113")
+        {
+            status.Message.Should().Contain("too old").And.Contain("Update GitHub Copilot CLI");
+            status.UpdatablePath.Should().Be(executable, "only a verified older 1.x CLI is offered its own update");
+        }
+        else
+        {
+            status.UpdatablePath.Should().BeNull();
+            if (expected == CopilotRuntimeState.Unsupported) { status.Message.Should().Contain("isn't supported").And.Contain("winget install GitHub.Copilot"); }
+        }
         ((await locator.ResolveAsync(Token)) is not null).Should().Be(expected == CopilotRuntimeState.Ready);
     }
 
@@ -69,6 +79,7 @@ public sealed class CopilotRuntimeLocatorTests
         var status = locator.Observe();
         status.State.Should().Be(CopilotRuntimeState.Untrusted);
         status.Message.Should().Contain(executable).And.Contain("GitHub, Inc.");
+        status.UpdatablePath.Should().BeNull("an unverified binary is never run, even to update it");
         (await locator.ResolveAsync(Token)).Should().BeNull();
     }
 

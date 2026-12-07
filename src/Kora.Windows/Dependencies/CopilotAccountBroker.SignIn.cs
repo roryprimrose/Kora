@@ -35,9 +35,10 @@ public sealed partial class CopilotAccountBroker
 
     /// <summary>
     /// Step two of native sign-in: wait for the user to approve the code, confirm the account through the verified
-    /// runtime, then save the token pair in Windows Credential Manager and publish the catalogue.
+    /// runtime, then save the token pair in Windows Credential Manager and publish the catalogue. <paramref name="approved"/>
+    /// runs once GitHub approves the code, before the runtime confirms the account.
     /// </summary>
-    public async Task CompleteSignInAsync(CopilotSignInCode code, Func<bool> eligible, CancellationToken token)
+    public async Task CompleteSignInAsync(CopilotSignInCode code, Func<bool> eligible, CancellationToken token, Action? approved = null)
     {
         ArgumentNullException.ThrowIfNull(code);
         var issuer = RequireNative(eligible);
@@ -65,6 +66,7 @@ public sealed partial class CopilotAccountBroker
                 }
             }
             var record = new ProviderCredentialRecord(issued.AccessToken, null, issued.ExpiresAt, issued.RefreshToken, issued.RefreshExpiresAt);
+            approved?.Invoke();
             await AuthenticateCoreAsync(record, Kind.SignIn, eligible, issuer, token).ConfigureAwait(false);
             outcome = SecurityAuditOutcome.Succeeded;
         }
@@ -143,10 +145,12 @@ public sealed partial class CopilotAccountBroker
             var approved = await deployments.ResolveAsync(token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("No verified GitHub Copilot runtime is installed. No sign-in was attempted.");
             using var files = new CopilotVolatileSessionFiles(approved.WorkingDirectory);
-            using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
+            using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+            { MaxResponseContentBufferSize = 4 * 1024 * 1024 };
             ICopilotSdkClient? client = null;
             string login;
             IList<Model> models;
+            var step = "start";
             try
             {
                 client = create(new()
@@ -159,34 +163,49 @@ public sealed partial class CopilotAccountBroker
                     Plugins = new() { BuiltinDirectories = [] },
                     Observability = new() { LogLevel = CopilotLogLevel.None },
 #pragma warning disable MCPSDK001 // The account-management process has virtual session storage and no inference transport.
-                    Models = new() { RequestHandler = new CopilotSetupRequestHandler(http) },
+                    Models = new() { RequestHandler = new CopilotSetupRequestHandler(http,
+                        (method, host, reason) => SetupRequestRefused(logger, method, host, reason)) },
                     SessionFs = new() { InitialWorkingDirectory = approved.WorkingDirectory, SessionStatePath = approved.BaseDirectory,
                         Conventions = SessionFsSetProviderConventions.Windows,
                         Capabilities = new() { Sqlite = true, Binary = true } },
 #pragma warning restore MCPSDK001
                 });
                 heldClient = client;
+                step = "authenticate";
                 var authTask = client.AuthenticateAsync(token);
                 heldOperation = authTask;
                 var auth = await authTask.WaitAsync(token).ConfigureAwait(false);
-                if (!auth.IsAuthenticated || auth.AuthType is not ("token" or "env") || auth.Host is not ("github.com" or "https://github.com")
-                    || auth.Login is not { } confirmed || !Login().IsMatch(confirmed)
-                    || record.Subject is { } expected && !string.Equals(expected, confirmed, StringComparison.OrdinalIgnoreCase))
+                if (RejectionOf(auth, record.Subject) is { } reason)
                 {
                     rejected = true;
+                    AccountRejected(logger, reason, Bounded(auth.AuthType), Bounded(auth.Host));
                     throw new ProviderSignInRejectedException("GitHub signed you in, but Copilot didn't accept this account.");
                 }
+                var confirmed = auth.Login!;
                 login = confirmed;
+                step = "models";
                 var modelsTask = client.ModelsAsync(token);
                 heldOperation = modelsTask;
                 models = await modelsTask.WaitAsync(token).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not (OperationCanceledException or ProviderSignInRejectedException))
+            {
+                RuntimeStepFailed(logger, step, exception.GetType().Name, DescribeFailure(exception, record.Secret));
+                throw;
             }
             finally
             {
                 if (client is not null)
                 {
-                    await client.StopAsync().ConfigureAwait(false);
-                    await client.DisposeAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await client.StopAsync().ConfigureAwait(false);
+                        await client.DisposeAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (LogStopFailure(exception, record.Secret))
+                    {
+                        // Unreachable: the filter only records the failure and lets it propagate unchanged.
+                    }
                 }
                 await JoinOperationAsync().ConfigureAwait(false);
                 heldClient = null;
@@ -283,6 +302,44 @@ public sealed partial class CopilotAccountBroker
         return issuer;
     }
 
-    [GeneratedRegex(@"^[A-Za-z0-9-]{1,39}\z", RegexOptions.CultureInvariant, 100)]
+    /// <summary>Names the first failed account check without exposing the login or token.</summary>
+    internal static string? RejectionOf(GetAuthStatusResponse auth, string? expectedSubject) =>
+        !auth.IsAuthenticated ? "not-authenticated"
+        : auth.AuthType is not ("token" or "env") ? "auth-type"
+        : auth.Host is not ("github.com" or "https://github.com") ? "host"
+        : auth.Login is not { } login ? "login-missing"
+        : !Login().IsMatch(login) ? "login-format"
+        : expectedSubject is { } expected && !string.Equals(expected, login, StringComparison.OrdinalIgnoreCase) ? "subject-mismatch"
+        : null;
+
+    // Records a failed runtime shutdown without catching it, so the original propagation is unchanged.
+    private bool LogStopFailure(Exception exception, string secret)
+    {
+        if (exception is not OperationCanceledException)
+        { RuntimeStepFailed(logger, "stop", exception.GetType().Name, DescribeFailure(exception, secret)); }
+        return false;
+    }
+
+    // Auth type and host are runtime labels, not account content; bound them so a malformed value can't flood the log.
+    private static string Bounded(string? value) => value is null ? "(none)" : value.Length <= 40 ? value : value[..40] + "…";
+
+    /// <summary>
+    /// The runtime's error text for diagnostics: control characters removed, the sign-in token and anything shaped like a
+    /// GitHub token replaced, and bounded so a large response can't flood the log.
+    /// </summary>
+    internal static string DescribeFailure(Exception exception, string secret)
+    {
+        var text = exception.InnerException is { } inner ? exception.Message + " | " + inner.Message : exception.Message;
+        if (secret.Length > 0) { text = text.Replace(secret, "[token]", StringComparison.Ordinal); }
+        text = GitHubToken().Replace(text, "[token]");
+        text = new string([.. text.Select(character => char.IsControl(character) ? ' ' : character)]);
+        return text.Length <= 300 ? text : text[..300] + "…";
+    }
+
+    [GeneratedRegex(@"\b(?:gh[opsur]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,})", RegexOptions.CultureInvariant, 100)]
+    private static partial Regex GitHubToken();
+
+    // A GitHub login, or an Enterprise Managed User login: the normalized handle, one underscore and the enterprise short code.
+    [GeneratedRegex(@"^[A-Za-z0-9-]{1,39}(?:_[A-Za-z0-9]{1,39})?\z", RegexOptions.CultureInvariant, 100)]
     private static partial Regex Login();
 }

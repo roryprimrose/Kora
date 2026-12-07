@@ -626,7 +626,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         listeningStop = new(voiceRecognition, logger);
         RefreshCommand = CreateCommand(
             RefreshAsync,
-            () => !IsBusy && !IsLocalModelSetupActive && !IsPowerShellSetupActive);
+            () => !IsBusy && !IsLocalModelSetupActive && !IsPowerShellSetupActive && !IsCopilotCliSetupActive);
         RunTypedCommand = CreateCommand(
             RunTypedCommandAsync,
             () => CanRunTypedText(CommandText),
@@ -822,18 +822,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (SetProperty(ref isLocalModelSetupActive, value))
             {
-                OnPropertyChanged(nameof(CanInstallLocalModel));
-                OnPropertyChanged(nameof(CanInstallPowerShell));
-                RefreshCommand.NotifyCanExecuteChanged();
-
-
-
+                NotifySetupAvailability();
             }
         }
     }
 
     public bool CanInstallLocalModel => !IsBusy && !IsLocalModelSetupActive
-        && !IsPowerShellSetupActive;
+        && !IsPowerShellSetupActive && !IsCopilotCliSetupActive;
 
     public bool IsPowerShellSetupActive
     {
@@ -842,18 +837,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             if (SetProperty(ref isPowerShellSetupActive, value))
             {
-                OnPropertyChanged(nameof(CanInstallPowerShell));
-                OnPropertyChanged(nameof(CanInstallLocalModel));
-                RefreshCommand.NotifyCanExecuteChanged();
-
-
-
+                NotifySetupAvailability();
             }
         }
     }
 
     public bool CanInstallPowerShell => !IsBusy && !IsPowerShellSetupActive
-        && !IsLocalModelSetupActive;
+        && !IsLocalModelSetupActive && !IsCopilotCliSetupActive;
 
     public string PowerShellSetupStatus
     {
@@ -895,7 +885,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     /// <summary>Dependencies without their own setup card, so each readiness item is shown once.</summary>
     public IReadOnlyList<DependencyStatus> OtherDependencies =>
-        [.. Dependencies.Where(status => status != LocalModelDependency && status != PowerShellDependency)];
+        [.. Dependencies.Where(status => status != LocalModelDependency && status != PowerShellDependency
+            && status != CopilotCliDependency)];
 
     public IReadOnlyList<CommandDefinition> Commands => commandCatalog.GetCommands(AssistantName);
 
@@ -1865,6 +1856,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 RunTypedCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(CanInstallLocalModel));
                 OnPropertyChanged(nameof(CanInstallPowerShell));
+                OnPropertyChanged(nameof(CanInstallCopilotCli));
                 PreviewVoiceCommand.NotifyCanExecuteChanged();
                 ApplyAssistantNameCommand.NotifyCanExecuteChanged();
 
@@ -2298,7 +2290,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 progress,
                 cancellation.Token);
 
-            ApplyPowerShellStatus(status);
+            UpsertDependencyStatus(status, value => PowerShellSetupStatus = value);
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
             ShowInformation("PowerShell 7 is ready.", status.Detail);
         }
@@ -2472,6 +2464,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (IsPowerShellSetupActive)
         {
             ShowInformation("PowerShell setup is running.", "Wait for setup to finish before refreshing readiness.");
+            return;
+        }
+        if (IsCopilotCliSetupActive)
+        {
+            ShowInformation("GitHub Copilot CLI setup is running.", "Wait for setup to finish before refreshing readiness.");
             return;
         }
         if (IsLocalModelSetupActive)
@@ -2770,6 +2767,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             PowerShellSetupStatus = powerShell.Detail;
         }
 
+        if (CopilotCliDependency is { } copilotCli)
+        {
+            CopilotCliSetupStatus = copilotCli.Detail;
+        }
+
         NotifyDependencyCards();
     }
 
@@ -2777,12 +2779,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     {
         OnPropertyChanged(nameof(ShouldOfferLocalModelSetup));
         OnPropertyChanged(nameof(ShouldOfferPowerShellSetup));
+        OnPropertyChanged(nameof(ShouldOfferCopilotCliSetup));
         OnPropertyChanged(nameof(LocalModelDependency));
         OnPropertyChanged(nameof(PowerShellDependency));
+        OnPropertyChanged(nameof(CopilotCliDependency));
+        OnPropertyChanged(nameof(CopilotCliSetupAction));
+        OnPropertyChanged(nameof(IsCopilotAccountActionAvailable));
         OnPropertyChanged(nameof(OtherDependencies));
+        NotifyCopilotSetup();
     }
 
-    private void ApplyPowerShellStatus(DependencyStatus status)
+    private void UpsertDependencyStatus(DependencyStatus status, Action<string> setStatusText)
     {
         dependencyBootstrapper.RecordObservation(status);
         var previous = Dependencies.FirstOrDefault(item =>
@@ -2796,8 +2803,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             Dependencies[Dependencies.IndexOf(previous)] = status;
         }
 
-        PowerShellSetupStatus = status.Detail;
-
+        setStatusText(status.Detail);
         NotifyDependencyCards();
     }
 
@@ -4583,6 +4589,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             await powerShellSetupCancellation.CancelAsync();
             ShowInformation("Cancelling PowerShell setup.", "The approved installation is stopping.");
+        }
+        else if (copilotCliSetupCancellation is not null)
+        {
+            // Show progress before cancelling so the installer's final outcome message cannot be overwritten.
+            ShowInformation("Cancelling GitHub Copilot CLI setup.", "The approved installation is stopping.");
+            await copilotCliSetupCancellation.CancelAsync();
         }
         else if (localModelCancellation is not null)
         {

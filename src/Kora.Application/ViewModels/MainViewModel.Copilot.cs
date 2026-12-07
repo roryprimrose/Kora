@@ -17,14 +17,20 @@ public sealed partial class MainViewModel
 
     public string CopilotAccountAction => isCopilotSignedIn ? "Sign out of GitHub Copilot" : "Sign in with GitHub";
 
-    /// <summary>The native Copilot account owner publishes its current content-free state.</summary>
-    public void PublishCopilotAccount(bool signedIn, string status)
+    /// <summary>
+    /// The native Copilot account owner publishes its current content-free state. <paramref name="needsAttention"/> marks a
+    /// signed-out status the user must act on, such as an expired sign-in, rather than the ordinary "Not signed in".
+    /// </summary>
+    public void PublishCopilotAccount(bool signedIn, string status, bool needsAttention = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
         copilotAccountStatus = status;
         isCopilotSignedIn = signedIn;
+        copilotAccountNeedsAttention = !signedIn && needsAttention;
         OnPropertyChanged(nameof(CopilotAccountStatus));
         OnPropertyChanged(nameof(IsCopilotSignedIn));
         OnPropertyChanged(nameof(CopilotAccountAction));
+        OnPropertyChanged(nameof(IsCopilotAccountActionAvailable));
+        NotifyCopilotSetup();
     }
 }

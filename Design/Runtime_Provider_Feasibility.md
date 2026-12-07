@@ -166,6 +166,19 @@ Production qualification and Gate 0 remain open. There is no automatic install,
 ambient sign-in, monetary cap, proven containment or general hosted fallback.
 The [user guide](../docs/copilot-requests.md) owns the complete interaction.
 
+Per the [in-app Copilot setup decision](Decision_Register.md#in-app-copilot-cli-setup-and-sign-in---2026-12-07),
+the [CLI setup service](../src/Kora.Windows/Dependencies/CopilotCliSetupService.cs)
+offers a user-confirmed, audited install or update from Settings and Readiness:
+a fresh per-user `winget install --id GitHub.Copilot`, or the verified older
+runtime's own `copilot update stable`. Either path re-runs the locator; nothing
+newly written is trusted without the same signature and version checks. Sign-in
+runs in place in Settings, Providers, accepts Enterprise Managed User logins
+(`handle_shortcode`), and the
+[account-setup boundary](../src/Kora.Windows/Dependencies/CopilotSetupRequestHandler.cs)
+forwards only a read-only HTTPS `GET` of `/meta` or `/models` on a Copilot API
+host. Every other runtime request, including all inference, is refused and logged
+with only its method, host and failed check.
+
 ### Explicit native Ollama live evaluation
 
 Removed 2026-12-04. Local answers use the installed Ollama model chosen for the

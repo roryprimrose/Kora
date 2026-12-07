@@ -351,6 +351,13 @@ unchanged; pending-only clear neither renews nor replays it.
 Normal capacity, message, byte, budget and resource limits still apply
 ([review fences](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
 
+Reusing an expired request's saved text stays a native fresh-request review; replaying expired text by voice is intentionally unavailable.
+To reach the same outcome by voice, speak the request again through the
+[addressed-request review](commands.md#address-an-exact-chat-by-name), then use
+`session request confirm` to create a new request under fresh activated-voice
+admission, or `session request cancel` to submit nothing. This never replays,
+renews or reuses the old text.
+
 ## Answers not marked reviewed
 
 Return to the exact conversation in the expanded, Sessions or compact view. Expand **Answers not marked reviewed**, then:
@@ -785,6 +792,7 @@ If failure, cancellation or uncertainty also held the lane, its separate
 approval or clears source, privacy, permission, storage or expiry requirements.
 Original authorization deadlines keep running while held. Expired requests
 are denied, not renewed or replayed; submit and review a fresh request.
+For the [documented native exception](#review-expired-local-text-as-a-new-ordinary-request), voice reaches the same outcome by speaking the request again through addressed-request review, not by reusing expired text.
 Other conversations and unsent text are unaffected, Done is not resumed and
 pause/release does not renew session activity or change history/context.
 The manual holder is current-run only; restarting never restores permission or

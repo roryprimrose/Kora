@@ -106,7 +106,10 @@ internal sealed class WorkspaceSurfaceCommandController(
                 case WorkspaceSurfaceTarget.OpenNamedConversation:
                     await sessions.OpenNamedConversationAsync(navigation.ConversationName
                         ?? throw new InvalidOperationException("An exact readable conversation name is required."),
-                        navigation.Origin, Admitted);
+                        navigation.Origin, Admitted, navigation.VoiceChoice);
+                    break;
+                case WorkspaceSurfaceTarget.NamedConversationChoice:
+                    await sessions.ChooseNamedConversationAsync(navigation.ChoiceNumber, navigation.Origin, Admitted);
                     break;
                 case WorkspaceSurfaceTarget.Details:
                 case WorkspaceSurfaceTarget.HideDetails:

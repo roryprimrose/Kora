@@ -7,6 +7,31 @@ namespace Kora.Core.UnitTests.Commands;
 public sealed partial class WorkspaceSurfaceCommandTests
 {
     [Theory]
+    [InlineData("conversation choice 1", 1)]
+    [InlineData("Nova, conversation choice 25", 25)]
+    [InlineData(" CONVERSATION CHOICE cancel ", null)]
+    public void ConversationChoicesUseOnlyTheDisplayedNumberOrCancel(string text, int? number)
+    {
+        var parsed = WorkspaceSurfaceCommand.Parse(text, "Nova")!;
+        parsed.Target.Should().Be(WorkspaceSurfaceTarget.NamedConversationChoice);
+        parsed.ChoiceNumber.Should().Be(number);
+        parsed.ConversationName.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("conversation choice")]
+    [InlineData("conversation choice 0")]
+    [InlineData("conversation choice 26")]
+    [InlineData("conversation choice 01")]
+    [InlineData("conversation choice +1")]
+    [InlineData("conversation choice 1.0")]
+    [InlineData("conversation choice 1 extra")]
+    [InlineData("conversation choice cancel!")]
+    [InlineData("conversation choice 1\n")]
+    public void InvalidConversationChoiceCannotBecomeAnOrdinaryRequest(string text) =>
+        WorkspaceSurfaceCommand.Parse(text, "Nova")!.Target.Should().Be(WorkspaceSurfaceTarget.Invalid);
+
+    [Theory]
     [InlineData("open conversation \"Planning\"")]
     [InlineData("read conversation \"Planning\"")]
     [InlineData("Nova, OPEN CONVERSATION \"Planning\"")]

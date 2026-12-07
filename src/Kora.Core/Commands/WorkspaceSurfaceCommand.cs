@@ -4,7 +4,7 @@ using Kora.Core.Hosting;
 namespace Kora.Core.Commands;
 
 public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int? SessionPosition = null,
-    SessionName? ConversationName = null, string? ObservationName = null)
+    SessionName? ConversationName = null, string? ObservationName = null, int? ChoiceNumber = null)
 {
     /// <summary>Position zero denotes the last row of the presented page; positive positions count from its top.</summary>
     public const int LastSessionPosition = 0;
@@ -53,7 +53,9 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
     public static IReadOnlyList<string> FixedPhrases { get; } =
         Array.AsReadOnly(Routes.Select(route => route.Phrase)
             .Concat(Ordinals.Select(ordinal => "select the " + ordinal + " session"))
-            .Concat(["select the top session", "select the last session"]).ToArray());
+            .Concat(["select the top session", "select the last session", "conversation choice cancel"])
+            .Concat(Enumerable.Range(1, 25).Select(number => "conversation choice "
+                + number.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray());
 
     public static WorkspaceSurfaceCommand? Parse(string input, string assistantName)
     {
@@ -62,6 +64,19 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
         if (!FixedPhrases.Contains(text, StringComparer.OrdinalIgnoreCase))
         {
             text = ArtifactCommandRouter.RemoveActivationPrefix(text, assistantName);
+        }
+        if (text.StartsWith("conversation choice", StringComparison.OrdinalIgnoreCase))
+        {
+            if (input.Any(char.IsControl)) { return new(WorkspaceSurfaceTarget.Invalid); }
+            if (string.Equals(text, "conversation choice cancel", StringComparison.OrdinalIgnoreCase))
+            { return new(WorkspaceSurfaceTarget.NamedConversationChoice); }
+            foreach (var number in Enumerable.Range(1, 25))
+            {
+                if (string.Equals(text, "conversation choice "
+                    + number.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase))
+                { return new(WorkspaceSurfaceTarget.NamedConversationChoice, ChoiceNumber: number); }
+            }
+            return new(WorkspaceSurfaceTarget.Invalid);
         }
         if (text.StartsWith("open conversation", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("read conversation", StringComparison.OrdinalIgnoreCase))

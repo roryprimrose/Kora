@@ -197,14 +197,17 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         Kora.Application.Presentation.AudioPlaybackSettings? audioPlaybackSettings = null,
         ProviderProfileConfigurationService? providerProfileConfiguration = null,
         MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null,
-        bool enableOutputChoices = false)
+        bool enableOutputChoices = false,
+        ConversationalReplyConfigurationService? conversationalReplies = null,
+        InCallFeedbackConfigurationService? inCallFeedbackConfiguration = null)
     {
         using var setup = BeginPhase(NativeFixturePhase.Setup);
         await setup.RunAsync(() => InitializeCoreAsync(webPageGet, webSummary, callState, dispatcher,
             modelProbe, speechComponentSetup, ordinaryDeadlineConfiguration, conversationExecution,
             speechSetupComparison, logonStartupConfiguration, detailPresentationConfiguration, startupPresentationConfiguration,
             voiceRecognition, speechInputConfiguration, foregroundPtt, voiceCaptureTimingConfiguration, quietHoursConfiguration,
-            audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices));
+            audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices,
+            conversationalReplies, inCallFeedbackConfiguration));
     }
 
     private async Task InitializeCoreAsync(Kora.Tools.Network.WebPageGet? webPageGet,
@@ -225,7 +228,9 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         Kora.Application.Presentation.AudioPlaybackSettings? audioPlaybackSettings,
         ProviderProfileConfigurationService? providerProfileConfiguration,
         MarkdownDisplayConfigurationService? markdownDisplayConfiguration,
-        bool enableOutputChoices)
+        bool enableOutputChoices,
+        ConversationalReplyConfigurationService? conversationalReplies,
+        InCallFeedbackConfigurationService? inCallFeedbackConfiguration)
     {
         if (initialized) { throw new InvalidOperationException("A fixture session may be initialized only once."); }
         using (var context = BeginPhase(NativeFixturePhase.Context))
@@ -307,6 +312,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             audioPlaybackSettings ?? new Kora.Application.Presentation.AudioPlaybackSettings(dispatcher ?? new AvaloniaUiDispatcher(),
                 NullLogger<Kora.Application.Presentation.AudioPlaybackSettings>.Instance),
             speechTextConfiguration: captionConfiguration,
+            inCallFeedbackConfiguration: inCallFeedbackConfiguration,
             webPageGet: webPageGet, speechComponentSetup: speechComponentSetup,
             ordinaryDeadlineConfiguration: ordinaryDeadlineConfiguration,
             conversationExecution: conversationExecution,
@@ -319,6 +325,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             quietHoursConfiguration: quietHoursConfiguration,
             providerProfileConfiguration: providerProfileConfiguration,
             markdownDisplayConfiguration: markdownDisplayConfiguration,
+            conversationalReplies: conversationalReplies,
             outputConfiguration: outputAdmission is null ? null
                 : new OutputDeviceConfigurationService(audioPreferences, outputCatalog, outputAdmission, Audit, speech),
             responseModeConfiguration: outputAdmission is null ? null

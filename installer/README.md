@@ -20,6 +20,8 @@ From the repository root on Windows with the pinned .NET SDK:
 The script restores locked dependencies, enforces the solution licence gate,
 publishes the framework-dependent application and self-contained bootstrapper,
 then builds an embedded-cabinet MSI and a Burn EXE. Both use WiX **7.0.0**.
+The managed bootstrapper API is independently pinned to **7.0.1**; its reviewed
+EULA is unchanged from 7.0.0.
 Every attempt uses a fresh `artifacts/installer/build-<id>` staging directory;
 failed attempts do not overwrite earlier candidates.
 

@@ -20,6 +20,7 @@ $before = @(if (Test-Path -LiteralPath $staging) { Get-ChildItem -LiteralPath $s
 $savedActions = $env:GITHUB_ACTIONS
 $env:GITHUB_ACTIONS = $null
 $script:compilerCalls = 0
+$dotnetExecutable = (Get-Command dotnet -CommandType Application).Source
 
 # Invalid fixtures must be refused before any restore, publish or WiX build.
 function dotnet {
@@ -50,6 +51,56 @@ function Assert-RejectedBeforePackaging {
 
 try {
     New-Item -ItemType Directory -Path $fixture | Out-Null
+    $assetProject = Join-Path $fixture 'asset-exclusion.proj'
+    $buildTargets = [Security.SecurityElement]::Escape((Join-Path $root 'Directory.Build.targets'))
+    foreach ($case in @(
+        @{ target = 'ResolvePackageAssets'; item = 'NativeCopyLocalItems'; path = 'allowed.dll'; package = 'Allowed.Package'; reject = $false },
+        @{ target = 'ResolvePackageAssets'; item = 'NativeCopyLocalItems'; path = 'soft_oal.dll'; package = 'Silk.NET.OpenAL.Soft.Native'; reject = $true },
+        @{ target = 'ComputeFilesToPublish'; item = 'ResolvedFileToPublish'; path = 'renamed.dll'; package = 'Silk.NET.OpenAL.Soft.Native'; reject = $true },
+        @{ target = 'ComputeFilesToPublish'; item = 'ResolvedFileToPublish'; path = 'nested\SOFT_OAL.DLL'; package = ''; reject = $true },
+        @{ target = 'ComputeFilesToPublish'; item = 'ResolvedFileToPublish'; path = 'renamed.dll'; package = 'Silk.NET.OpenAL.Soft.Native'; reject = $true; prior = $true }
+    )) {
+        $priorTarget = if ($case.ContainsKey('prior')) { '<Target Name="ResolvePackageAssets" />' } else { '' }
+        $selection = if ($case.ContainsKey('prior')) { "ResolvePackageAssets;$($case.target)" } else { $case.target }
+        [IO.File]::WriteAllText($assetProject, @"
+<Project>
+  <Import Project="$buildTargets" />
+  $priorTarget
+  <Target Name="$($case.target)">
+    <ItemGroup>
+      <$($case.item) Include="$($case.path)">
+        <NuGetPackageId>$($case.package)</NuGetPackageId>
+      </$($case.item)>
+    </ItemGroup>
+  </Target>
+</Project>
+"@)
+        $output = & $dotnetExecutable msbuild $assetProject -nologo "-target:$selection" 2>&1
+        $exitCode = $LASTEXITCODE
+        if ($case.reject) {
+            if ($exitCode -eq 0 -or ($output -join "`n") -notlike '*OpenAL native assets are not admitted*') {
+                throw "OpenAL asset exclusion did not reject $($case.item): $output"
+            }
+        }
+        elseif ($exitCode -ne 0) {
+            throw "An unrelated native asset was rejected: $output"
+        }
+    }
+    foreach ($framework in @('net11.0', 'net11.0-windows10.0.19041.0')) {
+        $evaluation = & $dotnetExecutable msbuild $assetProject -nologo `
+            "-property:TargetFramework=$framework" -getItem:PackageReference
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot evaluate the shared OpenAL asset exclusion.' }
+        $references = @(($evaluation | Out-String | ConvertFrom-Json).Items.PackageReference |
+            Where-Object Identity -eq 'Silk.NET.OpenAL.Soft.Native')
+        if ($framework -eq 'net11.0') {
+            if ($references.Count -ne 0) { throw 'The Windows-only exclusion added a native dependency to a portable project.' }
+        }
+        elseif ($references.Count -ne 1 -or $references[0].ExcludeAssets -ne 'all' -or
+            $references[0].PrivateAssets -ne 'all') {
+            throw 'A Windows consumer did not receive the shared private OpenAL asset exclusion.'
+        }
+    }
+    Remove-Item -LiteralPath $assetProject
     $binary = Join-Path $fixture 'Kora.dll'
     $hidden = Join-Path $fixture '.hidden-notice'
     [IO.File]::WriteAllText($binary, 'Synthetic application bytes; never compiled or executed.')
@@ -58,6 +109,23 @@ try {
     Write-FixtureManifest
     & (Join-Path $PSScriptRoot 'Test-InstallerPayload.ps1') -PayloadPath $fixture `
         -Version $version -SourceRevision $source
+
+    $nested = Join-Path $fixture 'runtimes'
+    New-Item -ItemType Directory -Path $nested | Out-Null
+    foreach ($name in @('soft_oal.dll', 'OpenAL32.dll', 'libopenal.so', 'libopenal.dylib')) {
+        $unsupported = Join-Path $nested $name
+        [IO.File]::WriteAllText($unsupported, 'Synthetic excluded native bytes; never loaded.')
+        Assert-RejectedBeforePackaging '*OpenAL native assets are not admitted*'
+        $manifestRejected = $false
+        try { Write-FixtureManifest }
+        catch {
+            if ($_.Exception.Message -notlike '*OpenAL native assets are not admitted*') { throw }
+            $manifestRejected = $true
+        }
+        if (-not $manifestRejected) { throw 'Manifest regeneration admitted excluded OpenAL native assets.' }
+        Remove-Item -LiteralPath $unsupported
+    }
+    Remove-Item -LiteralPath $nested
 
     [IO.File]::WriteAllText($binary, 'Changed application bytes.')
     Assert-RejectedBeforePackaging '*Application payload digest mismatch*'
@@ -84,7 +152,7 @@ try {
     Assert-RejectedBeforePackaging '*Application payload version or source revision*'
     Remove-Item -LiteralPath $manifestPath
     Assert-RejectedBeforePackaging '*payload-manifest.json*'
-    Write-Host 'Payload contract tests passed: tracked MSI authoring, exact/hidden bytes, changed/removed/added files, version/source mismatch and missing manifest; no compiler invocation or installer staging.'
+    Write-Host 'Payload contract tests passed: build/publish OpenAL exclusions, nested forbidden native assets, manifest-regeneration refusal, tracked MSI authoring, exact/hidden bytes, changed/removed/added files, version/source mismatch and missing manifest; no compiler invocation or installer staging.'
 }
 finally {
     $env:GITHUB_ACTIONS = $savedActions

@@ -38,7 +38,7 @@ public sealed partial class SessionRoutingTests
             destinations.SelectedItem!.ToString().Should().Be(expectedNew);
             var text = window.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text ?? string.Empty).ToArray();
             text.Should().Contain(item => item.Contains("A new conversation is proposed", StringComparison.Ordinal)
-                && item.Contains("idle longer than your new-chat setting. It was last used 3 hours ago.", StringComparison.Ordinal)
+                && item.Contains("idle longer than your new-session setting. It was last used 3 hours ago.", StringComparison.Ordinal)
                 && item.Contains("one-off", StringComparison.Ordinal) == classifiedOneOff);
             f.Matches.Should().Be(1);
             Click(window, "RoutingSubmit");

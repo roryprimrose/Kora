@@ -165,7 +165,7 @@ public sealed partial class SessionsConversationTests
                 window.Sources.SelectedIndex = 0;
                 await Click("Refresh existing Active conversations");
                 window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<object>()
-                    .Single(item => string.Equals(item.ToString(), "Original planning", StringComparison.Ordinal));
+                    .Single(item => item.ToString()!.EndsWith(". Original planning", StringComparison.Ordinal));
                 window.ProposeAgent.IsChecked = true;
                 window.Request.Text.Should().Be(original);
                 await Click("Read selected primary metadata and preview exact shared fields");

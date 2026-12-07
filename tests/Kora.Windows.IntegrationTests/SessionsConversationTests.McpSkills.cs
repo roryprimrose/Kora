@@ -79,8 +79,7 @@ public sealed partial class SessionsConversationTests
                 native.Main.BindVoiceOwnershipGate(static () => true);
                 await native.Main.SetVoiceConsentAsync(true);
                 await native.Main.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser);
-                await native.Main.ToggleListeningCommand.ExecuteAsync();
-                native.Main.IsVoiceEnabled.Should().BeTrue(native.Main.Transcript);
+                native.Main.IsVoiceEnabled.Should().BeTrue("listening enabled by consent stays on after a rename; " + native.Main.Transcript);
             }
             using var questionHost = new NativeQuestionHost(f.Store, f.Time, NullLogger<NativeQuestionViewModel>.Instance);
             questionHost.BindPrivateRevision(static () => 1);

@@ -191,7 +191,10 @@ specialist setup/account and native question/review workflows still have
 separate surfaces; dedicated editors are not yet fully consolidated. **Session management** now opens its complete controls inside this same window, sharing the selected session and unsent message with Chat ([management view](../src/Kora/SessionsManagementView.axaml)).
 
 Collapse keeps the selected conversation as the compact chat. If no chat is
-selected, the compact window opens your most recently used Active chat. Expand
+selected, the compact window opens your most recently used Active chat. The
+compact window has no session list: select the chat title to choose another
+session from the list, or choose **New chat** at the top to start one
+([switcher](../src/Kora/SessionInteractionView.axaml)). Expand
 returns to the same conversation ([mode switching](../src/Kora/ResponseWindow.Sessions.cs)).
 
 ## Kora's replies and status line
@@ -350,6 +353,13 @@ cancel it after its separate confirmation. The historical expired source stays
 unchanged; pending-only clear neither renews nor replays it.
 Normal capacity, message, byte, budget and resource limits still apply
 ([review fences](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
+
+Reusing an expired request's saved text stays a native fresh-request review; replaying expired text by voice is intentionally unavailable.
+To reach the same outcome by voice, speak the request again through the
+[addressed-request review](commands.md#address-an-exact-chat-by-name), then use
+`session request confirm` to create a new request under fresh activated-voice
+admission, or `session request cancel` to submit nothing. This never replays,
+renews or reuses the old text.
 
 ## Answers not marked reviewed
 
@@ -785,6 +795,7 @@ If failure, cancellation or uncertainty also held the lane, its separate
 approval or clears source, privacy, permission, storage or expiry requirements.
 Original authorization deadlines keep running while held. Expired requests
 are denied, not renewed or replayed; submit and review a fresh request.
+For the [documented native exception](#review-expired-local-text-as-a-new-ordinary-request), voice reaches the same outcome by speaking the request again through addressed-request review, not by reusing expired text.
 Other conversations and unsent text are unaffected, Done is not resumed and
 pause/release does not renew session activity or change history/context.
 The manual holder is current-run only; restarting never restores permission or

@@ -6,6 +6,69 @@ namespace Kora.Core.UnitTests.Context;
 public sealed class LocalFileCommandTests
 {
     [Theory]
+    [InlineData("confirm folder answer", LocalFileOperation.ConfirmFolderAnswer)]
+    [InlineData("cancel folder answer", LocalFileOperation.CancelFolderAnswer)]
+    [InlineData("confirm folder answer now", LocalFileOperation.Invalid)]
+    [InlineData("cancel folder answer please", LocalFileOperation.Invalid)]
+    [InlineData("answer folder question private", LocalFileOperation.Invalid)]
+    [InlineData("choose folder excerpts 1", LocalFileOperation.Invalid)]
+    public void FolderAnswerReservesExactConfirmationAndLiteralDispatch(string text, LocalFileOperation operation) =>
+        LocalFileCommand.Parse(text)!.Operation.Should().Be(operation);
+
+    [Theory]
+    [InlineData("answer folder question ")]
+    [InlineData("Kora, ANSWER FOLDER QUESTION ")]
+    public void FolderAnswerPreservesExactLiteralQuestion(string prefix)
+    {
+        const string literal = "  PrIvAtE e\u0301界 + \"quoted\" -- path\\text?  ";
+        var command = LocalFileCommand.ParseSearch(prefix + literal, "Kora")!;
+        command.Operation.Should().Be(LocalFileOperation.FolderAnswerQuestion);
+        command.Query.Should().Be(literal);
+        command.ToString().Should().NotContain(literal);
+    }
+
+    [Theory]
+    [InlineData("answer folder question")]
+    [InlineData("answer folder question ")]
+    [InlineData("answer folder question !!!")]
+    [InlineData("answer folder question private\ntext")]
+    [InlineData("answer folder question\tprivate")]
+    public void InvalidFolderQuestionNeverFallsThroughToNormalizedDispatch(string text)
+    {
+        var command = LocalFileCommand.ParseSearch(text, "Kora")!;
+        command.Operation.Should().Be(LocalFileOperation.FolderAnswerQuestion);
+        command.Query.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(256, true)]
+    [InlineData(257, false)]
+    public void FolderQuestionUsesSharedLiteralLimits(int length, bool valid) =>
+        (LocalFileCommand.ParseSearch("answer folder question " + "a".PadRight(length), "Kora")!.Query is not null)
+            .Should().Be(valid);
+
+    [Theory]
+    [InlineData("choose folder excerpts 1,3,8", true)]
+    [InlineData("Kora, CHOOSE FOLDER EXCERPTS 8,1", true)]
+    [InlineData("choose folder excerpts", false)]
+    [InlineData("choose folder excerpts ", false)]
+    [InlineData("choose folder excerpts\t1", false)]
+    [InlineData("choose folder excerpts 0", false)]
+    [InlineData("choose folder excerpts 9", false)]
+    [InlineData("choose folder excerpts -1", false)]
+    [InlineData("choose folder excerpts 1,1", false)]
+    [InlineData("choose folder excerpts 1, 2", false)]
+    [InlineData("choose folder excerpts 1,", false)]
+    [InlineData("choose folder excerpts 1,2,3,4,5,6,7,8,1", false)]
+    public void FolderChoiceAdmitsOnlyDistinctBoundedDisplayedNumbers(string text, bool valid)
+    {
+        var command = LocalFileCommand.ParseSearch(text, "Kora")!;
+        command.Operation.Should().Be(LocalFileOperation.ChooseFolderExcerpts);
+        (command.ExcerptNumbers is not null).Should().Be(valid);
+        if (valid) { command.ExcerptNumbers!.Should().OnlyHaveUniqueItems(); }
+    }
+
+    [Theory]
     [InlineData("confirm file answer", LocalFileOperation.ConfirmAnswer)]
     [InlineData("cancel file answer", LocalFileOperation.CancelAnswer)]
     [InlineData("confirm file answer now", LocalFileOperation.Invalid)]

@@ -11,6 +11,39 @@ namespace Kora.Core.UnitTests.Context;
 
 public sealed class FolderAnswerTests
 {
+    [Fact]
+    public void VoiceReviewPreservesExactFreshTargetSourceAndChosenEvidence()
+    {
+        var native = Review();
+        var input = native.Target.SourceRequest;
+        var voice = new HostRequest(input.RequestId, input.SessionId, input.TaskId, RequestOrigin.ActivatedVoice);
+        var target = LocalContextSessionTarget.ReviewedFresh(voice, HostRequest.Create(RequestOrigin.ActivatedVoice));
+        var raw = new FolderAnswerReview(native.Source, native.Question, native.Search, target);
+        raw.IsUserSelected.Should().BeFalse();
+        raw.TryConsume().Should().BeFalse();
+        var selected = raw.SelectEvidence([raw.Search.Citations[1]]);
+        selected.Target.Should().BeSameAs(target);
+        selected.Target.SourceRequest.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        selected.Search.Citations.Should().Equal(raw.Search.Citations[1]);
+        var context = new FolderAnswerContext(selected, target.Request, new(1), DateTimeOffset.UnixEpoch);
+        context.Envelope.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        context.Envelope.Tools.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VoiceReviewRequiresDistinctReviewedFreshTarget(bool existing)
+    {
+        var native = Review();
+        var input = native.Target.SourceRequest;
+        var voice = new HostRequest(input.RequestId, input.SessionId, input.TaskId, RequestOrigin.ActivatedVoice);
+        var target = existing ? LocalContextSessionTarget.Existing(voice, HostRequest.Create(RequestOrigin.ActivatedVoice), new(1))
+            : LocalContextSessionTarget.ReviewedFresh(voice);
+        var create = () => new FolderAnswerReview(native.Source, native.Question, native.Search, target);
+        create.Should().Throw<InvalidDataException>();
+    }
+
     private static FolderAnswerReview Review(string text = "# Header\r\nalpha marker", int files = 2)
     {
         var request = HostRequest.Create(RequestOrigin.LocalUi);
@@ -207,6 +240,7 @@ public sealed class FolderAnswerTests
             _ => input,
         };
         target = LocalContextSessionTarget.ReviewedFresh(input, HostRequest.Create(input.Origin));
+        if (string.Equals(defect, "origin", StringComparison.Ordinal)) { target = LocalContextSessionTarget.ReviewedFresh(input); }
         var create = () => new FolderAnswerReview(review.Source,
             string.Equals(defect, "question", StringComparison.Ordinal) ? "!!!" : review.Question, search, target);
         create.Should().Throw<InvalidDataException>();

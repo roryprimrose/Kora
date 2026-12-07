@@ -22,5 +22,9 @@ public sealed class FolderAnswerGuideTests
             .And.Contain("immutable, volatile snapshot").And.Contain("not a named knowledge source")
             .And.Contain("actual provider work and asynchronous lease disposal")
             .And.Contain("No tools, hosted fallback").And.Contain("no model invocation");
+        guide.Should().Contain("answer folder question").And.Contain("choose folder excerpts 1,3")
+            .And.Contain("confirm folder answer").And.Contain("cancel folder answer")
+            .And.Contain("No excerpt is chosen implicitly").And.Contain("source text and the answer are not saved")
+            .And.Contain("does not speak the path, question, excerpts or answer").And.Contain("generic");
     }
 }

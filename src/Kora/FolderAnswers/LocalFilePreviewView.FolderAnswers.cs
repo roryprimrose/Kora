@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Controls;
 using Kora.Core.Context;
 using Kora.Core.Context.FolderAnswers;
@@ -22,6 +23,7 @@ internal sealed partial class LocalFilePreviewView
     private ListBox? folderAnswerCandidates;
     private FolderAnswerReview? folderAnswerReview;
     private long folderAnswerGeneration;
+    private Func<MainViewModel.LocalFolderAnswerVoiceEventArgs, bool>? prepareVoiceFolderAnswer;
 
     private void ShowFolderAnswer(DockPanel body, LocalFolderRevision source,
         Func<string, Func<bool>, CancellationToken, Task<FolderAnswerPreparation>> prepare,
@@ -51,7 +53,12 @@ internal sealed partial class LocalFilePreviewView
         {
             Height = 140,
             SelectionMode = SelectionMode.Multiple | SelectionMode.Toggle,
-            ItemTemplate = rows.ItemTemplate,
+            ItemTemplate = new FuncDataTemplate<LocalFileCitation>((citation, _) => new NamedTextBlock
+            {
+                Text = citation is null ? string.Empty
+                    : $"{folderAnswerReview?.RetrievedSearch.Citations.ToList().IndexOf(citation) + 1}. {DescribeCitation(citation)}",
+                TextWrapping = TextWrapping.Wrap,
+            }),
         };
         folderAnswerCandidates = candidates;
         AutomationProperties.SetName(candidates, "Choose whole retrieved folder excerpts for model context; none selected by default");
@@ -62,6 +69,9 @@ internal sealed partial class LocalFilePreviewView
         FolderAnswerReview? reviewed = null;
         var busy = false;
         var confirmed = false;
+        FolderAnswerPreparation? lastPreparation = null;
+        LocalFileAnswerResult? lastAnswer = null;
+        Action? voiceReviewStarting = null;
         bool Current() => isCurrent() && ReferenceEquals(folderAnswerSelection, selection);
         void InvalidateChosen()
         {
@@ -99,6 +109,8 @@ internal sealed partial class LocalFilePreviewView
             Invalidate();
             confirmed = false;
             var generation = folderAnswerGeneration;
+            voiceReviewStarting?.Invoke();
+            voiceReviewStarting = null;
             bool Admitted() => Current() && generation == folderAnswerGeneration;
             busy = true;
             reviewButton.IsEnabled = false;
@@ -108,6 +120,7 @@ internal sealed partial class LocalFilePreviewView
             {
                 var result = await prepare(question.Text ?? string.Empty, Admitted, cancellation.Token);
                 if (!Admitted() || cancellation.IsCancellationRequested) { return; }
+                lastPreparation = result;
                 folderAnswerReview = result.Review;
                 candidates.ItemsSource = result.Review?.RetrievedSearch.Citations;
                 status.Text = result.Review is not { } retrieved
@@ -180,6 +193,7 @@ internal sealed partial class LocalFilePreviewView
                 var result = await selection.Run(exactReview.Question,
                     (_, current, token) => answer(exactReview, current, token), Admitted);
                 if (result is null || !Admitted()) { return; }
+                lastAnswer = result;
                 status.Text = $"Folder answer: {result.Outcome}; source-use: {result.SourceUseDecision}; execution: {result.ExecutionReason}.\n"
                     + (result.Outcome switch
                     {
@@ -219,6 +233,40 @@ internal sealed partial class LocalFilePreviewView
         };
         var cancel = new Button { Content = "Cancel folder answer and clear excerpts" };
         cancel.Click += (_, _) => Invalidate();
+        prepareVoiceFolderAnswer = request =>
+        {
+            if (busy || !Current() || request.Source != source.Reference) { return false; }
+            var generation = folderAnswerGeneration;
+            return request.TryBind(() => Current() && generation == folderAnswerGeneration,
+                async () =>
+                {
+                    question.Text = request.Question;
+                    generation = folderAnswerGeneration;
+                    lastPreparation = null;
+                    voiceReviewStarting = () => generation = folderAnswerGeneration;
+                    try { await ((AsyncCommand)reviewButton.Command!).ExecuteAsync(); }
+                    finally { voiceReviewStarting = null; }
+                    return lastPreparation;
+                },
+                async numbers =>
+                {
+                    if (busy || confirmed || !Current() || folderAnswerReview is not { } retrieved
+                        || numbers.Any(number => number < 1 || number > retrieved.RetrievedSearch.Citations.Count))
+                    { return null; }
+                    candidates.SelectedItems!.Clear();
+                    foreach (var number in numbers)
+                    { candidates.SelectedItems.Add(retrieved.RetrievedSearch.Citations[number - 1]); }
+                    await ((AsyncCommand)reviewChosen.Command!).ExecuteAsync();
+                    generation = folderAnswerGeneration;
+                    return reviewed;
+                },
+                async () =>
+                {
+                    lastAnswer = null;
+                    await ((AsyncCommand)confirm.Command!).ExecuteAsync();
+                    return lastAnswer;
+                }, Invalidate);
+        };
         var panel = new StackPanel { Spacing = 4 };
         panel.Children.Add(question);
         panel.Children.Add(reviewButton);
@@ -235,6 +283,7 @@ internal sealed partial class LocalFilePreviewView
 
     private void ClearFolderAnswer()
     {
+        prepareVoiceFolderAnswer = null;
         folderAnswerGeneration++;
         folderAnswerCancellation?.Cancel();
         folderAnswerSelection?.Dispose();
@@ -250,4 +299,7 @@ internal sealed partial class LocalFilePreviewView
         folderAnswerCitations = null;
         folderAnswerCandidates = null;
     }
+
+    internal bool PrepareVoiceFolderAnswer(MainViewModel.LocalFolderAnswerVoiceEventArgs request) =>
+        prepareVoiceFolderAnswer?.Invoke(request) == true;
 }

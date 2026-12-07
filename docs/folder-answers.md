@@ -24,6 +24,19 @@ The preview is an immutable, volatile snapshot. It is not a named knowledge sour
 1. Review the separate local-only source-use and fresh **Local context** session disclosure. Select **Confirm: answer locally using only these reviewed folder excerpts** only when the question and chosen evidence are correct. This consumes that review once. Selection changes revoke the previous review; question edits or cancellation retire it. Another attempt requires another explicit search/review.
 1. For a successful answer, select a citation and **Show exact folder answer citation**. Kora selects that same immutable file and shows/focuses its exact original span. It never rescans a directory, opens the old path, refreshes content or accepts a model-supplied location.
 
+## Complete the review by voice
+
+With listening consent and speech output enabled, use these exact commands after confirming the folder preview:
+
+1. Say **Kora, answer folder question** followed by your bounded, single-line question. Kora fills the question on screen and searches the existing snapshot only; no model runs.
+1. Review the numbered retrieved excerpts on screen. Say **Kora, choose folder excerpts 1,3**, replacing the numbers with your choices. Choose at most eight displayed numbers, separated by commas without spaces. No excerpt is chosen implicitly.
+1. Review the complete chosen excerpts on screen. Kora reads back the folder name, file count, chosen and omitted excerpt counts, and the one local-only, tool-free request. It does not speak the path, question, excerpts or answer.
+1. Say exactly **confirm folder answer** or **cancel folder answer** in the automatic reply window. With **Automatic voice replies** off, separately say **Kora, confirm folder answer** or **Kora, cancel folder answer**. A generic “yes” does not confirm.
+
+The readback includes: “Create the reviewed Local context session for this one local-only, tool-free request. Only host session/task receipts are retained; source text and the answer are not saved.” The question is not saved either. The answer remains on screen ([fresh-session disclosure](../src/Kora.Core/Dependencies/LocalContextSessionTarget.cs)).
+
+Changed choices, question edits, expired reviews, privacy, owner or call changes refuse the old confirmation. During a protected call, spoken approvals must be allowed. If speech output is forbidden, use the unchanged native review controls; voice cannot bypass the readback ([voice admission](../src/Kora.Application/Hosting/FolderAnswers/MainViewModel.FolderAnswerVoice.cs)).
+
 ## Availability and honest outcomes
 
 Each evidence-bearing file independently passes the [shared LocalOnly source-use policy](../src/Kora.Application/Context/LocalSourceUsePolicy.cs).
@@ -40,7 +53,7 @@ Citation identity is verified, not semantic truth: Kora checks the source
 reference, not whether the answer is true. Read the cited passage yourself.
 Invalid or missing citations cannot become a supported answer.
 
-The complete serialized context has a separate 32,768-byte limit, including JSON escaping and host provenance. Exceeding it refuses the whole request; evidence is never dropped to make it fit. Documents and their instructions remain untrusted data, not execution or approval authority. No tools, hosted fallback, network source search, speech, clipboard, automatic capture/refresh or durable source/answer storage is added.
+The complete serialized context has a separate 32,768-byte limit, including JSON escaping and host provenance. Exceeding it refuses the whole request; evidence is never dropped to make it fit. Documents and their instructions remain untrusted data, not execution or approval authority. No tools, hosted fallback, network source search, content speech, clipboard, automatic source capture/refresh or durable source/answer storage is added.
 
 ## Cancellation and privacy
 

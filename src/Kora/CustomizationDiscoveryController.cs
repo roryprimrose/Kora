@@ -498,7 +498,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
     {
         public override string ToString() => $"{Number}. {Source.Scope} / {Source.Kind} / {Source.Name} - PRIVATE source: {Source.Location}";
     }
-    private sealed record TargetChoice(SessionWorkspaceEntry Entry, int Number)
+    internal sealed record TargetChoice(SessionWorkspaceEntry Entry, int Number)
     {
         public override string ToString() => $"{Number}. " + (Entry.Metadata?.Name.Value ?? $"Active conversation {Entry.Authority.SessionId.Value:D}");
     }

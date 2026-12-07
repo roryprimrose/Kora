@@ -12,13 +12,64 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
+    public async Task EscapeCommandWithoutAModeReportsFailureWithoutPersistence()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await fixture.ViewModel.ExecuteResponseWindowCommandAsync(
+            new(AppearanceCommandOperation.Set, ResponseWindowOption.EscapeHides), SecurityAuditInitiator.TypedCommand,
+            TestContext.Current.CancellationToken);
+        fixture.ViewModel.Transcript.Should().Contain("not confirmed").And.Contain("requires an exact mode");
+        fixture.AppearancePreferences.SavedResponseWindowSettings.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("never", EscapeHidesKoraMode.Never)]
+    [InlineData("chat-window", EscapeHidesKoraMode.ChatWindow)]
+    [InlineData("workbench", EscapeHidesKoraMode.Workbench)]
+    [InlineData("both", EscapeHidesKoraMode.Both)]
+    public async Task EscapeCommandsSaveOnlyTheModeAndResetToNever(string text, EscapeHidesKoraMode mode)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        var model = fixture.ViewModel;
+        model.EscapeHidesOptions.Select(choice => choice.ToString()).Should().Equal("Never", "Chat window", "Workbench", "Both");
+        model.ShouldHideOnEscape(false).Should().BeFalse();
+        model.ShouldHideOnEscape(true).Should().BeFalse();
+        await model.SetResponseWindowPositionAsync(new(10, 20));
+        fixture.WindowActions.Clear();
+        await fixture.RunAsync("set response-window.escape-hides to " + text);
+        model.EscapeHidesKora.Should().Be(mode);
+        await fixture.RunAsync("status escape hides kora");
+        model.Transcript.Should().Contain("response-window.escape-hides = " + mode);
+        model.ResponseWindowPosition.Should().Be(new ResponseWindowPosition(10, 20));
+        model.ResponseWindowTopmostMode.Should().Be(ResponseWindowTopmostMode.CompactOnly);
+        model.SelectedEscapeHides.Mode.Should().Be(mode);
+        await fixture.RunAsync("reset response-window.escape-hides");
+        model.SelectedEscapeHides.Mode.Should().Be(EscapeHidesKoraMode.Never);
+        model.SelectedEscapeHides = model.EscapeHidesOptions.Single(choice => choice.Mode == EscapeHidesKoraMode.Both);
+        await model.PreferenceUpdate;
+        fixture.WindowActions.Should().BeEmpty();
+        fixture.AppearancePreferences.SaveException = new IOException("Escape save failed");
+        model.SelectedEscapeHides = model.EscapeHidesOptions.Single(choice => choice.Mode == EscapeHidesKoraMode.Workbench);
+        await model.PreferenceUpdate;
+        model.SelectedEscapeHides.Mode.Should().Be(EscapeHidesKoraMode.Both);
+        model.ResponseBody.Should().Contain("Escape save failed");
+        FluentActions.Invoking(() => model.SelectedEscapeHides = null!).Should().Throw<ArgumentNullException>();
+        fixture.WindowActions.Should().ContainSingle("the failed native save displays the standard failure notice");
+        fixture.WindowActions.Clear();
+        fixture.AppearancePreferences.SaveException = null;
+        await model.ResetEscapeHidesKoraCommand.ExecuteAsync();
+        model.EscapeHidesKora.Should().Be(EscapeHidesKoraMode.Never);
+        fixture.WindowActions.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ResponseWindowSelectionsPersistAndFailedWritesRestoreConfirmedSelections()
     {
         var fixture = await Fixture.CreateInitializedAsync();
         var model = fixture.ViewModel;
         model.ResponseVisibilityOptions.Select(choice => choice.ToString()).Should().Equal("Always show", "Hide when idle");
         model.ResponseTopmostOptions.Select(choice => choice.ToString())
-            .Should().Equal("Never", "Compact window only", "Expanded window only", "Always");
+            .Should().Equal("Never", "Chat window only", "Workbench only", "Always");
         model.SelectedResponseTopmost = model.ResponseTopmostOptions.Single(
             choice => choice.Mode == ResponseWindowTopmostMode.ExpandedOnly);
         await model.PreferenceUpdate;

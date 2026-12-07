@@ -17,17 +17,27 @@ public sealed record ModelChangeCommand(ModelChangeKind Kind, ProviderService? S
         new[]
         {
             "confirm model change", "cancel model change", "use the app default for this chat", "use app defaults for this chat",
+            "use the app default for this session", "use app defaults for this session",
             Kora.Core.Tools.SessionModelProposal.ReviewPhrase,
         }
             .Concat(ModelPhraseText.ServiceNames.SelectMany(name => new[]
             {
                 "use " + name.Spoken, "use " + name.Spoken + ThisChat, "switch this chat to " + name.Spoken, "use " + name.Spoken + " by default",
+                "use " + name.Spoken + " for this session", "switch this session to " + name.Spoken,
             }))
             .Concat(ListedWords.SelectMany(word => new[] { "number " + word, "option " + word })).ToArray());
 
     public static ModelChangeCommand? Parse(string input, string assistantName)
     {
         if (ModelPhraseText.Normalize(input, assistantName) is not { } text) { return null; }
+        if (text.StartsWith("switch this session to ", StringComparison.Ordinal))
+        {
+            text = "switch this chat to " + text["switch this session to ".Length..];
+        }
+        if (text.EndsWith(" for this session", StringComparison.Ordinal))
+        {
+            text = text[..^" for this session".Length] + ThisChat;
+        }
         if (Listed(text) is { } number) { return new(ModelChangeKind.ChooseListed, Number: number); }
         if (!(text.StartsWith("use ", StringComparison.Ordinal)
             || text.StartsWith("make ", StringComparison.Ordinal) || text.StartsWith("switch this chat to ", StringComparison.Ordinal)

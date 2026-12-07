@@ -63,7 +63,7 @@ Rename does not run a model/tool, register or enable a definition, import execut
 
 ## Author and run an ordered host observation workflow
 
-Use the **Kora-owned observation workflow** view in the expanded workbench, typed commands below, or the same commands with the current assistant-name voice prefix ([hosted editor](../src/Kora/ObservationWorkflowView.cs)).
+Use the **Kora-owned observation workflow** view in the Workbench, typed commands below, or the same commands with the current assistant-name voice prefix ([hosted editor](../src/Kora/ObservationWorkflowView.cs)).
 This native v4 package declares actual ordered actions, not executable guidance inferred from model text ([declaration](../src/Kora.Core/Skills/ObservationWorkflowDefinition.cs), [host owner](../src/Kora.Application/Skills/ObservationSkillWorkflow.cs)).
 
 1. `owned skill workflow create inspection 1.0.0` opens a volatile draft. Set `owned skill workflow name: Inspect host readiness` and `owned skill workflow description: Read the version and recorded local runtime`.

@@ -59,9 +59,9 @@ public sealed class ModelSelectionTextTests
     public void SpokenListsTellAnOnDeviceOnlyChatThatItCantUseOnlineModels()
     {
         ModelSelectionText.Services(Snapshot(), onDeviceOnlyChat: true)
-            .Should().EndWith("Default service: Claude. This chat uses on-device models only, so it can't use online services.");
+            .Should().EndWith("Default service: Claude. This session uses on-device models only, so it can't use online services.");
         ModelSelectionText.Models(Snapshot(), ProviderService.Claude, 0, null, onDeviceOnlyChat: true)
-            .Should().Be(("Claude models: Model 1. This chat uses on-device models only, so it can't use these.", null));
+            .Should().Be(("Claude models: Model 1. This session uses on-device models only, so it can't use these.", null));
         ModelSelectionText.Models(Snapshot(), ProviderService.Local, 6, null, onDeviceOnlyChat: true)
             .Should().Be(("More On-device (Ollama) models: Model 7.", null));
     }
@@ -120,21 +120,21 @@ public sealed class ModelSelectionTextTests
     public void ChatModelDistinguishesInheritedExplicitUnavailableAndHeldPolicy()
     {
         ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit))
-            .Should().Be("This chat uses Claude Model 1 with Effort and Window, the app default.");
+            .Should().Be("This session uses Claude Model 1 with Effort and Window, the app default.");
         ModelSelectionText.ChatModel(Draft(new(ProviderService.Claude)))
-            .Should().Be("This chat uses Claude Model 1 with Effort and Window, set for this chat.");
+            .Should().Be("This session uses Claude Model 1 with Effort and Window, set for this session.");
         ModelSelectionText.ChatModel(Draft(new(model: new("model-1"), binding: ClaudeTuple())))
-            .Should().EndWith(", set for this chat.");
+            .Should().EndWith(", set for this session.");
         ModelSelectionText.ChatModel(Draft(new(ProviderService.Copilot))).Should().Be(
-            "This chat's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
-        ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit, held: true)).Should().StartWith("This chat's last model change is awaiting inspection");
+            "This session's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
+        ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit, held: true)).Should().StartWith("This session's last model change is awaiting inspection");
     }
 
     [Theory]
     [InlineData(ProviderSelectionAvailability.Available, "it is available", "")]
     [InlineData(ProviderSelectionAvailability.ServiceUnset, "no AI service is selected", "Choose a service in Settings, Providers.")]
     [InlineData(ProviderSelectionAvailability.NoSavedChoice, "no default Claude model is saved", "Choose a Claude model")]
-    [InlineData(ProviderSelectionAvailability.SessionChoiceConflict, "don't match its service", "app defaults for this chat")]
+    [InlineData(ProviderSelectionAvailability.SessionChoiceConflict, "don't match its service", "app defaults for this session")]
     [InlineData(ProviderSelectionAvailability.LocalNotInstalled, "Ollama isn't installed", "Install Ollama")]
     [InlineData(ProviderSelectionAvailability.ServiceUnavailable, "Claude isn't available in Kora yet", "Choose another service.")]
     [InlineData(ProviderSelectionAvailability.SignInRequired, "sign in to Claude", "Sign in under")]
@@ -144,7 +144,7 @@ public sealed class ModelSelectionTextTests
     [InlineData(ProviderSelectionAvailability.OptionNotOffered, "saved effort or context size", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.CatalogueChanged, "model list changed since it was chosen", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.ModelChanged, "Claude changed that model's options or limits since it was chosen", "Choose a Claude model")]
-    [InlineData(ProviderSelectionAvailability.OnDeviceOnly, "this chat uses on-device models only", "Choose an on-device model instead. To use online services")]
+    [InlineData(ProviderSelectionAvailability.OnDeviceOnly, "this session uses on-device models only", "Choose an on-device model instead. To use online services")]
     public void EveryReasonHasAnExplanationAndRecovery(ProviderSelectionAvailability availability, string reason, string recovery)
     {
         ModelSelectionText.Reason(ProviderService.Claude, availability).Should().Contain(reason);
@@ -158,11 +158,11 @@ public sealed class ModelSelectionTextTests
     {
         ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Claude, ProviderSelectionAvailability.SignInRequired).Should().Be(
             "Claude isn't available because you need to sign in to Claude. Sign in under Settings, Providers, Accounts. "
-            + "This chat also uses on-device models only. To use online services, change the AI service mode at the top of "
-            + "Settings, Providers, then start a new chat.");
+            + "This session also uses on-device models only. To use online services, change the AI service mode at the top of "
+            + "Settings, Providers, then start a new session.");
         ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Copilot, ProviderSelectionAvailability.NoSavedChoice).Should().Be(
-            "GitHub Copilot can't be used in this chat because it uses on-device models only. To use online services, change the AI "
-            + "service mode at the top of Settings, Providers, then start a new chat.");
+            "GitHub Copilot can't be used in this session because it uses on-device models only. To use online services, change the AI "
+            + "service mode at the top of Settings, Providers, then start a new session.");
     }
 
     [Theory]
@@ -250,7 +250,7 @@ public sealed class ModelSelectionTextTests
         }
         var bound = DraftFor(new(ProviderService.Claude, chosen.Model, chosen.Reasoning, chosen.Context, chosen));
 
-        ModelSelectionText.ChatModel(bound).Should().Be("This chat uses Claude Model 1 with Effort and Window, set for this chat. "
+        ModelSelectionText.ChatModel(bound).Should().Be("This session uses Claude Model 1 with Effort and Window, set for this session. "
             + "This model's notice or cost changed since you chose it. It is still available; review it in the model list.");
         ChatModelPicker.ChipLabel(bound).Should().Be("Claude · Model 1 · Effort · Changed");
         // A schema-1 default resolves only under its own revision, and never claims a display change.

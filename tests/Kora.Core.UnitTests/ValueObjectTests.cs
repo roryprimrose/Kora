@@ -14,6 +14,32 @@ namespace Kora.Core.UnitTests;
 public sealed class ValueObjectTests
 {
     [Theory]
+    [InlineData(EscapeHidesKoraMode.Never, false, false)]
+    [InlineData(EscapeHidesKoraMode.Never, true, false)]
+    [InlineData(EscapeHidesKoraMode.ChatWindow, false, true)]
+    [InlineData(EscapeHidesKoraMode.ChatWindow, true, false)]
+    [InlineData(EscapeHidesKoraMode.Workbench, false, false)]
+    [InlineData(EscapeHidesKoraMode.Workbench, true, true)]
+    [InlineData(EscapeHidesKoraMode.Both, false, true)]
+    [InlineData(EscapeHidesKoraMode.Both, true, true)]
+    public void EscapeHidesOnlyTheConfiguredWindow(EscapeHidesKoraMode mode, bool expanded, bool expected)
+    {
+        ResponseWindowSettings.ValidateEscapeHides(mode);
+        ResponseWindowSettings.ParseEscapeHides(mode.ToString()).Should().Be(mode);
+        (ResponseWindowSettings.Default with { EscapeHides = mode }).ShouldHideOnEscape(expanded).Should().Be(expected);
+    }
+
+    [Fact]
+    public void InvalidEscapeModeIsRejectedInsteadOfHiding()
+    {
+        var invalid = (EscapeHidesKoraMode)99;
+        FluentActions.Invoking(() => ResponseWindowSettings.ValidateEscapeHides(invalid)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => ResponseWindowSettings.ParseEscapeHides("99")).Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => (ResponseWindowSettings.Default with { EscapeHides = invalid }).ShouldHideOnEscape(false))
+            .Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
     [InlineData(ResponseWindowTopmostMode.Never, false, false)]
     [InlineData(ResponseWindowTopmostMode.Never, true, false)]
     [InlineData(ResponseWindowTopmostMode.CompactOnly, false, true)]

@@ -9,7 +9,7 @@ In **Sessions**, select the exact **Active** session by its readable name.
 Choose **Apply or stop an instruction for this Active session**, refresh enabled
 owned instructions and select one. Selection does not read, enable or apply it.
 
-The controls open in a supporting tab of the same expanded workbench, not another window ([scope view](../src/Kora/SessionInstructionScopeView.cs)).
+The controls open in a supporting tab of the same Workbench, not another window ([scope view](../src/Kora/SessionInstructionScopeView.cs)).
 
 Choose **Review complete source**. Inspect the complete pinned source, target
 session, ordinary local scope and lifetime. Instruction text is lower-trust

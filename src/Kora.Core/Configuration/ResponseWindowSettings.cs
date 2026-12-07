@@ -5,6 +5,35 @@ public sealed record ResponseWindowSettings(
     ResponseWindowTopmostMode TopmostMode,
     ResponseWindowPosition? Position)
 {
+    public EscapeHidesKoraMode EscapeHides { get; init; } = EscapeHidesKoraMode.Never;
+
+    public bool ShouldHideOnEscape(bool expanded) => EscapeHides switch
+    {
+        EscapeHidesKoraMode.Never => false,
+        EscapeHidesKoraMode.ChatWindow => !expanded,
+        EscapeHidesKoraMode.Workbench => expanded,
+        EscapeHidesKoraMode.Both => true,
+        _ => throw new InvalidOperationException("The Escape hides Kora mode is invalid."),
+    };
+
+    public static void ValidateEscapeHides(EscapeHidesKoraMode mode)
+    {
+        if (mode is not (EscapeHidesKoraMode.Never or EscapeHidesKoraMode.ChatWindow
+            or EscapeHidesKoraMode.Workbench or EscapeHidesKoraMode.Both))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        }
+    }
+
+    public static EscapeHidesKoraMode ParseEscapeHides(string value) => value.Trim() switch
+    {
+        "Never" => EscapeHidesKoraMode.Never,
+        "ChatWindow" => EscapeHidesKoraMode.ChatWindow,
+        "Workbench" => EscapeHidesKoraMode.Workbench,
+        "Both" => EscapeHidesKoraMode.Both,
+        _ => throw new InvalidDataException("The saved Escape hides Kora mode is invalid."),
+    };
+
     public ResponseWindowSettings(bool AlwaysShow, bool Topmost, ResponseWindowPosition? Position)
         : this(AlwaysShow, Topmost ? ResponseWindowTopmostMode.Always : ResponseWindowTopmostMode.Never, Position)
     {

@@ -49,8 +49,8 @@ public sealed partial class AdaptiveInteractionTests
             window.IsExpanded.Should().BeFalse();
             expand.IsEffectivelyVisible.Should().BeTrue();
             expand.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>();
-            ToolTip.GetTip(expand).Should().Be("Expand to the full workbench");
-            AutomationProperties.GetName(expand).Should().Be("Expand to the full workbench");
+            ToolTip.GetTip(expand).Should().Be("Open the workbench");
+            AutomationProperties.GetName(expand).Should().Be("Open the workbench");
             expand.BringIntoView();
             window.UpdateLayout();
             CompactResponseWorkingAreaTests.AssertCompactFrameContainsControls(window);
@@ -297,6 +297,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             await f.Run("select the first session");
             f.Model.ComposerBody = "keep through minimize";
+            await f.Native.Main.SetEscapeHidesKoraAsync(EscapeHidesKoraMode.Both);
             var window = f.Window!;
             window.FindControl<Button>("MinimizeWorkbench")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.WindowState.Should().Be(WindowState.Minimized);

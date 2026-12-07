@@ -16,6 +16,33 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Window and session terminology, and Escape hides Kora - 2026-12-07
+
+The product owner approved consistent names for the existing presentation:
+
+- The small window is the **Chat window**. The large window is the
+  **Workbench**. Title-bar actions say **Open the workbench** and
+  **Switch to the chat window**. These are two presentations of the same
+  owned window, not new windows or independent conversations.
+- A conversation is always a **session**: **New session**, **More session
+  actions**, and **this session's model**. **Chat window** is the only
+  user-facing use of “chat”; narrow-layout return actions say **Conversation**.
+  Existing code identifiers, AutomationIds, setting IDs and stored values
+  remain compatible.
+- **Escape hides Kora** is an inline Settings dropdown with **Never**
+  (default), **Chat window**, **Workbench**, and **Both**. Only otherwise
+  unhandled Escape in the selected presentation hides Kora. Control-owned
+  Escape still closes a menu/dropdown or performs its existing local action.
+  Hiding does not cancel work or discard unsent session text. The setting
+  has the standard cog actions to reset and copy its ID.
+- **Keep responses on top** retains its values and default, with option
+  labels **Never**, **Chat window only**, **Workbench only**, and **Always**.
+
+This is host-owned presentation and device-local preference behavior, not a
+tool or extension. Existing privacy, admission, audit and dismissal rules
+remain authoritative. See [window behavior](UI_Workspace_And_Windows.md) and
+the [settings reference](../docs/settings-appearance-and-voice.md).
+
 ## Listening survives an assistant rename - 2026-12-07
 
 The product owner decided that renaming the assistant must not make the user
@@ -514,7 +541,7 @@ Follow-up decisions on 2026-12-04:
   chip, spoken lists and spoken/typed changes, and ambiguous spoken names read
   back a bounded numbered list answered by number under the confirmation
   channel and chat rules, or by saying a fuller name. No new decision was needed; see
-  [on-device-only chats](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)
+  [on-device-only chats](Model_Providers_Memory_And_Knowledge.md#on-device-only-sessions)
   and [numbered model lists](Model_Providers_Memory_And_Knowledge.md#numbered-model-lists).
 - **Provider defaults filled in (2026-12-07).** Choosing a model fills in the
   service's provider default for any option not yet chosen and saves straight
@@ -804,7 +831,7 @@ selected session's chat.
 
 | ID | Decision |
 |---|---|
-| W1 | **Approved:** the expanded window uses an icon activity rail (tooltips, highlighted current page, Settings and Help pinned at the bottom). The old header block, including the submitted-activity text and its Refresh/Stop all buttons, is removed; Stop all stays in the Work view and the tray keeps **Submitted activity**. |
+| W1 | **Approved:** the Workbench uses an icon activity rail (tooltips, highlighted current page, Settings and Help pinned at the bottom). The old header block, including the submitted-activity text and its Refresh/Stop all buttons, is removed; Stop all stays in the Work view and the tray keeps **Submitted activity**. |
 | W2 | **Approved:** the chat shows the conversation, input, send, microphone, permission level and model. Secondary and diagnostic controls move into menus or appear only while a review is active. |
 | W3 | **Approved:** selecting a session in the native chat list loads its latest conversation page, permission level and model. This supersedes "selection alone performs no source read" for that native route only; voice/typed selection commands, privacy, ownership and retirement rules are unchanged. |
 | W4 | **Approved:** picking a permission level or model from the native chat composer applies it immediately to the exact selected Active session, using the existing audited commit and revision checks. Voice and typed permission/provider commands keep their review-and-confirm flow, and voice cannot relax a level. |

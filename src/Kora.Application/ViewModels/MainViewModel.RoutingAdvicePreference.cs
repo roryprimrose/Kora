@@ -12,8 +12,8 @@ public sealed partial class MainViewModel
     private bool routingAdviceSettingActive;
     public bool IsRoutingAdviceEnabled => routingAdvice?.Get()?.Enabled == true;
     public string RoutingAdviceStatus => routingAdvice?.Get() is { } state
-        ? state.Enabled ? "On." : "Off. Voice requests go to the last chat you used."
-        : "This setting couldn’t be read. Voice requests go to the last chat you used.";
+        ? state.Enabled ? "On." : "Off. Voice requests go to the last session you used."
+        : "This setting couldn’t be read. Voice requests go to the last session you used.";
     public bool CanChangeRoutingAdvice => routingAdvice?.Get() is not null && !routingAdviceSettingActive
         && routingAdviceNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand EnableRoutingAdviceCommand { get; private set; } = null!;

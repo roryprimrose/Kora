@@ -18,7 +18,7 @@ public sealed partial class MainViewModelTests
         await using var main = f.ViewModel;
         await main.InitializeAsync();
         await f.RunAsync("review manual startup workspace");
-        main.Transcript.Should().Contain("Main workspace");
+        main.Transcript.Should().Contain("Workbench");
         await f.RunAsync(next);
         startup.Preferences.Writes.Should().Be(0);
         await f.RunAsync("confirm manual startup change");
@@ -212,9 +212,9 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindStartupPresentationNativeLifetime(static () => true);
         await f.ViewModel.StartupPresentationUpdate;
         f.ViewModel.CanChangeStartupPresentation.Should().BeTrue();
-        f.ViewModel.SelectedStartupPresentation!.Label.Should().Be("Expanded window");
+        f.ViewModel.SelectedStartupPresentation!.Label.Should().Be("Workbench");
         f.ViewModel.StartupPresentationChoices.Select(choice => choice.Label)
-            .Should().Equal("Nothing (tray icon only)", "Compact window", "Expanded window");
+            .Should().Equal("Nothing (tray icon only)", "Chat window", "Workbench");
         f.ViewModel.StartupPresentationChoices.Select(choice => choice.ToString())
             .Should().Equal(f.ViewModel.StartupPresentationChoices.Select(choice => choice.Label));
         startup.Preferences.Writes.Should().Be(0);

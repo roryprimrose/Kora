@@ -5,7 +5,7 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
-    internal const string NewChatName = "New chat";
+    internal const string NewChatName = "New session";
 
     /// <summary>Starts a chat in place: commits one empty Active session, lists it and opens it like a list selection.</summary>
     public async Task NewChatAsync()

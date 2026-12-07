@@ -136,7 +136,7 @@ defaults, bounds, scope and application timing ([registry](../src/Kora.Core/Conf
 - `appearance.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; native source/detail and complete serialized Evidence bodies only ([domain](../src/Kora.Core/Configuration/ReaderTextScaleSettings.cs))
 - `appearance.native-presence-renderer` - Default: `false`. Values / units: `false` = Avalonia; `true` = Native (experimental); an environment startup default applies only without a saved choice
 - `appearance.reduced-motion` - Default: `false`. Values / units: `true` freezes presence particles; `false` follows Windows, never overrides Windows reduced motion ([precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs))
-- `appearance.conversation-on-right` - Default: `false`. Values / units: `false` = conversation left of reviews and contents in the expanded window; `true` = conversation on the right (**Conversation side** in Settings)
+- `appearance.conversation-on-right` - Default: `false`. Values / units: `false` = conversation left of reviews and contents in the Workbench; `true` = conversation on the right (**Conversation side** in Settings)
 
 Use **get appearance.theme**, **set appearance.theme to dark**, or
 **reset appearance.theme**; substitute another listed ID and its typed value.
@@ -163,8 +163,17 @@ They remain separate from the appearance registry, output response mode, speech 
 
 - `response-window.always-show` - Default: `false`. Exact natural on / off: `keep responses visible` / `allow responses to hide`
 - `response-window.topmost` - Default: `CompactOnly`. Exact natural on / off: `keep response window on top` / `stop keeping response window on top`
+- `response-window.escape-hides` - Default: `Never`. Values: `Never`, `ChatWindow`, `Workbench`, `Both`.
 
-**Keep responses on top** offers **Never**, **Compact window only** (default), **Expanded window only** and **Always** ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+**Keep responses on top** offers **Never**, **Chat window only** (default), **Workbench only** and **Always** ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+
+**Escape hides Kora** offers **Never** (default), **Chat window**, **Workbench**
+and **Both**. It only hides Kora when no control handles Escape; an open
+dropdown or menu closes first. Hiding preserves work and unsent session text.
+Use `set response-window.escape-hides to never/chat-window/workbench/both`,
+or the spoken target `escape hides kora`, with `get`, `status`, `set` or `reset`.
+The inline dropdown has the same **Reset setting** and **Copy Setting ID** cog
+as the other response-window preferences.
 Existing saved on/off preferences retain **Always**/**Never** respectively; changing window mode immediately reapplies the chosen policy ([persistence](../src/Kora.Application/Configuration/LocalAppearancePreferences.cs), [window mode](../src/Kora/ResponseWindow.Sessions.cs)).
 
 Use `get/status <exact ID>` or `reset <exact ID>`. Visibility accepts `set response-window.always-show to true/false`; topmost accepts `set response-window.topmost to never/compact/expanded/always`, retaining true/false as Always/Never aliases.
@@ -284,7 +293,8 @@ click-through and saved-position behavior, see [Presence](windows-and-tray.md#ko
 In the **Appearance** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)):
 
 - Response visibility - Hide when idle; Always show retains the response until dismissed
-- Keep responses on top - Compact window only; also offers Never, Expanded window only and Always
+- Keep responses on top - Chat window only; also offers Never, Workbench only and Always
+- Escape hides Kora - Never; also offers Chat window, Workbench and Both
 - Response timeout - 1-60 seconds, default 5; below visibility and disabled for Always show; independent of Presence timeout
 
 Position is saved on this device. Enter runs a typed command; Esc/Cancel task

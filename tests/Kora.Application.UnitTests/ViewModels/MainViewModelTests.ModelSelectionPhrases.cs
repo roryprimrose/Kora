@@ -101,23 +101,23 @@ public sealed partial class MainViewModelTests
         else if (target is not "none") { f.ViewModel.PublishForegroundConversationTarget(new(entry, static () => true)); }
         if (target is "failure") { policy.AfterProfileRead = _ => throw new IOException("Synthetic unreadable policy"); }
 
-        if (target is "typed-last-selected") { await f.RunAsync("which model is this chat using?"); }
-        else { await f.RaiseActivatedTranscriptAsync("Kora, which model is this chat using?", 1); }
+        if (target is "typed-last-selected") { await f.RunAsync("which model is this session using?"); }
+        else { await f.RaiseActivatedTranscriptAsync("Kora, which model is this session using?", 1); }
 
         if (target is "failure")
         {
-            f.ViewModel.ResponseTitle.Should().Be("This chat's model is unavailable.");
+            f.ViewModel.ResponseTitle.Should().Be("This session's model is unavailable.");
             f.ViewModel.ResponseBody.Should().EndWith(" Nothing was changed.");
         }
         else
         {
             (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody).Should().Be(target switch
             {
-                "foreground" or "last-selected" => ("This chat's model",
-                    "This chat uses On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context, the app default."),
+                "foreground" or "last-selected" => ("This session's model",
+                    "This session uses On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context, the app default."),
                 "none" or "typed-last-selected" or "stale-foreground" or "stale-last" =>
-                    ("Select a chat first.", "Open or select a chat, then ask again. No app default was substituted."),
-                _ => ("This chat's model is unavailable.", "Session model settings aren't available in this host."),
+                    ("Select a session first.", "Open or select a session, then ask again. No app default was substituted."),
+                _ => ("This session's model is unavailable.", "Session model settings aren't available in this host."),
             });
         }
         policy.Snapshot.Revision.Should().Be(0);
@@ -145,8 +145,8 @@ public sealed partial class MainViewModelTests
         var services = f.ViewModel.ResponseBody;
         await f.RunAsync("what Claude models are available?");
 
-        services.EndsWith("This chat uses on-device models only, so it can't use online services.", StringComparison.Ordinal).Should().Be(note);
-        f.ViewModel.ResponseBody.EndsWith("This chat uses on-device models only, so it can't use these.", StringComparison.Ordinal).Should().Be(note);
+        services.EndsWith("This session uses on-device models only, so it can't use online services.", StringComparison.Ordinal).Should().Be(note);
+        f.ViewModel.ResponseBody.EndsWith("This session uses on-device models only, so it can't use these.", StringComparison.Ordinal).Should().Be(note);
     }
 
     [Fact]

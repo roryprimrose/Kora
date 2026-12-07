@@ -532,10 +532,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
 
         sections.Should().HaveCount(commands.Count + 31);
         var sessionModelSuggestion = sections.Single(section => section.StartsWith(
-            "Review a model's suggestion for this chat", StringComparison.Ordinal));
+            "Review a model's suggestion for this session", StringComparison.Ordinal));
         sessionModelSuggestion.Should().Contain("`Review model suggestion`")
             .And.Contain("`confirm model change` / `cancel model change`")
-            .And.Contain("it can't change anything").And.Contain("one suggestion per chat for up to five minutes")
+            .And.Contain("it can't change anything").And.Contain("one suggestion per session for up to five minutes")
             .And.Contain("Reviewing uses the suggestion up").And.Contain("changes nothing");
         var checkIn = sections.Single(section => section.StartsWith("Answer a running-turn check-in", StringComparison.Ordinal));
         foreach (var phrase in Kora.Core.Commands.TurnCheckInReply.FixedPhrases) { checkIn.Should().Contain("**" + phrase + "**"); }
@@ -616,12 +616,15 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var responseWindowPhrases = Regex.Matches(responseWindow[..responseWindow.IndexOf("These are complete", StringComparison.Ordinal)],
             @"\*\*(?<phrase>[^*]+)\*\*", RegexOptions.None, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
-        responseWindowPhrases.Should().HaveCount(19).And.OnlyContain(phrase =>
+        responseWindowPhrases.Should().HaveCount(26).And.OnlyContain(phrase =>
             ResponseWindowCommand.Parse(phrase, "Kora") != null
             && ResponseWindowCommand.Parse(phrase, "Kora")!.Operation != AppearanceCommandOperation.Clarify);
         responseWindowPhrases.Where(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode != null)
             .Select(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.TopmostMode)
             .Should().BeEquivalentTo(Enum.GetValues<ResponseWindowTopmostMode>());
+        responseWindowPhrases.Where(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.EscapeHides != null)
+            .Select(phrase => ResponseWindowCommand.Parse(phrase, "Kora")!.EscapeHides)
+            .Should().BeEquivalentTo(Enum.GetValues<EscapeHidesKoraMode>());
         responseWindow.Should().Contain("No automatic rewrite").And.Contain("pending question/approval")
             .And.Contain("AlwaysShow=false").And.Contain("Topmost=CompactOnly");
         var attachment = sections.Single(section => section.StartsWith("Inspect one retained attachment by exact session address", StringComparison.Ordinal));

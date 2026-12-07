@@ -13,7 +13,7 @@ Copilot stays unavailable unless the host has a current authorized Copilot
 account/profile, permitted provider mode and ready runtime. Choosing this command
 does not set up an account, enable voice or change those settings.
 
-Copilot credential entry uses its own private supporting tab in the expanded workbench, never the chat composer. Passwords remain masked and memory-only; hiding the tab clears input without pretending an ignoring authentication call has joined ([account owner](../src/Kora/CopilotAccountWindowController.cs), [hosted regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
+Copilot credential entry uses its own private supporting tab in the Workbench, never the session composer. Passwords remain masked and memory-only; hiding the tab clears input without pretending an ignoring authentication call has joined ([account owner](../src/Kora/CopilotAccountWindowController.cs), [hosted regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
 
 ## Review the original request
 

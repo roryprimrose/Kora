@@ -1,7 +1,7 @@
 # GitHub Copilot requests
 
 Kora can send your conversation to GitHub Copilot models using your own GitHub
-Copilot plan. When Settings select Copilot, the ordinary chat **Submit** sends the
+Copilot plan. When Settings select Copilot, the ordinary session **Submit** sends the
 message to it. Local-only source workflows and the Local only provider mode are
 unchanged. There is no automatic hosted fallback. Deterministic tests are
 implementation evidence, not production runtime qualification.
@@ -173,12 +173,12 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   GitHub prices a model with a long-context tier, context size offers each tier
   as an exact choice labelled with its input size, such as **272K** or **1M**
   (the VS Code Context Size toggle). Choose it in the model details, Settings or
-  Sessions, or say "Use the long context for this chat" (or "default", or the
+  Sessions, or say "Use the long context for this session" (or "default", or the
   label, in place of "long"). The model's notice adds the long-context price compared with
   the standard tier, for example "1M context costs 2x the 272K input price and
   1.5x its output price per token". Larger context uses more of your Copilot
   plan. Before anything is sent, the runtime must confirm it applied the chosen
-  tier; if it doesn't, or GitHub no longer offers that tier, the chat says the
+  tier; if it doesn't, or GitHub no longer offers that tier, the session says the
   model is unavailable and nothing switches to another size. Models without
   tiers keep **Provider default** context. Kora keeps any warning or notice GitHub
   publishes for a model, such as data retention or an upcoming change, and its
@@ -186,7 +186,7 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   working across restarts, and when GitHub adds, removes or renames other
   models, as long as the same account still offers the chosen model unchanged.
   A new name has no effect. A changed notice, billing multiplier or tier price
-  keeps the choice usable and shows **Changed** on the chat's model chip, with a
+  keeps the choice usable and shows **Changed** on the session's model chip, with a
   note in **Settings > Providers**. A changed account, a removed model, or a
   change to the chosen model's thinking levels (including GitHub's default),
   context window, context tiers or image support makes the saved choice

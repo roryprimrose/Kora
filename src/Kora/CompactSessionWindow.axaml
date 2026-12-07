@@ -143,7 +143,7 @@
         <Button Name="ConfirmRegisteredSettingSuggestion" Content="Confirm exact setting change" IsEnabled="{Binding CanConfirmRegisteredSettingSuggestion}" />
         <Button Name="CancelRegisteredSettingSuggestion" Content="Cancel setting review" IsEnabled="{Binding CanCancelRegisteredSettingSuggestion}" />
       </WrapPanel>
-      <Button x:Name="CloseView" Content="_Close compact view (work unchanged)" HorizontalAlignment="Right" />
+      <Button x:Name="CloseView" Content="_Close Chat window (work unchanged)" HorizontalAlignment="Right" />
     </StackPanel>
   </ScrollViewer>
 </Window>

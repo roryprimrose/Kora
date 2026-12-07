@@ -7,6 +7,20 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class ModelChangeCommandTests
 {
     [Theory]
+    [InlineData("use on-device for this session", "use on-device for this chat")]
+    [InlineData("switch this session to claude", "switch this chat to claude")]
+    [InlineData("use app defaults for this session", "use app defaults for this chat")]
+    [InlineData("use the app default for this session", "use the app default for this chat")]
+    [InlineData("use high effort for this session", "use high effort for this chat")]
+    [InlineData("use the large context for this session", "use the large context for this chat")]
+    [InlineData("use sonnet with high effort for this session", "use sonnet with high effort for this chat")]
+    public void SessionAliasesKeepLegacyCommandMeaning(string current, string legacy)
+    {
+        var command = ModelChangeCommand.Parse(current, "Kora");
+        command.Should().NotBeNull();
+        command.Should().Be(ModelChangeCommand.Parse(legacy, "Kora"));
+    }
+    [Theory]
     [InlineData("Kora, use Copilot", ModelChangeKind.SessionService, ProviderService.Copilot, null, null)]
     [InlineData("use claude for this chat.", ModelChangeKind.SessionService, ProviderService.Claude, null, null)]
     [InlineData("switch this chat to on-device", ModelChangeKind.SessionService, ProviderService.Local, null, null)]

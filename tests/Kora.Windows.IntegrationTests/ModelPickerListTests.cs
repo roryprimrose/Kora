@@ -80,9 +80,9 @@ public sealed class ModelPickerListTests
     {
         await HeadlessSession.RunAsync(() =>
         {
-            const string Reason = "this chat uses on-device models only";
-            var status = "Claude can't be used in this chat because it uses on-device models only. To use online services, change the AI "
-                + "service mode at the top of Settings, Providers, then start a new chat.";
+            const string Reason = "this session uses on-device models only";
+            var status = "Claude can't be used in this session because it uses on-device models only. To use online services, change the AI "
+                + "service mode at the top of Settings, Providers, then start a new session.";
             var blocked = new ChatModelRow(ProviderService.Claude, Model("opus", "Opus 5"), "Opus 5", null, "Unavailable", false, false,
                 false, null, true, Reason);
             var allowed = new ChatModelRow(ProviderService.Local, Model("qwen", "Qwen"), "Qwen", null, string.Empty, false, true);

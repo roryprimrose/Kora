@@ -24,8 +24,8 @@ public sealed class StartupPresentationReview
     {
         null => "existing initialization (no saved override)",
         StartupPresentation.Tray => "tray/minimal shell (no workspace)",
-        StartupPresentation.Workspace => "existing Main workspace, without loading a conversation",
-        StartupPresentation.Compact => "compact chat window, without loading a conversation",
+        StartupPresentation.Workspace => "Workbench, without loading a conversation",
+        StartupPresentation.Compact => "Chat window, without loading a conversation",
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 }

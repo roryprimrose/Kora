@@ -184,7 +184,7 @@ public sealed partial class ResponseWindow : Window
             eventArgs.Handled = true;
             return;
         }
-        if (eventArgs.Handled || eventArgs.Key != Key.Escape)
+        if (eventArgs.Handled || eventArgs.Key != Key.Escape || !viewModel.ShouldHideOnEscape(IsExpanded))
         {
             return;
         }

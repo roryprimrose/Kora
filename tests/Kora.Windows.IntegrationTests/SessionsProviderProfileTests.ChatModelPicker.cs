@@ -49,10 +49,10 @@ public sealed partial class SessionsProviderProfileTests
 
         await viewer.OpenChatModelsAsync();
         viewer.ModelChipLabel.Should().Be("Model unavailable");
-        viewer.ModelChipDescription.Should().StartWith("This chat's model isn't available because no AI service is selected.");
+        viewer.ModelChipDescription.Should().StartWith("This session's model isn't available because no AI service is selected.");
         viewer.ComposerBody = "Keep this message";
         await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
-        viewer.ConversationStatus.Should().StartWith("Not sent. This chat's model isn't available").And.EndWith("Your message was kept.");
+        viewer.ConversationStatus.Should().StartWith("Not sent. This session's model isn't available").And.EndWith("Your message was kept.");
         viewer.ComposerBody.Should().Be("Keep this message");
 
         await viewer.OpenChatModelsAsync();
@@ -179,12 +179,12 @@ public sealed partial class SessionsProviderProfileTests
 
         await viewer.OpenChatModelsAsync();
         viewer.ChatModelGroups.Where(group => group.Service != ProviderService.Local)
-            .Should().OnlyContain(group => group.Status!.Contains("this chat uses on-device models only", StringComparison.Ordinal)
+            .Should().OnlyContain(group => group.Status!.Contains("This session also uses on-device models only.", StringComparison.Ordinal)
                 && group.Rows.All(row => !row.Enabled));
         viewer.ModelChipLabel.Should().Be("On-device · Synthetic original model · Synthetic effort");
         await viewer.ApplyChatModelAsync(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Claude).Rows.Single());
 
-        viewer.ChatModelStatus.Should().StartWith("That choice isn't available because this chat uses on-device models only.");
+        viewer.ChatModelStatus.Should().StartWith("That choice isn't available because this session uses on-device models only.");
         (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(before.Revision);
         viewer.Close();
     }

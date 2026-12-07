@@ -17,8 +17,8 @@ microphone; it does not enable automatic listening or change your call settings.
 Consent, Windows microphone access, device readiness and lock/privacy checks
 still apply.
 
-In a chat's message box, text that starts with `/` or your assistant name runs
-as a command and Kora's reply is kept in that chat; other text is sent to the
+In a session's message box, text that starts with `/` or your assistant name runs
+as a command and Kora's reply is kept in that session; other text is sent to the
 conversation. Words inside a message do not become commands.
 **AI answers are unavailable in this build**, even after model setup.
 Review and editor commands may open useful controls without enabling the
@@ -39,7 +39,7 @@ use native lists or readable-name routes elsewhere.
 
 ## Find a setting
 
-Open **Settings** in the expanded Kora window. Use **Search settings** to match
+Open **Settings** in the Workbench. Use **Search settings** to match
 setting IDs, titles, descriptions or displayed values. Search ignores case;
 multiple words must all match. Choose a page or subsection in the hierarchy to
 narrow the results, or **All settings** to search everywhere. Clearing the search
@@ -59,7 +59,7 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Related fields may share one review/save panel, but have distinct IDs; a specific
 capture-timing or caption option selects its existing editor without saving it.
 
-In a chat's message box, start with your assistant name, for example `Kora, show setting speech.windows-rate`:
+In a session's message box, start with your assistant name, for example `Kora, show setting speech.windows-rate`:
 
 - `show setting speech.windows-rate`
 - `show appearance.presence.show`
@@ -91,11 +91,11 @@ Use original private typed input or current-name activated voice:
 
 Names must resolve uniquely. All three numbers must be positive and at most **32 / 262144 / 1048576**. Confirmation saves, audits and reads back a numeric preference, not a source capture. Only the next separately reviewed native refresh consumes its immutable tuple and rejects the whole excess source without truncation. Pending/pinned captures, model permissions and other sources remain unchanged. Source selection, field changes, stale inventory/preferences or lost privacy retire confirmation. This is not a model `set` proposal, arbitrary filesystem authority or natural-language numeric guessing. See [source controls and recovery](knowledge-sources.md#lower-the-next-capture-limits-for-one-source).
 
-## Address an exact chat by name
+## Address an exact session by name
 
-Use `Kora, in Build plan, check the next step` with your current assistant name in a chat's message box or during **Push to talk**. The comma after the chat name is optional, so `Kora in Build plan check the next step` also works ([parser](../src/Kora.Core/Commands/SessionCommand.SpokenNameRoute.cs)).
+Use `Kora, in Build plan, check the next step` with your current assistant name in a session's message box or during **Push to talk**. The comma after the session name is optional, so `Kora in Build plan check the next step` also works ([parser](../src/Kora.Core/Commands/SessionCommand.SpokenNameRoute.cs)).
 
-Names match exactly, including case. Kora resolves the longest unique Active chat name at the start of the addressed request. For chats named **Build** and **Build plan**, the example targets **Build plan**. Duplicate longest names, absent names, incomplete inventory or an empty body refuse without choosing another destination or creating a chat ([resolution](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
+Names match exactly, including case. Kora resolves the longest unique Active session name at the start of the addressed request. For sessions named **Build** and **Build plan**, the example targets **Build plan**. Duplicate longest names, absent names, incomplete inventory or an empty body refuse without choosing another destination or creating a session ([resolution](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
 
 Review the exact destination, complete message, original channel and 60-second expiry, then separately use `session request confirm` or `session request cancel`. Native confirmation preserves a voice request's original channel; it does not bypass privacy, call, ownership or hosted final-send checks ([review owner](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
 
@@ -103,7 +103,7 @@ After the wake word, you can say `in Build plan, check the next step` without re
 
 ## Ask once about this request's Details
 
-Use `Kora, ask this conversation with details offer <original message>` (with the current assistant name) in a chat's message box or during deliberate push-to-talk.
+Use `Kora, ask this conversation with details offer <original message>` (with the current assistant name) in a session's message box or during deliberate push-to-talk.
 Review the unchanged original request and **Offer to open Details once for this request**, then separately confirm.
 The equivalent unchecked choice is available in an ordinary foreground original-request review ([review](../src/Kora/SessionRequestReviewPanel.cs)).
 
@@ -161,9 +161,9 @@ Local admission precedes inspection; separate frozen disclosure confirmation
 precedes model execution. Unknown local readiness stays unavailable.
 See [the complete review and exclusions](model-session-discovery.md#review-one-content-free-session-metadata-answer).
 
-Select a session in Sessions or the compact conversation window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
+Select a session in Sessions or the Chat window, then expand **Session metrics**. Opening it reads a fresh observation; **Refresh session metrics** updates it without a model call or network request ([native reader](../src/Kora/SessionsViewModel.Metrics.cs), [session admission](../src/Kora.Application/Hosting/SessionConversationService.Metrics.cs)).
 
-In a chat's message box or by activated voice, start with your assistant name and use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`, for example `Kora, show session metrics`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
+In a session's message box or by activated voice, start with your assistant name and use `show session metrics`, `show token usage`, `how many tokens have I used in this session?` or `what is my context usage`, for example `Kora, show session metrics`. These require an exact current foreground conversation; otherwise use `session metrics <session-id>`. Existing private, call, question, approval and editor restrictions still apply ([grammar](../src/Kora.Core/Commands/SessionCommand.Metrics.cs), [presentation](../src/Kora.Application/ViewModels/MainViewModel.Metrics.cs)).
 
 Session totals add reported input/output tokens across all models. Separate provider/model rows show their own totals, finished execution counts, elapsed time and latest request context. Context percentages are never added across models. A missing provider report is **not reported**, not zero; partial coverage is labelled. Context means the latest finished request's input, not a live conversation window or guaranteed remaining capacity ([metrics contract](../src/Kora.Core/Dependencies/SessionModelMetrics.cs), [per-model presentation](../src/Kora.Core/Dependencies/ModelUsageSummary.cs)).
 
@@ -173,9 +173,9 @@ Usage observations are retained with the conversation and survive restarting Kor
 
 ## Ask what remains in one conversation
 
-Select one conversation in Sessions or the compact conversation view, then choose **What work remains?** The button completes a factual host answer without opening All Work, submitting a message or stopping execution ([native action](../src/Kora/SessionsViewModel.RemainingWork.cs)).
+Select one conversation in Sessions or the Chat window, then choose **What work remains?** The button completes a factual host answer without opening All Work, submitting a message or stopping execution ([native action](../src/Kora/SessionsViewModel.RemainingWork.cs)).
 
-In a chat's message box or by activated voice, start with your assistant name and use `session remaining "<exact readable name>"` or `what work remains in "<exact readable name>"`, for example `Kora, what work remains in "Build"`.
+In a session's message box or by activated voice, start with your assistant name and use `session remaining "<exact readable name>"` or `what work remains in "<exact readable name>"`, for example `Kora, what work remains in "Build"`.
 `what do you have left to do in "Build"` is equivalent; quotes delimit the exact case-sensitive name and an embedded quote is doubled ([grammar](../src/Kora.Core/Commands/SessionCommand.RemainingWork.cs)).
 
 Duplicate names produce up to eight numbered, host-bound choices. Use `session remaining choose 2` or `session remaining cancel` on the original channel within 60 seconds.
@@ -385,7 +385,7 @@ Native composition and original/current private ownership, input, call/privacy e
 Model navigation is explicitly unavailable: these window-focus actions are not added to bootstrap or the six read-only model descriptors.
 See [native windows](sessions-window.md#workspace-surface-navigation) and the [deterministic evidence](../Design/UI_Workspace_And_Windows.md#workspace-surface-command-evidence).
 
-Details reuse the expanded window with a resizable persistent conversation beside
+Details reuse the Workbench with a resizable persistent conversation beside
 the reader. Exact message/result links never substitute the newest result or run
 the task again. With no eligible selected-session details, Show is disabled and
 the command explains recovery. Log/audit commands preserve original typed or activated-voice
@@ -428,7 +428,7 @@ It does not read USER text, drafts, questions or HOST/audit status, change speec
 
 ## Unsent conversation input
 
-Sessions are ongoing topic conversations with Active/Done lifecycle. Unsent input stays separately for each exact session while switching topics; Sessions and compact views share the same buffer. There is no draft Save/Reload/Clear, catalogue, search or comparison workflow ([session buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
+Sessions are ongoing topic conversations with Active/Done lifecycle. Unsent input stays separately for each exact session while switching topics; Workbench and Chat window share the same buffer. There is no draft Save/Reload/Clear, catalogue, search or comparison workflow ([session buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
 
 Closing the last conversation window or exiting Kora saves each conversation's unsent text in that session's private storage, without asking. Opening the conversation later puts the text back into its empty message box; it never sends it or replaces text you're writing ([save and restore](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Shutdown.cs)).
 
@@ -469,7 +469,7 @@ Typed input accepts the optional current assistant name. Activated voice require
 that current name, for example `Kora, open current response details`. Extra words,
 sources, controls and incomplete forms are refused, not sent to a model.
 
-These commands share the compact window's **Dismiss** and **Current response
+These commands share the Chat window's **Dismiss** and **Current response
 details** native controllers. They capture the original ordinary response before
 command feedback, never choose a later response, and report success only after
 the native window acknowledges hiding or opening that exact revision.
@@ -504,7 +504,7 @@ equivalent, and neither command enables a provider, speaks, or invokes a model
 
 ## Read the current response aloud once
 
-Use **Read current response** in the compact response window, `read that aloud`, or `read current response`.
+Use **Read current response** in the Chat window, `read that aloud`, or `read current response`.
 Typed and activated voice input accept the optional current assistant-name prefix, for example `Kora, read that aloud`; extra words are not an exact command ([parser](../src/Kora.Application/Voice/ResponseReadCommand.cs), [native controls](../src/Kora/ResponseWindow.axaml)).
 The `read that` and `read current` families are reserved before question/approval and model dispatch. Incomplete, overlong, control-character or extra-argument forms report exact-command recovery without answering/cancelling a pending decision, synthesizing text or invoking inference ([boundary tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ResponseRead.cs)).
 
@@ -572,41 +572,43 @@ Say or type these phrases, with the assistant name first when speaking. They ans
 - `What Claude models are available?` / `Which models can I use with Copilot?` - Up to six model names, pinned models first, then how many remain
 - `More Claude models` - The next six names from the same list; a changed list or changed pins start again
 - `What's my default Claude model?` - The saved default model, effort and context size for that service, or why it is unavailable
-- `Which model is this chat using?` - The model, effort and context size the chat in front will use next, and whether it is the app default or set for this chat
+- `Which model is this session using?` - The model, effort and context size the session in front will use next, and whether it is the app default or set for this session
 
-Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This chat" is the chat in front; a spoken question can also use the last selected chat. With no chat, Kora asks you to select one and does not answer for the app default.
+Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This session" is the session in front; a spoken question can also use the last selected session. With no session, Kora asks you to select one and does not answer for the app default.
 
-When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model. If the chat in front uses on-device models only, the service and model lists also say that it can't use online services.
+When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model. If the session in front uses on-device models only, the service and model lists also say that it can't use online services.
 
 ## Change models by voice or typing
 
-These phrases change a model only after Kora reads the change back (or shows it, when typed) and you separately say or type `confirm model change`; `cancel model change` discards it. Confirm the same way you asked, while the same chat is in front; otherwise nothing changes.
+These phrases change a model only after Kora reads the change back (or shows it, when typed) and you separately say or type `confirm model change`; `cancel model change` discards it. Confirm the same way you asked, while the same session is in front; otherwise nothing changes.
 
-- `Use Copilot` / `Use Copilot for this chat` / `Switch this chat to Claude` - This chat uses that service and its default model, effort and context size from Settings. Refused with the reason if that service has no available default
-- `Use Sonnet 5.5 for this chat` - This chat uses that exact model; it keeps this chat's effort and context size when the model offers them
-- `Use Sonnet 5.5 with high effort` (optionally `for this chat`) - The model with that effort level
-- `Use high effort for this chat` / `Use the 1M context for this chat` - One option of this chat's current model
-- `Use the app default for this chat` - Clears this chat's choices
+- `Use Copilot` / `Use Copilot for this session` / `switch this session to Claude` - This session uses that service and its default model, effort and context size from Settings. Refused with the reason if that service has no available default
+- `Use Sonnet 5.5 for this session` - This session uses that exact model; it keeps this session's effort and context size when the model offers them
+- `Use Sonnet 5.5 with high effort` (optionally `for this session`) - The model with that effort level
+- `Use high effort for this session` / `Use the 1M context for this session` - One option of this session's current model
+- `Use the app default for this session` - Clears this session's choices
 - `Use Claude by default` - The app default service; each service keeps its own default model
 - `Make Sonnet my default for Claude` - That service's default model; the default service doesn't change
 - `number 2` / `option two` - Choose that entry from a numbered model list Kora just read back
 
-Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora reads back a numbered list of up to six, pinned models first, and says how many more match. Answer with `number 2` or `option 2` (spoken numbers work too), or say the change again with a fuller name, which Kora resolves against every model again; Kora then reads back that exact model as above, and you still confirm it separately. Answer the same way you asked, while the same chat is in front, within two minutes. Otherwise, or if that model changed in the meantime, Kora changes nothing and asks you to say the model name again. A number outside the list asks for one in range. `cancel model change` discards the list. `number` and `option` phrases only answer a model list that is still waiting. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the chat's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback or list that can't be played under your speech settings cancels the change.
+Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora reads back a numbered list of up to six, pinned models first, and says how many more match. Answer with `number 2` or `option 2` (spoken numbers work too), or say the change again with a fuller name, which Kora resolves against every model again; Kora then reads back that exact model as above, and you still confirm it separately. Answer the same way you asked, while the same session is in front, within two minutes. Otherwise, or if that model changed in the meantime, Kora changes nothing and asks you to say the model name again. A number outside the list asks for one in range. `cancel model change` discards the list. `number` and `option` phrases only answer a model list that is still waiting. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the session's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback or list that can't be played under your speech settings cancels the change.
 
-In a chat that uses on-device models only, `Use Copilot` and online model names are refused with that reason, and model names match only on-device models. A change you reviewed before the chat became on-device only isn't applied when you confirm it. `Use the app default for this chat` still works, and says when the app default is an online service the chat can't use.
+In a session that uses on-device models only, `Use Copilot` and online model names are refused with that reason, and model names match only on-device models. A change you reviewed before the session became on-device only isn't applied when you confirm it. `Use the app default for this session` still works, and says when the app default is an online service the session can't use.
 
-### Review a model's suggestion for this chat
+### Review a model's suggestion for this session
 
-When you ask the on-device model about AI service settings (see [the provider tools](#inspect-or-change-app-provider-profiles)), it can suggest a model for the chat you are asking in, but it can't change anything. Kora keeps one suggestion per chat for up to five minutes. The chat's model chip description, the model picker and the answer to `Which model is this chat using?` say when a suggestion is waiting.
+When you ask the on-device model about AI service settings (see [the provider tools](#inspect-or-change-app-provider-profiles)), it can suggest a model for the session you are asking in, but it can't change anything. Kora keeps one suggestion per session for up to five minutes. The session's model chip description, the model picker and the answer to `Which model is this session using?` say when a suggestion is waiting.
 
-- `Review model suggestion` - Kora checks the suggestion against this chat's current model, your defaults and the model list, then reads it back (or shows it, when typed) like the phrases above
+- `Review model suggestion` - Kora checks the suggestion against this session's current model, your defaults and the model list, then reads it back (or shows it, when typed) like the phrases above
 - `confirm model change` / `cancel model change` - Apply or discard that readback, the same way you reviewed it
 
-Reviewing uses the suggestion up. If anything it depends on changed, Kora says the suggestion is out of date and changes nothing; ask again for a new one. A suggestion from one chat can only be reviewed while that chat is in front. Ignoring a suggestion lets it expire.
+Reviewing uses the suggestion up. If anything it depends on changed, Kora says the suggestion is out of date and changes nothing; ask again for a new one. A suggestion from one session can only be reviewed while that session is in front. Ignoring a suggestion lets it expire.
 
 ## Pin models
 
-`Pin Sonnet 5.5` keeps a model at the top of its service in the chat window's model picker, **Settings > Providers** and spoken model lists; `Unpin Sonnet 5.5` removes it. Kora acknowledges the change without asking you to confirm, because pins only change the order models are shown in: they never choose a model for a chat or change a default. Names match the same way as model changes; several matches ask for the full name. `Unpin` also accepts the exact model ID of a pinned model that a service no longer offers. Each service holds up to 16 pins, saved on this computer only. If the saved pins can't be read, Kora says so and changes nothing; use **Reset pinned models** in the model picker or in the **Default service and model** actions cog in **Settings > Providers**.
+Earlier conversation-worded model commands remain accepted as aliases; the session phrases above are preferred.
+
+`Pin Sonnet 5.5` keeps a model at the top of its service in the chat window's model picker, **Settings > Providers** and spoken model lists; `Unpin Sonnet 5.5` removes it. Kora acknowledges the change without asking you to confirm, because pins only change the order models are shown in: they never choose a model for a session or change a default. Names match the same way as model changes; several matches ask for the full name. `Unpin` also accepts the exact model ID of a pinned model that a service no longer offers. Each service holds up to 16 pins, saved on this computer only. If the saved pins can't be read, Kora says so and changes nothing; use **Reset pinned models** in the model picker or in the **Default service and model** actions cog in **Settings > Providers**.
 
 ## Inspect or change app provider profiles
 
@@ -644,10 +646,10 @@ For local model-assisted configuration, submit an original Session request such 
 - `providers.get_model` - Exact input example: `{"service":"Claude","model":"<exact-id>"}`. Result: Exact advertised reasoning/context choices for one current model
 - `providers.refresh` - Exact input example: `{"service":"Claude"}`. Result: Explicit service/catalogue refresh with current availability and model count
 - `providers.propose_settings` - Exact input example: `{"service":"Claude"}`. Result: Unsaved desired-service suggestion
-- `providers.session.get` - Exact input example: `{}`. Result: The asking chat's saved choices, which fields are inherited, its effective model with labels, the service's app default and why it is unavailable
-- `providers.session.propose` - Exact input examples: `{"service":"Claude"}`, `{"service":"Claude","model":"<exact-id>","account":"<account-id>","binding":<catalogue-revision>}` or `{"reset":true}`. Result: Unsaved suggestion for the asking chat only; [review it](#review-a-models-suggestion-for-this-chat) with `review model suggestion`
+- `providers.session.get` - Exact input example: `{}`. Result: The asking session's saved choices, which fields are inherited, its effective model with labels, the service's app default and why it is unavailable
+- `providers.session.propose` - Exact input examples: `{"service":"Claude"}`, `{"service":"Claude","model":"<exact-id>","account":"<account-id>","binding":<catalogue-revision>}` or `{"reset":true}`. Result: Unsaved suggestion for the asking session only; [review it](#review-a-models-suggestion-for-this-session) with `review model suggestion`
 
-The session tools have no chat input: they always mean the chat you asked in. A model suggestion may add exact `reasoning` and `context` IDs; omitted ones follow the model picker's rules, and a model needing a choice is refused. Unavailable, out-of-date or mismatched account/catalogue values are refused and nothing is suggested.
+The session tools have no session input: they always mean the session you asked in. A model suggestion may add exact `reasoning` and `context` IDs; omitted ones follow the model picker's rules, and a model needing a choice is refused. Unavailable, out-of-date or mismatched account/catalogue values are refused and nothing is suggested.
 
 A complete model suggestion supplies `service`, `model`, `reasoning`, `context`, `account` and positive `revision` together. `{"service":"Claude","clearModel":true}` suggests clearing only that service's tuple while selecting that desired service. Other service tuples are retained. The response explicitly says no preference was written. Settings offers **Review AI service suggestion** and **Discard AI service suggestion**; exact review/cancel commands above are equivalent. Review shows current/proposed values, then the existing separate confirmation saves through the audited writer. Suggestions expire after five minutes and cannot survive saved/account/catalogue changes. They are volatile, not disk autosave or retained authority.
 

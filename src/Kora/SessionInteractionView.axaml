@@ -156,7 +156,7 @@
     <local:KoraEntriesAfterConverter x:Key="KoraEntriesAfter" />
     <local:ScreenshotThumbnailsConverter x:Key="ScreenshotThumbnails" />
     <DataTemplate x:Key="KoraEntry">
-      <StackPanel Spacing="6" Margin="0,0,0,14" AutomationProperties.Name="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} reply to a chat command'}">
+      <StackPanel Spacing="6" Margin="0,0,0,14" AutomationProperties.Name="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} reply to a session command'}">
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
           <TextBlock Text="{Binding Command}" TextWrapping="Wrap" />
         </Border>
@@ -189,7 +189,7 @@
             <DataTemplate>
               <Button Name="OpenScreenshot" Padding="2" Margin="0,0,6,6" Background="Transparent" ToolTip.Tip="{Binding ToolTip}"
                   AutomationProperties.Name="{Binding Label}"
-                  AutomationProperties.HelpText="Open this retained screenshot in the expanded Details view">
+                  AutomationProperties.HelpText="Open this retained screenshot in the Workbench Details view">
                 <Image Source="{Binding Image}" Width="160" Stretch="Uniform" />
               </Button>
             </DataTemplate>
@@ -256,10 +256,10 @@
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Text="Sessions" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
-          <Button x:Name="HideSessionSidebar" Content="Chat" IsVisible="False" Click="OnToggleSessionSidebar"
-              AutomationProperties.Name="Return from session navigation to chat" />
-          <Button x:Name="NewConversation" Classes="icon" ToolTip.Tip="New chat"
-              AutomationProperties.Name="New chat">
+          <Button x:Name="HideSessionSidebar" Content="Conversation" IsVisible="False" Click="OnToggleSessionSidebar"
+              AutomationProperties.Name="Return from session navigation to conversation" />
+          <Button x:Name="NewConversation" Classes="icon" ToolTip.Tip="New session"
+              AutomationProperties.Name="New session">
             <Path Data="M 8,2 L 8,14 M 2,8 L 14,8" />
           </Button>
           <ToggleButton x:Name="ToggleSessionSearch" Classes="icon" ToolTip.Tip="Search and filter sessions"
@@ -360,11 +360,11 @@
             <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <StackPanel>
                 <Button x:Name="SwitcherNewChat" IsEnabled="{Binding CanRead}"
-                    AutomationProperties.Name="New chat">
+                    AutomationProperties.Name="New session">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Path Data="M 8,2 L 8,14 M 2,8 L 14,8" Width="12" Height="12" Stretch="Uniform" StrokeThickness="1.5"
                         Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
-                    <TextBlock Text="New chat" />
+                    <TextBlock Text="New session" />
                   </StackPanel>
                 </Button>
                 <Separator IsVisible="{Binding !!Sessions.Count, FallbackValue=False}" />
@@ -401,8 +401,8 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
           <Button x:Name="ToggleSessionSidebar" Content="Sessions" IsVisible="False" Click="OnToggleSessionSidebar"
               AutomationProperties.Name="Show or hide session navigation in the narrow workbench" />
-          <ToggleButton x:Name="ChatMenuButton" Classes="icon" ToolTip.Tip="More chat actions"
-              AutomationProperties.Name="More chat actions">
+          <ToggleButton x:Name="ChatMenuButton" Classes="icon" ToolTip.Tip="More session actions"
+              AutomationProperties.Name="More session actions">
             <Path Data="M 3,8 L 3.01,8 M 8,8 L 8.01,8 M 13,8 L 13.01,8" StrokeThickness="2.5" />
           </ToggleButton>
           <Popup x:Name="ChatMenu" PlacementTarget="ChatMenuButton" Placement="BottomEdgeAlignedRight"
@@ -492,7 +492,7 @@
           <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Activity" FontWeight="SemiBold" VerticalAlignment="Center" />
-              <Button Grid.Column="1" x:Name="BackToChat" Content="Back to chat" Click="OnBackToChat" />
+              <Button Grid.Column="1" x:Name="BackToChat" Content="Back to conversation" Click="OnBackToChat" />
             </Grid>
             <WrapPanel Grid.Row="1">
               <Button x:Name="ReadActivity" Content="Read activity" IsEnabled="{Binding CanHistory}" />
@@ -625,9 +625,9 @@
                       <TextBlock Text="{Binding ChatPinsStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0"
                           IsVisible="{Binding ChatPinsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       <WrapPanel Margin="6,0,6,6">
-                        <Button x:Name="ChatModelAppDefaults" Content="Use app defaults for this chat" Click="OnChatModelAppDefaults" />
+                        <Button x:Name="ChatModelAppDefaults" Content="Use app defaults for this session" Click="OnChatModelAppDefaults" />
                         <Button x:Name="ChatModelRefresh" Content="Refresh" Click="OnChatModelRefresh"
-                            AutomationProperties.Name="Refresh models without changing this chat" />
+                            AutomationProperties.Name="Refresh models without changing this session" />
                         <Button x:Name="ChatModelResetPins" Content="Reset pinned models" Click="OnChatModelResetPins"
                             IsVisible="{Binding CanResetChatPins}" AutomationProperties.Name="Reset pinned models: clears only an unreadable pinned list; no model choice changes" />
                       </WrapPanel>
@@ -646,7 +646,7 @@
                       </ListBox>
                       <WrapPanel>
                         <Button x:Name="ChatDetailApply" Content="Apply" IsEnabled="{Binding CanApplyChatDetail}" Click="OnChatDetailApply"
-                            AutomationProperties.Name="Use this model, effort and context size for this chat" />
+                            AutomationProperties.Name="Use this model, effort and context size for this session" />
                         <Button x:Name="ChatDetailBack" Content="Back" Click="OnChatDetailBack" />
                       </WrapPanel>
                     </StackPanel>
@@ -687,8 +687,8 @@
       <StackPanel Spacing="6">
         <TextBlock x:Name="DetailsHeading" Text="Details" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
         <WrapPanel>
-          <Button x:Name="ShowChatPane" Content="Chat" IsVisible="False" Click="OnShowChatPane"
-              AutomationProperties.Name="Return to chat without changing or submitting its unsent message" />
+          <Button x:Name="ShowChatPane" Content="Conversation" IsVisible="False" Click="OnShowChatPane"
+              AutomationProperties.Name="Return to conversation without changing or submitting its unsent message" />
           <Button x:Name="ExpandSessionDetails" Content="Expand details" IsEnabled="False"
               AutomationProperties.HelpText="Give Details the available reading width while keeping the conversation and composer visible. Activate again to restore the previous split. Does not reread or submit content." />
           <Button x:Name="BackToConversation" Content="Back to conversation" IsEnabled="False"

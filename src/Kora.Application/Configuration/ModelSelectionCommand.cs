@@ -7,7 +7,11 @@ namespace Kora.Application.Configuration;
 public sealed record ModelSelectionCommand(ModelSelectionQuery Query, ProviderService? Service = null)
 {
     private static readonly string[] ServicesPhrases = ["what ai services can i use"];
-    private static readonly string[] ChatPhrases = ["which model is this chat using", "what model is this chat using"];
+    private static readonly string[] ChatPhrases =
+    [
+        "which model is this chat using", "what model is this chat using",
+        "which model is this session using", "what model is this session using",
+    ];
     private static readonly string[] ModelTemplates =
     [
         "what {0} models are available", "which {0} models are available", "which models can i use with {0}", "what models can i use with {0}",

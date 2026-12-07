@@ -154,7 +154,7 @@ An [explicit observation subset](../docs/claude-requests.md#explicit-read-only-o
 Exact native aliases/schemas and call IDs translate to portable proposals, never provider-owned execution. Each Count Tokens and Messages continuation is admitted automatically against current authority; results remain inert data.
 Cumulative physical byte/call/round/deadline limits, live authority and joined cancellation apply. The default remains tool-free and requires a signed-in Claude account ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs), [transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
 
-The [explicit Claude clarification operation](Interaction_And_Sessions.md#explicit-hosted-conversational-clarification---2026-10-29) admits one host-owned bounded question/answer, with no observation tools or sources ([submission](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)); its chat button was removed pending its fold into the single Submit as a tool.
+The [explicit Claude clarification operation](Interaction_And_Sessions.md#explicit-hosted-conversational-clarification---2026-10-29) admits one host-owned bounded question/answer, with no observation tools or sources ([submission](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)); its session button was removed pending its fold into the single Submit as a tool.
 Only its dedicated mode supports clarification; canonical original-user answers are lower-trust data and every continuation Count Tokens/Messages POST is admitted automatically against current authority ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs)).
 Copilot/Codex clarification remains unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
 
@@ -440,7 +440,7 @@ is the only route that applies a session change without a separate confirmation 
 
 ### Per-provider model selection increment - 2026-12-04
 
-Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3), pinned models with the shared picker in Settings (MS4), the session model tools in the explicit local provider-settings mode (MS5), per-model binding with the changed-since-chosen notice (MS6) and Claude retiring models (MS7) are implemented**, as are the two gaps left after MS1-MS3: [on-device-only chats](#on-device-only-chats) and [numbered model lists](#numbered-model-lists). It applies the
+Status: **proposed design; the read-only status phrases and typed unavailable reasons (MS1), the composer picker with direct native picks (MS2), spoken/typed model changes with readback and confirmation (MS3), pinned models with the shared picker in Settings (MS4), the session model tools in the explicit local provider-settings mode (MS5), per-model binding with the changed-since-chosen notice (MS6) and Claude retiring models (MS7) are implemented**, as are the two gaps left after MS1-MS3: [on-device-only chats](#on-device-only-sessions) and [numbered model lists](#numbered-model-lists). It applies the
 [accepted D11 decisions](Decision_Register.md#per-provider-model-selection---2026-12-04-d11),
 including the [per-model binding](#per-model-binding) and
 [retiring models](#retiring-and-deprecated-models) changes approved on
@@ -450,7 +450,7 @@ including the [per-model binding](#per-model-binding) and
 **Admission.** Approved outcomes: voice-controlled AI interaction with
 equivalent native controls, model-proposed settings changes through host
 validation, and explicitly admitted hosted models. Scenario: a user signed in
-to Copilot and Claude chooses the current chat's model from the composer, says
+to Copilot and Claude chooses the current session's model from the composer, says
 "Use Copilot" to switch service and gets their Copilot default, and recovers
 explicitly when a saved model disappears. This is host-owned because catalogues,
 account binding, session policy, audit and voice confirmation are host authority.
@@ -461,7 +461,7 @@ tools by [session model tools](Internal_Model_Tools.md#session-model-tools---202
 #### Per-service defaults and service switching
 
 Each service keeps its own app tuple (model, reasoning, context), as delivered.
-Choosing a service for a chat, whether "Use Copilot" or the composer's
+Choosing a service for a session, whether "Use Copilot" or the composer's
 **Copilot · App default** row, is one sparse session change: service = Copilot
 and model/reasoning/context = **Inherit app**. Effective resolution then uses
 Copilot's app tuple; other service tuples and app preferences are unchanged.
@@ -502,12 +502,12 @@ confirmation step is removed, and only for this native route.
   the detail view, and **Apply** stays
   unavailable until the user chooses. A detail-view Apply makes each chosen
   field explicit. The **App default** row sets service and clears dependents;
-  **Use app defaults for this chat** clears all four fields.
+  **Use app defaults for this session** clears all four fields.
 - **Scope.** Session only. The picker never writes app defaults, never creates a
   request-only choice and never changes `providers.default-mode`. Hosted rows in
-  a chat restricted to on-device processing are disabled with that reason and
+  a session restricted to on-device processing are disabled with that reason and
   name the existing mode control as recovery (see
-  [on-device-only chats](#on-device-only-chats)).
+  [on-device-only chats](#on-device-only-sessions)).
 - **Timing.** Admitted or running turns keep their captured profile; the pick
   affects the next admission. The chip shows the saved policy for the next turn,
   and each response keeps its own provenance.
@@ -540,7 +540,7 @@ option, service or local provider.
 | Binding changed: different account, or a schema-1 choice's catalogue revision changed | "Your Claude account or model list changed" | Choose again; the old choice stays visible |
 | Local runtime not running, not admitted or not qualified | Existing local runtime status | Existing local runtime recovery |
 | Service has no adapter (Codex) | "Codex isn't available in Kora yet" | Choose another service |
-| Hosted use blocked by on-device-only mode | "This chat uses on-device models only" | Choose an on-device model, or change the mode in Settings and start a new chat |
+| Hosted use blocked by on-device-only mode | "This session uses on-device models only" | Choose an on-device model, or change the mode in Settings and start a new session |
 | Saved state unknown, held or malformed | Existing inspection state | Existing inspect/repair recovery |
 
 - Saved and effective states stay separate. Settings shows each service's saved
@@ -556,9 +556,9 @@ option, service or local provider.
   existing drift refresh and marks the choice unavailable. Nothing resends,
   retries or reroutes the turn.
 - Spoken feedback names service, model label, reason and one or two recovery
-  phrases, for example: "Claude Sonnet 5.5 isn't available for this chat
+  phrases, for example: "Claude Sonnet 5.5 isn't available for this session
   because your Claude sign-in expired. Say 'sign in to Claude' or 'use the app
-  default for this chat'." It follows the
+  default for this session'." It follows the
   [speech-output policy](Call_Aware_Speech.md#default-behaviour), always has a
   visual equivalent and never speaks account or catalogue identifiers. Audit
   and diagnostics record typed reason codes, not labels or conversation content.
@@ -567,7 +567,7 @@ option, service or local provider.
 
 A [deterministic host resolver](../src/Kora.Core/Providers/ProviderSpokenNames.cs)
 maps spoken names to exact catalogue IDs without a model. It reads only the
-current catalogue snapshots and the addressed chat; the
+current catalogue snapshots and the addressed session; the
 [change workflow](../src/Kora.Application/Configuration/ModelChangeWorkflow.cs)
 owns readback and confirmation.
 
@@ -586,8 +586,8 @@ owns readback and confirmation.
 - Mutations use complete readback, currentness revalidation, the typed voice
   channel and a separate `confirm model change` (or `cancel model change`) per
   the [voice-for-everything decision](Decision_Register.md#voice-for-every-kora-controlled-interaction---2026-12-03-d9).
-  Confirmation must use the reviewing channel, and a chat review applies only
-  while the same chat is still addressed. Forbidden or failed readback retires
+  Confirmation must use the reviewing channel, and a session review applies only
+  while the same session is still addressed. Forbidden or failed readback retires
   the review. Read-only phrases need no confirmation.
 - Spoken lists put pinned models first, read at most six labels and then offer
   "say 'more Claude models'". The full list is always shown visually.
@@ -595,7 +595,7 @@ owns readback and confirmation.
 #### Numbered model lists
 
 Implemented 2026-12-05, closing the presented-list gap left after MS3. When a
-chat or app-default model name matches several models, the
+session or app-default model name matches several models, the
 [change workflow](../src/Kora.Application/Configuration/ModelChangeWorkflow.cs)
 reads back at most six numbered entries, pinned first (MS4 order), and how many
 more match. It holds exactly those entries; nothing is saved or reviewed yet.
@@ -605,11 +605,11 @@ more match. It holds exactly those entries; nothing is saved or reviewed yet.
   and retires the list, so an unlisted model is never swapped for a listed one
   that shares a prefix. Number phrases are only interpreted while an unexpired
   list waits, so they don't capture ordinary input otherwise.
-- **Binding.** The list belongs to the channel that asked and, for a chat
-  change, the chat then addressed; an app-default list belongs to that service.
-  It expires after two minutes. A different channel, a different chat or
+- **Binding.** The list belongs to the channel that asked and, for a session
+  change, the session then addressed; an app-default list belongs to that service.
+  It expires after two minutes. A different channel, a different session or
   expiry retires the list and changes nothing. A number out of range keeps it.
-- **Currentness.** An answer re-inspects the chat or refreshes the app
+- **Currentness.** An answer re-inspects the session or refreshes the app
   snapshot. The entry continues only while its service is listable and the
   same model ID is offered with an equal per-model binding; otherwise the user
   is asked to say the name again. The chosen entry then takes the ordinary path:
@@ -619,27 +619,27 @@ more match. It holds exactly those entries; nothing is saved or reviewed yet.
   `confirm model change` retires the list. A list that can't be read back
   completely under the speech policy is retired, like a readback.
 
-#### On-device-only chats
+#### On-device-only sessions
 
 Implemented 2026-12-05, closing the picker and voice gap left after MS2/MS3;
 turn admission already refused hosted dispatch.
 
-- **Mode.** A read-only [chat mode view](../src/Kora.Application/Configuration/ISessionProviderModeSource.cs)
-  reports the chat's seeded session policy mode, otherwise the device mode its
+- **Mode.** A read-only [session mode view](../src/Kora.Application/Configuration/ISessionProviderModeSource.cs)
+  reports the session's seeded session policy mode, otherwise the device mode its
   next turn would be seeded with. The
   [conversation host](../src/Kora.Application/Dependencies/ModelTurnHost.ConversationRoute.cs)
-  supplies it. `LocalOnly` and an unconfirmed mode (`Unknown`) restrict the chat
+  supplies it. `LocalOnly` and an unconfirmed mode (`Unknown`) restrict the session
   to on-device models; `LocalFirst` and `HostedPreferred` do not. This is
   presentation only and grants nothing.
 - **One verdict.** Inspection records the restriction on the session draft and
   reports an online effective service as the typed `OnDeviceOnly` reason, ahead
-  of that service's own state. The picker, chip, "Which model is this chat
+  of that service's own state. The picker, chip, "Which model is this session
   using?", the pick rules, the MS3 phrases and the MS5 session tools all use it.
 - **Picker.** Online groups stay listed. Their rows and **App default** row are
   disabled, marked **Unavailable**, carry the reason in their accessible name
   and offer no detail view. Pins still work because pins select nothing. An
   online group's status names that service's own problem first, such as a
-  missing sign-in, then the chat's restriction, so its advice is never circular
+  missing sign-in, then the session's restriction, so its advice is never circular
   ([group status](../src/Kora.Application/Presentation/ModelSelectionText.cs)). Every
   row's accessible name is composed in the Application layer from its label,
   badges (cost, **App default**, **Current**, **Unavailable**), provider notice
@@ -649,18 +649,18 @@ turn admission already refused hosted dispatch.
 - **Voice and typed.** "Use {service}" and online model picks are refused with
   the reason. Model names consider only on-device matches, so a name shared with
   an online model needs no qualifier, and an online-only match explains the
-  restriction. Spoken service and model lists add that the chat can't use online
+  restriction. Spoken service and model lists add that the session can't use online
   services. Resetting to app defaults stays available and says when the app
-  default is an online service the chat can't use.
+  default is an online service the session can't use.
 - **Fence.** A native pick or a confirmed change that names an online service
-  re-observes the mode before and inside the audited commit, so a chat that
+  re-observes the mode before and inside the audited commit, so a session that
   became on-device only after the readback keeps its model. Clearing overrides
   is never blocked.
 - **Recovery.** Choose an on-device model, or change the AI service mode in
-  Settings and start a new chat: a seeded chat keeps its mode until Kora
+  Settings and start a new session: a seeded session keeps its mode until Kora
   restarts.
 - **Settings.** The shared picker in Settings > Providers edits app defaults,
-  which aren't tied to a chat, so its rows are not greyed.
+  which aren't tied to a session, so its rows are not greyed.
 - **Exact commands.** The exact `providers.session.*` commands and the Sessions
   provider-override review keep their delivered desired-but-unresolved
   semantics: they show the `OnDeviceOnly` reason through the same draft but may
@@ -687,7 +687,7 @@ the saved list before each change, so external corruption is reported rather
 than overwritten. Unreadable pins hide pin toggles and offer **Reset pinned
 models** in the composer and Settings; logs record only the failure type. Spoken
 lists order available pins first and restart paging when pins change. "Unpin"
-also matches a pinned ID the catalogue no longer offers. Pinning in a chat
+also matches a pinned ID the catalogue no longer offers. Pinning in a session
 restricted to on-device processing is unaffected because pins select nothing.
 
 #### Catalogue presentation fields
@@ -697,7 +697,7 @@ Popup badges come only from inert, bounded, display-only catalogue fields:
 [Copilot catalogue mapping](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs),
 and the Claude retirement notice below. They never affect resolution,
 admission or authority. Kora adds its own **App default**, **Current** (this
-chat's effective model), **Online** and **On this device** markers.
+session's effective model), **Online** and **On this device** markers.
 
 #### Per-model binding
 
@@ -873,7 +873,7 @@ evidence. Implemented (MS8):
   for the default tier, no active tier (the standard window) is also accepted.
   Anything else is `Unavailable` with no send and no substitution. Reported
   context capacity uses the tier's prompt budget plus the output ceiling.
-- Spoken changes use the existing "Use the {size} context for this chat"
+- Spoken changes use the existing "Use the {size} context for this session"
   route; "long", "default" or a label match exactly one tier.
 
 Installed-runtime and account qualification remain unmeasured: the read-back
@@ -1458,7 +1458,7 @@ it does not omit the evidence and produce an apparently grounded answer.
 
 ## Evidence and Answer Contract
 
-Evidence is structurally separate from instructions and chat history. Each
+Evidence is structurally separate from instructions and session history. Each
 selected item carries:
 
 - Kora evidence, source, revision, item, and excerpt identities;

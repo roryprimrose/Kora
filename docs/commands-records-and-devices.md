@@ -346,7 +346,7 @@ Protected-call original voice mutation is denied, never deferred or relabelled.
 
 **Existing deadlines stay exactly unchanged. Apply-now/immediate deletion is
 unavailable.** No set/reset triggers pruning. Independent audit retention,
-daily files 30 days/30 files, session/chat/history, grants/approvals and cleanup
+daily files 30 days/30 files, session/session/history, grants/approvals and cleanup
 schedule are unchanged. Perpetual grants have no time expiry/retention/eviction.
 See [settings and explicit recovery](settings.md#sqlite-diagnostic-retention).
 

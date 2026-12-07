@@ -19,7 +19,7 @@ public sealed partial class MainViewModel
             return current.IsAvailable
                 ? "The name shown on screen, used when speaking, and said before voice commands. "
                     + $"Use 1–{AssistantNameOption.MaximumWordCount} words, up to {AssistantNameOption.MaximumLength} characters. "
-                    + "Changing it turns listening off. The wake word only works with the name Kora."
+                    + "If listening is on, it stays on with the new name. The wake word only works with the name Kora."
                 : "The assistant name couldn’t be read. " + current.Recovery;
         }
     }
@@ -75,6 +75,9 @@ public sealed partial class MainViewModel
     private async Task ApplyAssistantNameProposalAsync(AssistantNameProposal proposal,
         CancellationToken cancellationToken = default)
     {
+        // The rename closes capture so no old-name command can run; listening that was on resumes afterwards under
+        // the same consent and readiness checks as startup. Listening that was off stays off.
+        var resumeListening = IsVoiceEnabled;
         var result = await assistantNameConfiguration.ApplyAsync(proposal, communicationPolicy,
             () => IsCallMutationHostEligible && !IsBusy, RetireAssistantNameCaptureAsync, cancellationToken);
         SynchronizeAssistantNameConfiguration();
@@ -87,8 +90,11 @@ public sealed partial class MainViewModel
         }
         else if (result.Changed)
         {
-            ShowSuccess($"{AssistantName} is ready.",
-                $"Use {AssistantName} on screen, in spoken responses and when addressing the assistant. Listening is off; use Enable listening when ready.");
+            // Queued after the rename's own hold update, so that update cannot overwrite the resumed state.
+            if (resumeListening) { await uiDispatcher.InvokeAsync(() => StartListeningAsync(announceReadiness: false)); }
+            if (resumeListening && !IsVoiceEnabled) { return; }
+            ShowSuccess($"{AssistantName} is ready.", $"Use {AssistantName} on screen, in spoken responses and when addressing the assistant."
+                + (resumeListening ? " Listening is still on." : string.Empty));
         }
         else { AssistantNameInput = AssistantName; }
     }

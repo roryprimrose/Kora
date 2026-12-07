@@ -202,7 +202,7 @@ The shipped catalogue offers the existing Windows activated recognizer with `Win
 The local wake selection is `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime`. It is offered for the exact configured name **Kora** after prepared assets pass explicit verification, without claiming acoustic qualification ([name/profile gate](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)).
 Preparing assets or entering the command does not grant listening consent. Another display name, installed dictionary entry or successful parser test does not admit another wake name.
 
-Changing the assistant name turns listening off. Separately review and confirm the exact local wake profile, then explicitly enable listening under existing consent and host policy. Old capture and keyword resources must finish cleanup before replacement. A missing or unsupported name/profile remains unavailable without old-name or Kora fallback. Immediate post-name command audio reaches the existing local recognizer; the recognized text is not rewritten with a fabricated name prefix ([selection service](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs)).
+Changing the assistant name keeps listening on if it was on, and leaves it off if it was off. Separately review and confirm the exact local wake profile under existing consent and host policy. Old capture and keyword resources must finish cleanup before replacement. A missing or unsupported name/profile remains unavailable without old-name or Kora fallback. Immediate post-name command audio reaches the existing local recognizer; the recognized text is not rewritten with a fabricated name prefix ([selection service](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs)).
 
 Previously saved unsupported tuples remain visible and unavailable, without Windows/hosted fallback. For the Windows activated adapter, `Cpu`, `Gpu` and `KeepLoaded` remain unsupported; they do not refer to the admitted CPU wake tuple above ([tuple boundary](../src/Kora.Core/Voice/SpeechInputProfileCatalogue.cs)).
 Unsupported tuples cannot be confirmed as new selections. Recovery requires explicitly reviewing and confirming a compatible tuple; inspection never silently replaces the prior desired choice ([selection service](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs)).
@@ -488,7 +488,7 @@ is paused and starts listening when you unlock, once the same checks pass.
 
 Unlock, resume, restored permission, hot-plug and refreshed/replaced devices
 never release a current-run recovery hold. Use **Enable listening** explicitly.
-Changing the assistant name invalidates current capture; enable listening again.
+Changing the assistant name closes the current capture, then turns listening back on with the new name if it was on before.
 An ordinary restart uses its own saved consent and fresh gates, not old audio.
 
 The legacy model-action approval phrases and review controls are retired.

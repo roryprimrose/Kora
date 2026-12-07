@@ -138,10 +138,13 @@ internal sealed partial class SessionInteractionView : UserControl
             { model.SelectHistoryRecord(entry); }
         };
         ManageSessions.Click += (_, _) => ManagementRequested?.Invoke(this, EventArgs.Empty);
-        NewConversation.Click += async (_, _) =>
+        NewConversation.Click += async (_, _) => await StartNewChatAsync();
+        SwitcherNewChat.Click += async (_, _) => await StartNewChatAsync();
+        SessionSwitcherButton.IsCheckedChanged += async (_, _) =>
         {
-            await Run(model => model.NewChatAsync());
-            if (DataContext is SessionsViewModel { CanCompose: true }) { SessionComposer.Focus(); }
+            // The compact window may not have loaded the session list yet; opening the switcher loads it.
+            if (SessionSwitcherButton.IsChecked == true && DataContext is SessionsViewModel { HasSessionListPage: false })
+            { await Run(model => model.RefreshAsync()); }
         };
         BackToConversation.Click += (_, _) =>
         {
@@ -157,6 +160,8 @@ internal sealed partial class SessionInteractionView : UserControl
         evidenceValidation.Tick += async (_, _) => await (EvidenceValidationOperation = RevalidateEvidenceAsync());
         CloseMenuOnSelection(SessionListMenu);
         CloseMenuOnSelection(ChatMenu);
+        CloseMenuOnSelection(SessionSwitcherMenu);
+        CloseMenuOnEscape(SessionSwitcherMenu, SessionSwitcherButton);
         CloseMenuOnEscape(SessionListMenu, SessionListMenuButton);
         CloseMenuOnEscape(ChatMenu, ChatMenuButton);
         CloseMenuOnEscape(PermissionMenu, PermissionChip);
@@ -557,6 +562,21 @@ internal sealed partial class SessionInteractionView : UserControl
 
     // Selecting a session in the chat list opens it.
     private static Task SelectAndLoadAsync(SessionsViewModel model, SessionWorkspaceEntry entry) => model.OpenAsync(entry);
+
+    private async Task StartNewChatAsync()
+    {
+        await Run(model => model.NewChatAsync());
+        if (DataContext is SessionsViewModel { CanCompose: true }) { SessionComposer.Focus(); }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnSwitchSession(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: SessionWorkspaceEntry entry }
+            || DataContext is not SessionsViewModel model || model.SelectedSessionRecord == entry) { return; }
+        await Run(current => SelectAndLoadAsync(current, entry));
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]

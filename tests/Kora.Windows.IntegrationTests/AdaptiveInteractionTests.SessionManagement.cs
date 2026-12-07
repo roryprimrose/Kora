@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 
 using AwesomeAssertions;
@@ -143,6 +145,63 @@ public sealed partial class AdaptiveInteractionTests
             window.IsExpanded.Should().BeTrue();
             window.SessionView.FindControl<TabItem>("ActivityTab")!.IsVisible.Should().BeTrue();
             f.Model.ComposerBody.Should().Be("compact named topic input");
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task CompactTitleSwitchesSessionsAndStartsANewSessionWithoutTheSessionList()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            var window = f.Window!;
+            var view = window.SessionView;
+            var switcher = view.FindControl<ToggleButton>("SessionSwitcherButton")!;
+            var menu = view.FindControl<Popup>("SessionSwitcherMenu")!;
+            switcher.IsEffectivelyVisible.Should().BeFalse("the expanded workbench has its own session list");
+            window.FindControl<Button>("CollapseWorkbench")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            switcher.IsEffectivelyVisible.Should().BeTrue();
+            view.FindControl<Panel>("ConversationHeadingHost")!.IsVisible.Should().BeFalse();
+            window.IsSessionListPresented.Should().BeFalse();
+
+            Button Option(string name)
+            {
+                switcher.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                menu.IsOpen.Should().BeTrue();
+                return menu.Child!.GetLogicalDescendants().OfType<Button>()
+                    .Single(button => button.Tag is Kora.Core.Storage.SessionWorkspaceEntry entry
+                        && string.Equals(entry.Metadata?.Name.Value, name, StringComparison.Ordinal));
+            }
+            Option("Second topic").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            Dispatcher.UIThread.RunJobs();
+            f.Model.SelectedSessionRecord!.Metadata!.Name.Value.Should().Be("Second topic");
+            menu.IsOpen.Should().BeFalse("choosing a session closes the switcher");
+            window.IsExpanded.Should().BeFalse("switching sessions keeps the compact window");
+
+            switcher.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            view.FindControl<Button>("SwitcherNewChat")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            Dispatcher.UIThread.RunJobs();
+            var created = f.Model.SelectedSessionRecord!;
+            created.Metadata!.Name.Value.Should().Be(SessionsViewModel.NewChatName);
+            created.Authority.IsActive.Should().BeTrue();
+            f.Model.CanCompose.Should().BeTrue("the new session is ready to type into");
+            menu.IsOpen.Should().BeFalse();
+            window.IsExpanded.Should().BeFalse();
+            window.IsSessionListPresented.Should().BeFalse();
+
+            await f.Run("show sessions");
+            window.IsExpanded.Should().BeTrue();
+            switcher.IsVisible.Should().BeFalse();
+            view.FindControl<Panel>("ConversationHeadingHost")!.IsVisible.Should().BeTrue();
             f.Admission.Calls.Should().Be(0);
         });
     }

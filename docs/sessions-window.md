@@ -191,7 +191,10 @@ specialist setup/account and native question/review workflows still have
 separate surfaces; dedicated editors are not yet fully consolidated. **Session management** now opens its complete controls inside this same window, sharing the selected session and unsent message with Chat ([management view](../src/Kora/SessionsManagementView.axaml)).
 
 Collapse keeps the selected conversation as the compact chat. If no chat is
-selected, the compact window opens your most recently used Active chat. Expand
+selected, the compact window opens your most recently used Active chat. The
+compact window has no session list: select the chat title to choose another
+session from the list, or choose **New chat** at the top to start one
+([switcher](../src/Kora/SessionInteractionView.axaml)). Expand
 returns to the same conversation ([mode switching](../src/Kora/ResponseWindow.Sessions.cs)).
 
 ## Kora's replies and status line

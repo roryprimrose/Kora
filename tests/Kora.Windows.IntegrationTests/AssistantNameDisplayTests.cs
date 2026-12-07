@@ -49,6 +49,46 @@ public sealed class AssistantNameDisplayTests
         });
 
     [Fact]
+    public Task BoundTitleFollowsRenameWhenTheNameDisplayUpdatesBeforeTheBinding() =>
+        HeadlessSession.RunAsync(() =>
+        {
+            // The desktop host updates the display from the view model's change notification, and it subscribes
+            // before any window binds its title to the same view model, so the titles are recomposed first.
+            var display = new AssistantNameDisplay();
+            var source = new NameSource();
+            source.PropertyChanged += (_, _) => display.Update(source.AssistantName);
+            var window = new Window { DataContext = source };
+            window.Bind(Window.TitleProperty, new Binding(nameof(NameSource.AssistantName)));
+            var titles = AssistantWindowTitles.Install(() => [window], display);
+            try
+            {
+                window.Title.Should().Be("Kora");
+
+                source.AssistantName = "Nova";
+
+                window.Title.Should().Be("Nova");
+                source.AssistantName = "Sam";
+                window.Title.Should().Be("Sam");
+            }
+            finally { titles.Dispose(); }
+        });
+
+    private sealed class NameSource : System.ComponentModel.INotifyPropertyChanged
+    {
+        private string assistantName = AssistantNameRules.DefaultName;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public string AssistantName
+        {
+            get => assistantName;
+            set
+            {
+                assistantName = value;
+                PropertyChanged?.Invoke(this, new(nameof(AssistantName)));
+            }
+        }
+    }
+
+    [Fact]
     public Task XamlAssistantReferencesFollowTheConfiguredName() =>
         HeadlessSession.RunAsync(() =>
         {

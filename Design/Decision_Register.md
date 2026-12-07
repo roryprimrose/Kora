@@ -16,6 +16,21 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Listening survives an assistant rename - 2026-12-07
+
+The product owner decided that renaming the assistant must not make the user
+turn listening on again. A rename still closes the old-name capture and confirms
+it has stopped before the new name is saved, so no command heard under the old
+name can run. If listening was on before the rename, Kora then turns it back on
+through the same readiness path as startup: existing voice consent, microphone
+permission and privacy, call policy, an unlocked session and any explicit
+**Stop listening** hold all still apply, and the microphone stays closed until
+the next push-to-talk. If listening was off, a rename never turns it on
+([rename](../src/Kora.Application/ViewModels/MainViewModel.AssistantNameConfiguration.cs),
+[regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.cs)).
+This matches the existing [acceptance criterion](Acceptance_Criteria.md) and
+replaces the earlier rule that listening stayed off until **Enable listening**.
+
 ## Provider defaults filled in when a model is chosen - 2026-12-07
 
 During a live check of the model picker the product owner approved this change

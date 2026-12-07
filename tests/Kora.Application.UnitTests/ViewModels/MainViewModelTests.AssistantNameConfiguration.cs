@@ -49,7 +49,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Contain("= Nova");
         await fixture.RaiseActivatedTranscriptAsync("Nova, set assistant name to Atlas", 1);
         fixture.NamePreferences.SavedName.Should().Be("Atlas");
-        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue("listening that was on resumes after a rename");
         await fixture.RaiseActivatedTranscriptAsync("Atlas, reset assistant.name", 1);
         fixture.ViewModel.AssistantName.Should().Be("Kora");
         fixture.ViewModel.AssistantNameInput = "ノヴァ";
@@ -109,7 +109,7 @@ public sealed partial class MainViewModelTests
         await Run("Kora, " + prefix + "  ノヴァ\tPrImE  ");
         fixture.NamePreferences.SavedName.Should().Be("ノヴァ PrImE");
         fixture.ViewModel.AssistantName.Should().Be("ノヴァ PrImE");
-        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.ViewModel.IsVoiceEnabled.Should().Be(voice, "a rename keeps listening on only if it was already on");
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.Voice.StopCalls.Should().Be(voice ? 1 : 0);
         fixture.Voice.StartCalls.Should().Be(voice ? 2 : 0);
@@ -130,7 +130,7 @@ public sealed partial class MainViewModelTests
             string.Equals(item.ActionId, "configuration.assistant-name", StringComparison.Ordinal)).Should().Be(audits);
         await Run("ノヴァ PrImE, reset your name");
         fixture.ViewModel.AssistantName.Should().Be("Kora");
-        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.ViewModel.IsVoiceEnabled.Should().Be(voice);
         await fixture.RunAsync("Kora, what can you do?");
         fixture.ViewModel.ResponseBody.Should().Contain("call yourself <name>").And.Contain("reset your name");
 
@@ -265,7 +265,7 @@ public sealed partial class MainViewModelTests
         fixture.Voice.PublishCompletion(new(old, VoiceRecognitionCompletionReason.EmptySpeechTimeout));
         fixture.Voice.PublishCaptureState(new(old, false));
         fixture.ViewModel.ResponseBody.Should().Be(response);
-        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue("listening resumes, but old-generation results stay retired");
         await fixture.ViewModel.BeginPushToTalkAsync();
         fixture.Voice.StartCalls.Should().Be(2);
         fixture.Voice.StartedPhrases.Should().Contain("Nova get assistant name")

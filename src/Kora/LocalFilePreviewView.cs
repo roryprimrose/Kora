@@ -18,6 +18,17 @@ namespace Kora;
 internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
 {
     private readonly Action<string> reportFailure;
+    private const string OperationUnconfirmed = "The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed.";
+    private void ReportFailure(Exception exception, string detail)
+    {
+        if (typographyHost is { } host)
+        {
+            host.LogSettingsFeedbackFailure(exception);
+            if (!disposed && IsNativePresented && host.CanRevealPrivatePresentation)
+            { host.ReportHostInteractionFailure(Title, detail); }
+        }
+        else { reportFailure(detail); }
+    }
     private readonly MainViewModel? typographyHost;
     private readonly NativeViewLifetime presentation;
     private readonly Func<bool> privateEligible;
@@ -76,11 +87,12 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
     private LocalFileSearchSelection? searchSelection;
     private ListBox? citationRows;
     private const string Disclosure =
-        "One immutable volatile local preview only. May contain secrets. Documents and instructions are untrusted data.\n"
-        + "Inspection grants only bounded deterministic lexical retrieval of this exact admitted file or complete folder revision. "
-        + "A single-file answer requires a separate explicit local source-use request, sensitive-content admission and qualified runtime. "
-        + "No hosted egress, execution, links, clipboard, history or automatic refresh.\n"
-        + "Immediate files only; any subdirectory rejects the whole folder. UNC/removable drives are unavailable. This preview never persists; exact-session Attach text file requires separate durable-copy consent. Close revokes only this preview.";
+        "One temporary, fixed local preview. It may contain secrets. Documents and instructions are untrusted content.\n"
+        + "Inspection permits only source-text retrieval within the limits from this exact allowed file or complete folder version. "
+        + "A single-file answer separately requires your local source-use request, the sensitive-content check and the exact runtime's required checks. "
+        + "No online disclosure, execution, links, clipboard, history or automatic refresh.\n"
+        + "Only immediate files are accepted; a subdirectory rejects the whole folder. Network/UNC paths and removable drives are unavailable.\n"
+        + "This preview is never saved. Attach text file in the exact session needs separate permission for a saved copy. Close withdraws only this preview.";
 
     internal void ShowReview(LocalFileReview review, Func<Task> confirm)
     {
@@ -88,7 +100,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         var button = new Button { Content = "Confirm: read this exact selected file locally" };
         AutomationProperties.SetName(button, "Confirm exact local file read");
         button.Command = new AsyncCommand(confirm, exception =>
-            reportFailure("Local file admission failed; no success is claimed. Failure type: " + exception.GetType().Name));
+            ReportFailure(exception, OperationUnconfirmed));
         Compose(Describe(review) + DescribeRefresh(review.PreviousMetadata) + "\n256 KiB strict UTF-8 limit; one file, no recursion or excluded items.\n"
             + "Reparse/link, protected, generated, source-control, hidden/system and unstable inputs are denied, not silently excluded.\n"
             + "Confirm here, or say confirm file read and separately confirm after Kora's readback. "
@@ -102,7 +114,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         var button = new Button { Content = "Confirm: read every exact reviewed immediate file locally" };
         AutomationProperties.SetName(button, "Confirm exact complete local folder read");
         button.Command = new AsyncCommand(confirm, exception =>
-            reportFailure("Local folder admission failed; no success is claimed. Failure type: " + exception.GetType().Name));
+            ReportFailure(exception, OperationUnconfirmed));
         Compose(Describe(review) + DescribeRefresh(review) + $"\nLimits: {LocalFolderPolicy.MaximumFiles} immediate files / "
             + $"{LocalFolderPolicy.MaximumCombinedBytes} combined bytes / {LocalFilePolicy.MaximumBytes} bytes per file.\n"
             + "No recursion. Any subdirectory or inadmissible item rejects the whole folder; no silent exclusions.\n"
@@ -179,8 +191,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         var button = new Button { Content = folder ? "Refresh this folder preview" : "Refresh this file preview" };
         AutomationProperties.SetName(button, button.Content.ToString());
         button.Command = new AsyncCommand(refresh, exception =>
-            reportFailure("Refresh unavailable; no refreshed preview claimed. Use the native picker again. Failure type: "
-                + exception.GetType().Name));
+            ReportFailure(exception, OperationUnconfirmed));
         ToolTip.SetTip(button, "Retires this immutable preview. Reviews the same physical source again; confirm separately before content reads.");
         DockPanel.SetDock(button, Dock.Top);
         body.Children.Insert(1, button);
@@ -243,8 +254,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
             {
                 if (!ReferenceEquals(searchSelection, selection)) { return; }
                 ClearNavigation();
-                reportFailure("Exact citation navigation unavailable; inspect the current source and search again. Failure type: "
-                    + exception.GetType().Name);
+                ReportFailure(exception, OperationUnconfirmed);
             });
         rows.SelectionChanged += (_, _) =>
         {
@@ -295,14 +305,14 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         {
             if (!ReferenceEquals(searchSelection, selection)) { return; }
             ClearResults();
-            reportFailure("Local search unavailable; no result claimed. Failure type: " + exception.GetType().Name);
+            ReportFailure(exception, OperationUnconfirmed);
         });
         var panel = new StackPanel { Spacing = 4 };
         panel.Children.Add(modes);
         panel.Children.Add(new NamedTextBlock
         {
-            Text = "Markdown opt-in: bounded ATX/standalone Setext sections and fenced code; not full CommonMark. "
-                + ".txt uses original line chunks. Exact inert lists/tables/links/authored alt text; no rendering, fetch, overlap or saved mode.",
+            Text = "Markdown is optional. It supports limited ATX headings, standalone Setext sections and fenced code, not full CommonMark. "
+                + ".txt uses its original line chunks. Lists, tables, links and written image alternatives stay exact source text; they are not rendered or fetched. Chunks do not overlap and the mode is not saved.",
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(query);
@@ -343,8 +353,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         Title = "Confirm durable attachment to this exact Session";
         var button = new Button { Content = "Confirm: capture and retain this exact file for this Session" };
         AutomationProperties.SetName(button, "Confirm exact reviewed Session file capture and durable Kora copy retention");
-        button.Command = new AsyncCommand(confirm, exception => reportFailure(
-            "Attachment admission unavailable; inspect durable status before retrying. Failure type: " + exception.GetType().Name));
+        button.Command = new AsyncCommand(confirm, exception => ReportFailure(exception, OperationUnconfirmed));
         Compose(Describe(review) + $"\nExact active session generation: {generation.Value}\n"
             + "One immutable .txt/.md/.markdown file per session; 256 KiB original UTF-8 bytes including optional BOM; "
             + "sixteen retained attachments per private profile; no eviction, overwrite, folder or versions.\n"
@@ -392,8 +401,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         {
             var replacement = new Button { Content = "Replace retained attachment" };
             AutomationProperties.SetName(replacement, "Pick a new source and review exact old and new attachments before replacement");
-            replacement.Command = new AsyncCommand(replace, exception => reportFailure(
-                "Replacement not completed. Old views retired; inspect exact durable state. Failure type: " + exception.GetType().Name));
+            replacement.Command = new AsyncCommand(replace, exception => ReportFailure(exception, OperationUnconfirmed));
             DockPanel.SetDock(replacement, Dock.Top);
             body.Children.Insert(1, replacement);
         }
@@ -428,8 +436,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         Title = "Confirm exact attachment removal and owned-copy deletion";
         var button = new Button { Content = "Confirm: Remove attachment and Kora copies" };
         AutomationProperties.SetName(button, "Confirm exact reviewed attachment revocation and inventoried Kora copy removal, leaving original user files unchanged");
-        button.Command = new AsyncCommand(confirm, exception => reportFailure(
-            "Removal incomplete or held. Body may already be revoked; inspect exact durable status. Failure type: " + exception.GetType().Name));
+        button.Command = new AsyncCommand(confirm, exception => ReportFailure(exception, OperationUnconfirmed));
         Compose($"Exact session: {review.Session.Value:D} / generation: {review.Generation.Value}\n"
             + (review.ReplacementSwapUnconfirmed
                 ? "REPLACEMENT HELD: a requested replacement has uncertain swap status. This is the exact current durable record, not a replacement result. Confirmation removes that record and verifies owned copies; no source is disclosed or restored.\n"

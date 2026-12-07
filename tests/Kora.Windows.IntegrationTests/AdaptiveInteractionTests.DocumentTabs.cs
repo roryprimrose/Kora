@@ -226,7 +226,7 @@ public sealed partial class AdaptiveInteractionTests
             {
                 view.DetailsVisible.Should().BeFalse();
                 view.GetVisualDescendants().OfType<DetailContentView>().Should().BeEmpty();
-                f.Native.Main.Transcript.Should().Contain("Current response action unavailable");
+                f.Native.Main.Transcript.Should().Be("The current reply could not be opened or dismissed because its source, input, privacy, app ownership or window confirmation changed. Use the current visible reply's controls in the unlocked app. Nothing was replaced or approved.");
             }
             else
             {

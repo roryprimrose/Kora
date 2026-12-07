@@ -17,8 +17,8 @@ public sealed partial class MainViewModelTests
         await using var deadline = new OrdinaryDeadlineConfigurationFixture();
         deadline.Preferences.Save(new(7));
         var f = new Fixture(ordinaryDeadlineConfiguration: deadline.Service);
-        var message = OrdinaryTurnDeadlineSuggestionReviewTests.Answer(reset ? "reset work.active-deadline-minutes"
-            : "set work.active-deadline-minutes to 10");
+        var message = OrdinaryTurnDeadlineSuggestionReviewTests.Answer(reset ? "reset settings.sessions.execution.active-deadline-minutes"
+            : "set settings.sessions.execution.active-deadline-minutes to 10");
         OrdinaryTurnDeadlineSuggestionReview review;
         using (OrdinaryTurnDeadlineSuggestionReviewTests.Input(message))
         {
@@ -79,7 +79,7 @@ public sealed partial class MainViewModelTests
         if (loss is "consent") { await f.ViewModel.SetVoiceConsentAsync(true); }
         if (loss is "source") { live = false; }
         if (loss is "native-binding") { f.ViewModel.BindOrdinaryDeadlineNativeLifetime(() => true); }
-        if (loss is "direct") { await f.RunAsync("get work.active-deadline-minutes"); }
+        if (loss is "direct") { await f.RunAsync("get settings.sessions.execution.active-deadline-minutes"); }
         if (loss is "closed") { f.ViewModel.Dispose(); }
         await using var otherDeadline = new OrdinaryDeadlineConfigurationFixture();
         var target = loss is "foreign-owner" ? new Fixture(ordinaryDeadlineConfiguration: otherDeadline.Service).ViewModel : f.ViewModel;

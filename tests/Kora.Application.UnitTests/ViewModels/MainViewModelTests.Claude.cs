@@ -34,7 +34,7 @@ public sealed partial class MainViewModelTests
     public async Task Claude_sign_in_state_switches_the_settings_action_and_rejects_empty_status()
     {
         var f = await Fixture.CreateInitializedAsync();
-        f.ViewModel.ClaudeAccountStatus.Should().Be("Not signed in.");
+        f.ViewModel.ClaudeAccountStatus.Should().Be("Not signed in. Use the sign-in button below to connect this account.");
         f.ViewModel.ClaudeAccountAction.Should().Be("Sign in to Claude");
         var changed = new List<string?>();
         f.ViewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);

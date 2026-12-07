@@ -35,8 +35,8 @@ internal sealed partial class AgentRunSetController
         if (snapshot is null)
         {
             panel.ClearReview();
-            panel.Status.Text = $"Run {number}: Review retired or unavailable. Review the exact source, task and target again. "
-                + "Any retained result remains only in its original conversation; no cancellation or rollback claimed.";
+            panel.Status.Text = $"Run {number}: This review is no longer valid or available. Review the exact source, task and target again. "
+                + "Any saved result stays only in its original conversation. Cancellation and undo are not confirmed.";
             return;
         }
         panel.Status.Text = snapshot.Receipt is { } receipt

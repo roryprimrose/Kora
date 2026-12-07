@@ -1,13 +1,14 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Kora.Application.Hosting;
+using Kora.Application.ViewModels;
 using Kora.Core.Hosting;
 
 namespace Kora;
 
 public sealed partial class SettingsView
 {
-    private const string CallVoiceEnablementId = "calls.voice-activation-voice-enablement";
+    private const string CallVoiceEnablementId = "settings.calls.input.voice-activation-voice-enablement";
     private bool callVoiceEnablementShown;
 
     internal Task CallVoiceActivationVoiceEnablementWork { get; private set; } = Task.CompletedTask;
@@ -30,7 +31,9 @@ public sealed partial class SettingsView
     {
         if (!CallVoiceActivationVoiceEnablementWork.IsCompleted)
         {
-            model.ReportHostInteractionFailure("Wait for the current native call voice enablement operation.");
+            model.ReportHostInteractionFailure("The setting change is still running.",
+                "Wait for the current change to Allow voice to turn it on to finish.",
+                [new(ResponseActionKind.OpenSettings, "Review Allow voice to turn it on", CallVoiceEnablementId)]);
             return Task.CompletedTask;
         }
         return CallVoiceActivationVoiceEnablementWork = RunCallVoiceActivationVoiceEnablementAsync(sender, toggle);
@@ -52,8 +55,9 @@ public sealed partial class SettingsView
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            model.ReportHostInteractionFailure("Call voice activation voice enablement is not confirmed. Inspect saved settings and audit before recovery; no retry or rollback is claimed. Failure type: "
-                + exception.GetType().Name);
+            model.ReportHostInteractionFailure(exception, "The setting change could not be confirmed.",
+                "The change to Allow voice to turn it on could not be confirmed. Inspect the saved setting and its audit before a fresh recovery review. No repeat or undo is confirmed.",
+                [new(ResponseActionKind.OpenSettings, "Review Allow voice to turn it on", CallVoiceEnablementId)]);
         }
         finally
         {

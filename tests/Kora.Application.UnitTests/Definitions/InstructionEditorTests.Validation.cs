@@ -15,6 +15,15 @@ namespace Kora.Application.UnitTests.Definitions;
 
 public sealed partial class InstructionEditorTests
 {
+    [Fact]
+    public void Unknown_validation_failures_never_render_exception_text_or_accept_external_reason_metadata()
+    {
+        var failure = new InvalidDataException("PRIVATE_BODY secret");
+        failure.Data["failure"] = "PRIVATE_BODY secret";
+        ArtifactValidationErrors.Describe(failure).Should().BeNull();
+        FluentActions.Invoking(() => ArtifactValidationErrors.Describe(null!)).Should().Throw<ArgumentNullException>();
+    }
+
     [Theory]
     [InlineData(ArtifactKind.Instruction, false, false)]
     [InlineData(ArtifactKind.Prompt, false, true)]

@@ -95,7 +95,7 @@ public sealed partial class ExactGrantsViewModelTests
         EditCorrelation(f, field, "private-invalid");
         f.State.ReadHistoryCommand.Execute(null);
         f.Store.HistoryReads.Should().Be(0);
-        f.State.Message.Should().Contain("unavailable").And.NotContain("private-invalid");
+        f.State.Message.Should().Contain("could not be confirmed").And.NotContain("private-invalid");
         logger.Last.Should().NotContain("private-invalid");
         f.State.CanReadHistory.Should().BeFalse();
         f.State.ClearHistoryFilters();

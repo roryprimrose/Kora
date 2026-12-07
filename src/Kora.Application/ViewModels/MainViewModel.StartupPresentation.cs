@@ -75,7 +75,12 @@ public sealed partial class MainViewModel
             if (operation == StartupVoiceOperation.Cancel) { CancelStartupPresentationReview(); }
             else if (operation == StartupVoiceOperation.Confirm)
             {
-                var (candidate, current) = startupVoiceReview ?? throw new InvalidOperationException("Review this exact startup change first.");
+                if (startupVoiceReview is not { } review)
+                {
+                    Transcript = "Manual startup presentation not confirmed. Review this exact startup change first.";
+                    return;
+                }
+                var (candidate, current) = review;
                 await startupPresentation.ConfirmAsync(candidate, communicationPolicy, () => Eligible() && current(),
                     CancellationToken.None, origin, initiator);
                 startupVoiceReview = null;
@@ -98,7 +103,7 @@ public sealed partial class MainViewModel
         {
             CancelStartupPresentationReview();
             ApplicationLog.Error(logger, exception, "Controlling reviewed manual startup presentation by original command");
-            if (!disposed) { Transcript = "Manual startup presentation not confirmed. " + exception.Message; }
+            if (!disposed) { Transcript = "Manual startup presentation not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message."; }
         }
         finally { startupPresentationActive = false; NotifyStartupPresentation(); }
     }
@@ -128,7 +133,19 @@ public sealed partial class MainViewModel
         && IsCallMutationHostEligible && !IsProtectedCall && !IsResponseInteractionPending && startupPresentationNativeLifetime();
     public bool CanChangeStartupPresentation => CanControlStartupPresentation && startupPresentation!.IsKnown;
     public string? StartupPresentationNote => startupPresentation is null
-        ? "This setting isn't available right now." : startupPresentationError;
+        ? "This setting isn't available in this app instance. There is no available setup action here." : startupPresentationError;
+
+    public Presentation.SettingsFeedbackActions? StartupPresentationNoteFeedback
+    {
+        get
+        {
+            if (startupPresentationError is not { } error) { return null; }
+            var lifetime = startupPresentationNativeLifetime;
+            return new([new(ResponseActionKind.OpenSettings, "Open startup display", "settings.appearance.startup.presentation")],
+                () => !disposed && ReferenceEquals(error, startupPresentationError)
+                    && ReferenceEquals(lifetime, startupPresentationNativeLifetime) && lifetime());
+        }
+    }
 
     public void BindStartupPresentationNativeLifetime(Func<bool> lifetime)
     {
@@ -235,8 +252,8 @@ public sealed partial class MainViewModel
                 if (!disposed)
                 {
                     startupPresentationError = apply
-                        ? "Kora couldn't confirm this change. Close and reopen Settings to check it."
-                        : "Kora couldn't read this setting. Close and reopen Settings to try again.";
+                        ? $"{AssistantName} couldn't confirm this change. Close and reopen Settings to check it."
+                        : $"{AssistantName} couldn't read this setting. Close and reopen Settings to try again.";
                 }
             }
         }
@@ -252,6 +269,7 @@ public sealed partial class MainViewModel
     {
         OnPropertyChanged(nameof(SelectedStartupPresentation));
         OnPropertyChanged(nameof(StartupPresentationNote));
+        OnPropertyChanged(nameof(StartupPresentationNoteFeedback));
         OnPropertyChanged(nameof(CanControlStartupPresentation));
         OnPropertyChanged(nameof(CanChangeStartupPresentation));
     }

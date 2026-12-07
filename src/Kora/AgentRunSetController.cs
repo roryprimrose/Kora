@@ -116,7 +116,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
                 var revision = panelRun.Revision;
                 await runs!.StopAsync(command.Number);
                 if (Eligible() && eligible() && ReferenceEquals(window, opened) && panelRun.Revision == revision)
-                { panelRun.Status.Text = "Stopped; this run's workflow and source resources are joined."; }
+                { panelRun.Status.Text = "Stopped. This run's work and source access have finished."; }
                 return;
             }
             if (command.Action is "Source") { panelRun.Source.Text = command.Argument; Retire(command.Number, panelRun); return; }
@@ -139,7 +139,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("The agent didn't finish, was cancelled, or Kora couldn't confirm it. It won't retry automatically, so check the conversation.");
+            main.ReportHostInteractionFailure($"The agent didn't finish, was cancelled, or {AssistantNameDisplay.Current.Name} couldn't confirm it. It won't retry automatically, so check the conversation.");
         }
     }
 
@@ -158,7 +158,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
         panel.Revision++;
         panel.ClearReview();
         runs?.Revoke(number);
-        panel.Status.Text = "Review revoked. Resources remain owned until Stop or fresh Review joins them.";
+        panel.Status.Text = "This review is no longer valid. Its work stays owned until Stop or a fresh Review has finished waiting for it.";
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -219,7 +219,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
             {
                 RequireCurrentPresentation(command.Number, panel);
                 panel.Confirm.IsEnabled = panel.Resolve.IsEnabled = false;
-                panel.Status.Text = "Invocation requested; canonical admission may report unavailable or resource-blocked. No running state inferred.";
+                panel.Status.Text = "The run was requested. It may still be unavailable or waiting for capacity; this does not confirm that the model started.";
                 invoking[indexRun] = true;
                 await captured.InvokeAsync(command.Number, origin, CancellationToken.None);
                 if (Current() && native()) { ShowStatus(command.Number, panel); }
@@ -234,7 +234,7 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
             {
                 presentations[command.Number - 1] = null;
                 panel.ClearReview();
-                panel.Status.Text = "Unavailable, resource-blocked, revoked, cancelled or unconfirmed. Inspect the selected conversation. No success or rollback claimed.";
+                panel.Status.Text = "The run is unavailable, waiting for capacity, no longer allowed, cancelled, or unconfirmed. Inspect the selected conversation. Completion and undo are not confirmed.";
             }
         }
         finally { invoking[indexRun] = false; }
@@ -251,8 +251,8 @@ internal sealed partial class AgentRunSetController(MainViewModel main, AgentRun
         panel.Resolve.IsEnabled = review.References is not null && !review.IsInvocationReady;
         panel.Confirm.IsEnabled = review.IsInvocationReady;
         panel.Status.Text = review.IsInvocationReady
-            ? "Review the complete inert profile/instructions and original task, then separately confirm this run once."
-            : "Review declared instruction IDs and enabled candidates before separately consenting to their source reads.";
+            ? "Review the complete profile, instructions and original task. They are treated as untrusted content. Separately confirm this run once."
+            : "Review the declared instruction IDs and enabled sources, then separately consent to reading those sources.";
         if (review.References is { Bundle: null } references)
         {
             panel.Review.Text += "\nDECLARED IDs\n" + string.Join("\n", review.Profile.References.Select(item => item.Id))

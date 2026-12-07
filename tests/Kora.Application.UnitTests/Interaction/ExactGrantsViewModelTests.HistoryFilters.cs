@@ -134,7 +134,7 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.HistoryInitiatorFilter = initiator;
         f.State.ReadHistoryCommand.Execute(null);
         f.Store.HistoryReads.Should().Be(0);
-        f.State.Message.Should().Contain("unavailable").And.NotContain("Private Query").And.NotContain("private-label");
+        f.State.Message.Should().Contain("could not be confirmed").And.NotContain("Private Query").And.NotContain("private-label");
         logger.Last.Should().NotBeNull().And.NotContain("Private Query").And.NotContain("private-label");
         f.State.CanReadHistory.Should().BeFalse();
     }

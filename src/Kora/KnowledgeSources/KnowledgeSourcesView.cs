@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Data;
 using Kora.Application.Hosting;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
@@ -88,12 +89,16 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         AutomationProperties.SetName(query, "Words to search for in the open source");
         body.Children.Add(new TextBlock
         {
-            Text = "Kora keeps a private copy of a folder of text files on this PC, for your Windows account only. "
+            [!TextBlock.TextProperty] = new Binding(nameof(AssistantNameDisplay.Name))
+            {
+                Source = AssistantNameDisplay.Current,
+                StringFormat = "{0} keeps a private copy of a folder of text files on this PC, for your Windows account only. "
                 + "AI only uses a copy when you ask a question about it. Your original files are never changed.\n"
                 + "Only plain text and Markdown files (.txt, .md, .markdown) are copied: up to 32 files, 256 KB each and 1 MB in total, "
                 + "and up to 32 folders. If any file or subfolder can't be copied, the whole folder is rejected.\n"
                 + "Copies stay until you remove them, even if you delete conversations. A turned-off source keeps its copy but isn't used. "
-                + "Kora doesn't watch the folder for changes; refresh a source to update its copy.",
+                + "{0} doesn't watch the folder for changes; refresh a source to update its copy.",
+            },
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         body.Children.Add(sourceName);
@@ -236,7 +241,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         review.Children.Clear();
         review.Children.Add(new TextBlock
         {
-            Text = "Check these files before Kora reads them. This expires in 2 minutes.\n" + exact.Metadata.CanonicalPath
+            Text = $"Check these files before {AssistantNameDisplay.Current.Name} reads them. This expires in 2 minutes.\n" + exact.Metadata.CanonicalPath
                 + $"\n{DescribeScope(exact.Metadata.Scope)}. "
                 + $"Limits: {exact.Metadata.CaptureLimits.MaximumFiles} files, {exact.Metadata.CaptureLimits.MaximumFileBytes} bytes each, "
                 + $"{exact.Metadata.CaptureLimits.MaximumCombinedBytes} bytes in total. "
@@ -356,7 +361,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         review.Children.Add(new TextBlock
         {
             Text = $"Remove '{source.Name}'?\n{source.Folder.CanonicalPath}\n"
-                + $"Kora deletes its saved copy ({source.StoredBytes} bytes) and the limits you set for this source. "
+                + $"{AssistantNameDisplay.Current.Name} deletes its saved copy ({source.StoredBytes} bytes) and the limits you set for this source. "
                 + "Your original files aren't changed. The source stops being used straight away. "
                 + "If removal doesn't finish, the source stays unusable and you can try again. This expires in 2 minutes.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
@@ -394,10 +399,10 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         LocalFileSearchOutcome.Matched => $"Found {Count(excerpts, "matching excerpt")}."
             + (truncated ? " There are more matches than can be shown." : string.Empty),
         LocalFileSearchOutcome.NoMatch => "No matches.",
-        LocalFileSearchOutcome.InvalidQuery => "Kora can't search for that. Try different words.",
+        LocalFileSearchOutcome.InvalidQuery => "That search cannot be used. Enter a nonempty query within the displayed search limits, then choose Find excerpts.",
         LocalFileSearchOutcome.Stale => "The source changed. Open it again, then search.",
         LocalFileSearchOutcome.Denied => "Searching this source isn't allowed right now.",
-        LocalFileSearchOutcome.Busy => "Kora is busy. Try again shortly.",
+        LocalFileSearchOutcome.Busy => "Another source operation is still running. Wait for it to finish before starting a new search.",
         LocalFileSearchOutcome.Cancelled => "Search cancelled.",
         _ => "Search isn't available right now.",
     };

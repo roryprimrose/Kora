@@ -16,7 +16,7 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set display.speech-text to CurrentUtterance");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.ViewModel.ReaderTextScalePercent = percent;
         await fixture.ViewModel.AppearanceUpdate;

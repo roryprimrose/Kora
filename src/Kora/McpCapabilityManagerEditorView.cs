@@ -177,7 +177,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
             item.Kind + ": " + item.Name + "\n" + item.Id + "\n"
             + inventory.Selection.IsEnabled(inventory.ServerId, item.Kind, item.Id) + " -> "
             + selection.IsEnabled(inventory.ServerId, item.Kind, item.Id)));
-        text += "\n\nSaving changes only Kora's device-local preferences. No external configuration, source content,"
+        text += $"\n\nSaving changes only {AssistantNameDisplay.Current.Name}'s device-local preferences. No external configuration, source content,"
             + " account, permission, content retrieval or model use is approved. Pending operations must be reviewed again.";
         review.Children.Clear();
         review.Children.Add(new TextBox

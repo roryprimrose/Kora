@@ -30,12 +30,12 @@ public sealed partial class MainViewModelTests
             }
         };
         await fixture.RunAsync("list speech settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("speech.summary-sentences").And.Contain("speech.summary-words")
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.speech-audio.output.summary-sentences").And.Contain("settings.speech-audio.output.summary-words")
             .And.Contain("positive-integer").And.Contain("unsaved limit defaults");
         fixture.ViewModel.SelectedSummaryWords = 40;
         fixture.ViewModel.SelectedSummarySentences = 1;
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(1, 40));
-        await fixture.RunAsync("get speech.summary-words");
+        await fixture.RunAsync("get settings.speech-audio.output.summary-words");
         fixture.ViewModel.ResponseBody.Should().Contain("saved limits").And.Contain("revision");
         await fixture.ViewModel.ResetSummarySentencesCommand.ExecuteAsync();
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(3, 40));
@@ -43,16 +43,16 @@ public sealed partial class MainViewModelTests
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(2, 40));
         fixture.CallState.SetState(CallState.Active);
         await fixture.Dispatcher.LastInvocation;
-        await fixture.RaiseActivatedTranscriptAsync("Kora, reset speech.summary-words", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, reset settings.speech-audio.output.summary-words", 1);
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(2, 40));
         fixture.Audit.Events.Should().Contain(item => item.ActionId == "configuration.speech-summary-words"
             && item.Initiator == SecurityAuditInitiator.VoiceCommand && item.Outcome == SecurityAuditOutcome.Denied);
-        await fixture.RunAsync("reset speech.summary-words");
+        await fixture.RunAsync("reset settings.speech-audio.output.summary-words");
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(2, 80));
         await fixture.ViewModel.ResetSummaryWordsCommand.ExecuteAsync();
         fixture.ViewModel.SelectedSummaryWords = null;
         fixture.ViewModel.SelectedSummarySentences = null;
-        await fixture.RunAsync("set speech.summary-words to forty");
+        await fixture.RunAsync("set settings.speech-audio.output.summary-words to forty");
         fixture.ViewModel.ResponseTitle.Should().Contain("Choose");
 
         notified.Should().Contain(nameof(fixture.ViewModel.SelectedSummaryWords)).And.Contain(nameof(fixture.ViewModel.SelectedSummarySentences));
@@ -82,7 +82,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SelectedSummaryWords = measured.Words - 1;
         await fixture.RunAsync("what power action is pending");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
-        fixture.ViewModel.ResponseBody.Should().Contain("intentionally disabled");
+        fixture.ViewModel.ResponseBody.Should().Contain("cannot send a Windows power request");
         await fixture.ViewModel.ResetSummaryWordsCommand.ExecuteAsync();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.ViewModel.SelectedSummarySentences = 1;
@@ -134,7 +134,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("what power action is pending");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.Preferences.SummaryLimits.Should().Be(new SpokenSummaryLimits(3, 1));
-        fixture.ViewModel.ResponseBody.Should().Contain("intentionally disabled");
+        fixture.ViewModel.ResponseBody.Should().Contain("cannot send a Windows power request");
         fixture.ViewModel.IsSpeaking.Should().BeFalse();
         fixture.TextToSpeech.BeforeSpeak = null;
         await fixture.ViewModel.ResetSummaryWordsCommand.ExecuteAsync();

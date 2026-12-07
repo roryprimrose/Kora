@@ -124,8 +124,8 @@ public sealed class CallVoiceActivationNativeTests
                     case "close": window.Close(); break;
                     case "filter":
                         var browser = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
-                        browser.ShowFilter("appearance.theme");
-                        browser.ShowFilter("calls.voice-activation");
+                        browser.ShowFilter("settings.appearance.theme-and-reading.theme");
+                        browser.ShowFilter("settings.calls.input.voice-activation");
                         break;
                 }
                 if (!string.Equals(change, "close", StringComparison.Ordinal))

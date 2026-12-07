@@ -418,7 +418,7 @@ then each active microphone with an icon and a short description of its type
 and connection, such as **Headset · USB**, **Webcam · USB** or **Built-in
 microphone**. Choosing an entry saves only that preference, through the same
 audited seam as the bounded
-[`speech.input-device` commands](commands-records-and-devices.md#exact-input-device-preference).
+[`settings.speech-audio.input.device` commands](commands-records-and-devices.md#exact-input-device-preference).
 Commands do not combine selection with Enable or renew consent/permission;
 reset explicitly selects System without releasing manual/run holds.
 

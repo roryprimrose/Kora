@@ -7,7 +7,7 @@ namespace Kora.Application.Configuration;
 
 public sealed record OrdinaryTurnDeadlineCommand(AppearanceCommandOperation Operation, string? Value = null, string? Error = null)
 {
-    public const string OptionId = "work.active-deadline-minutes";
+    public const string OptionId = "settings.sessions.execution.active-deadline-minutes";
     public const string Syntax = "get " + OptionId + " | status " + OptionId + " | set " + OptionId
         + " to <integer 1-60> | reset " + OptionId + ". Default/reset 5; future dispatched ordinary turns only, within earlier context and fixed provider/tool limits.";
     public static IReadOnlyList<string> FixedPhrases { get; } =

@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -38,12 +39,12 @@ public sealed class AppearanceUiContractTests
             {
                 window.Show();
                 var browser = view.FindControl<SettingsBrowser>("SettingsTabs")!;
-                browser.ShowFilter("appearance.response-timeout");
+                browser.ShowFilter("settings.appearance.response-window.response-timeout");
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 browser.MatchCount.Should().Be(1);
                 var card = view.GetLogicalDescendants().OfType<Border>().Single(control =>
-                    SettingsSearch.GetId(control).Contains("appearance.response-timeout", StringComparison.Ordinal));
+                    SettingsSearch.GetId(control).Contains("settings.appearance.response-window.response-timeout", StringComparison.Ordinal));
                 var visibility = card.GetLogicalDescendants().OfType<ComboBox>().Single();
                 var seconds = card.GetLogicalDescendants().OfType<NumericUpDown>().Single();
                 visibility.SelectedItem.Should().Be(fixture.Main.SelectedResponseVisibility);
@@ -193,6 +194,78 @@ public sealed class AppearanceUiContractTests
             dropdown.Descendants().Should().NotContain(element =>
                 string.Equals(element.Name.LocalName, "DataTemplate", StringComparison.Ordinal), "the template is not copied per dropdown");
         }
+    }
+
+    [Fact]
+    public void EverySettingIdFollowsItsVisiblePageAndGroupHierarchyWithoutCompatibilityAliases()
+    {
+        var document = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "Kora", "SettingsView.axaml"));
+        XNamespace controls = "using:Kora.Controls";
+        foreach (var page in document.Descendants(controls + nameof(SettingsPage)))
+        {
+            var pagePath = "settings." + Segment(page.Attribute("Header")!.Value);
+            foreach (var element in page.Descendants().Where(element => element.Attribute(controls + "SettingsSearch.Id") is not null))
+            {
+                var group = element.Attribute(controls + "SettingsSearch.Group")?.Value;
+                var prefix = pagePath + (group is null ? string.Empty : "." + Segment(group));
+                foreach (var id in element.Attribute(controls + "SettingsSearch.Id")!.Value.Split(' '))
+                {
+                    id.Should().MatchRegex("^settings\\.[a-z0-9]+(?:-[a-z0-9]+)*(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)*$");
+                    if (page.Attribute("ShowsSettingCount")?.Value is "False")
+                    { id.Should().Be(pagePath, "status pages have page-only navigation paths"); }
+                    else
+                    {
+                        id.Should().StartWith(prefix + ".", "the ID follows the visible section tree");
+                        id[(prefix.Length + 1)..].Should().NotContain(".", "the remaining segment identifies the setting, not an invisible subgroup");
+                    }
+                }
+            }
+        }
+        document.Descendants().Should().NotContain(element => element.Attribute(controls + "SettingsSearch.Aliases") != null);
+
+        static string Segment(string title) => string.Join("-", title.ToLowerInvariant().Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public void HostAuthoredSettingsFeedbackTargetsUseDeclaredTreeDestinations()
+    {
+        var root = FindRepositoryRoot();
+        var document = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml"));
+        XNamespace controls = "using:Kora.Controls";
+        var declared = new HashSet<string>(StringComparer.Ordinal) { "settings" };
+        foreach (var attribute in document.Descendants().Attributes(controls + "SettingsSearch.Id"))
+        {
+            foreach (var id in attribute.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var segments = id.Split('.');
+                for (var count = 1; count <= segments.Length; count++)
+                { declared.Add(string.Join(".", segments.Take(count))); }
+            }
+        }
+        foreach (var page in document.Descendants(controls + nameof(SettingsPage)))
+        {
+            declared.Add("settings." + string.Join("-", page.Attribute("Header")!.Value.ToLowerInvariant()
+                .Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries)));
+        }
+        var targets = new List<string>();
+        foreach (var project in new[] { "Kora", "Kora.Application" })
+        {
+            var source = Path.Combine(root, "src", project);
+            foreach (var file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+                .Where(file => !file.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj")))
+            {
+                foreach (Match match in Regex.Matches(File.ReadAllText(file),
+                    "ResponseActionKind\\.OpenSettings,\\s*\"[^\"]*\",\\s*\"(?<path>settings[^\"]*)\"",
+                    RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
+                {
+                    var target = match.Groups["path"].Value;
+                    Kora.Core.Tools.SettingsNavigationTool.IsValidNamespace(target).Should().BeTrue(file);
+                    declared.Should().Contain(target, $"the host-authored feedback in {file} must open a declared tree destination");
+                    targets.Add(target);
+                }
+            }
+        }
+        targets.Should().Contain("settings.readiness").And.Contain("settings.speech-audio.input.device");
     }
 
     [Fact]

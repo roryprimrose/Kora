@@ -533,7 +533,7 @@ public sealed partial class MainViewModelTests
         await fixture.Voice.RaiseTranscriptAsync("lock the machine", 1);
 
         fixture.Session.LockCalls.Should().Be(0);
-        fixture.ViewModel.Transcript.Should().Be("No command heard yet.");
+        fixture.ViewModel.Transcript.Should().Be("No command yet. Type a command, or use Push to talk once voice setup is complete.");
     }
 
     [Fact]
@@ -728,7 +728,7 @@ public sealed partial class MainViewModelTests
 
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.ResponseTitle.Should().Be("Voice consent could not be read.");
-        fixture.ViewModel.ResponseBody.Should().Contain("consent unreadable");
+        fixture.ViewModel.ResponseBody.Should().Be("Saved listening permission could not be read, so the microphone stays off. Review listening permission before using voice. The cause is not known from this message.");
         await fixture.ViewModel.BeginPushToTalkAsync();
 
         fixture.ViewModel.HasVoiceConsent.Should().BeFalse();
@@ -751,7 +751,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.IsListening.Should().BeFalse();
         fixture.ViewModel.ResponseTitle.Should().Be("Voice consent could not be saved.");
-        fixture.ViewModel.ResponseBody.Should().Contain("cannot save");
+        fixture.ViewModel.ResponseBody.Should().Be("Capture remains closed. The consent save could not be confirmed. Check listening permission in Settings > Speech & audio and its audit result before restarting.");
     }
 
     [Fact]
@@ -907,7 +907,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.IsListening.Should().BeFalse();
         await fixture.ViewModel.PrivacyClosureTask;
-        fixture.ViewModel.Transcript.Should().Be("No command heard yet.");
+        fixture.ViewModel.Transcript.Should().Be("Voice input is paused. Return to an unlocked Windows session and review listening recovery before starting another command.");
     }
 
     [Theory]
@@ -959,7 +959,7 @@ public sealed partial class MainViewModelTests
             initial, blocked, WindowsPrivacyChangeReason.Session));
         await fixture.ViewModel.PrivacyClosureTask;
         fixture.ViewModel.ListeningStatus.Should().Be(
-            $"Microphone closed · Windows session is {sessionState}; use Enable listening");
+            $"The microphone is off because Windows reports this session as {sessionState}. Unlock Windows, then use Enable listening when the session is eligible.");
         var statusNotifications = 0;
         fixture.ViewModel.PropertyChanged += (_, args) =>
         {
@@ -975,7 +975,7 @@ public sealed partial class MainViewModelTests
 
         statusNotifications.Should().Be(1);
         fixture.ViewModel.ListeningStatus.Should().Be(
-            "Microphone closed · Windows session is Unlocked; use Enable listening");
+            "The microphone is off because Windows reports this session as Unlocked. Unlock Windows, then use Enable listening when the session is eligible.");
         fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
         fixture.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
@@ -1033,7 +1033,8 @@ public sealed partial class MainViewModelTests
             locked, initial, WindowsPrivacyChangeReason.Session));
 
         fixture.ViewModel.ResponseTitle.Should().Be(newer);
-        fixture.ViewModel.ResponseBody.Should().Be(newerMessage ? "Synthetic resource join failure." : string.Empty);
+        fixture.ViewModel.ResponseBody.Should().Be(newerMessage
+            ? "The cause is unknown. No safe recovery is currently available from this message." : string.Empty);
         fixture.ViewModel.State.Should().Be(newerMessage ? AssistantState.Failure : AssistantState.Information);
         fixture.Voice.StartCalls.Should().Be(0);
 
@@ -1110,7 +1111,7 @@ public sealed partial class MainViewModelTests
                 previous, current, WindowsPrivacyChangeReason.Session));
             await fixture.ViewModel.PrivacyClosureTask;
             fixture.ViewModel.ListeningStatus.Should().Be(
-                $"Microphone closed · Windows session is {state}; use Enable listening");
+                $"The microphone is off because Windows reports this session as {state}. Unlock Windows, then use Enable listening when the session is eligible.");
             fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
             fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
             previous = current;
@@ -1659,7 +1660,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.ViewModel.ResponseTitle.Should().Be("Command not recognized.");
-        fixture.ViewModel.ResponseBody.Should().Contain("capture buffer failed");
+        fixture.ViewModel.ResponseBody.Should().Be("I could not recognize the command. Hold Push to talk and say it again, or type the command.");
         await fixture.Voice.RaiseTranscriptAsync("lock the machine", 1);
         fixture.Session.LockCalls.Should().Be(0);
     }
@@ -2009,7 +2010,7 @@ public sealed partial class MainViewModelTests
 
         fixture.Session.LockCalls.Should().Be(0);
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.Transcript.Should().Be("No command heard yet.");
+        fixture.ViewModel.Transcript.Should().Be("No command yet. Type a command, or use Push to talk once voice setup is complete.");
     }
 
     [Fact]
@@ -2299,8 +2300,8 @@ public sealed partial class MainViewModelTests
             {
                 fixture.ViewModel.SelectedMicrophone = null;
                 fixture.ViewModel.ListeningStatus.Should().Be(captureActive
-                    ? "Recording · checking microphone selection"
-                    : "Microphone closed · selected microphone is unavailable");
+                    ? "Recording is active while the selected microphone is being checked. Use Disable listening to stop recording."
+                    : "The microphone is off because the selected microphone is unavailable. Choose an available microphone.");
             }
         };
         fixture.ViewModel.OutputDevices.CollectionChanged += (_, _) =>
@@ -2591,7 +2592,8 @@ public sealed partial class MainViewModelTests
             await fixture.Dispatcher.LastInvocation;
         }
         fixture.ViewModel.ListeningStatus.Should().Be(blockCall
-            ? "Microphone closed · voice activation paused during detected call" : "Microphone closed");
+            ? "The microphone is off while a call is detected. When the call ends, use Enable listening if needed. To change call-time voice behavior, open call input settings."
+            : "Microphone closed");
     }
 
     [Fact]
@@ -2613,7 +2615,7 @@ public sealed partial class MainViewModelTests
         var fixture = CreateVoicePrivacyFixture();
         fixture.MicrophoneAccess.Status = new MicrophoneAccessStatus(MicrophoneAccessState.Denied, "Denied");
         await fixture.ViewModel.InitializeAsync();
-        fixture.ViewModel.ListeningStatus.Should().Be("Microphone closed · Windows access is blocked");
+        fixture.ViewModel.ListeningStatus.Should().Be("The microphone is off because Windows blocks access. Open Windows microphone privacy settings to allow access.");
     }
 
     [Fact]
@@ -2652,7 +2654,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture(false);
         await fixture.ViewModel.InitializeAsync();
-        fixture.ViewModel.ListeningStatus.Should().Be("Microphone closed · listening permission not granted");
+        fixture.ViewModel.ListeningStatus.Should().Be("The microphone is off because listening permission has not been granted. Review listening permission if you want to use voice.");
         fixture.Voice.RaiseFailure("unconsented result");
         fixture.ViewModel.HasVoiceConsent.Should().BeFalse();
         await fixture.ViewModel.SetVoiceConsentAsync(true);

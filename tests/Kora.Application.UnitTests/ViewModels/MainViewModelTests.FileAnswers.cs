@@ -218,7 +218,7 @@ public sealed partial class MainViewModelTests
         await opened.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
         await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        host.Transcript.Should().Be("Automatic confirmation window closed without an exact reply. Nothing was confirmed.");
+        host.Transcript.Should().Be("The voice confirmation window closed without the required reply. Nothing was confirmed.");
         model.AdmissionCalls.Should().Be(0);
         f.Voice.IsCaptureQuiescent.Should().BeTrue();
         await f.RaiseActivatedTranscriptAsync("Kora, confirm file answer", 1);

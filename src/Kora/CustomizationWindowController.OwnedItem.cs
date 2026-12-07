@@ -89,7 +89,7 @@ internal sealed partial class CustomizationWindowController
         {
             opened.CancelReview();
             RetirePromptAuthoring();
-            opened.Status.Text = "Cancelled.";
+            opened.Status.Text = "This item operation was cancelled. Inspect the selected item before another edit or save; no new result is confirmed.";
             return;
         }
         RequireCommandItem(command);

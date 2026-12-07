@@ -20,7 +20,7 @@ public sealed partial class InCallFeedbackConfigurationService(
     private long revision;
     private bool applying;
     private bool held = true;
-    private string? recovery = "Kora hasn't read the responses-during-calls setting in this window yet. To read it now, "
+    private string? recovery = "I haven't read the responses-during-calls setting in this window yet. To read it now, "
         + Presentation.SettingsText.RefreshFromActionsMenu + ".";
 
     public event EventHandler? Changed;

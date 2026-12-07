@@ -67,7 +67,7 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
             StartupPreferenceUnavailable(exception);
             runtime.InitializeProfile(null);
             state = new(null, null, null, 0,
-                "Saved speech-input state is invalid, unreadable or unconfirmed. Inspect the preference and audit evidence before repair. Typed/native input remains available; no baseline fallback was selected.", SavedStateKnown: false);
+                "Your saved speech-input choice is invalid, unreadable, or its saved outcome could not be confirmed. Check the preference and audit records before repairing it. Use typed or on-screen input; no default profile was substituted.", SavedStateKnown: false);
         }
     }
 
@@ -79,7 +79,7 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
             return runtime.IsProfileAvailable && unavailable is null ? state with { Effective = runtime.ProfileGeneration, UnavailableReason = null } : state with
             {
                 Effective = null,
-                UnavailableReason = unavailable ?? state.UnavailableReason ?? "Speech-input capture is held unavailable or switching; no microphone was opened.",
+                UnavailableReason = unavailable ?? state.UnavailableReason ?? "Speech capture is unavailable or switching profiles. No microphone was opened; use typed or on-screen input.",
             };
         }
     }
@@ -285,7 +285,7 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
         {
             retirement?.HoldUnavailable();
             if (retirementAttempted)
-            { HoldUnavailable("Speech-input switching was cancelled. Capture remains stopped; inspect saved state before retry.", writeStarted); }
+            { HoldUnavailable("The speech-input switch was cancelled. Capture remains stopped; check the saved choice before making another change.", writeStarted); }
             SelectionCancelled();
             CompletePendingAudit(SecurityAuditOutcome.Cancelled, "input-cancelled-before-write");
             throw;
@@ -294,7 +294,7 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
         {
             retirement?.HoldUnavailable();
             if (retirementAttempted)
-            { HoldUnavailable("Speech-input change failed or its evidence is unconfirmed. No new capture is enabled. Inspect saved state and audit; typed/native input remains available.", writeStarted); }
+            { HoldUnavailable("The speech-input change failed or its saved outcome could not be confirmed. No new capture is enabled. Check the saved choice and audit records; use typed or on-screen input.", writeStarted); }
             SelectionFailed(exception);
             CompletePendingAudit(SecurityAuditOutcome.Failed, "input-or-evidence-unavailable");
             throw;

@@ -111,7 +111,7 @@ public sealed partial class MainViewModelTests
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.CaptionPreferences.Options.Should().BeNull();
         fixture.Audit.Events.Should().NotContain(item => item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
 
@@ -127,7 +127,7 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("Kora, " + input);
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no speech captions changed. Type the command without the name, or review the assistant name.");
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.CaptionPreferences.Options.Should().BeNull();
 
@@ -176,7 +176,7 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.CanChooseSpeechCaptionDisplay.Should().BeTrue();
-        await fixture.RunAsync(mode == SpeechTextMode.CurrentSentence ? "show the current sentence" : $"set display.speech-text to {mode}");
+        await fixture.RunAsync(mode == SpeechTextMode.CurrentSentence ? "show the current sentence" : $"set settings.responses.presentation.speech-text to {mode}");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var response = fixture.RunAsync("show your window");
@@ -188,7 +188,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ReportSpeechCaptionDisplayUnavailable();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
         fixture.ViewModel.IsSpeechCaptionPinned.Should().BeFalse();
-        fixture.ViewModel.Transcript.Should().Contain("explicitly choose");
+        fixture.ViewModel.Transcript.Should().Be("The caption display is unavailable. In Settings > Responses, choose a current display or Return to primary. Earlier text is not restored; required panels and caption-setting recovery are unchanged.");
         fixture.ViewModel.RefreshSpeechPlaybackFrame();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
         fixture.TextToSpeech.SpeakGate.SetResult();
@@ -238,7 +238,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.RunAsync("show your window");
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.ViewModel.SpeechCaptionPlacement.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().NotBeNull();
         fixture.TextToSpeech.CaptionPlaybackId.Should().BeNull();
@@ -260,17 +260,17 @@ public sealed partial class MainViewModelTests
         missing.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.Placement;
         missing.ViewModel.SelectedSpeechCaptionOptionChoice.Label.Should().Be("Position on screen");
         missing.ViewModel.SpeechCaptionLabel.Should().Be("CURRENT PLAYBACK - UTTERANCE");
-        missing.ViewModel.SpeechTextConfigurationStatus.Should().Contain("unavailable");
+        missing.ViewModel.SpeechTextConfigurationStatus.Should().Be("Caption settings aren't available in this app instance, so captions remain off. There is no available setup action here.");
         await missing.ViewModel.ResetSpeechTextCommand.ExecuteAsync();
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set display.speech-text to bad");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to bad");
         fixture.ViewModel.Transcript.Should().Contain(SpeechTextCommand.Syntax);
         await fixture.ViewModel.ExecuteSpeechTextCommandAsync(new(AppearanceCommandOperation.Reset),
             Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand, cancellationToken: new CancellationToken(true));
         fixture.ViewModel.ResponseTitle.Should().Be("Speech-text preference not confirmed.");
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Setting unavailable");
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.ResetSpeechTextCommand.ExecuteAsync();
         fixture.ViewModel.CanChangeSpeechText.Should().BeFalse();
@@ -329,7 +329,7 @@ public sealed partial class MainViewModelTests
                 Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand, cancellationToken: TestContext.Current.CancellationToken);
             fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"denied\"");
         }
-        else { await fixture.RunAsync(stage is "late-complete" ? "get display.speech-text" : "set display.speech-text to CurrentUtterance"); }
+        else { await fixture.RunAsync(stage is "late-complete" ? "get settings.responses.presentation.speech-text" : "set settings.responses.presentation.speech-text to CurrentUtterance"); }
         if (stage is "late-host" or "late-complete") { fixture.Session.IsUnlocked.Should().BeFalse(); }
         fixture.TextToSpeech.SpokenText.Should().BeNull();
 
@@ -344,8 +344,8 @@ public sealed partial class MainViewModelTests
         fixture.Voice.Microphones = [new MicrophoneDevice("voice-fixture", "Synthetic microphone")];
         fixture.Voice.DefaultMicrophoneId = "voice-fixture";
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set display.speech-text to CurrentUtterance");
-        await fixture.RaiseActivatedTranscriptAsync("get display.speech-text", 1);
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
+        await fixture.RaiseActivatedTranscriptAsync("get settings.responses.presentation.speech-text", 1);
         await fixture.ViewModel.BeginPushToTalkAsync();
         await fixture.ViewModel.EndPushToTalkAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
@@ -379,7 +379,7 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set display.speech-text to CurrentUtterance");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
         fixture.TextToSpeech.ClearSpokenResponse();
         if (stage is "visual-only") { fixture.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
         if (stage is "call") { fixture.CallState.SetState(CallState.Unknown); await fixture.Dispatcher.LastInvocation; }
@@ -402,22 +402,22 @@ public sealed partial class MainViewModelTests
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.RunAsync("Kora, list speech text settings");
         fixture.ViewModel.ResponseBody.Should().Contain("\"default\":\"Off\"").And.Contain("\"source\":\"default\"");
-        await fixture.RunAsync("set display.speech-text to CurrentUtterance");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
         fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentUtterance);
-        await fixture.RunAsync("status display.speech-text");
+        await fixture.RunAsync("status settings.responses.presentation.speech-text");
         fixture.ViewModel.ResponseBody.Should().Contain("\"effective\":\"CurrentUtterance\"");
         await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
         fixture.ViewModel.SelectedSpeechTextChoice = fixture.ViewModel.SpeechTextChoices.Single(choice => choice.Mode == SpeechTextMode.Off);
         await fixture.ViewModel.SaveSpeechTextCommand.ExecuteAsync();
         await fixture.ViewModel.ResetSpeechTextCommand.ExecuteAsync();
-        await fixture.RaiseActivatedTranscriptAsync("Kora, set display.speech-text to CurrentUtterance", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, set settings.responses.presentation.speech-text to CurrentUtterance", 1);
         fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentUtterance);
 
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
         fixture.OutputPreferences.SavedMode.Should().BeNull();
         fixture.AudioPreferences.SavedOutputDeviceId.Should().BeNull();
-        fixture.Voice.StartedPhrases.Should().Contain("get display.speech-text");
+        fixture.Voice.StartedPhrases.Should().Contain("get settings.responses.presentation.speech-text");
     }
 
     [Fact]
@@ -427,13 +427,13 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
-        await fixture.RunAsync("set display.speech-text-placement to TopLeft");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text-placement to TopLeft");
         fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.TopLeft, 5));
         fixture.ViewModel.SpeechCaptionPlacement.Should().Be(SpeechCaptionPlacement.TopLeft);
-        await fixture.RunAsync("set display.speech-text-dismissal-delay to 30");
-        await fixture.RunAsync("reset display.speech-text-placement");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text-dismissal-delay to 30");
+        await fixture.RunAsync("reset settings.responses.presentation.speech-text-placement");
         fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.BottomRight, 30));
-        await fixture.RaiseActivatedTranscriptAsync("Kora, reset display.speech-text-dismissal-delay", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, reset settings.responses.presentation.speech-text-dismissal-delay", 1);
         fixture.CaptionPreferences.Options.Should().Be(SpeechCaptionOptions.Default);
         fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.DismissalDelay;
         fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.DismissalDelay;
@@ -443,14 +443,14 @@ public sealed partial class MainViewModelTests
         fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(0);
         await fixture.ViewModel.ResetSpeechCaptionOptionCommand.ExecuteAsync();
         fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(5);
-        await fixture.RunAsync("get display.speech-text-pin");
+        await fixture.RunAsync("get settings.responses.presentation.speech-text-pin");
         fixture.ViewModel.Transcript.Should().Contain("run-only/current-caption");
-        await fixture.RunAsync("set display.speech-text-pin to true");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text-pin to true");
         fixture.ViewModel.Transcript.Should().Contain("requires");
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
 
-        fixture.Voice.StartedPhrases.Should().Contain("set display.speech-text-placement to TopLeft");
+        fixture.Voice.StartedPhrases.Should().Contain("set settings.responses.presentation.speech-text-placement to TopLeft");
     }
 
     [Theory]
@@ -461,7 +461,7 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync($"set display.speech-text to {mode}");
+        await fixture.RunAsync($"set settings.responses.presentation.speech-text to {mode}");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var response = fixture.RunAsync("show your window");
@@ -476,12 +476,12 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsSpeechCaptionVisible.Should().BeTrue();
         fixture.ViewModel.IsPreviousSpeechCaption.Should().BeTrue();
         fixture.ViewModel.SpeechCaptionLabel.Should().Be("PREVIOUS SPEECH");
-        await fixture.RunAsync("reset display.speech-text-pin");
+        await fixture.RunAsync("reset settings.responses.presentation.speech-text-pin");
         fixture.ViewModel.IsSpeechCaptionPinned.Should().BeFalse();
         fixture.ViewModel.SpeechCaptionPinLabel.Should().Be("Pin");
-        await fixture.RunAsync("set display.speech-text-pin to true");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text-pin to true");
         fixture.ViewModel.IsSpeechCaptionPinned.Should().BeTrue();
-        await fixture.RunAsync("get display.speech-text");
+        await fixture.RunAsync("get settings.responses.presentation.speech-text");
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
         fixture.ViewModel.IsSpeechCaptionPinned.Should().BeFalse();
     }
@@ -508,7 +508,7 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableSpeechText: true, logger: log);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set display.speech-text to CurrentUtterance");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var response = fixture.RunAsync("show your window");
@@ -589,9 +589,9 @@ public sealed partial class MainViewModelTests
             subscribeToWindowActions: transition is not "native-presentation-no-subscriber");
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync(mode == SpeechTextMode.CurrentSentence ? "show the current sentence" : $"set display.speech-text to {mode}");
+        await fixture.RunAsync(mode == SpeechTextMode.CurrentSentence ? "show the current sentence" : $"set settings.responses.presentation.speech-text to {mode}");
         await fixture.RunAsync("keep speech text visible for ten seconds");
-        await fixture.RunAsync("set display.speech-text-word-emphasis to true");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text-word-emphasis to true");
         fixture.ViewModel.ReaderTextScalePercent = 200;
         await fixture.ViewModel.AppearanceUpdate;
         fixture.ViewModel.EnsureReaderTypographyAvailable();

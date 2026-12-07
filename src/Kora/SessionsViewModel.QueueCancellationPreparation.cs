@@ -48,7 +48,7 @@ internal sealed partial class SessionsViewModel
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 ReportComposerCloseFailure(exception);
-                status = "Kora couldn't open the cancel review because the message box changed. Your unsent messages are kept. Check them, then try again.";
+                status = $"{AssistantNameDisplay.Current.Name} couldn't open the cancel review because the message box changed. Your unsent messages are kept. Check them, then try again.";
                 return;
             }
             if (!protectedComposer)

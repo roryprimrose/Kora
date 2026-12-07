@@ -17,6 +17,8 @@ public sealed partial class MainViewModel
     private OutputDeviceChoice? selectedOutputChoice;
     private bool synchronizingOutput;
     private bool outputControlActive;
+    private long audioOutputFeedbackRevision;
+    public Presentation.SettingsFeedbackActions? AudioOutputConfigurationStatusFeedback { get; private set; }
 
     public AsyncCommand RefreshOutputDevicesCommand { get; }
     public AsyncCommand SaveOutputDeviceCommand { get; }
@@ -38,6 +40,8 @@ public sealed partial class MainViewModel
 
     private void OnOutputConfigurationChanged(object? sender, EventArgs args)
     {
+        Interlocked.Increment(ref audioOutputFeedbackRevision);
+        AudioOutputConfigurationStatusFeedback = null;
         if (IsSpeaking)
         {
             forceVisualResponse = true;
@@ -69,6 +73,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(OutputDeviceChoices));
             SelectedOutputChoice = outputConfiguration.Choices.FirstOrDefault(choice => string.Equals(choice.Id, current.Desired, StringComparison.Ordinal));
             OnPropertyChanged(nameof(AudioOutputConfigurationStatus));
+            OnPropertyChanged(nameof(AudioOutputConfigurationStatusFeedback));
             OnPropertyChanged(nameof(CanChangeAudioOutputDevice));
             UpdateOutputDeviceAvailability();
         }
@@ -145,7 +150,7 @@ public sealed partial class MainViewModel
     {
         if (outputControlActive || disposed || outputConfiguration is null || !IsCallMutationHostEligible || IsResponseInteractionPending)
         {
-            if (!disposed) { Transcript = "Output control requires the current owning unlocked host and an idle admitted audio workflow."; }
+            if (!disposed) { Transcript = "To change speakers, use the unlocked window that owns this request and wait for the current audio operation to finish."; }
             return;
         }
         var origin = OriginalOrigin();
@@ -161,7 +166,13 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or OperationCanceledException or TimeoutException)
         {
-            outputConfiguration.HoldUnavailable("Output preference or its admission/evidence was not confirmed. Inspect saved state and refresh; no automatic retry or substitution. " + exception.GetType().Name);
+            outputConfiguration.HoldUnavailable("Output preference or its admission/evidence was not confirmed. Inspect saved state and refresh; no automatic retry or substitution. " + "The cause is unknown.");
+            var revision = Interlocked.Increment(ref audioOutputFeedbackRevision);
+            var call = CallPolicyRevision;
+            AudioOutputConfigurationStatusFeedback = new(
+                [new(ResponseActionKind.OpenSettings, "Open speaker settings", "settings.speech-audio.output.device")],
+                () => !disposed && revision == Interlocked.Read(ref audioOutputFeedbackRevision) && call == CallPolicyRevision);
+            OnPropertyChanged(nameof(AudioOutputConfigurationStatusFeedback));
             if (!disposed) { ReportOutputControlFailure(exception, preserveResponse); }
         }
         finally
@@ -176,7 +187,7 @@ public sealed partial class MainViewModel
     {
         if (outputConfiguration is null || !IsCallMutationHostEligible || IsResponseInteractionPending)
         {
-            Transcript = "Output control requires the owning unlocked host, admitted audio session and no pending question/approval.";
+            Transcript = "To change speakers, finish the pending question or approval and use the unlocked window that owns the audio request.";
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -232,12 +243,15 @@ public sealed partial class MainViewModel
 
     private void ReportOutputControlFailure(Exception exception, bool preserveResponse)
     {
+        Diagnostics.ApplicationLog.Error(logger, exception, "Changing the speaker preference");
+        const string recovery = "The speaker choice or its saved result could not be confirmed. Use Refresh from the speaker setting's menu, then check the saved choice and audit result before making another change.";
+        ResponseAction[] actions = [new(ResponseActionKind.OpenSettings, "Open speaker settings", "settings.speech-audio.output.device")];
         if (preserveResponse || IsResponseInteractionPending)
         {
-            Transcript = "Output preference not confirmed. " + exception.Message;
+            ReportTranscriptFeedback("Output preference not confirmed. " + recovery, actions);
             PreserveSpokenResponseFailure("Output preference was not confirmed; the complete interrupted response remains visual.");
         }
-        else { ShowFailure("Output preference not confirmed.", exception.Message); }
+        else { ShowFailure("Output preference not confirmed.", recovery, actions); }
     }
 
     private void SetOutputDeviceSnapshot(AudioOutputDevice? value)

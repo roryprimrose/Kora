@@ -20,21 +20,23 @@ internal sealed partial class SessionsViewModel
     {
         var review = appearanceReview ?? throw new InvalidOperationException("Review an exact appearance suggestion first.");
         appearanceReview = null;
+        var feedbackSource = CaptureConversationFeedbackSource();
         using (review)
         {
             try
             {
                 var result = await (confirmAppearanceSuggestion
                     ?? throw new InvalidOperationException("Native appearance confirmation is unavailable."))(review, lifetime.Token);
-                conversationStatus = result.Succeeded ? SettingsText.Describe(result.State)
-                    : "Kora isn't sure the appearance change was saved. " + result.Error
-                        + " Check Settings before trying again.";
+                SetConversationSettingsResult(result.Succeeded, result.Succeeded ? SettingsText.Describe(result.State) : string.Empty,
+                    "The appearance change may have been saved, but it could not be confirmed. Check the current value in appearance before changing it again.",
+                    "settings.appearance", "Open Appearance", feedbackSource);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException
                 or UnauthorizedAccessException or InvalidOperationException)
             {
-                throw new InvalidOperationException(
-                    "Kora isn't sure the appearance change was saved. Check Settings before trying again.", exception);
+                throw new ConversationSettingsFeedbackException(
+                    "The appearance change may have been saved, but it could not be confirmed. Check the current value in appearance before changing it again.",
+                    "settings.appearance", "Open Appearance", feedbackSource, exception);
             }
         }
     });

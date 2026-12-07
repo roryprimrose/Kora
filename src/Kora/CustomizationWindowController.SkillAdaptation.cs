@@ -32,7 +32,7 @@ internal sealed partial class CustomizationWindowController
         selectedFile = null;
         draftRevision++;
         ShowDraft();
-        window.Status.Text = "Kora adaptation draft only. Original untouched; attribution is fixed. Optionally edit plain guidance, then Review and save for complete source/proposal review and separate confirmation. Its switch is on after saving. No model or runtime authority is used.";
+        window.Status.Text = "Kora adaptation draft only. The original is unchanged and its attribution is fixed. You can edit the guidance, then choose Review and save to review the complete original and proposal. Separately confirm saving the adaptation; its switch is on after saving. No model or runtime use is approved.";
     }
 
     private async Task<bool> SaveAdaptation(Func<bool> current, CancellationToken token)
@@ -95,7 +95,7 @@ internal sealed partial class CustomizationWindowController
             ShowDraft();
             window!.Status.Text = reloaded
                 ? "Saved the adapted skill and opened it, with credit to the original. The original is unchanged."
-                : "Saved the adapted skill, but Kora couldn't read its definitions again, so none from your folders can be used until the file problem is fixed.";
+                : $"Saved the adapted skill, but {AssistantNameDisplay.Current.Name} couldn't read its definitions again, so none from your folders can be used until the file problem is fixed.";
             return true;
         }
         catch

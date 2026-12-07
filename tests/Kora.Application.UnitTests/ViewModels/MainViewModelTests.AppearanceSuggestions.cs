@@ -18,11 +18,11 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         await using var main = f.ViewModel;
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set appearance.theme to dark";
+        adapter.Answer = "set settings.appearance.theme-and-reading.theme to dark";
         await SubmitSpeechSuggestion(f, store, voice: false);
-        await f.RunAsync("review setting suggestion appearance.theme");
+        await f.RunAsync("review setting suggestion settings.appearance.theme-and-reading.theme");
         f.AppearancePreferences.SaveException = new IOException("synthetic setting save failure");
-        await f.RunAsync("confirm setting change appearance.theme");
+        await f.RunAsync("confirm setting change settings.appearance.theme-and-reading.theme");
         main.ResponseTitle.Should().Be("Setting not confirmed.", main.ResponseBody);
         f.AppearancePreferences.LoadThemeMode().Should().BeNull();
         f.Audit.Events.Should().Contain(item => item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Failed);
@@ -36,15 +36,15 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         await using var main = f.ViewModel;
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set appearance.theme to dark";
+        adapter.Answer = "set settings.appearance.theme-and-reading.theme to dark";
         await SubmitSpeechSuggestion(f, store, voice: false);
-        await f.RunAsync("review setting suggestion appearance.theme");
+        await f.RunAsync("review setting suggestion settings.appearance.theme-and-reading.theme");
         f.Audit.BeforeWrite = audit =>
         {
             if (audit.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded)
             { main.BindCallOwnershipGate(static () => true); }
         };
-        await f.RunAsync("confirm setting change appearance.theme");
+        await f.RunAsync("confirm setting change settings.appearance.theme-and-reading.theme");
         main.ResponseTitle.Should().NotBe("Setting saved.");
         f.AppearancePreferences.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark);
         f.Audit.Events.Should().ContainSingle(item => item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
@@ -52,11 +52,11 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("timingSuggestionWork", "review setting suggestion appearance.theme")]
-    [InlineData("appearanceSuggestionPersistence", "review setting suggestion appearance.theme")]
-    [InlineData("detailPresentationSuggestionWork", "review setting suggestion appearance.theme")]
-    [InlineData("quietHoursSuggestionWork", "review setting suggestion appearance.theme")]
-    [InlineData("ordinaryDeadlineSuggestionWork", "review setting suggestion appearance.theme")]
+    [InlineData("timingSuggestionWork", "review setting suggestion settings.appearance.theme-and-reading.theme")]
+    [InlineData("appearanceSuggestionPersistence", "review setting suggestion settings.appearance.theme-and-reading.theme")]
+    [InlineData("detailPresentationSuggestionWork", "review setting suggestion settings.appearance.theme-and-reading.theme")]
+    [InlineData("quietHoursSuggestionWork", "review setting suggestion settings.appearance.theme-and-reading.theme")]
+    [InlineData("ordinaryDeadlineSuggestionWork", "review setting suggestion settings.appearance.theme-and-reading.theme")]
     [InlineData("timingSuggestionWork", "microphone status")]
     [InlineData("consentPersistence", "microphone status")]
     [InlineData("timingSuggestionWork", "review manual startup tray")]
@@ -84,18 +84,18 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData("review setting suggestion", false)]
     [InlineData("review setting suggestion unknown.setting", false)]
-    [InlineData("confirm setting change speech.voice", false)]
-    [InlineData("cancel setting review appearance.theme extra", false)]
-    [InlineData("Kora, review setting suggestion responses.detail-presentation extra", false)]
-    [InlineData("confirm setting change speech.voice", true)]
+    [InlineData("confirm setting change settings.speech-audio.output.voice", false)]
+    [InlineData("cancel setting review settings.appearance.theme-and-reading.theme extra", false)]
+    [InlineData("Kora, review setting suggestion settings.responses.presentation.detail-presentation extra", false)]
+    [InlineData("confirm setting change settings.speech-audio.output.voice", true)]
     public async Task MalformedExactSettingCommandsNeverFallThroughToAModelOrPreferenceWrite(string input, bool reviewed)
     {
         var f = await Fixture.CreateInitializedAsync();
         await using var main = f.ViewModel;
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set appearance.theme to dark";
+        adapter.Answer = "set settings.appearance.theme-and-reading.theme to dark";
         await SubmitSpeechSuggestion(f, store, voice: false);
-        if (reviewed) { await f.RunAsync("review setting suggestion appearance.theme"); }
+        if (reviewed) { await f.RunAsync("review setting suggestion settings.appearance.theme-and-reading.theme"); }
         var auditCount = f.Audit.Events.Count;
         await f.RunAsync(input);
         main.ResponseTitle.Should().Be("Setting review unavailable.");
@@ -121,21 +121,21 @@ public sealed partial class MainViewModelTests
         await using var main = f.ViewModel;
         if (!main.IsVoiceEnabled) { await main.ToggleListeningCommand.ExecuteAsync(); }
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set appearance.theme to dark\nset appearance.reader-text-scale to 125";
+        adapter.Answer = "set settings.appearance.theme-and-reading.theme to dark\nset settings.appearance.theme-and-reading.reader-text-scale to 125";
         await SubmitSpeechSuggestion(f, store, voice: true);
-        await DeliverMicrophoneCommandAsync(f, "review setting suggestion appearance.theme");
+        await DeliverMicrophoneCommandAsync(f, "review setting suggestion settings.appearance.theme-and-reading.theme");
         main.ResponseTitle.Should().Be("Review exact setting suggestion.", main.ResponseBody);
-        if (loss is "cancel") { await f.RunAsync("cancel setting review appearance.theme"); }
-        if (loss is "wrong-cancel") { await f.RunAsync("cancel setting review appearance.reader-text-scale"); }
+        if (loss is "cancel") { await f.RunAsync("cancel setting review settings.appearance.theme-and-reading.theme"); }
+        if (loss is "wrong-cancel") { await f.RunAsync("cancel setting review settings.appearance.theme-and-reading.reader-text-scale"); }
         if (loss is "source") { store.RequestMessage = store.RequestMessage! with { Body = "changed exact source" }; }
-        if (loss is "settings") { await f.RunAsync("set appearance.theme to light"); }
+        if (loss is "settings") { await f.RunAsync("set settings.appearance.theme-and-reading.theme to light"); }
         if (loss is "privacy") { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 2 }; }
         if (loss is "owner") { main.BindCallOwnershipGate(static () => false); }
         if (loss is "consent") { await main.SetVoiceConsentAsync(false); }
         if (loss is "call") { f.CallState.SetState(Kora.Core.Communication.CallState.Active); }
         if (loss is "readback") { f.TextToSpeech.SpeakCompletionException = new IOException("synthetic playback failed"); }
         var before = f.Audit.Events.Count;
-        await f.RunAsync(loss is "wrong-confirm" ? "confirm setting change appearance.reader-text-scale" : "confirm setting change appearance.theme");
+        await f.RunAsync(loss is "wrong-confirm" ? "confirm setting change settings.appearance.theme-and-reading.reader-text-scale" : "confirm setting change settings.appearance.theme-and-reading.theme");
         main.ResponseTitle.Should().NotBe("Setting saved.");
         f.AppearancePreferences.LoadThemeMode().Should().Be(loss is "settings" ? ApplicationThemeMode.Light : null);
         f.AppearancePreferences.LoadReaderTextScalePercent().Should().BeNull();
@@ -154,7 +154,7 @@ public sealed partial class MainViewModelTests
     {
         foreach (var descriptor in Kora.Core.Configuration.RegisteredSettings.RegisteredSettingRegistry.Settings
             .Where(item => item.Setting != Kora.Core.Configuration.RegisteredSettings.RegisteredSetting.ResponseTimeout
-                && item.Id.StartsWith("appearance.", StringComparison.Ordinal)))
+                && item.Id.StartsWith("settings.appearance.", StringComparison.Ordinal)))
         {
             var f = await Fixture.CreateInitializedAsync();
             await using var main = f.ViewModel;
@@ -212,7 +212,7 @@ public sealed partial class MainViewModelTests
             ModelTurnOutcome.Succeeded, ModelTurnReason.None)
         {
             Version = 2, Execution = provenance, ExecutionMetadataRevision = 0,
-            AssistantResponse = new(provenance, reader ? "set appearance.reader-text-scale to 125" : "set appearance.theme to dark"),
+            AssistantResponse = new(provenance, reader ? "set settings.appearance.theme-and-reading.reader-text-scale to 125" : "set settings.appearance.theme-and-reading.theme to dark"),
         };
     }
 
@@ -348,7 +348,7 @@ public sealed partial class MainViewModelTests
             {
                 var result = await f.ViewModel.ConfirmAppearanceSuggestionAsync(review, TestContext.Current.CancellationToken);
                 result.Outcome.Should().Be(AppearanceApplyOutcome.Failed);
-                result.Error.Should().Contain("Synthetic preference write unavailable");
+                result.Error.Should().Be("The appearance change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
                 result.State.Value.Should().Be(descriptor.Default);
                 review.Available.Should().BeFalse();
                 await f.ViewModel.Invoking(model => model.ConfirmAppearanceSuggestionAsync(review, TestContext.Current.CancellationToken))
@@ -419,7 +419,7 @@ public sealed partial class MainViewModelTests
         long revision = 1;
         f.ViewModel.BindCallOwnershipGate(() => true, () => revision);
         var message = AppearanceSuggestionMessage();
-        message = message with { AssistantResponse = message.AssistantResponse! with { Body = "set appearance.movement-speed to 50" } };
+        message = message with { AssistantResponse = message.AssistantResponse! with { Body = "set settings.appearance.presence.movement-speed to 50" } };
         AppearanceSuggestionReview review;
         using (AppearanceSuggestionInput(message))
         {

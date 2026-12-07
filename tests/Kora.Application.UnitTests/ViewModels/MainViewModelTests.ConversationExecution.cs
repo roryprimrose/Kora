@@ -18,7 +18,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.LogonStartupUpdate;
         f.ViewModel.CanChangeConversationExecution.Should().BeTrue();
         f.ViewModel.CanChangeLogonStartup.Should().BeTrue();
-        if (typed) { await f.RunAsync("review conversations.execution-maximum to 1"); }
+        if (typed) { await f.RunAsync("review settings.responses.execution.execution-maximum to 1"); }
         else
         {
             f.ViewModel.SelectedConversationExecutionLimit = f.ViewModel.ConversationExecutionLimits[0];
@@ -27,7 +27,7 @@ public sealed partial class MainViewModelTests
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
         startup.Preferences.Writes.Should().Be(0);
         startup.Registration.Writes.Should().Be(0);
-        if (typed) { await f.RunAsync("confirm conversations.execution-maximum"); }
+        if (typed) { await f.RunAsync("confirm settings.responses.execution.execution-maximum"); }
         else { await f.ViewModel.ConfirmConversationExecutionCommand.ExecuteAsync(); }
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
@@ -65,8 +65,8 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         if (typed)
         {
-            await f.RunAsync("get conversations.execution-maximum");
-            await f.RunAsync("review conversations.execution-maximum to 1");
+            await f.RunAsync("get settings.responses.execution.execution-maximum");
+            await f.RunAsync("review settings.responses.execution.execution-maximum to 1");
         }
         else
         {
@@ -77,7 +77,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ConversationExecutionStatus.Should().Contain("2 -> 1").And.Contain("not qualified effective capacity");
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
         f.ViewModel.CanConfirmConversationExecution.Should().BeTrue();
-        if (typed) { await f.RunAsync("confirm conversations.execution-maximum"); }
+        if (typed) { await f.RunAsync("confirm settings.responses.execution.execution-maximum"); }
         else { await f.ViewModel.ConfirmConversationExecutionCommand.ExecuteAsync(); }
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);
         f.Audit.Events.Should().Contain(entry => string.Equals(entry.ActionId, "configuration.conversation-execution-maximum", StringComparison.Ordinal)
@@ -85,8 +85,8 @@ public sealed partial class MainViewModelTests
             && entry.Initiator == (typed ? SecurityAuditInitiator.TypedCommand : SecurityAuditInitiator.LocalUser));
         if (typed)
         {
-            await f.RunAsync("review conversations.execution-maximum to 2");
-            await f.RunAsync("cancel conversations.execution-maximum");
+            await f.RunAsync("review settings.responses.execution.execution-maximum to 2");
+            await f.RunAsync("cancel settings.responses.execution.execution-maximum");
         }
         else { await f.ViewModel.CancelConversationExecutionCommand.ExecuteAsync(); }
         f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
@@ -100,10 +100,10 @@ public sealed partial class MainViewModelTests
     public async Task ConversationExecutionActivatedVoiceKeepsOriginalOriginAndRequiresSeparateConfirmation()
     {
         var f = new Fixture(enableConversationExecution: true);
-        await f.RaiseActivatedTranscriptAsync("Kora, review conversations.execution-maximum to 1", 0.9f);
+        await f.RaiseActivatedTranscriptAsync("Kora, review settings.responses.execution.execution-maximum to 1", 0.9f);
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
         f.ViewModel.CanConfirmConversationExecution.Should().BeTrue();
-        await f.RaiseActivatedTranscriptAsync("Kora, confirm conversations.execution-maximum", 0.9f);
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm settings.responses.execution.execution-maximum", 0.9f);
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);
         f.Audit.Events.Should().Contain(entry => string.Equals(entry.ActionId, "configuration.conversation-execution-maximum", StringComparison.Ordinal)
             && entry.Initiator == SecurityAuditInitiator.VoiceCommand);
@@ -125,11 +125,11 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableConversationExecution: boundary is not "missing");
         if (boundary is "missing")
         {
-            f.ViewModel.ConversationExecutionStatus.Should().Contain("unavailable");
+            f.ViewModel.ConversationExecutionStatus.Should().Be("Conversation execution settings aren't available in this app instance. There is no available setup action here.");
             f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         }
         if (boundary is "owner") { f.ViewModel.BindCallOwnershipGate(static () => false); }
-        if (boundary is "clarify") { await f.RunAsync("set conversations.execution-maximum to 3"); }
+        if (boundary is "clarify") { await f.RunAsync("set settings.responses.execution.execution-maximum to 3"); }
         else if (boundary is "missing" or "owner" or "no-review")
         { await f.ViewModel.ConfirmConversationExecutionCommand.ExecuteAsync(); }
         else
@@ -169,10 +169,10 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableConversationExecution: true);
         f.NamePreferences.Name = "Supported Commands";
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("Kora, review conversations.execution-maximum to 1");
-        f.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        await f.RunAsync("Kora, review settings.responses.execution.execution-maximum to 1");
+        f.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no conversation execution setting changed. Type the command without the name, or review the assistant name.");
         f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
-        await f.RunAsync("get conversations.execution-maximum");
+        await f.RunAsync("get settings.responses.execution.execution-maximum");
         f.ViewModel.ResponseBody.Should().Contain("Configured future ordinary-conversation maximum");
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
         f.ViewModel.Dispose();

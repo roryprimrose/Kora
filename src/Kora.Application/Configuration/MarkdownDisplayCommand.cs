@@ -8,9 +8,9 @@ namespace Kora.Application.Configuration;
 public sealed record MarkdownDisplayCommand(MarkdownDisplayCommand.OperationType Operation, MarkdownDisplayMode? Value = null)
 {
     public enum OperationType { Invalid, Inspect, Review, Reset, Confirm, Cancel }
-    public const string OptionId = "responses.markdown-display";
-    public const string Syntax = "get responses.markdown-display | status responses.markdown-display | "
-        + "set responses.markdown-display to Rendered|Source | reset responses.markdown-display | "
+    public const string OptionId = "settings.responses.presentation.markdown-display";
+    public const string Syntax = "get settings.responses.presentation.markdown-display | status settings.responses.presentation.markdown-display | "
+        + "set settings.responses.presentation.markdown-display to Rendered|Source | reset settings.responses.presentation.markdown-display | "
         + "review markdown display change | confirm markdown display change | cancel markdown display change. "
         + "Set/reset prepare a review; confirmation is a separate save. Only future eligible final-answer Markdown Details.";
     public static IReadOnlyList<string> FixedPhrases { get; } =

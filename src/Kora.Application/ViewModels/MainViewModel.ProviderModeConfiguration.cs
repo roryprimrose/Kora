@@ -61,7 +61,7 @@ public sealed partial class MainViewModel
     {
         if (!CanChangeProviderMode)
         {
-            if (!disposed) { Transcript = "Provider-mode control requires the current owning unlocked host, admitted control session and no pending question/approval."; }
+            if (!disposed) { Transcript = "To change the default AI service mode, finish the pending question or approval and use the unlocked window that owns Settings."; }
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -123,10 +123,10 @@ public sealed partial class MainViewModel
             {
                 if (IsSpeaking || IsResponseInteractionPending)
                 {
-                    Transcript = "Provider preference not confirmed. " + exception.Message;
+                    Transcript = "Provider preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
                     PreserveSpokenResponseFailure("Provider preference not confirmed; the complete response remains visual.");
                 }
-                else { ShowFailure("Provider preference not confirmed.", exception.Message); }
+                else { ShowFailure("Provider preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
             }
         }
         finally

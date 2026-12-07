@@ -26,7 +26,7 @@ internal sealed partial class SessionsViewModel
             + (review.CommandOrigin is { } origin
                 ? "\nOpened by a command (" + origin + "). Nothing has changed yet; confirm here to change it."
                 : "")
-        : "Keep stops this session being archived or deleted automatically. It doesn't give Kora any extra permissions.";
+        : $"Keep stops this session being archived or deleted automatically. It doesn't give {AssistantNameDisplay.Current.Name} any extra permissions.";
 
     public bool CanReadExactRetention => CanRead
         && SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, historySessionId);

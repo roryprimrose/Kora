@@ -322,16 +322,16 @@ internal sealed partial class AttachmentCatalogueViewModel(
         visibleRecords = SessionAttachmentPageOrdering.Apply(result, order);
         page = result;
         status = "This page: " + result.Records.Length.ToString(CultureInfo.InvariantCulture) + " rows; "
-            + result.ScannedRows.ToString(CultureInfo.InvariantCulture) + " slots scanned; "
-            + result.AuditScannedRows.ToString(CultureInfo.InvariantCulture) + " authority commits validated. "
-            + (result.AuthorityValidationPending ? "Authority validation pending; Next continues before any attachment row is disclosed. "
-                : result.Next is not null ? "More slots remain. Next may follow an empty nonmatching page. "
+            + result.ScannedRows.ToString(CultureInfo.InvariantCulture) + " saved slots checked; "
+            + result.AuditScannedRows.ToString(CultureInfo.InvariantCulture) + " authority records checked. "
+            + (result.AuthorityValidationPending ? "Permission checks are still pending. Choose Next to continue checking before any attachment row is shown. "
+                : result.Next is not null ? "More saved slots remain. Choose Next even if this page has no matches. "
                     : result.Records.IsEmpty && (query.ExactMediaType is not null
                         || query.CopyStatus is not null || query.MinimumStoredBytes is not null || query.MaximumStoredBytes is not null)
-                        ? "No matching retained metadata on this bounded page under these filters; end of this observation, not a global total; no fallback. "
+                        ? "No saved metadata matches these filters on this page. This is the end of this read, not a total for all attachments; no other search was substituted. "
                     : result.Records.IsEmpty && query.ExactId is not null
-                        ? "Exact attachment slot not found under this filter at this observation; no fallback to Browse. "
-                        : "End of this observation, not a global total. ")
+                        ? "That attachment ID was not found under this filter in this read. Browse was not substituted. "
+                        : "This is the end of this read, not a total for all attachments. ")
             + SessionAttachmentPage.Scope;
     }, origin, originalAdmission, reportFailure);
 
@@ -371,14 +371,14 @@ internal sealed partial class AttachmentCatalogueViewModel(
         catch (OperationCanceledException)
         {
             if (epoch == originalEpoch) { Clear(); }
-            if (!disposed && epoch == originalEpoch) { status = "Cancelled or revoked. No late page or navigation remains current. Refresh."; }
+            if (!disposed && epoch == originalEpoch) { status = "The attachment read was cancelled or is no longer allowed. Late pages and navigation were cleared. Choose Refresh for a fresh read."; }
             activity.Complete(HostOperationOutcome.Cancelled);
             if (reportFailure) { throw; }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             if (epoch == originalEpoch) { Clear(); }
-            if (!disposed && epoch == originalEpoch) { status = "Attachment catalogue unavailable: " + exception.GetType().Name + ". No empty success; correct the canonical ID/literal query or refresh under private admission."; }
+            if (!disposed && epoch == originalEpoch) { status = "The attachment list could not be read. No empty result is confirmed. Check the exact ID or text query, or choose Refresh when private access is available."; }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
             if (reportFailure) { throw; }
@@ -419,9 +419,9 @@ internal sealed partial class AttachmentCatalogueViewModel(
         InvalidateQuery();
         mode = AttachmentCatalogueMode.ExactId;
         queryText = text;
-        status = "PREPARED / REVIEW NEEDED. No I/O, query, count or read ran. Other filter drafts remain AND-composed. "
-            + "Review all visible filters, then explicitly Search. This ID is future metadata query data, not session selection, "
-            + "current ownership, read/capture authority or proof a retained copy exists.";
+        status = "Query prepared; review needed. Nothing was read, counted or searched. Other filters still all apply together. "
+            + "Review every visible filter, then choose Search. This ID is only data for a future metadata query, not session selection, "
+            + "current ownership, permission to read or capture, or proof that a saved copy exists.";
         Notify();
     }
 

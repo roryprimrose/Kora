@@ -83,7 +83,8 @@ public interface ISessionConversationStore
         throw new InvalidOperationException("The conversation store does not support Kora chat entries.");
     /// <summary>Retains Kora's reply to an admitted chat command in that exact session; it never retargets.</summary>
     ValueTask<KoraConversationEntry> RetainKoraEntryAsync(KoraEntryAdmission admission, KoraEntryRetention retention,
-        KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token) =>
+        KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token,
+        IReadOnlyList<SettingsLink>? settingsLinks = null) =>
         throw new InvalidOperationException("The conversation store does not support Kora chat entries.");
     /// <summary>Reads every retained Kora chat entry of the exact session in timeline order, without renewing activity.</summary>
     ValueTask<System.Collections.Immutable.ImmutableArray<KoraConversationEntry>> ReadKoraEntriesAsync(

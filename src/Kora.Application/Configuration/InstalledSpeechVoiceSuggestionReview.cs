@@ -66,7 +66,7 @@ public sealed class InstalledSpeechVoiceSuggestionReview : IDisposable
             + "Nothing has changed. Applies to NEXT separately requested eligible ordinary speech only; "
             + "this answer is never synthesized, regenerated or replayed. No assets are downloaded or installed. "
             + "Confirm exact installed voice change separately, or Cancel. Review expires in 60 seconds. "
-            + (current.Recovery ?? "Full visual output remains available.")
+            + (current.Recovery ?? "The full response on screen remains available.")
         : string.Empty;
 
     public static async Task<InstalledSpeechVoiceSuggestionReview> ReviewAsync(SpeechConfigurationService configuration,
@@ -80,7 +80,7 @@ public sealed class InstalledSpeechVoiceSuggestionReview : IDisposable
         if (request.RequestId == message.Request.RequestId || message.Outcome != ModelTurnOutcome.Succeeded)
         { throw new InvalidOperationException("Review requires an exact successful retained original-user answer, not model authority."); }
         if (RegisteredSettingSuggestionCollection.ParseSelected(message.AssistantResponse!.Body, selectedSetting) is not RegisteredSettingProposal.InstalledVoice proposal)
-        { throw new InvalidDataException("Request one exact qualified speech.voice Set suggestion only."); }
+        { throw new InvalidDataException("Request one exact qualified settings.speech-audio.output.voice Set suggestion only."); }
         var state = configuration.Get();
         token.ThrowIfCancellationRequested();
         if (!eligible() || state.Selection is null || !configuration.IsCurrentSelection(state.Revision))

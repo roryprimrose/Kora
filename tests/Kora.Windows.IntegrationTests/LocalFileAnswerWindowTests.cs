@@ -250,7 +250,7 @@ public sealed class LocalFileAnswerWindowTests
     [Theory]
     [InlineData(LocalFileAnswerOutcome.SourceUseUnavailable, "source-use risk screening is incomplete, unknown or not composed")]
     [InlineData(LocalFileAnswerOutcome.Denied, "credential-like risk or invalid exact source evidence")]
-    [InlineData(LocalFileAnswerOutcome.NoEvidence, "No model was invoked")]
+    [InlineData(LocalFileAnswerOutcome.NoEvidence, "No model was run")]
     [InlineData(LocalFileAnswerOutcome.Unsupported, "no supported answer")]
     [InlineData(LocalFileAnswerOutcome.ContextLimit, "Nothing was silently dropped")]
     [InlineData(LocalFileAnswerOutcome.Unavailable, "No answer claimed")]

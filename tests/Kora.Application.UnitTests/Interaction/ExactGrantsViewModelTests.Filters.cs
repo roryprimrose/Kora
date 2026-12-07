@@ -83,7 +83,7 @@ public sealed partial class ExactGrantsViewModelTests
         else { f.State.OriginatingSessionFilter = "00000000-0000-0000-0000-000000000000"; }
         f.State.RefreshCommand.Execute(null);
         f.Store.Pages.Should().Be(0);
-        f.State.Message.Should().Contain("unavailable").And.NotContain("No more records");
+        f.State.Message.Should().Contain("could not be confirmed").And.NotContain("No more records");
         AssertRetired(f);
         f.State.Dispose();
         f.State.ClearFiltersCommand.CanExecute(null).Should().BeFalse();

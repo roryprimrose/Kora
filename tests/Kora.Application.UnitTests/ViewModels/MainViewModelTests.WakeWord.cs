@@ -95,7 +95,7 @@ public sealed partial class MainViewModelTests
         wake.Data.Store.State = new(false, false, SpeechComponentOwnership.Missing, "missing");
         await model.RemoveWakeWordDataCommand.ExecuteAsync();
         model.HasWakeWordFailure.Should().BeTrue();
-        model.WakeWordStatus.Should().Contain("couldn't remove the speech data");
+        model.WakeWordStatus.Should().Be("Speech data removal couldn't be confirmed. Check wake-word status in Settings > Speech & audio before changing it again.");
         model.Dispose();
     }
 
@@ -128,7 +128,7 @@ public sealed partial class MainViewModelTests
 
         model.IsWakeWordOn.Should().BeTrue("a failed check never turns the setting off");
         model.HasWakeWordFailure.Should().BeTrue();
-        model.WakeWordStatus.Should().Be(MainViewModel.WakeWordStartupFailure);
+        model.WakeWordStatus.Should().Be(model.WakeWordStartupFailure);
         wake.Data.Store.Prepares.Should().Be(1, "the startup check never downloads");
         wake.Fixture.Voice.StartCalls.Should().Be(0, "the startup check never opens the microphone");
         model.Dispose();
@@ -160,7 +160,7 @@ public sealed partial class MainViewModelTests
         plain.ViewModel.IsWakeWordAvailable.Should().BeFalse();
         plain.ViewModel.IsWakeWordOn.Should().BeFalse();
         plain.ViewModel.CanRemoveWakeWordData.Should().BeFalse();
-        plain.ViewModel.WakeWordDescription.Should().Be("Wake word isn't available on this PC.");
+        plain.ViewModel.WakeWordDescription.Should().Be("Wake word isn't available on this PC. Use the microphone button or a microphone shortcut instead.");
         plain.ViewModel.WakeWordStatus.Should().Be("Not available.");
         await plain.ViewModel.RemoveWakeWordDataCommand.ExecuteAsync();
         plain.ViewModel.Dispose();

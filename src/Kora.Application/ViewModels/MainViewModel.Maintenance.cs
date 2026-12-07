@@ -8,7 +8,7 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private string maintenanceStatus = "Unknown: canonical release metadata has not been checked.";
+    private string maintenanceStatus = "Releases haven't been checked yet. Open Settings > Maintenance to review the check before allowing it.";
     public string MaintenanceStatus
     {
         get => maintenanceStatus;
@@ -136,16 +136,16 @@ public sealed partial class MainViewModel
             {
                 PresentCachedMaintenance("Maintenance outcome not confirmed.",
                     "Inspect native state after restoring ownership/privacy/call/storage admission. No automatic retry or rollback is claimed; "
-                    + "a settings change, check, browser request or committed snooze may remain. " + exception.GetType().Name,
-                    failed: true);
+                    + "a settings change, check, browser request or committed snooze may remain. " + "The cause is unknown.",
+                    failed: true, actions: [new(ResponseActionKind.OpenSettings, "Open maintenance settings", "settings.maintenance")]);
             }
         }
     }
 
-    private void PresentCachedMaintenance(string title, string body, bool failed = false)
+    private void PresentCachedMaintenance(string title, string body, bool failed = false, IReadOnlyList<ResponseAction>? actions = null)
     {
         PresentResponse(failed ? Kora.Core.AssistantState.Failure : Kora.Core.AssistantState.Information,
-            title, body, requestWindow: false, refreshOutput: false);
+            title, body, requestWindow: false, refreshOutput: false, actions: actions);
         forceVisualResponse = true;
         NotifyOutputPolicyChanged();
         if (CanRevealPrivatePresentation)

@@ -148,7 +148,7 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
                 + " model task to continue with this exact inert result."
                 + " It grants no further MCP call, refresh, " + (Conversation is null ? "hosted" : "unrelated")
                 + " transfer, memory write or export."
-                + " Retain only the original task and genuine answer or truthful HOST terminal in this conversation;"
+                + " Retain only the original task and genuine answer or truthful recorded host outcome in this conversation;"
                 + " no extra durable raw-result copy. Decline or cancellation does not roll back the completed external read."
             : string.Empty)
         + (ContentContinuation?.NativeTextFor(Conversation) ?? string.Empty)

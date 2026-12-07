@@ -35,13 +35,13 @@ public sealed class RegisteredSettingSuggestionCollectionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("set appearance.theme to dark\nset speech.summary-words to 40")]
-    [InlineData("reset appearance.theme\nreset speech.summary-words")]
-    [InlineData("set speech.playback-volume to 0\nset responses.default-mode to VisualOnly")]
-    [InlineData("set speech.windows-rate to -1\nset speech.voice to windows-sapi / exact installed ID")]
-    [InlineData("set voice.trailing-silence to 0.5\nset notices.quiet-hours to Off")]
-    [InlineData("set responses.detail-presentation to LinkOnly\nset work.active-deadline-minutes to 10")]
-    [InlineData("set appearance.theme to dark\nset appearance.reader-text-scale to 125\nset speech.summary-words to 40\nset speech.summary-sentences to 2\nset speech.playback-volume to 0\nset responses.default-mode to VisualOnly\nset appearance.presence-timeout to 10\nreset appearance.reduced-motion")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nset settings.speech-audio.output.summary-words to 40")]
+    [InlineData("reset settings.appearance.theme-and-reading.theme\nreset settings.speech-audio.output.summary-words")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 0\nset settings.responses.output.default-mode to VisualOnly")]
+    [InlineData("set settings.speech-audio.output.windows-rate to -1\nset settings.speech-audio.output.voice to windows-sapi / exact installed ID")]
+    [InlineData("set settings.speech-audio.input.trailing-silence to 0.5\nset settings.speech-audio.quiet-hours.quiet-hours to Off")]
+    [InlineData("set settings.responses.presentation.detail-presentation to LinkOnly\nset settings.sessions.execution.active-deadline-minutes to 10")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nset settings.appearance.theme-and-reading.reader-text-scale to 125\nset settings.speech-audio.output.summary-words to 40\nset settings.speech-audio.output.summary-sentences to 2\nset settings.speech-audio.output.playback-volume to 0\nset settings.responses.output.default-mode to VisualOnly\nset settings.appearance.presence.presence-timeout to 10\nreset settings.appearance.theme-and-reading.reduced-motion")]
     public void CompleteCanonicalAnswerPreservesOrderAndRequiresAnExplicitMember(string answer)
     {
         var collection = RegisteredSettingSuggestionCollection.Parse(answer);
@@ -69,24 +69,24 @@ public sealed class RegisteredSettingSuggestionCollectionTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("\n")]
-    [InlineData("set appearance.theme to dark\n")]
-    [InlineData("\nset appearance.theme to dark")]
-    [InlineData("set appearance.theme to dark\n\nreset speech.playback-volume")]
-    [InlineData("set appearance.theme to dark\nset unknown.setting to true")]
-    [InlineData("set appearance.theme to dark\nset appearance.theme to light")]
-    [InlineData("set appearance.theme to dark\nreset appearance.theme")]
-    [InlineData("set appearance.theme to dark\nconfirm appearance change")]
-    [InlineData("set appearance.theme to dark\nSome commentary.")]
-    [InlineData("Here are settings:\nset appearance.theme to dark")]
-    [InlineData("```text\nset appearance.theme to dark\n```")]
-    [InlineData("1. set appearance.theme to dark\n2. set speech.playback-volume to 0")]
-    [InlineData("set appearance.theme to dark\r\nset speech.playback-volume to 0")]
-    [InlineData("Set appearance.theme to dark\nset speech.playback-volume to 0")]
-    [InlineData("set appearance.theme to Dark\nset speech.playback-volume to 0")]
-    [InlineData("set speech.summary-words to 40 \nset speech.playback-volume to 0")]
-    [InlineData("Set speech.summary-words to 40\nset speech.playback-volume to 0")]
-    [InlineData("set speech.playback-volume to 0\nset speech.voice to invented / voice")]
-    [InlineData("set speech.playback-volume to 0\nreset speech.voice")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\n")]
+    [InlineData("\nset settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\n\nreset settings.speech-audio.output.playback-volume")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nset unknown.setting to true")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nset settings.appearance.theme-and-reading.theme to light")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nreset settings.appearance.theme-and-reading.theme")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nconfirm appearance change")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nSome commentary.")]
+    [InlineData("Here are settings:\nset settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("```text\nset settings.appearance.theme-and-reading.theme to dark\n```")]
+    [InlineData("1. set settings.appearance.theme-and-reading.theme to dark\n2. set settings.speech-audio.output.playback-volume to 0")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\r\nset settings.speech-audio.output.playback-volume to 0")]
+    [InlineData("Set settings.appearance.theme-and-reading.theme to dark\nset settings.speech-audio.output.playback-volume to 0")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to Dark\nset settings.speech-audio.output.playback-volume to 0")]
+    [InlineData("set settings.speech-audio.output.summary-words to 40 \nset settings.speech-audio.output.playback-volume to 0")]
+    [InlineData("Set settings.speech-audio.output.summary-words to 40\nset settings.speech-audio.output.playback-volume to 0")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 0\nset settings.speech-audio.output.voice to invented / voice")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 0\nreset settings.speech-audio.output.voice")]
     public void AnyMalformedDuplicateUnknownOrNoncanonicalMemberRejectsTheWholeAnswer(string answer) =>
         FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.Parse(answer)).Should().Throw<InvalidDataException>();
 
@@ -95,20 +95,20 @@ public sealed class RegisteredSettingSuggestionCollectionTests : IDisposable
     {
         FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.Parse(null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.Parse(new string('x', 3073))).Should().Throw<InvalidDataException>();
-        var nine = string.Join('\n', Enumerable.Repeat("reset appearance.theme", 9));
+        var nine = string.Join('\n', Enumerable.Repeat("reset settings.appearance.theme-and-reading.theme", 9));
         FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.Parse(nine)).Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.ParseSelected("reset appearance.theme", RegisteredSetting.PlaybackVolume))
+        FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.ParseSelected("reset settings.appearance.theme-and-reading.theme", RegisteredSetting.PlaybackVolume))
             .Should().Throw<InvalidDataException>();
-        FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.ParseSelected("reset appearance.theme", (RegisteredSetting)int.MaxValue))
+        FluentActions.Invoking(() => RegisteredSettingSuggestionCollection.ParseSelected("reset settings.appearance.theme-and-reading.theme", (RegisteredSetting)int.MaxValue))
             .Should().Throw<InvalidDataException>();
         RegisteredSettingSuggestionCollection.MaximumMembers.Should().Be(8);
         RegisteredSettingSuggestionCollection.MaximumAnswerLength.Should().Be(3072);
     }
 
     [Theory]
-    [InlineData("set appearance.theme to dark")]
-    [InlineData("reset speech.playback-volume")]
-    [InlineData("Set speech.summary-words to 40")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("reset settings.speech-audio.output.playback-volume")]
+    [InlineData("Set settings.speech-audio.output.summary-words to 40")]
     public void ExistingSingleCommandCompatibilityIsUnchanged(string answer)
     {
         var expected = RegisteredSettingSuggestions.Parse(answer);
@@ -122,7 +122,7 @@ public sealed class RegisteredSettingSuggestionCollectionTests : IDisposable
         await using var deadline = new OrdinaryDeadlineConfigurationFixture();
         await using var details = new DetailPresentationConfigurationServiceTests.Fixture();
         var message = QuietHoursSuggestionReviewTests.Answer(
-            "set work.active-deadline-minutes to 10\nset responses.detail-presentation to LinkOnly\nset speech.playback-volume to 0");
+            "set settings.sessions.execution.active-deadline-minutes to 10\nset settings.responses.presentation.detail-presentation to LinkOnly\nset settings.speech-audio.output.playback-volume to 0");
         var token = TestContext.Current.CancellationToken;
         var validations = 0;
         Task Validate(CancellationToken cancellation)
@@ -168,7 +168,7 @@ public sealed class RegisteredSettingSuggestionCollectionTests : IDisposable
         validations.Should().Be(6);
         first.Available.Should().BeFalse();
         second.Available.Should().BeFalse();
-        message.AssistantResponse!.Body.Should().Contain("set speech.playback-volume to 0", "the original complete source was not rewritten to the chosen command");
+        message.AssistantResponse!.Body.Should().Contain("set settings.speech-audio.output.playback-volume to 0", "the original complete source was not rewritten to the chosen command");
     }
 
     [Theory]
@@ -180,13 +180,13 @@ public sealed class RegisteredSettingSuggestionCollectionTests : IDisposable
     public async Task InvalidWholeCollectionOrForeignMemberCannotReachTheExistingWriter(string invalid)
     {
         await using var f = new OrdinaryDeadlineConfigurationFixture();
-        var answer = "set work.active-deadline-minutes to 10\n" + (invalid switch
+        var answer = "set settings.sessions.execution.active-deadline-minutes to 10\n" + (invalid switch
         {
             "unknown" => "reset unknown.setting",
-            "duplicate" => "reset work.active-deadline-minutes",
+            "duplicate" => "reset settings.sessions.execution.active-deadline-minutes",
             "commentary" => "Confirm all now.",
             "oversize" => new string('x', 3073),
-            _ => "reset appearance.theme",
+            _ => "reset settings.appearance.theme-and-reading.theme",
         });
         var message = QuietHoursSuggestionReviewTests.Answer(answer);
         using (QuietHoursSuggestionReviewTests.Input(message))
@@ -213,7 +213,7 @@ public sealed class RegisteredSettingSuggestionCollectionTests : IDisposable
     {
         await using var f = new OrdinaryDeadlineConfigurationFixture();
         var original = QuietHoursSuggestionReviewTests.Answer(
-            "set work.active-deadline-minutes to 10\nreset appearance.theme");
+            "set settings.sessions.execution.active-deadline-minutes to 10\nreset settings.appearance.theme-and-reading.theme");
         var message = original;
         if (transition is "voice-source")
         {

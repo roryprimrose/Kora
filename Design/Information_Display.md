@@ -74,6 +74,20 @@ Apply it equally to not-yet-loaded, waiting and pending states: "Not checked yet
 Keep the reason and recovery visible beside the affected control or in the main feedback; a disabled control, status code or tooltip alone is not a recovery path.
 Where useful, explain how the user can tell that recovery succeeded. Preserve their input and review state where the owning workflow permits it.
 
+Host-authored recovery that depends on a setting carries a typed, labelled Settings link through the existing
+[Settings navigation route](User_Configuration.md#exact-existing-settings-section-navigation).
+Its destination is a declared `settings.*` setting or leading namespace; the label names the useful action,
+not the internal path. Opening a link changes no setting, permission or installation and requires fresh
+local input, a current feedback source and the owning unlocked native view. Status links do not replace an
+existing answer to make themselves clickable. Successful environment checks remain quiet and preserve any
+current answer.
+
+Command replies may retain inert link labels and destinations in their private conversation history.
+Content-free retention markers keep neither. Retained data is not renewed authority: opening a historical
+link requires the exact current conversation entry, current host access and a fresh guarded local action.
+Assistant-authored messages use the current configured assistant name; product, executable, protocol,
+diagnostic and fixed wake identities remain unchanged.
+
 When recovery depends on Windows permissions, another person or an external service, identify what must change and who can change it when known.
 If there is no known safe user action, say that recovery is not currently available rather than inventing a fix. Offer an existing admitted help/diagnostic route only when it can help.
 Do not use "Try again", "Restart Kora" or "Contact support" as stock advice: the action must be supported, available and appropriate to the known failure.
@@ -87,6 +101,7 @@ Do not use "Try again", "Restart Kora" or "Contact support" as stock advice: the
 
 Preserve the complete review required by the owning [interaction](Interaction_And_Sessions.md) and [security](Security_Data_Flows.md) contracts.
 Explain the action, target, data/destination, scope and relevant retention or irreversible effects in ordinary language; do not hide them behind a shorter confirmation.
+In an explicit AI service change review, show exact model or option identifiers only when display names are ambiguous. Show account identifiers only when needed to distinguish the reviewed account scopes. Ordinary status messages keep friendly names.
 Distinguish local processing from sending information to a named external provider when that distinction is relevant. A clear explanation never replaces required consent, authentication or host-owned approval controls.
 
 Present a readable explanation separately from technical diagnostics. Do not display raw exception text, stack traces, provider payloads or internal reason codes as the ordinary message.
@@ -1652,7 +1667,7 @@ surface.
 
 ### Delivered bounded local utterance slice (R25)
 
-`display.speech-text` is device-local, unsaved/default/reset **Off**. Native
+`settings.responses.presentation.speech-text` is device-local, unsaved/default/reset **Off**. Native
 Settings and exact typed/current-name activated commands share the admitted,
 audited atomic configuration service. **CurrentUtterance** remains enabled:
 an ephemeral selectable native window shows the exact text
@@ -1663,7 +1678,7 @@ preview do not acquire caption authority.
 
 **CurrentSentence** is an implemented, explicitly saved request, not an enabled
 Windows voice/profile claim. It uses the same native choices and exact
-`set display.speech-text to CurrentSentence` typed/current-name activated route.
+`set settings.responses.presentation.speech-text to CurrentSentence` typed/current-name activated route.
 No exact Windows voice/rate/output profile is qualified in this build; sentence
 captions therefore remain explicitly unavailable in production. Kokoro and
 legacy providers do not attest sentence alignment. Ordinary speech is unchanged,
@@ -2121,10 +2136,10 @@ Delivered caption options use [User Configuration](User_Configuration.md):
 
 | ID | Default / choices | Exact example after current activation name |
 |---|---|---|
-| `display.speech-text` | Off / CurrentUtterance / CurrentSentence (alignment unavailable without exact-profile qualification) | `set display.speech-text to CurrentUtterance` |
-| `display.speech-text-dismissal-delay` | 5 seconds; canonical integer 0-30 | `set display.speech-text-dismissal-delay to 10` |
-| `display.speech-text-placement` | BottomRight / BottomLeft / TopRight / TopLeft; primary working area | `set display.speech-text-placement to TopLeft` |
-| `display.speech-text-pin` | false / true; current observed caption only, run-only | `set display.speech-text-pin to true` |
+| `settings.responses.presentation.speech-text` | Off / CurrentUtterance / CurrentSentence (alignment unavailable without exact-profile qualification) | `set settings.responses.presentation.speech-text to CurrentUtterance` |
+| `settings.responses.presentation.speech-text-dismissal-delay` | 5 seconds; canonical integer 0-30 | `set settings.responses.presentation.speech-text-dismissal-delay to 10` |
+| `settings.responses.presentation.speech-text-placement` | BottomRight / BottomLeft / TopRight / TopLeft; primary working area | `set settings.responses.presentation.speech-text-placement to TopLeft` |
+| `settings.responses.presentation.speech-text-pin` | false / true; current observed caption only, run-only | `set settings.responses.presentation.speech-text-pin to true` |
 
 All also have exact get/status/reset and `list speech text settings` discovery.
 
@@ -2159,7 +2174,7 @@ Appearance persistence runs off the dispatcher. During a known in-process save, 
 
 Captions temporarily hide until confirmation and independent source eligibility, without resetting retirement/failure state ([captions](../src/Kora/SpeechCaptionWindowController.cs)).
 
-The delivered native reader preference is `appearance.reader-text-scale`: an absolute integer percentage, default **100**, inclusive **75–200**. It uses the appearance registry, exact `get`/`status`/`set`/`reset` and `list appearance settings`, and the native Settings Appearance editor ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [ID parser](../src/Kora.Application/Configuration/AppearanceCommand.cs)).
+The delivered native reader preference is `settings.appearance.theme-and-reading.reader-text-scale`: an absolute integer percentage, default **100**, inclusive **75–200**. It uses the appearance registry, exact `get`/`status`/`set`/`reset` and `list appearance settings`, and the native Settings Appearance editor ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [ID parser](../src/Kora.Application/Configuration/AppearanceCommand.cs)).
 
 Delivered natural exact commands are `use dark mode`, `use light mode`, `use system theme`, `get/status reader text scale`, `reset reader text scale`, and `set reader text scale to <integer> percent`.
 Original typed input or current-name-prefixed activated voice uses the same admitted appearance executor, not model interpretation
@@ -2187,7 +2202,7 @@ The broader proposed registry includes:
 | Text scale | 100%; 75-200% | "Make result text twenty percent larger" |
 | Detailed result opening | Offer (default) / Open automatically / Link only | "Always open detailed results" |
 | Browser target | Embedded when verified; external only by explicit selection | "Use my default browser for websites" |
-| Markdown mode | [Bounded final-answer default implemented](#reviewed-future-final-answer-markdown-default): Rendered / Source; broader reader defaults and natural aliases remain proposed | `set responses.markdown-display to Source`; "Show Markdown source by default" remains proposed |
+| Markdown mode | [Bounded final-answer default implemented](#reviewed-future-final-answer-markdown-default): Rendered / Source; broader reader defaults and natural aliases remain proposed | `set settings.responses.presentation.markdown-display to Source`; "Show Markdown source by default" remains proposed |
 | Mermaid | Bounded native profile available through explicit Render; source alternative always available; broader commands remain proposed | "Show Mermaid diagrams as source" (proposed) |
 
 Broader proposed content commands include "show the full answer", "show this page", "preview that HTML", "show the source", "show the diagram", "zoom in", "go back", and "close the content viewer". `hide speech text` is a delivered persistent opt-out; caption pinning requires the explicit current-caption phrases above, never "pin that text" or "unpin that text" ([parser](../src/Kora.Application/Configuration/SpeechTextCommand.cs)).

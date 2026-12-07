@@ -107,7 +107,7 @@ internal sealed class NativeDocumentInteraction(Func<bool> canRead, Action<strin
         var focused = entry.Focus();
         if (!CanInteract) { Report("Document heading index retired during focus."); return; }
         Report(focused ? "Focused the document heading index; activate an entry to navigate."
-            : "Document heading index focus unavailable; no focus claimed.");
+            : "Document heading index focus unavailable; focus was not moved.");
     }
 
     internal void Activate(string destination)
@@ -140,7 +140,7 @@ internal sealed class NativeDocumentInteraction(Func<bool> canRead, Action<strin
         }
         if (TopLevel.GetTopLevel(target) is null || !target.IsEffectivelyVisible)
         {
-            Report("Document heading unavailable in the current rendered view; no focus claimed.");
+            Report("Document heading unavailable in the current rendered view; focus was not moved.");
             return;
         }
         target.BringIntoView();
@@ -148,7 +148,7 @@ internal sealed class NativeDocumentInteraction(Func<bool> canRead, Action<strin
         var focused = target.Focus();
         if (!CanInteract) { Report("Document navigation retired during focus."); return; }
         Report(focused ? "Focused the exact document heading."
-            : "Document heading focus unavailable; no focus claimed.");
+            : "Document heading focus unavailable; focus was not moved.");
     }
 
     private static string? DecodeFragment(string destination)

@@ -42,7 +42,7 @@ public sealed class HostedCustomizationReview
         + "\n\nACTIVE TARGET\n" + Target.Metadata!.Name.Value
         + "\nOriginal channel: " + Origin
         + "\n\nFirst authorize hosted disclosure of this exact source for this one request."
-        + "\nThen separately confirm retention of the unchanged USER request and its answer or truthful HOST outcome in this exact Active conversation."
+        + "\nThen separately confirm retention of the unchanged USER request and its answer or truthful recorded host outcome in this exact Active conversation."
         + "\nNeither decision approves a network transmission. Each complete final transmission, including retries, needs its own review."
         + "\nNo automatic retry, permanent activation, new conversation or source modification.";
 }

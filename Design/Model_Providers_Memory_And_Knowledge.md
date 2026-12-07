@@ -222,7 +222,7 @@ provider.
 The initial desired application service is **Local if a supported Ollama installation is observed; otherwise Unset**. Unknown installation is Unset, never Copilot or another hosted service.
 This is independent of the unchanged **LocalOnly** safety-mode default. Installation does not establish runtime/model readiness, generation consent, account identity or egress authorization.
 
-The delivered application default is `providers.app.default-service`: Unset, Local, Copilot, Claude or Codex. Each service retains a complete desired model/reasoning/context tuple. The aggregate `providers.app.profile` route saves or resets that tuple atomically. Exact `providers.app.model`, `.reasoning` and `.context` edits review a complete resulting tuple before separate confirmation.
+The delivered application default is `settings.providers.default-service`: Unset, Local, Copilot, Claude or Codex. Each service retains a complete desired model/reasoning/context tuple. The aggregate `settings.providers.profile` route saves or resets that tuple atomically. Exact `settings.providers.model`, `.reasoning` and `.context` edits review a complete resulting tuple before separate confirmation.
 
 The broader hosted-field catalogue remains the proposed logical layout:
 
@@ -249,7 +249,7 @@ are never settings values.
 [Settings > Providers](../src/Kora/SettingsWindow.axaml) and [exact typed/current-name activated commands](../src/Kora.Application/Configuration/ProviderProfileCommand.cs) use [one audited workflow](../src/Kora.Application/Configuration/ProviderProfileConfigurationService.cs).
 They expose discovery/status, explicit desired-service selection, complete exact tuple save, app-service reset and selected-service tuple reset.
 
-Individual app field edits use the same current saved complete tuple, host-issued preview and audited writer, not a sparse preference or second authority. Exact typed/current-name activated setters bind the ID/account/catalogue; separate `confirm providers.app.profile <host-issued-id>` or native confirmation saves the reviewed whole tuple. Cancel writes nothing; no field-only reset exists.
+Individual app field edits use the same current saved complete tuple, host-issued preview and audited writer, not a sparse preference or second authority. Exact typed/current-name activated setters bind the ID/account/catalogue; separate `confirm settings.providers.profile <host-issued-id>` or native confirmation saves the reviewed whole tuple. Cancel writes nothing; no field-only reset exists.
 
 Native review shows the selected service, saved and proposed complete tuples, field, dependent validity, preference revision and inert catalogue provenance. Reasoning/context edit the saved model; a model edit retains both exact dependent IDs only if still supported. A missing/stale base or incompatible result explicitly requires the existing complete tuple draft/save. These typed field edits never select a default or substitute a provider-managed value.
 
@@ -305,7 +305,7 @@ Single-field model/reasoning/context review derives a complete candidate from th
 
 Only the addressed field becomes explicit; all other null/explicit values and service remain unchanged. Incompatible models, unresolved effective tuples or rebinding previous explicit dependents require reset or complete-profile review, never first/default choices or silent clearing. The sparse result must resolve to the reviewed candidate. Retained null fields continue to inherit later app edits rather than freezing preview values.
 
-Individual reset clears only that field; **Use app defaults for this session** reviews clearing all four. Session writes never change app preferences. App edits affect inherited fields on later turns without rewriting session records. No exact/selected eligible session means select one, not an app fallback. Existing `providers.app.*` routes stay explicitly app-only.
+Individual reset clears only that field; **Use app defaults for this session** reviews clearing all four. Session writes never change app preferences. App edits affect inherited fields on later turns without rewriting session records. No exact/selected eligible session means select one, not an app fallback. Existing `settings.providers.*` routes stay explicitly app-only.
 
 [Interaction schema 9](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ProviderProfiles.cs) stores bounded canonical schema-1 sparse policy in the existing private consolidated SQLite authority, with original-user intent, host-issued revision, exact generation, typed requested/terminal audit, save/readback and terminal control receipt.
 The requested receipt precedes a provisional held save. Exact readback precedes atomic publication of policy authority, terminal audit and successful control receipt. Unresolved requested/save outcomes hold the old/new desired policy across restart; cancellation after known completed COMMIT never claims rollback.
@@ -476,7 +476,7 @@ desired-but-unresolved semantics.
 
 "Make `<model>` my default for Claude" edits only the Claude app tuple through
 the delivered app field workflow; it does not change the app default service.
-"Use Claude by default" changes only `providers.app.default-service`.
+"Use Claude by default" changes only `settings.providers.default-service`.
 
 #### Direct native composer pick
 
@@ -504,7 +504,7 @@ confirmation step is removed, and only for this native route.
   field explicit. The **App default** row sets service and clears dependents;
   **Use app defaults for this session** clears all four fields.
 - **Scope.** Session only. The picker never writes app defaults, never creates a
-  request-only choice and never changes `providers.default-mode`. Hosted rows in
+  request-only choice and never changes `settings.providers.default-mode`. Hosted rows in
   a session restricted to on-device processing are disabled with that reason and
   name the existing mode control as recovery (see
   [on-device-only chats](#on-device-only-sessions)).
@@ -1730,7 +1730,7 @@ close R08/D-014 acceptance.
 
 ### Delivered R10 Durable Provider Mode Preference - 2026-10-09
 
-Native **Settings > Providers** and exact typed/current-name activated discovery/get/set/reset share the [provider-mode workflow](../src/Kora.Application/Configuration/ProviderModeConfigurationService.cs). Only `providers.default-mode` is registered: LocalOnly, LocalFirst and HostedPreferred. Unsaved/default/reset is **LocalOnly**; no hosted handoff is offered without explicit opt-in ([domain rules](../src/Kora.Core/Dependencies/ModelProviderModePreference.cs)).
+Native **Settings > Providers** and exact typed/current-name activated discovery/get/set/reset share the [provider-mode workflow](../src/Kora.Application/Configuration/ProviderModeConfigurationService.cs). Only `settings.providers.default-mode` is registered: LocalOnly, LocalFirst and HostedPreferred. Unsaved/default/reset is **LocalOnly**; no hosted handoff is offered without explicit opt-in ([domain rules](../src/Kora.Core/Dependencies/ModelProviderModePreference.cs)).
 
 Schema-1 `provider-mode.txt` and `provider-mode-unconfirmed.txt` use `IApplicationDataPaths` and the shared atomic preference store. Unknown schema/shape, noncanonical modes, invalid UTF-8, oversized or unconfirmed state throws `InvalidDataException`, never a default. Reset explicitly saves LocalOnly, following response-mode set-to-default semantics; other preferences are untouched ([storage](../src/Kora.Application/Configuration/LocalModelProviderModePreferences.cs)).
 

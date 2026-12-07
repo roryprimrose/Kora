@@ -323,9 +323,9 @@ internal sealed partial class OwnedSkillEditorController(
                     validated = pendingRefinement is { } proposal
                         ? proposal.IsCurrent() ? proposal.Proposed : throw new InvalidOperationException("The refinement expired. Generate and review again.")
                         : opened.Document();
-                    opened.Report("Valid native complete package" + (pendingRefinement is null ? "" : " from the reviewed guidance proposal")
-                        + (validated.Tool == OwnedSkillToolSelection.ReadOnlyMcp ? ". Declared capability is read-only MCP; authoring tools none" : "")
-                        + ". No publication, enablement, tool permission or invocation.");
+                    opened.Report("The complete native package passed the format and allowed-limit checks" + (pendingRefinement is null ? "" : " using the reviewed guidance proposal")
+                        + (validated.Tool == OwnedSkillToolSelection.ReadOnlyMcp ? ". Its declared capability is read-only MCP; the authoring model has no tools" : "")
+                        + ". Nothing was saved or enabled. No tool permission or skill run is approved.");
                     break;
                 case "save": await Save(authority); break;
                 case "delete":
@@ -350,7 +350,7 @@ internal sealed partial class OwnedSkillEditorController(
                             validated = null;
                             CancelRefinement();
                         }
-                        opened.Report("The exact two-file owned source was deleted and absence read back. List again. Retained text keeps its deleted-source binding; Create a new draft or explicitly Reopen before model use. Future source-dependent use requires a present exact source; admitted immutable tasks and independent grants/history are unchanged.");
+                        opened.Report("The exact two-file owned source was deleted and its absence checked. Choose List again. The kept text still belongs to the deleted source; choose Create a new draft or explicitly Reopen before model use. Future use needs the exact source to exist. Already accepted fixed tasks and separate grants and history are unchanged.");
                     }
                     break;
                 case "list":
@@ -360,8 +360,8 @@ internal sealed partial class OwnedSkillEditorController(
                     {
                         opened.Saved.ItemsSource = rows;
                         opened.PendingRenames.ItemsSource = pendingRenames;
-                        opened.Report("Saved immutable inactive versions. Select Reopen, Use or Rename; nothing is enabled or invoked. "
-                            + $"Pending renames requiring separate recovery review: {pendingRenames.Count}.");
+                        opened.Report("These are saved, fixed, inactive versions. Choose Reopen, Use or Rename; listing them does not enable or run anything. "
+                            + $"Pending renames needing a separate recovery review: {pendingRenames.Count}.");
                     }
                     break;
                 case "use":
@@ -434,11 +434,11 @@ internal sealed partial class OwnedSkillEditorController(
             opened.Report(exception is OwnedSkillRenameUnconfirmedException
                 ? exception.Message
                 : exception is OwnedSkillDeletionUnconfirmedException
-                ? "Deletion may have occurred. Mutation is held. Do not retry or recreate this source. Inspect the exact remaining inventory and audit; no rollback, task cancellation or confirmed deletion is claimed."
+                ? "Deletion may have happened. Do not retry or recreate the source. Inspect the remaining saved versions and audit; deletion, undo and task cancellation are not confirmed."
                 : exception is OwnedSkillPublicationUnconfirmedException
-                ? "Publication may have occurred. Do not retry Save. List/Reopen the exact ID/version to reconcile; no rollback or invocation is claimed."
-                : exception is OperationCanceledException ? "Cancelled. Owned I/O has joined; no saved result is claimed."
-                : "Skill authoring failed: " + exception.Message);
+                ? "The package may have been saved. Do not repeat Save. Use List and Reopen for the same ID and version to inspect it; undo and invocation are not confirmed."
+                : exception is OperationCanceledException ? "Cancelled. File access has finished; no save is confirmed."
+                : "Skill authoring failed. The cause is unknown. Inspect the draft and any saved version before another save.");
         }
         finally { busy = false; operationPresentation = null; confirmationInput = null; }
     }
@@ -551,7 +551,7 @@ internal sealed partial class OwnedSkillEditorController(
             if (ownerWindow?.IsVisible == true) { ownerWindow.Close(); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { AuthoringFailed(logger, exception.GetType().Name); window?.Report("Closing failed; the draft remains open."); }
+        { AuthoringFailed(logger, exception.GetType().Name); window?.Report("The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed."); }
     }
 
     internal async Task<bool> PrepareClose()

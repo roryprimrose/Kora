@@ -58,7 +58,7 @@
                 AutomationProperties.Name="Show the exact selected literal match in its admitted reader text"
                 AutomationProperties.HelpText="Selects and reveals this occurrence with its surrounding text. Rendered results switch to Continuous text. Separate HOST matches remain in their own observation." />
       </WrapPanel>
-      <TextBlock Text="Literal Find: exact case and spaces; one line, 256 UTF-16 characters / 512 UTF-8 bytes maximum; nonoverlapping, no wrap. Searches only current admitted text, never reads a source." TextWrapping="Wrap" />
+      <TextBlock Text="Find matches the exact case and spaces in the currently displayed text only. Enter one line, at most 256 UTF-16 characters and 512 UTF-8 bytes. Matches do not overlap or wrap. Find never reads the source." TextWrapping="Wrap" />
       <controls:NamedTextBlock x:Name="FindSummary" TextWrapping="Wrap"
                               AutomationProperties.Name="Literal Find count and selected ordinal in current admitted text only"
                               AutomationProperties.LiveSetting="Off" />

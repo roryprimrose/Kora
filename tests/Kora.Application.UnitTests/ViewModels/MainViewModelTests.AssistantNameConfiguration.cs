@@ -36,21 +36,21 @@ public sealed partial class MainViewModelTests
         var notified = new HashSet<string?>(StringComparer.Ordinal);
         fixture.ViewModel.PropertyChanged += (_, args) => notified.Add(args.PropertyName);
         await fixture.RunAsync("Kora, list assistant settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("schema 1").And.Contain("assistant.name")
+        fixture.ViewModel.ResponseBody.Should().Contain("schema 1").And.Contain("settings.speech-audio.input.name")
             .And.Contain("default Kora").And.Contain("1-3 words").And.Contain("1-32 UTF-16")
             .And.Contain("unsaved domain default").And.Contain("not authority or production wake");
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.NamePreferences.SavedName.Should().Be("Nova");
         await fixture.RunAsync("Nova, get assistant name");
         fixture.ViewModel.ResponseBody.Should().Contain("= Nova").And.Contain("source: saved device-local");
         await fixture.RaiseActivatedTranscriptAsync("Nova, list assistant settings", 1);
-        fixture.ViewModel.ResponseBody.Should().Contain("assistant.name");
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.speech-audio.input.name");
         await fixture.RaiseActivatedTranscriptAsync("Nova, get assistant name", 1);
         fixture.ViewModel.ResponseBody.Should().Contain("= Nova");
         await fixture.RaiseActivatedTranscriptAsync("Nova, set assistant name to Atlas", 1);
         fixture.NamePreferences.SavedName.Should().Be("Atlas");
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue("listening that was on resumes after a rename");
-        await fixture.RaiseActivatedTranscriptAsync("Atlas, reset assistant.name", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Atlas, reset settings.speech-audio.input.name", 1);
         fixture.ViewModel.AssistantName.Should().Be("Kora");
         fixture.ViewModel.AssistantNameInput = "ノヴァ";
         await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
@@ -72,7 +72,7 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("set assistant name to Nova")]
-    [InlineData("reset assistant.name")]
+    [InlineData("reset settings.speech-audio.input.name")]
     [InlineData("call yourself Nova")]
     [InlineData("change your name to Nova")]
     [InlineData("reset your name")]
@@ -185,7 +185,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsVoiceActivationAvailable.Should().BeFalse();
         fixture.ViewModel.AssistantNameConfigurationDescription.Should().Contain("unavailable");
         fixture.ViewModel.AssistantNameInput = "Nova";
-        fixture.ViewModel.AssistantNameSettingStatus.Should().Contain("invalid or unreadable");
+        fixture.ViewModel.AssistantNameSettingStatus.Should().Contain("because it is invalid, unreadable, or conflicts with a built-in command");
         await fixture.RunAsync("Kora, list assistant settings");
         fixture.ViewModel.ResponseTitle.Should().Be("Assistant prefix routing is unavailable.");
         await fixture.RunAsync("what is your name");
@@ -284,8 +284,10 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.SavedName.Should().Be("Nova");
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.ViewModel.IsListening.Should().BeFalse();
-        fixture.ViewModel.ResponseBody.Should().Contain("grammar unavailable");
-        await fixture.RunAsync("Nova, get assistant.name");
+        fixture.ViewModel.ResponseBody.Should().Be("Speech recognition could not start for an unknown reason. Review the speech-input profile in Settings; typed commands remain available.");
+        fixture.ViewModel.ResponseActions.Should().ContainSingle().Which.Should().Be(
+            new ResponseAction(ResponseActionKind.OpenSettings, "Open speech-input profile", "settings.speech-audio.input.profile"));
+        await fixture.RunAsync("Nova, get settings.speech-audio.input.name");
         fixture.ViewModel.ResponseBody.Should().Contain("= Nova");
     }
 
@@ -296,7 +298,7 @@ public sealed partial class MainViewModelTests
         fixture.Voice.PreventQuiescence = true;
         await fixture.ViewModel.SetAssistantNameAsync("Nova");
         fixture.NamePreferences.SavedName.Should().BeNull();
-        fixture.ViewModel.ResponseBody.Should().Contain("shutdown is not confirmed");
+        fixture.ViewModel.ResponseBody.Should().Be("Microphone shutdown could not be confirmed, so the assistant name was not changed. Review microphone recovery and the audit result before changing the name again.");
         fixture.ViewModel.Dispose();
         await fixture.ViewModel.SetAssistantNameAsync("Nova");
         fixture.NamePreferences.SavedName.Should().BeNull();

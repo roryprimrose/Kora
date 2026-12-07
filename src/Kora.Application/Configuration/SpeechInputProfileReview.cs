@@ -14,7 +14,7 @@ public sealed record SpeechInputProfileReview(
             : "Required: the installed English Windows activated recognizer and an admitted microphone at explicit capture. "
                 + $"WindowsManaged / {Proposed.Selection.Residency} controls model memory only; each capture owns and releases its microphone and stream. No additional model assets are selected. ")
         + Environment.NewLine
-        + "Confirm stops and physically joins owned capture, transcription and runtime cleanup before saving and publishing the next immutable generation. "
+        + "Confirm stops and waits for resource release from owned capture, transcription and runtime cleanup before saving and publishing the next immutable generation. "
         + "It never downloads assets, enables listening, opens capture, changes consent or selects hosted audio. "
         + "Cancel leaves the saved and desired selection unchanged. Start push-to-talk or qualified wake listening explicitly after a confirmed switch.";
 }

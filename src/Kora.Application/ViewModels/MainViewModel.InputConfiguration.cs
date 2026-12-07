@@ -17,6 +17,16 @@ public sealed partial class MainViewModel
     private bool choosingMicrophone;
 
     public IReadOnlyList<MicrophoneChoice> MicrophoneChoices => microphoneChoices;
+    public Presentation.SettingsFeedbackActions? MicrophoneChoiceFeedback
+    {
+        get
+        {
+            if (MicrophoneChoice is not { IsUnavailable: true } choice) { return null; }
+            var choices = microphoneChoices;
+            return new([new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")],
+                () => !disposed && ReferenceEquals(choices, microphoneChoices) && ReferenceEquals(choice, MicrophoneChoice));
+        }
+    }
 
     /// <summary>The Settings dropdown's view of <see cref="SelectedMicrophone"/>; choosing saves the preference directly.</summary>
     public MicrophoneChoice? MicrophoneChoice
@@ -58,6 +68,7 @@ public sealed partial class MainViewModel
             finally { withholdingMicrophoneChoice = false; }
         }
         OnPropertyChanged(nameof(MicrophoneChoice));
+        OnPropertyChanged(nameof(MicrophoneChoiceFeedback));
         OnPropertyChanged(nameof(IsMicrophoneUnavailable));
     }
 
@@ -96,7 +107,7 @@ public sealed partial class MainViewModel
         if (!IsCallMutationHostEligible
            )
         {
-            ShowFailure("Input configuration unavailable.", "Use the owning unlocked host and resolve pending questions/approvals first.");
+            ShowFailure("Microphone settings aren't available.", "Finish the pending question or approval and use the unlocked window that owns this request.");
             return;
         }
         // These objects come from the admitted host catalogue, never a friendly-name/provider selector.
@@ -108,7 +119,7 @@ public sealed partial class MainViewModel
         if (disposed) { return; }
         if (!IsCallMutationHostEligible)
         {
-            ShowFailure("Input configuration unavailable.", "Ownership or privacy changed. Return explicitly to the owning unlocked host.");
+            ShowFailure("Microphone settings aren't available.", "Access to this request changed. Return to the unlocked window that owns it.");
             return;
         }
         if (command.Operation is AppearanceCommandOperation.List or AppearanceCommandOperation.Get)

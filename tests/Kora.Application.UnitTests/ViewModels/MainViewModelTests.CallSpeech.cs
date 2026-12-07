@@ -557,7 +557,7 @@ public sealed partial class MainViewModelTests
         if (!stopThrows)
         {
             await f.ViewModel.StopSpeechCommand.ExecuteAsync();
-            f.ViewModel.ResponseBody.Should().Contain("release remains unconfirmed");
+            f.ViewModel.ResponseBody.Should().Be("I could not confirm that speech stopped. After resolving the audio output issue, use Stop speaking. Reviewed call speech will not be replayed.");
             f.ViewModel.StopSpeechCommand.CanExecute(null).Should().BeTrue();
         }
         f.TextToSpeech.RemainSpeakingOnStop = false;
@@ -713,7 +713,7 @@ public sealed partial class MainViewModelTests
         await PrepareCallSpeechResponse(f, CallState.Active);
         var decisionsEligible = true;
         f.ViewModel.BindResponseReadDecisionGate(() => decisionsEligible);
-        await f.RunAsync("set display.speech-text to CurrentUtterance");
+        await f.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
         await f.RunAsync("what power action is pending");
         f.ViewModel.BindCurrentResponsePresentation(new ResponsePresenter(f.ViewModel));
         await f.RunAsync("review call speech");

@@ -102,19 +102,18 @@ public sealed partial class App
                 {
                     terminated = true;
                     presented.TrySetResult(PickerOpenerOutcome.Stale);
-                    main.ReportHostInteractionFailure("Native picker operation cancelled. No completion is claimed.");
+                    main.ReportHostInteractionFailure("Folder or file selection was cancelled. The requested operation is not confirmed complete.");
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or IOException
                     or UnauthorizedAccessException or ArgumentException)
                 {
                     terminated = true;
                     presented.TrySetResult(PickerOpenerOutcome.Failed);
-                    main.ReportHostInteractionFailure("Native picker operation failed. No completion is claimed. Failure type: "
-                        + exception.GetType().Name);
+                    main.ReportHostInteractionFailure("Folder or file selection could not be completed. The reason is unknown. No completion is confirmed.");
                 }
                 finally
                 {
-                    if (!terminated) { main.ReportHostInteractionFailure("Native picker operation faulted unexpectedly. No completion is claimed; its owner must join the failure before shutdown."); }
+                    if (!terminated) { main.ReportHostInteractionFailure("Folder or file selection failed unexpectedly. The requested operation is not confirmed complete. Its work must finish stopping before shutdown can continue."); }
                     presented.TrySetResult(PickerOpenerOutcome.Failed);
                     if (ReferenceEquals(active, cancellation)) { active = null; }
                     cancellation.Dispose();

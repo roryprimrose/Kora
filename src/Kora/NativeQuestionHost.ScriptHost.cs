@@ -18,7 +18,7 @@ internal sealed partial class NativeQuestionHost
         if (disposed || !canInteract() || !admitted() || HostActivity.RequireCurrent().Request != request
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || callObservation is null
             || Interlocked.CompareExchange(ref waiting, 1, 0) != 0)
-        { throw new InvalidOperationException("Kora can't ask about this script right now."); }
+        { throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} can't ask about this script right now."); }
         var ownership = admissionRevision?.Invoke();
         var privacy = privateRevision?.Invoke();
         bool Eligible() => !disposed && canInteract() && admitted() && !token.IsCancellationRequested

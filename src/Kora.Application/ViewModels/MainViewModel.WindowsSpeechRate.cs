@@ -69,7 +69,7 @@ public sealed partial class MainViewModel
         var nativeLifetime = windowsSpeechRateNativeLifetime;
         if (!CanInspectWindowsSpeechRate || initiator == SecurityAuditInitiator.LocalUser && !nativeLifetime())
         {
-            if (!disposed) { Transcript = "Rate control requires the owning unlocked host, admitted audio session and no pending question/approval."; }
+            if (!disposed) { Transcript = "To change speech speed, finish the pending question or approval and use the unlocked window that owns the audio request."; }
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -106,16 +106,16 @@ public sealed partial class MainViewModel
             }
             else { PresentResponse(AssistantState.Information, "Windows-native speech rate.", result, refreshOutput: false); }
         }
-        catch (ArgumentOutOfRangeException exception)
+        catch (ArgumentOutOfRangeException)
         {
             if (!disposed)
             {
                 if (preserveResponse || IsResponseInteractionPending)
                 {
-                    Transcript = "Use one canonical Windows-native rate from -10 through 10. " + exception.Message;
+                    Transcript = "Use one canonical Windows-native rate from -10 through 10. " + "Enter a whole-number Windows voice speed from -10 through 10. The invalid request changed no setting.";
                     PreserveSpokenResponseFailure("The invalid rate request changed no preference; the complete original response remains visual.");
                 }
-                else { ShowFailure("Choose a Windows-native integer rate from -10 through 10.", exception.Message); }
+                else { ShowFailure("Choose a Windows-native integer rate from -10 through 10.", "Enter a whole-number Windows voice speed from -10 through 10. The invalid request changed no setting."); }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -125,10 +125,10 @@ public sealed partial class MainViewModel
             if (disposed) { return; }
             if (preserveResponse || IsResponseInteractionPending)
             {
-                Transcript = "Windows rate preference not confirmed. " + exception.Message;
+                Transcript = "Windows rate preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
                 PreserveSpokenResponseFailure("Windows rate preference was not confirmed; the complete interrupted response remains visual.");
             }
-            else { ShowFailure("Windows rate preference not confirmed.", exception.Message); }
+            else { ShowFailure("Windows rate preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
         }
         finally
         {

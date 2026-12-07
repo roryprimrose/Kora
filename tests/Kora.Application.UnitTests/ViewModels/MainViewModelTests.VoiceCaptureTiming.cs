@@ -31,9 +31,9 @@ public sealed partial class MainViewModelTests
         await model.ConfirmVoiceTimingCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
         model.HasVoiceTimingReview.Should().BeFalse();
-        await f.RunAsync("set voice.reply-start-wait to 20");
+        await f.RunAsync("set settings.speech-audio.input.reply-start-wait to 20");
         await f.RunAsync("confirm voice.timing");
-        await f.RunAsync("Kora, set voice.trailing-silence to 2");
+        await f.RunAsync("Kora, set settings.speech-audio.input.trailing-silence to 2");
         await f.RunAsync("confirm voice.timing");
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 20, 2, 40));
         await f.RunAsync("get voice.timing");
@@ -41,7 +41,7 @@ public sealed partial class MainViewModelTests
         await model.ResetVoiceTimingCommand.ExecuteAsync();
         await model.CancelVoiceTimingCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 20, 2, 40));
-        await f.RunAsync("reset voice.maximum-capture");
+        await f.RunAsync("reset settings.speech-audio.input.maximum-capture");
         await f.RunAsync("confirm voice.timing");
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 20, 2));
         f.Voice.StartCalls.Should().Be(starts);
@@ -62,11 +62,11 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         using var model = f.ViewModel;
         await model.InitializeAsync();
-        await f.RunAsync("set voice.maximum-capture to 40");
+        await f.RunAsync("set settings.speech-audio.input.maximum-capture to 40");
         if (boundary is "cancel") { await f.RunAsync("cancel voice.timing"); }
         if (boundary is "owner") { model.BindCallOwnershipGate(static () => false); }
         if (boundary is "native") { model.BindSpeechInputNativeLifetime(static () => false); }
-        if (boundary is "invalid") { await f.RunAsync("set voice.maximum-capture to 61"); await f.RunAsync("cancel voice.timing"); }
+        if (boundary is "invalid") { await f.RunAsync("set settings.speech-audio.input.maximum-capture to 61"); await f.RunAsync("cancel voice.timing"); }
         if (boundary is "call") { f.CallState.SetState(Kora.Core.Communication.CallState.Active); }
         if (boundary is "failed") { f.CaptureTimingPreferences.SaveFailure = new IOException(); }
         await model.ConfirmVoiceTimingCommand.ExecuteAsync();
@@ -85,7 +85,9 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         await model.InitializeAsync();
         model.BindSpeechInputNativeLifetime(static () => true);
-        model.VoiceTimingStatus.Should().Contain(configured ? "Speech input isn’t ready yet" : "couldn’t be read");
+        model.VoiceTimingStatus.Should().Be(configured
+            ? "Using the default timings. Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio."
+            : "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them.");
         model.CanReviewVoiceTiming.Should().Be(configured);
         model.CanConfirmVoiceTiming.Should().BeFalse();
         model.VoiceTimingReviewStatus.Should().Contain("No capture timing");
@@ -97,7 +99,7 @@ public sealed partial class MainViewModelTests
             f.CaptureTimingConfiguration!.Reload();
             model.CanReviewVoiceTiming.Should().BeFalse();
             await f.RunAsync("get voice.timing");
-            model.VoiceTimingStatus.Should().Contain("couldn’t be read");
+            model.VoiceTimingStatus.Should().Contain("The saved capture timings couldn't be read, so voice capture is off.");
         }
     }
 
@@ -147,11 +149,11 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         using var model = f.ViewModel;
         await model.InitializeAsync();
-        await f.RaiseActivatedTranscriptAsync("Kora, set voice.command-start-wait to 7", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.input.command-start-wait to 7", 1);
         model.HasVoiceTimingReview.Should().BeTrue();
         await model.ConfirmVoiceTimingCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Writes.Should().Be(0);
-        await f.RaiseActivatedTranscriptAsync("Kora, set voice.reply-start-wait to 20", 2);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.input.reply-start-wait to 20", 2);
         using (var confirmation = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
         {
             await model.ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.VoiceCommand, TestContext.Current.CancellationToken);
@@ -222,8 +224,8 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         f.NamePreferences.Name = "Supported Commands";
         await model.InitializeAsync();
-        await f.RunAsync("Kora, set voice.command-start-wait to 7");
-        model.Transcript.Should().Contain("Assistant prefix routing is unavailable");
+        await f.RunAsync("Kora, set settings.speech-audio.input.command-start-wait to 7");
+        model.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no recording duration changed. Type the command without the name, or review the assistant name.");
         f.CaptureTimingPreferences.Writes.Should().Be(0);
         await f.RunAsync("get voice.timing");
         model.ResponseTitle.Should().Be("Capture timing.");

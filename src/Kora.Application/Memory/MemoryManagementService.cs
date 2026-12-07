@@ -182,7 +182,7 @@ internal sealed partial class MemoryManagementService : IAsyncDisposable, IMemor
                     else if (command.Operation == MemoryCommandOperation.Inspect)
                     {
                         lock (stateGate) { inspections[id] = (record, control); }
-                        result = new("observed", "Exact content and classification for original-user review; inspection does not review or admit.")
+                        result = new("observed", "Exact content and classification for original user's review; inspection does not review or admit.")
                         { Memories = [Summary(record)], Inspected = record };
                     }
                     else

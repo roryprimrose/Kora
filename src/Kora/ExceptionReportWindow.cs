@@ -104,7 +104,7 @@ internal sealed class ExceptionReportWindow : Window, IExceptionReportVoiceTarge
         try { await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, action); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            status.Text = "Problem-report operation unconfirmed. No issue submission is verified; inspect the browser before retrying.";
+            status.Text = "The problem-report operation could not be confirmed. Issue submission is not confirmed. Inspect the browser before another request.";
         }
     }
 

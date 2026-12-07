@@ -22,22 +22,22 @@ public sealed partial class MainViewModel
     {
         var origin = Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin;
         if (origin == RequestOrigin.ActivatedVoice && (originalInput is null || queuedEligibility is null))
-        { ReportHostInteractionFailure("Kora lost track of that voice request, so the instruction wasn't used. Please say it again."); return; }
+        { ReportHostInteractionFailure($"{AssistantName} lost track of that voice request, so the instruction wasn't used. Please say it again."); return; }
         var input = originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
         var eligible = queuedEligibility ?? CaptureSkillReviewEligibility(input);
         if (IsResponseInteractionPending)
-        { Transcript = "Instruction requests are unavailable while a question or security review is pending."; return; }
+        { Transcript = "Finish the open question or security review before using an instruction."; return; }
         if (command.Error is not null)
-        { ReportHostInteractionFailure("Kora didn't recognise that instruction request. Use: " + command.Error); return; }
+        { ReportHostInteractionFailure($"{AssistantName} didn't recognise that instruction request. Use: " + command.Error); return; }
         if (!eligible() || !CanRevealPrivatePresentation || IsProtectedCall
             || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
-        { ReportHostInteractionFailure($"Kora can't use an instruction right now. Finish any open question or approval, then type the request or start with \"{AssistantName}\" when speaking."); return; }
+        { ReportHostInteractionFailure($"{AssistantName} can't use an instruction right now. Finish any open question or approval, then type the request or start with \"{AssistantName}\" when speaking."); return; }
         if (command.Action is "Confirm" && (instructionUseReview is null
             || input.Origin == RequestOrigin.ActivatedVoice && input.InputRevision < instructionUseReviewRevision))
         { ReportHostInteractionFailure("There's nothing to confirm yet. Review the instruction request first, then confirm it."); return; }
         if (InstructionUseRequested is not { } route)
-        { ReportHostInteractionFailure("Using an instruction isn't available right now."); return; }
+        { ReportHostInteractionFailure("Using instructions isn't available in this app instance. There is no available setup action here."); return; }
         var expected = instructionUseReview;
         var result = await route(command, input.Origin, eligible, expected);
         instructionUseReview = result;

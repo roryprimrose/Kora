@@ -65,14 +65,14 @@ public sealed partial class MainViewModel
         if (stop is null || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || !Current())
         {
             LastAllWorkStop = new(AllWorkStopOutcome.Unavailable);
-            ShowInformation("Stop all work unavailable.", LastAllWorkStop.Summary);
+            ShowInformation("Stop all work isn't available.", LastAllWorkStop.Summary);
             return LastAllWorkStop;
         }
         allWorkStopRunning = true;
         try
         {
-            ShowInformation("Reviewing all submitted work.",
-                "A complete host review and separate original-channel confirmation are required. Unsent input, editors, history and grants remain unchanged.");
+            ShowInformation("Review all submitted work before stopping it.",
+                "Review every submitted request, then confirm separately using the same input method. Unsent messages, editors, history and permissions are unchanged.");
             var result = await stop(origin, Current, token);
             if (presentation == Interlocked.Read(ref allWorkStopPresentationRevision) && CanRevealPrivatePresentation)
             { LastAllWorkStop = result; }
@@ -85,14 +85,14 @@ public sealed partial class MainViewModel
             var result = new AllWorkStopResult(AllWorkStopOutcome.PartialUnconfirmed);
             if (presentation == Interlocked.Read(ref allWorkStopPresentationRevision) && CanRevealPrivatePresentation)
             { LastAllWorkStop = result; }
-            ShowFailure("Stop all work unconfirmed.", result.Summary);
+            ShowFailure("Stopping all work couldn't be confirmed.", result.Summary);
             return result;
         }
         finally { allWorkStopRunning = false; }
     }
 
     public void PresentAllWorkJoining() => ShowInformation("Stopping reviewed submitted work.",
-        $"Waiting for actual provider, question, voice, worker and finite-read resources and retained terminal readback. A cancellation request is not completion. {AssistantName} stays open.");
+        $"Waiting for requests, questions, audio, workers and reads to stop, and for their final outcomes to be recorded. Asking to cancel does not confirm they have stopped. {AssistantName} stays open.");
 
     public void ReportAllWorkStopFailure(Exception exception) =>
         ApplicationLog.Error(logger, exception, "Reviewing or joining Stop All submitted work");

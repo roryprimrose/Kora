@@ -652,7 +652,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         await f.RunAsync("open all work");
-        f.ViewModel.ResponseBody.Should().Contain("can't open that right now");
+        f.ViewModel.ResponseBody.Should().Contain("window service is not connected").And.Contain("no available setup action");
         var calls = 0;
         f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
         await f.RunAsync("open saved conversation drafts read selected");
@@ -733,6 +733,6 @@ public sealed partial class MainViewModelTests
         await f.Dispatcher.LastInvocation;
         await f.RunAsync("open compact conversation");
         calls.Should().Be(1);
-        f.ViewModel.ResponseBody.Should().Contain("can't open that right now");
+        f.ViewModel.ResponseBody.Should().Contain("protected call").And.Contain("Wait until the call has ended");
     }
 }

@@ -46,7 +46,7 @@ public sealed partial class MainViewModelTests
         await Run("decrease reader text scale by 100 percentage points");
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(75);
         await Run("get reader text scale");
-        fixture.ViewModel.ResponseBody.Should().Contain("appearance.reader-text-scale = 75 percent").And.Contain("Saved preference");
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.appearance.theme-and-reading.reader-text-scale = 75 percent").And.Contain("Saved preference");
         await Run("reset reader text scale");
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(100);
         await Run("reset reader text scale");
@@ -162,7 +162,7 @@ public sealed partial class MainViewModelTests
             NaturalAppearanceCommand.Parse("increase reader text scale by 25 percentage points", "Kora")!,
             SecurityAuditInitiator.TypedCommand);
         fixture.ViewModel.ResponseTitle.Should().Be("Appearance settings are unavailable.");
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.");
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(100);
         fixture.Audit.Events.Should().Contain(item => item.ActionId == "configuration.reader-text-scale"
             && item.Outcome == SecurityAuditOutcome.Failed);

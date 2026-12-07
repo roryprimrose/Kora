@@ -86,7 +86,7 @@ public sealed partial class MainViewModelTests
         {
             await f.RunAsync("Kora, stop mcp");
             calls.Should().Be(0);
-            f.ViewModel.ResponseBody.Should().Contain("can't be used for commands");
+            f.ViewModel.ResponseBody.Should().Be("The assistant's name cannot be used for commands right now, so nothing was sent to the tool. Type the command without the name, or review the assistant name.");
         }
         finally { f.ViewModel.Dispose(); }
     }

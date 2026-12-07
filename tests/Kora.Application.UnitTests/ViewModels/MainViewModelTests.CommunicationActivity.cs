@@ -25,9 +25,9 @@ public sealed partial class MainViewModelTests
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
         await activity.Observations.JoinAsync();
-        await fixture.RunAsync("Kora, get calls.activity-source");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
-        await fixture.RunAsync("get calls.activity-source");
+        await fixture.RunAsync("Kora, get settings.calls.detection.activity-source");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no call activity source changed. Type the command without the name, or review the assistant name.");
+        await fixture.RunAsync("get settings.calls.detection.activity-source");
         fixture.ViewModel.ResponseBody.Should().Contain("Current status");
         await fixture.ViewModel.DisposeAsync();
 
@@ -144,7 +144,7 @@ public sealed partial class MainViewModelTests
         var fixture = await Fixture.CreateInitializedAsync(communicationActivity: activity.Observations,
             communicationActivityConfiguration: activity.Configuration);
         await activity.Observations.JoinAsync();
-        await fixture.RunAsync("set calls.activity-source to WindowsCommunicationsAudio");
+        await fixture.RunAsync("set settings.calls.detection.activity-source to WindowsCommunicationsAudio");
         fixture.ViewModel.IsProtectedCall.Should().BeTrue();
         using (var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
             HostActivityLayer.Application, HostOperation.Request))
@@ -154,17 +154,17 @@ public sealed partial class MainViewModelTests
         activity.Preferences.Load().Should().Be(CommunicationActivitySelection.WindowsCommunicationsAudio);
         await fixture.ViewModel.DeniedMutationAudit;
         fixture.ViewModel.ResponseBody.Should().Contain("Voice-originated");
-        await fixture.RunAsync("status calls.activity-source");
+        await fixture.RunAsync("status settings.calls.detection.activity-source");
         fixture.ViewModel.ResponseBody.Should().Contain("Current status");
         await fixture.ViewModel.InspectCommunicationActivityCommand.ExecuteAsync();
         fixture.ViewModel.ResponseBody.Should().Contain("only notices that a call app is using audio");
-        await fixture.RunAsync("set calls.activity-source to invalid");
+        await fixture.RunAsync("set settings.calls.detection.activity-source to invalid");
         fixture.ViewModel.ResponseTitle.Should().Contain("Clarify");
         fixture.ViewModel.BindManualCallNativeLifetime(false);
         await fixture.ViewModel.DisableCommunicationActivityCommand.ExecuteAsync();
         fixture.ViewModel.Transcript.Should().Contain("nothing was saved");
         fixture.ViewModel.BindManualCallNativeLifetime(true);
-        await fixture.RunAsync("reset calls.activity-source");
+        await fixture.RunAsync("reset settings.calls.detection.activity-source");
         activity.Preferences.Load().Should().Be(CommunicationActivitySelection.None);
         await fixture.ViewModel.DisposeAsync();
     }
@@ -180,7 +180,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.CanEnableCommunicationActivity.Should().BeFalse();
         fixture.ViewModel.CommunicationActivityStatus.Should().Contain("available on this PC");
         fixture.ViewModel.CallProtectionLimitations.Should().Contain("detection isn’t available");
-        await fixture.RunAsync("set calls.activity-source to WindowsCommunicationsAudio");
+        await fixture.RunAsync("set settings.calls.detection.activity-source to WindowsCommunicationsAudio");
         activity.Source.Opens.Should().Be(0);
         activity.Preferences.Load().Should().Be(CommunicationActivitySelection.None);
         fixture.ViewModel.BindCallOwnershipGate(static () => false);
@@ -198,7 +198,7 @@ public sealed partial class MainViewModelTests
     public async Task Missing_optional_source_has_truthful_passive_status_and_no_mutation_route()
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("detection isn’t available");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Be("Automatic call detection isn't available in this app instance. You can use Manual call mode in Settings > Calls.");
         fixture.ViewModel.CanChangeCommunicationActivity.Should().BeFalse();
         await fixture.ViewModel.InspectCommunicationActivityCommand.ExecuteAsync();
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
@@ -267,7 +267,7 @@ public sealed partial class MainViewModelTests
         await activity.Observations.JoinAsync();
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
         await FluentActions.Awaiting(activity.Observations.JoinAsync).Should().ThrowAsync<InvalidOperationException>();
-        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("couldn’t stop cleanly");
+        fixture.ViewModel.CommunicationActivityStatus.Should().Contain("Call detection couldn't stop cleanly. Close and reopen Kora before using it again.");
         fixture.ViewModel.Dispose();
         await activity.Observations.DisposeAsync();
         await fixture.ViewModel.DisposeAsync();

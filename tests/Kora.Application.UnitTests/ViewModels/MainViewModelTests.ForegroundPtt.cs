@@ -49,7 +49,7 @@ public sealed partial class MainViewModelTests
         f.NamePreferences.Name = "Supported Commands";
         await f.ViewModel.InitializeAsync();
         await f.RunAsync("Kora, get push-to-talk shortcut");
-        f.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        f.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no foreground shortcut changed. Type the command without the name, or review the assistant name.");
         await f.RunAsync("get push-to-talk shortcut");
         f.ViewModel.Transcript.Should().Contain("Unassigned");
         f.Voice.StartCalls.Should().Be(0);

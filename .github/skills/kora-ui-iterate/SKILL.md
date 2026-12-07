@@ -96,7 +96,7 @@ Resolve this executable to an absolute path under the owning checkout and
 launch it through the approved desktop tool:
 
 ```text
-src\Kora\bin\Debug\net11.0-windows10.0.19041.0\Kora.exe --response-window.always-show=true
+src\Kora\bin\Debug\net11.0-windows10.0.19041.0\Kora.exe --settings.appearance.response-window.always-show=true
 ```
 
 Pass the override through the desktop tool's launch-arguments API, not as part
@@ -105,7 +105,7 @@ visible while idle, so the window does not disappear before Computer Use is
 ready. This is a Debug-only, in-memory override, not a saved preference edit.
 Use it on each authorized relaunch, including ordinary Debug functional checks.
 Supply one `--{setting_id}=value` argument per supported presentation setting
-(for example `--appearance.theme=dark`); unrelated CLI options remain separate. See the
+(for example `--settings.appearance.theme-and-reading.theme=dark`); unrelated CLI options remain separate. See the
 [launch contract](../../../CONTRIBUTING.md#temporary-debug-ui-setting-overrides).
 Overridden settings cannot be saved/reset until a restart without their argument.
 Explicit hide, privacy, ownership and output policy remain authoritative.

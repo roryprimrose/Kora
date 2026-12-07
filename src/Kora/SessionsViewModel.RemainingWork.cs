@@ -23,7 +23,7 @@ internal sealed partial class SessionsViewModel
             && selectionEpoch == epoch && composerBufferRevision == input && presenter() && RemainingWorkAdmission();
         remainingWorkTarget = target;
         remainingWorkControl = control;
-        remainingWorkAnswer = "Kora couldn't tell what work is left. Refresh to check again.";
+        remainingWorkAnswer = $"{AssistantNameDisplay.Current.Name} couldn't tell what work is left. Refresh to check again.";
         OnPropertyChanged(nameof(RemainingWorkStatus));
         if (!Live()) { throw new InvalidOperationException("The original native remaining-work presenter or decision admission changed."); }
         string body;

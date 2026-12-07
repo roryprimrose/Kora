@@ -197,9 +197,9 @@ internal sealed class SessionInstructionScopeController(Func<Func<bool>> capture
             {
                 commands.Retire();
                 if (originalView.IsNativePresented && canReveal())
-                { originalView.Confirm.IsEnabled = false; originalView.Preview.Text = "Unconfirmed: " + exception.Message + " No retry or fallback."; }
+                { originalView.Confirm.IsEnabled = false; originalView.Preview.Text = "The session instruction change could not be confirmed. Refresh the exact source and session to inspect it before a new review; no repeat or fallback is automatic."; }
             }
-            reportFailure("Session instruction operation unconfirmed. Refresh exact source and session before trying again.");
+            reportFailure("The session instruction operation could not be confirmed. Refresh the exact source and session to inspect their state before a new request. No repeat or fallback is automatic.");
         }
     }
 

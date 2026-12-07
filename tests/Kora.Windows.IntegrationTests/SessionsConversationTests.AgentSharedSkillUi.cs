@@ -75,7 +75,11 @@ public sealed partial class SessionsConversationTests
                 await Act("agent confirm invocation", "Consent to this exact bounded invocation");
                 f.Adapter.Calls.Should().Be(1);
                 window.Result.Text.Should().Be("earlier ASSISTANT");
-                window.Status.Text.Should().Contain("Succeeded");
+                window.Status.Text.Should().Be("The result was kept in the selected conversation. "
+                    + "Open that conversation in Sessions to inspect its outcome. This run will not be repeated automatically.");
+                var message = (await storage.Store.ReadConversationPageAsync(storage.Request.SessionId, null, 25, storage.Token)).Messages.Single();
+                message.Outcome.Should().Be(Kora.Core.Dependencies.ModelTurnOutcome.Succeeded);
+                message.AssistantResponse!.Body.Should().Be("earlier ASSISTANT");
                 await Act("agent stop", "Stop / revoke and join owned execution");
                 window.Review.Text.Should().BeEmpty();
                 window.Input.Text.Should().BeEmpty();

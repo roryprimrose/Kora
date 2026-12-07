@@ -247,7 +247,7 @@ public sealed partial class MainViewModelTests
     public async Task ResponseReadUsesTheCurrentRenamedVoiceGrammarWithoutChangingTheAnswer()
     {
         var fixture = await CreateReadableResponseAsync();
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         await fixture.RunAsync("what power action is pending");
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.RaiseActivatedTranscriptAsync("Nova, read that aloud", 1);
@@ -366,7 +366,7 @@ public sealed partial class MainViewModelTests
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakException = new InvalidOperationException("private-answer-fragment");
         await fixture.RunAsync("read that aloud");
-        fixture.ViewModel.ResponseBody.Should().Contain("Power execution is");
+        fixture.ViewModel.ResponseBody.Should().Contain("cannot send a Windows power request");
         log.Exceptions.Should().NotContain(exception => exception != null
             && exception.Message.Contains("private-answer-fragment", StringComparison.Ordinal));
         log.Messages.Should().NotContain(message => message.Contains("private-answer-fragment", StringComparison.Ordinal));
@@ -507,7 +507,7 @@ public sealed partial class MainViewModelTests
             enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set display.speech-text to CurrentUtterance");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
         await fixture.RunAsync("what power action is pending");
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.ViewModel.ReadCurrentResponseCommand.ExecuteAsync();

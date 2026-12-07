@@ -162,14 +162,14 @@ public sealed partial class MainViewModel
                     : $"Current managed inventory: {storage.Inventory}. Exact total bytes: {storage.ExactBytes}.")
                 + (plan.Operation == SpeechComponentOperation.Remove
                     ? Environment.NewLine + plan.RemovalDisclosure + Environment.NewLine + SpeechComponentRemovalWarning : string.Empty)
-                + Environment.NewLine + "Separately confirm speech.input component or cancel speech.input component.";
+                + Environment.NewLine + "Separately confirm settings.speech-audio.input.components component or cancel settings.speech-audio.input.components component.";
             var pendingReview = new PendingSpeechComponentCommand(plan, origin, initiator, Eligible,
                 HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Storage), readback);
             bool? reply = null;
             if (origin == RequestOrigin.ActivatedVoice)
             {
                 reply = await SpeakExactQuestionAsync(readback, Eligible,
-                    new("confirm speech.input component", "cancel speech.input component"), token);
+                    new("confirm settings.speech-audio.input.components component", "cancel settings.speech-audio.input.components component"), token);
             }
             if (!Eligible()) { throw new InvalidOperationException("Speech component admission changed during review readback."); }
             if (reply == true)
@@ -203,7 +203,7 @@ public sealed partial class MainViewModel
                         + "\nExact remaining inventory: " + (observed.Storage?.Inventory ?? "Unknown")
                         + "; bytes: " + (observed.Storage?.ExactBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Unknown") + "."
                     : string.Empty;
-                ShowFailure("Speech component operation refused.", exception.Message + recovery
+                ShowFailure("Speech component operation refused.", "The cause is unknown." + recovery
                     + " Inspect before a separate fresh review; no automatic retry.");
             }
         }

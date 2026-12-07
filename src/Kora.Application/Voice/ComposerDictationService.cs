@@ -221,7 +221,7 @@ public sealed partial class ComposerDictationService : IAsyncDisposable
     {
         Turn? current;
         lock (gate) { current = turn; }
-        if (current is not null && !Eligible(current)) { Retire("Dictation source, buffer or private host admission changed. Late results discarded."); }
+        if (current is not null && !Eligible(current)) { Retire("Dictation source, buffer or required private host access and safety checks changed. Late results discarded."); }
     }
 
     private void BufferChanged(object? sender, PropertyChangedEventArgs args) => Revalidate();

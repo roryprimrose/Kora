@@ -130,7 +130,7 @@ public sealed partial class ExactGrantsViewModelTests
             EditHistoryRequestIdentity(f.State, field, invalid);
             f.State.ReadHistoryCommand.Execute(null);
             f.Store.HistoryReads.Should().Be(0);
-            f.State.Message.Should().Contain("unavailable").And.Contain(nameof(InvalidDataException));
+            f.State.Message.Should().Contain("could not be confirmed").And.NotContain(nameof(InvalidDataException));
             logger.Last.Should().Contain(nameof(InvalidDataException));
             if (invalid.Length > 1)
             {

@@ -25,7 +25,8 @@ internal sealed class SettingOverrideArguments
                 remaining.AddRange(args[index..]);
                 break;
             }
-            if (!argument.StartsWith("--appearance.", StringComparison.OrdinalIgnoreCase)
+            if (!argument.StartsWith("--settings.appearance.", StringComparison.OrdinalIgnoreCase)
+                && !argument.StartsWith("--appearance.", StringComparison.OrdinalIgnoreCase)
                 && !argument.StartsWith("--response-window.", StringComparison.OrdinalIgnoreCase))
             {
                 remaining.Add(argument);
@@ -105,7 +106,7 @@ internal sealed class SettingOverrideArguments
             }
             return;
         }
-        throw new ArgumentException("Only exact appearance.* and response-window.always-show/topmost/escape-hides presentation IDs can be overridden.", nameof(assignment));
+        throw new ArgumentException("Only exact settings.appearance presentation IDs can be overridden.", nameof(assignment));
     }
 #endif
 }

@@ -18,7 +18,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture(false);
         await fixture.ViewModel.InitializeAsync();
-        fixture.ViewModel.TrayInputStatus.Should().Contain("consent not granted");
+        fixture.ViewModel.TrayInputStatus.Should().Be("The microphone is off. Allow listening using the microphone consent control in Settings > Speech & audio.");
         fixture.ViewModel.IsSystemMicrophoneAvailable.Should().BeTrue();
         await fixture.ViewModel.SetVoiceConsentAsync(true);
         await fixture.ViewModel.BeginPushToTalkAsync();
@@ -104,7 +104,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.BeginPushToTalkAsync();
         fixture.ViewModel.TrayInputStatus.Should().Be("Push-to-talk capture active");
         await fixture.ViewModel.DisableListeningFromTrayAsync();
-        fixture.ViewModel.TrayInputStatus.Should().Be("Microphone closed - listening disabled");
+        fixture.ViewModel.TrayInputStatus.Should().Be("The microphone is off. Select Enable listening when you want to restore listening readiness.");
         fixture.ViewModel.TrayInputStatus.Should().NotContain("Private").And.NotContain("private-id");
     }
 
@@ -149,7 +149,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.EnableListeningFromTrayAsync(revision);
         fixture.ViewModel.SelectedMicrophone.Should().Be(SystemAudioDevices.Microphone);
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.TrayInputStatus.Should().Contain("privacy recovery");
+        fixture.ViewModel.TrayInputStatus.Should().Be("Microphone input is unavailable. Use the unlocked window that owns this app instance; private access must be confirmed first.");
         await fixture.ViewModel.RefreshMicrophonesAsync();
         fixture.ViewModel.IsMicrophoneCatalogCurrent.Should().BeFalse();
     }
@@ -168,7 +168,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.SelectMicrophoneAsync(fixture.ViewModel.Microphones[1], revision);
         await fixture.ViewModel.EnableListeningFromTrayAsync(revision);
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.TrayInputStatus.Should().Contain("denied or unknown");
+        fixture.ViewModel.TrayInputStatus.Should().Be("The microphone is off because Windows access is denied or unconfirmed. Check Windows microphone privacy, then refresh microphones.");
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.RefreshMicrophonesAsync();
         fixture.ViewModel.SelectedMicrophone.Should().Be(pinned);
         fixture.ViewModel.Microphones.Should().NotContain(pinned);
-        fixture.ViewModel.TrayInputStatus.Should().Contain("selected microphone unavailable");
+        fixture.ViewModel.TrayInputStatus.Should().Be("The microphone is off because the selected microphone is unavailable. Choose an available microphone in Settings > Speech & audio.");
         await fixture.ViewModel.EnableListeningFromTrayAsync(fixture.ViewModel.MicrophoneTopologyRevision);
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
@@ -259,7 +259,7 @@ public sealed partial class MainViewModelTests
         fixture.Voice.BeforeEnumeration = () => fixture.ViewModel.CloseForObservedPrivacyEvent("synthetic loss", false);
         await fixture.ViewModel.RefreshMicrophonesAsync();
         fixture.ViewModel.IsMicrophoneCatalogCurrent.Should().BeFalse();
-        fixture.ViewModel.TrayInputStatus.Should().Contain("refresh microphones");
+        fixture.ViewModel.TrayInputStatus.Should().Be("Microphone input is unavailable. Use Refresh from the microphone setting's menu in Settings > Speech & audio.");
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
     }
 

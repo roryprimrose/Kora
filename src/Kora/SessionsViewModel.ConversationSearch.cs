@@ -21,7 +21,7 @@ internal sealed partial class SessionsViewModel
     private SessionWorkspaceEntry? conversationSearchTarget;
     private SessionWorkspaceEntry? conversationSearchDetailTarget;
     private long conversationSearchControlRevision;
-    private string conversationSearchStatus = "Search this conversation. Choose Kora's answers to search those instead of your messages.";
+    private string? conversationSearchStatus;
 
     public string ConversationQuery
     {
@@ -37,7 +37,7 @@ internal sealed partial class SessionsViewModel
             NotifyConversationSearch();
         }
     }
-    public string ConversationSearchStatus => conversationSearchStatus;
+    public string ConversationSearchStatus => conversationSearchStatus ?? $"Search this conversation. Choose {AssistantNameDisplay.Current.Name}'s answers to search those instead of your messages.";
     public string ConversationSubmittedFrom
     {
         get => conversationSubmittedFrom;
@@ -190,10 +190,10 @@ internal sealed partial class SessionsViewModel
                 }
                 conversationSearchStatus = exception switch
                 {
-                    ArgumentException => "Kora can't search for that. Use up to 32 words (no more than 256 characters), and make sure the start date is before the end date. Then search again.",
-                    ConversationSnapshotChangedException => "The conversation changed while Kora was searching. Search again.",
+                    ArgumentException => $"{AssistantNameDisplay.Current.Name} can't search for that. Use up to 32 words (no more than 256 characters), and make sure the start date is before the end date. Then search again.",
+                    ConversationSnapshotChangedException => $"The conversation changed while {AssistantNameDisplay.Current.Name} was searching. Search again.",
                     OperationCanceledException => "Search stopped.",
-                    _ => "Kora couldn't search this conversation. Select the session again, then search again.",
+                    _ => $"{AssistantNameDisplay.Current.Name} couldn't search this conversation. Select the session again, then search again.",
                 };
             }
             else if (conversationSearchEpoch == epoch) { ClearConversationSearch(); }

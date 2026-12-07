@@ -80,7 +80,7 @@ public sealed partial class MainViewModel
         {
             if (!await spokenSendReplies.SetAsync(enabled, state.Revision, CallPolicyRevision, origin,
                 SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
-            { ShowFailure("Spoken send reply setting denied.", "Current call/channel policy refused the change. Inspect before retrying."); }
+            { ShowFailure("Spoken send reply setting denied.", "The current call or input method doesn't allow this change. Check the setting before making a new request."); }
         }
         finally
         {

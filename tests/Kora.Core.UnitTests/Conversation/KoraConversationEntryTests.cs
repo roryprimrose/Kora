@@ -1,4 +1,6 @@
 using AwesomeAssertions;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -39,6 +41,133 @@ public sealed class KoraConversationEntryTests
             KoraEntryOutcome.Failure, "Clipboard: private text", "private text");
         entry.Title.Should().Be(KoraConversationEntry.MarkerTitle);
         entry.Body.Should().Be(KoraConversationEntry.MarkerBody);
+    }
+
+    [Fact]
+    public void ContentKeepsInertSettingsLinksWithoutRetainingCallerMutation()
+    {
+        var links = new List<SettingsLink> { new("Review microphone", "settings.speech-audio.input.device") };
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted, KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Microphone not found", "Connect a microphone.", links);
+        links.Clear();
+        var restored = JsonSerializer.Deserialize<KoraConversationEntry>(JsonSerializer.Serialize(entry))!;
+        restored.Validate();
+        restored.SettingsLinks.Should().Equal(new SettingsLink("Review microphone", "settings.speech-audio.input.device"));
+        restored.Request.Should().Be(entry.Request);
+        restored.Should().Be(entry, "codec readback must compare the retained link values, not collection identity");
+        restored.GetHashCode().Should().Be(entry.GetHashCode());
+        entry.Equals(entry with { }).Should().BeTrue();
+        entry.Equals(null).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("request")]
+    [InlineData("generation")]
+    [InlineData("sequence")]
+    [InlineData("position")]
+    [InlineData("submitted")]
+    [InlineData("completed")]
+    [InlineData("retention")]
+    [InlineData("outcome")]
+    [InlineData("version")]
+    [InlineData("command")]
+    [InlineData("title")]
+    [InlineData("body")]
+    [InlineData("destination")]
+    [InlineData("label")]
+    [InlineData("null-links")]
+    public void ReadbackEqualityDetectsChangedEntryOrRecoveryMetadata(string changed)
+    {
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted, KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Title", "Body", [new("Open Readiness", "settings.readiness")]);
+        var different = changed switch
+        {
+            "request" => entry with { Request = Request(RequestOrigin.LocalUi) },
+            "generation" => entry with { Generation = new(3) },
+            "sequence" => entry with { Sequence = 2 },
+            "position" => entry with { AfterMessageSequence = 5 },
+            "submitted" => entry with { SubmittedAt = Submitted.AddSeconds(1) },
+            "completed" => entry with { CompletedAt = Submitted.AddSeconds(1) },
+            "retention" => entry with { Retention = KoraEntryRetention.Marker },
+            "outcome" => entry with { Outcome = KoraEntryOutcome.Failure },
+            "version" => entry with { Version = 2 },
+            "command" => entry with { Command = "show status" },
+            "title" => entry with { Title = "Other title" },
+            "body" => entry with { Body = "Other body" },
+            "destination" => entry with { SettingsLinks = [new("Open Readiness", "settings.providers")] },
+            "label" => entry with { SettingsLinks = [new("Review setup", "settings.readiness")] },
+            _ => entry with { SettingsLinks = null! },
+        };
+        entry.Equals(different).Should().BeFalse();
+        different.Equals(entry).Should().BeFalse();
+    }
+
+    [Fact]
+    public void MarkerDoesNotRetainLinkLabelsOrDestinations()
+    {
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted, KoraEntryRetention.Marker,
+            KoraEntryOutcome.Failure, "Private title", "Private body",
+            [new("Private recovery label", "settings.readiness")]);
+        entry.SettingsLinks.Should().BeEmpty();
+        JsonSerializer.Serialize(entry).Should().NotContain("Private recovery label").And.NotContain("settings.readiness");
+    }
+
+    [Fact]
+    public void EmptyLinkMetadataPreservesLegacyEncodingAndTheExactStorageBound()
+    {
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { KoraConversationEntry.ConfigureSerialization } },
+        };
+        var empty = KoraConversationEntry.Create(Admission(), 1, Submitted, KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, new string('\u4e2d', 2000), string.Empty);
+        JsonSerializer.Serialize(empty, options).Should().NotContain("SettingsLinks");
+        var available = KoraConversationEntry.MaximumStorageUtf8Bytes - JsonSerializer.SerializeToUtf8Bytes(empty, options).Length;
+        var atLimit = empty with { Body = new string('\u4e2d', available / 6) + new string('x', available % 6) };
+        JsonSerializer.SerializeToUtf8Bytes(atLimit, options).Length.Should().Be(KoraConversationEntry.MaximumStorageUtf8Bytes);
+        atLimit.Invoking(value => value.Validate()).Should().NotThrow();
+        (atLimit with { Body = atLimit.Body + "x" }).Invoking(value => value.Validate())
+            .Should().Throw<InvalidDataException>().WithMessage("*32768*");
+        FluentActions.Invoking(() => KoraConversationEntry.ConfigureSerialization(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void ExplicitlyNullLinkMetadataIsNotReinterpretedAsLegacyAbsence()
+    {
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { KoraConversationEntry.ConfigureSerialization } },
+        };
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted, KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Title", "Body") with { SettingsLinks = null! };
+        var json = JsonSerializer.Serialize(entry, options);
+        json.Should().Contain("\"SettingsLinks\":null");
+        var restored = JsonSerializer.Deserialize<KoraConversationEntry>(json, options)!;
+        restored.Invoking(value => value.Validate()).Should().Throw<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData("null-links")]
+    [InlineData("null-link")]
+    [InlineData("null-label")]
+    [InlineData("blank-label")]
+    [InlineData("invalid-path")]
+    [InlineData("marker-links")]
+    public void InvalidRetainedLinksAreRejectedRatherThanReinterpreted(string fault)
+    {
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted,
+            string.Equals(fault, "marker-links", StringComparison.Ordinal) ? KoraEntryRetention.Marker : KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Title", "Body");
+        entry = fault switch
+        {
+            "null-links" => entry with { SettingsLinks = null! },
+            "null-link" => entry with { SettingsLinks = [null!] },
+            "null-label" => entry with { SettingsLinks = [new(null!, "settings.readiness")] },
+            "blank-label" => entry with { SettingsLinks = [new(" ", "settings.readiness")] },
+            "invalid-path" => entry with { SettingsLinks = [new("Review microphone", "speech.input")] },
+            _ => entry with { SettingsLinks = [new("Review Readiness", "settings.readiness")] },
+        };
+        entry.Invoking(value => value.Validate()).Should().Throw<InvalidDataException>();
     }
 
     [Fact]

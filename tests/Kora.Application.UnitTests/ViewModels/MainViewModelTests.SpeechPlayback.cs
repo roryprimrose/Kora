@@ -15,9 +15,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ReportPresenceInputFailure("Windows rejected the input style.");
 
         fixture.ViewModel.ResponseTitle.Should().Be("Presence mouse routing is unavailable.");
-        fixture.ViewModel.ResponseBody.Should().Contain("hidden to avoid blocking other windows");
-        fixture.ViewModel.ResponseBody.Should().Contain("Restart Kora");
-        fixture.ViewModel.ResponseBody.Should().Contain("Windows rejected the input style.");
+        fixture.ViewModel.ResponseBody.Should().Be("The status dots were hidden because mouse input could not be routed safely. Other windows remain usable. The cause is not known from this message. Open Troubleshooting in the user guide.");
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
     }
 
@@ -160,7 +158,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsSpeechPlaybackActive.Should().BeFalse();
         fixture.ViewModel.SpeechOutputLevel.Should().Be(0);
         fixture.ViewModel.ResponseTitle.Should().Be("Speech playback is unavailable.");
-        fixture.ViewModel.ResponseBody.Should().Contain("Playback position failed.");
+        fixture.ViewModel.ResponseBody.Should().Be("The selected speakers or headphones could not be used. Review audio output; visual replies remain available.");
         fixture.TextToSpeech.SpeakGate.SetResult();
         await preview;
     }

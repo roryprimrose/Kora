@@ -37,10 +37,10 @@ public sealed class TrayRecoveryTests
         var menu = icon.Menu!;
         var roots = menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
         roots.Select(item => item.Header).Should().Equal(
-            fixture.Main.TrayInputStatus, "Show Kora", "Submitted activity", "New request", "Sessions", "Kora Customizations",
+            fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "Submitted activity", "New request", "Sessions", "Kora Customizations",
             "Disable listening", "Settings", "Help", "Exit Kora");
         menu.Items.OfType<NativeMenuItemSeparator>().Should().HaveCount(3);
-        roots[0].IsEnabled.Should().BeFalse();
+        roots[0].IsEnabled.Should().BeTrue();
         roots.Where(item => item.Menu is not null).Select(item => item.Header).Should().Equal("Help");
         var help = roots.Single(item => string.Equals(item.Header, "Help", StringComparison.Ordinal)).Menu!;
         help.Items.Cast<NativeMenuItem>().Select(item => item.Header).Should().Equal(
@@ -61,6 +61,7 @@ public sealed class TrayRecoveryTests
             opened.Should().HaveCount(before + 1).And.EndWith(label);
         }
         fixture.Main.IsVoiceEnabled.Should().BeFalse();
+        fixture.Main.HasVoiceConsent.Should().BeFalse();
         fixture.Main.SelectedMicrophone.Should().Be(selection);
         icon.ToolTipText.Should().Be("Kora - " + fixture.Main.TrayInputStatus);
     });
@@ -121,8 +122,10 @@ public sealed class TrayRecoveryTests
         using var tray = new SystemTrayController(fixture.Main, NullLogger<SystemTrayController>.Instance);
         var menu = TrayIcon.GetIcons(Avalonia.Application.Current!)!.Single().Menu!;
         var roots = menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
-        roots.Select(item => item.Header).Should().Equal(fixture.Main.TrayInputStatus, "Show Kora", "Submitted activity",
+        roots.Select(item => item.Header).Should().Equal(fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "Submitted activity",
             "Disable listening", "Settings", "Help", "Exit Kora");
+        roots[0].IsEnabled.Should().BeTrue();
+        fixture.Main.HasVoiceConsent.Should().BeFalse();
         roots.Single(item => string.Equals(item.Header, "Help", StringComparison.Ordinal))
             .Menu!.Items.Cast<NativeMenuItem>().Select(item => item.Header).Should().Equal("Documentation");
         tray.Dispose();

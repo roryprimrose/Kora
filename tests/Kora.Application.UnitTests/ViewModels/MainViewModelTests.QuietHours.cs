@@ -26,8 +26,8 @@ public sealed partial class MainViewModelTests
         await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
         quiet.Preferences.Value = QuietHoursSchedule.Off;
         var f = new Fixture(quietHoursConfiguration: quiet.Service);
-        var message = QuietHoursSuggestionReviewTests.Answer(reset ? "reset notices.quiet-hours"
-            : "set notices.quiet-hours to weekly Mon,Fri 22:00 06:00 UTC");
+        var message = QuietHoursSuggestionReviewTests.Answer(reset ? "reset settings.speech-audio.quiet-hours.quiet-hours"
+            : "set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Fri 22:00 06:00 UTC");
         QuietHoursSuggestionReview review;
         using (QuietHoursSuggestionReviewTests.Input(message))
         {
@@ -77,7 +77,7 @@ public sealed partial class MainViewModelTests
         if (loss is "call") { f.CallState.SetState(CallState.Unknown); await f.Dispatcher.LastInvocation; }
         if (loss is "consent") { await f.ViewModel.SetVoiceConsentAsync(true); }
         if (loss is "source") { live = false; }
-        if (loss is "native-setting") { await f.RunAsync("get notices.quiet-hours"); }
+        if (loss is "native-setting") { await f.RunAsync("get settings.speech-audio.quiet-hours.quiet-hours"); }
         var target = loss is "foreign-owner" ? new Fixture().ViewModel : f.ViewModel;
         using (review)
         using (QuietHoursSuggestionReviewTests.Input(message))
@@ -138,8 +138,8 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         await f.ViewModel.ToggleListeningCommand.ExecuteAsync();
         await f.ViewModel.RefreshCommand.ExecuteAsync();
-        await f.RunAsync("set notices.quiet-hours to weekly Mon 09:00 17:00 UTC");
-        await f.RunAsync("confirm notices.quiet-hours");
+        await f.RunAsync("set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon 09:00 17:00 UTC");
+        await f.RunAsync("confirm settings.speech-audio.quiet-hours.quiet-hours");
         quiet.Time.Now = quiet.Time.Now.AddHours(1);
         quiet.Service.AllowsSpeech(quiet.Service.SpeechRevision).Should().BeFalse();
         f.TextToSpeech.ClearSpokenResponse();
@@ -173,10 +173,10 @@ public sealed partial class MainViewModelTests
         quiet.Preferences.Value.Should().NotBeNull();
         await f.ViewModel.ConfirmQuietHoursCommand.ExecuteAsync();
         quiet.Preferences.Value.Should().BeNull();
-        await f.RunAsync("set notices.quiet-hours to Off");
-        await f.RunAsync("confirm notices.quiet-hours");
+        await f.RunAsync("set settings.speech-audio.quiet-hours.quiet-hours to Off");
+        await f.RunAsync("confirm settings.speech-audio.quiet-hours.quiet-hours");
         quiet.Preferences.Value.Should().Be(QuietHoursSchedule.Off);
-        await f.RunAsync("get notices.quiet-hours");
+        await f.RunAsync("get settings.speech-audio.quiet-hours.quiet-hours");
         f.ViewModel.Transcript.Should().Contain("effective Off");
 
         f.Events.Should().Equal(events);
@@ -218,9 +218,9 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.CancelQuietHoursCommand.ExecuteAsync();
         f.ViewModel.Transcript.Should().Contain("cancelled");
         f.ViewModel.QuietHoursReviewText.Should().StartWith("No quiet-hours");
-        await f.RunAsync("set notices.quiet-hours to Off");
+        await f.RunAsync("set settings.speech-audio.quiet-hours.quiet-hours to Off");
         f.ViewModel.CanConfirmQuietHoursNative.Should().BeFalse();
-        await f.RunAsync("cancel notices.quiet-hours");
+        await f.RunAsync("cancel settings.speech-audio.quiet-hours.quiet-hours");
         f.ViewModel.QuietHoursDays = f.ViewModel.QuietHoursDays;
         f.ViewModel.QuietHoursStart = f.ViewModel.QuietHoursStart;
         f.ViewModel.QuietHoursEnd = f.ViewModel.QuietHoursEnd;
@@ -243,7 +243,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(quietHoursConfiguration: quiet.Service);
         long owner = 1;
         f.ViewModel.BindCallOwnershipGate(static () => true, () => owner);
-        await f.RunAsync("set notices.quiet-hours to Off");
+        await f.RunAsync("set settings.speech-audio.quiet-hours.quiet-hours to Off");
         quiet.Service.SpeechAdmissionChanged += () =>
         {
             if (quiet.Preferences.Writes == 1 && quiet.Service.Get().Effective is not null)
@@ -252,7 +252,7 @@ public sealed partial class MainViewModelTests
                 else { owner++; }
             }
         };
-        await f.RunAsync("confirm notices.quiet-hours");
+        await f.RunAsync("confirm settings.speech-audio.quiet-hours.quiet-hours");
         quiet.Preferences.Value.Should().Be(QuietHoursSchedule.Off);
         if (!dispose) { f.ViewModel.Transcript.Should().Contain("not confirmed"); }
         f.ViewModel.Dispose();
@@ -263,13 +263,13 @@ public sealed partial class MainViewModelTests
     {
         await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
         var f = new Fixture(quietHoursConfiguration: quiet.Service);
-        await f.RunAsync("set notices.quiet-hours to Off");
+        await f.RunAsync("set settings.speech-audio.quiet-hours.quiet-hours to Off");
         quiet.Audit.BeforeWrite = record =>
         {
             if (record.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Requested)
             { f.CallState.SetState(CallState.Active); }
         };
-        await f.RunAsync("confirm notices.quiet-hours");
+        await f.RunAsync("confirm settings.speech-audio.quiet-hours.quiet-hours");
         quiet.Preferences.Writes.Should().Be(0);
         f.ViewModel.Transcript.Should().Contain("denied");
         f.ViewModel.Dispose();
@@ -289,7 +289,7 @@ public sealed partial class MainViewModelTests
         long owner = 1;
         f.ViewModel.BindCallOwnershipGate(static () => true, () => owner);
         f.ViewModel.BindQuietHoursNativeLifetime(static () => true);
-        if (change is "typed-to-native") { await f.RunAsync("set notices.quiet-hours to Off"); }
+        if (change is "typed-to-native") { await f.RunAsync("set settings.speech-audio.quiet-hours.quiet-hours to Off"); }
         else { await f.ViewModel.ReviewQuietHoursCommand.ExecuteAsync(); }
         switch (change)
         {
@@ -312,19 +312,19 @@ public sealed partial class MainViewModelTests
     {
         await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
         var f = new Fixture(quietHoursConfiguration: quiet.Service);
-        await f.RaiseActivatedTranscriptAsync("Kora, set notices.quiet-hours to weekly Mon 22:00 06:00 UTC", 0.99f);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon 22:00 06:00 UTC", 0.99f);
         quiet.Preferences.Writes.Should().Be(0);
         f.ViewModel.QuietHoursReviewText.Should().Contain("Mon 22:00 06:00 UTC");
         await f.ViewModel.BeginPushToTalkAsync();
         await f.ViewModel.EndPushToTalkAsync();
-        await f.Voice.RaiseTranscriptAsync("Kora, confirm notices.quiet-hours", 0.99f);
+        await f.Voice.RaiseTranscriptAsync("Kora, confirm settings.speech-audio.quiet-hours.quiet-hours", 0.99f);
         quiet.Preferences.Value.Should().Be(QuietHoursSchedule.Weekly("Mon", "22:00", "06:00", "UTC"), f.ViewModel.Transcript);
         await f.ViewModel.BeginPushToTalkAsync();
         await f.ViewModel.EndPushToTalkAsync();
-        await f.Voice.RaiseTranscriptAsync("reset notices.quiet-hours", 0.99f);
+        await f.Voice.RaiseTranscriptAsync("reset settings.speech-audio.quiet-hours.quiet-hours", 0.99f);
         await f.ViewModel.BeginPushToTalkAsync();
         await f.ViewModel.EndPushToTalkAsync();
-        await f.Voice.RaiseTranscriptAsync("Kora, confirm notices.quiet-hours", 0.99f);
+        await f.Voice.RaiseTranscriptAsync("Kora, confirm settings.speech-audio.quiet-hours.quiet-hours", 0.99f);
         quiet.Preferences.Writes.Should().Be(1);
 
         f.ViewModel.Dispose();
@@ -335,20 +335,20 @@ public sealed partial class MainViewModelTests
     {
         var missing = new Fixture();
         missing.ViewModel.CanChangeQuietHoursNative.Should().BeFalse();
-        await missing.RunAsync("get notices.quiet-hours");
+        await missing.RunAsync("get settings.speech-audio.quiet-hours.quiet-hours");
         missing.ViewModel.Transcript.Should().Contain("requires");
-        missing.ViewModel.QuietHoursStatus.Should().Contain("unavailable");
+        missing.ViewModel.QuietHoursStatus.Should().Be("Quiet hours aren't available in this app instance. There is no available setup action here.");
         missing.ViewModel.Dispose();
         await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
         var f = new Fixture(quietHoursConfiguration: quiet.Service);
-        await f.RunAsync("set notices.quiet-hours to weekly Funday 09:00 17:00 UTC");
+        await f.RunAsync("set settings.speech-audio.quiet-hours.quiet-hours to weekly Funday 09:00 17:00 UTC");
         quiet.Preferences.Writes.Should().Be(0);
         f.CallState.SetState(CallState.Active);
-        await f.RaiseActivatedTranscriptAsync("Kora, set notices.quiet-hours to Off", 0.99f);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.quiet-hours.quiet-hours to Off", 0.99f);
         quiet.Preferences.Writes.Should().Be(0);
         f.ViewModel.Dispose();
         quiet.Preferences.Pending = true;
         using var unreadable = new Fixture(quietHoursConfiguration: quiet.CreateService()).ViewModel;
-        unreadable.QuietHoursStatus.Should().Be("Quiet hours couldn’t be read, so scheduled notices stay quiet.");
+        unreadable.QuietHoursStatus.Should().Be("Quiet hours couldn't be read, so scheduled notices stay quiet. Check Quiet hours in Settings > Speech & audio before changing it.");
     }
 }

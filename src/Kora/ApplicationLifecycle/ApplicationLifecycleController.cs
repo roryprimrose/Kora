@@ -176,12 +176,12 @@ internal sealed class ApplicationLifecycleController : IDisposable
                 .Where(item => item.State is SessionQueueState.Pending or SessionQueueState.Running).ToArray();
             if (main.IsPrivacyPresentationHeld && (review.Work.Length != 0 || finiteWork.Length != 0))
             {
-                main.ReportHostInteractionFailure("Some requests are still running, but Kora can't show them for you to review right now, so nothing was stopped. Try again once your PC is unlocked and you're not in a call.");
+                main.ReportHostInteractionFailure($"Some requests are still running, but {AssistantNameDisplay.Current.Name} can't show them for you to review right now, so nothing was stopped. Try again once your PC is unlocked and you're not in a call.");
                 return null;
             }
             if (operation == ApplicationLifecycleOperation.DebugHandoff && (review.Work.Length != 0 || finiteWork.Length != 0))
             {
-                main.ReportHostInteractionFailure("Kora can't hand over to the debugger while requests are still running. Let them finish or stop them, then try again. Nothing was cancelled.");
+                main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} can't hand over to the debugger while requests are still running. Let them finish or stop them, then try again. Nothing was cancelled.");
                 return null;
             }
             var power = operation is ApplicationLifecycleOperation.ComputerShutdown or ApplicationLifecycleOperation.ComputerRestart;

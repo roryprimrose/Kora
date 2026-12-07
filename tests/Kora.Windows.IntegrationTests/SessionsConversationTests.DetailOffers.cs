@@ -969,7 +969,7 @@ public sealed partial class SessionsConversationTests
             foreach (var property in envelope.RootElement.EnumerateObject())
             {
                 if (!property.NameEquals("SystemPolicy"))
-                { property.ToString().Should().NotContain("responses.detail-presentation"); }
+                { property.ToString().Should().NotContain("settings.responses.presentation.detail-presentation"); }
             }
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection, new(Body, null)));
         }

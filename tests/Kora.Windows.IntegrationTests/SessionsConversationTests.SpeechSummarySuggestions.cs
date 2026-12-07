@@ -24,14 +24,14 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Theory]
-    [InlineData(false, "set speech.summary-words to 40", 3, 40)]
-    [InlineData(true, "set speech.summary-words to 40", 3, 40)]
-    [InlineData(false, "set speech.summary-sentences to 2", 2, 80)]
-    [InlineData(true, "set speech.summary-sentences to 2", 2, 80)]
-    [InlineData(false, "reset speech.summary-words", 3, 80)]
-    [InlineData(true, "reset speech.summary-words", 3, 80)]
-    [InlineData(false, "reset speech.summary-sentences", 3, 80)]
-    [InlineData(true, "reset speech.summary-sentences", 3, 80)]
+    [InlineData(false, "set settings.speech-audio.output.summary-words to 40", 3, 40)]
+    [InlineData(true, "set settings.speech-audio.output.summary-words to 40", 3, 40)]
+    [InlineData(false, "set settings.speech-audio.output.summary-sentences to 2", 2, 80)]
+    [InlineData(true, "set settings.speech-audio.output.summary-sentences to 2", 2, 80)]
+    [InlineData(false, "reset settings.speech-audio.output.summary-words", 3, 80)]
+    [InlineData(true, "reset settings.speech-audio.output.summary-words", 3, 80)]
+    [InlineData(false, "reset settings.speech-audio.output.summary-sentences", 3, 80)]
+    [InlineData(true, "reset settings.speech-audio.output.summary-sentences", 3, 80)]
     public async Task SpeechSuggestionNativeAndCompactRoutesUseExactCanonicalAnswerAndOneAuditedWrite(
         bool compact, string answerText, int sentences, int words)
     {
@@ -107,7 +107,7 @@ public sealed partial class SessionsConversationTests
         var speech = new SpeechConfigurationService(preferences, new SummaryCatalog(), new AuditLog(),
             NullLogger<SpeechConfigurationService>.Instance);
         using var policy = new CallCommunicationPolicy(new SummaryCallState());
-        await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set speech.summary-words to 40"),
+        await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set settings.speech-audio.output.summary-words to 40"),
             speech: speech, speechPolicy: policy);
         var model = composed.Model;
         await model.RefreshAsync();
@@ -145,7 +145,7 @@ public sealed partial class SessionsConversationTests
             CancellationToken cancellationToken)
         {
             Calls++;
-            Encoding.UTF8.GetString(context.Span).Should().Contain("speech.summary-words").And.Contain("one suggestion or 2 through 8");
+            Encoding.UTF8.GetString(context.Span).Should().Contain("settings.speech-audio.output.summary-words").And.Contain("one suggestion or 2 through 8");
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection, new(text, null)));
         }
     }

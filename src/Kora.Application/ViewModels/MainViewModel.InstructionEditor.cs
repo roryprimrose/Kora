@@ -98,7 +98,7 @@ public sealed partial class MainViewModel
             _ => null,
         };
         if (operation is null)
-        { ReportHostInteractionFailure("Kora didn't recognise that command. After \"instructions\" or \"prompts\", say list, create, edit, validate, compare, rebase, save, copy, reload, delete, cancel, rename or recover-rename. Instructions also support refine and restore."); return; }
+        { ReportHostInteractionFailure($"{AssistantName} didn't recognise that command. After \"instructions\" or \"prompts\", say list, create, edit, validate, compare, rebase, save, copy, reload, delete, cancel, rename or recover-rename. Instructions also support refine and restore."); return; }
         if (operation is "Create" or "Select" or "Save as copy" or "Rename" ? words.Length != 3 : words.Length != 2)
         { ReportHostInteractionFailure("Add one name after create, edit, copy or rename, and nothing after the other commands. File paths and instruction text can't be used here."); return; }
         if (operation is ("Refine" or "Restore previous version" or "Rename" or "Finish rename") && Kora.Core.Diagnostics.HostActivity.RequireCurrent().Request.Origin == RequestOrigin.ActivatedVoice

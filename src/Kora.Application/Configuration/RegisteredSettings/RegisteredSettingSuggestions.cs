@@ -50,7 +50,7 @@ public static class RegisteredSettingSuggestions
         + "Canonical decimal integers, except exact decimal capture seconds; true/false booleans. "
         + "Capture: no exponent/suffix/redundant leading/fractional-trailing zeros/rounding; full old/new tuple review; "
         + "not in-flight capture/microphone consent/provider readiness. "
-        + "work.active-deadline-minutes: ordinary-turn check-in interval, default five minutes; future ordinary dispatch only, never running work or its check-ins. "
+        + "settings.sessions.execution.active-deadline-minutes: ordinary-turn check-in interval, default five minutes; future ordinary dispatch only, never running work or its check-ins. "
         + "No deadline undo or inferred allowance. "
         + "Quiet hours: explicit requested ordered distinct days, 24-hour times, installed zone ID; never infer a zone. "
         + "Review full schedule/zone; Reset default Off; no consent or replay. "
@@ -70,7 +70,7 @@ public static class RegisteredSettingSuggestions
     public static RegisteredSettingProposal Parse(string answer)
     {
         ArgumentNullException.ThrowIfNull(answer);
-        const string voicePrefix = "set speech.voice to ";
+        const string voicePrefix = "set settings.speech-audio.output.voice to ";
         const string qualification = " / ";
         if (answer.StartsWith(voicePrefix, StringComparison.Ordinal))
         {
@@ -89,7 +89,7 @@ public static class RegisteredSettingSuggestions
         if (answer.Length > 256)
         { throw new InvalidDataException("A setting suggestion must be one bounded Set or Reset, not a batch or commentary."); }
 
-        const string deadlinePrefix = "set work.active-deadline-minutes to ";
+        const string deadlinePrefix = "set settings.sessions.execution.active-deadline-minutes to ";
         if (answer.StartsWith(deadlinePrefix, StringComparison.Ordinal))
         {
             try { return new RegisteredSettingProposal.OrdinaryDeadline(OrdinaryTurnDeadline.Parse(answer[deadlinePrefix.Length..])); }
@@ -97,7 +97,7 @@ public static class RegisteredSettingSuggestions
             { throw new InvalidDataException("The future ordinary deadline requires canonical whole minutes from 1 through 60.", exception); }
         }
 
-        const string detailPrefix = "set responses.detail-presentation to ";
+        const string detailPrefix = "set settings.responses.presentation.detail-presentation to ";
         if (answer.StartsWith(detailPrefix, StringComparison.Ordinal))
         {
             return new RegisteredSettingProposal.DetailPresentation(
@@ -126,7 +126,7 @@ public static class RegisteredSettingSuggestions
                 return new RegisteredSettingProposal.CaptureTiming(descriptor.Setting, seconds);
             }
         }
-        const string quietPrefix = "set notices.quiet-hours to ";
+        const string quietPrefix = "set settings.speech-audio.quiet-hours.quiet-hours to ";
         if (answer.StartsWith(quietPrefix, StringComparison.Ordinal))
         {
             QuietHoursSchedule value;
@@ -172,7 +172,7 @@ public static class RegisteredSettingSuggestions
             if (string.Equals(answer, $"set {ResponseModeCommand.OptionId} to {mode}", StringComparison.Ordinal))
             { return new RegisteredSettingProposal.ResponseMode(mode); }
         }
-        const string ratePrefix = "set speech.windows-rate to ";
+        const string ratePrefix = "set settings.speech-audio.output.windows-rate to ";
         if (answer.StartsWith(ratePrefix, StringComparison.Ordinal))
         { return new RegisteredSettingProposal.WindowsRate(WindowsSpeechRate.Parse(answer[ratePrefix.Length..])); }
         throw new InvalidDataException("No admitted setting suggestion. Request one exact registered Set value or Reset ID; nothing was applied.");

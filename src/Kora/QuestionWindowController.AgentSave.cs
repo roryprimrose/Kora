@@ -29,14 +29,14 @@ internal sealed partial class QuestionWindowController
         { throw new InvalidDataException("Spoken Save requires source without detected risk. Use the complete native review; nothing was saved."); }
         var spec = new QuestionSpec(
             $"Save the completely display-reviewed Kora-owned agent {name}. "
-            + (review.Original is null ? "Create a new original only; no replacement. " : "Replace only the same inspected original. ")
+            + (review.Original is null ? "Create a new original only; nothing can be replaced. " : "Replace only the same inspected original. ")
             + $"Destination: {review.Destination.DisplayPath}. Complete reviewed version: {proposed.ByteCount} UTF-8 bytes, "
             + (proposed.HasBom ? "with BOM. " : "without BOM. ")
             + $"Changed fields: {ArtifactSourceComparison.ChangedFields(original, proposed)}. "
-            + "This is an action and version description, not a reading of the source. It covers ALL displayed metadata, body and attribution. "
+            + "This describes the action and version, not a reading of the source. It covers ALL displayed metadata, body and attribution. "
             + "Confirm only after reviewing the complete original and proposal, not this summary alone. "
-            + "The final disk comparison is optimistic; later external edits may conflict. Save leaves this profile inert and unselected. "
-            + $"Say Save agent {name}, or Cancel saving agent {name}. No generic yes, number, grant, activation or invocation is authorized.",
+            + "The final disk comparison does not lock out external edits; later changes may conflict. Saving leaves the profile inactive and unselected. "
+            + $"Say Save agent {name}, or Cancel saving agent {name}. A generic yes, a number, a grant, activation or agent run is not approved.",
             QuestionKind.SingleChoice, [new("save", $"Save agent {name}"), new("cancel", $"Cancel saving agent {name}")],
             purpose: "owned-agent-save", sourceId: "host-owned-agent-editor");
         var request = HostActivity.RequireCurrent().Request;

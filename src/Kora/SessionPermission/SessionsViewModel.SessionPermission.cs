@@ -41,10 +41,10 @@ internal sealed partial class SessionsViewModel
                 ? $"Review change from {permissionPolicy.DisplayName} to {PermissionChoices[(int)desired]}. "
                     + (desired == SessionPermissionLevel.ApproveAll ? SessionPermissionPolicy.ApproveAllWarning
                         : desired == SessionPermissionLevel.ModelReview
-                            ? "A separate model checks each action first. If it can't or isn't sure, Kora asks you."
-                            : "Kora asks you before any action you haven't already allowed.")
+                            ? $"A separate model checks each action first. If it can't or isn't sure, {AssistantNameDisplay.Current.Name} asks you."
+                            : $"{AssistantNameDisplay.Current.Name} asks you before any action you haven't already allowed.")
                     + " Confirm or cancel. Nothing runs when you change this."
-                : "Kora follows this level when checking actions. Device and provider permissions and built-in protections still apply.")
+                : $"{AssistantNameDisplay.Current.Name} follows this level when checking actions. Device and provider permissions and built-in protections still apply.")
         : "Refresh to see this session's permission level.";
 
     public Task ReadPermissionAsync() => RunAsync(async () =>

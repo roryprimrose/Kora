@@ -22,10 +22,10 @@ internal sealed partial class NewRequestWindowController
         if (reuseBusy)
         {
             CancelOriginalReuse();
-            return "Kora was already copying a message, so it stopped. Try again.";
+            return $"{AssistantNameDisplay.Current.Name} was already copying a message, so it stopped. Try again.";
         }
         if (disposed || !access.CanInspect || !access.CanControl || owner is not { IsVisible: true })
-        { return "Kora can't copy your message into a new request right now. Make sure the Kora window is open, then try again."; }
+        { return $"{AssistantNameDisplay.Current.Name} can't copy your message into a new request right now. Make sure the {AssistantNameDisplay.Current.Name} window is open, then try again."; }
         var state = composer ?? create();
         var ownsPending = !ReferenceEquals(state, composer);
         reuseBusy = true;
@@ -72,7 +72,7 @@ internal sealed partial class NewRequestWindowController
                 // Open/activate before the final authoritative reread. Native callbacks cannot publish a
                 // seed from the earlier review, or replace a newer/closed window.
                 if (!OpenCore(state) || !Current() || !reviewed.Available)
-                { return "Kora couldn't open New request, so your message wasn't copied. Try again."; }
+                { return $"{AssistantNameDisplay.Current.Name} couldn't open New request, so your message wasn't copied. Try again."; }
                 return await reviewed.ConfirmAsync(replaceDirtyBuffer: true, token)
                     ? string.Empty
                     : "Your message wasn't copied because something changed. Try again.";
@@ -80,8 +80,8 @@ internal sealed partial class NewRequestWindowController
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            main.ReportHostInteractionFailure("Kora couldn't copy your earlier message into a new request. Nothing was sent.");
-            return "Kora couldn't copy your message into a new request. Nothing was sent. Try again.";
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't copy your earlier message into a new request. Nothing was sent.");
+            return $"{AssistantNameDisplay.Current.Name} couldn't copy your message into a new request. Nothing was sent. Try again.";
         }
         finally
         {

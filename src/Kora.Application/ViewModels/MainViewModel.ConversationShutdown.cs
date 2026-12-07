@@ -73,7 +73,7 @@ public sealed partial class MainViewModel
     {
         ApplicationLog.Error(logger, exception, "Joining reviewed submitted work before voluntary shutdown");
         ShowFailure($"{AssistantName} didn't close.",
-            "It couldn't confirm that all requests have stopped, so nothing was closed. Try again in a moment.");
+            "It couldn't confirm that all requests have stopped, so the app stayed open. Check request outcomes in Sessions before closing again.");
     }
 
     public void BindConversationShutdown(Func<Task<bool>>? shutdown, Func<bool>? current = null,
@@ -96,10 +96,11 @@ public sealed partial class MainViewModel
     {
         try
         {
+            await JoinNativeSettingsFeedbackOperationsAsync();
             await JoinKnowledgeSourcesAsync();
             if (!await claudeShutdown())
             {
-                ShowFailure($"{AssistantName} didn't close.", "Claude is still finishing a sign-in or request. Try again in a moment.");
+                ShowFailure($"{AssistantName} didn't close.", "Claude hasn't finished its sign-in or request. Wait for its outcome before closing the app again.");
                 return null;
             }
             var shutdown = conversationShutdown;
@@ -125,7 +126,7 @@ public sealed partial class MainViewModel
                 if (retired is null)
                 {
                     ShowInformation($"{AssistantName} didn't close.",
-                        "It couldn't check for unsent messages while your conversations are hidden. Show your conversations, then try again.");
+                        "It couldn't check unsent messages while your conversations are hidden. Show your conversations before closing again.");
                     return null;
                 }
                 var empty = retired();
@@ -142,7 +143,7 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             ApplicationLog.Error(logger, exception, "Reviewing unsent input before voluntary shutdown");
-            ShowFailure($"{AssistantName} didn't close.", "It couldn't check your conversations for unsent messages. Try again in a moment.");
+            ShowFailure($"{AssistantName} didn't close.", "It couldn't check your conversations for unsent messages. Check the conversations in Sessions before closing again.");
             return null;
         }
     }
@@ -157,12 +158,13 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Error(logger, exception, "Revalidating unsent input before voluntary shutdown");
         }
-        ShowFailure($"{AssistantName} didn't close.", "A conversation changed while closing. Check it, then try again.");
+        ShowFailure($"{AssistantName} didn't close.", "A conversation changed while the app was closing. Check it in Sessions before closing again.");
         return false;
     }
 
     private async Task CloseVoluntaryOperationsAsync()
     {
+        await JoinNativeSettingsFeedbackOperationsAsync();
         await CloseResponseReadProposal();
         await ClosePromptPreparation();
         await CloseAgentRun();

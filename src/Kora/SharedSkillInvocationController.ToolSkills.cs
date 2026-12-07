@@ -43,7 +43,7 @@ internal sealed partial class SharedSkillInvocationController
             if (!Current()) { throw new OperationCanceledException("MCP selection admission changed."); }
             opened.McpServers.ItemsSource = servers;
             opened.McpAccounts.ItemsSource = accounts;
-            opened.Status.Text = "Independently select one current included server and delegated account. Nothing connected or invoked.";
+            opened.Status.Text = "Separately choose one current included server and delegated account. Nothing is connected or run.";
             return;
         }
         if (action is "Targets" or "NextTargets")

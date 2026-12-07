@@ -77,7 +77,7 @@ public sealed partial class McpServerConfigurationService : IDisposable
             writer.WriteStartObject();
             writer.WriteString("name", id);
             writer.WriteString("description", ScreenTools.FindExact(id) is null
-                ? "Host-owned Kora capability; enabling never supplies authority."
+                ? "Host-owned assistant capability; enabling never supplies authority."
                 : ScreenTools.Description(id) + " Enabling never supplies authority.");
             writer.WritePropertyName("inputSchema");
             if (KoraMcpCatalog.Descriptors.SingleOrDefault(tool => string.Equals(tool.Id, id, StringComparison.Ordinal)) is { } descriptor)
@@ -87,7 +87,7 @@ public sealed partial class McpServerConfigurationService : IDisposable
         }
         return new(McpCapabilityKind.Tool, id, id, Encoding.UTF8.GetString(stream.ToArray()),
             ReadOnlyCapabilityCatalog.FindExact(id) is not null ? null
-                : "Requires a separately admitted Kora source or clarification context; not a standalone invocation.");
+                : "Requires a separately admitted assistant source or clarification context; not a standalone invocation.");
     }
 
     public void SetCapabilityEnabled(string serverId, string? toolId, bool enabled)

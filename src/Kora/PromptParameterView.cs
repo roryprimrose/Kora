@@ -85,9 +85,9 @@ internal sealed class PromptParameterView : UserControl, IDisposable
         top.Children.Add(ContentsLink.Button);
         top.Children.Add(new TextBlock
         {
-            Text = "Optional explicit retention: select ONE existing Active session, or use prompt form target followed by its exact name. "
-                + "No default target, inferred/focus routing or implicit Resume. "
-                + "Refresh/Next reads only bounded metadata (25 records, complete 64 KiB); pages can include no Active matches.",
+            Text = "To save the request, explicitly choose one existing Active session, or use prompt form target followed by its exact name. "
+                + "No session is selected by default or inferred from focus, and nothing is resumed implicitly. "
+                + "Refresh and Next read only metadata within the limits: 25 records and a complete 64 KiB page. A page may have no Active matches.",
             TextWrapping = TextWrapping.Wrap,
         });
         var targetButtons = new WrapPanel { Orientation = Orientation.Horizontal };

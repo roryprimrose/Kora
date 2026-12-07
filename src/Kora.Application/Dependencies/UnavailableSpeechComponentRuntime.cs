@@ -9,7 +9,7 @@ public sealed class UnavailableSpeechComponentRuntime : ISpeechComponentRuntime
         throw new InvalidOperationException("The unavailable runtime cannot establish exclusive joined asset ownership.");
     public SpeechComponentRuntimeObservation Observe(SpeechComponentDefinition component) =>
         new(SpeechComponentCompatibility.Unavailable, SpeechComponentFunctionalEvidence.Unavailable,
-            "No authoritative optional speech-input backend is registered in this Kora release.");
+            "This release has no registered backend for optional speech input. Use a supported installed speech-input profile; no component preparation or capture is available.");
 
     public ValueTask<SpeechComponentMutationAdmission> TryAcquireExclusiveAsync(SpeechComponentDefinition component,
         CancellationToken cancellationToken)

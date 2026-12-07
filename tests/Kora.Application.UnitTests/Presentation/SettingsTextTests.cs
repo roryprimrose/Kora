@@ -43,7 +43,7 @@ public sealed class SettingsTextTests
                 null, null, "unavailable", true)),
             SettingsText.Describe(new SpeechTextState("observed", 1, null, null, "unavailable", true, null)),
         ];
-        summaries.Should().AllSatisfy(summary => summary.Should().StartWith("Setting unavailable."));
+        summaries.Should().AllSatisfy(summary => summary.Should().StartWith("This setting could not be used."));
         SettingsText.Describe(new ProviderProfileConfigurationState(1, null, null, null,
             "Unavailable", null, LocalProviderInstallation.Unknown, true))
             .Should().Contain("Not selected").And.Contain("No model is ready");
@@ -206,7 +206,7 @@ public sealed class SettingsTextTests
                 "Unavailable", recovery, LocalProviderInstallation.Unknown, false)),
         ];
 
-        descriptions.Should().AllSatisfy(text => text.Should().StartWith("Setting unavailable.")
+        descriptions.Should().AllSatisfy(text => text.Should().StartWith("This setting could not be used.")
             .And.Contain(recovery).And.NotContain("Using the default").And.NotContain("Saved on this device"));
     }
 
@@ -252,11 +252,52 @@ public sealed class SettingsTextTests
         var preferences = new ProviderProfilePreferences(ProviderService.Local, [tuple]);
         var state = new ProviderProfileConfigurationState(1, preferences, preferences, tuple,
             "Ready", null, LocalProviderInstallation.Installed, true);
+        var observed = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        var catalogue = new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Current,
+            tuple.Account, new(1), observed, observed.AddMinutes(5),
+            [new(tuple.Model, "Friendly model", ModelProviderSelection.OllamaCandidate,
+                [new(tuple.Reasoning, "Standard thinking", false)], [new(tuple.Context, "Large conversation", false)],
+                Kora.Testing.TestModelBindings.For("model"))]);
 
-        SettingsText.Describe(state).Should().Contain("On-device (Ollama)").And.Contain("Account: account")
-            .And.Contain("model: model").And.Contain("thinking level: thinking").And.Contain("conversation size: size")
+        SettingsText.Describe(state, catalogue).Should().Contain("On-device (Ollama)").And.Contain("Model: Friendly model")
+            .And.Contain("thinking level: Standard thinking").And.Contain("conversation size: Large conversation")
+            .And.NotContain("account").And.NotContain("Revision").And.NotContain("tuple").And.NotContain("{");
+        SettingsText.Describe(tuple, catalogue, distinguishChoices: true)
+            .Should().Be("Model: Friendly model; thinking level: Standard thinking; conversation size: Large conversation.");
+        SettingsText.Describe(state with { Effective = null }, catalogue).Should().Contain("No model is ready")
+            .And.Contain("Friendly model");
+        SettingsText.Describe(tuple).Should().Contain("cannot be confirmed").And.Contain("Use Refresh")
             .And.NotContain("Revision").And.NotContain("tuple").And.NotContain("{");
-        SettingsText.Describe(state with { Effective = null }).Should().Contain("No model is ready");
+        SettingsText.Describe(tuple with { Account = new("other-account") }, catalogue)
+            .Should().Contain("cannot be confirmed").And.NotContain("Friendly model").And.NotContain("other-account");
+        FluentActions.Invoking(() => SettingsText.Describe((ProviderProfileTuple)null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void Explicit_profile_reviews_disambiguate_duplicate_names_without_exposing_ids_in_ordinary_status()
+    {
+        var tuple = new ProviderProfileTuple(ProviderService.Local, new("account"), new(1),
+            new("model"), new("thinking"), new("size"));
+        var observed = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        ProviderCatalogueModel[] models =
+        [
+            new(tuple.Model, "Same model", ModelProviderSelection.OllamaCandidate,
+                [new(tuple.Reasoning, "Same thinking", false), new(new("other-thinking"), "Same thinking", false)],
+                [new(tuple.Context, "Same size", false), new(new("other-size"), "Same size", false)],
+                Kora.Testing.TestModelBindings.For("model")),
+            new(new("other-model"), "Same model", ModelProviderSelection.OllamaCandidate with { Model = new(Guid.NewGuid()) },
+                [new(new("other-thinking"), "Same thinking", false)], [new(new("other-size"), "Same size", false)],
+                Kora.Testing.TestModelBindings.For("other-model")),
+        ];
+        var catalogue = new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Current,
+            tuple.Account, new(1), observed, observed.AddMinutes(5), models);
+
+        SettingsText.Describe(tuple, catalogue, distinguishChoices: true)
+            .Should().Be("Model: Same model (model); thinking level: Same thinking (thinking); conversation size: Same size (size).");
+        SettingsText.Describe(tuple, catalogue)
+            .Should().Be("Model: Same model; thinking level: Same thinking; conversation size: Same size.");
+        SettingsText.Describe(tuple with { Account = new("other-account") }, catalogue, distinguishChoices: true)
+            .Should().Contain("cannot be confirmed").And.NotContain("other-account").And.NotContain("Same model");
     }
 
     [Fact]
@@ -265,12 +306,13 @@ public sealed class SettingsTextTests
         var state = new SpeechTextState("observed", 1, null, SpeechTextMode.Off, "default", true, null);
         SettingsText.Describe(state).Should().Be("Captions are off. Using the default."
             + " Word emphasis saved: not saved; effective preference: off."
-            + " Actual emphasis requires qualified source alignment; unavailable profiles keep ordinary text.");
+            + " Word emphasis needs verified timing for the selected voice and playback profile. Without it, captions keep ordinary text.");
         SettingsText.Describe(state with { SavedCaptionOptions = SpeechCaptionOptions.Default,
             EffectiveCaptionOptions = SpeechCaptionOptions.Default }).Should().Contain("Word emphasis saved: off")
             .And.Contain("effective preference: off");
         SettingsText.Describe(state with { Effective = SpeechTextMode.CurrentUtterance })
-            .Should().Contain("Show the words Kora speaks");
-        SettingsText.Describe(state with { Available = false }).Should().Contain("unavailable").And.NotContain("Captions are off");
+            .Should().Contain("Show the words I speak");
+        SettingsText.Describe(state with { Available = false }).Should().StartWith("This setting could not be used.")
+            .And.NotContain("Captions are off");
     }
 }

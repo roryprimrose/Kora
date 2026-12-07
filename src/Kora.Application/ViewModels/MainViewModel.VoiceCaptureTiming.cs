@@ -35,9 +35,9 @@ public sealed partial class MainViewModel
         {
             var snapshot = captureTiming?.Get();
             if (snapshot?.Timing is null)
-            { return "The saved timings couldn’t be read, so voice capture is off until they’re fixed."; }
+            { return "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them."; }
             return (snapshot.Value.IsSaved ? "Changes apply the next time you speak." : "Using the default timings.")
-                + (speechInputConfiguration?.Get().Effective is not null ? string.Empty : " Speech input isn’t ready yet.");
+                + (speechInputConfiguration?.Get().Effective is not null ? string.Empty : " Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio.");
         }
     }
     public string VoiceTimingReviewStatus => timingReview is { } review
@@ -71,7 +71,7 @@ public sealed partial class MainViewModel
         if (command.ReviewDecision == false) { timingReview = null; NotifyVoiceTiming(); return; }
         if (disposed || timingWriting || !timingSuggestionWork.IsCompleted || !IsCallMutationHostEligible || IsResponseInteractionPending
             || initiator == SecurityAuditInitiator.LocalUser && !speechInputNativeLifetime())
-        { Transcript = "Capture timing requires the current unlocked owning input with no pending question or approval."; return; }
+        { Transcript = "To change capture timings, finish the pending question or approval and use the unlocked window that owns Settings."; return; }
         var service = captureTiming;
         var origin = OriginalOrigin(initiator);
         if (service?.Get() is not { Timing: { } current } snapshot)
@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
             or InvalidOperationException or ArgumentException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Changing capture timing");
-            ShowFailure("Capture timing not confirmed.", exception.Message + Environment.NewLine + VoiceTimingStatus);
+            ShowFailure("Capture timing not confirmed.", "The cause is unknown. No safe recovery is currently available from this message." + Environment.NewLine + VoiceTimingStatus);
         }
         finally { timingWriting = false; NotifyVoiceTiming(); }
     }

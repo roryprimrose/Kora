@@ -92,15 +92,15 @@ internal sealed partial class LocalFilePreviewView
             evidence.Text = "Question:\n" + review.Question + "\n\nExact lexical evidence (no dropped matching chunks):\n"
                 + string.Join("\n\n", review.Evidence.Citations.Select(citation =>
                     $"{citation.StartLine}:{citation.StartColumn}-{citation.EndLine}:{citation.EndColumn}\n{citation.Excerpt}"));
-            status.Text = "Review all excerpts above. Separate consent sends only this question and these excerpts to one admitted LOCAL, tool-free model turn. "
-                + "The question and verified answer/references are retained in this exact conversation under its existing retention/Keep policy. "
-                + "Stored-copy consent did not authorize this disclosure. No original file is reopened. No hosted fallback or tools. "
-                + Kora.Core.Context.LocalSourceRiskPolicy.Disclosure + " Unqualified runtimes remain unavailable.";
+            status.Text = "Review every excerpt above. Separate consent sends only this question and these excerpts to one allowed on-device model turn, with no tools. "
+                + "The question and checked answer/references are saved in this exact conversation under its existing retention and Keep policy. "
+                + "Permission to store the copy did not approve this disclosure. The original file is not reopened. No online fallback or tools. "
+                + Kora.Core.Context.LocalSourceRiskPolicy.Disclosure + " Runtimes that do not meet their required checks stay unavailable.";
             confirm.IsEnabled = true;
         }, exception =>
         {
             Clear();
-            if (current()) { status.Text = "Evidence review unavailable; nothing sent. Failure type: " + exception.GetType().Name; }
+            if (current()) { status.Text = OperationUnconfirmed; ReportFailure(exception, OperationUnconfirmed); }
         });
         confirm.Command = new AsyncCommand(async () =>
         {
@@ -118,7 +118,7 @@ internal sealed partial class LocalFilePreviewView
                 evidence.Text = null;
                 status.Text = receipt.Message.AssistantResponse?.Body
                     ?? $"No answer retained. HOST {receipt.Message.Outcome} / {receipt.Message.Reason}.";
-                status.Text += "\nOne-shot consent consumed. No automatic retry. Read the exact conversation for durable status.";
+                status.Text += "\nOne-shot consent consumed. It will not repeat automatically. Read the exact conversation for durable status.";
             }
             finally
             {
@@ -130,16 +130,14 @@ internal sealed partial class LocalFilePreviewView
             Clear();
             if (current())
             {
-                status.Text = exception is SessionAttachmentAnswerUnavailableException
-                    ? exception.Message + " No model turn or conversation retention was started."
-                    : "No answer claimed; completion may be unconfirmed. Inspect exact conversation/task receipts without retry. Failure type: "
-                        + exception.GetType().Name;
+                status.Text = OperationUnconfirmed;
+                ReportFailure(exception, OperationUnconfirmed);
             }
         });
         var panel = new StackPanel { Spacing = 4 };
         panel.Children.Add(new NamedTextBlock
         {
-            Text = "Answer from THIS retained session attachment only. Inspect the immutable source, enter a question, review admitted excerpts, then separately consent.",
+            Text = "Answer using only this session's saved attachment. Inspect its fixed source snapshot, enter a question, review the allowed excerpts, then separately consent to using them.",
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(question);

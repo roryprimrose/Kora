@@ -364,14 +364,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
             if (!ReferenceEquals(window, opened) || !ReferenceEquals(activeOperation, currentOperation)
                 || inspectionGeneration is { } generation && generation != opened.CatalogueGeneration) { return; }
             opened.ClearCatalogue();
-            var reason = exception is SharedSkillUnavailableException unavailable ? unavailable.ReasonCode
-                : exception is InvalidDataException ? "invalid-registration-or-format" : "host-or-storage-unavailable";
-            opened.Report($"Shared source unavailable: {reason}. "
-                + "Nothing is enabled or sent to a model. Corrupt preferences fail closed: restore a verified registration file; "
-                + "A mutation may already be durable: refresh registrations before any further read. "
-                + "An attempted withdrawal keeps that old source identity read-closed: retry unregistering saved metadata, "
-                + "then use a fresh folder selection for new read consent. A missing root can still be unregistered. "
-                + "No rollback, reset or silent fallback is claimed.");
+            opened.Report("The shared source could not be read or changed. Nothing was enabled or sent to a model. A registration change may already have been saved; Refresh registrations before another read. An attempted withdrawal keeps the old source unavailable until unregistering is confirmed. Invalid saved registrations need verified repair outside this message; no reset, undo or replacement is automatic.");
         }
         finally
         {
@@ -420,7 +413,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
         {
             await discovery.RegisterAsync(path, () => CurrentWindow(opened, token) && admitted(), token);
             await RefreshAsync(token);
-            window?.Report("Read-only root registration saved with its directory identity. Select it to list bounded snapshots. No other authority granted.");
+            window?.Report("Read-only root registration was saved with its directory identity. Select it and choose List selected source to inspect snapshots within the read limits. No other permission was granted.");
         }
     }
 
@@ -463,8 +456,8 @@ internal sealed partial class SharedSkillSourcesWindowController(
             && opened.CatalogueGeneration == generation)
         {
             window?.Report(current
-                ? "Exact source/revision still matches the bounded recheck. This is not enablement, approval, execution or future freshness."
-                : "STALE: live source/revision no longer matches. Displayed text remains the exact old immutable snapshot, not current content. List again to review a new revision.");
+                ? "The exact source and version still match this limited recheck. This does not enable, approve or run anything, or guarantee the source will remain unchanged."
+                : "The live source or version no longer matches. The displayed text is the fixed old snapshot, not current content. Choose List selected source to review a new version.");
         }
     }
 

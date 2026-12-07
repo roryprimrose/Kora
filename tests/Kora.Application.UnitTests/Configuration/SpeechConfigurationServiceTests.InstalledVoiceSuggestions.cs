@@ -19,7 +19,7 @@ public sealed partial class SpeechConfigurationServiceTests
     public async Task InstalledVoiceReviewRejectsStoppedParentRestoredByChildWithoutTreatingAmbientContextAsAuthority()
     {
         using var f = new Fixture();
-        var message = SpeechSuggestion("set speech.voice to kokoro / second");
+        var message = SpeechSuggestion("set settings.speech-audio.output.voice to kokoro / second");
         using var input = BeginSpeechInput(SpeechInput(message));
         using var child = new Activity("test.host-child").Start();
         input.Activity!.Stop();
@@ -47,7 +47,7 @@ public sealed partial class SpeechConfigurationServiceTests
         var voice = new SpeechVoice(id, "Installed voice", "en-US", SpeechVoiceGender.Neutral) { ProviderId = SpeechProviderIds.Kokoro };
         f.Catalog.Voices = f.Catalog.Voices.Where(item => !string.Equals(item.ProviderId, SpeechProviderIds.Kokoro, StringComparison.Ordinal)).Append(voice).ToArray();
         if (saved) { f.Preferences.Selection = new(SpeechProviderIds.Windows, "default"); }
-        var message = SpeechSuggestion($"set speech.voice to {voice.ConfigurationId}");
+        var message = SpeechSuggestion($"set settings.speech-audio.output.voice to {voice.ConfigurationId}");
         var reads = 0;
         Task Validate(CancellationToken _) { reads++; return Task.CompletedTask; }
         InstalledSpeechVoiceSuggestionReview review;
@@ -94,15 +94,15 @@ public sealed partial class SpeechConfigurationServiceTests
     }
 
     [Theory]
-    [InlineData("set speech.voice to default")]
-    [InlineData("set speech.voice to kokoro / missing")]
-    [InlineData("set speech.voice to unknown / second")]
-    [InlineData("set speech.voice to kokoro / second and confirm")]
-    [InlineData("set speech.voice to kokoro / second; set speech.provider to windows-sapi")]
-    [InlineData("set speech.voice to kokoro / second\nDone.")]
-    [InlineData("set speech.provider to kokoro")]
-    [InlineData("set speech.summary-words to 40")]
-    [InlineData("reset speech.voice")]
+    [InlineData("set settings.speech-audio.output.voice to default")]
+    [InlineData("set settings.speech-audio.output.voice to kokoro / missing")]
+    [InlineData("set settings.speech-audio.output.voice to unknown / second")]
+    [InlineData("set settings.speech-audio.output.voice to kokoro / second and confirm")]
+    [InlineData("set settings.speech-audio.output.voice to kokoro / second; set settings.speech-audio.setup.provider to windows-sapi")]
+    [InlineData("set settings.speech-audio.output.voice to kokoro / second\nDone.")]
+    [InlineData("set settings.speech-audio.setup.provider to kokoro")]
+    [InlineData("set settings.speech-audio.output.summary-words to 40")]
+    [InlineData("reset settings.speech-audio.output.voice")]
     public async Task InstalledVoiceRejectsUnknownAmbiguousCommentaryAndOtherFamiliesWithoutEffects(string text)
     {
         using var f = new Fixture();
@@ -139,7 +139,7 @@ public sealed partial class SpeechConfigurationServiceTests
     public async Task InstalledVoiceReviewFailsClosedOnSourceAuthorityAndSnapshotLoss(string loss)
     {
         using var f = new Fixture();
-        var message = SpeechSuggestion("set speech.voice to kokoro / second",
+        var message = SpeechSuggestion("set settings.speech-audio.output.voice to kokoro / second",
 string.Equals(loss, "voice-protected", StringComparison.Ordinal) ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         if (string.Equals(loss, "failed-source", StringComparison.Ordinal)) { message = message with { Outcome = ModelTurnOutcome.Denied, AssistantResponse = null }; }
         if (string.Equals(loss, "duplicate", StringComparison.Ordinal)) { f.Catalog.Voices = f.Catalog.Voices.Append(f.Catalog.Voices[2]).ToArray(); }
@@ -199,7 +199,7 @@ string.Equals(loss, "voice-protected", StringComparison.Ordinal) ? RequestOrigin
     public async Task InstalledVoiceConfirmationRevalidatesUnnotifiedCatalogueAndOriginalSourceWithoutWrites(string loss)
     {
         using var f = new Fixture();
-        var message = SpeechSuggestion("set speech.voice to kokoro / second", RequestOrigin.ActivatedVoice);
+        var message = SpeechSuggestion("set settings.speech-audio.output.voice to kokoro / second", RequestOrigin.ActivatedVoice);
         var time = new SuggestionClock();
         var live = true;
         var confirming = false;
@@ -256,7 +256,7 @@ string.Equals(loss, "voice-protected", StringComparison.Ordinal) ? RequestOrigin
     public async Task InstalledVoiceCommitFailureHasNoBridgeSuccessOrRetryAndNeverClaimsRollback(string loss)
     {
         using var f = new Fixture();
-        var message = SpeechSuggestion("set speech.voice to kokoro / second", RequestOrigin.ActivatedVoice);
+        var message = SpeechSuggestion("set settings.speech-audio.output.voice to kokoro / second", RequestOrigin.ActivatedVoice);
         var live = true;
         InstalledSpeechVoiceSuggestionReview review;
         using (BeginSpeechInput(SpeechInput(message)))
@@ -293,11 +293,11 @@ string.Equals(loss, "voice-protected", StringComparison.Ordinal) ? RequestOrigin
     {
         using var f = new Fixture();
         f.Preferences.Selection = new(SpeechProviderIds.Windows, "missing");
-        var message = SpeechSuggestion("set speech.voice to kokoro / second");
+        var message = SpeechSuggestion("set settings.speech-audio.output.voice to kokoro / second");
         using var input = BeginSpeechInput(SpeechInput(message));
         using var review = await InstalledSpeechVoiceSuggestionReview.ReviewAsync(f.Service, f.Policy, new SuggestionClock(),
             message, () => true, _ => Task.CompletedTask, TestContext.Current.CancellationToken);
-        review.Description.Should().Contain("effective: unavailable").And.Contain("selected provider or voice is unavailable")
+        review.Description.Should().Contain("effective: unavailable").And.Contain("selected speech provider or voice is unavailable")
             .And.Contain("Proposed provider: kokoro; voice: second");
         f.Preferences.Writes.Should().Be(0);
     }
@@ -307,7 +307,7 @@ string.Equals(loss, "voice-protected", StringComparison.Ordinal) ? RequestOrigin
     {
         using var f = new Fixture();
         f.Policy.SetManual(true, RequestOrigin.LocalUi, f.Policy.Current.Revision, () => true);
-        var message = SpeechSuggestion("set speech.voice to kokoro / second");
+        var message = SpeechSuggestion("set settings.speech-audio.output.voice to kokoro / second");
         InstalledSpeechVoiceSuggestionReview review;
         using (BeginSpeechInput(SpeechInput(message)))
         {
@@ -333,7 +333,7 @@ string.Equals(loss, "voice-protected", StringComparison.Ordinal) ? RequestOrigin
     public async Task InstalledVoiceFinalReadbackFailureHoldsOutputUnavailableWithoutClaimingRollback(string loss)
     {
         using var f = new Fixture();
-        var message = SpeechSuggestion("set speech.voice to kokoro / second");
+        var message = SpeechSuggestion("set settings.speech-audio.output.voice to kokoro / second");
         InstalledSpeechVoiceSuggestionReview review;
         using (BeginSpeechInput(SpeechInput(message)))
         {

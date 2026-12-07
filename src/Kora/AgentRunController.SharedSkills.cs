@@ -106,7 +106,7 @@ internal sealed partial class AgentRunController
             await workflow.EnableSkillAsync(captured, origin, token);
             if (!current()) { await workflow.RevokeAsync(captured); return true; }
             opened.Confirm.IsEnabled = captured.IsInvocationReady;
-            opened.Status.Text = "Skill guidance enabled once. Separately confirm this exact local agent invocation; no skill executor is invoked.";
+            opened.Status.Text = "Skill guidance is enabled for this one use. Separately confirm this exact local agent run. No skill executor has been run.";
         }
         return true;
     }

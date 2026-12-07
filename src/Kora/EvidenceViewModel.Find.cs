@@ -83,7 +83,7 @@ internal sealed partial class EvidenceViewModel
         if (!EnsureFindAdmission()) { return; }
         if (!admitted || !CanFind)
         {
-            findStatus = "Literal Find unavailable. Explicitly read a successful complete bounded Evidence page first.";
+            findStatus = "Find is unavailable until a complete Evidence page has been read successfully. Read an Evidence page first.";
             NotifyFind();
             return;
         }
@@ -105,7 +105,7 @@ internal sealed partial class EvidenceViewModel
         catch (Exception exception) when (exception is InvalidDataException or ArgumentOutOfRangeException)
         {
             if (!IsFindCurrent(revision)) { return; }
-            findStatus = "Literal Find rejected. Enter nonempty, bounded, well-formed one-line text without controls or format characters; nothing was truncated.";
+            findStatus = "Find cannot use this query. Enter nonempty, valid text on one line within the displayed limits, without control or format characters. Nothing was shortened.";
             Failure(logger, exception.GetType().Name);
             NotifyFind();
         }

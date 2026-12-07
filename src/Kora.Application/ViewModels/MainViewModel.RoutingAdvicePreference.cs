@@ -71,7 +71,7 @@ public sealed partial class MainViewModel
         {
             if (!await routingAdvice.SetAsync(enabled, state.Revision, CallPolicyRevision, origin,
                 SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
-            { ShowFailure("Routing advice setting denied.", "Current call/channel policy refused the change. Inspect before retrying."); }
+            { ShowFailure("Routing advice setting denied.", "The current call or input method doesn't allow this change. Check the setting before making a new request."); }
         }
         finally
         {

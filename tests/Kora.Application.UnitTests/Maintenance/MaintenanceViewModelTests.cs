@@ -186,7 +186,7 @@ public sealed partial class MaintenanceViewModelTests
     {
         using var f = new Fixture();
         await f.State.SnoozeAsync();
-        f.State.Status.Should().Contain("Unknown");
+        f.State.Status.Should().Contain("outcome is unknown");
         ((Action)(() => f.State.Channel = (ReleaseChannel)99)).Should().Throw<InvalidDataException>();
         f.State.NetworkEnabled = true;
         f.Client.Pending = Task.FromException<ReleaseCheck>(new OperationCanceledException("fixture"));
@@ -207,7 +207,7 @@ public sealed partial class MaintenanceViewModelTests
         f.Client.Pending = Task.FromException<ReleaseCheck>(new IOException("fixture"));
         f.Time.Now = f.State.NextCheck!.Value;
         f.State.CheckCommand.Execute(null);
-        f.State.Status.Should().Contain("Unknown");
+        f.State.Status.Should().Contain("outcome is unknown").And.Contain("no success is claimed");
     }
 
     [Fact]

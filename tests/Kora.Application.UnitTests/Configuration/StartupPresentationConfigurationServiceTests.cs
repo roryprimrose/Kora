@@ -27,7 +27,8 @@ public sealed class StartupPresentationConfigurationServiceTests : IDisposable
     public async Task ReviewCancelConfirmReadbackAndFutureReadAreDistinct(StartupPresentation? value)
     {
         await using var f = new Fixture();
-        f.Service.Status.Should().Contain("not been inspected");
+        f.Service.Status.Should().Contain("has not been read yet")
+            .And.Contain("Settings, Appearance, Startup");
         f.Service.IsKnown.Should().BeFalse();
         await f.Service.InspectAsync(() => f.Eligible, TestContext.Current.CancellationToken);
         f.Service.Status.Should().Contain("no saved override");

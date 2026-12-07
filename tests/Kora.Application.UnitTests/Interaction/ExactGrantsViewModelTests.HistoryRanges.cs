@@ -101,7 +101,7 @@ public sealed partial class ExactGrantsViewModelTests
         if (field == 4) { f.State.HistoryDueUntilUtc = "private-invalid"; }
         f.State.ReadHistoryCommand.Execute(null);
         f.Store.HistoryReads.Should().Be(0);
-        f.State.Message.Should().Contain("unavailable").And.NotContain("private-invalid");
+        f.State.Message.Should().Contain("could not be confirmed").And.NotContain("private-invalid");
         f.State.CanReadHistory.Should().BeFalse();
         f.State.ClearHistoryFilters();
         await f.InspectAsync();

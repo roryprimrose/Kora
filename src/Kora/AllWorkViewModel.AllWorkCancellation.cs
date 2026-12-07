@@ -10,7 +10,7 @@ internal sealed partial class AllWorkViewModel
     private bool stopAllBusy;
     private bool presentationOpen = true;
     private long presentationRevision;
-    private string stopAllStatus = "Stop All is separate from this bounded page. Opening, filtering, selection, Find and Refresh never stop work.";
+    private string stopAllStatus = "Stop All has its own review. Opening this page, filtering, selecting, Find and Refresh never stop work.";
 
     public bool CanStopAll => !closed && presentationOpen && !stopAllBusy && access.CanControl && stopAll is not null;
     public string StopAllStatus => stopAllStatus;
@@ -29,8 +29,8 @@ internal sealed partial class AllWorkViewModel
             presentationRevision++;
             Invalidate();
             StopAllResult = null;
-            status = "Work overview presentation retired. Private records and continuation were cleared; explicitly Refresh.";
-            stopAllStatus = "Original Stop All presentation retired. Reopening does not renew its review or confirmation.";
+            status = "The work overview closed. Its private results and page position were cleared. Choose Refresh to read it again.";
+            stopAllStatus = "The Stop All review ended. Reopening the overview does not restore that review or its confirmation.";
         }
         Notify();
     }

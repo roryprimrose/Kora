@@ -9,11 +9,11 @@ public sealed class PlaybackVolumeCommandTests
 {
     [Theory]
     [InlineData("list volume settings", AppearanceCommandOperation.List, null)]
-    [InlineData("get speech.playback-volume", AppearanceCommandOperation.Get, null)]
-    [InlineData("status speech.playback-volume", AppearanceCommandOperation.Get, null)]
-    [InlineData("RESET speech.playback-volume", AppearanceCommandOperation.Reset, null)]
-    [InlineData("Nova, set speech.playback-volume to 0", AppearanceCommandOperation.Set, "0")]
-    [InlineData("Nova set speech.playback-volume to 100", AppearanceCommandOperation.Set, "100")]
+    [InlineData("get settings.speech-audio.output.playback-volume", AppearanceCommandOperation.Get, null)]
+    [InlineData("status settings.speech-audio.output.playback-volume", AppearanceCommandOperation.Get, null)]
+    [InlineData("RESET settings.speech-audio.output.playback-volume", AppearanceCommandOperation.Reset, null)]
+    [InlineData("Nova, set settings.speech-audio.output.playback-volume to 0", AppearanceCommandOperation.Set, "0")]
+    [InlineData("Nova set settings.speech-audio.output.playback-volume to 100", AppearanceCommandOperation.Set, "100")]
     public void Exact_current_prefix_and_complete_grammar_have_typed_activated_parity(string text,
         AppearanceCommandOperation operation, string? value)
     {
@@ -24,23 +24,23 @@ public sealed class PlaybackVolumeCommandTests
     }
 
     [Theory]
-    [InlineData("get speech.playback-volume extra")]
-    [InlineData("status speech.playback-volume extra")]
-    [InlineData("reset speech.playback-volume extra")]
-    [InlineData("set speech.playback-volume to ")]
+    [InlineData("get settings.speech-audio.output.playback-volume extra")]
+    [InlineData("status settings.speech-audio.output.playback-volume extra")]
+    [InlineData("reset settings.speech-audio.output.playback-volume extra")]
+    [InlineData("set settings.speech-audio.output.playback-volume to ")]
     [InlineData("list volume")]
-    [InlineData("set speech.playback-volume\n to 1")]
+    [InlineData("set settings.speech-audio.output.playback-volume\n to 1")]
     [InlineData("speak louder please")]
     [InlineData("speak quieter by 20")]
     [InlineData("speak louder\n")]
-    [InlineData("speak quieter and reset speech.playback-volume")]
+    [InlineData("speak quieter and reset settings.speech-audio.output.playback-volume")]
     public void Partial_or_control_grammar_clarifies_without_execution(string text) =>
         PlaybackVolumeCommand.Parse(text, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
 
     [Fact]
     public void Input_and_result_limits_are_complete_utf8_bounds_and_not_truncation()
     {
-        var text = "set speech.playback-volume to ";
+        var text = "set settings.speech-audio.output.playback-volume to ";
         PlaybackVolumeCommand.Parse(text + new string('x', 1024 - text.Length), "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Set);
         PlaybackVolumeCommand.Parse(text + new string('x', 1025 - text.Length), "Kora")!.Error.Should().Contain("1024");
         PlaybackVolumeCommand.Parse(text + new string('界', 400), "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
@@ -56,9 +56,9 @@ public sealed class PlaybackVolumeCommandTests
     }
 
     [Theory]
-    [InlineData("Aria, get speech.playback-volume")]
+    [InlineData("Aria, get settings.speech-audio.output.playback-volume")]
     [InlineData("ordinary speech")]
-    [InlineData("get speech.provider")]
+    [InlineData("get settings.speech-audio.setup.provider")]
     public void Old_name_and_unrelated_grammars_are_not_volume_aliases(string text) =>
         PlaybackVolumeCommand.Parse(text, "Nova").Should().BeNull();
 

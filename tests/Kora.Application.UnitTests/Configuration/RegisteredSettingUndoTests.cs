@@ -390,7 +390,7 @@ public sealed class RegisteredSettingUndoTests
                 await f.Undo.ReadBackAppearanceAsync((text, current, _) =>
                 {
                     current().Should().BeTrue();
-                    text.Should().Contain("appearance.theme").And.Contain("current dark (saved); restore system (default)");
+                    text.Should().Contain("settings.appearance.theme-and-reading.theme").And.Contain("current dark (saved); restore system (default)");
                     return Task.CompletedTask;
                 }, f.Token);
             }
@@ -886,7 +886,7 @@ public sealed class RegisteredSettingUndoTests
         {
             using var request = Input();
             var descriptor = RegisteredSettingRegistry.Get(setting);
-            if (descriptor.Id.StartsWith("appearance.", StringComparison.Ordinal))
+            if (descriptor.Id.StartsWith("settings.appearance.", StringComparison.Ordinal))
             {
                 var option = AppearanceOptionRegistry.Options.Single(item => string.Equals(item.Id, descriptor.Id, StringComparison.Ordinal));
                 var value = !alternative ? option.Default : option.Default switch

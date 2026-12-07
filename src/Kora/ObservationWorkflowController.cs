@@ -91,8 +91,8 @@ internal sealed partial class ObservationWorkflowController(
 #pragma warning restore VSTHRD003
             if (main.CanRevealPrivatePresentation && window is { IsNativePresented: true } opened)
             { opened.Status.Text = uncertain
-                ? "Cancelled/retired. Owned work has joined, but publication may have occurred. Close/discard, then List/Reopen the exact version before any retry; no rollback is claimed."
-                : "Cancelled/retired. Owned work has joined. No complete workflow result is claimed. Close/discard and open a fresh review."; }
+                ? "Cancelled/retired. The work has finished, but publication may have occurred. Close/discard, then List/Reopen the exact version before any retry; undo is not confirmed."
+                : "Cancelled/retired. The work has finished. No complete workflow result is claimed. Close/discard and open a fresh review."; }
             return;
         }
         if (!active.IsCompleted) { throw new InvalidOperationException("Wait for the owned operation to join, or Cancel; no overlapping workflow is admitted."); }
@@ -121,7 +121,7 @@ internal sealed partial class ObservationWorkflowController(
                     old.Show();
                     old.Activate();
                     confirmationInput = authority;
-                    if (!await old.Confirm("Discard unsaved workflow draft", "This volatile draft is not autosaved. Discard and close?",
+                    if (!await old.Confirm("Discard unsaved workflow draft", "This workflow draft is kept only in memory and is not autosaved. Discard it and close?",
                         "Discard draft and close", Private, CancellationToken.None,
                         new("workflow", Literal: "discard-draft"),
                         "Discard the unsaved workflow draft and close. The draft will be lost. Nothing is saved or run.")) { return; }
@@ -178,7 +178,7 @@ internal sealed partial class ObservationWorkflowController(
             switch (command.Operation)
             {
                 case "editor":
-                    opened.Status.Text = "Volatile draft only. Create, declare exact ordered observations, Validate and Save disabled.";
+                    opened.Status.Text = "Temporary draft only. Create, declare exact ordered observations, Validate and Save disabled.";
                     break;
                 case "create":
                     if (dirty) { throw new InvalidOperationException("Save or explicitly Close/discard this draft before creating another."); }
@@ -197,7 +197,7 @@ internal sealed partial class ObservationWorkflowController(
                 case "definition": opened.Definition.Text = command.Literal; break;
                 case "validate":
                     validated = opened.Document();
-                    opened.Status.Text = "Valid closed native observation workflow. Nothing saved, enabled or invoked.";
+                    opened.Status.Text = "The complete workflow passed the native format and allowed-limit checks. Nothing has been saved, enabled or run.";
                     break;
                 case "save":
                     if (uncertain) { throw new InvalidOperationException("Save is unconfirmed; List/Reopen the exact version before any retry."); }
@@ -292,7 +292,7 @@ internal sealed partial class ObservationWorkflowController(
                     { throw new InvalidOperationException("Presentation or exact request authority expired; the late result is suppressed."); }
                     opened.ReviewText.Text = "";
                     opened.Result.Text = result;
-                    opened.Status.Text = "Succeeded. Every declared observation ran once in order and all owned work joined. Result is native-only, not retained in history or disclosed to a model.";
+                    opened.Status.Text = "Succeeded. Every declared observation ran once in order and all the work has finished. Result is native-only, not retained in history or disclosed to a model.";
                     break;
                 default: throw new InvalidOperationException(ObservationWorkflowCommand.Syntax);
             }
@@ -305,9 +305,9 @@ internal sealed partial class ObservationWorkflowController(
             window?.ClearReview();
             if (main.CanRevealPrivatePresentation && window is { IsNativePresented: true } opened && operationPresentation?.Invoke() != false)
             { opened.Status.Text = exception is OperationCanceledException
-                ? "Cancelled. Owned work joined; no complete result is published and no remaining step was dispatched."
-                : "Observation workflow failed: " + exception.Message + " No complete result or rollback is claimed. Review again explicitly."; }
-            main.ReportHostInteractionFailure("The observation workflow didn't finish, so its results may be incomplete.");
+                ? "The workflow was cancelled and its work has finished. No complete result is confirmed."
+                : "The observation workflow failed. Its results may be incomplete. Inspect the current workflow before a new review; no completion or undo is confirmed."; }
+            main.ReportHostInteractionFailure("Observation workflow", "The observation workflow didn't finish, so its results may be incomplete.");
         }
         finally { invoking = false; operationPresentation = null; confirmationInput = null; }
     }
@@ -345,7 +345,7 @@ internal sealed partial class ObservationWorkflowController(
             await Handle(action, new(RequestOrigin.LocalUi, current));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { WorkflowFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("That observation workflow action didn't work. Try again."); }
+        { WorkflowFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Observation workflow", "The requested operation failed or could not be confirmed. The cause is unknown. Inspect the affected item and any attempted destination before another request; completion or undo is not confirmed."); }
     }
 
     private void InvalidateUse()
@@ -426,7 +426,7 @@ internal sealed partial class ObservationWorkflowController(
             confirmationInput = authority;
             try
             {
-                if (!await opened.Confirm("Unsaved observation workflow", "The volatile workflow draft is not autosaved. Save it before closing, or explicitly discard it.",
+                if (!await opened.Confirm("Unsaved observation workflow", "This workflow draft is kept only in memory and is not autosaved. Save it before closing, or explicitly discard it.",
                     "Discard draft and close", Private, CancellationToken.None,
                     new("workflow", Literal: "discard-draft"),
                     "Discard the unsaved workflow draft and close. The draft will be lost. Nothing is saved or run.")) { return false; }

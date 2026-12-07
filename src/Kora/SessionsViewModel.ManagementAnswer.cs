@@ -82,7 +82,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { managementText = "Kora couldn't prepare this question: " + exception.Message; }
+            if (Live()) { managementText = "The question about this session could not be prepared. The cause is unknown. Check the selected session and review the question again."; }
         }
         finally { managementBusy = false; NotifyManagementAnswer(); }
     }
@@ -95,7 +95,7 @@ internal sealed partial class SessionsViewModel
         var control = managementControl;
         bool Live() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control && managementEpoch == epoch;
         managementBusy = true;
-        managementText = "Asking Kora…";
+        managementText = $"Asking {AssistantNameDisplay.Current.Name}…";
         NotifyManagementAnswer();
         try
         {
@@ -103,13 +103,13 @@ internal sealed partial class SessionsViewModel
             if (Live())
             {
                 managementText = receipt.Message.AssistantResponse?.Body
-                    ?? "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
+                    ?? $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { managementText = "Kora isn't sure whether it answered: " + exception.Message; }
+            if (Live()) { managementText = "The answer about this session could not be confirmed. Check the original conversation before asking again."; }
         }
         finally
         {

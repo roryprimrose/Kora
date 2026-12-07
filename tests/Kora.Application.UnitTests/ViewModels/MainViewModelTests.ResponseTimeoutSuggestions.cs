@@ -26,8 +26,8 @@ public sealed partial class MainViewModelTests
         try
         {
             var (store, model) = BindSpeechSuggestions(f);
-            if (reset) { await f.RunAsync("set appearance.response-timeout to 15"); }
-            model.Answer = reset ? "reset appearance.response-timeout" : $"set appearance.response-timeout to {seconds}";
+            if (reset) { await f.RunAsync("set settings.appearance.response-window.response-timeout to 15"); }
+            model.Answer = reset ? "reset settings.appearance.response-window.response-timeout" : $"set settings.appearance.response-window.response-timeout to {seconds}";
             await SubmitSpeechSuggestion(f, store, sourceVoice);
             var retained = store.RequestMessage;
             f.TextToSpeech.ClearSpokenResponse();
@@ -89,7 +89,7 @@ public sealed partial class MainViewModelTests
         try
         {
             var (store, model) = BindSpeechSuggestions(f);
-            model.Answer = "set appearance.response-timeout to 15";
+            model.Answer = "set settings.appearance.response-window.response-timeout to 15";
             await SubmitSpeechSuggestion(f, store, voice: true);
             f.TextToSpeech.ClearSpokenResponse();
             if (loss is not "confirm-first") { await f.RunAsync("review response timeout suggestion"); }
@@ -97,7 +97,7 @@ public sealed partial class MainViewModelTests
             if (loss is "unprefixed") { await f.RaiseActivatedTranscriptAsync("confirm response timeout change", 1); }
             if (loss is "call") { f.CallState.SetState(CallState.Unknown); await f.Dispatcher.LastInvocation; }
             if (loss is "source") { store.RequestMessage = store.RequestMessage! with { Body = "changed exact retained source" }; }
-            if (loss is "settings") { await f.RunAsync("set appearance.response-timeout to 20"); }
+            if (loss is "settings") { await f.RunAsync("set settings.appearance.response-window.response-timeout to 20"); }
             if (loss is "owner") { f.ViewModel.BindCallOwnershipGate(() => false); }
             if (loss is "privacy") { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 2 }; }
             if (loss is "rebind") { BindSpeechSuggestions(f); }
@@ -116,13 +116,13 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("set appearance.response-timeout to 0")]
-    [InlineData("set appearance.response-timeout to 61")]
-    [InlineData("set appearance.response-timeout to 015")]
-    [InlineData("set appearance.response-timeout to 15 seconds")]
-    [InlineData("set appearance.response-timeout to 15\nconfirm response timeout change")]
-    [InlineData("set appearance.theme to dark")]
-    [InlineData("set speech.summary-words to 40")]
+    [InlineData("set settings.appearance.response-window.response-timeout to 0")]
+    [InlineData("set settings.appearance.response-window.response-timeout to 61")]
+    [InlineData("set settings.appearance.response-window.response-timeout to 015")]
+    [InlineData("set settings.appearance.response-window.response-timeout to 15 seconds")]
+    [InlineData("set settings.appearance.response-window.response-timeout to 15\nconfirm response timeout change")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("set settings.speech-audio.output.summary-words to 40")]
     public async Task ResponseTimeoutReviewRejectsInvalidOrDifferentSettingWithoutEffects(string answer)
     {
         var f = await Fixture.CreateInitializedAsync();
@@ -171,7 +171,7 @@ public sealed partial class MainViewModelTests
         try
         {
             var (store, model) = BindSpeechSuggestions(f);
-            model.Answer = "set appearance.response-timeout to 15";
+            model.Answer = "set settings.appearance.response-window.response-timeout to 15";
             await SubmitSpeechSuggestion(f, store, voice: false);
             store.BeforeSpeechExactRead = () =>
             {
@@ -192,7 +192,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         var message = AppearanceSuggestionMessage();
-        message = message with { AssistantResponse = new(message.Execution!, "set appearance.response-timeout to 15") };
+        message = message with { AssistantResponse = new(message.Execution!, "set settings.appearance.response-window.response-timeout to 15") };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var input = AppearanceSuggestionInput(message);

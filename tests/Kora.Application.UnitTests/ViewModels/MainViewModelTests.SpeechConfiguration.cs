@@ -85,16 +85,16 @@ public sealed partial class MainViewModelTests
             }
         };
         await fixture.RunAsync("Kora, list speech settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("speech.provider").And.Contain("speech.voice")
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.speech-audio.setup.provider").And.Contain("settings.speech-audio.output.voice")
             .And.Contain("voice-output").And.Contain("atomic-save").And.Contain("af_heart");
         fixture.ViewModel.SpeechOptions.Should().BeSameAs(SpeechOptionRegistry.Options);
         await fixture.RunAsync("set speech provider to kokoro");
         fixture.ViewModel.SelectedInstalledSpeechProvider!.Id.Should().Be(SpeechProviderIds.Kokoro);
         fixture.ViewModel.SelectedVoice!.Id.Should().Be("af_heart");
         fixture.Preferences.SavedProviderId.Should().Be(SpeechProviderIds.Kokoro);
-        await fixture.RunAsync("set speech.voice to af_heart");
+        await fixture.RunAsync("set settings.speech-audio.output.voice to af_heart");
         fixture.Preferences.SavedVoiceId.Should().Be("af_heart");
-        await fixture.RunAsync("get speech.voice");
+        await fixture.RunAsync("get settings.speech-audio.output.voice");
         fixture.ViewModel.ResponseBody.Should().Contain("af_heart").And.Contain("saved").And.Contain("revision");
         await fixture.ViewModel.ResetSpeechVoiceCommand.ExecuteAsync();
         fixture.Preferences.VoiceId.Should().BeNull();
@@ -102,7 +102,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SelectedVoice!.Id.Should().Be("female");
         fixture.ViewModel.SelectedInstalledSpeechProvider = fixture.ViewModel.InstalledSpeechProviders.Single(provider =>
             string.Equals(provider.Id, SpeechProviderIds.Kokoro, StringComparison.Ordinal));
-        await fixture.RunAsync("reset speech.provider");
+        await fixture.RunAsync("reset settings.speech-audio.setup.provider");
         fixture.ViewModel.SelectedVoice!.Id.Should().Be("female");
         fixture.ViewModel.SelectedInstalledSpeechProvider = null;
         notified.Should().Contain(nameof(fixture.ViewModel.SelectedInstalledSpeechProvider))
@@ -117,15 +117,15 @@ public sealed partial class MainViewModelTests
     public async Task Activated_voice_uses_original_channel_and_protected_calls_reject_both_set_and_reset()
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        await fixture.RaiseActivatedTranscriptAsync("Kora, set speech.voice to female", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.output.voice to female", 1);
         fixture.Preferences.SavedVoiceId.Should().Be("female");
         fixture.CallState.SetState(CallState.Active);
         await fixture.Dispatcher.LastInvocation;
-        await fixture.RaiseActivatedTranscriptAsync("Kora, reset speech.voice", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, reset settings.speech-audio.output.voice", 1);
         fixture.Preferences.VoiceId.Should().Be("female");
         fixture.Audit.Events.Should().Contain(item => item.ActionId == "configuration.voice-selection"
             && item.Initiator == SecurityAuditInitiator.VoiceCommand && item.Outcome == SecurityAuditOutcome.Denied);
-        await fixture.RunAsync("reset speech.voice");
+        await fixture.RunAsync("reset settings.speech-audio.output.voice");
         fixture.Preferences.VoiceId.Should().BeNull();
         fixture.ViewModel.IsProtectedCall.Should().BeTrue();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
@@ -142,14 +142,14 @@ public sealed partial class MainViewModelTests
             string.Equals(provider.Id, SpeechProviderIds.Kokoro, StringComparison.Ordinal));
         fixture.ViewModel.SelectedVoice!.Id.Should().Be("female");
         fixture.ViewModel.InstalledSpeechProviders.Should().ContainSingle();
-        await fixture.RunAsync("set speech.provider to kokoro");
+        await fixture.RunAsync("set settings.speech-audio.setup.provider to kokoro");
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.SelectedVoice!.Id.Should().Be("female");
-        await fixture.RunAsync("set speech.provider to unknown");
+        await fixture.RunAsync("set settings.speech-audio.setup.provider to unknown");
         fixture.ViewModel.ResponseTitle.Should().Contain("Choose");
-        await fixture.RunAsync("set speech.voice to removed");
+        await fixture.RunAsync("set settings.speech-audio.output.voice to removed");
         fixture.ViewModel.ResponseTitle.Should().Contain("Choose");
-        await fixture.RunAsync("set speech.voice");
+        await fixture.RunAsync("set settings.speech-audio.output.voice");
         fixture.ViewModel.ResponseTitle.Should().Contain("Clarify");
         fixture.TextToSpeech.InstallProviderCalls.Should().Be(0);
 
@@ -160,17 +160,17 @@ public sealed partial class MainViewModelTests
     {
         var fixture = await Fixture.CreateInitializedAsync();
         fixture.Dispatcher.BeforeInvoke = () => fixture.CallState.SetState(CallState.Active);
-        await fixture.RunAsync("set speech.voice to female");
+        await fixture.RunAsync("set settings.speech-audio.output.voice to female");
         fixture.Preferences.SavedVoiceId.Should().BeNull();
         fixture.ViewModel.SpeechSettingStatus.Should().Contain("policy changed");
         fixture.Dispatcher.BeforeInvoke = null;
         fixture.Preferences.SaveException = new IOException("fixture atomic failure");
-        await fixture.RunAsync("reset speech.voice");
+        await fixture.RunAsync("reset settings.speech-audio.output.voice");
         fixture.ViewModel.ResponseTitle.Should().Be("The speech setting was not changed.");
-        fixture.ViewModel.SpeechSettingStatus.Should().Contain("fixture atomic failure");
+        fixture.ViewModel.SpeechSettingStatus.Should().Be("The speech-setting change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
         fixture.Preferences.SaveException = null;
         fixture.Dispatcher.BeforeInvoke = fixture.ViewModel.Dispose;
-        await fixture.RunAsync("reset speech.provider");
+        await fixture.RunAsync("reset settings.speech-audio.setup.provider");
         fixture.Preferences.SavedProviderId.Should().BeNull();
     }
 
@@ -180,13 +180,13 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture();
         fixture.Preferences.ProviderId = "unknown";
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("get speech.provider");
+        await fixture.RunAsync("get settings.speech-audio.setup.provider");
         fixture.ViewModel.ResponseBody.Should().Contain("invalid");
         fixture.ViewModel.SelectedVoice = new("unknown", "Unknown", "en-US", SpeechVoiceGender.Female);
         fixture.ViewModel.ResponseTitle.Should().Contain("Choose");
-        await fixture.RunAsync("reset speech.voice");
+        await fixture.RunAsync("reset settings.speech-audio.output.voice");
         fixture.ViewModel.ResponseTitle.Should().Contain("Choose");
-        await fixture.RunAsync("reset speech.provider");
+        await fixture.RunAsync("reset settings.speech-audio.setup.provider");
         fixture.ViewModel.SelectedVoice!.Id.Should().Be("female");
         var missing = () => fixture.ViewModel.ExecuteSpeechCommandAsync(
             new(AppearanceCommandOperation.Set), SecurityAuditInitiator.TypedCommand);
@@ -207,7 +207,7 @@ public sealed partial class MainViewModelTests
         fixture.TextToSpeech.Providers = [CreateWindowsProvider(), CreateKokoroProvider(true) with { DefaultVoiceId = null }];
         fixture.TextToSpeech.Voices = [new("female", "Windows", "en-US", SpeechVoiceGender.Female), CreateKokoroVoice("foreign", "Foreign")];
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set speech.voice to kokoro / foreign");
+        await fixture.RunAsync("set settings.speech-audio.output.voice to kokoro / foreign");
         fixture.ViewModel.SelectedInstalledSpeechProvider!.Id.Should().Be(SpeechProviderIds.Kokoro);
         fixture.ViewModel.SelectedVoice!.Id.Should().Be("foreign");
         fixture.ViewModel.SelectedVoice = fixture.ViewModel.InstalledSpeechVoices.Single(voice =>

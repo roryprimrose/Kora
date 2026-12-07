@@ -109,7 +109,7 @@ internal sealed partial class NewRequestWindowController(
                 return false;
             }
             void Report(Exception exception) => main.ReportHostInteractionFailure(
-                "The new request window had a problem. Your unsent text is kept unless Kora had to hide it for privacy. Nothing was saved.");
+                $"The new request window had a problem. Your unsent text is kept unless {AssistantNameDisplay.Current.Name} had to hide it for privacy. Nothing was saved.");
             Func<bool> Capture()
                 {
                     var revision = access.ControlRevision;

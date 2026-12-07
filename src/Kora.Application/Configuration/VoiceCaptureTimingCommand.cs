@@ -8,9 +8,9 @@ namespace Kora.Application.Configuration;
 public sealed record VoiceCaptureTimingCommand(AppearanceCommandOperation Operation, string? Option = null,
     string? Value = null, bool? ReviewDecision = null)
 {
-    public const string Syntax = "get voice.timing | set voice.command-start-wait to <2-10 seconds> | "
-        + "set voice.reply-start-wait to <5-60 seconds> | set voice.trailing-silence to <0.5-3 seconds> | "
-        + "set voice.maximum-capture to <10-60 seconds> | "
+    public const string Syntax = "get voice.timing | set settings.speech-audio.input.command-start-wait to <2-10 seconds> | "
+        + "set settings.speech-audio.input.reply-start-wait to <5-60 seconds> | set settings.speech-audio.input.trailing-silence to <0.5-3 seconds> | "
+        + "set settings.speech-audio.input.maximum-capture to <10-60 seconds> | "
         + "reset <exact timing option>. Values are decimal seconds without a suffix. Review, then confirm voice.timing or cancel voice.timing.";
     public static IReadOnlyList<string> OptionIds { get; } =
         [VoiceCaptureTiming.CommandStartId, VoiceCaptureTiming.ReplyStartId, VoiceCaptureTiming.TrailingSilenceId, VoiceCaptureTiming.MaximumCaptureId];

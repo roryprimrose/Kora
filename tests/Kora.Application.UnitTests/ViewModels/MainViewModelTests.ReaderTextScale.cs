@@ -26,11 +26,11 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ResetReaderTextScaleCommand.ExecuteAsync();
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(100);
         await fixture.ViewModel.ExecuteAppearanceCommandAsync(
-            AppearanceCommand.Parse("set appearance.reader-text-scale to 200", "Kora")!, SecurityAuditInitiator.TypedCommand);
+            AppearanceCommand.Parse("set settings.appearance.theme-and-reading.reader-text-scale to 200", "Kora")!, SecurityAuditInitiator.TypedCommand);
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(200);
         await fixture.ViewModel.ExecuteAppearanceCommandAsync(
-            AppearanceCommand.Parse("status appearance.reader-text-scale", "Kora")!, SecurityAuditInitiator.TypedCommand);
-        fixture.ViewModel.ResponseBody.Should().Contain("appearance.reader-text-scale = 200 percent").And.Contain("Saved preference");
+            AppearanceCommand.Parse("status settings.appearance.theme-and-reading.reader-text-scale", "Kora")!, SecurityAuditInitiator.TypedCommand);
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.appearance.theme-and-reading.reader-text-scale = 200 percent").And.Contain("Saved preference");
     }
 
     [Theory]
@@ -53,8 +53,8 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ReaderTextScalePercent = string.Equals(failure, "range", StringComparison.Ordinal) ? 201 : 75;
         await fixture.ViewModel.AppearanceUpdate;
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(100);
-        fixture.ViewModel.ResponseTitle.Should().Be("Native reader text scale is unavailable.");
-        fixture.ViewModel.AppearanceSettingStatus.Should().Contain("not confirmed");
+        fixture.ViewModel.ResponseTitle.Should().Be("Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.");
+        fixture.ViewModel.AppearanceSettingStatus.Should().Be("The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.");
         if (!string.Equals(failure, "range", StringComparison.Ordinal))
         {
             var open = fixture.ViewModel.EnsureReaderTypographyAvailable;

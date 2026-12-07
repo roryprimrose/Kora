@@ -26,7 +26,7 @@ internal sealed partial class QuestionWindowController
             if (token.IsCancellationRequested || disposed || IsOwnerInUse || !main.CanRevealPrivatePresentation || !admitted())
             {
                 presenting.Complete(HostOperationOutcome.Failed);
-                throw new InvalidOperationException("Kora can't show the script review right now.");
+                throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} can't show the script review right now.");
             }
             main.RetireCurrentResponseSpeech();
             running = true;

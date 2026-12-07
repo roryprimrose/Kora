@@ -15,7 +15,7 @@ public sealed partial class PlaybackVolumeConfigurationService(
 {
     private readonly Lock gate = new();
     private PlaybackVolumeState state = new(null, null, "unavailable", 0,
-        "Kora hasn't read the playback volume in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
+        "I haven't read the playback volume in this window yet. To read it now, " + Presentation.SettingsText.RefreshFromActionsMenu + ".");
     private PlaybackVolumeProposal? proposal;
     private (WorkSessionAuthorization Session, RequestOrigin Origin, Func<bool> Eligible)? input;
     private bool applying;
@@ -38,8 +38,8 @@ public sealed partial class PlaybackVolumeConfigurationService(
             playback.InvalidateOutput();
             if (playback is IPlaybackVolumeControl control) { control.SetPlaybackVolume(effective); }
             state = new(desired, effective, saved is null ? "default" : "saved", checked(state.Revision + 1),
-                effective is null ? "This playback adapter has no qualified Kora-only gain capability. Full output remains visual."
-                    : desired.AllowsSpeech ? null : "Kora volume is zero: no synthesis or automatic playback; full output remains visual.");
+                effective is null ? "This playback adapter cannot apply the assistant-only volume setting. The full response remains on screen."
+                    : desired.AllowsSpeech ? null : "My volume is zero, so no speech is generated or played automatically. The full response remains on screen.");
             Publish();
         }
     }

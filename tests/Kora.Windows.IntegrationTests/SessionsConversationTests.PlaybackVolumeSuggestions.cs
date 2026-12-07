@@ -41,8 +41,8 @@ public sealed partial class SessionsConversationTests
             volume.Observe();
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
             var expected = new PlaybackVolume(percent ?? PlaybackVolume.Default.Percent);
-            var adapter = new SummaryAnswerAdapter(percent is null ? "reset speech.playback-volume"
-                : "set speech.playback-volume to " + percent.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var adapter = new SummaryAnswerAdapter(percent is null ? "reset settings.speech-audio.output.playback-volume"
+                : "set settings.speech-audio.output.playback-volume to " + percent.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             await using var composed = new Composition(f, adapter: adapter, speechPolicy: policy, volume: volume);
             var model = composed.Model;
             await model.RefreshAsync();
@@ -110,7 +110,7 @@ public sealed partial class SessionsConversationTests
         var reset = transition.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { transition = transition[6..]; }
         await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter(
-            reset ? "reset speech.playback-volume" : "set speech.playback-volume to 30"),
+            reset ? "reset settings.speech-audio.output.playback-volume" : "set settings.speech-audio.output.playback-volume to 30"),
             speechPolicy: policy, volume: volume);
         var model = composed.Model;
         await model.RefreshAsync();

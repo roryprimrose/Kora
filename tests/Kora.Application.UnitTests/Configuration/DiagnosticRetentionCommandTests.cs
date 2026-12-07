@@ -30,15 +30,15 @@ public sealed class DiagnosticRetentionCommandTests
             }
             else { command.Preview.Should().BeNull(); }
         }
-        DiagnosticRetentionCommand.Parse("preview logging.sqlite-diagnostic-retention-days\n1", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
-        DiagnosticRetentionCommand.Parse("preview logging.sqlite-diagnostic-retention-days " + new string('1', 1024), "Kora")!.Error.Should().Contain("1024");
+        DiagnosticRetentionCommand.Parse("preview settings.logging.diagnostics.sqlite-diagnostic-retention-days\n1", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        DiagnosticRetentionCommand.Parse("preview settings.logging.diagnostics.sqlite-diagnostic-retention-days " + new string('1', 1024), "Kora")!.Error.Should().Contain("1024");
     }
     [Theory]
     [InlineData("list logging settings", AppearanceCommandOperation.List)]
-    [InlineData("get logging.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Get)]
-    [InlineData("status logging.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Get)]
-    [InlineData("reset logging.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Reset)]
-    [InlineData("set logging.sqlite-diagnostic-retention-days to 365", AppearanceCommandOperation.Set)]
+    [InlineData("get settings.logging.diagnostics.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Get)]
+    [InlineData("status settings.logging.diagnostics.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Get)]
+    [InlineData("reset settings.logging.diagnostics.sqlite-diagnostic-retention-days", AppearanceCommandOperation.Reset)]
+    [InlineData("set settings.logging.diagnostics.sqlite-diagnostic-retention-days to 365", AppearanceCommandOperation.Set)]
     public void Exact_native_typed_activated_grammar_and_discovery_contract(string input, AppearanceCommandOperation operation)
     {
         foreach (var prefix in new[] { "", "Nova ", "Nova, " })
@@ -69,20 +69,20 @@ public sealed class DiagnosticRetentionCommandTests
 
     [Theory]
     [InlineData("list logging")]
-    [InlineData("set logging.sqlite-diagnostic-retention-days to ")]
-    [InlineData("reset logging.sqlite-diagnostic-retention-days now")]
-    [InlineData("set logging.audit-retention-days to 1")]
-    [InlineData("get logging.\n")]
+    [InlineData("set settings.logging.diagnostics.sqlite-diagnostic-retention-days to ")]
+    [InlineData("reset settings.logging.diagnostics.sqlite-diagnostic-retention-days now")]
+    [InlineData("set settings.logging.security-audit.audit-retention-days to 1")]
+    [InlineData("get settings.logging.\n")]
     public void Ambiguous_or_excluded_commands_require_clarification(string input) =>
         DiagnosticRetentionCommand.Parse(input, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
 
     [Fact]
     public void Unrelated_and_oversized_inputs_never_gain_retention_mutation()
     {
-        foreach (var input in new[] { "Kora", "Korax, list logging settings", "show history", "Nova, get logging.sqlite-diagnostic-retention-days" })
+        foreach (var input in new[] { "Kora", "Korax, list logging settings", "show history", "Nova, get settings.logging.diagnostics.sqlite-diagnostic-retention-days" })
         {
             DiagnosticRetentionCommand.Parse(input, "Kora").Should().BeNull();
         }
-        DiagnosticRetentionCommand.Parse("set logging." + new string('x', 1024), "Kora")!.Error.Should().Contain("1024");
+        DiagnosticRetentionCommand.Parse("set settings.logging." + new string('x', 1024), "Kora")!.Error.Should().Contain("1024");
     }
 }

@@ -31,19 +31,20 @@ internal sealed partial class SessionsViewModel
     {
         using var review = windowsSpeechRateReview ?? throw new InvalidOperationException("Review an exact rate suggestion first.");
         windowsSpeechRateReview = null;
+        var feedbackSource = CaptureConversationFeedbackSource();
         try
         {
             var saved = await (confirmWindowsSpeechRateSuggestion
                 ?? throw new InvalidOperationException("Rate confirmation is unavailable."))(review, lifetime.Token);
-            conversationStatus = saved
-                ? string.Empty
-                : UnconfirmedWindowsRateSave;
+            SetConversationSettingsResult(saved, string.Empty, UnconfirmedWindowsRateSave,
+                "settings.speech-audio.output.windows-rate", "Open Windows speech rate", feedbackSource);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
-        { throw new InvalidOperationException(UnconfirmedWindowsRateSave, exception); }
+        { throw new ConversationSettingsFeedbackException(UnconfirmedWindowsRateSave,
+            "settings.speech-audio.output.windows-rate", "Open Windows speech rate", feedbackSource, exception); }
     });
 
-    private const string UnconfirmedWindowsRateSave = "Kora isn't sure the Windows speech rate change was saved. Check Settings before trying again.";
+    private const string UnconfirmedWindowsRateSave = "The Windows speech rate change may have been saved, but it could not be confirmed. Check the current value in Windows speech rate before changing it again.";
 
     private void CancelWindowsSpeechRateSuggestion()
     {

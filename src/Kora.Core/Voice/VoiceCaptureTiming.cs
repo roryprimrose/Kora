@@ -6,10 +6,10 @@ namespace Kora.Core.Voice;
 public sealed record VoiceCaptureTiming(decimal CommandStartSeconds, decimal ReplyStartSeconds, decimal TrailingSilenceSeconds,
     decimal MaximumCaptureSeconds = 60)
 {
-    public const string CommandStartId = "voice.command-start-wait";
-    public const string ReplyStartId = "voice.reply-start-wait";
-    public const string TrailingSilenceId = "voice.trailing-silence";
-    public const string MaximumCaptureId = "voice.maximum-capture";
+    public const string CommandStartId = "settings.speech-audio.input.command-start-wait";
+    public const string ReplyStartId = "settings.speech-audio.input.reply-start-wait";
+    public const string TrailingSilenceId = "settings.speech-audio.input.trailing-silence";
+    public const string MaximumCaptureId = "settings.speech-audio.input.maximum-capture";
     public static VoiceCaptureTiming Default { get; } = new(5, 15, 1);
     public TimeSpan CommandStart => ToDuration(CommandStartSeconds);
     public TimeSpan ReplyStart => ToDuration(ReplyStartSeconds);

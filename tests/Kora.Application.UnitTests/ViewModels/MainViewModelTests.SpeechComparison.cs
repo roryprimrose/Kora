@@ -24,7 +24,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture();
         f.ViewModel.SpeechComparisonPhrase.Should().BeEmpty();
         f.ViewModel.SpeechComparisonPhrase = "ignored";
-        f.ViewModel.SpeechComparisonStatus.Should().Contain("unavailable");
+        f.ViewModel.SpeechComparisonStatus.Should().Be("Speech setup comparison isn't available in this app instance. There is no available setup action here.");
         f.ViewModel.SpeechComparisonProfiles.Should().BeEmpty();
         f.ViewModel.SpeechComparisonResults.Should().BeEmpty();
         f.ViewModel.CanTestSpeechComparison.Should().BeFalse();
@@ -90,13 +90,13 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSettingsSectionNavigation(navigation);
         if (enableConversationExecution)
         {
-            await f.RunAsync("review conversations.execution-maximum to 1");
+            await f.RunAsync("review settings.responses.execution.execution-maximum to 1");
             f.ViewModel.CanConfirmConversationExecution.Should().BeTrue();
         }
         var listening = f.ViewModel.IsVoiceEnabled;
         var preference = f.AudioPreferences.MicrophoneId;
         var audits = f.Audit.Events.Count;
-        var phrase = enableConversationExecution ? "Kora confirm conversations.execution-maximum" : "Kora confirm delete";
+        var phrase = enableConversationExecution ? "Kora confirm settings.responses.execution.execution-maximum" : "Kora confirm delete";
         f.ViewModel.SpeechComparisonPhrase = phrase;
         runtime.Capture = (_, _, _) => Task.FromResult(new Kora.Core.Voice.SpeechComparisonObservation(
             phrase, TimeSpan.FromMilliseconds(10)));

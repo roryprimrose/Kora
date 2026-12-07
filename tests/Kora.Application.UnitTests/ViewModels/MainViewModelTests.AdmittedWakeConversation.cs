@@ -456,7 +456,7 @@ public sealed partial class MainViewModelTests
         first.Result.SetResult(new("compare these plans", 1, first.Binding.Generation));
         await stage.NextAsync();
         f.ViewModel.ResponseTitle.Should().Be("Model request unavailable.");
-        f.ViewModel.ResponseBody.Should().StartWith("Nothing was sent.");
+        f.ViewModel.ResponseBody.Should().Be("This command has no model-answer route outside a conversation. Open a conversation and send your request there, or use a built-in command. Nothing was sent.");
 
         await f.ViewModel.ToggleListeningCommand.ExecuteAsync();
         await voice.Completion;

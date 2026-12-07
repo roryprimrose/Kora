@@ -147,7 +147,7 @@ internal sealed partial class EvidenceViewModel
         answerCancellation = cancellation;
         answering = true;
         answerConfirmed = true;
-        answerStatus = "One local request in progress. Cancel closes disclosure; resource ownership remains until actual join.";
+        answerStatus = "One local request is running. Cancel closes its disclosure; resources stay owned until the work finishes stopping.";
         NotifyEvidenceAnswer();
         bool Current() => revision == answerRevision && admitted();
         using var activity = HostActivity.BeginRoot(review.Original, HostActivityLayer.Desktop, HostOperation.Request);
@@ -169,7 +169,7 @@ internal sealed partial class EvidenceViewModel
         {
             Failure(logger, exception.GetType().Name);
             RetireEvidenceAnswer();
-            answerStatus = "Unavailable or unconfirmed: inspect Sessions without retry. No answer or rollback is claimed.";
+            answerStatus = "The operation is unavailable or could not be confirmed. Inspect Sessions before another request. No answer or undo is confirmed.";
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally
@@ -187,7 +187,7 @@ internal sealed partial class EvidenceViewModel
             || !review.Records.TryGetValue(citation, out var text))
         {
             RetireEvidenceAnswer();
-            answerStatus = "Unavailable: this citation is not admitted in the current immutable page. No source was read.";
+            answerStatus = "This citation is unavailable because it is not allowed on the current fixed page. No source was read; no safe opening is available from this citation.";
             Failure(logger, nameof(InvalidDataException));
             NotifyEvidenceAnswer();
             return;
@@ -234,7 +234,7 @@ internal sealed partial class EvidenceViewModel
         catch (AggregateException exception)
         {
             Failure(logger, exception.GetType().Name);
-            answerStatus = "Cancellation notification failed. The review was retired; resource ownership remains until actual join.";
+            answerStatus = "The cancellation notice failed. The review is no longer valid; resources stay owned until the work finishes stopping. Cancellation is not confirmed by this notice.";
             NotifyEvidenceAnswer();
         }
     }

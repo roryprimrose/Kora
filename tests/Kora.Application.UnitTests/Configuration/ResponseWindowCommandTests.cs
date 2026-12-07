@@ -38,8 +38,8 @@ public sealed class ResponseWindowCommandTests
     [InlineData("please keep responses visible")]
     [InlineData("tell me about keep responses visible")]
     [InlineData("keep that on top")]
-    [InlineData("set responses.default-mode to Hybrid")]
-    [InlineData("set appearance.theme to dark")]
+    [InlineData("set settings.responses.output.default-mode to Hybrid")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark")]
     public void UnrelatedOrUnaddressedTextDoesNotMatch(string input)
     {
         ResponseWindowCommand.Parse(input, "Kora").Should().BeNull();
@@ -48,11 +48,11 @@ public sealed class ResponseWindowCommandTests
     [Theory]
     [InlineData("list response window")]
     [InlineData("get response-window")]
-    [InlineData("status response-window.topmost please")]
-    [InlineData("set response-window.topmost to yes")]
-    [InlineData("set response-window.escape-hides to true")]
+    [InlineData("status settings.appearance.response-window.topmost please")]
+    [InlineData("set settings.appearance.response-window.topmost to yes")]
+    [InlineData("set settings.appearance.response-window.escape-hides to true")]
     [InlineData("set escape hides kora to always")]
-    [InlineData("reset response-window.always-show and topmost")]
+    [InlineData("reset settings.appearance.response-window.always-show and topmost")]
     [InlineData("get response window position")]
     [InlineData("status response window topmost now")]
     [InlineData("set response window topmost")]
@@ -61,9 +61,9 @@ public sealed class ResponseWindowCommandTests
     [InlineData("allow responses to hide now")]
     [InlineData("keep response window on top of every application forever")]
     [InlineData("stop keeping response window on top and reset position")]
-    [InlineData("set response-window.always-show to false\n")]
-    [InlineData("Kora,\tget response-window.topmost")]
-    [InlineData("set response-window.topmost to tr\u0000ue")]
+    [InlineData("set settings.appearance.response-window.always-show to false\n")]
+    [InlineData("Kora,\tget settings.appearance.response-window.topmost")]
+    [InlineData("set settings.appearance.response-window.topmost to tr\u0000ue")]
     public void MalformedReservedInputClarifiesWithoutPartialMatch(string input)
     {
         ResponseWindowCommand.Parse(input, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
@@ -72,9 +72,9 @@ public sealed class ResponseWindowCommandTests
     [Fact]
     public void OversizeReservedInputClarifiesWithoutTruncation()
     {
-        ResponseWindowCommand.Parse("set response-window.topmost to " + new string('x', 256), "Kora")!
+        ResponseWindowCommand.Parse("set settings.appearance.response-window.topmost to " + new string('x', 256), "Kora")!
             .Operation.Should().Be(AppearanceCommandOperation.Clarify);
-        var exact = "get response-window.topmost";
+        var exact = "get settings.appearance.response-window.topmost";
         ResponseWindowCommand.Parse(exact.PadRight(256), "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Get);
         ResponseWindowCommand.Parse(exact.PadRight(257), "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
     }

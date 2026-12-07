@@ -26,7 +26,7 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
-    private const string CollectionAnswer = "set appearance.theme to dark\nset work.active-deadline-minutes to 10\nset speech.playback-volume to 0";
+    private const string CollectionAnswer = "set settings.appearance.theme-and-reading.theme to dark\nset settings.sessions.execution.active-deadline-minutes to 10\nset settings.speech-audio.output.playback-volume to 0";
 
     [Theory]
     [InlineData(false)]
@@ -124,8 +124,8 @@ public sealed partial class SessionsConversationTests
             var text = invalid switch
             {
                 "unknown" => CollectionAnswer + "\nreset unknown.setting",
-                "duplicate" => CollectionAnswer + "\nreset appearance.theme",
-                "malformed" => CollectionAnswer + "\nset speech.summary-words to 00",
+                "duplicate" => CollectionAnswer + "\nreset settings.appearance.theme-and-reading.theme",
+                "malformed" => CollectionAnswer + "\nset settings.speech-audio.output.summary-words to 00",
                 "oversize" => CollectionAnswer + "\n" + new string('x', 3073),
                 _ => CollectionAnswer + "\nI saved all of these.",
             };

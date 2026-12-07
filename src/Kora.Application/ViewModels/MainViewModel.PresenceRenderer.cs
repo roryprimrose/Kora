@@ -10,7 +10,7 @@ public sealed partial class MainViewModel
         Array.AsReadOnly<PresenceRendererChoice>([new("Standard", false), new("Experimental", true)]);
     private bool isNativePresenceRenderer;
     private bool nativePresenceRendererObserved;
-    private string presenceRendererStatus = "Animation mode has not been checked yet.";
+    private string presenceRendererStatus = "Animation mode hasn't been checked yet. Its status will appear when the current window's renderer reports it.";
 
     public IReadOnlyList<PresenceRendererChoice> PresenceRenderers => RendererChoices;
 

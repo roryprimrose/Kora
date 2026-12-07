@@ -7,11 +7,11 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class QuietHoursCommandTests
 {
     [Theory]
-    [InlineData("get notices.quiet-hours", AppearanceCommandOperation.Get)]
-    [InlineData("set notices.quiet-hours to Off", AppearanceCommandOperation.Set)]
-    [InlineData("set notices.quiet-hours to weekly Mon,Fri 22:00 06:00 UTC", AppearanceCommandOperation.Set)]
-    [InlineData("reset notices.quiet-hours", AppearanceCommandOperation.Reset)]
-    [InlineData("Nova, get notices.quiet-hours", AppearanceCommandOperation.Get)]
+    [InlineData("get settings.speech-audio.quiet-hours.quiet-hours", AppearanceCommandOperation.Get)]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to Off", AppearanceCommandOperation.Set)]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Fri 22:00 06:00 UTC", AppearanceCommandOperation.Set)]
+    [InlineData("reset settings.speech-audio.quiet-hours.quiet-hours", AppearanceCommandOperation.Reset)]
+    [InlineData("Nova, get settings.speech-audio.quiet-hours.quiet-hours", AppearanceCommandOperation.Get)]
     public void ExactCommandsAndCurrentNameShareTypedValidation(string text, AppearanceCommandOperation operation)
     {
         var command = QuietHoursCommand.Parse(text, "Nova")!;
@@ -22,8 +22,8 @@ public sealed class QuietHoursCommandTests
     }
 
     [Theory]
-    [InlineData("confirm notices.quiet-hours", true)]
-    [InlineData("cancel notices.quiet-hours", false)]
+    [InlineData("confirm settings.speech-audio.quiet-hours.quiet-hours", true)]
+    [InlineData("cancel settings.speech-audio.quiet-hours.quiet-hours", false)]
     public void ConfirmationIsSeparateAndExact(string text, bool decision)
     {
         QuietHoursCommand.Parse(text, "Kora")!.ReviewDecision.Should().Be(decision);
@@ -32,12 +32,12 @@ public sealed class QuietHoursCommandTests
     }
 
     [Theory]
-    [InlineData("set notices.quiet-hours to Off and enable listening")]
-    [InlineData("get notices.quiet-hours now")]
-    [InlineData("set notices.quiet-hours to weekdays nine to five")]
-    [InlineData("set notices.quiet-hours to weekly Mon 09:00 10:00 missing-zone")]
-    [InlineData("confirm notices.quiet-hours and approve")]
-    [InlineData("get notices.quiet-hours\n")]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to Off and enable listening")]
+    [InlineData("get settings.speech-audio.quiet-hours.quiet-hours now")]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to weekdays nine to five")]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon 09:00 10:00 missing-zone")]
+    [InlineData("confirm settings.speech-audio.quiet-hours.quiet-hours and approve")]
+    [InlineData("get settings.speech-audio.quiet-hours.quiet-hours\n")]
     public void InvalidTargetedInputClarifiesWithoutSettingAnything(string text)
     {
         var command = QuietHoursCommand.Parse(text, "Kora")!;
@@ -47,8 +47,8 @@ public sealed class QuietHoursCommandTests
     }
 
     [Theory]
-    [InlineData("get notices.quiet-hours-other")]
-    [InlineData("Aria, confirm notices.quiet-hours")]
+    [InlineData("get settings.speech-audio.quiet-hours.quiet-hours-other")]
+    [InlineData("Aria, confirm settings.speech-audio.quiet-hours.quiet-hours")]
     [InlineData("tell me the time")]
     public void OtherNamesAndOtherCommandsAreNotScheduleAuthority(string text)
     {
@@ -58,9 +58,9 @@ public sealed class QuietHoursCommandTests
     [Fact]
     public void OversizeAndControlCharactersCannotReachASetter()
     {
-        QuietHoursCommand.Parse("set notices.quiet-hours to " + new string('x', 40_000), "Kora")!.Operation
+        QuietHoursCommand.Parse("set settings.speech-audio.quiet-hours.quiet-hours to " + new string('x', 40_000), "Kora")!.Operation
             .Should().Be(AppearanceCommandOperation.Clarify);
-        QuietHoursCommand.Parse("get notices.quiet-hours\t", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
-        QuietHoursCommand.Parse("set notices.quiet-hours to Off", "Kora")!.Value.Should().Be(QuietHoursSchedule.Off);
+        QuietHoursCommand.Parse("get settings.speech-audio.quiet-hours.quiet-hours\t", "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        QuietHoursCommand.Parse("set settings.speech-audio.quiet-hours.quiet-hours to Off", "Kora")!.Value.Should().Be(QuietHoursSchedule.Off);
     }
 }

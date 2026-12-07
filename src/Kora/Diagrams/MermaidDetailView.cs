@@ -38,7 +38,7 @@ internal sealed class MermaidDetailView : StackPanel, IAsyncDisposable
         {
             session.Cancel();
             preview.Children.Clear();
-            status.Text = "Diagram cancellation requested; worker ownership retained until joined. Exact source remains available.";
+            status.Text = "Diagram cancellation requested; the worker stays owned until it finishes. Exact source remains available.";
         };
         diagrams.SelectionChanged += (_, _) =>
         {
@@ -76,19 +76,19 @@ internal sealed class MermaidDetailView : StackPanel, IAsyncDisposable
         render.IsEnabled = false;
         cancel.IsEnabled = true;
         diagrams.IsEnabled = false;
-        status.Text = "Rendering bounded native Mermaid; no browser, scripts, network, plugins or host bridge.";
+        status.Text = "Rendering the Mermaid diagram within the native renderer's limits. No browser, scripts, network, plugins or host bridge are used.";
         try
         {
             var result = await session.StartAsync(source.Text, () => !retired && admitted());
             if (retired || !admitted()) { Retire(); return; }
             if (result is null)
             {
-                status.Text = "Diagram cancelled and worker joined; no late diagram published. Exact source remains available.";
+                status.Text = "Diagram cancelled and the worker has finished; no late diagram published. Exact source remains available.";
                 return;
             }
             status.Text = result.Failure == MermaidFailure.None
                 ? $"Rendered {MermaidProfile.Name} passive native subset. Exact diagram source follows; document Find/copy remain unchanged."
-                : $"{MermaidProfile.Name}: {result.Failure}; exact source fallback. Nothing was truncated or enabled.";
+                : $"{MermaidProfile.Name}: {result.Failure}; the unchanged source is shown instead. Nothing was truncated or enabled.";
             var native = result.Drawing is { } drawing ? MermaidNativeDrawing.Create(drawing) : null;
             if (retired || !admitted()) { Retire(); return; }
             if (native is not null) { preview.Children.Add(native); }

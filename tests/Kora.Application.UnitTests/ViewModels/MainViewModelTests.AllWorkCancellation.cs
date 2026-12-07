@@ -126,7 +126,7 @@ public sealed partial class MainViewModelTests
         operation.IsCompleted.Should().BeFalse();
         joined.SetException(new IOException("Synthetic resource uncertainty."));
         (await operation).Outcome.Should().Be(AllWorkStopOutcome.PartialUnconfirmed);
-        f.ViewModel.ResponseTitle.Should().Be("Stop all work unconfirmed.");
+        f.ViewModel.ResponseTitle.Should().Be("Stopping all work couldn't be confirmed.");
         f.ViewModel.BindAllWorkStop((_, _, _) => Task.FromResult(new AllWorkStopResult(AllWorkStopOutcome.NothingToStop)));
         (await f.ViewModel.StopAllWorkAsync(token: TestContext.Current.CancellationToken)).Outcome.Should().Be(AllWorkStopOutcome.NothingToStop);
     }

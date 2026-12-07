@@ -55,7 +55,7 @@ internal sealed partial class SessionsViewModel
             _ => await memories!.AdmitSessionCopyAsync(review, lifetime.Token),
         };
         conversationStatus = result.Outcome != MemoryOutcome.Succeeded
-            ? "Kora couldn't copy the memory (" + result.Outcome + ", " + result.Reason + "). Check your device memories before trying again."
+            ? $"{AssistantNameDisplay.Current.Name} couldn't copy the memory (" + result.Outcome + ", " + result.Reason + "). Check your device memories before trying again."
             : operation == MemoryOperation.Admit
                 ? string.Empty
                 : operation == MemoryOperation.Propose
@@ -77,7 +77,7 @@ internal sealed partial class SessionsViewModel
     {
         Failure(logger, exception.GetType().Name);
         if (closed || !access.CanInspect) { return; }
-        conversationStatus += " Kora couldn't show the memory copy. Check your device memories to see whether it was saved.";
+        conversationStatus += $" {AssistantNameDisplay.Current.Name} couldn't show the memory copy. Check your device memories to see whether it was saved.";
         NotifyConversation();
     }
 

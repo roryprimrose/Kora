@@ -40,7 +40,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var appearance = new AppearanceConfigurationService(preferences, audit,
                 NullLogger<AppearanceConfigurationService>.Instance);
-            var adapter = new AppearanceAnswerAdapter("set appearance.theme to dark");
+            var adapter = new AppearanceAnswerAdapter("set settings.appearance.theme-and-reading.theme to dark");
             await using var composed = new Composition(f, adapter: adapter);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -169,7 +169,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var speech = new SpeechConfigurationService(preferences, catalogue, audit, NullLogger<SpeechConfigurationService>.Instance);
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
-            var adapter = new SummaryAnswerAdapter("set speech.voice to kokoro / shared");
+            var adapter = new SummaryAnswerAdapter("set settings.speech-audio.output.voice to kokoro / shared");
             await using var composed = new Composition(f, adapter: adapter);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

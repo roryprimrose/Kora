@@ -38,21 +38,22 @@ internal sealed partial class SessionsViewModel
             RequireOrdinaryDeadlineNativeInput(originalInput);
             using var review = ordinaryDeadlineSuggestionReview ?? throw new InvalidOperationException("Review the exact deadline answer first.");
             ordinaryDeadlineSuggestionReview = null;
+            var feedbackSource = CaptureConversationFeedbackSource();
             try
             {
                 var saved = await (confirmOrdinaryDeadlineSuggestion
                     ?? throw new InvalidOperationException("Deadline confirmation is unavailable."))(review, lifetime.Token);
-                conversationStatus = saved
-                    ? string.Empty
-                    : UnconfirmedOrdinaryDeadlineSave;
+                SetConversationSettingsResult(saved, string.Empty, UnconfirmedOrdinaryDeadlineSave,
+                    "settings.sessions.execution.active-deadline-minutes", "Open Check-in time", feedbackSource);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
-            { throw new InvalidOperationException(UnconfirmedOrdinaryDeadlineSave, exception); }
+            { throw new ConversationSettingsFeedbackException(UnconfirmedOrdinaryDeadlineSave,
+                "settings.sessions.execution.active-deadline-minutes", "Open Check-in time", feedbackSource, exception); }
             finally { CancelOrdinaryDeadlineSuggestion(); }
         });
     }
 
-    private const string UnconfirmedOrdinaryDeadlineSave = "Kora isn't sure the check-in time change was saved. Check Settings before trying again.";
+    private const string UnconfirmedOrdinaryDeadlineSave = "The Check-in time change may have been saved, but it could not be confirmed. Check the current value in Check-in time before changing it again.";
 
     private static void RequireOrdinaryDeadlineNativeInput(HostActivity? originalInput)
     {

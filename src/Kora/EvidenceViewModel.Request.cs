@@ -16,11 +16,11 @@ internal sealed partial class EvidenceViewModel
         {
             if (page.Records.Count == 0)
             {
-                return "Selected request evidence is missing or removed, or its source is unavailable. No pending, terminal success or current execution state is inferred.";
+                return "The selected request evidence is missing, removed or unavailable. Its current work state and final outcome cannot be determined from this evidence. No safe action on that work is available from this message.";
             }
             if (page.Status is not EvidencePageStatus.Available || page.UnavailableSources.Count > 0)
             {
-                return "Request evidence unavailable or incomplete. No terminal outcome or current execution state is inferred.";
+                return "The request evidence is unavailable or incomplete. Its current work state and final outcome cannot be determined. No safe action on that work is available from this message.";
             }
             var events = page.Records;
             var requested = events.Any(record => record.Audit?.Outcome == SecurityAuditOutcome.Requested
@@ -28,11 +28,11 @@ internal sealed partial class EvidenceViewModel
             var terminals = events.Where(record => record.Audit is { Outcome: not SecurityAuditOutcome.Requested })
                 .Select(record => record.Audit!.Outcome.ToString()).Distinct(StringComparer.Ordinal).ToArray();
             return SourceDisclosure(subject) + " "
-                + (requested ? "Requested evidence retained. " : "Requested evidence not retained on this page. ")
-                + (terminals.Length > 0 ? "Recorded terminal outcome: " + string.Join(", ", terminals) + ". "
-                    : "No terminal retained on this page: pending or missing evidence, not proof of running work. ")
-                + (page.Cursor is not null ? "Incomplete bounded snapshot; use Next page. " : string.Empty)
-                + "Select an event to inspect its exact outcome, reason and retention; related diagnostics are separate, not authority.";
+                + (requested ? "Evidence of the request is saved. " : "Evidence of the request is not saved on this page. ")
+                + (terminals.Length > 0 ? "Saved final outcomes: " + string.Join(", ", terminals) + ". "
+                    : "No final outcome is saved on this page. It may be pending or missing; this does not prove the work is running. ")
+                + (page.Cursor is not null ? "The snapshot is incomplete; choose Next page. " : string.Empty)
+                + "Select an event to inspect its exact outcome, reason and retention. Related diagnostics are separate and give no permission to act.";
         }
         if (selected is null)
         {
@@ -44,7 +44,7 @@ internal sealed partial class EvidenceViewModel
         }
         if (!IsTypedRequest(selected))
         {
-            return "Diagnostic correlation only, not a canonical audit outcome. Parent and explicit links are bounded observations; missing evidence is not success.";
+            return "This shows diagnostic correlation only, not an authoritative audit outcome. Parent and explicit links show only the records checked here. Missing evidence is not success.";
         }
         var audit = selected.Audit!;
         var requestedAudit = selected.AuthorityProvenance?.RequestedAudit;
@@ -53,9 +53,9 @@ internal sealed partial class EvidenceViewModel
             + audit.Outcome + (audit.ReasonCode is null ? "." : " (" + audit.ReasonCode + ").")
             + " Retention: " + selected.Retention + ". "
             + (audit.Outcome == SecurityAuditOutcome.Requested
-                ? "Terminal not inspected; pending or unavailable evidence is not success. " : string.Empty)
-            + "Read request outcomes freshly resolves this exact session, host request and audit correlation, without the search filters. "
-            + "Inspect related diagnostics separately to follow recorded causal segments; this never grants execution or approval.";
+                ? "The final outcome has not been inspected. Pending or unavailable evidence is not success. " : string.Empty)
+            + "Read request outcomes freshly checks this exact session, host request and audit correlation, without the search filters. "
+            + "Inspect related diagnostics separately to follow the recorded connections. Neither read grants permission to run or approve anything.";
     }
 
     private static string SourceDisclosure(EvidenceRecord record) =>

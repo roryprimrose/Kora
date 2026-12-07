@@ -31,7 +31,7 @@ public sealed class SpeechTextConfigurationService(
                 held ? "unavailable" : saved is null ? "default" : "saved", !held,
                 held ? "Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair."
                     : saved == SpeechTextMode.CurrentSentence
-                        ? "CurrentSentence is a saved request, not alignment readiness. Sentence captions are unavailable without exact-profile qualified playback evidence; the complete answer remains visual."
+                        ? "CurrentSentence is a saved request, not alignment readiness. Sentence captions are unavailable without exact-profile qualified playback evidence; the complete answer remains on screen."
                         : null,
                 savedOptions, held ? null : savedOptions ?? SpeechCaptionOptions.Default);
         }

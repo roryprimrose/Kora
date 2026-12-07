@@ -8,11 +8,11 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
-    [InlineData("owner", "another copy of Kora is in charge")]
-    [InlineData("session-locked", "Windows says this PC is locked")]
-    [InlineData("observed-locked", "Windows says this PC is locked")]
+    [InlineData("owner", "Kora hasn't confirmed ownership of this app instance. Use the instance that owns the session; private windows stay closed until ownership is confirmed.")]
+    [InlineData("session-locked", "Windows reports that this PC is locked, so Kora keeps private windows closed until it is unlocked. Return to an unlocked Windows session before opening private content.")]
+    [InlineData("observed-locked", "Windows reports that this PC is locked, so Kora keeps private windows closed until it is unlocked. Return to an unlocked Windows session before opening private content.")]
     [InlineData("call", "You're in a call")]
-    [InlineData("other", "Kora can't confirm it's safe to show private content right now.")]
+    [InlineData("other", "Kora can't confirm that private content can be shown safely. Keep private windows closed until Windows privacy and ownership are confirmed.")]
     public async Task A_private_window_that_cannot_open_says_why_in_plain_words(string reason, string expected)
     {
         var f = await Fixture.CreateInitializedAsync();

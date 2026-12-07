@@ -19,7 +19,7 @@ internal sealed partial class SessionsViewModel
     private bool contentOpening;
     private bool observingContentSources;
     private ConversationPage? locatedContentPage;
-    private string contentSearchStatus = "Search your messages and Kora's answers across all conversations.";
+    private string? contentSearchStatus;
 
     public string ContentQuery
     {
@@ -37,7 +37,7 @@ internal sealed partial class SessionsViewModel
 
     public IReadOnlyList<ContentMatch> ContentMatches =>
         !closed && access.CanInspect && contentControl == access.ControlRevision ? contentMatches : [];
-    public string ContentSearchStatus => contentSearchStatus;
+    public string ContentSearchStatus => contentSearchStatus ?? $"Search your messages and {AssistantNameDisplay.Current.Name}'s answers across all conversations.";
     public bool CanSearchContent => CanRead && conversation is not null && !contentSearching && !contentOpening;
     public bool CanNextContentSearch => CanSearchContent && contentControl == access.ControlRevision
         && contentPosition is { Complete: false };
@@ -65,7 +65,7 @@ internal sealed partial class SessionsViewModel
         if (next && !CanNextContentSearch)
         {
             ClearContentSearch();
-            contentSearchStatus = "Kora can't continue this search. Search again.";
+            contentSearchStatus = $"{AssistantNameDisplay.Current.Name} can't continue this search. Search again.";
             NotifyContentSearch();
             return;
         }
@@ -131,10 +131,10 @@ internal sealed partial class SessionsViewModel
             {
                 RetireContentSearch();
                 contentSearchStatus = exception is ArgumentException
-                    ? "Kora can't search for that. Use up to 32 words and no more than 256 characters, then search again."
+                    ? $"{AssistantNameDisplay.Current.Name} can't search for that. Use up to 32 words and no more than 256 characters, then search again."
                     : exception is OperationCanceledException
                         ? "Search stopped."
-                        : "Kora couldn't finish the search. Search again.";
+                        : $"{AssistantNameDisplay.Current.Name} couldn't finish the search. Search again.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
@@ -206,7 +206,7 @@ internal sealed partial class SessionsViewModel
             {
                 RevokeLocatedContent(match.Target.Authority.SessionId);
                 RetireContentSearch();
-                contentSearchStatus = "That match or its conversation changed, so Kora didn't open it. Search again.";
+                contentSearchStatus = $"That match or its conversation changed, so {AssistantNameDisplay.Current.Name} didn't open it. Search again.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);

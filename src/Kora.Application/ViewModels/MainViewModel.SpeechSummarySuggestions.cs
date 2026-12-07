@@ -72,21 +72,22 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task PinSpeechSummarySuggestionAsync(ConversationSubmissionReceipt receipt, Func<bool> sourceCurrent,
+    private async Task<bool> PinSpeechSummarySuggestionAsync(ConversationSubmissionReceipt receipt, Func<bool> sourceCurrent,
         SessionWorkspaceService workspace)
     {
         RetireSpeechSummarySuggestions();
         var message = receipt.Message;
         message.Validate();
-        if (message.AssistantResponse is null) { return; }
+        if (message.AssistantResponse is null) { return true; }
         var binding = speechSuggestionBinding;
-        if (binding is null) { return; }
+        if (binding is null) { return true; }
         var target = await workspace.ReadExactMetadataAsync(message.Request.SessionId, CancellationToken.None);
         if (!sourceCurrent() || target.Authority.Generation != message.Generation || !target.Authority.IsActive
             || (target.Metadata?.Revision.Value ?? 0) != message.ExecutionMetadataRevision
             || !ReferenceEquals(binding, speechSuggestionBinding))
-        { throw new InvalidOperationException("The exact successful submission receipt is no longer current."); }
+        { return false; }
         pinnedSpeechSuggestion = new(target, message, sourceCurrent, binding);
+        return true;
     }
 
     private void RetireSpeechSummarySuggestions()
@@ -182,8 +183,9 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Reviewing an exact retained speech limit suggestion");
             if (!disposed && IsHostInputEligible)
             {
-                ShowFailure("Speech limit change unconfirmed.", exception.Message
-                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.");
+                ShowFailure("Speech limit change unconfirmed.", "The cause is unknown."
+                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open speech output", "settings.speech-audio.output")]);
             }
         }
     }

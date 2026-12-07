@@ -81,7 +81,7 @@ public sealed class FolderAnswerWindowTests
                 if (change is "confirm")
                 {
                     model.Target!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
-                    Status(window).Text.Should().Contain("Unavailable");
+                    Status(window).Text.Should().Contain("No answer is confirmed. Check source permission, the question and the local runtime before a fresh review; do not repeat automatically.");
                     Confirm(window).IsEnabled.Should().BeFalse();
                 }
             }
@@ -193,9 +193,9 @@ public sealed class FolderAnswerWindowTests
                 Candidates(window).SelectedItems!.Add(actual!.Search.Citations[0]);
                 Candidates(window).SelectedItems!.Add(actual.Search.Citations[1]);
                 await Press(window, "Review only chosen folder excerpts");
-                Status(window).Text.Should().Contain("REVIEW NEEDED").And.Contain("2 selected excerpts")
+                Status(window).Text.Should().Contain("Review needed.").And.Contain("Only your chosen excerpts will be used: 2 excerpts")
                     .And.Contain(actual!.ExcerptUtf8Bytes.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                    .And.Contain("bounded retrieval omitted other matches: True");
+                    .And.Contain("retrieval omitted other matches: True");
                 Rows(window).ItemsSource.Should().NotBeNull();
                 Confirm(window).IsEnabled.Should().BeTrue();
                 await Press(window, Confirm(window).Content!.ToString()!);
@@ -262,9 +262,9 @@ public sealed class FolderAnswerWindowTests
                 Candidates(window).SelectedItems!.Add(retrieved.Search.Citations[1]);
                 await Press(window, "Review only chosen folder excerpts");
                 Status(window).Text.Should().Contain("Original question (unchanged):\nalpha?")
-                    .And.Contain("1 selected excerpts").And.Contain("User omitted 1")
-                    .And.Contain("32768").And.Contain("16384").And.Contain("not renewed")
-                    .And.Contain("Choice is not risk approval").And.Contain("full folder");
+                    .And.Contain("Only your chosen excerpts will be used: 1 excerpts").And.Contain("You omitted 1")
+                    .And.Contain("32768").And.Contain("16384").And.Contain("Choosing excerpts does not extend the deadline")
+                    .And.Contain("Choosing excerpts is not risk approval").And.Contain("whole folder");
                 Rows(window).ItemsSource!.Cast<LocalFileCitation>().Should().Equal(retrieved.Search.Citations[1]);
                 answers.Should().Be(0);
                 await Press(window, Confirm(window).Content!.ToString()!);

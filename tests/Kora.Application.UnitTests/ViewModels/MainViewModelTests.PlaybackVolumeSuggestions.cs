@@ -24,7 +24,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = "set speech.playback-volume to " + percent.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        model.Answer = "set settings.speech-audio.output.playback-volume to " + percent.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await SubmitSpeechSuggestion(f, store, sourceVoice);
         var retained = store.RequestMessage;
         f.TextToSpeech.ClearSpokenResponse();
@@ -76,7 +76,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = "set speech.playback-volume to 30";
+        model.Answer = "set settings.speech-audio.output.playback-volume to 30";
         await SubmitSpeechSuggestion(f, store, voice: true);
         f.TextToSpeech.ClearSpokenResponse();
         if (loss is not "confirm-first") { await f.RunAsync("review volume suggestion"); }
@@ -84,7 +84,7 @@ public sealed partial class MainViewModelTests
         if (loss is "unprefixed") { await f.RaiseActivatedTranscriptAsync("confirm volume change", 1); }
         if (loss is "call") { f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; }
         if (loss is "source") { store.RequestMessage = store.RequestMessage! with { Body = "different retained source" }; }
-        if (loss is "settings") { await f.RunAsync("set speech.playback-volume to 50"); }
+        if (loss is "settings") { await f.RunAsync("set settings.speech-audio.output.playback-volume to 50"); }
         if (loss is "owner") { f.ViewModel.BindCallOwnershipGate(() => false); }
         if (loss is "privacy") { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 2 }; }
         if (loss is "rebind") { BindSpeechSuggestions(f); }
@@ -138,10 +138,10 @@ public sealed partial class MainViewModelTests
         var (store, model) = BindSpeechSuggestions(f);
         model.Answer = failure switch
         {
-            "noncanonical" => "set speech.playback-volume to 030",
-            "foreign" => "set speech.windows-rate to 1",
-            "range" => "set speech.playback-volume to 101",
-            _ => "set speech.playback-volume to 30",
+            "noncanonical" => "set settings.speech-audio.output.playback-volume to 030",
+            "foreign" => "set settings.speech-audio.output.windows-rate to 1",
+            "range" => "set settings.speech-audio.output.playback-volume to 101",
+            _ => "set settings.speech-audio.output.playback-volume to 30",
         };
         await SubmitSpeechSuggestion(f, store, voice: false);
         await f.RunAsync("review volume suggestion");
@@ -175,7 +175,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f, bindSpeech: false);
-        model.Answer = "set speech.playback-volume to 30";
+        model.Answer = "set settings.speech-audio.output.playback-volume to 30";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         using var input = HostActivity.BeginRoot(new(new(Guid.NewGuid()), message.Request.SessionId,
@@ -229,7 +229,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = "set speech.playback-volume to 30";
+        model.Answer = "set settings.speech-audio.output.playback-volume to 30";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         using var input = HostActivity.BeginRoot(new(new(Guid.NewGuid()), message.Request.SessionId,

@@ -107,7 +107,7 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         }
         var panel = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
         panel.Children.Add(new TextBlock { Text = "Read the conversation and list session memories in Sessions first, then open this selection. "
-            + "Select whole messages, ONE enabled instruction, and admitted SESSION memories. Empty lists require an explicit fresh source read; nothing is recalled automatically.",
+            + "Choose whole messages, one enabled instruction and session memories that passed the required checks. If a list is empty, explicitly read that source again; nothing is recalled automatically.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         foreach (var control in new Control[] { new TextBlock { Text = "Whole earlier USER / ASSISTANT messages" }, history,
             new TextBlock { Text = "Enabled owned instruction" }, instructions, new TextBlock { Text = "Observed SESSION memory metadata" }, memories,

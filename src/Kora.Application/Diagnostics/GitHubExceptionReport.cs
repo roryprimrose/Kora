@@ -23,15 +23,15 @@ public sealed class GitHubExceptionReport
     public string Title => "Exception: " + Signature.ExceptionType;
     public string Body => CreateBody([]);
     public const string NewIssueVoiceReadback = "Open a new GitHub issue in roryprimrose/Kora prefilled with this exception report. "
-        + "The full report and exact address are shown in the native review, not spoken. "
+        + "The full report and exact address are shown in the on-screen review, not spoken. "
         + "The fingerprint lookup is repeated before opening; only the fingerprint goes to api.github.com for that check. "
         + "Opening sends the complete reviewed report to GitHub and your external browser, which may retain or sync it. "
-        + "Nothing is posted by Kora. Review and select Create on GitHub to publish. Kora cannot recall a handed-off report.";
+        + "I do not post anything. Review and select Create on GitHub to publish. I cannot recall a handed-off report.";
     public const string Disclosure = "Only the fingerprint is sent during duplicate lookup. "
         + "Opening a new issue sends the exact reviewed report in the URL to GitHub and your external browser, which may retain it in history or sync it. "
         + "A GitHub account is required to post. Review and select Create on GitHub to publish; opening the browser does not submit an issue. "
         + "Public issues can be indexed, copied or emailed; deletion cannot recall those copies. No raw logs, exception messages, conversation content or local identifiers are attached. "
-        + "Method names can still identify installed components; inspect the stack before sharing. Kora cannot close the external browser or recall a handed-off report.";
+        + "Method names can still identify installed components; inspect the stack before sharing. I cannot close the external browser or recall a handed-off report.";
 
     public string CreateBody(IReadOnlyList<GitHubIssueMatch> related)
     {

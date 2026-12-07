@@ -63,7 +63,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ConfirmSpeechInputCommand.ExecuteAsync();
         configuration.Get().Effective!.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
         fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Local name wake and Windows activated commands.")
-            .And.Contain("Kora checks the wake files");
+            .And.Contain("I check the wake files, the assistant name and the microphone each time you speak.");
         // Listening was on before the rename, so it resumed with the new name without Enable listening. A confirmed
         // profile applies from the next listening start, so restart listening to use it.
         stage.OpenCount.Should().Be(2);
@@ -531,7 +531,7 @@ public sealed partial class MainViewModelTests
         await voice.Completion;
         fixture.ViewModel.ResponseTitle.Should().Be("Listening stopped.");
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.ListeningStatus.Should().Contain("Select Enable listening to try again.");
+        fixture.ViewModel.ListeningStatus.Should().Be("Listening stopped after a problem. Select Enable listening to check whether listening can resume.");
         fixture.ViewModel.Dispose();
         voice.RequireExplicitRecovery();
         fixture.ViewModel.ResponseTitle.Should().Be("Listening stopped.");

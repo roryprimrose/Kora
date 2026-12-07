@@ -8,7 +8,7 @@ namespace Kora.Application.Dependencies;
 public sealed class ModelHandoffPresentation(ModelProviderHandoffWorkflow workflow)
 {
     public const string GateDisclosure = "Exact context review only. This offer has no admitted execution continuation. Approval is not runtime, account or final-request egress authority. This review sends and executes no hosted request.";
-    public const string VerifiedDisclosure = "The exact local runtime returned Unavailable and its physical resources joined. Context approval creates one new original-session request, not permission to send. Separate final-byte, destination and account review is required; the original expiry is not renewed.";
+    public const string VerifiedDisclosure = "The exact local runtime returned Unavailable and its resources finished releasing. Context approval creates one new original-session request, not permission to send. Separate final-byte, destination and account review is required; the original expiry is not renewed.";
 
     public async Task<IReadOnlyList<ModelHandoffOffer>> ReadPending(RequestOrigin channel, Func<bool> eligible,
         CancellationToken token)

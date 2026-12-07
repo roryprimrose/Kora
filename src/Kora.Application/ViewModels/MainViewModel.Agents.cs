@@ -30,11 +30,11 @@ public sealed partial class MainViewModel
             || !isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
             || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
-        { Transcript = "Agent review requires original private typed input or current-name activated voice, without a pending approval."; return; }
+        { Transcript = "Finish the pending approval, then type your agent request in the private window or begin the spoken request with the current assistant name."; return; }
         if (command.Authoring is { } authoring)
         {
             if (AgentProfileAuthoringRequested is not { } author)
-            { Transcript = "Owned agent profile authoring is unavailable in this host."; return; }
+            { Transcript = "This app instance can't create or edit agent profiles. There is no available setup action here."; return; }
             var questions = input.Origin == RequestOrigin.ActivatedVoice && !authoring.IsDialogAnswer
                 ? new OwnedSkillQuestionContinuation(input.Eligible, input.SkillQuestionEligible, () => voiceRecognition.Generation) : null;
             var admitted = authoring.IsDialogAnswer ? CaptureAgentAuthoringAnswerEligibility(input)
@@ -46,13 +46,13 @@ public sealed partial class MainViewModel
         if (command.RunSet is { } runSet)
         {
             if (AgentRunSetRequested is not { } runSetRoute)
-            { Transcript = "Independent agent runs are unavailable in this host."; return; }
+            { Transcript = "This app instance can't run independent agents. There is no available setup action here."; return; }
             await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin,
                 () => runSetRoute(runSet, input.Origin, eligible), operation: HostOperation.Request));
             return;
         }
         if (AgentRunRequested is not { } route)
-        { Transcript = "Bounded agent execution is unavailable in this host."; return; }
+        { Transcript = "This app instance can't run agents. There is no available setup action here."; return; }
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin,
             () => route(command, input.Origin, eligible), operation: HostOperation.Request));
     }

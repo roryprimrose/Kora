@@ -31,7 +31,7 @@ internal sealed partial class SessionsViewModel
             assistantReply = true;
             InvalidateReplySource();
             RememberUnsent();
-            throw new InvalidOperationException("Reply requires one actual retained ASSISTANT answer from the currently displayed conversation page.");
+            throw new ConversationRecoveryException("Choose the answer from the currently displayed conversation before replying. Nothing was sent.");
         }
         ClearAssistantReply();
         ClearHistoryContext();
@@ -60,7 +60,7 @@ internal sealed partial class SessionsViewModel
     {
         RetireReplyReview();
         if (!ReplySourceCurrent)
-        { throw new InvalidOperationException("The exact reply source is no longer presented. Cancel reply or explicitly choose it again."); }
+        { throw new ConversationRecoveryException("The answer you're replying to is no longer displayed. Cancel the reply or choose the answer again. Nothing was sent."); }
         var source = replySource!;
         var version = replyRevision;
         var buffer = composerBufferRevision;
@@ -71,7 +71,7 @@ internal sealed partial class SessionsViewModel
         {
             replyReview = await (replyWorkflow ?? throw new InvalidOperationException("Choose an exact answer again."))
                 .ReviewReplyAsync(target, body, source, Original, lifetime.Token);
-            conversationStatus = "Check Kora's earlier answer and your reply, then confirm to send. "
+            conversationStatus = $"Check {AssistantNameDisplay.Current.Name}'s earlier answer and your reply, then confirm to send. "
                 + "Your earlier message isn't included.";
         }
         catch
@@ -83,7 +83,7 @@ internal sealed partial class SessionsViewModel
 
     public Task ConfirmAssistantReplyAsync() => RunConversationAsync(async (_, live) =>
     {
-        var review = replyReview ?? throw new InvalidOperationException("Review the exact reply source and unchanged follow-up first.");
+        var review = replyReview ?? throw new ConversationRecoveryException("Review the answer you're replying to and your unchanged reply before confirming. Nothing was sent.");
         var body = composerBody;
         try
         {
@@ -97,7 +97,7 @@ internal sealed partial class SessionsViewModel
             ClearAssistantReply();
             RememberUnsent();
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? "Kora didn't answer your reply (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                ? $"{AssistantNameDisplay.Current.Name} didn't answer your reply (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
                 : string.Empty;
         }
         catch

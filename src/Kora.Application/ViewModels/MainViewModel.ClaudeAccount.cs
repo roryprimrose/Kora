@@ -3,7 +3,7 @@ namespace Kora.Application.ViewModels;
 public sealed partial class MainViewModel
 {
     private Func<Task<bool>> claudeShutdown = static () => Task.FromResult(true);
-    private string claudeAccountStatus = "Not signed in.";
+    private string claudeAccountStatus = "Not signed in. Use the sign-in button below to connect this account.";
     private bool isClaudeSignedIn;
     public event EventHandler? ClaudeAccountSetupRequested;
     public void ConfigureClaudeAccount() => ClaudeAccountSetupRequested?.Invoke(this, EventArgs.Empty);

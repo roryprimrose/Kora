@@ -17,7 +17,7 @@ namespace Kora;
 internal sealed partial class LocalFilePreviewView
 {
     private const string MeasurementLabel = "Decoded/admitted display text metrics for this exact item";
-    private const string MeasurementUnavailable = "Decoded/admitted display text metrics unavailable; no current admitted text measurement.";
+    private const string MeasurementUnavailable = "Text statistics are unavailable: no current measurement of this item's displayed text is confirmed. No safe measurement is available while its source or display checks are incomplete.";
     private NamedTextBlock? measurementText;
     private LocalFileRevision? measuredSource;
     private Func<bool>? measurementCurrent;

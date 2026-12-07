@@ -72,7 +72,7 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
             entryRequest = request;
             entryCurrent = current;
             answerStatus.Text = choices.Length == 1
-                ? "Source selected. Choose Find excerpts to see what Kora will use before it answers."
+                ? $"Source selected. Choose Find excerpts to see what {AssistantNameDisplay.Current.Name} will use before it answers."
                 : "Couldn't find one ready source with that name. Select a source in the list, then choose Find excerpts.";
             Activate();
             if (!answerVoiceRegistered)
@@ -149,13 +149,13 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
             answerReview = null;
             answerLinks.Children.Clear();
             preview.Text = null;
-            answerStatus.Text = "Selection changed. Choose Use only chosen excerpts to check them before Kora answers.";
+            answerStatus.Text = $"Selection changed. Choose Use only chosen excerpts to check them before {AssistantNameDisplay.Current.Name} answers.";
             chosen.IsEnabled = candidates.SelectedItems?.Count > 0;
         };
         answerChoices.Children.Add(new TextBlock
         {
             Text = "Optional: to use only some excerpts, select them below and choose Use only chosen excerpts. "
-                + "Otherwise Kora uses all the excerpts shown. Highlighting text doesn't select it.",
+                + $"Otherwise {AssistantNameDisplay.Current.Name} uses all the excerpts shown. Highlighting text doesn't select it.",
             TextWrapping = TextWrapping.Wrap,
         });
         answerChoices.Children.Add(candidates);
@@ -168,7 +168,7 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
         answerCurrent = current;
         answerLinks.Children.Clear();
         var omitted = exact.RetrievedSearch.Citations.Count - exact.Search.Citations.Count;
-        answerStatus.Text = "Check what Kora will use to answer.\n" + string.Join("\n", exact.Sources.Select(item =>
+        answerStatus.Text = $"Check what {AssistantNameDisplay.Current.Name} will use to answer.\n" + string.Join("\n", exact.Sources.Select(item =>
             {
                 var shown = exact.Search.Citations.Count(citation => exact.SourceFor(citation) == item);
                 return $"{item.Source.Name}: {Count(shown, "excerpt")}" + (shown == 0 ? " (nothing relevant found)" : string.Empty);
@@ -181,11 +181,11 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
             + string.Join("\n\n", exact.Search.Citations.Select(item =>
                 $"{exact.DescribeCitation(item)}\n{item.Excerpt}"))
             + "\nThe answer comes from the AI model on this PC and uses only these excerpts. No tools or online services are used. "
-            + "Files may contain private information; Kora checks for some, but can't catch everything.\n"
+            + $"Files may contain private information; {AssistantNameDisplay.Current.Name} checks for some, but can't catch everything.\n"
             + (answers!.RetainsConversation
-                ? "Kora will save this question and its answer, with links to these excerpts, in a new Local context conversation. "
+                ? $"{AssistantNameDisplay.Current.Name} will save this question and its answer, with links to these excerpts, in a new Local context conversation. "
                     + "It's kept like the rest of your conversation history. The excerpts are only used for this answer."
-                : "Kora will start a new Local context conversation for this answer. "
+                : $"{AssistantNameDisplay.Current.Name} will start a new Local context conversation for this answer. "
                     + "Only a record that it ran is kept; the excerpts and the answer aren't saved.")
             + $"\nChoose Get answer to continue. This expires at {LocalTimeDisplay.Format(exact.ExpiresAt)}.";
         answerLinks.Children.Add(Button("Get answer", () => GetSourceAnswerAsync(exact, current)));
@@ -304,15 +304,15 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
         LocalFileAnswerOutcome.Succeeded => "Answered.",
         LocalFileAnswerOutcome.Unsupported => "The sources don't answer this question.",
         LocalFileAnswerOutcome.NoEvidence => "Nothing in the sources matches this question.",
-        LocalFileAnswerOutcome.InvalidQuestion => "Kora can't use that question. Check it isn't empty or too long.",
+        LocalFileAnswerOutcome.InvalidQuestion => "That question cannot be used. Enter a nonempty question within the displayed question limits, then choose Find excerpts.",
         LocalFileAnswerOutcome.ContextLimit => "The question and excerpts are too long. Use fewer excerpts or a shorter question.",
-        LocalFileAnswerOutcome.Denied => "Kora isn't allowed to use these files for an answer right now.",
+        LocalFileAnswerOutcome.Denied => $"{AssistantNameDisplay.Current.Name} isn't allowed to use these files for an answer right now.",
         LocalFileAnswerOutcome.Stale => "This expired or the source changed. Find excerpts again.",
-        LocalFileAnswerOutcome.Busy => "Kora is busy with another answer. Try again shortly.",
+        LocalFileAnswerOutcome.Busy => $"{AssistantNameDisplay.Current.Name} is busy with another answer. Try again shortly.",
         LocalFileAnswerOutcome.Cancelled => "Cancelled.",
-        LocalFileAnswerOutcome.SourceUseUnavailable => "Kora couldn't check that these files are safe to use.",
+        LocalFileAnswerOutcome.SourceUseUnavailable => $"{AssistantNameDisplay.Current.Name} couldn't check that these files are safe to use.",
         LocalFileAnswerOutcome.InvalidResponse => "The AI's answer couldn't be checked against the sources, so it isn't shown.",
-        _ => "Kora couldn't get an answer right now.",
+        _ => $"{AssistantNameDisplay.Current.Name} couldn't get an answer right now.",
     };
 
     private void RetireAnswer()

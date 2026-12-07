@@ -22,7 +22,7 @@ public sealed record SessionMetadataCommand(string Subject, string Caller, strin
             || string.IsNullOrWhiteSpace(parts[1][(colon + 1)..]))
         {
             return new(string.Empty, string.Empty, string.Empty)
-            { Error = "Kora didn't recognise that. Use: review session metadata <session ID> for <your session ID>: <question>. Nothing was looked at." };
+            { Error = "I didn't recognise that. Use: review session metadata <session ID> for <your session ID>: <question>. Nothing was looked at." };
         }
         return new(parts[0], parts[1][..colon], parts[1][(colon + 1)..].Trim());
     }

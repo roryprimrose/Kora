@@ -317,7 +317,8 @@ public sealed partial class HostQuestionVoiceReplyServiceTests
         await f.Replies.Quiescence;
 
         f.Accepted.Should().BeNull();
-        f.Replies.Status.Should().Contain("not accepted").And.Contain("native question status");
+        f.Replies.Status.Should().Contain("not accepted").And.Contain("microphone is closed")
+            .And.Contain("question's current on-screen status");
         f.Replies.IsActive.Should().BeFalse();
         f.Capture.IsCaptureQuiescent.Should().BeTrue();
         f.Host.Store.Snapshot.Questions.Should().ContainSingle().Which.Should().Be(question);

@@ -20,9 +20,9 @@ public sealed record ResponseModeCommand(AppearanceCommandOperation Operation, R
             [StatusPhrase] = new(AppearanceCommandOperation.Get),
         };
 
-    public const string OptionId = "responses.default-mode";
-    public const string Syntax = "list response settings | get responses.default-mode | status responses.default-mode | "
-        + "set responses.default-mode to Hybrid|VoiceOnly|VisualOnly | reset responses.default-mode | "
+    public const string OptionId = "settings.responses.output.default-mode";
+    public const string Syntax = "list response settings | get settings.responses.output.default-mode | status settings.responses.output.default-mode | "
+        + "set settings.responses.output.default-mode to Hybrid|VoiceOnly|VisualOnly | reset settings.responses.output.default-mode | "
         + VisualPhrase + " | " + SpokenPhrase + " | " + HybridPhrase + " | " + StatusPhrase;
     public static IReadOnlyList<string> FixedPhrases { get; } =
         new[] { "list response settings", "get " + OptionId, "status " + OptionId, "reset " + OptionId,
@@ -42,10 +42,10 @@ public sealed record ResponseModeCommand(AppearanceCommandOperation Operation, R
         }
         if (!IsReservedNatural(original) && !IsReservedNatural(text)
             && !text.StartsWith("list response", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("get responses.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("status responses.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("set responses.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset responses.", StringComparison.OrdinalIgnoreCase))
+            && !text.StartsWith("get settings.responses.output.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("status settings.responses.output.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.responses.output.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.responses.output.", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

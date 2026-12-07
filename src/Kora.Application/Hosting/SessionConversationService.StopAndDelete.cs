@@ -162,7 +162,7 @@ public sealed partial class SessionConversationService
             return new(deletionAttempted ? SessionStopAndDeleteOutcome.DeletionUnconfirmed
                 : joined ? SessionStopAndDeleteOutcome.WorkStoppedNotDeleted
                 : accepted ? SessionStopAndDeleteOutcome.StopUnconfirmed : SessionStopAndDeleteOutcome.NotStopped,
-                Recovery: exception.Message);
+                Recovery: "Stopping or deleting this conversation failed or its outcome could not be confirmed. Inspect its retained work and current conversation state before a new review; no rollback is claimed.");
         }
         finally
         {

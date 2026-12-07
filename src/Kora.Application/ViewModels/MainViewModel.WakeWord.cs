@@ -15,7 +15,9 @@ public sealed partial class MainViewModel
     private bool wakeWordDataResolved;
     private string? wakeWordMessage;
     private bool wakeWordFailed;
+    private bool wakeWordStartupFailed;
     private bool wakeWordChanging;
+    private long wakeWordFeedbackRevision;
 
     public AsyncCommand TurnWakeWordOnCommand { get; private set; } = null!;
     public AsyncCommand TurnWakeWordOffCommand { get; private set; } = null!;
@@ -50,16 +52,27 @@ public sealed partial class MainViewModel
     public string WakeWordDescription => WakeWordData is { } data
         ? $"Say \"{SpeechInputProfileCatalogue.WakeName}\" to start a voice command instead of pressing a key. "
             + $"The first time, this downloads about {Math.Max(1, data.DownloadBytes / 1_000_000)} MB of speech data. "
-            + "Kora only listens for its name while Listening is on, and your speech stays on this PC."
-        : "Wake word isn't available on this PC.";
+            + $"{AssistantName} only listens for its name while Listening is on, and your speech stays on this PC."
+        : "Wake word isn't available on this PC. Use the microphone button or a microphone shortcut instead.";
 
-    public string WakeWordStatus => wakeWordMessage
+    public string WakeWordStatus => wakeWordStartupFailed ? WakeWordStartupFailure : wakeWordMessage
         ?? (IsWakeWordAvailable
             ? IsWakeWordOn ? "On." : "Off."
             : WakeWordData is null ? "Not available."
             : !string.Equals(AssistantName, SpeechInputProfileCatalogue.WakeName, StringComparison.Ordinal)
                 ? $"Only works when the assistant name is {SpeechInputProfileCatalogue.WakeName}."
                 : "Not available right now.");
+
+    public Presentation.SettingsFeedbackActions? WakeWordStatusFeedback
+    {
+        get
+        {
+            if (!wakeWordStartupFailed) { return null; }
+            var revision = Interlocked.Read(ref wakeWordFeedbackRevision);
+            return new([new(ResponseActionKind.OpenSettings, "Open wake-word settings", "settings.speech-audio.input.wake-word")],
+                () => !disposed && wakeWordStartupFailed && revision == Interlocked.Read(ref wakeWordFeedbackRevision));
+        }
+    }
 
     private void InitializeWakeWord()
     {
@@ -84,15 +97,15 @@ public sealed partial class MainViewModel
                 present ? SpeechComponentOperation.Verify : SpeechComponentOperation.Prepare, CancellationToken.None);
             await ApplySpeechComponentAsync(plan, consent: true, new Progress<string>(), CancellationToken.None);
             await SelectWakeWordProfileAsync(on: true);
-            EndWakeWordChange(IsWakeWordOn ? null : "Kora couldn't turn on the wake word. Your speech input wasn't changed.",
+            EndWakeWordChange(IsWakeWordOn ? null : $"{AssistantName} couldn't turn on the wake word. Your speech input wasn't changed.",
                 failed: !IsWakeWordOn);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or HttpRequestException or TimeoutException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Turning on the wake word");
-            EndWakeWordChange("Kora couldn't download or check the speech data, so the wake word is still off. "
-                + "Check your internet connection and try again.", failed: true);
+            EndWakeWordChange($"{AssistantName} couldn't download or check the speech data, so the wake word is still off. "
+                + "Check wake-word setup in Settings > Speech & audio before starting another download.", failed: true);
         }
     }
 
@@ -104,7 +117,7 @@ public sealed partial class MainViewModel
 
     public void StartWakeWordStartupCheck() => WakeWordStartupCheck = VerifyWakeWordAtStartupAsync();
 
-    internal const string WakeWordStartupFailure = "Kora couldn't check the wake word's speech data when it started, "
+    internal string WakeWordStartupFailure => $"{AssistantName} couldn't check the wake word's speech data when it started, "
         + "so saying \"Kora\" won't start listening. Turn Listen for \"Kora\" off and on to check again, "
         + "or see Settings > Readiness.";
 
@@ -130,7 +143,7 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Error(logger, exception, "Checking the wake word speech data at startup");
             activity.Complete(HostOperationOutcome.Failed);
-            EndWakeWordChange(WakeWordStartupFailure, failed: true);
+            EndWakeWordChange(null, failed: true, startupFailure: true);
         }
     }
 
@@ -157,7 +170,7 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Removing wake word speech data");
-            EndWakeWordChange("Kora couldn't remove the speech data. There may be nothing to remove, or the files are in use.",
+            EndWakeWordChange("Speech data removal couldn't be confirmed. Check wake-word status in Settings > Speech & audio before changing it again.",
                 failed: true);
         }
     }
@@ -174,6 +187,7 @@ public sealed partial class MainViewModel
     {
         wakeWordChanging = true;
         wakeWordFailed = false;
+        wakeWordStartupFailed = false;
         wakeWordMessage = progress;
         NotifyWakeWord();
     }
@@ -184,21 +198,25 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(WakeWordStatus));
     }
 
-    private void EndWakeWordChange(string? message, bool failed)
+    private void EndWakeWordChange(string? message, bool failed, bool startupFailure = false)
     {
         wakeWordChanging = false;
         wakeWordFailed = failed;
+        wakeWordStartupFailed = startupFailure;
         wakeWordMessage = message;
         NotifyWakeWord();
     }
 
     private void NotifyWakeWord()
     {
+        Interlocked.Increment(ref wakeWordFeedbackRevision);
+        OnPropertyChanged(nameof(WakeWordDescription));
         OnPropertyChanged(nameof(IsWakeWordAvailable));
         OnPropertyChanged(nameof(IsWakeWordOn));
         OnPropertyChanged(nameof(CanChangeWakeWord));
         OnPropertyChanged(nameof(CanRemoveWakeWordData));
         OnPropertyChanged(nameof(HasWakeWordFailure));
         OnPropertyChanged(nameof(WakeWordStatus));
+        OnPropertyChanged(nameof(WakeWordStatusFeedback));
     }
 }

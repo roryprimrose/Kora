@@ -157,7 +157,7 @@ public sealed class VoiceCaptureTimingSuggestionReviewTests : IDisposable
         await using var host = new ConversationalReplyConfigurationServiceTests.Fixture();
         var preferences = new VoiceCaptureTimingConfigurationServiceTests.Preferences();
         var service = VoiceCaptureTimingConfigurationServiceTests.Create(preferences, host);
-        var message = Answer(boundary is "foreign" ? "set speech.windows-rate to -1" : "set voice.trailing-silence to 2");
+        var message = Answer(boundary is "foreign" ? "set settings.speech-audio.output.windows-rate to -1" : "set settings.speech-audio.input.trailing-silence to 2");
         if (boundary is "failed-answer") { message = message with { Outcome = ModelTurnOutcome.Unavailable, AssistantResponse = null }; }
         using var cancellation = new CancellationTokenSource();
         if (boundary is "before") { host.Eligible = false; }
@@ -316,7 +316,7 @@ public sealed class VoiceCaptureTimingSuggestionReviewTests : IDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private static ConversationMessage Answer(string text = "set voice.trailing-silence to 2", RequestOrigin origin = RequestOrigin.LocalUi)
+    private static ConversationMessage Answer(string text = "set settings.speech-audio.input.trailing-silence to 2", RequestOrigin origin = RequestOrigin.LocalUi)
     {
         var request = HostRequest.Create(origin);
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);

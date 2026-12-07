@@ -224,8 +224,9 @@ public sealed partial class MainViewModelTests
         model.PropertyChanged += (_, args) =>
         {
             if (revoked || !string.Equals(args.PropertyName, nameof(MainViewModel.Transcript), StringComparison.Ordinal)
-                || model.Transcript?.StartsWith("Automatic confirmation window closed", StringComparison.Ordinal) != true)
+                || model.Transcript?.StartsWith("The voice confirmation window closed", StringComparison.Ordinal) != true)
             { return; }
+            f.Voice.IsCaptureQuiescent.Should().BeTrue();
             revoked = true;
             if (clearReview) { model.ClearFilePreview(); }
             else { model.BindVoiceOwnershipGate(() => false); }

@@ -61,7 +61,7 @@ public sealed partial class MainViewModel
                 if (RegisteredSettingSuggestions.Parse(pinned.Message.AssistantResponse!.Body) is not
                     (RegisteredSettingProposal.Appearance { Option: AppearanceOption.ResponseTimeout }
                     or RegisteredSettingProposal.Reset { Setting: RegisteredSetting.ResponseTimeout }))
-                { throw new InvalidDataException("Request one exact appearance.response-timeout Set or Reset suggestion only."); }
+                { throw new InvalidDataException("Request one exact settings.appearance.response-window.response-timeout Set or Reset suggestion only."); }
                 async Task Validate(CancellationToken token)
                 {
                     _ = await pinned.Binding.Conversation
@@ -96,8 +96,9 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Reviewing an exact retained response-timeout suggestion");
             if (!disposed && IsHostInputEligible)
             {
-                ShowFailure("Response-timeout change unconfirmed.", exception.Message
-                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.");
+                ShowFailure("Response-timeout change unconfirmed.", "The cause is unknown."
+                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open response timeout", "settings.appearance.response-window.response-timeout")]);
             }
         }
     }

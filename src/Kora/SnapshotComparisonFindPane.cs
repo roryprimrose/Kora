@@ -161,7 +161,7 @@ internal sealed class SnapshotComparisonFindPane : DockPanel, IDisposable
         bool IsCurrent() => EnsureCurrent() && operation == generation;
         if (!SnapshotLiteralFind.IsValidQuery(literal))
         {
-            outcome.Text = "Invalid literal Find query: enter nonempty, bounded, well-formed one-line text without unsafe controls. Nothing was truncated.";
+            outcome.Text = "Find cannot use this query. Enter nonempty, valid text on one line within the displayed limits, without unsafe control characters. Nothing was shortened.";
             return;
         }
         if (direction != SnapshotFindDirection.First && cursor is null)

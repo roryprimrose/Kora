@@ -8,9 +8,9 @@ public sealed class AssistantNameCommandTests
 {
     [Theory]
     [InlineData("list assistant settings", AppearanceCommandOperation.List, null)]
-    [InlineData("Nova, GET assistant.name", AppearanceCommandOperation.Get, null)]
+    [InlineData("Nova, GET settings.speech-audio.input.name", AppearanceCommandOperation.Get, null)]
     [InlineData("Nova\treset assistant name", AppearanceCommandOperation.Reset, null)]
-    [InlineData("set assistant.name to  ノヴァ  Prime ", AppearanceCommandOperation.Set, " ノヴァ  Prime")]
+    [InlineData("set settings.speech-audio.input.name to  ノヴァ  Prime ", AppearanceCommandOperation.Set, " ノヴァ  Prime")]
     [InlineData("set assistant name to Kora", AppearanceCommandOperation.Set, "Kora")]
     [InlineData("what is your name", AppearanceCommandOperation.Get, null)]
     [InlineData("  Nova, WhAt Is YoUr NaMe? \t", AppearanceCommandOperation.Get, null)]
@@ -55,8 +55,8 @@ public sealed class AssistantNameCommandTests
     [InlineData("Nova")]
     [InlineData("NovaX get assistant name")]
     [InlineData("please set assistant name to Nova")]
-    [InlineData("set appearance.theme to dark")]
-    [InlineData("set speech.voice to default")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("set settings.speech-audio.output.voice to default")]
     [InlineData("Aria, call yourself Atlas")]
     [InlineData("NovaX call yourself Atlas")]
     [InlineData("please call yourself Atlas")]
@@ -74,7 +74,7 @@ public sealed class AssistantNameCommandTests
     [Fact]
     public void Command_bound_is_exact_and_discovery_is_read_only()
     {
-        var prefix = "set assistant.name to ";
+        var prefix = "set settings.speech-audio.input.name to ";
         var at = prefix + new string('a', AssistantNameCommand.MaximumLength - prefix.Length);
         AssistantNameCommand.Parse(at, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Set);
         AssistantNameCommand.Parse(at + "a", "Kora")!.Error.Should().Contain("too long");

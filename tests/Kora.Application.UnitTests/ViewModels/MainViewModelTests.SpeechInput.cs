@@ -34,7 +34,7 @@ public sealed partial class MainViewModelTests
             fixture.ViewModel.HasDetailsQuestion.Should().BeTrue();
         }
         if (kind is "disposed") { fixture.ViewModel.Dispose(); }
-        if (kind is "unbound") { fixture.ViewModel.SpeechInputStatus.Should().Contain("profile selection is unavailable"); }
+        if (kind is "unbound") { fixture.ViewModel.SpeechInputStatus.Should().Be("Speech input selection isn't available in this app instance. Current voice capture is unchanged; there is no available setup action here."); }
         var previous = fixture.ViewModel.ResponseBody;
         fixture.ViewModel.CanChangeSpeechInputNative.Should().BeFalse();
         await fixture.ViewModel.ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Get), SecurityAuditInitiator.TypedCommand);
@@ -87,7 +87,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         var starts = fixture.Voice.StartCalls;
-        await fixture.RunAsync("set speech.input to windows-activated-v1 Gpu KeepLoaded");
+        await fixture.RunAsync("set settings.speech-audio.input.components to windows-activated-v1 Gpu KeepLoaded");
         fixture.InputPreferences.Value.Should().BeNull();
         fixture.ViewModel.ResponseTitle.Should().Contain("not confirmed");
         fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Windows activated commands.").And.NotContain("SpeechInputSelection");
@@ -101,10 +101,10 @@ public sealed partial class MainViewModelTests
         fixture.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
         fixture.InputRuntime.ProfileGeneration.Number.Should().Be(1);
         await fixture.ViewModel.InspectSpeechInputCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("Kora checks the Windows recognizer");
+        fixture.ViewModel.ResponseBody.Should().Contain("I check the Windows recognizer and the microphone each time you speak.");
         fixture.Voice.StartCalls.Should().Be(starts);
         var activated = await BeginSpeechInputReview(fixture, () =>
-            fixture.RaiseActivatedTranscriptAsync("Kora, set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime", 1));
+            fixture.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime", 1));
         using (var confirmation = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
         {
             await fixture.ViewModel.ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.VoiceCommand);
@@ -248,11 +248,11 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         fixture.NamePreferences.Name = "Supported Commands";
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("Kora, get speech.input");
-        fixture.ViewModel.Transcript.Should().Contain("prefix routing is unavailable");
+        await fixture.RunAsync("Kora, get settings.speech-audio.input.components");
+        fixture.ViewModel.Transcript.Should().Be("The assistant's name cannot be used for commands right now; no speech input changed. Type the command without the name, or review the assistant name.");
         fixture.InputPreferences.Value.Should().BeNull();
-        await fixture.RunAsync("get speech.input");
-        fixture.ViewModel.ResponseBody.Should().Contain("Kora checks the Windows recognizer");
+        await fixture.RunAsync("get settings.speech-audio.input.components");
+        fixture.ViewModel.ResponseBody.Should().Contain("I check the Windows recognizer and the microphone each time you speak.");
         fixture.ViewModel.Dispose();
     }
 
@@ -356,7 +356,7 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         var save = await BeginSpeechInputReview(fixture, () =>
-            fixture.RunAsync("set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime"));
+            fixture.RunAsync("set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime"));
         using (var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
         {
             await fixture.ViewModel.ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.VoiceCommand);
@@ -364,10 +364,10 @@ public sealed partial class MainViewModelTests
         }
         fixture.ViewModel.HasSpeechInputReview.Should().BeTrue();
         fixture.InputPreferences.Value.Should().BeNull();
-        await fixture.RunAsync("confirm speech.input");
+        await fixture.RunAsync("confirm settings.speech-audio.input.components");
         await save;
         fixture.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
-        await fixture.RunAsync("confirm speech.input");
+        await fixture.RunAsync("confirm settings.speech-audio.input.components");
         fixture.ViewModel.Transcript.Should().Contain("No current speech-input review");
         fixture.InputRuntime.ProfileGeneration.Number.Should().Be(1);
         fixture.ViewModel.Dispose();

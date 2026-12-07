@@ -111,7 +111,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.OpenCurrentResponseDetailsAsync();
         native.Calls.Should().Be(0);
         f.ViewModel.ResponseBody.Should().Be(body);
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Contain("current reply could not be opened or dismissed");
     }
 
     [Theory]
@@ -269,7 +269,7 @@ public sealed partial class MainViewModelTests
                 case "retired": f.ViewModel.RetireCurrentResponseSpeech(); break;
                 case "replaced":
                     typeof(MainViewModel).GetMethod("ShowInformation", BindingFlags.Instance | BindingFlags.NonPublic)!
-                        .Invoke(f.ViewModel, ["Replacement", "Never retarget to this", false]); break;
+                        .Invoke(f.ViewModel, ["Replacement", "Never retarget to this", false, null]); break;
                 case "privacy": f.Session.IsUnlocked = false; break;
                 case "owner": f.ViewModel.BindCallOwnershipGate(static () => false); break;
                 case "owner-revision": owner++; break;
@@ -321,7 +321,7 @@ public sealed partial class MainViewModelTests
             if (string.Equals(failure, "lost-after-ack", StringComparison.Ordinal)) { f.ViewModel.RetireCurrentResponseSpeech(); }
         };
         await f.RunAsync("open current response details");
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Contain("current reply could not be opened or dismissed");
 
     }
 
@@ -346,8 +346,8 @@ public sealed partial class MainViewModelTests
             await f.RunAsync("open current response details");
             if (boundary is "live")
             {
-                f.ViewModel.Transcript.Should().Contain("Markdown display preference unavailable")
-                    .And.Contain("no new viewer was published");
+                f.ViewModel.Transcript.Should().Contain("current reply's details could not be captured")
+                    .And.Contain("no new viewer opened");
                 f.ViewModel.ResponseBody.Should().Be(original);
             }
             else { f.ViewModel.Transcript.Should().NotContain("saved default was not applied"); }
@@ -364,7 +364,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("current response help");
         f.ViewModel.ResponseBody.Should().Be(body);
         f.ViewModel.Transcript.Should().Contain(CurrentResponseCommand.Syntax);
-        await f.RunAsync("set assistant.name to Nova");
+        await f.RunAsync("set settings.speech-audio.input.name to Nova");
         await f.RunAsync("what power action is pending");
         var native = new ResponsePresenter(f.ViewModel);
         f.ViewModel.BindCurrentResponsePresentation(native);
@@ -411,7 +411,7 @@ public sealed partial class MainViewModelTests
         var f = await CreateReadableResponseAsync();
         var body = invalid switch { "oversized" => new string('x', 300_000), "invalid-unicode" => "\ud800", _ => "Original without ambient identity" };
         void Show() => typeof(MainViewModel).GetMethod("ShowInformation", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(f.ViewModel, ["Original", body, false]);
+            .Invoke(f.ViewModel, ["Original", body, false, null]);
         if (string.Equals(invalid, "missing-host", StringComparison.Ordinal)) { Show(); }
         else
         {
@@ -423,7 +423,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindCurrentResponsePresentation(native);
         await f.RunAsync("open current response details");
         native.Calls.Should().Be(0);
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Contain("current reply could not be opened or dismissed");
         f.ViewModel.ResponseBody.Should().Be(body);
     }
 
@@ -438,7 +438,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindCurrentResponsePresentation(native);
         await f.RunAsync("dismiss current response");
         native.Calls.Should().Be(1);
-        f.ViewModel.Transcript.Should().Contain("unavailable");
+        f.ViewModel.Transcript.Should().Contain("current reply could not be opened or dismissed");
         f.Audit.Events.Should().NotContain(a => a.ActionId == "response.dismiss" && a.Outcome == SecurityAuditOutcome.Succeeded);
     }
 
@@ -504,7 +504,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.OpenCurrentResponseDetailsAsync();
         await f.ViewModel.DismissCurrentResponseAsync();
         native.Calls.Should().Be(0);
-        f.ViewModel.Transcript.Should().Contain("not an original native UI request");
+        f.ViewModel.Transcript.Should().Contain("This response action cannot be used from this request");
     }
 
     [Theory]
@@ -611,7 +611,7 @@ public sealed partial class MainViewModelTests
         f.Audit.Events.Count(audit => string.Equals(audit.ActionId, "response.details", StringComparison.Ordinal)).Should().Be(audits
             + (boundary is "current" or "revoked-at-audit" ? 2 : 0));
         f.ViewModel.Transcript.Should().Be(current ? "Exact current response details opened."
-            : "Current response action unavailable: the exact ordinary source, input, privacy, ownership or native acknowledgement is no longer valid. Nothing was replaced or approved.");
+            : "The current reply could not be opened or dismissed because its source, input, privacy, app ownership or window confirmation changed. Use the current visible reply's controls in the unlocked app. Nothing was replaced or approved.");
     }
 
     private sealed class ResponsePresenter(MainViewModel main) : ICurrentResponsePresentation

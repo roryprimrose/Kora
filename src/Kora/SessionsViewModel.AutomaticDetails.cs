@@ -58,7 +58,7 @@ internal sealed partial class SessionsViewModel
         var capture = pending.Capture;
         var content = new AdmittedDetailContent(new(new(message.Request.RequestId.Value), message.Revision),
             DetailContentKind.Markdown, DetailContentOrigin.FinalizedResponse, DetailSensitivity.DisclosureConfirmationRequired,
-            "Current conversation answer", "Kora's latest answer. Check important details.", answer.Body,
+            "Current conversation answer", $"{AssistantNameDisplay.Current.Name}'s latest answer. Check important details.", answer.Body,
             new(message.Request.SessionId, message.Request.RequestId, message.Request.TaskId));
         bool Current() => !closed && ReferenceEquals(automaticDetailsHost, capture.Host)
             && capture.BindingEpoch == automaticPreferenceBindingEpoch
@@ -67,6 +67,7 @@ internal sealed partial class SessionsViewModel
             && !publication.Dismissed && ReferenceEquals(detailPresentation, preference)
             && CanPresentDetails && selected?.Authority.SessionId == message.Request.SessionId
             && selected.Authority.Generation == message.Generation;
+        var feedbackSource = CaptureConversationFeedbackSource();
         try
         {
             if (!await capture.Host.PublishAutomaticDetailsAsync(new(message.Request, content, preference, capture.PreferenceEpoch,
@@ -78,7 +79,10 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             if (Current())
-            { conversationStatus = "Kora couldn't open this answer in Details automatically. The answer is still in the conversation; check the Details setting in Settings."; }
+            {
+                SetConversationSettingsFeedback($"The answer is still in the conversation, but {AssistantNameDisplay.Current.Name} could not open Details automatically. Open Full answer yourself, or check the Details preference.",
+                    "settings.responses.presentation.detail-presentation", "Open Details", () => Current() && feedbackSource());
+            }
         }
     }
 }

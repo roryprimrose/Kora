@@ -57,9 +57,9 @@ public sealed partial class AppearanceConfigurationServiceTests
     }
 
     [Theory]
-    [InlineData("reset voice.command-start-wait")]
-    [InlineData("reset voice.reply-start-wait")]
-    [InlineData("reset voice.trailing-silence")]
+    [InlineData("reset settings.speech-audio.input.command-start-wait")]
+    [InlineData("reset settings.speech-audio.input.reply-start-wait")]
+    [InlineData("reset settings.speech-audio.input.trailing-silence")]
     public async Task AppearanceResetRejectsCaptureTimingWithoutSourceReadsOrEffects(string text)
     {
         using var listener = ListenToSuggestions();
@@ -126,7 +126,7 @@ public sealed partial class AppearanceConfigurationServiceTests
     private static HostRequest SuggestionInput(HostRequest original, RequestOrigin origin = RequestOrigin.LocalUi) =>
         new(new(Guid.NewGuid()), original.SessionId, new(Guid.NewGuid()), origin);
 
-    private static ConversationMessage Suggestion(string text = "set appearance.theme to dark",
+    private static ConversationMessage Suggestion(string text = "set settings.appearance.theme-and-reading.theme to dark",
         RequestOrigin origin = RequestOrigin.LocalUi)
     {
         var request = HostRequest.Create(origin);
@@ -212,10 +212,10 @@ public sealed partial class AppearanceConfigurationServiceTests
     }
 
     [Theory]
-    [InlineData("set appearance.theme to dark", "current system (default); proposed dark mode", "appearance-theme.txt", "Dark")]
-    [InlineData("set appearance.reduced-motion to true", "current false (default); proposed true boolean", "appearance-reduced-motion-enabled.txt", "True")]
-    [InlineData("set appearance.reader-text-scale to 125", "current 100 (default); proposed 125 percent", "reader-text-scale-percent.txt", "125")]
-    [InlineData("set appearance.response-timeout to 15", "current 5 (default); proposed 15 seconds", "response-timeout-seconds.txt", "15")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark", "current system (default); proposed dark mode", "appearance-theme.txt", "Dark")]
+    [InlineData("set settings.appearance.theme-and-reading.reduced-motion to true", "current false (default); proposed true boolean", "appearance-reduced-motion-enabled.txt", "True")]
+    [InlineData("set settings.appearance.theme-and-reading.reader-text-scale to 125", "current 100 (default); proposed 125 percent", "reader-text-scale-percent.txt", "125")]
+    [InlineData("set settings.appearance.response-window.response-timeout to 15", "current 5 (default); proposed 15 seconds", "response-timeout-seconds.txt", "15")]
     public async Task SuggestionReviewIsInertUntilSeparateOriginalUserConfirmation(string text, string description,
         string file, string saved)
     {
@@ -255,13 +255,13 @@ public sealed partial class AppearanceConfigurationServiceTests
     }
 
     [Theory]
-    [InlineData("set appearance.theme to ultraviolet")]
-    [InlineData("set appearance.reader-text-scale to 999")]
-    [InlineData("set appearance.reader-text-scale to 1.25")]
-    [InlineData("set appearance.response-timeout to 0")]
-    [InlineData("set speech.summary-words to 40")]
-    [InlineData("reset appearance.theme to system")]
-    [InlineData("set appearance.theme to dark\nand do something else")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to ultraviolet")]
+    [InlineData("set settings.appearance.theme-and-reading.reader-text-scale to 999")]
+    [InlineData("set settings.appearance.theme-and-reading.reader-text-scale to 1.25")]
+    [InlineData("set settings.appearance.response-window.response-timeout to 0")]
+    [InlineData("set settings.speech-audio.output.summary-words to 40")]
+    [InlineData("reset settings.appearance.theme-and-reading.theme to system")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark\nand do something else")]
     [InlineData("I changed your theme to dark.")]
     public async Task SuggestionReviewRejectsInvalidOrOutOfScopeAnswerWithoutAnyWrite(string text)
     {
@@ -295,7 +295,7 @@ public sealed partial class AppearanceConfigurationServiceTests
         var fixture = new Fixture();
         var reset = fault.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { fault = fault[6..]; }
-        var message = Suggestion(reset ? "reset appearance.theme" : "set appearance.theme to dark",
+        var message = Suggestion(reset ? "reset settings.appearance.theme-and-reading.theme" : "set settings.appearance.theme-and-reading.theme to dark",
             origin: fault is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         if (fault is "unavailable")
         {
@@ -320,27 +320,27 @@ public sealed partial class AppearanceConfigurationServiceTests
     }
 
     [Theory]
-    [InlineData("cancel", "set appearance.theme to dark")]
-    [InlineData("privacy", "set appearance.theme to dark")]
-    [InlineData("foreign", "set appearance.theme to dark")]
-    [InlineData("voice", "set appearance.theme to dark")]
-    [InlineData("source", "set appearance.theme to dark")]
-    [InlineData("cancelled", "set appearance.theme to dark")]
-    [InlineData("during-validation", "set appearance.theme to dark")]
-    [InlineData("cancel", "set appearance.reduced-motion to true")]
-    [InlineData("privacy", "set appearance.reduced-motion to true")]
-    [InlineData("foreign", "set appearance.reduced-motion to true")]
-    [InlineData("voice", "set appearance.reduced-motion to true")]
-    [InlineData("source", "set appearance.reduced-motion to true")]
-    [InlineData("cancelled", "set appearance.reduced-motion to true")]
-    [InlineData("during-validation", "set appearance.reduced-motion to true")]
-    [InlineData("cancel", "reset appearance.theme")]
-    [InlineData("privacy", "reset appearance.theme")]
-    [InlineData("foreign", "reset appearance.theme")]
-    [InlineData("voice", "reset appearance.theme")]
-    [InlineData("source", "reset appearance.theme")]
-    [InlineData("cancelled", "reset appearance.theme")]
-    [InlineData("during-validation", "reset appearance.theme")]
+    [InlineData("cancel", "set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("privacy", "set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("foreign", "set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("voice", "set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("source", "set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("cancelled", "set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("during-validation", "set settings.appearance.theme-and-reading.theme to dark")]
+    [InlineData("cancel", "set settings.appearance.theme-and-reading.reduced-motion to true")]
+    [InlineData("privacy", "set settings.appearance.theme-and-reading.reduced-motion to true")]
+    [InlineData("foreign", "set settings.appearance.theme-and-reading.reduced-motion to true")]
+    [InlineData("voice", "set settings.appearance.theme-and-reading.reduced-motion to true")]
+    [InlineData("source", "set settings.appearance.theme-and-reading.reduced-motion to true")]
+    [InlineData("cancelled", "set settings.appearance.theme-and-reading.reduced-motion to true")]
+    [InlineData("during-validation", "set settings.appearance.theme-and-reading.reduced-motion to true")]
+    [InlineData("cancel", "reset settings.appearance.theme-and-reading.theme")]
+    [InlineData("privacy", "reset settings.appearance.theme-and-reading.theme")]
+    [InlineData("foreign", "reset settings.appearance.theme-and-reading.theme")]
+    [InlineData("voice", "reset settings.appearance.theme-and-reading.theme")]
+    [InlineData("source", "reset settings.appearance.theme-and-reading.theme")]
+    [InlineData("cancelled", "reset settings.appearance.theme-and-reading.theme")]
+    [InlineData("during-validation", "reset settings.appearance.theme-and-reading.theme")]
     public async Task SuggestionConfirmationRevokesOnLifecycleOrAdmissionChange(string fault, string text)
     {
         using var listener = ListenToSuggestions();
@@ -444,7 +444,7 @@ public sealed partial class AppearanceConfigurationServiceTests
     {
         using var listener = ListenToSuggestions();
         var fixture = new Fixture();
-        var message = Suggestion(reader ? "set appearance.reader-text-scale to 125" : "set appearance.theme to dark");
+        var message = Suggestion(reader ? "set settings.appearance.theme-and-reading.reader-text-scale to 125" : "set settings.appearance.theme-and-reading.theme to dark");
         AppearanceSuggestionReview review;
         using (BeginSuggestionInput(SuggestionInput(message.Request)))
         {

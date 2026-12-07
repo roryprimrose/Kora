@@ -4,15 +4,17 @@ namespace Kora.Application.Configuration;
 
 public sealed record ResponseWindowCommand(
     AppearanceCommandOperation Operation, ResponseWindowOption? Option = null, bool? Value = null,
-    ResponseWindowTopmostMode? TopmostMode = null)
+    ResponseWindowTopmostMode? TopmostMode = null, EscapeHidesKoraMode? EscapeHides = null)
 {
     public const string AlwaysShowId = "response-window.always-show";
     public const string TopmostId = "response-window.topmost";
+    public const string EscapeHidesId = "response-window.escape-hides";
     public const string Syntax = "list response window settings | get/status response-window.always-show or response-window.topmost | "
         + "set response-window.always-show to true/false | set response-window.topmost to never/compact/expanded/always | reset <exact ID>. "
         + "Topmost true/false remain aliases for always/never. Spoken targets: response window always show, response window topmost. "
         + "Natural commands: keep responses visible | allow responses to hide | keep response window on top | stop keeping response window on top. "
-        + "Each change affects only that device-local preference; no response is opened or restored.";
+        + "get/status/reset response-window.escape-hides | set response-window.escape-hides to never/chat-window/workbench/both. "
+        + "Spoken target: Escape hides Kora. Each change affects only that device-local preference; no response is opened or restored.";
 
     private static readonly IReadOnlyDictionary<string, ResponseWindowCommand> Commands = BuildCommands();
     private static readonly string[] ReservedPrefixes =
@@ -20,6 +22,7 @@ public sealed record ResponseWindowCommand(
         "list response window", "get response-window", "status response-window", "set response-window", "reset response-window",
         "get response window", "status response window", "set response window", "reset response window",
         "keep responses", "allow responses", "keep response window", "stop keeping response window",
+        "get escape hides kora", "status escape hides kora", "set escape hides kora", "reset escape hides kora",
     ];
 
     public static IReadOnlyList<string> FixedPhrases { get; } = Commands.Keys.ToArray();
@@ -56,6 +59,24 @@ public sealed record ResponseWindowCommand(
         };
         AddOption(AlwaysShowId, "response window always show", ResponseWindowOption.AlwaysShow);
         AddOption(TopmostId, "response window topmost", ResponseWindowOption.Topmost);
+        foreach (var target in new[] { EscapeHidesId, "escape hides kora" })
+        {
+            commands.Add("get " + target, new(AppearanceCommandOperation.Get, ResponseWindowOption.EscapeHides));
+            commands.Add("status " + target, new(AppearanceCommandOperation.Get, ResponseWindowOption.EscapeHides));
+            commands.Add("reset " + target, new(AppearanceCommandOperation.Reset, ResponseWindowOption.EscapeHides));
+            foreach (var (name, mode) in new[]
+            {
+                ("never", EscapeHidesKoraMode.Never),
+                ("chat-window", EscapeHidesKoraMode.ChatWindow),
+                ("chat window", EscapeHidesKoraMode.ChatWindow),
+                ("workbench", EscapeHidesKoraMode.Workbench),
+                ("both", EscapeHidesKoraMode.Both),
+            })
+            {
+                commands.Add($"set {target} to {name}", new(AppearanceCommandOperation.Set,
+                    ResponseWindowOption.EscapeHides, EscapeHides: mode));
+            }
+        }
         foreach (var target in new[] { TopmostId, "response window topmost" })
         {
             foreach (var (name, mode) in new[]

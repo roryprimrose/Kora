@@ -12,6 +12,36 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class LocalAppearancePreferencesTests : IDisposable
 {
     [Theory]
+    [InlineData(EscapeHidesKoraMode.Never)]
+    [InlineData(EscapeHidesKoraMode.ChatWindow)]
+    [InlineData(EscapeHidesKoraMode.Workbench)]
+    [InlineData(EscapeHidesKoraMode.Both)]
+    public void EscapeModeRoundTripsWithoutChangingOtherPreferences(EscapeHidesKoraMode mode)
+    {
+        var settings = new ResponseWindowSettings(true, ResponseWindowTopmostMode.ExpandedOnly, new(-20, 40))
+        { EscapeHides = mode };
+        var preferences = CreatePreferences();
+        preferences.SaveResponseWindowSettings(settings);
+        CreatePreferences().LoadResponseWindowSettings().Should().Be(settings);
+        FluentActions.Invoking(() => preferences.SaveResponseWindowSettings(settings with { EscapeHides = (EscapeHidesKoraMode)99 }))
+            .Should().Throw<ArgumentOutOfRangeException>();
+        CreatePreferences().LoadResponseWindowSettings().Should().Be(settings);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("99")]
+    [InlineData("Always")]
+    [InlineData("true")]
+    public void MalformedSavedEscapeModeIsRejected(string value)
+    {
+        var directory = Path.Combine(root, "Preferences");
+        Directory.CreateDirectory(directory);
+        File.WriteAllLines(Path.Combine(directory, "response-window.txt"), ["false", "CompactOnly", "", value]);
+        FluentActions.Invoking(() => CreatePreferences().LoadResponseWindowSettings()).Should().Throw<InvalidDataException>();
+    }
+
+    [Theory]
     [InlineData("false", ResponseWindowTopmostMode.Never)]
     [InlineData("True", ResponseWindowTopmostMode.Always)]
     [InlineData("Never", ResponseWindowTopmostMode.Never)]

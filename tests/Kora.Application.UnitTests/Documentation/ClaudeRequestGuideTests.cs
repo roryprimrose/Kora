@@ -12,7 +12,7 @@ public sealed class ClaudeRequestGuideTests
             .Single(page => string.Equals(page.Id, "claude-requests", StringComparison.Ordinal)).Markdown;
         guide.Should().Contain("## Sign in to Claude").And.Contain("private **Claude API key** box")
             .And.Contain("Windows Credential Manager").And.Contain("nothing is saved").And.Contain("**Sign in again**")
-            .And.Contain("never accepts it through voice, chat").And.Contain("never substitutes").And.Contain("thinking disabled")
+            .And.Contain("never accepts it through voice, session").And.Contain("never substitutes").And.Contain("thinking disabled")
             .And.Contain("original body and original channel").And.Contain("single-use")
             .And.Contain("/v1/messages/count_tokens").And.Contain("Choosing Claude in Settings is the decision to send")
             .And.Contain("without a byte-review window, at every session permission level")

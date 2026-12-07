@@ -72,7 +72,7 @@ The [shared local-use risk policy](privacy-safety-and-logs.md#reviewed-local-sou
 ## Export one exact retained answer
 
 In the conversation, choose **Export exact answer...** on the particular retained final ASSISTANT answer. Select a **new** local `.txt`, `.md` or `.markdown` destination.
-This action is separate from **Context submitted for this answer** in the primary conversation pane, compact view and Sessions: inspecting historical metadata does not select export content or confirm a write.
+This action is separate from **Context submitted for this answer** in the primary conversation pane, Chat window and Sessions: inspecting historical metadata does not select export content or confirm a write.
 Review the complete original answer, conversation/result identity, exact destination, UTF-8/no-BOM format and retention warning. Separately choose **Confirm this one new-file export** ([native review](../src/Kora/ExactAnswerExportWindow.cs)).
 
 In a small window or with enlarged text, scroll the destination/retention area
@@ -358,7 +358,7 @@ the [same bounded non-form clarification](../src/Kora.Core/Dependencies/ModelToo
   minimum and maximum selections.
 - **Text input:** an input field bounded to 500 characters.
 
-The session-owned question window opens from the submitting chat surface. Its input is
+The session-owned question window opens from the submitting session surface. Its input is
 separate from the unsent conversation composer. Legacy structured questions remain supported.
 
 With Ollama selected, ordinary **Submit** can also ask for one form with up to four
@@ -397,7 +397,7 @@ The original turn's fixed 15-second deadline is not renewed by opening,
 reviewing or drafting an answer. Only a fresh submitted answer for the same
 session, generation, task and question revision can resume that turn, once.
 **Refresh running work** and **Cancel this running conversation task** inspect
-and cancel that exact turn in Sessions or its compact view, including while
+and cancel that exact turn in Sessions or its Chat window, including while
 the clarification is pending. Cancellation acceptance is not terminal success:
 the host joins the question/voice/provider work before retaining a cancelled
 outcome. Once terminal storage owns the outcome, cancellation cannot roll back
@@ -507,8 +507,9 @@ display.
 Configure these controls in the **Appearance** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)):
 
 - **Response visibility** - choose **Always show** or **Hide when idle** (default);
-- **Keep responses on top** - **Never**, **Compact window only** (default), **Expanded window only**, or **Always**;
-- **Response timeout** - the number-only seconds input below visibility sets the compact window's 1-60 second inactivity interval, default **5 seconds**, and is disabled for **Always show** ([controls](../src/Kora/SettingsView.axaml), [defaults](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+- **Keep responses on top** - **Never**, **Chat window only** (default), **Workbench only**, or **Always**;
+- **Escape hides Kora** - **Never** (default), **Chat window**, **Workbench**, or **Both**; only otherwise unhandled Escape hides the selected presentation, without cancelling work;
+- **Response timeout** - the number-only seconds input below visibility sets the Chat window's 1-60 second inactivity interval, default **5 seconds**, and is disabled for **Always show** ([controls](../src/Kora/SettingsView.axaml), [defaults](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
 
 Presence has a separate **Presence timeout** setting in the **Presence** group under **Settings > Appearance**, default **10 seconds** ([settings layout](../src/Kora/SettingsWindow.axaml)). It automatically hides after
 inactivity while idle or listening without a pending prompt, but remains

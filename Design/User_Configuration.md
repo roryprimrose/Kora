@@ -66,9 +66,9 @@ No format/limit override, folder attachment, managed source, extra version, mode
 
 ## Configuration Contract
 
-### Searchable settings in the expanded workbench
+### Searchable settings in the Workbench
 
-Settings remains a hosted section of the expanded Kora window. The existing
+Settings remains a hosted section of the Workbench. The existing
 editors are retained in a single scrollable result area, alongside a keyboard-
 accessible hierarchy of pages and subsections. **All settings** is the initial
 scope. Selecting a page includes its subsections; selecting a subsection narrows
@@ -631,7 +631,7 @@ original integral audit-domain deadline, not the current setting.
 **No audit pruning or cleanup acceptance is delivered.** Set/reset triggers no
 cleanup, rewrites no old deadline and changes no janitor schedule. Ordinary
 SQLite days remain independently configurable **1–365/default-reset 30**;
-daily files stay **30 days/30 files**. No session/chat/history
+daily files stay **30 days/30 files**. No session/session/history
 retention/delete/archive, task/question/approval pruning or grant changes are
 implemented. Every grant record and its existing validity/scopes survives;
 independent Perpetual records have no expiry/retention/eviction. Full
@@ -1004,7 +1004,7 @@ and produces visible failure; stale proposals require a new operation.
 Reset restores one admitted default; no multi-file transaction or whole-profile
 reset is implemented. Registered appearance options retain [single-change undo](#delivered-single-registered-preference-undo). Shared response-window pin/topmost/position
 and presence placement remain outside the appearance registry. The two existing
-response-window Booleans additionally have [bounded exact typed/current-name command parity](../docs/commands-settings-tasks.md#inspect-or-change-koras-response-window-visibility-preferences),
+response-window visibility and topmost options additionally have [bounded exact typed/current-name command parity](../docs/commands-settings-tasks.md#inspect-or-change-koras-response-window-visibility-preferences),
 using the same native setters, tuple-preserving atomic path and
 `configuration.response-window` audit identity; position remains direct native UX
 ([commands](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs),
@@ -1018,7 +1018,7 @@ are exposed by the appearance slice.
 Approved supporting outcome: reliably inspect the existing conversation and
 readable-result UI during local development. A Copilot session launches its
 owned Debug build with `--response-window.always-show=true`,
-then activates Computer Use and inspects the chat without racing inactivity
+then activates Computer Use and inspects the session without racing inactivity
 auto-hide or permanently changing device-local settings. Startup/presentation
 is host-owned, not an extension tool or a model-issued configuration grant.
 
@@ -1026,9 +1026,11 @@ The CLI shape is `--{setting_id}=value`, with multiple independent arguments
 such as `--response-window.always-show=true --appearance.theme=dark`. The desktop
 [argument parser](../src/Kora/SettingOverrideArguments.cs) accepts exact
 [appearance catalogue IDs](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs)
-and the existing `response-window.always-show` / `response-window.topmost`
+and `response-window.always-show` / `response-window.topmost` /
+`response-window.escape-hides`
 IDs using existing typed-command validation. IDs are case-sensitive; values
-retain their normal parsing and range rules. Duplicate IDs, malformed values,
+retain their normal parsing and range rules. Escape hiding accepts `never`,
+`chat-window`, `workbench`, and `both` (default Never). Duplicate IDs, malformed values,
 unknown IDs in the presentation namespaces and attempts in Release fail
 explicitly before owner acquisition and host startup.
 Only `--appearance.` and `--response-window.` arguments are routed as UI overrides;
@@ -1046,7 +1048,7 @@ normally; response-window tuple writes retain the underlying saved/default
 overridden fields while updating only non-overridden fields and position.
 Restart without the argument restores saved behavior, with no cleanup write.
 
-`response-window.always-show=true` also requests normal guarded chat presentation
+`response-window.always-show=true` also requests normal guarded session presentation
 after startup, including when background startup hid it. It disables only idle
 auto-hide, not explicit Hide/Close, privacy, ownership or output policy; it does
 not keep the separate particle presence visible. It neither creates authority
@@ -1660,6 +1662,7 @@ visible and report missing or incompatible retained assets without fallback.
 | Theme | System by default; System follows live Windows appearance, while Light/Dark override every Kora visual surface | "Use the dark theme" |
 | Presence timeout | 10 seconds; 1-60 seconds; reset by Kora interaction; automatically hides idle/listening presence without prompts, never work, speech, or required attention | "Hide your presence after ten seconds without interaction" |
 | Response timeout | 5 seconds; 1-60 seconds; independent device-local setting for unpinned response-window inactivity; pending prompts/actions retain the response | "Hide your response after fifteen seconds without interaction" |
+| Escape hides Kora | Never (default), Chat window, Workbench, Both; only unhandled Escape in that presentation hides Kora | Delivered exact: "set escape hides kora to both" |
 | Presence size | 360 px; 240-600 px; applies immediately and preserves bottom-right anchoring | "Make your presence 400 pixels wide" |
 | Presence dot size | 100%; 50-200%; changes particle diameter without changing particle count | "Make the presence dots 120 percent" |
 | Presence movement speed | 100%; 25-200%; scales state-driven particle movement | "Set presence movement speed to 75 percent" |
@@ -1751,7 +1754,7 @@ The table includes proposed controls as well as the [delivered future ordinary c
 | Session automatic deletion inactivity | 30 days from last meaningful activity; configurable and later than archive | "Delete sessions after sixty idle days" |
 | Concurrent session task limit | Proposed default 2; positive limit within verified provider/hardware envelope; one task per session | "Run up to three sessions at once" |
 | Model-assisted session routing | On where verified; explicit targeting wins, clear Active match continues, otherwise new session/clarification | "Turn off automatic related-session matching" |
-| Voice destination timing | Delivered native setting: continue the last chat for 30 minutes, suggest a new chat after 60 minutes (each 1 minute to 7 days, first not above second), one-off questions to a new chat; non-foreground voice proposals only ([decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)) | Settings > Speech and audio |
+| Voice destination timing | Delivered native setting: continue the last session for 30 minutes, suggest a new session after 60 minutes (each 1 minute to 7 days, first not above second), one-off questions to a new session; non-foreground voice proposals only ([decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)) | Settings > Speech and audio |
 | Owner-voice approval preference | Optional additional confidence; Off by default; available only after verifier proof/enrollment | "Require voice matching for spoken high-risk approvals" |
 | Clipboard text limit | 256 KiB maximum; may lower | "Limit clipboard snapshots to sixty-four kilobytes" |
 | Model-bound tool-result limit | 64 KiB maximum; may lower | "Limit tool excerpts to thirty-two kilobytes" |
@@ -1982,7 +1985,7 @@ See the [entry point](../src/Kora/Program.cs) and [microphone matrix](Security_D
 | Option | Default / limits | Example verbal setter |
 |---|---|---|
 | Start at logon | Explicit opt-in | "Enable start at logon" |
-| Startup presentation | Delivered native-only for every normal start (argument-free, including logon, or `--manual-startup`); absent/reset is tray icon only; compact window or expanded window | Native Settings dropdown or [exact typed/current-name voice review and separate confirmation](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs) for tray or expanded window |
+| Startup presentation | Delivered native-only for every normal start (argument-free, including logon, or `--manual-startup`); absent/reset is tray icon only; Chat window or Workbench | Native Settings dropdown or [exact typed/current-name voice review and separate confirmation](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs) for tray or Workbench |
 | Automatic update checking | Off by default; native saved public GitHub metadata opt-in; checks never install | Native Maintenance settings |
 | Update-check interval | Six hours by default; 1–168 whole hours with backoff/jitter ([native bounds](../src/Kora/MaintenanceWindow.axaml)) | Native Maintenance settings |
 | Include beta releases | Off by default; enabled includes both stable and beta, never drafts | Native Maintenance settings |
@@ -1992,7 +1995,7 @@ Native Maintenance can separately review and approve downloading/running an exac
 Changing channels does not authorise a downgrade, skip verification, or rewrite the protected feed/trust configuration.
 ### Delivered normal manual startup presentation
 
-**Settings > Appearance > When Kora starts** is one dropdown: **Nothing (tray icon only)**, **Compact window** or **Expanded window**, with cog **Reset setting** ([native binding](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)). Settings reads the saved choice when it becomes visible; choosing an option runs the review and confirmation together for that one native gesture. Navigation alone saves or launches nothing.
+**Settings > Appearance > When Kora starts** is one dropdown: **Nothing (tray icon only)**, **Chat window** or **Workbench**, with cog **Reset setting** ([native binding](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)). Settings reads the saved choice when it becomes visible; choosing an option runs the review and confirmation together for that one native gesture. Navigation alone saves or launches nothing.
 
 The logon checkbox and start dropdown precede the appearance and presence fields. Each has its own named, top-right reset cog; neither replaces an existing appearance reset. The [heading inventory](../tests/Kora.Windows.IntegrationTests/AppearanceUiContractTests.cs) and [keyboard reset regression](../tests/Kora.Windows.IntegrationTests/BoundedSurfaceAccessibilityTests.cs) include both cards while retaining exact labels, menu commands, placement and field-only reset checks.
 
@@ -2002,7 +2005,7 @@ The [configuration owner](../src/Kora.Application/Configuration/StartupPresentat
 
 The setting is about Kora starting, not how it was started (product owner direction, 2026-12-03). Every normal start consumes it: argument-free launches (logon registrations, setup completion and direct launches) and the installed Start Menu shortcut's exact `--manual-startup` argument. Any other argument, such as recovery, is a special launch that keeps its own behavior. Logon registrations are unchanged; no registry migration is needed ([launch consumer](../src/Kora/ManualStartupPresentationController.cs), [shortcut](../installer/Kora.Msi/Package.wxs)).
 
-Confirmed **Expanded window** or **Compact window** opens the existing primary window in that mode without activation/focus stealing, loaded session list, selected conversation, retained body read, restored unsent composer, resume, question or dispatch. Further reading and input targeting require existing fresh gestures. **Nothing (tray icon only)** does not open that window; absent/reset behaves the same and preserves the actual current initialization, including existing readiness/error/consent presentation and presence/listening gates.
+Confirmed **Workbench** or **Chat window** opens the existing primary window in that mode without activation/focus stealing, loaded session list, selected conversation, retained body read, restored unsent composer, resume, question or dispatch. Further reading and input targeting require existing fresh gestures. **Nothing (tray icon only)** does not open that window; absent/reset behaves the same and preserves the actual current initialization, including existing readiness/error/consent presentation and presence/listening gates.
 
 The [desktop consumer](../src/Kora/App.axaml.cs) runs once after baseline initialization. Current ownership, unlocked private visibility, call/input/configuration revisions and pending-decision holds are revalidated; held or changed intent is not replayed on unlock/call end. This preference grants no capture/provider/network/maintenance/registration authority and never clears private holds. Deterministic fake-lifetime and [headless native evidence](../tests/Kora.Windows.IntegrationTests/StartupPresentationTests.cs) establish implementation only, not installed shortcut/logon or hardware/provider qualification.
 
@@ -2017,7 +2020,7 @@ recovery still require explicit Enable listening.
 
 ### Session permission levels
 
-[Session Permission Levels](Session_Permission_Levels.md) owns the three levels, separate from grant duration/provider mode. Chat shows the current exact-session level. Approve all skips Kora-owned action, script, process, protected-control, continuation and disclosure prompts, without evaluating/consuming/creating admission grants; each automatic approval requires trusted audit.
+[Session Permission Levels](Session_Permission_Levels.md) owns the three levels, separate from grant duration/provider mode. Session shows the current exact-session level. Approve all skips Kora-owned action, script, process, protected-control, continuation and disclosure prompts, without evaluating/consuming/creating admission grants; each automatic approval requires trusted audit.
 
 Settings > Sessions selects a device-local default for genuinely new sessions, initially Review all; existing sessions change independently. Persist Active-session policy across restart; Done resets Review all and resume restores no old level. Protected changes remain original-user and revision-safe/audited; current Approve all skips their human confirmation ([preferences](../src/Kora.Application/Configuration/SessionPermissionDefaultPreferences.cs)).
 

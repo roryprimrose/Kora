@@ -20,7 +20,7 @@ readiness are available:
 
 1. Select the exact **Active** session. Its own unsent input is the only target.
 2. Choose **Dictate session message...** in Sessions or the compact
-   conversation window. The main window's chat microphone is push-to-talk, not
+   conversation window. The main window's session microphone is push-to-talk, not
    dictation. The separate native window identifies the selected conversation
    and session.
 3. Hold **Hold to dictate** with the pointer, or focus it and hold Space or Enter.

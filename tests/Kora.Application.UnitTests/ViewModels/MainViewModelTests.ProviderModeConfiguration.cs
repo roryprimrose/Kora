@@ -228,7 +228,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableProviderModeConfiguration: true, enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
 
-        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Setting unavailable. Kora reads AI service preferences when it first needs them, for example when a chat starts, "
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Setting unavailable. Kora reads AI service preferences when it first needs them, for example when a session starts, "
             + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from the actions menu beside the "
             + "Providers heading (the gear icon at the top right of this page).");
         f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("Setting unavailable. Kora checks your AI services only when you ask, because checking reads "

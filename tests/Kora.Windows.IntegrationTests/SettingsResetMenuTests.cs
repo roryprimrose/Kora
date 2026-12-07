@@ -211,8 +211,8 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(57);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(57);
+        bindings.Should().HaveCount(58);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(58);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
                 "{Binding ResetAutomaticVoiceRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
@@ -272,7 +272,7 @@ public sealed class SettingsResetMenuTests
     }
 
     [Theory]
-    [InlineData("Appearance", 17, 17, 0)]
+    [InlineData("Appearance", 18, 18, 0)]
     [InlineData("Speech & audio", 19, 18, 5)]
     [InlineData("Responses", 9, 9, 5)]
     [InlineData("Sessions", 3, 3, 2)]

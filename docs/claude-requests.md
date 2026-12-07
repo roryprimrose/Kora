@@ -22,7 +22,7 @@ with an API key**. If Anthropic rejects the key, or Kora can't reach Anthropic,
 nothing is saved. The key box clears as soon as you select **Sign in**; leaving,
 hiding or minimizing the window also clears it.
 
-Kora never displays the key again and never accepts it through voice, chat,
+Kora never displays the key again and never accepts it through voice, session,
 environment variables, the Claude CLI or saved settings. It never writes the
 key to its database, settings files, logs or audit records. Sign-in, each
 automatic use of the saved key, rejection and sign-out are recorded in the
@@ -44,7 +44,7 @@ Kora also lists Claude models that Anthropic has deprecated, after the current
 models, with the notice **Retiring** and the scheduled retirement date, for
 example **Retiring 5 January 2027**, or just **Retiring** when Anthropic hasn't
 set a date. A deprecated model still works, so a saved choice of it keeps
-working; the chat's model chip and Settings show **Changed** because its notice
+working; the session's model chip and Settings show **Changed** because its notice
 changed after you chose it. Anthropic can move the date, and a model counts as
 retired only when Anthropic reports it retired, even if the date has passed.
 
@@ -200,7 +200,7 @@ The selected request displays its genuine retained ASSISTANT answer or exact HOS
 ## Clarification questions
 
 The separate **Ask Claude with one clarification** button has been removed from
-the chat surfaces, which now have a single **Submit**. Asking one clarification
+the session surfaces, which now have a single **Submit**. Asking one clarification
 question will return as a permission-governed tool of that Submit in a later
 increment ([decision](../Design/Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
 An already pending Claude question continues to accept its exact inline or voice
@@ -257,7 +257,7 @@ limits do not enable or qualify a Claude deployment.
 
 ## Native text streaming runtime
 
-The chat surfaces no longer have a separate **Stream explicitly with Claude**
+The session surfaces no longer have a separate **Stream explicitly with Claude**
 button. Settings-routed Claude answers are buffered in this increment; the
 implemented streaming runtime described below remains for a later automatic
 selection
@@ -277,7 +277,7 @@ Ordinary buffered Claude, typed/activated Claude requests and local/hosted defau
 
 ## Explicit read-only observations
 
-For current Kora version, dependency readiness or recorded local runtime metadata, use the typed or voice `claude-tools=` request below. The separate chat button and scope box were removed; folding observations into the single **Submit** as tools is planned.
+For current Kora version, dependency readiness or recorded local runtime metadata, use the typed or voice `claude-tools=` request below. The separate session button and scope box were removed; folding observations into the single **Submit** as tools is planned.
 Only these six original host capabilities are selectable; no files, web, MCP, settings changes, memory, history or provider-native tools are included ([scope policy](../src/Kora.Core/Dependencies/ClaudeObservationTools.cs), [catalogue](../src/Kora.Core/Tools/ReadOnlyCapabilityCatalog.cs)).
 
 ```text

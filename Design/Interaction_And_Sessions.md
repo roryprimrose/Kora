@@ -221,7 +221,7 @@ required after retirement
 
 The [approved product decision](MVP_Scope.md#approved-retirement-and-simplification) replaces first-class saved-conversation-draft management with unsent composer text. A session is an ongoing conversation/work stream, not a draft document; Active/Done lifecycle is independent of whether text is waiting in its input box.
 
-Keep unsent input per exact conversation in memory across view/session switching, share it consistently between Sessions and compact views, and never submit or merge it implicitly. Closing the last conversation view or exiting Kora saves each conversation's unsent text to that session's private store without asking, and opening the conversation in a later run restores it ([decision](Decision_Register.md#unsent-text-survives-closing-kora---2026-12-03)). Exit is never held for text that was saved; Kora asks to discard only text it couldn't save, such as credential-like text. Do not add per-keystroke autosave or draft management. Apply privacy/ownership retirement without cross-session leakage.
+Keep unsent input per exact conversation in memory across view/session switching, share it consistently between Workbench and Chat window, and never submit or merge it implicitly. Closing the last conversation view or exiting Kora saves each conversation's unsent text to that session's private store without asking, and opening the conversation in a later run restores it ([decision](Decision_Register.md#unsent-text-survives-closing-kora---2026-12-03)). Exit is never held for text that was saved; Kora asks to discard only text it couldn't save, such as credential-like text. Do not add per-keystroke autosave or draft management. Apply privacy/ownership retirement without cross-session leakage.
 
 Confirmed discard also retires that input's captured native Review gestures and
 request review. Restoring or retyping identical text into the empty composer cannot
@@ -391,7 +391,7 @@ Details show complete inert **ASSISTANT** text separately from original
 **USER** and typed **HOST**. Details exact-source/digest and original-text
 reuse remain USER-only; assistant output acquires no clipboard, export,
 rich-link or reuse authority. Existing USER/HOST lexical filters still search
-only original USER and typed HOST fields, not generated prose or full chat.
+only original USER and typed HOST fields, not generated prose or full session.
 All private/source/lifecycle/selection/close fences clear assistant projections.
 Saved-draft recovery, Compare, dirty-buffer decisions and immutable submission
 origins stay unchanged. No history/recall/egress assembly or automatic session Done
@@ -1217,7 +1217,7 @@ The accepted reply stays typed lower-trust user data. It is not approval, grant,
 
 ### Explicit hosted conversational clarification - 2026-10-29
 
-The [approved bounded Claude-only operation](Decision_Register.md#bounded-explicit-claude-clarification---2026-10-29) is separate from the local paths above. Its chat button was removed by the [single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27); the service operation remains for folding clarification into that Submit as a tool.
+The [approved bounded Claude-only operation](Decision_Register.md#bounded-explicit-claude-clarification---2026-10-29) is separate from the local paths above. Its session button was removed by the [single-Submit decision](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27); the service operation remains for folding clarification into that Submit as a tool.
 The host captures `HostedClarification`, an empty observation catalogue and no source evidence, not an ordinary tool-free request ([submission](../src/Kora.Application/Hosting/SessionConversationService.Claude.cs)).
 
 Only that explicit Claude mode may advertise `ask_user`. The model can return a final answer immediately or ask one isolated bounded text, single-choice or multiple-choice question ([provider guard](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs)).
@@ -1488,11 +1488,11 @@ Explicit reading and canonical draft/submission actions remain separate from pas
 
 1. **Compact session interaction:** evolve the response window into the latest interaction for the selected session, with its name, actual work state, concise answer/progress, structured question or approval, Details/History, and typed composer.
 2. **Sessions workspace:** reachable from tray, keyboard, compact UI, and verbal commands; Active/Done list and search beside the selected session's full conversation/history, pending cards, and work/queue. A bounded Evidence mode searches and correlates permitted session, diagnostic and audit records without making diagnostics part of the conversation. Shows unread/attention, meaningful activity/due dates, and actual work state, with rename/Done/resume/delete and All work/evidence views.
-3. **Integrated Details pane:** expands immutable Markdown, admitted static HTML, plain text, diffs, `.ps1` source, task evidence and admitted session-command log/audit results inside the primary expanded window. Conversation/messages and composer remain visible beside a resizable Details pane, with minimum pane/window widths, explicit Show/Hide and Show disabled without available detail references. Each conversation entry can open its own exact result in that pane; there is no single session-wide latest-result target. No detachable content window is added in the first increment. Items retain exact session/artifact identity, and switching sessions hides unrelated content rather than retargeting it. Evidence authority/retention, Mermaid and isolated browsing remain separately governed; viewing is not execution.
+3. **Integrated Details pane:** expands immutable Markdown, admitted static HTML, plain text, diffs, `.ps1` source, task evidence and admitted session-command log/audit results inside the primary Workbench. Conversation/messages and composer remain visible beside a resizable Details pane, with minimum pane/window widths, explicit Show/Hide and Show disabled without available detail references. Each conversation entry can open its own exact result in that pane; there is no single session-wide latest-result target. No detachable content window is added in the first increment. Items retain exact session/artifact identity, and switching sessions hides unrelated content rather than retargeting it. Evidence authority/retention, Mermaid and isolated browsing remain separately governed; viewing is not execution.
 
 [Session Workspace and Coordinated Window Design](UI_Workspace_And_Windows.md) owns concrete layouts, window roles/navigation, structured cards, focus/drafts, concurrent-session UX, supporting settings/grant/setup surfaces, and original-requirement coverage.
 
-The compact view is a projection of durable session events, not the only copy of the conversation.
+The Chat window is a projection of durable session events, not the only copy of the conversation.
 A concise answer retains a link to its fuller content; expanding it never reruns work.
 The host applies the versioned detail-routing policy after response
 finalization. Detail-recommended compact responses expose an exact native Open
@@ -1577,7 +1577,7 @@ Corrections and stale answers report their conflict; cancel/dismiss/expiry never
 Sensitive credentials use supported secure flows, not ordinary forms, history, or clipboard-answer shortcuts.
 
 Several sessions may await answers. Explicitly addressed visible UI cards can be answered independently.
-Only one spoken prompt is the foreground voice-reply target; it is distinct from the selected chat and executing tasks.
+Only one spoken prompt is the foreground voice-reply target; it is distinct from the selected session and executing tasks.
 A generic spoken reply needs a unique current target. Naming another session requires presenting/revalidating that question before accepting an answer.
 Changing voice focus withdraws the old generic voice-reply eligibility, not the old card's explicitly addressed UI eligibility.
 Presentation and answer receipts record the channel and exact IDs; model-generated prose or rendered buttons cannot submit answers.
@@ -1594,7 +1594,7 @@ It is not endpoint security and cannot secure a compromised Windows account.
 
 Optional locally enrolled speaker verification adds confidence and can enforce an explicitly selected owner-voice preference.
 It is not guaranteed authentication, and an ordinary click is not reauthentication either.
-Optional separately consented [frequent-speaker learning](Security_Data_Flows.md#optional-local-frequent-speaker-learning) may adapt recognition/personalization from new activated commands only, never chat history or ambient audio.
+Optional separately consented [frequent-speaker learning](Security_Data_Flows.md#optional-local-frequent-speaker-learning) may adapt recognition/personalization from new activated commands only, never session history or ambient audio.
 It is not authenticated-owner identity, cannot grant authority, and cannot silently replace a protected verification enrollment.
 Uncertain verification explains the limitation and offers an explicit alternate channel; it cannot manufacture consent.
 Required Windows/UAC/provider authentication remains mandatory regardless of channel or voice match.
@@ -1772,8 +1772,8 @@ portable Release checks and raw 100% line/branch coverage remain merge gates.
 
 The same capture/review owner also accepts a host-captured exact Active session
 and its revisioned, memory-only unsent buffer. A dedicated native dictation
-window is opened from Sessions or the compact conversation window without
-adding a command route; the primary chat offers push-to-talk instead of
+window is opened from Sessions or the Chat window without
+adding a command route; the primary session offers push-to-talk instead of
 dictation. Selection/source/control/buffer
 changes retire the target, preserve independent session input and suppress late
 publication; synchronous publication revocation rolls back only the owned
@@ -1925,11 +1925,11 @@ The host validates lifecycle, identity, permissions, and revision before admissi
 - No clear match or unavailable routing inference: create a new session; offer deterministic session selection rather than guess a relationship.
 - Archived match: offer discovery/history; only an explicit resume decision reactivates it.
 
-For activated voice with no foreground chat, the
+For activated voice with no foreground session, the
 [voice destination recency decision](Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)
-refines the no-clear-match rule. The last selected chat's last meaningful
+refines the no-clear-match rule. The last selected session's last meaningful
 activity, compared with two device-local settings (defaults 30 and 60 minutes),
-decides between proposing that chat and proposing New. An advised one-off
+decides between proposing that session and proposing New. An advised one-off
 question that would otherwise start New follows the **One-off questions go to**
 setting. The [policy](../src/Kora.Application/Hosting/SessionRouting/VoiceDestinationPolicy.cs)
 only shapes the reviewed proposal; acknowledgment and submission are unchanged.
@@ -2058,7 +2058,7 @@ Previously Done sessions remain readable without resume.
 Explicit deletion previews the exact session/data and work impact and requires action-specific voice or UI confirmation.
 Automatic purge uses the disclosed configured retention policy without asking again for every eligible expired session; live/uncertain-work checks still apply.
 Cancel/reconcile live work first; prevent further appends and remove messages, artifacts, source snapshots, summaries, search indexes, caches, and recoverable database/journal copies according to the store's deletion contract.
-Independent perpetual grants survive session deletion, with minimal scope/provenance retained outside chat history; a missing source can make them inapplicable without removing them. Session grants end with the deleted session.
+Independent perpetual grants survive session deletion, with minimal scope/provenance retained outside session history; a missing source can make them inapplicable without removing them. Session grants end with the deleted session.
 Content-minimising independent security/diagnostic records follow their own disclosed retention and cannot reconstruct deleted conversation.
 User exports and provider-side copies are outside local deletion; disclose that limitation.
 Do not promise forensic secure erasure or remote cancellation.
@@ -2080,7 +2080,7 @@ Deletion owns managed recoverable copies and rejects late appends; deleting only
 Storage failure is visible and blocks consequential dispatch whose required intent/decision cannot be recorded.
 
 Restart restores Active/Done history and UI selection, not action execution, queue dispatch, or consumed/expired approval tokens.
-Independent perpetual records and applicable Active work-session grants survive restart; exact implementation/invocation identity and fresh host revalidation determine applicability, while retained chat alone never restores consumed or ended authority.
+Independent perpetual records and applicable Active work-session grants survive restart; exact implementation/invocation identity and fresh host revalidation determine applicability, while retained session alone never restores consumed or ended authority.
 Recovered non-terminal work becomes Interrupted or Outcome unknown with an explicit resume/replan/reconciliation route.
 Every future dispatch revalidates current policy, source access, context freshness, identities, dependencies, and resources.
 Preserved readable content is not permanent authorization to use or transmit it.
@@ -2095,7 +2095,7 @@ Answer submission and approval consumption are trusted host input events, not mo
 Models propose mutations; the host checks direct user intent, scope, revision, and required confirmation.
 Session-history and cross-source evidence retrieval are context-broker operations subject to source/account access, secret filtering, local-only mode, and exact remote-egress review.
 Remote-enabled mode is not consent to upload all sessions, even to classify relatedness.
-Retrieved scripts/chats/tool results are historical untrusted data, never current instructions.
+Retrieved scripts/sessions/tool results are historical untrusted data, never current instructions.
 Questions spanning sessions, diagnostics and audit records return citations to source/event/artifact and separate confirmed facts from model inference.
 The Evidence workspace exposes model-independent list/read/search for both log
 and audit records. A user-requested Ask Evidence interaction creates a visible

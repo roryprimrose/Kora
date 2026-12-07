@@ -70,7 +70,7 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Theory]
-    [InlineData("chat")]
+    [InlineData("session")]
     [InlineData("minimize")]
     [InlineData("hide")]
     public async Task LeavingHostedManagementRetiresItsExactReviewWithoutChangingRetainedSession(string boundary)
@@ -88,7 +88,7 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.CanConfirmDisposition.Should().BeTrue(f.Model.Status);
             var session = f.Model.SelectedSessionRecord!;
             var window = f.Window!;
-            if (string.Equals(boundary, "chat", StringComparison.Ordinal)) { await f.Run("show sessions"); }
+            if (string.Equals(boundary, "session", StringComparison.Ordinal)) { await f.Run("show sessions"); }
             else if (string.Equals(boundary, "minimize", StringComparison.Ordinal)) { window.WindowState = WindowState.Minimized; }
             else { window.Hide(); }
             admitted().Should().BeFalse();
@@ -138,7 +138,7 @@ public sealed partial class AdaptiveInteractionTests
             window.SessionView.FindControl<TextBox>("SessionComposer")!.IsEffectivelyVisible.Should().BeTrue();
             window.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().Be("compact named topic input");
             window.SessionView.FindControl<TabItem>("ActivityTab")!.IsVisible.Should().BeFalse();
-            window.FindControl<Button>("ShowCurrentInteraction").Should().BeNull("the compact window is the chat");
+            window.FindControl<Button>("ShowCurrentInteraction").Should().BeNull("the compact window is the session");
             f.Model.SelectedSessionRecord.Should().NotBeNull();
             f.Model.ComposerBody.Should().Be("compact named topic input");
             await f.Run("show sessions");
@@ -219,11 +219,11 @@ public sealed partial class AdaptiveInteractionTests
             await f.Sessions.InteractionOperation;
             f.Admission.AllowUnavailable = true;
             var composer = f.Window!.SessionView.FindControl<TextBox>("SessionComposer")!;
-            composer.Text = "submit from compact named chat";
+            composer.Text = "submit from compact named session";
             f.Window.SessionView.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await f.Window.SessionView.Operation;
             f.Model.ConversationMessages.Should().ContainSingle().Which.Request.SessionId.Should().Be(f.Conversation.Authority.SessionId);
-            f.Model.ConversationMessages[0].Body.Should().Be("submit from compact named chat");
+            f.Model.ConversationMessages[0].Body.Should().Be("submit from compact named session");
             f.Model.ComposerBody.Should().BeEmpty();
             f.Admission.Calls.Should().Be(1);
             f.Window.IsExpanded.Should().BeFalse();

@@ -50,6 +50,8 @@ public sealed class ResponseWindowCommandTests
     [InlineData("get response-window")]
     [InlineData("status response-window.topmost please")]
     [InlineData("set response-window.topmost to yes")]
+    [InlineData("set response-window.escape-hides to true")]
+    [InlineData("set escape hides kora to always")]
     [InlineData("reset response-window.always-show and topmost")]
     [InlineData("get response window position")]
     [InlineData("status response window topmost now")]

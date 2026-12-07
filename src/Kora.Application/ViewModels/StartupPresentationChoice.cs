@@ -8,8 +8,8 @@ public sealed record StartupPresentationChoice(StartupPresentation Value, string
     public static IReadOnlyList<StartupPresentationChoice> All { get; } =
     [
         new(StartupPresentation.Tray, "Nothing (tray icon only)"),
-        new(StartupPresentation.Compact, "Compact window"),
-        new(StartupPresentation.Workspace, "Expanded window"),
+        new(StartupPresentation.Compact, "Chat window"),
+        new(StartupPresentation.Workspace, "Workbench"),
     ];
 
     /// <summary>No saved choice keeps the tray-only default.</summary>

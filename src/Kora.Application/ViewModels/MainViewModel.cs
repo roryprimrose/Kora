@@ -486,6 +486,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             ResponseWindowTopmostMode = ResponseWindowSettings.Default.TopmostMode;
             return PreferenceUpdate;
         });
+        ResetEscapeHidesKoraCommand = CreateCommand(() =>
+        {
+            EscapeHidesKora = ResponseWindowSettings.Default.EscapeHides;
+            return PreferenceUpdate;
+        });
 #pragma warning restore VSTHRD003
         ResetSpeechProviderCommand = CreateCommand(() => ResetSpeechAsync(SpeechOption.Provider));
         ResetSpeechVoiceCommand = CreateCommand(() => ResetSpeechAsync(SpeechOption.Voice));

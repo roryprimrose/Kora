@@ -23,12 +23,12 @@ Screen-reader behavior can depend on your Windows and assistive-software setup;
 the presence's accessible name does not promise that every combination has
 been verified.
 
-## Compact chat on small working areas
+## Chat window on small working areas
 
-The compact chat fits within the display's available working area, including
+The Chat window fits within the display's available working area, including
 scaled displays smaller than its ordinary 480 by 570 layout. The content keeps
 its readable layout inside native horizontal and vertical scrolling; it is not
-shortened or scaled down. Tab reaches the chat, its message box and Kora's
+shortened or scaled down. Tab reaches the session, its message box and Kora's
 status line. Focus a scrolling area and use Page Up/Page Down to read its content;
 native scrollbars and accessibility scrolling remain available.
 
@@ -47,10 +47,10 @@ installed assistive technology.
 
 ## Response position recovery
 
-When the compact chat opens, Kora keeps its saved position if the window fits
+When the Chat window opens, Kora keeps its saved position if the window fits
 inside the connected display's working area. If the origin is still on-screen
 but the window extends beyond an edge, Kora moves it back into that area so
-the chat and its controls remain reachable. A disconnected saved display
+the session and its controls remain reachable. A disconnected saved display
 continues to use the normal placement near presence.
 
 This reuses the same working-area layout as expanding or collapsing Sessions.
@@ -60,9 +60,9 @@ use the small-working-area layout above; expanded Sessions and side-by-side
 Details retain their existing minimum sizes. This does not qualify physical
 multi-display or installed accessibility behavior.
 
-## Reading the compact chat
+## Reading the Chat window
 
-The compact chat does not automatically hide while the pointer
+The Chat window does not automatically hide while the pointer
 rests over it, or while it is the active window with keyboard focus inside it.
 You can pause to read or compose without repeatedly moving the mouse or typing.
 Moving focus between its controls does not dismiss it or confirm an action.
@@ -88,4 +88,4 @@ Use tray **Submitted activity** for a body-free observation across submitted con
 
 Busy and waiting are distinct from accepted cancellation. Cancelling does not mean the resources have joined. Retiring includes withdrawn authority or terminal work still owned. Held conversations and application holds do not imply execution stopped. Unavailable or unconfirmed release or terminal retention never means idle; zero current owners does not resolve retained Unknown or Interrupted records ([ownership projection](../src/Kora.Application/Hosting/SessionConversationService.Activity.cs)).
 
-Request the observation again to see changes; no body, question, grant, retained receipt or unsent input is changed. **Show sessions** retains exact-session running-work cancellation, deliberate failure recovery Resume and separate manual-hold release. **Stop all work…** in the expanded window's **Work** view starts the existing affected-work review and separate confirmation; it waits for actual resource joins and terminal readback, keeps Kora open and does not delete history ([Stop All owner](../src/Kora/ApplicationLifecycle/ApplicationLifecycleController.cs)).
+Request the observation again to see changes; no body, question, grant, retained receipt or unsent input is changed. **Show sessions** retains exact-session running-work cancellation, deliberate failure recovery Resume and separate manual-hold release. **Stop all work…** in the Workbench's **Work** view starts the existing affected-work review and separate confirmation; it waits for actual resource joins and terminal readback, keeps Kora open and does not delete history ([Stop All owner](../src/Kora/ApplicationLifecycle/ApplicationLifecycleController.cs)).

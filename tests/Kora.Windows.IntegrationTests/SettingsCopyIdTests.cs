@@ -17,6 +17,7 @@ public sealed class SettingsCopyIdTests
 {
     [Theory]
     [InlineData("Reduced motion", "appearance.reduced-motion")]
+    [InlineData("Escape hides Kora", "response-window.escape-hides")]
     [InlineData("Show presence", "appearance.presence.show")]
     [InlineData("Spoken summary limits", "speech.summary-words")]
     [InlineData("Spoken summary limits", "speech.summary-sentences")]

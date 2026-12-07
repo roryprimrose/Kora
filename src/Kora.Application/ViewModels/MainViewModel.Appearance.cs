@@ -140,6 +140,7 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetResponseTimeoutCommand { get; }
     public AsyncCommand ResetResponseAlwaysVisibleCommand { get; }
     public AsyncCommand ResetResponseWindowTopmostCommand { get; }
+    public AsyncCommand ResetEscapeHidesKoraCommand { get; }
     public AsyncCommand ResetPresenceDisplayCommand { get; }
     public AsyncCommand ResetPresenceRendererCommand { get; }
     public AsyncCommand ResetPresenceTimeoutCommand { get; }

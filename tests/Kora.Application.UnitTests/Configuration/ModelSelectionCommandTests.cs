@@ -7,6 +7,14 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class ModelSelectionCommandTests
 {
     [Theory]
+    [InlineData("which")]
+    [InlineData("what")]
+    public void SessionInspectionAliasesKeepLegacyCommandMeaning(string prefix)
+    {
+        ModelSelectionCommand.Parse(prefix + " model is this session using", "Kora").Should()
+            .Be(ModelSelectionCommand.Parse(prefix + " model is this chat using", "Kora"));
+    }
+    [Theory]
     [InlineData("what AI services can I use?", ModelSelectionQuery.Services, null)]
     [InlineData("Kora, what Claude models are available?", ModelSelectionQuery.Models, ProviderService.Claude)]
     [InlineData("Kora which models can I use with GitHub Copilot", ModelSelectionQuery.Models, ProviderService.Copilot)]

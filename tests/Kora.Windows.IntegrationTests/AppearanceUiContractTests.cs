@@ -257,6 +257,7 @@ public sealed class AppearanceUiContractTests
     [InlineData("Response visibility", "ResetResponseVisibilityCommand", "SelectedItem", "SelectedResponseVisibility")]
     [InlineData("Response visibility", "ResetResponseVisibilityCommand", "Value", "ResponseTimeoutSeconds")]
     [InlineData("Keep responses on top", "ResetResponseWindowTopmostCommand", "SelectedItem", "SelectedResponseTopmost")]
+    [InlineData("Escape hides Kora", "ResetEscapeHidesKoraCommand", "SelectedItem", "SelectedEscapeHides")]
     [InlineData("Conversation side", "ResetConversationSideCommand", "SelectedItem", "SelectedConversationSide")]
     [InlineData("Show presence", "ResetPresenceDisplayCommand", "IsChecked", "IsPresenceDisplayEnabled")]
     [InlineData("Animation mode", "ResetPresenceRendererCommand", "SelectedItem", "SelectedPresenceRenderer")]

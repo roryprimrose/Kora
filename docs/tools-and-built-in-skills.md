@@ -76,7 +76,7 @@ fresh route
 
 ## Run one reviewed local agent profile
 
-Type **review agent**, or say your current assistant name followed by **review agent**. This opens a bounded-run supporting tab in the expanded workbench, not another Kora window; loading an ordinary agent artifact is not execution. No default or bundled agent is selected ([view](../src/Kora/AgentRunView.cs), [composition](../src/Kora/App.Agents.cs)).
+Type **review agent**, or say your current assistant name followed by **review agent**. This opens a bounded-run supporting tab in the Workbench, not another Kora window; loading an ordinary agent artifact is not execution. No default or bundled agent is selected ([view](../src/Kora/AgentRunView.cs), [composition](../src/Kora/App.Agents.cs)).
 
 1. Enter the full canonical path to an **existing user-owned `.agent.md`** file on a local fixed drive. Protected, hidden/system, reparse and hard-linked sources are unavailable.
    Use the [v1 subset](../Design/Commands_Tools_And_Skills.md#bundled-definitions-and-agent-profiles), [tool-free v2 instructions](../Design/Definition_Management.md#bounded-local-agent-owned-instruction-references-v2), or [v4 instructions with tools](../Design/Definition_Management.md#bounded-local-agent-owned-instructions-with-observation-tools-v4).

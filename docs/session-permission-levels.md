@@ -1,12 +1,12 @@
 # Session action permission levels
 
-## In the chat
+## In the session
 
 The selected session's current level appears below its message box, for
 example **Review all**. Select it and choose **Review all**, **Model review** or
 **Approve all**. The level applies to that session immediately, with a session
 audit record; no grant is created and no other session changes
-([chat choices](../src/Kora/SessionsViewModel.ChatChoices.cs)).
+([session choices](../src/Kora/SessionsViewModel.ChatChoices.cs)).
 
 ## In Session management
 
@@ -70,7 +70,7 @@ Selecting a level enables no scripts, generic MCP transport or model provider.
 
 ## Persistence, Done and recovery
 
-For an activated-voice request to the original foreground or exact named chat,
+For an activated-voice request to the original foreground or exact named session,
 **Approve all** also skips request confirmation after a shown and spoken
 readback. Say **cancel** during playback or use native Cancel to stop.
 Inferred/last-selected destinations and typed requests still require normal
@@ -79,7 +79,7 @@ approval audit and original-text retention; any change returns to review with
 nothing submitted, and audit failure blocks admission
 ([voice readback](session-routing.md#approve-all-voice-readback)).
 
-In **Settings > Sessions**, choose **Default permission level for new sessions**. The device-local preference initially selects Review all and affects only genuinely new sessions, not existing ones. Chat shows the current session's applied level ([settings](../src/Kora/SettingsView.axaml), [chat controls](../src/Kora/SessionPermission/SessionsViewModel.SessionPermission.cs)).
+In **Settings > Sessions**, choose **Default permission level for new sessions**. The device-local preference initially selects Review all and affects only genuinely new sessions, not existing ones. Session shows the current session's applied level ([settings](../src/Kora/SettingsView.axaml), [session controls](../src/Kora/SessionPermission/SessionsViewModel.SessionPermission.cs)).
 
 An explicitly selected policy persists only
 for the same Active session across restart. **Done** resets policy in its

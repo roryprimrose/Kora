@@ -30,12 +30,12 @@ public sealed partial class AdaptiveInteractionTests
             created.Metadata!.Name.Value.Should().Be(SessionsViewModel.NewChatName);
             created.Authority.IsActive.Should().BeTrue();
             created.Authority.SessionId.Should().NotBe(f.Conversation.Authority.SessionId);
-            f.Model.Sessions.Should().Contain(created, "the new chat is listed immediately");
+            f.Model.Sessions.Should().Contain(created, "the new session is listed immediately");
             f.Model.ConversationMessages.Should().BeEmpty();
             f.Model.ComposerBody.Should().BeEmpty();
-            f.Model.CanCompose.Should().BeTrue("the new chat is ready to type into");
+            f.Model.CanCompose.Should().BeTrue("the new session is ready to type into");
             f.Window.IsSessionWorkspacePresented.Should().BeTrue();
-            windows.Should().Be(0, "a new chat opens in place, not in the New request window");
+            windows.Should().Be(0, "a new session opens in place, not in the New request window");
 
             await f.SelectConversation();
             f.Model.ComposerBody.Should().Be("kept for the first topic");
@@ -59,7 +59,7 @@ public sealed partial class AdaptiveInteractionTests
             microphone.IsEnabled.Should().Be(f.Native.Main.CanPushToTalk);
             Avalonia.Automation.AutomationProperties.GetName(microphone).Should().Be("Push to talk; hold while speaking");
             view.GetVisualDescendants().OfType<SessionDictationButton>().Should().BeEmpty(
-                "the primary chat offers push-to-talk, not literal dictation");
+                "the primary session offers push-to-talk, not literal dictation");
         });
     }
 }

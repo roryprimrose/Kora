@@ -23,7 +23,7 @@ public sealed partial class MainViewModelTests
         model.CanChangeVoiceRouting.Should().BeFalse();
         model.BindVoiceRoutingConfiguration(setting.Service);
         model.VoiceRoutingStatus.Should().Be(
-            "Continue the last chat for 30 minutes; suggest a new chat after 60 minutes; one-off questions go to a new chat (default).");
+            "Continue the last session for 30 minutes; suggest a new session after 60 minutes; one-off questions go to a new session (default).");
         model.CaptureVoiceRoutingPreferences().Should().Be(VoiceRoutingPreferences.Default);
         model.CanChangeVoiceRouting.Should().BeFalse();
         await model.SaveVoiceRoutingCommand.ExecuteAsync();
@@ -46,11 +46,11 @@ public sealed partial class MainViewModelTests
         model.SelectedVoiceContinuationMinutes = 10;
         model.SelectedVoiceFreshStartMinutes = 120;
         model.SelectedOneOffDestination = MainViewModel.OneOffDestinationChoices[1];
-        model.SelectedOneOffDestination.ToString().Should().Be("My \"Quick questions\" chat");
+        model.SelectedOneOffDestination.ToString().Should().Be("My \"Quick questions\" session");
         await model.SaveVoiceRoutingCommand.ExecuteAsync();
         model.CaptureVoiceRoutingPreferences().Should().Be(new VoiceRoutingPreferences(10, 120, OneOffDestination.QuickQuestions));
         model.VoiceRoutingStatus.Should().Be(
-            "Continue the last chat for 10 minutes; suggest a new chat after 120 minutes; one-off questions go to your \"Quick questions\" chat (saved).");
+            "Continue the last session for 10 minutes; suggest a new session after 120 minutes; one-off questions go to your \"Quick questions\" session (saved).");
         model.SavedVoiceContinuationMinutes.Should().Be(10);
         model.SavedVoiceFreshStartMinutes.Should().Be(120);
         model.IsVoiceRoutingDraftChanged.Should().BeFalse();

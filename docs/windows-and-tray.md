@@ -20,7 +20,7 @@ Existing saved content remains governed by retention and private recovery. See t
 
 ### Review an unsent message before sending
 
-In Session management or the compact view, choose **Review unsent message once**.
+In Session management or the Chat window, choose **Review unsent message once**.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
 Review and cancellation do not save or submit the input; ordinary direct Send remains available ([interaction contract](../Design/Interaction_And_Sessions.md#conversation-input-realignment)).
 
@@ -186,7 +186,7 @@ Focus one visible, current Find surface: clipboard preview, displayed file/folde
 
 The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model ([native regression cases](../tests/Kora.Windows.IntegrationTests/DetailLiteralFindWindowTests.cs)).
 
-Readback describes the operation and focused-surface scope, never the literal or match. If speech/privacy/call/ownership admission is unavailable, focus or source changes during readback, or the target is missing or ambiguous, Find is refused without dispatching another request. The literal never enters chat history, displayed transcripts, logs, audit payloads, model requests or speech; only content-free voice-channel audit outcomes are retained ([host](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+Readback describes the operation and focused-surface scope, never the literal or match. If speech/privacy/call/ownership admission is unavailable, focus or source changes during readback, or the target is missing or ambiguous, Find is refused without dispatching another request. The literal never enters session history, displayed transcripts, logs, audit payloads, model requests or speech; only content-free voice-channel audit outcomes are retained ([host](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 ### Opt-in Markdown search in an exact file view
 
@@ -305,7 +305,7 @@ Find cannot change filters/selection, open/resume a session, read files/bodies/p
 
 Open **Retained session attachments**, then explicitly **Search / refresh metadata**.
 Browse or prepare one canonical exact session ID; opening and typing perform no read.
-The catalogue opens within the expanded workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return ([catalogue view](../src/Kora/AttachmentCatalogueView.axaml.cs)).
+The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return ([catalogue view](../src/Kora/AttachmentCatalogueView.axaml.cs)).
 Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available ([native catalogue](../src/Kora/AttachmentCatalogueView.axaml), [query contract](../src/Kora.Core/Storage/SessionAttachmentQuery.cs)).
 
 Generation/revision, authority/profile/source correlation, digest, observation-time and file-reference query fields are retired.
@@ -433,7 +433,7 @@ attention**, and capture stays closed.
 
 If the saved microphone is disconnected, it stays selected, marked with a red
 error badge and **Unavailable · not connected or disabled**; Kora does not
-substitute another device. While listening is allowed, the compact chat window
+substitute another device. While listening is allowed, the Chat window
 shows **Microphone unavailable · choose another**, which opens the expanded
 window at the Microphone setting, and the Settings icon on the expanded
 window's side rail shows a red badge. System can explicitly clear an
@@ -491,7 +491,7 @@ cancellation closes its outstanding native wait without a late answer.
 missing conversation/session sources remain unavailable.
 
 Selection and browsing do not redirect questions, approvals, voice input or
-the chat message box, and never resume. **Mark selected ID Done** and
+the session message box, and never resume. **Mark selected ID Done** and
 **Explicitly resume selected ID** are explicit actions on the displayed ID
 and expected generation. Live/Unknown work and unresolved questions block
 them; Kora does not cancel or abandon work to make them eligible. Ownership,
@@ -594,7 +594,7 @@ confirmation after an uncertain error. A successful Removed ID disappears from
 the list. Closing or switching selection discards the displayed confirmation;
 it never performs disposition.
 
-Assistant-name commands in a chat and activated voice also expose bounded
+Assistant-name commands in a session and activated voice also expose bounded
 [exact-ID session commands](commands-window-tasks.md#bounded-exact-id-session-commands).
 They share this host service/store, never inherit the selected row/window,
 and require explicit generation/metadata revisions for mutations. Structured
@@ -624,7 +624,7 @@ This shortcut is unavailable for choices, approvals, authentication, permission,
 
 ### Local clipboard preview
 
-The exact snapshot is shown in a supporting tab of the expanded workbench. Its source, Find, wrapping, local explanation and same-snapshot question controls share that owner; displaying the tab does not grant use permission ([clipboard view](../src/Kora/ClipboardPreviewView.cs)).
+The exact snapshot is shown in a supporting tab of the Workbench. Its source, Find, wrapping, local explanation and same-snapshot question controls share that owner; displaying the tab does not grant use permission ([clipboard view](../src/Kora/ClipboardPreviewView.cs)).
 Leaving, hiding or minimizing retires the volatile snapshot and its review; returning does not recapture or replay clipboard text. Exact clipboard permission questions remain inline under the real owner ([hosted regression](../tests/Kora.Windows.IntegrationTests/ClipboardLiteralFindWindowTests.cs)).
 
 The separate [clipboard preview](commands-records-and-devices.md#explicit-local-clipboard-preview)

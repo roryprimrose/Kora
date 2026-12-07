@@ -23,7 +23,7 @@ Ollama 0.35.1 / qwen3:1.7b plan to install and verify them. Setup can be
 cancelled with **cancel task**. A model with the selected name but a
 different digest is not replaced automatically; inspect it before taking
 further action. On-device answers need Ollama running and the on-device model
-chosen in **Settings > Providers** (or the chat's model picker) installed; if
+chosen in **Settings > Providers** (or the session's model picker) installed; if
 either is missing, local answers are unavailable and Kora never switches to an
 online service instead. Use **Refresh** in the **Default service and model**
 menu after installing or removing a model.

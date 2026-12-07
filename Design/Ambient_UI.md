@@ -156,7 +156,7 @@ engagement. Deactivation ends the keyboard hold without activating anything.
 Explicit hide and privacy retirement remain immediate; required attention and
 expanded Sessions remain exempt. This is presentation-only reading support, not
 retention activity, approval, speech or capture authority
-([guidance](../docs/presence-accessibility.md#reading-the-compact-chat),
+([guidance](../docs/presence-accessibility.md#reading-the-chat-window),
 [deterministic native regressions](../tests/Kora.Windows.IntegrationTests/ResponseEngagementTests.cs)).
 
 During Kora speech playback, the presence contracts and expands between 90%

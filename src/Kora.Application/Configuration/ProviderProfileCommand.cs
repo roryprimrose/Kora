@@ -13,24 +13,24 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
     ProviderChoiceId? FieldValue = null, Guid? Confirmation = null, bool Cancel = false, bool Refresh = false,
     bool ReviewSuggestion = false, bool DiscardSuggestion = false)
 {
-    public const string ServiceOption = "providers.app.default-service";
-    public const string ProfileOption = "providers.app.profile";
-    public const string Syntax = "list app provider settings | get/status providers.app.profile | "
-        + "set providers.app.default-service to Unset|Local|Copilot|Claude|Codex | reset providers.app.default-service | "
-        + "set providers.app.profile to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision> | "
-        + "set providers.app.<model|reasoning|context> to <exact-id> for <account-id> at <catalogue-revision> | "
-        + "confirm/cancel providers.app.profile <host-issued-confirmation-id> | "
-        + "reset providers.app.profile | list providers.app.models [for <service>] | refresh providers.app.profile [for <service>] | "
-        + "review/cancel providers.app.suggestion | sign in providers.app.service (opens the native sign-in window)";
+    public const string ServiceOption = "settings.providers.default-service";
+    public const string ProfileOption = "settings.providers.profile";
+    public const string Syntax = "list app provider settings | get/status settings.providers.profile | "
+        + "set settings.providers.default-service to Unset|Local|Copilot|Claude|Codex | reset settings.providers.default-service | "
+        + "set settings.providers.profile to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision> | "
+        + "set settings.providers.<model|reasoning|context> to <exact-id> for <account-id> at <catalogue-revision> | "
+        + "confirm/cancel settings.providers.profile <host-issued-confirmation-id> | "
+        + "reset settings.providers.profile | list settings.providers.models [for <service>] | refresh settings.providers.profile [for <service>] | "
+        + "review/cancel settings.providers.suggestion | sign in settings.providers.default-service (opens the native sign-in window)";
     public static IReadOnlyList<string> FixedPhrases { get; } = ["list app provider settings", "get " + ProfileOption,
-        "status " + ProfileOption, "get providers.app.model", "get providers.app.reasoning", "get providers.app.context",
-        "status providers.app.model", "status providers.app.reasoning", "status providers.app.context",
-        "get " + ServiceOption, "list providers.app.models", "reset " + ServiceOption, "reset " + ProfileOption, "refresh " + ProfileOption,
-        "list providers.app.models for Local", "list providers.app.models for Copilot",
-        "list providers.app.models for Claude", "list providers.app.models for Codex",
+        "status " + ProfileOption, "get settings.providers.model", "get settings.providers.reasoning", "get settings.providers.context",
+        "status settings.providers.model", "status settings.providers.reasoning", "status settings.providers.context",
+        "get " + ServiceOption, "list settings.providers.models", "reset " + ServiceOption, "reset " + ProfileOption, "refresh " + ProfileOption,
+        "list settings.providers.models for Local", "list settings.providers.models for Copilot",
+        "list settings.providers.models for Claude", "list settings.providers.models for Codex",
         "refresh " + ProfileOption + " for Local", "refresh " + ProfileOption + " for Copilot",
         "refresh " + ProfileOption + " for Claude", "refresh " + ProfileOption + " for Codex",
-        "review providers.app.suggestion", "cancel providers.app.suggestion", "sign in providers.app.service",
+        "review settings.providers.suggestion", "cancel settings.providers.suggestion", "sign in settings.providers.default-service",
         "set " + ServiceOption + " to Unset", "set " + ServiceOption + " to Local",
         "set " + ServiceOption + " to Ollama", "set " + ServiceOption + " to Copilot", "set " + ServiceOption + " to Claude", "set " + ServiceOption + " to Codex"];
 
@@ -42,7 +42,8 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
             && (char.IsWhiteSpace(text[name.Length]) || text[name.Length] == ','))
         { text = text[name.Length..].TrimStart(' ', ',', '\t'); }
         if (!text.StartsWith("list app provider", StringComparison.OrdinalIgnoreCase)
-            && !text.Contains("providers.app.", StringComparison.OrdinalIgnoreCase)) { return null; }
+            && (!text.Contains("settings.providers.", StringComparison.OrdinalIgnoreCase)
+                || text.Contains(ProviderModeCommand.OptionId, StringComparison.OrdinalIgnoreCase))) { return null; }
         if (Encoding.UTF8.GetByteCount(input) > SessionCommand.MaximumInputBytes || input.Any(char.IsControl))
         { return new(AppearanceCommandOperation.Clarify, Error: "App provider input exceeds 1024 UTF-8 bytes or contains controls. " + Syntax); }
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -53,7 +54,7 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
         { return new(AppearanceCommandOperation.Set, Confirmation: confirmation, Cancel: words[0].Equals("cancel", StringComparison.OrdinalIgnoreCase)); }
         foreach (var field in Enum.GetValues<ProviderProfileField>())
         {
-            var option = "providers.app." + field.ToString().ToLowerInvariant();
+            var option = "settings.providers." + field.ToString().ToLowerInvariant();
             if (text.Equals("get " + option, StringComparison.OrdinalIgnoreCase) || text.Equals("status " + option, StringComparison.OrdinalIgnoreCase))
             { return new(AppearanceCommandOperation.Get, Field: field); }
             var fieldPrefix = "set " + option + " to ";
@@ -72,25 +73,25 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
             return new(AppearanceCommandOperation.Clarify, Error: Syntax);
         }
         if (text.Equals("list app provider settings", StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.List); }
-        if (text.Equals("list providers.app.models", StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Get); }
+        if (text.Equals("list settings.providers.models", StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Get); }
         foreach (var service in Enum.GetValues<ProviderService>().Where(service => service != ProviderService.Unset))
         {
-            if (text.Equals("list providers.app.models for " + service, StringComparison.OrdinalIgnoreCase))
+            if (text.Equals("list settings.providers.models for " + service, StringComparison.OrdinalIgnoreCase))
             { return new(AppearanceCommandOperation.Get, Service: service); }
             if (text.Equals("refresh " + ProfileOption + " for " + service, StringComparison.OrdinalIgnoreCase))
             { return new(AppearanceCommandOperation.Get, Service: service, Refresh: true); }
         }
         if (text.Equals("refresh " + ProfileOption, StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Get, Refresh: true); }
-        if (text.Equals("review providers.app.suggestion", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("review settings.providers.suggestion", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Get, ReviewSuggestion: true); }
-        if (text.Equals("cancel providers.app.suggestion", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("cancel settings.providers.suggestion", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Get, DiscardSuggestion: true); }
         if (text.Equals("get " + ProfileOption, StringComparison.OrdinalIgnoreCase)
             || text.Equals("status " + ProfileOption, StringComparison.OrdinalIgnoreCase)
             || text.Equals("get " + ServiceOption, StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Get); }
-        if (text.Equals("sign in providers.app.service", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("sign in settings.providers.default-service", StringComparison.OrdinalIgnoreCase))
         { return new(AppearanceCommandOperation.Get, SignIn: true); }
         if (text.Equals("reset " + ServiceOption, StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Reset); }
         if (text.Equals("reset " + ProfileOption, StringComparison.OrdinalIgnoreCase))

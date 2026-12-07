@@ -14,9 +14,81 @@ public sealed partial class MainViewModel
     private ISettingsSectionNavigation? settingsSectionNavigation;
     private Func<long> settingsOwnershipRevision = static () => 0;
     private long settingsOwnershipBindingRevision;
+    private long settingsNavigationBindingRevision;
 
-    public void BindSettingsSectionNavigation(ISettingsSectionNavigation? navigation) =>
+    public void BindSettingsSectionNavigation(ISettingsSectionNavigation? navigation)
+    {
         settingsSectionNavigation = navigation;
+        Interlocked.Increment(ref settingsNavigationBindingRevision);
+    }
+
+    public Task ExecuteSettingsFeedbackActionAsync(ResponseAction action, Func<bool> sourceCurrent,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(sourceCurrent);
+        if (!HostActivity.HasScope)
+        {
+            Transcript = "Settings were not opened. Use the link in the current visible message in the unlocked app.";
+            return Task.CompletedTask;
+        }
+        var request = HostActivity.RequireCurrent().Request;
+        if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null)
+        {
+            Transcript = "Settings were not opened. Use the link in the current visible message in the unlocked app.";
+            return Task.CompletedTask;
+        }
+        return ExecuteSettingsFeedbackCoreAsync(action, sourceCurrent, token);
+    }
+
+    private async Task ExecuteSettingsFeedbackCoreAsync(ResponseAction action, Func<bool> sourceCurrent,
+        CancellationToken token)
+    {
+        const string unavailable = "Settings were not opened because the message or app access changed. Use a current Settings link in the unlocked app. No setting or permission changed.";
+        var input = CaptureManualCallInput(RequestOrigin.LocalUi, CallPolicyRevision);
+        var privacy = privacyObservation.Current.TopologyRevision;
+        var revision = Interlocked.Read(ref workspaceSurfaceInputRevision);
+        var initiallyAdmitted = sourceCurrent() && CanUseSettingsFeedback;
+        bool Current() => initiallyAdmitted && sourceCurrent() && CanUseSettingsFeedback && input.Eligible()
+            && input.Revision == CallPolicyRevision && privacyObservation.Current.TopologyRevision == privacy
+            && revision == Interlocked.Read(ref workspaceSurfaceInputRevision);
+        if (action.Kind != ResponseActionKind.OpenSettings || !SettingsNavigationTool.IsValidNamespace(action.SettingsPath)
+            || !Current())
+        {
+            Transcript = unavailable;
+            return;
+        }
+        try
+        {
+            await ShowSettingFilterAsync(action.SettingsPath!, Current, token);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            ApplicationLog.Error(logger, exception, "Opening Settings from current feedback");
+            Transcript = "The requested Settings section could not be confirmed. Use the Settings tree in the current unlocked app. No setting or permission changed.";
+        }
+    }
+
+    private bool CanUseSettingsFeedback => CanRevealPrivatePresentation && IsCallMutationHostEligible
+        && !IsProtectedCall && !IsBusy && !IsResponseInteractionPending
+        && responseReadDecisionsEligible() && ClipboardPreview is null
+        && FileReview is null && FolderReview is null && FileRevision is null && FolderRevision is null
+        && providerFieldPreview is null && auditImpactPreview?.Get().ProposedDays is null
+        && diagnosticImpactPreview?.Get().ProposedDays is null && sessionRetentionPlanner?.Get().Proposed is null;
+
+    private Func<bool> CaptureSettingsFeedbackSource()
+    {
+        var owner = settingsOwnershipRevision();
+        var binding = Interlocked.Read(ref settingsOwnershipBindingRevision);
+        var name = assistantNameConfiguration.Get().Revision;
+        var privacy = privacyObservation.Current.TopologyRevision;
+        var call = CallPolicyRevision;
+        return () => settingsOwnershipRevision() == owner
+            && Interlocked.Read(ref settingsOwnershipBindingRevision) == binding
+            && assistantNameConfiguration.Get().Revision == name
+            && privacyObservation.Current.TopologyRevision == privacy && CallPolicyRevision == call;
+    }
 
     private async Task ExecuteSettingsSectionCommand(SettingsSectionCommand command, string original,
         SecurityAuditInitiator initiator, ManualCallInput? originalInput)
@@ -27,28 +99,32 @@ public sealed partial class MainViewModel
             || !isAssistantNameAvailable
             || origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(original))
         {
-            Transcript = "Settings navigation unavailable: use original typed input or the current assistant-name voice prefix.";
+            ReportSettingsCommandFeedback($"Settings were not opened from this request. Type the command yourself, or start a new voice command with {AssistantName}. If the name is unavailable, review the assistant name.",
+                "settings.speech-audio.input.name");
             return;
         }
         if (command.Section is null && command.Filter is null)
         {
-            Transcript = "Clarify the Settings section. " + SettingsSectionCommand.Syntax;
+            ReportSettingsCommandFeedback("Choose a Settings page, group or full setting ID. " + SettingsSectionCommand.Syntax,
+                "settings");
             return;
         }
         var presenter = settingsSectionNavigation;
         if (presenter is null)
         {
-            Transcript = "Settings navigation unavailable: the native Settings presenter is not bound.";
+            Transcript = "The Settings window is unavailable in this app session. No setting changed. Use Documentation for recovery guidance.";
             return;
         }
         var input = originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
         var ownerRevision = settingsOwnershipRevision();
         var ownerBinding = Interlocked.Read(ref settingsOwnershipBindingRevision);
         var nameRevision = assistantNameConfiguration.Get().Revision;
+        var navigationBinding = Interlocked.Read(ref settingsNavigationBindingRevision);
         bool Admitted() => input.Origin == origin && input.Eligible()
             && CanRevealPrivatePresentation && settingsOwnershipRevision() == ownerRevision
             && Interlocked.Read(ref settingsOwnershipBindingRevision) == ownerBinding
             && assistantNameConfiguration.Get().Revision == nameRevision
+            && navigationBinding == Interlocked.Read(ref settingsNavigationBindingRevision)
             && ReferenceEquals(presenter, settingsSectionNavigation);
         try
         {
@@ -58,7 +134,7 @@ public sealed partial class MainViewModel
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
             ApplicationLog.Error(logger, exception, "Navigating the native Settings section");
-            Transcript = "Settings navigation unavailable: the native view did not confirm navigation. Retry from the owning unlocked host.";
+            Transcript = "Settings could not be confirmed open. No setting or permission changed. Use Settings from the unlocked app; if it still cannot open, use Documentation for recovery guidance.";
         }
     }
 
@@ -72,10 +148,12 @@ public sealed partial class MainViewModel
         var ownerBinding = Interlocked.Read(ref settingsOwnershipBindingRevision);
         var callRevision = CallPolicyRevision;
         var nameRevision = assistantNameConfiguration.Get().Revision;
+        var navigationBinding = Interlocked.Read(ref settingsNavigationBindingRevision);
         bool Current() => admitted() && !token.IsCancellationRequested && CanRevealPrivatePresentation
             && settingsOwnershipRevision() == ownerRevision
             && Interlocked.Read(ref settingsOwnershipBindingRevision) == ownerBinding
             && CallPolicyRevision == callRevision && assistantNameConfiguration.Get().Revision == nameRevision
+            && navigationBinding == Interlocked.Read(ref settingsNavigationBindingRevision)
             && ReferenceEquals(presenter, settingsSectionNavigation);
         return NavigateSettingsAsync(presenter, null, query.Trim(), Current, token);
     }
@@ -103,10 +181,8 @@ public sealed partial class MainViewModel
             {
                 if (query is not null) { presenter.ShowFilter(query, admitted); }
                 else { presenter.Navigate(section!.Value, admitted); }
-                if (!admitted()) { throw new InvalidOperationException("Settings navigation admission changed."); }
-                Transcript = query is null
-                    ? "Settings section opened. Navigation only; no setting or permission was changed."
-                    : "Settings search opened. Navigation only; no setting or permission was changed.";
+                if (!admitted() || !nativeLifetime()) { throw new InvalidOperationException("Settings navigation admission changed."); }
+                Transcript = "Settings opened. No setting or permission changed.";
                 activity.Complete(HostOperationOutcome.Completed);
             }
             catch

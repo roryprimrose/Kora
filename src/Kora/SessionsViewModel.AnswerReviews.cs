@@ -155,7 +155,7 @@ internal sealed partial class SessionsViewModel
             catch
             {
                 ClearAnswerReviews();
-                answerReviewStatus = "Kora isn't sure whether that worked. Refresh the list to check before trying again.";
+                answerReviewStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether that worked. Refresh the list to check before trying again.";
                 throw;
             }
             finally { NotifyAnswerReviews(); }

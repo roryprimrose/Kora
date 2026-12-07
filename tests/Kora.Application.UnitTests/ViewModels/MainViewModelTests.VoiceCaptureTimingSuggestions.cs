@@ -26,7 +26,7 @@ public sealed partial class MainViewModelTests
         await using var model = f.ViewModel;
         await model.InitializeAsync();
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set voice.trailing-silence to 2.5000001";
+        adapter.Answer = "set settings.speech-audio.input.trailing-silence to 2.5000001";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         var current = true;
@@ -82,7 +82,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set voice.trailing-silence to 2";
+        adapter.Answer = "set settings.speech-audio.input.trailing-silence to 2";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         using var input = HostActivity.BeginRoot(new(new(Guid.NewGuid()), message.Request.SessionId,
@@ -128,7 +128,7 @@ public sealed partial class MainViewModelTests
         await model.InitializeAsync();
         await unavailableModel.InitializeAsync();
         var (store, adapter) = BindSpeechSuggestions(f, bindSpeech: false);
-        adapter.Answer = "reset voice.reply-start-wait";
+        adapter.Answer = "reset settings.speech-audio.input.reply-start-wait";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         using var input = HostActivity.BeginRoot(new(new(Guid.NewGuid()), message.Request.SessionId,

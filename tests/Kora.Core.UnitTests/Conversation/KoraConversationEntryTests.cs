@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using System.Text.Json;
 
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -39,6 +40,53 @@ public sealed class KoraConversationEntryTests
             KoraEntryOutcome.Failure, "Clipboard: private text", "private text");
         entry.Title.Should().Be(KoraConversationEntry.MarkerTitle);
         entry.Body.Should().Be(KoraConversationEntry.MarkerBody);
+    }
+
+    [Fact]
+    public void ContentKeepsInertSettingsLinksWithoutRetainingCallerMutation()
+    {
+        var links = new List<SettingsLink> { new("Review microphone", "settings.speech-audio.input.device") };
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted, KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Microphone not found", "Connect a microphone.", links);
+        links.Clear();
+        var restored = JsonSerializer.Deserialize<KoraConversationEntry>(JsonSerializer.Serialize(entry))!;
+        restored.Validate();
+        restored.SettingsLinks.Should().Equal(new SettingsLink("Review microphone", "settings.speech-audio.input.device"));
+        restored.Request.Should().Be(entry.Request);
+    }
+
+    [Fact]
+    public void MarkerDoesNotRetainLinkLabelsOrDestinations()
+    {
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted, KoraEntryRetention.Marker,
+            KoraEntryOutcome.Failure, "Private title", "Private body",
+            [new("Private recovery label", "settings.readiness")]);
+        entry.SettingsLinks.Should().BeEmpty();
+        JsonSerializer.Serialize(entry).Should().NotContain("Private recovery label").And.NotContain("settings.readiness");
+    }
+
+    [Theory]
+    [InlineData("null-links")]
+    [InlineData("null-link")]
+    [InlineData("null-label")]
+    [InlineData("blank-label")]
+    [InlineData("invalid-path")]
+    [InlineData("marker-links")]
+    public void InvalidRetainedLinksAreRejectedRatherThanReinterpreted(string fault)
+    {
+        var entry = KoraConversationEntry.Create(Admission(), 1, Submitted,
+            string.Equals(fault, "marker-links", StringComparison.Ordinal) ? KoraEntryRetention.Marker : KoraEntryRetention.Content,
+            KoraEntryOutcome.Information, "Title", "Body");
+        entry = fault switch
+        {
+            "null-links" => entry with { SettingsLinks = null! },
+            "null-link" => entry with { SettingsLinks = [null!] },
+            "null-label" => entry with { SettingsLinks = [new(null!, "settings.readiness")] },
+            "blank-label" => entry with { SettingsLinks = [new(" ", "settings.readiness")] },
+            "invalid-path" => entry with { SettingsLinks = [new("Review microphone", "speech.input")] },
+            _ => entry with { SettingsLinks = [new("Review Readiness", "settings.readiness")] },
+        };
+        entry.Invoking(value => value.Validate()).Should().Throw<InvalidDataException>();
     }
 
     [Fact]

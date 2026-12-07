@@ -32,7 +32,7 @@ public sealed partial class MainViewModelTests
         f.Voice.DefaultMicrophoneId = "voice-fixture";
         await f.ViewModel.InitializeAsync();
         var id = ProviderProfileFieldConfigurationTests.Replacement(field);
-        var text = $"set providers.app.{field.ToString().ToLowerInvariant()} to {id} for account at 1";
+        var text = $"set settings.providers.{field.ToString().ToLowerInvariant()} to {id} for account at 1";
         if (route is "native")
         {
             await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
@@ -64,7 +64,7 @@ public sealed partial class MainViewModelTests
         var preview = f.ViewModel.ProviderFieldPreviewStatus;
         preview.Should().Contain("Current:").And.Contain("Proposed:").And.Contain("Nothing is saved until you confirm")
             .And.Contain("Account: account").And.NotContain("preferenceRevision").And.Contain(id);
-        var confirm = "confirm providers.app.profile " + f.ViewModel.ProviderFieldConfirmationId!.Value.ToString("D");
+        var confirm = "confirm settings.providers.profile " + f.ViewModel.ProviderFieldConfirmationId!.Value.ToString("D");
         if (route is "native") { await f.ViewModel.ConfirmProviderFieldCommand.ExecuteAsync(); }
         if (route is "typed") { await f.RunAsync(confirm); }
         if (route is "activated") { await f.RaiseActivatedTranscriptAsync("Kora, " + confirm, 1); }
@@ -98,13 +98,13 @@ public sealed partial class MainViewModelTests
             f.ViewModel.SelectedProviderContextField = f.ViewModel.ProviderContextFieldChoices[1];
             await f.ViewModel.ReviewProviderContextCommand.ExecuteAsync();
         }
-        else { await f.RunAsync("set providers.app.context to exact-window for account at 1"); }
+        else { await f.RunAsync("set settings.providers.context to exact-window for account at 1"); }
         var id = f.ViewModel.ProviderFieldConfirmationId!.Value;
         if (native) { await f.ViewModel.CancelProviderFieldCommand.ExecuteAsync(); }
-        else { await f.RunAsync("cancel providers.app.profile " + id.ToString("D")); }
+        else { await f.RunAsync("cancel settings.providers.profile " + id.ToString("D")); }
         f.ViewModel.ResponseBody.Should().Contain("Cancelled; no write");
         f.ProfilePreferences.Writes.Should().Be(0);
-        await f.RunAsync("confirm providers.app.profile " + id.ToString("D"));
+        await f.RunAsync("confirm settings.providers.profile " + id.ToString("D"));
         f.ViewModel.ResponseTitle.Should().Be("App provider configuration not confirmed.");
 
     }
@@ -135,7 +135,7 @@ public sealed partial class MainViewModelTests
         if (failure is "missing-field-id")
         { await f.ViewModel.ExecuteProviderProfileCommandAsync(new(AppearanceCommandOperation.Set, Field: ProviderProfileField.Model),
             SecurityAuditInitiator.TypedCommand, cancellationToken: TestContext.Current.CancellationToken); }
-        else { await f.RunAsync($"set providers.app.model to {id} for {(failure is "account" ? "other" : "account")} at {(failure is "revision" ? 2 : 1)}"); }
+        else { await f.RunAsync($"set settings.providers.model to {id} for {(failure is "account" ? "other" : "account")} at {(failure is "revision" ? 2 : 1)}"); }
         if (failure is "service" or "service-return" or "save" or "call" or "catalogue" or "cancelled-confirm" or "foreign-confirm")
         {
             var confirmation = f.ViewModel.ProviderFieldConfirmationId!.Value;
@@ -157,12 +157,12 @@ public sealed partial class MainViewModelTests
                 await f.ViewModel.ExecuteProviderProfileCommandAsync(new(AppearanceCommandOperation.Set, Confirmation: confirmation),
                     SecurityAuditInitiator.TypedCommand, cancellationToken: cancellation.Token);
             }
-            else { await f.RunAsync("confirm providers.app.profile " + confirmation.ToString("D")); }
+            else { await f.RunAsync("confirm settings.providers.profile " + confirmation.ToString("D")); }
         }
         f.ProfilePreferences.Writes.Should().Be(0);
         f.ViewModel.ProviderFieldConfirmationId.Should().BeNull();
         f.ViewModel.ResponseTitle.Should().Be("App provider configuration not confirmed.");
-        if (failure is "incompatible" or "missing-base") { f.ViewModel.ResponseBody.Should().Contain("complete providers.app.profile draft/save"); }
+        if (failure is "incompatible" or "missing-base") { f.ViewModel.ResponseBody.Should().Contain("complete settings.providers.profile draft/save"); }
 
     }
 
@@ -211,7 +211,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("set providers.app.reasoning to managed-effort for account at 1");
+        await f.RunAsync("set settings.providers.reasoning to managed-effort for account at 1");
         f.ProfilePreferences.Writes.Should().Be(0);
         f.ViewModel.CanReviewProviderModel.Should().BeFalse();
         f.ViewModel.CanConfirmProviderField.Should().BeFalse();

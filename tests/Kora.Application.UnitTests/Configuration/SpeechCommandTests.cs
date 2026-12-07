@@ -88,19 +88,19 @@ public sealed class SpeechCommandTests
 
     [Theory]
     [InlineData("Kora, list speech settings", AppearanceCommandOperation.List)]
-    [InlineData("Kora get speech.provider", AppearanceCommandOperation.Get)]
+    [InlineData("Kora get settings.speech-audio.setup.provider", AppearanceCommandOperation.Get)]
     [InlineData("get speech voice", AppearanceCommandOperation.Get)]
-    [InlineData("reset speech.voice", AppearanceCommandOperation.Reset)]
+    [InlineData("reset settings.speech-audio.output.voice", AppearanceCommandOperation.Reset)]
     [InlineData("reset speech provider", AppearanceCommandOperation.Reset)]
-    [InlineData("set speech.voice to Voice One", AppearanceCommandOperation.Set)]
+    [InlineData("set settings.speech-audio.output.voice to Voice One", AppearanceCommandOperation.Set)]
     [InlineData("set speech provider to kokoro", AppearanceCommandOperation.Set)]
-    [InlineData("set speech.summary-words to 40", AppearanceCommandOperation.Set)]
+    [InlineData("set settings.speech-audio.output.summary-words to 40", AppearanceCommandOperation.Set)]
     [InlineData("get speech summary sentences", AppearanceCommandOperation.Get)]
-    [InlineData("reset speech.summary-sentences", AppearanceCommandOperation.Reset)]
+    [InlineData("reset settings.speech-audio.output.summary-sentences", AppearanceCommandOperation.Reset)]
     [InlineData("list speech", AppearanceCommandOperation.Clarify)]
     [InlineData("get speech.arbitrary", AppearanceCommandOperation.Clarify)]
-    [InlineData("set speech.voice", AppearanceCommandOperation.Clarify)]
-    [InlineData("set speech.voice to ", AppearanceCommandOperation.Clarify)]
+    [InlineData("set settings.speech-audio.output.voice", AppearanceCommandOperation.Clarify)]
+    [InlineData("set settings.speech-audio.output.voice to ", AppearanceCommandOperation.Clarify)]
     public void Exact_commands_resolve_ids_and_spoken_names(string text, AppearanceCommandOperation operation)
     {
         var parsed = SpeechCommand.Parse(text, "Kora");
@@ -115,7 +115,7 @@ public sealed class SpeechCommandTests
 
     [Theory]
     [InlineData("what speech settings")]
-    [InlineData("Korax, set speech.voice to voice")]
+    [InlineData("Korax, set settings.speech-audio.output.voice to voice")]
     [InlineData("Nova, list speech settings")]
     [InlineData("Kora")]
     public void Unrelated_requests_are_not_configuration_commands(string text) =>
@@ -124,11 +124,12 @@ public sealed class SpeechCommandTests
     [Fact]
     public void Command_bound_and_voice_bound_are_independent_and_exact()
     {
-        var text = "set speech.voice to " + new string('v', SpeechCommand.MaximumLength - 20);
+        const string prefix = "set settings.speech-audio.output.voice to ";
+        var text = prefix + new string('v', SpeechCommand.MaximumLength - prefix.Length);
         text.Length.Should().Be(SpeechCommand.MaximumLength);
         SpeechCommand.Parse(text, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Set);
         SpeechCommand.Parse(text + "v", "Kora")!.Error.Should().Contain("too long");
-        SpeechCommand.Parse("Nova, get speech.voice", "Nova")!.Descriptor!.Option.Should().Be(SpeechOption.Voice);
+        SpeechCommand.Parse("Nova, get settings.speech-audio.output.voice", "Nova")!.Descriptor!.Option.Should().Be(SpeechOption.Voice);
         SpeechCommand.Syntax.Should().Contain("reset");
     }
 }

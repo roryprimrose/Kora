@@ -137,7 +137,7 @@ public sealed partial class MainViewModelTests
         }
         var receipt = await workflow.InvokeAsync(review, RequestOrigin.LocalUi, TestContext.Current.CancellationToken);
         receipt.Message.Body.Should().Be("original");
-        receipt.Message.AssistantResponse!.Body.Should().Be("set speech.summary-words to 40");
+        receipt.Message.AssistantResponse!.Body.Should().Be("set settings.speech-audio.output.summary-words to 40");
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         reader.Released.Should().BeTrue();
         model.Calls.Should().Be(1);

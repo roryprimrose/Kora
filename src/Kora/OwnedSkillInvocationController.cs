@@ -301,7 +301,7 @@ internal sealed partial class OwnedSkillInvocationController(
                 if (main.CanRevealPrivatePresentation)
                 { opened.Status.Text = "Owned skill use unavailable or unconfirmed: " + exception.Message + " Inspect the selected conversation before a fresh review; no automatic retry."; }
             }
-            main.ReportHostInteractionFailure("The skill didn't finish, or Kora couldn't confirm it did. Check the conversation before trying again.");
+            main.ReportHostInteractionFailure($"The skill didn't finish, or {AssistantNameDisplay.Current.Name} couldn't confirm it did. Check the conversation before trying again.");
             if (mcpWindow is { } mcp)
             {
                 mcp.Clear();

@@ -201,7 +201,7 @@ internal sealed partial class NewRequestView
         draftFindTimer.Start();
         if (!SnapshotLiteralFind.IsValidQuery(literal))
         {
-            draftFindStatus.Text = "Invalid literal: enter nonempty, bounded, well-formed one-line text without unsafe controls. Nothing truncated.";
+            draftFindStatus.Text = "Find cannot use this query. Enter nonempty, valid text on one line within the displayed limits, without unsafe control characters. Nothing was shortened.";
             return;
         }
         if (direction != SnapshotFindDirection.First && cursor is null)

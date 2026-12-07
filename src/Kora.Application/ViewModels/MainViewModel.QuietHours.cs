@@ -37,8 +37,8 @@ public sealed partial class MainViewModel
     public bool CanEditQuietHoursSchedule => CanChangeQuietHoursNative && IsQuietHoursOn;
 
     // The card's controls show the days, times and zone, so the status only says on, off or what needs fixing.
-    public string QuietHoursStatus => quietHours?.Get() is not { } state ? "Quiet hours are unavailable."
-        : state.Effective is not { } effective ? "Quiet hours couldn’t be read, so scheduled notices stay quiet."
+    public string QuietHoursStatus => quietHours?.Get() is not { } state ? "Quiet hours aren't available in this app instance. There is no available setup action here."
+        : state.Effective is not { } effective ? "Quiet hours couldn't be read, so scheduled notices stay quiet. Check Quiet hours in Settings > Speech & audio before changing it."
             : effective.IsOff ? "Off. Select Quiet hours on to change the days and times." : $"On: {effective}.";
     public string QuietHoursReviewText => quietHoursReview is { } current ? current.Description : "No quiet-hours change awaiting confirmation.";
     public bool CanChangeQuietHours => quietHours is not null && !disposed && !quietHoursActive && quietHoursSuggestionWork.IsCompleted
@@ -150,7 +150,7 @@ public sealed partial class MainViewModel
         {
             CancelQuietHoursReview();
             QuietHoursControlFailed(logger, exception.GetType().Name);
-            if (!disposed) { Transcript = "Quiet hours not confirmed. " + service.Get().Description + " " + exception.Message; }
+            if (!disposed) { Transcript = "Quiet hours not confirmed. " + service.Get().Description + " " + "The cause is unknown. No safe recovery is currently available from this message."; }
         }
         finally { quietHoursActive = false; NotifyQuietHours(); }
     }

@@ -14,8 +14,8 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed partial class SpeechConfigurationServiceTests
 {
     [Theory]
-    [InlineData(SpeechOption.SummaryWords, "speech.summary-words", 1, 80)]
-    [InlineData(SpeechOption.SummarySentences, "speech.summary-sentences", 3, 25)]
+    [InlineData(SpeechOption.SummaryWords, "settings.speech-audio.output.summary-words", 1, 80)]
+    [InlineData(SpeechOption.SummarySentences, "settings.speech-audio.output.summary-sentences", 3, 25)]
     public async Task SummaryResetPreservesCompanionAndMatchesNativeSavedPair(SpeechOption option, string id, int sentences, int words)
     {
         using var f = new Fixture();
@@ -98,7 +98,7 @@ public sealed partial class SpeechConfigurationServiceTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private static ConversationMessage SpeechSuggestion(string body = "set speech.summary-words to 40",
+    private static ConversationMessage SpeechSuggestion(string body = "set settings.speech-audio.output.summary-words to 40",
         RequestOrigin origin = RequestOrigin.LocalUi)
     {
         var request = HostRequest.Create(origin);
@@ -116,11 +116,11 @@ public sealed partial class SpeechConfigurationServiceTests
         HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
 
     [Theory]
-    [InlineData("set speech.summary-words to 1", 3, 1)]
-    [InlineData("set speech.summary-words to 80", 3, 80)]
-    [InlineData("set speech.summary-sentences to 1", 1, 80)]
-    [InlineData("set speech.summary-sentences to 3", 3, 80)]
-    [InlineData(" SET speech.summary-words to 40 ", 3, 40)]
+    [InlineData("set settings.speech-audio.output.summary-words to 1", 3, 1)]
+    [InlineData("set settings.speech-audio.output.summary-words to 80", 3, 80)]
+    [InlineData("set settings.speech-audio.output.summary-sentences to 1", 1, 80)]
+    [InlineData("set settings.speech-audio.output.summary-sentences to 3", 3, 80)]
+    [InlineData(" SET settings.speech-audio.output.summary-words to 40 ", 3, 40)]
     public async Task SpeechSuggestionUsesExistingBoundsAndCompleteTupleOnlyAfterFreshConfirmation(string text, int sentences, int words)
     {
         using var f = new Fixture();
@@ -165,22 +165,22 @@ public sealed partial class SpeechConfigurationServiceTests
     }
 
     [Theory]
-    [InlineData("set speech.summary-words to 0")]
-    [InlineData("set speech.summary-words to 81")]
-    [InlineData("set speech.summary-sentences to 0")]
-    [InlineData("set speech.summary-sentences to 4")]
-    [InlineData("set speech.summary-words to 040")]
-    [InlineData("set speech.summary-words to +40")]
-    [InlineData("set speech.summary-words to 40\nset speech.summary-sentences to 2")]
-    [InlineData("set speech.summary-words to 40 and confirm")]
-    [InlineData("set speech.provider to windows-sapi")]
-    [InlineData("set speech.voice to default")]
-    [InlineData("reset speech.summary-words to 80")]
-    [InlineData("get speech.summary-words")]
+    [InlineData("set settings.speech-audio.output.summary-words to 0")]
+    [InlineData("set settings.speech-audio.output.summary-words to 81")]
+    [InlineData("set settings.speech-audio.output.summary-sentences to 0")]
+    [InlineData("set settings.speech-audio.output.summary-sentences to 4")]
+    [InlineData("set settings.speech-audio.output.summary-words to 040")]
+    [InlineData("set settings.speech-audio.output.summary-words to +40")]
+    [InlineData("set settings.speech-audio.output.summary-words to 40\nset settings.speech-audio.output.summary-sentences to 2")]
+    [InlineData("set settings.speech-audio.output.summary-words to 40 and confirm")]
+    [InlineData("set settings.speech-audio.setup.provider to windows-sapi")]
+    [InlineData("set settings.speech-audio.output.voice to default")]
+    [InlineData("reset settings.speech-audio.output.summary-words to 80")]
+    [InlineData("get settings.speech-audio.output.summary-words")]
     [InlineData("set spoken summary word limit to 40")]
-    [InlineData("Kora, set speech.summary-words to 40")]
-    [InlineData("I applied speech.summary-words=40.")]
-    [InlineData("set appearance.theme to dark")]
+    [InlineData("Kora, set settings.speech-audio.output.summary-words to 40")]
+    [InlineData("I applied settings.speech-audio.output.summary-words=40.")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark")]
     public async Task SpeechSuggestionRejectsWholeMixedNoncanonicalAndUnadmittedAnswers(string text)
     {
         using var f = new Fixture();
@@ -251,7 +251,7 @@ public sealed partial class SpeechConfigurationServiceTests
         using var f = new Fixture();
         var reset = failure.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { failure = failure[6..]; }
-        var message = SpeechSuggestion(reset ? "reset speech.summary-words" : "set speech.summary-words to 40",
+        var message = SpeechSuggestion(reset ? "reset settings.speech-audio.output.summary-words" : "set settings.speech-audio.output.summary-words to 40",
             origin: failure is "voice-protected" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         var request = SpeechInput(message);
         if (failure is "foreign-session") { request = HostRequest.Create(RequestOrigin.LocalUi); }
@@ -304,7 +304,7 @@ public sealed partial class SpeechConfigurationServiceTests
         using var f = new Fixture();
         var reset = failure.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { failure = failure[6..]; }
-        var message = SpeechSuggestion(reset ? "reset speech.summary-words" : "set speech.summary-words to 40");
+        var message = SpeechSuggestion(reset ? "reset settings.speech-audio.output.summary-words" : "set settings.speech-audio.output.summary-words to 40");
         var clock = new SuggestionClock();
         var live = true;
         var confirming = false;
@@ -353,7 +353,7 @@ public sealed partial class SpeechConfigurationServiceTests
         using var f = new Fixture();
         var reset = failure.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { failure = failure[6..]; }
-        var message = SpeechSuggestion(reset ? "reset speech.summary-words" : "set speech.summary-words to 40");
+        var message = SpeechSuggestion(reset ? "reset settings.speech-audio.output.summary-words" : "set settings.speech-audio.output.summary-words to 40");
         SpeechSummarySuggestionReview review;
         using (BeginSpeechInput(SpeechInput(message)))
         {

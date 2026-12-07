@@ -66,9 +66,9 @@ public sealed partial class MainViewModel
 
     public string PreapprovedUriStatus =>
         preapprovedUriList is null
-            ? "Preapproved address configuration is unavailable."
+            ? "Preapproved address settings aren't available in this app instance. There is no available setup action here."
             : PreapprovedUriPatterns.Count == 0
-                ? "No addresses are preapproved. Model-originated retrieval still requires an explicit permission grant."
+                ? "No addresses are preapproved. A model's request to retrieve a page still needs your permission."
                 : $"{PreapprovedUriPatterns.Count} address pattern(s) are preapproved.";
 
     private Task RunNativePreapprovedUriCommandAsync(
@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
             or ArgumentException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or changing preapproved URI patterns");
-            ShowFailure("Preapproved addresses were not changed.", exception.Message);
+            ShowFailure("Preapproved addresses were not changed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {

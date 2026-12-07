@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 
 using Kora.Application.ViewModels;
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -41,6 +42,22 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     public IReadOnlyList<KoraConversationEntry> KoraEntries =>
         ConversationReadingAvailable && koraEntriesSession is { } session && session == selected?.Authority.SessionId
             ? koraEntries : [];
+
+    public Func<KoraConversationEntry, SettingsFeedbackActions?> KoraEntryFeedbackFactory => CreateKoraEntryFeedback;
+
+    private SettingsFeedbackActions? CreateKoraEntryFeedback(KoraConversationEntry entry)
+    {
+        if (entry.SettingsLinks.Count == 0 || !KoraEntries.Any(current => ReferenceEquals(current, entry)))
+        { return null; }
+        var target = selected;
+        var control = access.ControlRevision;
+        var entries = koraEntries;
+        return new(entry.SettingsLinks.Select(link =>
+            new ResponseAction(ResponseActionKind.OpenSettings, link.Label, link.Path)).ToArray(),
+            () => !closed && ConversationReadingAvailable && access.CanInspect && access.CanControl
+                && access.ControlRevision == control && ReferenceEquals(selected, target)
+                && koraEntries == entries && koraEntriesSession == entry.Request.SessionId);
+    }
 
     /// <summary>Replies sent before the first loaded message, shown only when no older messages remain unread.</summary>
     public IReadOnlyList<KoraConversationEntry> LeadingKoraEntries
@@ -84,7 +101,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
             {
                 // The reply belongs to the chat the command was sent from, even if another chat is open now.
                 var entry = await service.RetainKoraEntryAsync(admission, result.Retention, result.Outcome,
-                    result.Title, result.Body, Live, lifetime.Token);
+                    result.Title, result.Body, Live, lifetime.Token, RetainedSettingsLinks(result));
                 if (koraEntriesSession == target.Authority.SessionId) { koraEntries = koraEntries.Add(entry); }
                 if (selected == target && composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
                 {
@@ -97,7 +114,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "Kora couldn't do that: " + exception.Message;
+            conversationStatus = "The command failed or its result could not be kept. Check the original conversation and the affected item before repeating the command; its effect is not confirmed.";
         }
         finally
         {
@@ -120,7 +137,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "Kora's reply to that spoken command can't be kept in this session: " + exception.Message;
+            conversationStatus = "The reply to that spoken command could not be kept in its original session. Check the command's affected item before repeating it; its effect is not confirmed.";
             NotifyConversation();
             return null;
         }
@@ -132,16 +149,24 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         try
         {
             var entry = await service.RetainKoraEntryAsync(admission, reply.Retention, reply.Outcome, reply.Title, reply.Body,
-                () => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control, lifetime.Token);
+                () => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control, lifetime.Token,
+                RetainedSettingsLinks(reply));
             if (koraEntriesSession == admission.Request.SessionId) { koraEntries = koraEntries.Add(entry); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "Kora's reply could not be kept in its session: " + exception.Message;
+            conversationStatus = "The command reply could not be kept in its original session. Check the command's affected item before repeating it; its effect is not confirmed.";
         }
         NotifyConversation();
     }
+
+    private static IReadOnlyList<SettingsLink> RetainedSettingsLinks(ChatCommandResult reply) =>
+        reply.Retention != KoraEntryRetention.Content ? [] : reply.Actions.Select(action =>
+            action.Kind == ResponseActionKind.OpenSettings && action.SettingsPath is { } path
+                ? new SettingsLink(action.Label, path)
+                : throw new InvalidDataException("Only inert Settings navigation links can be retained with a command reply."))
+            .ToArray();
 
     private void NotifyKoraEntries()
     {

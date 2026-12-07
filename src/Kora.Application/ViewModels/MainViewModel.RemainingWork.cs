@@ -129,7 +129,7 @@ public sealed partial class MainViewModel
                 or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
             {
                 ApplicationLog.Error(logger, exception, "Answering addressed remaining work");
-                if (live()) { ShowFailure("Remaining-work answer unavailable/changed.", exception.Message); }
+                if (live()) { ShowFailure("Remaining-work answer unavailable/changed.", "The cause is unknown. No safe recovery is currently available from this message."); }
             }
         });
     }

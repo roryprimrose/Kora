@@ -61,9 +61,9 @@ public sealed class WindowsSpeechRateSuggestionReview : IDisposable
             + $"Default: {WindowsSpeechRate.Default.Value} Windows native units. "
             + (proposed is null ? "Reset removes the saved preference; the authoritative default is unsaved (default). " : string.Empty)
             + "Units: Windows native -10 through 10, normal 0, not percent or a common speed scale. "
-            + "Scope: shared device-local, Kora's Windows synthesizer only; Kokoro unchanged. "
+            + "Scope: shared device-local, my Windows synthesizer only; Kokoro unchanged. "
             + "Nothing has changed. Applies to NEXT eligible Windows speech only; this answer is never synthesized or replayed. "
-            + "Confirm exact setting change separately, or Cancel. Review expires in 60 seconds. Full visual output remains available."
+            + "Confirm exact setting change separately, or Cancel. Review expires in 60 seconds. The full response on screen remains available."
         : string.Empty;
 
     public static async Task<WindowsSpeechRateSuggestionReview> ReviewAsync(WindowsSpeechRateConfigurationService configuration,
@@ -80,7 +80,7 @@ public sealed class WindowsSpeechRateSuggestionReview : IDisposable
         {
             RegisteredSettingProposal.WindowsRate proposal => (WindowsSpeechRate?)proposal.Value,
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.WindowsSpeechRate } => null,
-            _ => throw new InvalidDataException("Request one exact speech.windows-rate Set or Reset suggestion only."),
+            _ => throw new InvalidDataException("Request one exact settings.speech-audio.output.windows-rate Set or Reset suggestion only."),
         };
         var state = configuration.Get();
         if (!state.Available)

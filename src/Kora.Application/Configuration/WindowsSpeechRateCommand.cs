@@ -8,9 +8,9 @@ public sealed record WindowsSpeechRateCommand(AppearanceCommandOperation Operati
 {
     public AudioPreferenceAdjustment? Adjustment { get; init; }
 
-    public const string OptionId = "speech.windows-rate";
-    public const string Syntax = "list rate settings | get speech.windows-rate | status speech.windows-rate | "
-        + "set speech.windows-rate to <integer -10..10> | reset speech.windows-rate | speak faster | speak slower. "
+    public const string OptionId = "settings.speech-audio.output.windows-rate";
+    public const string Syntax = "list rate settings | get settings.speech-audio.output.windows-rate | status settings.speech-audio.output.windows-rate | "
+        + "set settings.speech-audio.output.windows-rate to <integer -10..10> | reset settings.speech-audio.output.windows-rate | speak faster | speak slower. "
         + "Relative steps are 1 native unit, stopping explicitly at -10/10; already at the boundary is unchanged. "
         + "Windows provider-native units only, normal/default/reset 0; no percent or words-per-minute mapping. Kokoro is unsupported and unchanged. Future speech only; no replay.";
     public static IReadOnlyList<string> FixedPhrases { get; } =
@@ -30,10 +30,10 @@ public sealed record WindowsSpeechRateCommand(AppearanceCommandOperation Operati
         var relative = text.StartsWith("speak faster", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("speak slower", StringComparison.OrdinalIgnoreCase);
         if (!relative && !text.StartsWith("list rate", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("get speech.windows-rate", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("status speech.windows-rate", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("set speech.windows-rate", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset speech.windows-rate", StringComparison.OrdinalIgnoreCase))
+            && !text.StartsWith("get settings.speech-audio.output.windows-rate", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("status settings.speech-audio.output.windows-rate", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.speech-audio.output.windows-rate", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.speech-audio.output.windows-rate", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

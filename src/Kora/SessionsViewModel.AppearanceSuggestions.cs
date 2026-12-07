@@ -27,14 +27,14 @@ internal sealed partial class SessionsViewModel
                 var result = await (confirmAppearanceSuggestion
                     ?? throw new InvalidOperationException("Native appearance confirmation is unavailable."))(review, lifetime.Token);
                 conversationStatus = result.Succeeded ? SettingsText.Describe(result.State)
-                    : "Kora isn't sure the appearance change was saved. " + result.Error
+                    : $"{AssistantNameDisplay.Current.Name} isn't sure the appearance change was saved. " + result.Error
                         + " Check Settings before trying again.";
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException
                 or UnauthorizedAccessException or InvalidOperationException)
             {
                 throw new InvalidOperationException(
-                    "Kora isn't sure the appearance change was saved. Check Settings before trying again.", exception);
+                    $"{AssistantNameDisplay.Current.Name} isn't sure the appearance change was saved. Check Settings before trying again.", exception);
             }
         }
     });

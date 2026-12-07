@@ -127,7 +127,7 @@ internal sealed partial class QuestionWindowController : IDisposable, IPendingQu
         {
             if (!disposed)
             {
-                main.ReportHostInteractionFailure("Kora couldn't reopen the current question. Check its status and start a new one if needed.");
+                main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't reopen the current question. Check its status and start a new one if needed.");
             }
             QueryFailure(logger, exception.GetType().FullName);
         }

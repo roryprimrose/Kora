@@ -44,7 +44,7 @@ internal sealed partial class LocalFilePreviewView
         };
         AutomationProperties.SetName(toggle, "Wrap admitted text");
         AutomationProperties.SetHelpText(toggle,
-            "Presentation only for this admitted source. Visual rows are not logical lines or citation positions. No read or saved preference.");
+            "Changes only how this source is displayed. Wrapped rows are not source lines or citation positions. It does not read the source or save a preference.");
         wrappingToggle = toggle;
         wrappingChanged = (_, _) =>
         {

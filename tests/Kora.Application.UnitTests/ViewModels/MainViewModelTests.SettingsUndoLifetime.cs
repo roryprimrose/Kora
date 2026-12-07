@@ -19,7 +19,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await using var model = f.ViewModel;
         await model.InitializeAsync();
-        await f.RunAsync("set speech.summary-words to 40");
+        await f.RunAsync("set settings.speech-audio.output.summary-words to 40");
         Task Native(RegisteredSettingSuggestionOperation operation) => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => model.ExecuteSettingsUndoAsync(operation, SecurityAuditInitiator.LocalUser,
                 TestContext.Current.CancellationToken, static () => true));
@@ -72,7 +72,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await using var model = f.ViewModel;
         await model.InitializeAsync();
-        await f.RunAsync("set speech.summary-words to 40");
+        await f.RunAsync("set settings.speech-audio.output.summary-words to 40");
         var live = true;
         Task Native(RegisteredSettingSuggestionOperation operation) => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => model.ExecuteSettingsUndoAsync(operation, SecurityAuditInitiator.LocalUser,

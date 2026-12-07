@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or changing response-window preferences");
-            Transcript = "Response-window preference not confirmed. " + exception.Message;
+            Transcript = "Response-window preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
         }
     }
 

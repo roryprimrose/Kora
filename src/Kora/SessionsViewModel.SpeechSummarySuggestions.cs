@@ -25,12 +25,12 @@ internal sealed partial class SessionsViewModel
             var result = await (confirmSpeechSummarySuggestion
                 ?? throw new InvalidOperationException("Speech limit confirmation is unavailable."))(review, lifetime.Token);
             conversationStatus = result.Succeeded ? SettingsText.Describe(result.State)
-                : "Kora isn't sure the speech limit change was saved. " + result.Error
+                : $"{AssistantNameDisplay.Current.Name} isn't sure the speech limit change was saved. " + result.Error
                     + " Check Settings before trying again.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            throw new InvalidOperationException("Kora isn't sure the speech limit change was saved. Check Settings before trying again.", exception);
+            throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} isn't sure the speech limit change was saved. Check Settings before trying again.", exception);
         }
     });
 

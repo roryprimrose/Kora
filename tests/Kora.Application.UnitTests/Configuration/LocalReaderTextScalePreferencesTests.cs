@@ -68,7 +68,7 @@ public sealed class LocalReaderTextScalePreferencesTests
     [InlineData("100%", AppearanceCommandOperation.Clarify)]
     public void ExactParserUsesCanonicalRegistryAndIntegerPercent(string text, AppearanceCommandOperation operation)
     {
-        var command = AppearanceCommand.Parse("set appearance.reader-text-scale to " + text, "Kora")!;
+        var command = AppearanceCommand.Parse("set settings.appearance.theme-and-reading.reader-text-scale to " + text, "Kora")!;
         command.Operation.Should().Be(operation);
         command.Descriptor!.Option.Should().Be(AppearanceOption.ReaderTextScale);
     }
@@ -78,7 +78,7 @@ public sealed class LocalReaderTextScalePreferencesTests
     [InlineData("status", AppearanceCommandOperation.Get)]
     [InlineData("reset", AppearanceCommandOperation.Reset)]
     public void ExactDiscoveryAndResetShareOneId(string verb, AppearanceCommandOperation operation) =>
-        AppearanceCommand.Parse(verb + " appearance.reader-text-scale", "Kora")!.Operation.Should().Be(operation);
+        AppearanceCommand.Parse(verb + " settings.appearance.theme-and-reading.reader-text-scale", "Kora")!.Operation.Should().Be(operation);
 
     private sealed class Store : IPreferenceStore
     {

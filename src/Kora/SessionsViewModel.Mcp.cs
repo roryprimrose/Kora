@@ -111,7 +111,7 @@ internal sealed partial class SessionsViewModel
         SelectedMcpAccount = null;
         OnPropertyChanged(nameof(McpServers));
         OnPropertyChanged(nameof(McpAccounts));
-        conversationStatus = "Choose a tool server. Kora asks you to check the connection, the tool and what it sends before anything runs. Nothing is connected yet.";
+        conversationStatus = $"Choose a tool server. {AssistantNameDisplay.Current.Name} asks you to check the connection, the tool and what it sends before anything runs. Nothing is connected yet.";
     }, sourceRead: true);
 
     public async Task<Kora.Core.Conversation.ConversationMessage?> SubmitMcpConversationAsync(string? originalBody = null,
@@ -119,7 +119,7 @@ internal sealed partial class SessionsViewModel
     {
         if (mcpCancellation is not null || !(originalBody is null ? CanSubmitConversation : CanCompose))
         {
-            conversationStatus = "Kora couldn't use the tool because something else is already running in this conversation. Try again when it finishes.";
+            conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't use the tool because something else is already running in this conversation. Try again when it finishes.";
             NotifyConversation();
             return null;
         }
@@ -155,7 +155,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            conversationStatus = "Kora isn't sure the tool stopped. Check the conversation before trying again.";
+            conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure the tool stopped. Check the conversation before trying again.";
             NotifyConversation();
         }
     }
@@ -195,7 +195,7 @@ internal sealed partial class SessionsViewModel
                 mcpResultControl = access.ControlRevision;
                 conversationStatus = "Tool result: " + result.Outcome + "."
                     + (result.DurableState == Kora.Core.Hosting.HostTaskState.Unknown
-                        ? " Kora isn't sure whether the tool finished its work. Check before running it again." : string.Empty);
+                        ? $" {AssistantNameDisplay.Current.Name} isn't sure whether the tool finished its work. Check before running it again." : string.Empty);
                 OnPropertyChanged(nameof(McpResultText));
             }, submission: true, origin: origin);
         }

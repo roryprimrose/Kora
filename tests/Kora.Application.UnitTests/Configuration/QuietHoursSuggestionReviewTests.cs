@@ -16,10 +16,10 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class QuietHoursSuggestionReviewTests
 {
     [Theory]
-    [InlineData("set notices.quiet-hours to Off", "Off", true)]
-    [InlineData("set notices.quiet-hours to weekly Mon,Fri 22:00 06:00 Australia/Sydney", "weekly Mon,Fri 22:00 06:00 Australia/Sydney", true)]
-    [InlineData("reset notices.quiet-hours", null, true)]
-    [InlineData("set notices.quiet-hours to Off", "Off", false)]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to Off", "Off", true)]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Fri 22:00 06:00 Australia/Sydney", "weekly Mon,Fri 22:00 06:00 Australia/Sydney", true)]
+    [InlineData("reset settings.speech-audio.quiet-hours.quiet-hours", null, true)]
+    [InlineData("set settings.speech-audio.quiet-hours.quiet-hours to Off", "Off", false)]
     public async Task OriginalAdviceRequiresFullActualScheduleReviewThenIndependentNativeAuditedConfirmation(string answer, string? expected, bool hasSaved)
     {
         await using var f = new QuietHoursConfigurationServiceTests.Fixture();
@@ -156,7 +156,7 @@ public sealed class QuietHoursSuggestionReviewTests
     public async Task ReviewRejectsUntrustedOrChangedInputBeforeAnyWrite(string failure)
     {
         await using var f = new QuietHoursConfigurationServiceTests.Fixture();
-        var message = Answer(failure is "other-setting" ? "set speech.playback-volume to 30" : "set notices.quiet-hours to Off");
+        var message = Answer(failure is "other-setting" ? "set settings.speech-audio.output.playback-volume to 30" : "set settings.speech-audio.quiet-hours.quiet-hours to Off");
         if (failure is "malformed") { message = message with { AssistantResponse = null }; }
         if (failure is "unsuccessful")
         { message = message with { Version = 1, Revision = 2, Outcome = ModelTurnOutcome.Denied, Execution = null, ExecutionMetadataRevision = null, AssistantResponse = null }; }
@@ -239,7 +239,7 @@ public sealed class QuietHoursSuggestionReviewTests
         }
     }
 
-    internal static ConversationMessage Answer(string answer = "set notices.quiet-hours to weekly Mon,Fri 22:00 06:00 UTC")
+    internal static ConversationMessage Answer(string answer = "set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Fri 22:00 06:00 UTC")
     {
         var request = HostRequest.Create(RequestOrigin.LocalUi);
         var execution = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);

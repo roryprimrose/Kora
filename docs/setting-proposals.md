@@ -16,9 +16,9 @@ No blank lines, trailing newline, CRLF, numbering, code fences, commentary or pa
 For example, the complete inert answer can be:
 
 ```text
-set appearance.theme to dark
-set work.active-deadline-minutes to 10
-set speech.playback-volume to 0
+set settings.appearance.theme-and-reading.theme to dark
+set settings.sessions.execution.active-deadline-minutes to 10
+set settings.speech-audio.output.playback-volume to 0
 ```
 
 In the original Active conversation, choose **Inspect setting suggestions...**. Both native conversation sizes show the complete original answer and an initially unselected member list. Choose exactly one ID, then **Review this one chosen setting**.
@@ -38,46 +38,46 @@ There is no automatic continuation, retry, rollback, provider trial or new profi
 
 The review channels below follow the [closed registry](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs) and its [review command owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs).
 
-- `appearance.theme` - Suggested value: `system`, `light`, `dark`. Review channel: Native or exact typed/current-name voice review
-- `appearance.reader-text-scale` - Suggested value: Integer 75-200 percent. Review channel: Native or exact typed/current-name voice review; preserve the reviewed channel
-- `appearance.reduced-motion` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
-- `appearance.presence-display` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
-- `appearance.presence-timeout` - Suggested value: Integer 1-60 seconds. Review channel: Native or exact typed/current-name voice review
-- `appearance.response-timeout` - Suggested value: Canonical integer 1-60 seconds, default 5. Review channel: Native or exact typed/activated-voice review
-- `appearance.presence-size` - Suggested value: Integer 240-600 pixels. Review channel: Native or exact typed/current-name voice review
-- `appearance.dot-size` - Suggested value: Integer 50-200 percent. Review channel: Native or exact typed/current-name voice review
-- `appearance.dot-density` - Suggested value: Integer 25-200 percent. Review channel: Native or exact typed/current-name voice review
-- `appearance.movement-speed` - Suggested value: Integer 25-200 percent. Review channel: Native or exact typed/current-name voice review
-- `appearance.speech-scaling` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
-- `appearance.speech-scale-amount` - Suggested value: Integer 0-200 percent. Review channel: Native or exact typed/current-name voice review
-- `speech.summary-words` - Suggested value: Integer 1-80. Review channel: Native or existing exact typed/activated-voice review
-- `speech.summary-sentences` - Suggested value: Integer 1-3. Review channel: Native or existing exact typed/activated-voice review
-- `speech.playback-volume` - Suggested value: Integer 0-100. Review channel: Native or existing exact typed/activated-voice review
-- `responses.default-mode` - Suggested value: Exact `Hybrid`, `VoiceOnly`, `VisualOnly`. Review channel: Native or exact typed/activated-voice review
-- `responses.detail-presentation` - Suggested value: Exact `Offer`, `LinkOnly`, `OpenAutomatically`. Review channel: Native or exact typed/current-name voice review
-- `speech.windows-rate` - Suggested value: Canonical integer -10 through 10, normal 0. Review channel: Native or exact typed/activated-voice review
-- `notices.quiet-hours` - Suggested value: `Off` or one complete explicit weekly days/start/end/zone schedule. Review channel: Native or exact typed/current-name voice review; preserve the reviewed channel
-- `speech.voice` - Suggested value: Exact installed `provider / voice ID` supplied in your request. Review channel: Native or exact typed/activated-voice review
-- `voice.command-start-wait` - Suggested value: Exact decimal 2-10 seconds, default 5. Review channel: Native or exact typed/current-name voice review
-- `voice.reply-start-wait` - Suggested value: Exact decimal 5-60 seconds, default 15. Review channel: Native or exact typed/current-name voice review
-- `voice.trailing-silence` - Suggested value: Exact decimal 0.5-3 seconds, default 1. Review channel: Native or exact typed/current-name voice review
-- `voice.maximum-capture` - Suggested value: Exact decimal 10-60 seconds, default 60. Review channel: Native or exact typed/current-name voice review
-- `work.active-deadline-minutes` - Suggested value: Canonical whole minutes 1-60, default 5. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.theme-and-reading.theme` - Suggested value: `system`, `light`, `dark`. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.theme-and-reading.reader-text-scale` - Suggested value: Integer 75-200 percent. Review channel: Native or exact typed/current-name voice review; preserve the reviewed channel
+- `settings.appearance.theme-and-reading.reduced-motion` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.presence.show` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.presence.presence-timeout` - Suggested value: Integer 1-60 seconds. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.response-window.response-timeout` - Suggested value: Canonical integer 1-60 seconds, default 5. Review channel: Native or exact typed/activated-voice review
+- `settings.appearance.presence.presence-size` - Suggested value: Integer 240-600 pixels. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.presence.dot-size` - Suggested value: Integer 50-200 percent. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.presence.dot-density` - Suggested value: Integer 25-200 percent. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.presence.movement-speed` - Suggested value: Integer 25-200 percent. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.presence.speech-scaling` - Suggested value: `true`, `false`. Review channel: Native or exact typed/current-name voice review
+- `settings.appearance.presence.speech-scale-amount` - Suggested value: Integer 0-200 percent. Review channel: Native or exact typed/current-name voice review
+- `settings.speech-audio.output.summary-words` - Suggested value: Integer 1-80. Review channel: Native or existing exact typed/activated-voice review
+- `settings.speech-audio.output.summary-sentences` - Suggested value: Integer 1-3. Review channel: Native or existing exact typed/activated-voice review
+- `settings.speech-audio.output.playback-volume` - Suggested value: Integer 0-100. Review channel: Native or existing exact typed/activated-voice review
+- `settings.responses.output.default-mode` - Suggested value: Exact `Hybrid`, `VoiceOnly`, `VisualOnly`. Review channel: Native or exact typed/activated-voice review
+- `settings.responses.presentation.detail-presentation` - Suggested value: Exact `Offer`, `LinkOnly`, `OpenAutomatically`. Review channel: Native or exact typed/current-name voice review
+- `settings.speech-audio.output.windows-rate` - Suggested value: Canonical integer -10 through 10, normal 0. Review channel: Native or exact typed/activated-voice review
+- `settings.speech-audio.quiet-hours.quiet-hours` - Suggested value: `Off` or one complete explicit weekly days/start/end/zone schedule. Review channel: Native or exact typed/current-name voice review; preserve the reviewed channel
+- `settings.speech-audio.output.voice` - Suggested value: Exact installed `provider / voice ID` supplied in your request. Review channel: Native or exact typed/activated-voice review
+- `settings.speech-audio.input.command-start-wait` - Suggested value: Exact decimal 2-10 seconds, default 5. Review channel: Native or exact typed/current-name voice review
+- `settings.speech-audio.input.reply-start-wait` - Suggested value: Exact decimal 5-60 seconds, default 15. Review channel: Native or exact typed/current-name voice review
+- `settings.speech-audio.input.trailing-silence` - Suggested value: Exact decimal 0.5-3 seconds, default 1. Review channel: Native or exact typed/current-name voice review
+- `settings.speech-audio.input.maximum-capture` - Suggested value: Exact decimal 10-60 seconds, default 60. Review channel: Native or exact typed/current-name voice review
+- `settings.sessions.execution.active-deadline-minutes` - Suggested value: Canonical whole minutes 1-60, default 5. Review channel: Native or exact typed/current-name voice review
 
 ### Exact per-setting commands
 
 For appearance members, detail presentation, quiet hours, capture timings and the ordinary-turn check-in interval, use `review setting suggestion <exact ID>`, then separately `confirm setting change <exact ID>` or `cancel setting review <exact ID>`.
-For example, **"Kora, review setting suggestion appearance.theme"**, then **"Kora, confirm setting change appearance.theme"** selects and confirms only that member of the host-pinned successful Active-session answer ([grammar](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestionCommand.cs)).
+For example, **"Kora, review setting suggestion settings.appearance.theme-and-reading.theme"**, then **"Kora, confirm setting change settings.appearance.theme-and-reading.theme"** selects and confirms only that member of the host-pinned successful Active-session answer ([grammar](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestionCommand.cs)).
 
 Voice requires existing consent/readiness, the current name, a clear call state and complete current/proposed/default/scope readback through the speech/privacy policy. Unavailable playback refuses review or confirmation; a later input cannot silently change the reviewed channel. Source, setting, privacy, owner, consent, name or call changes require a fresh review. These commands use the same per-setting writers, never a generic model setter or an approval for all ([review and effects](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs)).
 
-For example, the complete answer may be `set appearance.theme to dark`,
-`set appearance.reduced-motion to true`, `set appearance.movement-speed to 50`,
-`set speech.summary-words to 40`, `set speech.playback-volume to 30`, or
-`set responses.default-mode to VoiceOnly`.
+For example, the complete answer may be `set settings.appearance.theme-and-reading.theme to dark`,
+`set settings.appearance.theme-and-reading.reduced-motion to true`, `set settings.appearance.presence.movement-speed to 50`,
+`set settings.speech-audio.output.summary-words to 40`, `set settings.speech-audio.output.playback-volume to 30`, or
+`set settings.responses.output.default-mode to VoiceOnly`.
 For future ordinary tasks, a single-command answer or collection member must be exactly
-`set work.active-deadline-minutes to 10` (or another canonical integer 1-60),
-or `reset work.active-deadline-minutes` with no value.
+`set settings.sessions.execution.active-deadline-minutes to 10` (or another canonical integer 1-60),
+or `reset settings.sessions.execution.active-deadline-minutes` with no value.
 Choose **Inspect setting suggestions...** on that exact successful answer in the
 original Active conversation. Read the current saved/default, effective and
 proposed minutes, default five minutes, and future-only device-local scope.
@@ -92,7 +92,7 @@ The exact per-setting commands above provide typed/voice review and confirmation
 discovery authority or automatic allowance inference. Direct original-user
 controls remain independent ([check-in interval controls](settings.md#ordinary-turn-check-in-interval)).
 For slower Windows speech, the complete retained answer may be
-`set speech.windows-rate to -1`. Rate alone permits canonical negative integers;
+`set settings.speech-audio.output.windows-rate to -1`. Rate alone permits canonical negative integers;
 plus signs, negative zero, padding, leading zeroes, suffixes and commentary are rejected.
 Other numeric speech suggestions use canonical decimal digits, without signs,
 leading zeroes, fractions or commentary. Mixed registered settings require the complete collection grammar above.
@@ -101,9 +101,9 @@ Response-mode answers require the exact spelling and case shown above; numeric
 enum values, aliases, surrounding commentary and batch application are rejected.
 Presence suggestions likewise require the exact lowercase syntax and IDs above,
 canonical decimal integers or lowercase `true`/`false`, with no surrounding text.
-Response-timeout suggestions use the same canonical lowercase syntax, for example `set appearance.response-timeout to 15`. This is the response-window inactivity hide delay, not a provider/request deadline ([existing preference](settings-appearance-and-voice.md#independent-visibility-timeouts)).
+Response-timeout suggestions use the same canonical lowercase syntax, for example `set settings.appearance.response-window.response-timeout to 15`. This is the response-window inactivity hide delay, not a provider/request deadline ([existing preference](settings-appearance-and-voice.md#independent-visibility-timeouts)).
 Native renderer selection is not an admitted model suggestion.
-For detail presentation, a single-command answer or collection member must be exactly `set responses.detail-presentation to Offer`, `set responses.detail-presentation to LinkOnly`, `set responses.detail-presentation to OpenAutomatically`, or `reset responses.detail-presentation`.
+For detail presentation, a single-command answer or collection member must be exactly `set settings.responses.presentation.detail-presentation to Offer`, `set settings.responses.presentation.detail-presentation to LinkOnly`, `set settings.responses.presentation.detail-presentation to OpenAutomatically`, or `reset settings.responses.presentation.detail-presentation`.
 Aliases, different case, numeric values, surrounding text and batch application are rejected ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
 Choose **Inspect setting suggestions...** on that exact successful answer in the original Active conversation.
 Review shows the actual saved value (or unsaved Offer default), exact proposed choice and future-only shared device-local scope; it changes nothing.
@@ -119,8 +119,8 @@ private host or source requires a fresh review; a later click cannot relabel a
 voice-originated suggestion as an original local source.
 
 For quiet hours, a single-command answer or selected collection member may be
-`set notices.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC`,
-`set notices.quiet-hours to Off`, or `reset notices.quiet-hours`.
+`set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC`,
+`set settings.speech-audio.quiet-hours.quiet-hours to Off`, or `reset settings.speech-audio.quiet-hours.quiet-hours`.
 Use distinct days in Mon-Sun order, exact 24-hour times and an explicitly requested
 installed zone ID (including spaces where the ID requires them). Missing zones,
 duplicate/reordered days, equal start/end, extra fields, commentary and batch application
@@ -136,7 +136,7 @@ Hide/reopen, source replacement, cancellation, expiry or changed host authority
 requires a fresh review. Unconfirmed saves remain unavailable, not successful.
 Native Cancel remains available while quiet-hours source validation is awaiting completion; it retires that review or confirmation without requesting a new write. It does not undo an already persisted write ([review owner](../src/Kora/RegisteredSettings/SessionsViewModel.QuietHoursSuggestions.cs)).
 
-For capture timing, a single-command answer or selected collection member may be `set voice.trailing-silence to 2.5000001`, `set voice.maximum-capture to 40`, or `reset voice.maximum-capture`.
+For capture timing, a single-command answer or selected collection member may be `set settings.speech-audio.input.trailing-silence to 2.5000001`, `set settings.speech-audio.input.maximum-capture to 40`, or `reset settings.speech-audio.input.maximum-capture`.
 Seconds use a canonical dot decimal with at most seven fractional digits; no exponent, suffix, padding, redundant zeros, rounding or batch application is accepted.
 Review reads the authoritative current timing service and shows all four old/new/default values and saved/default provenance. Maximum capture supports only 10-60 seconds and reset restores 60, without changing independent review/permission lifetimes or the hard resource envelope.
 Separate native or exact per-setting command confirmation saves only the selected field's change, preserving companions ([timing review](../src/Kora.Application/Configuration/VoiceCaptureTimingSuggestionReview.cs)).
@@ -144,12 +144,12 @@ Timing and appearance use distinct review owners; an appearance review cannot ac
 The save affects future eligible captures only; it never replaces an in-flight snapshot, opens a microphone, selects a provider or grants consent.
 An unavailable timing service blocks review. No model result can confirm or apply a preference.
 
-For an [installed voice](voice-and-audio.md#review-an-installed-voice-suggestion), supply its exact qualified ID in your request. A single-command answer or selected collection member must be `set speech.voice to <provider / voice ID>`.
+For an [installed voice](voice-and-audio.md#review-an-installed-voice-suggestion), supply its exact qualified ID in your request. A single-command answer or selected collection member must be `set settings.speech-audio.output.voice to <provider / voice ID>`.
 Kora validates that exact installed pair privately; the model cannot enumerate choices, select a provider alone, download assets or invent an available voice ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
 
 ## Propose one Reset
 
-A single-command answer or selected collection member may instead be exactly `reset <exact ID>` for one setting in the table except `speech.voice`, for example `reset speech.playback-volume`.
+A single-command answer or selected collection member may instead be exactly `reset <exact ID>` for one setting in the table except `settings.speech-audio.output.voice`, for example `reset settings.speech-audio.output.playback-volume`.
 Installed voice remains Set-only and requires an exact installed pair. No value, model-supplied default, aliases, commentary or batch application is accepted ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
 
 Use the same separate review and confirmation below. Review resolves the default through the host, shows current and proposed values/provenance and preserves the exact source and original channel. Reset does not mean every owner removes its saved preference:
@@ -248,7 +248,7 @@ Response timeout supports the same separate native/typed/activated-voice undo re
 
 Review and cancellation never invoke a model or replay an answer. Voice review speaks only the exact preference readback through the existing speech/privacy policy ([readback helper](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)). Confirmed speech changes apply to the **next** eligible ordinary speech,
 not truncation or regeneration of the current answer. No system/device/call
-volume, microphone, consent, grant or unrelated preference is changed. Only `speech.voice` changes the provider together with its exact installed voice ([atomic writer](../src/Kora.Application/Configuration/SpeechConfigurationService.cs)).
+volume, microphone, consent, grant or unrelated preference is changed. Only `settings.speech-audio.output.voice` changes the provider together with its exact installed voice ([atomic writer](../src/Kora.Application/Configuration/SpeechConfigurationService.cs)).
 Windows rate applies only to future eligible Windows synthesis. It never switches
 provider, sets system speech speed, qualifies an adapter or claims acoustic results.
 

@@ -110,7 +110,7 @@ public sealed partial class RemainingWorkManagement(
         {
             review.Dispose();
             throw new InvalidOperationException("Management reached its fifteen-second host deadline. No answer is confirmed. "
-                + "Inspect the exact destination; do not retry automatically. Unfinished inference remains owned until physical join.", exception);
+                + "Inspect the exact destination; do not retry automatically. Unfinished inference remains owned until confirmed resource release.", exception);
         }
         catch (OperationCanceledException)
         {

@@ -101,7 +101,7 @@ internal sealed partial class BundledFixedActionController : IDisposable
         { throw new InvalidOperationException("The built-in skill couldn't be opened in Customizations."); }
         if (initiator == SecurityAuditInitiator.ModelSuggestion && action != FixedSessionAction.Lock)
         {
-            Status = "Kora opened this action so you can look at it, but it won't run it from a suggestion. Review it and run it yourself if you want to.";
+            Status = $"{AssistantNameDisplay.Current.Name} opened this action so you can look at it, but it won't run it from a suggestion. Review it and run it yourself if you want to.";
             main.ReportHostInteractionFailure(Status);
             return;
         }
@@ -213,10 +213,9 @@ internal sealed partial class BundledFixedActionController : IDisposable
         {
             Failed(logger, exception);
             var notice = invocation?.NativeRequestStarted == true
-                ? "Kora couldn't confirm what Windows did with the request. Check before trying again."
-                : "The action didn't run, so nothing was sent to Windows.";
-            // The detailed status keeps the reason; the failure notice stays plain.
-            Status = invocation?.NativeRequestStarted == true ? notice : notice + " " + exception.Message;
+                ? $"{AssistantNameDisplay.Current.Name} could not confirm what Windows did. Check the computer before making another request."
+                : "The action did not run. Nothing was sent to Windows.";
+            Status = notice;
             if (record is { IsTerminal: false })
             {
                 try
@@ -231,8 +230,8 @@ internal sealed partial class BundledFixedActionController : IDisposable
                 catch (Exception storageFailure) when (storageFailure is not OutOfMemoryException)
                 {
                     Failed(logger, storageFailure);
-                    Status += " Kora also couldn't record the result.";
-                    notice += " Kora also couldn't record the result.";
+                    Status += $" {AssistantNameDisplay.Current.Name} also couldn't record the result.";
+                    notice += $" {AssistantNameDisplay.Current.Name} also couldn't record the result.";
                 }
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);

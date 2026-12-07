@@ -139,7 +139,7 @@ internal sealed class EvidenceWindowController(
             catch (InvalidOperationException)
             {
                 model.Close();
-                return "Evidence can't open because Kora couldn't read your text size setting. Check the text size in Settings, then try again.";
+                return $"Evidence can't open because {AssistantNameDisplay.Current.Name} couldn't read your text size setting. Check the text size in Settings, then try again.";
             }
             if (!admitted()) { CloseView(); return "Evidence stopped opening because something changed. Try again."; }
             viewOwner.Closed += OnOwnerClosed;

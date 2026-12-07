@@ -296,7 +296,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await AutomaticConfirmationHost();
         await using var model = f.ViewModel;
-        await f.RunAsync("set speech.summary-words to 40");
+        await f.RunAsync("set settings.speech-audio.output.summary-words to 40");
         var changed = f.Preferences.SummaryLimits;
         var audits = f.Audit.Events.Count;
         f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = cancel ? "cancel settings undo" : "confirm settings undo";
@@ -313,7 +313,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await AutomaticConfirmationHost();
         await using var model = f.ViewModel;
-        await f.RunAsync("set speech.summary-words to 40");
+        await f.RunAsync("set settings.speech-audio.output.summary-words to 40");
         var changed = f.Preferences.SummaryLimits;
         var audits = f.Audit.Events.Count;
         var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

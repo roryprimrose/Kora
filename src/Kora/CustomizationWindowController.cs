@@ -101,9 +101,9 @@ internal sealed partial class CustomizationWindowController(
             opened.Search.Text = "WorkIQ";
             opened.Status.Text = matches.Length == 0
                 ? unavailable == 0
-                    ? "No MCP server named WorkIQ was found in Kora's registered metadata. Scope: registered sources only, not an internet search. Broader discovery requires separate source/network consent. No connection or model call was made."
+                    ? $"No MCP server named WorkIQ was found in {AssistantNameDisplay.Current.Name}'s registered metadata. Scope: registered sources only, not an internet search. Broader discovery requires separate source/network consent. No connection or model call was made."
                     : "WorkIQ lookup unconfirmed: registered MCP source metadata is unavailable. No absence or complete inventory is claimed. Clear the filter and inspect the unavailable source, then explicitly retry. No connection or model call was made."
-                : $"Found {matches.Length} registered MCP source(s) named WorkIQ. Scope: Kora's registered metadata only. Presence in this list does not establish connector readiness, authentication or permission. No connection or model call was made.";
+                : $"Found {matches.Length} registered MCP source(s) named WorkIQ. Scope: {AssistantNameDisplay.Current.Name}'s registered metadata only. Presence in this list does not establish connector readiness, authentication or permission. No connection or model call was made.";
             if (unavailable != 0) { opened.Status.Text += $" Unavailable registered entries: {unavailable}. The inventory is incomplete."; }
             return matches.Length != 0 || unavailable == 0;
         }
@@ -245,13 +245,13 @@ internal sealed partial class CustomizationWindowController(
         if (action is "Shared skill sources")
         {
             if (OpenSharedSkillSources is { } open) { open(); }
-            else { window?.Status.Text = "Shared profile skills aren't available right now."; }
+            else { window?.Status.Text = "Shared profile skills are not available in this window because their presenter is missing. No safe use is available here."; }
             return;
         }
         if (action is "Mcp input") { if (!changingBuffer) { InputChanged(); } return; }
         RetireVoiceTarget();
         if (action is "Cancel prompt authoring")
-        { RetirePromptAuthoring(); window?.Status.Text = "Prompt authoring cancelled. Draft retained; model resources remain owned until joined."; return; }
+        { RetirePromptAuthoring(); window?.Status.Text = "Prompt authoring cancelled. Your draft is kept. Model resources stay owned until they finish stopping."; return; }
         if (action is "Filter" or "Select") { RetirePromptAuthoring(); }
         if (action is "Filter") { RenderSources(); ShowRenameRecovery(); PublishVoiceTarget(); return; }
         if (busy || disposed)
@@ -333,13 +333,13 @@ internal sealed partial class CustomizationWindowController(
             activity.Complete(Kora.Core.Diagnostics.HostOperationOutcome.Completed);
         }
         catch (OperationCanceledException)
-        { if (ReferenceEquals(window, opened)) { opened.Status.Text = "Operation cancelled. Any attempted publication must be inspected; recovery may be required."; } }
+        { if (ReferenceEquals(window, opened)) { opened.Status.Text = "Operation cancelled. Inspect any attempted save before another operation; recovery may be needed."; } }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             CustomizationFailed(logger, exception.GetType().Name);
-            if (ReferenceEquals(window, opened)) { opened.Status.Text = exception.Message; }
-            else { main.ReportHostInteractionFailure("Customization operation did not complete: " + exception.GetType().Name); }
+            if (ReferenceEquals(window, opened)) { opened.Status.Text = "The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed."; }
+            else { main.ReportHostInteractionFailure("The customization operation did not finish. Its result may be uncertain. Inspect the item and any destination before a fresh review; no completion or undo is confirmed."); }
         }
         finally
         {
@@ -543,7 +543,7 @@ internal sealed partial class CustomizationWindowController(
         }
         if (IsInstructionOriginal(selected) && !management.IsInstructionRegistered(selected))
         {
-            window!.Status.Text = "Review original registration to disclose this exact file's bounded reading and supported native v1 editing scope. No original content has been read. Existing read-only registration is not edit consent; the separate owned instruction editor also offers Create Kora copy from profile.";
+            window!.Status.Text = "Choose Review original registration to review permission to read this exact file within its limits and edit the supported native v1 source. Nothing in the original has been read. Read-only registration is not permission to edit. The separate owned instruction editor also offers Create Kora copy from profile.";
             return;
         }
         if (selected.Kind == CustomizationKind.McpServer
@@ -620,7 +620,8 @@ internal sealed partial class CustomizationWindowController(
         {
             changingBuffer = true;
             window.Files.SelectedItem = selectedFile;
-            window.Status.Text = exception.Message;
+            CustomizationFailed(logger, exception.GetType().Name);
+            window.Status.Text = "This customization could not be loaded or checked. The cause is unknown. Select a current item and inspect it before a fresh edit or save.";
         }
         finally { changingBuffer = false; PublishVoiceTarget(); }
     }
@@ -643,13 +644,13 @@ internal sealed partial class CustomizationWindowController(
             ShowItemState(opened);
             opened.FileName.Text = selectedFile;
             var artifact = source is null ? null : management.ObservedArtifact(source);
-            opened.Details.Text = source is null ? "Select an artifact"
+            opened.Details.Text = source is null ? "Select an artifact."
                 : source.Name + " | " + (source.Scope == CustomizationScope.BuiltIn ? "Built-in (read-only)" : source.Scope.ToString())
                     + " | " + (management.IsDisabled(source) ? $"Disabled in {AssistantNameDisplay.Current.Name}" : "Not excluded")
                     + "\n" + source.Location + "\n"
-                    + (artifact?.IsUseEnabled == true ? "Available through its existing admitted runtime route."
-                        : "Use may still require source registration, compatibility, authentication or a qualified runtime.")
-                    + (baseline?.RecoveryDetails is not null ? "\nRecovery required. Review and save resumes only the exact staged proposal." : string.Empty);
+                    + (artifact?.IsUseEnabled == true ? "Available through its existing runtime route after the required checks."
+                        : "Use may still need source registration, compatibility checks, authentication or the exact runtime's required checks.")
+                    + (baseline?.RecoveryDetails is not null ? "\nChoose Review and save to resume only the exact saved recovery proposal." : string.Empty);
             if (IsInstructionOriginal(source))
             {
                 opened.Details.Text += "\nSHARED ORIGINAL: other applications and external sync use this file. Registration lasts only for this window; each write still requires separate exact-change native confirmation. Create Kora copy is the independent alternative.";
@@ -720,7 +721,7 @@ internal sealed partial class CustomizationWindowController(
             ? source.Kind == CustomizationKind.McpServer
                 ? "Saved atomically and exact readback verified. Catalogued; disabled and independently excluded. Separate existing inclusion, discovery and use reviews are required. Authentication and connector qualification remain unavailable. No connection, account, tool or model operation occurred."
                 : "Saved. Its switch is unchanged. Saving doesn't run anything."
-            : "Saved, but Kora couldn't read its definitions again, so none from your folders can be used until the file problem is fixed.";
+            : $"Saved, but {AssistantNameDisplay.Current.Name} couldn't read its definitions again, so none from your folders can be used until the file problem is fixed.";
         return true;
     }
 
@@ -1093,7 +1094,11 @@ internal sealed partial class CustomizationWindowController(
         if (busy) { if (selectedCancellation is not null) { StopSelected(); } window.CancelReview(); return false; }
         try { return await LeaveDraft(Eligible, lifetime!.Token); }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or OperationCanceledException)
-        { window?.Status.Text = "Close did not complete: " + exception.Message; return false; }
+        {
+            if (exception is not OperationCanceledException) { CustomizationFailed(logger, exception.GetType().Name); }
+            window?.Status.Text = "Closing could not be completed. The window stays open. Inspect any attempted save before a fresh close review; completion or undo is not confirmed.";
+            return false;
+        }
     }
     private void ClearWindow()
     {

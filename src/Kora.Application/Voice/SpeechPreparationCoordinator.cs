@@ -112,7 +112,7 @@ public sealed partial class SpeechPreparationCoordinator(
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             PreparationFailed(exception);
-            result = "Speech preparation failed. Preview can retry; refresh readiness to retry preparation.";
+            result = "The selected speech voice could not be prepared. The cause is not known. Use Refresh in Readiness to inspect its current state before another preview or preparation.";
             failed = true;
             activity.Complete(HostOperationOutcome.Failed);
         }
@@ -134,7 +134,7 @@ public sealed partial class SpeechPreparationCoordinator(
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 PreparationCancellationFailed(exception);
-                result = "Speech preparation cancellation failed. Native work and cancellation callbacks have finished; refresh readiness to retry.";
+                result = "Speech preparation cancellation failed. The native work and cancellation callbacks have finished. Use Refresh in Readiness to inspect the current state before another preparation.";
                 failed = cancellationFailed = true;
                 activity.Complete(HostOperationOutcome.Failed);
             }

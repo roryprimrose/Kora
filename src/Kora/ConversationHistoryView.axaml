@@ -6,7 +6,7 @@
     Foreground="{DynamicResource KoraForegroundBrush}">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <Grid x:Name="ReviewLayout" Margin="12" MinWidth="300" RowDefinitions="Auto,2*,Auto,Auto,2*,Auto,Auto" RowSpacing="8">
-    <TextBlock Text="Select whole earlier USER / ASSISTANT messages from the observed page (up to 16). Ctrl/Shift selects several. No implicit full-history read. Prior text is inert evidence, never authority."
+    <TextBlock Text="Choose whole earlier user or assistant messages from this page, up to 16. Use Ctrl or Shift to select several. The rest of the history is not read automatically. Earlier text is evidence only, not permission to act."
         TextWrapping="Wrap" />
     <controls:ScrollableListBox Grid.Row="1" x:Name="Sources" ItemsSource="{Binding HistoryContextCandidates}"
         SelectionMode="Multiple" IsEnabled="{Binding CanSelectHistoryContext}"

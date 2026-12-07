@@ -23,9 +23,9 @@ public sealed partial class MainViewModelTests
         f.TextToSpeech.ClearSpokenResponse();
         await f.RunAsync("Kora, list provider settings");
         f.ViewModel.ResponseBody.Should().Contain("\"source\":\"default\"").And.Contain("\"desired\":\"LocalOnly\"");
-        await f.RunAsync("set providers.default-mode to HostedPreferred");
+        await f.RunAsync("set settings.providers.default-mode to HostedPreferred");
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.HostedPreferred);
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         f.ViewModel.ResponseBody.Should().Contain("\"saved\":\"HostedPreferred\"");
         await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
         f.ViewModel.SelectedProviderModeChoice = f.ViewModel.ProviderModeChoices.Single(choice => choice.Mode == ModelProviderMode.LocalFirst);
@@ -33,9 +33,9 @@ public sealed partial class MainViewModelTests
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.LocalFirst);
         await f.ViewModel.ResetProviderModeCommand.ExecuteAsync();
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.LocalOnly);
-        await f.RaiseActivatedTranscriptAsync("Kora, set providers.default-mode to LocalFirst", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.providers.default-mode to LocalFirst", 1);
         f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.LocalFirst);
-        f.Voice.StartedPhrases.Should().Contain("set providers.default-mode to HostedPreferred");
+        f.Voice.StartedPhrases.Should().Contain("set settings.providers.default-mode to HostedPreferred");
         f.TextToSpeech.SpokenText.Should().BeNull();
 
         f.ProviderPreferences.Pending.Should().BeFalse();
@@ -86,14 +86,14 @@ public sealed partial class MainViewModelTests
         var missing = new Fixture();
         missing.ViewModel.ProviderModeChoices.Should().BeEmpty();
         missing.ViewModel.ProviderModeConfigurationStatus.Should().Contain("unavailable");
-        await missing.RunAsync("reset providers.default-mode");
+        await missing.RunAsync("reset settings.providers.default-mode");
         var f = new Fixture(enableProviderModeConfiguration: true);
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         await f.ViewModel.Invoking(model => model.SaveProviderModeCommand.ExecuteAsync()).Should().ThrowAsync<InvalidOperationException>();
         await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
         f.ViewModel.ProviderModeConfigurationStatus.Should().Contain("On-device only for new sessions");
-        await f.RunAsync("set providers.default-mode to 1");
+        await f.RunAsync("set settings.providers.default-mode to 1");
         f.ViewModel.ResponseTitle.Should().Be("Clarify the provider setting.");
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
@@ -157,7 +157,7 @@ public sealed partial class MainViewModelTests
             if (stage is "presentation" && string.Equals(args.PropertyName, nameof(f.ViewModel.ResponseBody), StringComparison.Ordinal))
             { f.Session.IsUnlocked = false; }
         };
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         f.ProviderPreferences.Mode.Should().BeNull();
     }
 
@@ -173,9 +173,9 @@ public sealed partial class MainViewModelTests
         {
             if (notified || !string.Equals(args.PropertyName, nameof(f.ViewModel.CanChangeProviderMode), StringComparison.Ordinal)) { return; }
             notified = true;
-            reentrant = f.RunAsync("reset providers.default-mode");
+            reentrant = f.RunAsync("reset settings.providers.default-mode");
         };
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         await reentrant!;
         f.ProviderPreferences.Mode.Should().BeNull();
     }
@@ -278,7 +278,7 @@ public sealed partial class MainViewModelTests
         }
         f.ProviderPreferences.Mode.Should().BeNull();
         f.ProviderPreferences.LoadException = new InvalidDataException("corrupt");
-        await f.RunAsync("get providers.default-mode");
+        await f.RunAsync("get settings.providers.default-mode");
         f.ViewModel.State.Should().Be(AssistantState.Failure);
     }
 }

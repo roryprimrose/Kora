@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20">
     <StackPanel Spacing="8">
-      <TextBlock Text="Original-user exact handoff review — local and volatile" FontSize="20" />
+      <TextBlock Text="Review the original user's exact handoff request - on-device and temporary" FontSize="20" />
       <TextBlock x:Name="Status" TextWrapping="Wrap"
                  AutomationProperties.Name="Typed handoff outcome and closed gate disclosure" />
     </StackPanel>

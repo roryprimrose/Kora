@@ -206,9 +206,9 @@ internal sealed partial class SessionsViewModel
         if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         RememberUnsent();
         var readStatus = conversationHeld
-            ? "Kora isn't sure whether your last message was sent. Check the conversation before you send it again."
+            ? $"{AssistantNameDisplay.Current.Name} isn't sure whether your last message was sent. Check the conversation before you send it again."
             : string.Empty;
-        if (!restored) { conversationStatus = "Kora couldn't bring back the message you hadn't sent here. It's still saved, and Kora will try again next time."; }
+        if (!restored) { conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't bring back the message you hadn't sent here. It's still saved, and {AssistantNameDisplay.Current.Name} will try again next time."; }
         else if (conversationHeld) { conversationStatus = readStatus; }
         else { SetRoutineConversationStatus(readStatus); }
     }, sourceRead: true, origin: origin);
@@ -222,7 +222,7 @@ internal sealed partial class SessionsViewModel
         var defaults = promptSubmissionDefaults();
         if ((mode ?? (voice ? defaults?.Voice : defaults?.Send)) is not { } resolved)
         {
-            conversationStatus = "Kora couldn't tell how to send this message. Choose Queue or Stop and send from the Send arrow, or check Settings. Nothing was sent.";
+            conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't tell how to send this message. Choose Queue or Stop and send from the Send arrow, or check Settings. Nothing was sent.";
             NotifyConversation();
             return;
         }
@@ -240,7 +240,7 @@ internal sealed partial class SessionsViewModel
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 Failure(logger, exception.GetType().Name);
-                conversationStatus = "Kora couldn't find the model chosen in Settings. Nothing was sent. Check Settings > Providers.";
+                conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't find the model chosen in Settings. Nothing was sent. Check Settings > Providers.";
                 NotifyConversation();
                 return;
             }
@@ -302,8 +302,8 @@ internal sealed partial class SessionsViewModel
         RememberUnsent();
         PublishConversationCompletion(receipt.Message);
         var submitted = receipt.Message.AssistantResponse is null
-            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
-            : "Kora answered your message.";
+            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : $"{AssistantNameDisplay.Current.Name} answered your message.";
         if (receipt.Message.AssistantResponse is null) { conversationStatus = submitted; }
         else { SetRoutineConversationStatus(submitted); }
     }, submission: true, origin: mcpOrigin);
@@ -327,7 +327,7 @@ internal sealed partial class SessionsViewModel
             catch (InvalidOperationException exception)
             {
                 Failure(logger, exception.GetType().Name);
-                conversationStatus = "This can only be done by you in the Kora window. Nothing was sent.";
+                conversationStatus = $"This can only be done by you in the {AssistantNameDisplay.Current.Name} window. Nothing was sent.";
                 NotifyConversation();
                 return;
             }
@@ -360,7 +360,7 @@ internal sealed partial class SessionsViewModel
             var searchNavigationRevoked = searchDetailEpoch is { } searchEpoch && searchEpoch != conversationSearchEpoch && Live();
             if (searchNavigationRevoked)
             {
-                conversationStatus = "The search changed before Kora could show that match. Search again. Your unsent message is unchanged.";
+                conversationStatus = $"The search changed before {AssistantNameDisplay.Current.Name} could show that match. Search again. Your unsent message is unchanged.";
             }
             else if (sourceRead && exception is Kora.Application.Configuration.MarkdownDisplayConfigurationService.CaptureUnavailableException
                 && Live())
@@ -376,7 +376,7 @@ internal sealed partial class SessionsViewModel
                 completedConversationMessage = null;
                 conversationUpdates = false;
                 conversationSourceHeld = true;
-                conversationStatus = "The conversation changed while Kora was loading it. Open it again. Your unsent message is kept and wasn't sent.";
+                conversationStatus = $"The conversation changed while {AssistantNameDisplay.Current.Name} was loading it. Open it again. Your unsent message is kept and wasn't sent.";
             }
             else if (sourceRead)
             {
@@ -385,12 +385,12 @@ internal sealed partial class SessionsViewModel
                 conversationPage = null;
                 completedConversationMessage = null;
                 conversationSourceHeld = true;
-                conversationStatus = "Kora couldn't load this conversation. Your unsent message is kept and wasn't sent. Select the session again to retry.";
+                conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't load this conversation. Your unsent message is kept and wasn't sent. Select the session again to retry.";
             }
             else if (Live())
             {
                 conversationHeld |= submission && exception is ConversationSubmissionUnconfirmedException;
-                conversationStatus = "Kora isn't sure whether that worked: " + exception.Message
+                conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether that worked: " + exception.Message
                     + " Your unsent message is kept. Check the conversation before trying again.";
                 if (exception is ConversationSubmissionUnconfirmedException)
                 {
@@ -403,7 +403,7 @@ internal sealed partial class SessionsViewModel
                 conversationPage = null;
                 completedConversationMessage = null;
                 conversationHeld |= submission;
-                conversationStatus = "You changed sessions before Kora finished sending. The message is kept with its original session; check that conversation before sending again.";
+                conversationStatus = $"You changed sessions before {AssistantNameDisplay.Current.Name} finished sending. The message is kept with its original session; check that conversation before sending again.";
             }
             Failure(logger, exception.GetType().Name);
             activity.Complete(searchNavigationRevoked || exception is OperationCanceledException

@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
             { service.Discard(old.Draft); service.Retire(old); sessionProviderProposal = null; }
             ApplicationLog.Error(logger, exception, "Reviewing exact session provider profiles");
             if (!disposed && commandRevision == sessionProviderCommandRevision)
-            { ShowFailure("Session provider policy not confirmed.", exception.Message + " Inspect exact saved state and audit/control receipts; no rollback, retry or app fallback."); }
+            { ShowFailure("Session provider policy not confirmed.", "The cause is unknown." + " Inspect exact saved state and audit/control receipts; no rollback, retry or app fallback."); }
         }
         finally
         {

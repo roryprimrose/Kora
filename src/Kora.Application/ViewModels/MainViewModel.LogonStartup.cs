@@ -45,9 +45,21 @@ public sealed partial class MainViewModel
     {
         get
         {
-            if (logonStartup is null) { return "Starting automatically isn't available right now."; }
+            if (logonStartup is null) { return "Starting automatically isn't available in this app instance. There is no available setup action here."; }
             var observed = logonStartup.Get();
             return logonStartupError ?? (observed.Available ? null : observed.Error);
+        }
+    }
+
+    public Presentation.SettingsFeedbackActions? LogonStartupNoteFeedback
+    {
+        get
+        {
+            if (logonStartupError is not { } error) { return null; }
+            var lifetime = logonStartupNativeLifetime;
+            return new([new(ResponseActionKind.OpenSettings, "Open automatic startup", "settings.appearance.startup.autostart")],
+                () => !disposed && ReferenceEquals(error, logonStartupError)
+                    && ReferenceEquals(lifetime, logonStartupNativeLifetime) && lifetime());
         }
     }
 
@@ -151,7 +163,7 @@ public sealed partial class MainViewModel
             if (apply || !logonStartupRefreshPending)
             {
                 ApplicationLog.Error(logger, exception, "Controlling Windows logon startup from Settings");
-                if (!disposed && apply) { logonStartupError = "Kora couldn't confirm this change. Close and reopen Settings to check it."; }
+                if (!disposed && apply) { logonStartupError = $"{AssistantName} couldn't confirm this change. Close and reopen Settings to check it."; }
             }
         }
         finally
@@ -215,7 +227,7 @@ public sealed partial class MainViewModel
             CancelLogonStartupReview();
             ApplicationLog.Error(logger, exception, "Controlling reviewed Windows logon startup");
             if (!disposed)
-            { Transcript = "Start at logon not confirmed. " + exception.Message + " Inspect registration, saved intent and audit before manual recovery; no automatic retry."; }
+            { Transcript = "Start at logon not confirmed. " + "The cause is unknown." + " Inspect registration, saved intent and audit before manual recovery; no automatic retry."; }
         }
         finally
         {
@@ -228,6 +240,7 @@ public sealed partial class MainViewModel
     {
         OnPropertyChanged(nameof(IsLogonStartupEnabled));
         OnPropertyChanged(nameof(LogonStartupNote));
+        OnPropertyChanged(nameof(LogonStartupNoteFeedback));
         OnPropertyChanged(nameof(CanControlLogonStartup));
         OnPropertyChanged(nameof(CanControlLogonStartupNative));
         OnPropertyChanged(nameof(CanChangeLogonStartup));

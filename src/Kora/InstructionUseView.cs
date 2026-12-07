@@ -35,9 +35,9 @@ internal sealed class InstructionUseView : UserControl, IDisposable
         var panel = new StackPanel { Margin = new Thickness(20), Spacing = 12 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Review the complete pinned source, original request, target and original channel below. "
-                + "Nothing is submitted until you separately confirm. Cancel stops and joins owned work. "
-                + "Hiding a confirmed request clears this presentation without stopping its admitted task.",
+            Text = "Review the complete inspected source, original request, target and original channel below. "
+                + "Nothing is submitted until you separately confirm. Cancel stops the work and waits for it to finish stopping. "
+                + "Hiding a confirmed request clears only this display; its accepted task keeps running.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         panel.Children.Add(Review);

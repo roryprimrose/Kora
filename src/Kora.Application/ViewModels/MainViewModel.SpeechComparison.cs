@@ -18,7 +18,7 @@ public sealed partial class MainViewModel
         get => speechComparison?.ExpectedPhrase ?? "";
         set { if (speechComparison is not null) { speechComparison.ExpectedPhrase = value; } }
     }
-    public string SpeechComparisonStatus => speechComparison?.Status ?? "Local setup comparison is unavailable.";
+    public string SpeechComparisonStatus => speechComparison?.Status ?? "Speech setup comparison isn't available in this app instance. There is no available setup action here.";
     public string SpeechComparisonProfiles => speechComparison?.ReviewDescription ?? "";
     public string SpeechComparisonDisclosure => SpeechSetupComparison.Disclosure;
     public string SpeechComparisonResults => string.Join(Environment.NewLine,

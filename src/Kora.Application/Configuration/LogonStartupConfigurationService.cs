@@ -177,7 +177,7 @@ public sealed class LogonStartupConfigurationService(ILogonStartupPreferences pr
         {
             review = null;
             state = state with { Available = false, Effective = null,
-                Error = "Kora couldn't confirm the startup setting. A change may have been saved. Close and reopen Settings to check it." };
+                Error = "I couldn't confirm the startup setting. A change may have been saved. Close and reopen Settings to check it." };
         }
     }
 }

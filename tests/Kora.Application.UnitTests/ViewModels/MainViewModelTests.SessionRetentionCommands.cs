@@ -192,7 +192,7 @@ public sealed partial class MainViewModelTests
         if (boundary is "refresh") { f.SessionRetentionConfiguration!.Observe(); }
         if (boundary is "call") { f.CallState.SetState(CallState.Active); }
         if (boundary is "owner") { f.ViewModel.BindVoiceOwnershipGate(static () => false); }
-        if (boundary is "name") { await f.RunAsync("set assistant.name to Nova"); }
+        if (boundary is "name") { await f.RunAsync("set settings.speech-audio.input.name to Nova"); }
         if (boundary is "speech") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
         if (boundary is "privacy")
         {

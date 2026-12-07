@@ -164,7 +164,7 @@ public sealed partial class MainViewModel
             if (knowledgeSourceCommand)
             {
                 ShowInformation("Conversation source window not opened.",
-                    "The conversation source window needs a private, available Kora window outside a protected call. Show Sessions and start a fresh request when those conditions are met.");
+                    $"The conversation source window needs a private, available {AssistantName} window outside a protected call. Show Sessions and start a fresh request when those conditions are met.");
                 return;
             }
             ShowInformation("Session command denied.", "The originating channel, call observation or private host changed. Initiate a fresh command.");
@@ -387,13 +387,13 @@ public sealed partial class MainViewModel
                 if (!disposed && IsHostInputEligible)
                 {
                     ShowFailure("Conversation source window not opened.",
-                        "Show Sessions and choose an Active conversation owned by this Kora instance. Finish any open source window first. If voice readback is unavailable, choose Review this conversation's documentation source.");
+                        $"Show Sessions and choose an Active conversation owned by this {AssistantName} instance. Finish any open source window first. If voice readback is unavailable, choose Review this conversation's documentation source.");
                 }
                 return;
             }
             if (disposed || !IsHostInputEligible) { return; }
             var result = new SessionCommandResult("not-confirmed",
-                exception.Message + " Resolve current questions/work and privacy/ownership/storage gates, "
+                "The cause is unknown. No safe recovery is currently available from this message." + " Resolve current questions/work and privacy/ownership/storage gates, "
                 + "then inspect the exact ID and revisions before a fresh request. "
                 + "A mutation may already have committed before a receipt failure; no rollback or automatic retry is claimed.");
             ShowFailure("Session command not confirmed.", command.RequestForegroundTarget || originalForegroundReview is not null

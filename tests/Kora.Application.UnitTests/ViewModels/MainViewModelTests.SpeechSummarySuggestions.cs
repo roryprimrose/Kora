@@ -53,7 +53,7 @@ public sealed partial class MainViewModelTests
     public async Task SpeechSuggestionListeningGrammarRegistersOnlyTheThreeExactCommandsAndCurrentNameVariants(string name)
     {
         var f = await Fixture.CreateInitializedAsync();
-        if (!string.Equals(name, "Kora", StringComparison.Ordinal)) { await f.RunAsync("set assistant.name to " + name); }
+        if (!string.Equals(name, "Kora", StringComparison.Ordinal)) { await f.RunAsync("set settings.speech-audio.input.name to " + name); }
         await f.RaiseActivatedTranscriptAsync(name + ", show spoken summary limits", 1);
         string[] expected =
         [
@@ -173,7 +173,7 @@ public sealed partial class MainViewModelTests
         if (loss is "unprefixed") { await f.RaiseActivatedTranscriptAsync("confirm speech limit change", 1); }
         if (loss is "call") { f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; }
         if (loss is "source") { store.RequestMessage = store.RequestMessage! with { Body = "different retained source" }; }
-        if (loss is "settings") { await f.RunAsync("set speech.summary-words to 30"); }
+        if (loss is "settings") { await f.RunAsync("set settings.speech-audio.output.summary-words to 30"); }
         if (loss is "owner") { f.ViewModel.BindCallOwnershipGate(() => false); }
         if (loss is "privacy") { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 2 }; }
         if (loss is "rebind") { BindSpeechSuggestions(f); }
@@ -237,7 +237,7 @@ public sealed partial class MainViewModelTests
             Request = HostRequest.Create(RequestOrigin.ActivatedVoice),
         };
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), message.Request, ModelProviderSelection.OllamaCandidate);
-        message = message with { Execution = provenance, AssistantResponse = new(provenance, "set speech.summary-words to 40") };
+        message = message with { Execution = provenance, AssistantResponse = new(provenance, "set settings.speech-audio.output.summary-words to 40") };
         SpeechSummarySuggestionReview review;
         var live = true;
         using (AppearanceSuggestionInput(message))
@@ -268,7 +268,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         var message = AppearanceSuggestionMessage();
-        message = message with { AssistantResponse = new(message.Execution!, "set speech.summary-words to 40") };
+        message = message with { AssistantResponse = new(message.Execution!, "set settings.speech-audio.output.summary-words to 40") };
         using (AppearanceSuggestionInput(message))
         {
             await FluentActions.Awaiting(() => f.ViewModel.ReviewSpeechSummarySuggestionAsync(message, () => true,
@@ -580,7 +580,7 @@ public sealed partial class MainViewModelTests
 
     private sealed class SpeechSuggestionModel : IModelTurnAdmission, IModelTurnExecution
     {
-        internal string Answer { get; set; } = "set speech.summary-words to 40";
+        internal string Answer { get; set; } = "set settings.speech-audio.output.summary-words to 40";
         internal int Calls { get; private set; }
         public bool IsQuiescent => true;
         public Task WaitForQuiescenceAsync(CancellationToken cancellationToken) => Task.CompletedTask;

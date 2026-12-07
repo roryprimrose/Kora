@@ -22,7 +22,7 @@ public sealed class OutputDeviceConfigurationService(
     private ReadOnlyCollection<OutputDeviceChoice> choices = Array.AsReadOnly<OutputDeviceChoice>([]);
     private string? desired;
     private string source = "unavailable";
-    private string? recovery = "Kora hasn't checked this PC's speakers in this window yet. To check them now, "
+    private string? recovery = "I haven't checked this PC's speakers in this window yet. To check them now, "
         + Presentation.SettingsText.RefreshFromActionsMenu + ".";
     private long revision;
     private bool applying;
@@ -49,8 +49,8 @@ public sealed class OutputDeviceConfigurationService(
             ? string.Equals(desired, SystemAudioDevices.Output.Id, StringComparison.Ordinal)
                 ? current.Default : current.Devices.SingleOrDefault(device => string.Equals(device.Id, desired, StringComparison.Ordinal))
             : null;
-        return new(outcome, recovery ?? (effective is null ? "Selected output is unavailable; no endpoint is substituted. Full visual output is retained."
-            : effective.IsMuted ? "Windows software mute or zero volume: full visual output is required. Acoustic audibility is not claimed." : null),
+        return new(outcome, recovery ?? (effective is null ? "Selected output is unavailable; no endpoint is substituted. The full response on screen is retained."
+            : effective.IsMuted ? "Windows reports software mute or zero volume, so the full response must remain on screen. This check does not prove that sound can be heard." : null),
             revision, callRevision, metadata is not null, desired, effective?.Id, metadata?.Default?.Id, source,
             effective is { IsMuted: false }, effective?.IsMuted == true)
         {
@@ -122,7 +122,7 @@ public sealed class OutputDeviceConfigurationService(
                 {
                     held = true;
                     source = "unavailable";
-                    recovery = "Output discovery evidence was not confirmed. Inspect saved state and explicitly refresh.";
+                    recovery = "The speaker list could not be confirmed. Inspect the saved choice, then choose Refresh from Audio output's actions menu.";
                     choices = Array.AsReadOnly<OutputDeviceChoice>([]);
                     Changed?.Invoke(this, EventArgs.Empty);
                 }
@@ -229,7 +229,7 @@ public sealed class OutputDeviceConfigurationService(
                 {
                     held = true;
                     source = "unavailable";
-                    recovery = "Output preference evidence was not confirmed. Inspect saved state and explicitly refresh.";
+                    recovery = "The speaker preference outcome could not be confirmed. Inspect the saved choice, then choose Refresh from Audio output's actions menu before making another change.";
                     choices = Array.AsReadOnly<OutputDeviceChoice>([]);
                     Changed?.Invoke(this, EventArgs.Empty);
                 }

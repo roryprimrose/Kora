@@ -85,7 +85,7 @@ internal sealed partial class SessionsViewModel
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
                 : string.Empty;
         }
         finally { ClearHistoryContext(); }
@@ -127,7 +127,7 @@ internal sealed partial class SessionsViewModel
 
     internal sealed record HistoryContextCandidate(ConversationHistorySelection Selection)
     {
-        public string Role => Selection.Role == ConversationHistoryRole.User ? "You" : "Kora";
+        public string Role => Selection.Role == ConversationHistoryRole.User ? "You" : $"{AssistantNameDisplay.Current.Name}";
         public long Sequence => Selection.Message.Sequence;
         public string Body => Selection.Role == ConversationHistoryRole.User
             ? Selection.Message.Body : Selection.Message.AssistantResponse!.Body;

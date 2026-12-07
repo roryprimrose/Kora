@@ -713,7 +713,7 @@ public sealed partial class MainViewModelTests
         await PrepareCallSpeechResponse(f, CallState.Active);
         var decisionsEligible = true;
         f.ViewModel.BindResponseReadDecisionGate(() => decisionsEligible);
-        await f.RunAsync("set display.speech-text to CurrentUtterance");
+        await f.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
         await f.RunAsync("what power action is pending");
         f.ViewModel.BindCurrentResponsePresentation(new ResponsePresenter(f.ViewModel));
         await f.RunAsync("review call speech");

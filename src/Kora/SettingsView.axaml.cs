@@ -120,7 +120,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     {
         var presented = IsNativePresented && IsActive;
         var enablementShown = presented && settingsTabs.IsSettingVisible(CallVoiceEnablementId);
-        var available = presented && (settingsTabs.IsSettingVisible("calls.voice-activation") || enablementShown);
+        var available = presented && (settingsTabs.IsSettingVisible("settings.calls.input.voice-activation") || enablementShown);
         if (callActivationAvailable != available)
         {
             callActivationAvailable = available;
@@ -220,7 +220,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         view.IsVisible = maintenance is not null;
     }
 
-    public void ShowVoiceRecovery() => settingsTabs.RevealSetting("speech.input-device");
+    public void ShowVoiceRecovery() => settingsTabs.RevealSetting("settings.speech-audio.input.device");
 
     public void ShowFilter(string query)
     {
@@ -329,13 +329,37 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia Click requires void; the guarded navigation is awaited and failures are reported.")]
+    private async void OnPowerShellSetupFeedbackClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Button { Tag: ResponseAction action } button) { return; }
+        try
+        {
+            nativeLifetime.Refresh();
+            var current = nativeLifetime.Capture();
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                () => model.ExecutePowerShellSetupActionAsync(action,
+                    () => current() && !disposed && IsNativePresented && IsActive && button.IsEffectivelyVisible));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            model.ReportSettingsFeedbackFailure(exception);
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia Click requires void; setup failures are explicitly reported to the supplied model.")]
     private async void OnConfirmLocalModelInstall(object? sender, RoutedEventArgs eventArgs)
     {
         HideInstallConfirmation("LocalModel");
         try { await model.InstallLocalModelAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { model.ReportHostInteractionFailure("Local model setup could not be completed. " + exception.Message); }
+        {
+            model.ReportHostInteractionFailure(exception, "On-device model setup could not finish.",
+                "On-device model setup could not finish. The cause is unknown. Choose Refresh in Readiness to inspect the installed state before another Install review.",
+                [new(ResponseActionKind.OpenSettings, "Review Readiness", "settings.readiness")]);
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -345,7 +369,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         HideInstallConfirmation("PowerShell");
         try { await model.InstallPowerShellAsync(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { model.ReportHostInteractionFailure("PowerShell setup could not be completed. " + exception.Message); }
+        {
+            model.ReportHostInteractionFailure(exception, "PowerShell setup could not finish.",
+                "PowerShell setup could not finish. The cause is unknown. Choose Refresh in Readiness to inspect the installed state before another Install review.",
+                [new(ResponseActionKind.OpenSettings, "Review Readiness", "settings.readiness")]);
+        }
     }
 
     private void ShowInstallConfirmation(string name, string disclosure)

@@ -7,15 +7,15 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class DetailPresentationCommandTests
 {
     [Theory]
-    [InlineData("get responses.detail-presentation", DetailPresentationOperation.Inspect, null)]
-    [InlineData("status responses.detail-presentation", DetailPresentationOperation.Inspect, null)]
-    [InlineData("set responses.detail-presentation to Offer", DetailPresentationOperation.Review, DetailPresentationMode.Offer)]
-    [InlineData("Nova, SET RESPONSES.DETAIL-PRESENTATION TO LINKONLY", DetailPresentationOperation.Review, DetailPresentationMode.LinkOnly)]
+    [InlineData("get settings.responses.presentation.detail-presentation", DetailPresentationOperation.Inspect, null)]
+    [InlineData("status settings.responses.presentation.detail-presentation", DetailPresentationOperation.Inspect, null)]
+    [InlineData("set settings.responses.presentation.detail-presentation to Offer", DetailPresentationOperation.Review, DetailPresentationMode.Offer)]
+    [InlineData("Nova, SET SETTINGS.RESPONSES.PRESENTATION.DETAIL-PRESENTATION TO LINKONLY", DetailPresentationOperation.Review, DetailPresentationMode.LinkOnly)]
     [InlineData("stop asking about details", DetailPresentationOperation.Review, DetailPresentationMode.LinkOnly)]
     [InlineData("offer detailed results", DetailPresentationOperation.Review, DetailPresentationMode.Offer)]
     [InlineData("always open detailed results", DetailPresentationOperation.Review, (DetailPresentationMode)2)]
-    [InlineData("set responses.detail-presentation to OpenAutomatically", DetailPresentationOperation.Review, (DetailPresentationMode)2)]
-    [InlineData("reset responses.detail-presentation", DetailPresentationOperation.Reset, null)]
+    [InlineData("set settings.responses.presentation.detail-presentation to OpenAutomatically", DetailPresentationOperation.Review, (DetailPresentationMode)2)]
+    [InlineData("reset settings.responses.presentation.detail-presentation", DetailPresentationOperation.Reset, null)]
     [InlineData("confirm detail presentation change", DetailPresentationOperation.Confirm, null)]
     [InlineData("cancel detail presentation change", DetailPresentationOperation.Cancel, null)]
     public void ExactCommandsSelectOnlyBoundedPreferenceOperations(string text, DetailPresentationOperation operation, DetailPresentationMode? value)
@@ -24,7 +24,7 @@ public sealed class DetailPresentationCommandTests
     }
 
     [Theory]
-    [InlineData("set responses.detail-presentation to 0")]
+    [InlineData("set settings.responses.presentation.detail-presentation to 0")]
     [InlineData("confirm detail presentation change and yes")]
     [InlineData("stop asking about details please")]
     [InlineData("stop asking about details\n")]

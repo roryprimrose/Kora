@@ -37,22 +37,22 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ResponseBody.Should().Be(body);
         f.ViewModel.HostedModelsEnabled.Should().BeFalse();
         f.Session.LockCalls.Should().Be(0);
-        f.ViewModel.Transcript.Should().StartWith("Clarify the Settings section.");
+        f.ViewModel.Transcript.Should().StartWith("Choose a Settings page, group or full setting ID.");
     }
 
     [Theory]
-    [InlineData("show setting speech.windows-rate")]
-    [InlineData("view setting speech.windows-rate")]
-    [InlineData("open setting speech.windows-rate")]
+    [InlineData("show setting settings.speech-audio.output.windows-rate")]
+    [InlineData("view setting settings.speech-audio.output.windows-rate")]
+    [InlineData("open setting settings.speech-audio.output.windows-rate")]
     public async Task SettingsSearchCommandOpensTheFilterWithoutChangingSettings(string phrase)
     {
         var f = new Fixture();
         var presenter = new SettingsNavigationFake();
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         await f.RunAsync(phrase);
-        presenter.Filters.Should().Equal("speech.windows-rate");
+        presenter.Filters.Should().Equal("settings.speech-audio.output.windows-rate");
         presenter.Sections.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().StartWith("Settings search opened.");
+        f.ViewModel.Transcript.Should().Be("Settings opened. No setting or permission changed.");
         f.AppearancePreferences.SavedMode.Should().BeNull();
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
 
@@ -146,7 +146,7 @@ public sealed partial class MainViewModelTests
         presenter.Sections.Should().Equal(section, section);
         presenter.Origins.Should().OnlyContain(origin => origin == RequestOrigin.LocalUi);
         presenter.Requests.Should().OnlyHaveUniqueItems();
-        f.ViewModel.Transcript.Should().StartWith("Settings section opened.");
+        f.ViewModel.Transcript.Should().Be("Settings opened. No setting or permission changed.");
         f.ViewModel.ResponseTitle.Should().Be(originalTitle);
         f.ViewModel.ResponseBody.Should().Be(originalBody);
         f.Events.Should().Equal(events);
@@ -172,7 +172,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         await f.RunAsync("open appearance settings");
         presenter.Sections.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().StartWith("Settings navigation unavailable:");
+        f.ViewModel.Transcript.Should().StartWith("Settings were not opened from this request.");
     }
 
     [Theory]
@@ -215,7 +215,9 @@ public sealed partial class MainViewModelTests
         };
         await f.RunAsync("open audio settings");
         presenter.Sections.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().StartWith("Settings navigation unavailable:");
+        f.ViewModel.Transcript.Should().StartWith(loss == "unbound"
+            ? "The Settings window is unavailable in this app session."
+            : "Settings could not be confirmed open.");
 
     }
 
@@ -229,7 +231,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         if (dispatcher) { f.Dispatcher.InvokeException = new InvalidOperationException("dispatch unavailable"); }
         await f.RunAsync("open audio settings");
-        f.ViewModel.Transcript.Should().Contain("native view did not confirm navigation");
+        f.ViewModel.Transcript.Should().StartWith("Settings could not be confirmed open.");
 
     }
 
@@ -240,7 +242,7 @@ public sealed partial class MainViewModelTests
         var presenter = new SettingsNavigationFake { AfterNavigate = () => f.Session.IsUnlocked = false };
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         await f.RunAsync("open audio settings");
-        f.ViewModel.Transcript.Should().Contain("native view did not confirm navigation");
+        f.ViewModel.Transcript.Should().StartWith("Settings could not be confirmed open.");
     }
 
     [Theory]
@@ -257,7 +259,7 @@ public sealed partial class MainViewModelTests
         await f.RaiseActivatedTranscriptAsync(phrase, 1);
         presenter.Sections.Should().HaveCount(expected ? 1 : 0);
         presenter.Origins.Should().OnlyContain(origin => origin == RequestOrigin.ActivatedVoice);
-        f.ViewModel.Transcript.Should().StartWith(expected ? "Settings section opened." : "Settings navigation unavailable:");
+        f.ViewModel.Transcript.Should().StartWith(expected ? "Settings opened." : "Settings were not opened from this request.");
     }
 
     [Theory]
@@ -276,7 +278,7 @@ public sealed partial class MainViewModelTests
             : () => f.Dispatcher.BeforeInvoke = f.Voice.AdvanceGeneration;
         await f.Voice.RaiseTranscriptAsync("Kora, open audio settings", 1);
         presenter.Sections.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().StartWith("Settings navigation unavailable:");
+        f.ViewModel.Transcript.Should().StartWith(firstDispatch ? "Settings navigation was not opened because" : "Settings could not be confirmed open.");
     }
 
     [Fact]
@@ -287,7 +289,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         await HostRequestRunner.RunAsync(RequestOrigin.HostSystem, () => f.RunAsync("open audio settings"));
         presenter.Sections.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().StartWith("Settings navigation unavailable:");
+        f.ViewModel.Transcript.Should().StartWith("Settings were not opened from this request.");
     }
 
     [Theory]
@@ -302,7 +304,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         await InvokeTranscriptForTest(f.ViewModel, "open audio settings", initiator);
         presenter.Sections.Should().BeEmpty();
-        f.ViewModel.Transcript.Should().StartWith("Settings navigation unavailable:");
+        f.ViewModel.Transcript.Should().StartWith("Settings were not opened from this request.");
     }
 
     private sealed class SettingsNavigationFake : ISettingsSectionNavigation
@@ -310,7 +312,7 @@ public sealed partial class MainViewModelTests
         public bool Live { get; set; } = true;
         public long Revision { get; set; }
         public InvalidOperationException? Failure { get; init; }
-        public Action? AfterNavigate { get; init; }
+        public Action? AfterNavigate { get; set; }
         public List<SettingsSection> Sections { get; } = [];
         public List<string> Filters { get; } = [];
         public List<RequestOrigin> Origins { get; } = [];
@@ -338,6 +340,7 @@ public sealed partial class MainViewModelTests
             if (Failure is not null) { throw Failure; }
             Filters.Add(query);
             Origins.Add(HostActivity.Current!.Request.Origin);
+            Requests.Add(HostActivity.Current.Request.RequestId);
             AfterNavigate?.Invoke();
         }
     }

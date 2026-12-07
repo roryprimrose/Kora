@@ -19,7 +19,7 @@ public sealed class StartupPresentationConfigurationService(IStartupPresentation
     private RequestOrigin reviewOrigin;
     private SettingSuggestionReadback? reviewReadback;
     private Guid reviewRequestId;
-    private string status = "Manual startup presentation has not been inspected. No saved intent is assumed.";
+    private string status = "The startup display choice has not been read yet. No saved choice is assumed. Open When the assistant starts in Settings, Appearance, Startup to check it.";
     private StartupPresentation? confirmed;
     private bool known;
 

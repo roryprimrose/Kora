@@ -20,6 +20,7 @@ public sealed partial class MainViewModel
         internal AssistantState? State { get; set; }
         internal string Title { get; set; } = string.Empty;
         internal string Body { get; set; } = string.Empty;
+        internal IReadOnlyList<ResponseAction> Actions { get; set; } = [];
     }
 
     public void BindChatReplyRecorder(IChatReplyRecorder? recorder) => chatReplyRecorder = recorder;
@@ -47,7 +48,7 @@ public sealed partial class MainViewModel
     public async Task<ChatCommandResult> RunChatCommandAsync(string text)
     {
         if (!IsChatCommand(text)) { return ChatCommandResult.NotACommand; }
-        if (!CanRunTypedText(text)) { throw new InvalidOperationException("Kora is busy. The command was not run."); }
+        if (!CanRunTypedText(text)) { throw new InvalidOperationException($"{AssistantName} is busy. The command was not run."); }
         var capture = new ChatCommandCapture(releaseUnmatched: true, keptInChat: true);
         chatCommandCapture.Value = capture;
         try { await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => ExecuteTypedTextAsync(text)); }
@@ -80,7 +81,7 @@ public sealed partial class MainViewModel
     private ChatCommandResult Reply(string text, ChatCommandCapture capture) =>
         new(true, commandRouter.Match(text, AssistantName).Command is not null ? KoraEntryRetention.Content : KoraEntryRetention.Marker,
             capture.State == AssistantState.Failure ? KoraEntryOutcome.Failure : KoraEntryOutcome.Information,
-            capture.Title, capture.Body);
+            capture.Title, capture.Body) { Actions = capture.Actions };
 
     private bool ReleaseChatCommandAsMessage()
     {
@@ -93,10 +94,11 @@ public sealed partial class MainViewModel
     /// <summary>Whether the current response is Kora's reply kept in a chat, so the status line need not repeat it.</summary>
     public bool IsResponseInChat { get; private set; }
 
-    private void CaptureChatCommandReply(AssistantState state, string title, string body)
+    private void CaptureChatCommandReply(AssistantState state, string title, string body,
+        IReadOnlyList<ResponseAction>? actions = null, bool marksCurrentResponse = true)
     {
         var inChat = chatCommandCapture.Value is { KeptInChat: true };
-        if (IsResponseInChat != inChat)
+        if (marksCurrentResponse && IsResponseInChat != inChat)
         {
             IsResponseInChat = inChat;
             OnPropertyChanged(nameof(IsResponseInChat));
@@ -105,5 +107,12 @@ public sealed partial class MainViewModel
         capture.State = state;
         capture.Title = title;
         capture.Body = body;
+        capture.Actions = actions is { Count: > 0 } ? Array.AsReadOnly(actions.ToArray()) : [];
+    }
+
+    private void ReportSettingsCommandFeedback(string body, string path)
+    {
+        ReportTranscriptFeedback(body,
+            [new(ResponseActionKind.OpenSettings, "Review setting", path)]);
     }
 }

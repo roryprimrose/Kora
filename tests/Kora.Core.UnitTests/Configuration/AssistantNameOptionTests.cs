@@ -9,7 +9,7 @@ public sealed class AssistantNameOptionTests
     public void Descriptor_reuses_authoritative_legacy_name_semantics()
     {
         AssistantNameOption.SchemaVersion.Should().Be(1);
-        AssistantNameOption.Id.Should().Be("assistant.name");
+        AssistantNameOption.Id.Should().Be("settings.speech-audio.input.name");
         AssistantNameOption.SpokenName.Should().Be("assistant name");
         AssistantNameOption.Type.Should().Be("string");
         AssistantNameOption.Default.Should().Be(AssistantNameRules.DefaultName);

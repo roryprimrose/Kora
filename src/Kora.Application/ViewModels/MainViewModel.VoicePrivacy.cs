@@ -41,22 +41,38 @@ public sealed partial class MainViewModel
     public bool CanUseTrayMicrophoneRecovery => IsCallMutationHostEligible;
 
     public string TrayInputStatus => applicationExitStatus ?? (!IsCallMutationHostEligible
-        ? "Input unavailable - ownership or Windows privacy recovery required"
+        ? "Microphone input is unavailable. Use the unlocked window that owns this app instance; private access must be confirmed first."
         : !microphoneCatalogCurrent
-            ? "Input unavailable - refresh microphones"
+            ? "Microphone input is unavailable. Use Refresh from the microphone setting's menu in Settings > Speech & audio."
         : !HasVoiceConsent
-            ? "Microphone closed - voice consent not granted"
+            ? "The microphone is off. Allow listening using the microphone consent control in Settings > Speech & audio."
         : MicrophoneAccessStatus.State != MicrophoneAccessState.Allowed
-            ? "Microphone closed - Windows access denied or unknown"
+            ? "The microphone is off because Windows access is denied or unconfirmed. Check Windows microphone privacy, then refresh microphones."
         : EffectiveMicrophone is null
-            ? "Microphone closed - selected microphone unavailable"
+            ? "The microphone is off because the selected microphone is unavailable. Choose an available microphone in Settings > Speech & audio."
         : ActiveHandsFreeVoiceStatus is { } handsFreeStatus
             ? handsFreeStatus
         : IsListening && voiceRecognition.IsListening
             ? "Push-to-talk capture active"
         : IsVoiceEnabled
             ? "Push-to-talk ready - microphone closed - wake word off"
-            : "Microphone closed - listening disabled");
+            : "The microphone is off. Select Enable listening when you want to restore listening readiness.");
+    private long trayInputFeedbackRevision;
+    public Presentation.SettingsFeedbackActions? TrayInputStatusFeedback
+    {
+        get
+        {
+            if (applicationExitStatus is not null || !IsCallMutationHostEligible || !microphoneCatalogCurrent || HasVoiceConsent)
+            { return null; }
+            var revision = Interlocked.Read(ref trayInputFeedbackRevision);
+            var call = CallPolicyRevision;
+            var privacy = privacyObservation.Current.TopologyRevision;
+            return new([new(ResponseActionKind.OpenSettings, "Open listening permission", "settings.speech-audio.input.listening-permission")],
+                () => !disposed && revision == Interlocked.Read(ref trayInputFeedbackRevision)
+                    && call == CallPolicyRevision && privacy == privacyObservation.Current.TopologyRevision
+                    && applicationExitStatus is null && IsCallMutationHostEligible && microphoneCatalogCurrent && !HasVoiceConsent);
+        }
+    }
     private readonly Lock voiceReadinessGate = new();
     private long automaticUnlockRecoveryRevision = -1;
 
@@ -95,13 +111,13 @@ public sealed partial class MainViewModel
 
     public void ReportPrivateWindowUnavailable(string window, bool ownsInstance) =>
         ShowFailure($"{window} can't open right now.", !ownsInstance
-            ? "Kora is still starting, or another copy of Kora is in charge. Try again in a moment."
+            ? $"{AssistantName} hasn't confirmed ownership of this app instance. Use the instance that owns the session; private windows stay closed until ownership is confirmed."
             : !sessionController.IsCurrentSessionUnlocked() || privacyObservation.Current.SessionState == WindowsSessionState.Locked
-                ? "Windows says this PC is locked, so Kora keeps private windows closed until it's unlocked. "
-                    + "If you're connected remotely, your remote access app may be keeping the PC locked."
+                ? $"Windows reports that this PC is locked, so {AssistantName} keeps private windows closed until it is unlocked. "
+                    + "Return to an unlocked Windows session before opening private content."
             : IsProtectedCall
-                ? "You're in a call, so Kora keeps private windows closed until the call ends."
-                : "Kora can't confirm it's safe to show private content right now. Try again in a moment.");
+                ? $"You're in a call, so {AssistantName} keeps private windows closed until the call ends."
+                : $"{AssistantName} can't confirm that private content can be shown safely. Keep private windows closed until Windows privacy and ownership are confirmed.");
 
     private void OnWindowsPrivacyChanged(object? sender, WindowsPrivacyChangedEventArgs eventArgs)
     {
@@ -211,7 +227,7 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is InvalidOperationException or IOException)
         {
             ApplicationLog.Error(logger, exception, "Stopping output after a Windows route change");
-            uiDispatcher.Post(() => ShowFailure("Audio output route changed.", exception.Message));
+            uiDispatcher.Post(() => ShowFailure("Audio output route changed.", "The cause is unknown. No safe recovery is currently available from this message."));
         }
     }
 
@@ -286,7 +302,7 @@ public sealed partial class MainViewModel
                 {
                     PreserveSpokenResponseFailure("Audio output discovery is unavailable. Full visual output is retained; explicitly refresh output devices before a fresh read request.");
                 }
-                else { ShowFailure("Audio output is unavailable.", exception.Message); }
+                else { ShowFailure("Audio output is unavailable.", "The cause is unknown. No safe recovery is currently available from this message."); }
             }
             return false;
         }
@@ -524,7 +540,8 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(IsPrivacyPresentationHeld));
                 if (hidePresentation)
                 {
-                    Transcript = "No command heard yet.";
+                    ReportTranscriptFeedback("Voice input is paused. Return to an unlocked Windows session and review listening recovery before starting another command.",
+                        actions: [new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")]);
                     ResponseTitle = "Windows privacy recovery";
                     ResponseBody = "Return to an unlocked interactive session. Normal unlock can restore previously enabled "
                         + "readiness after fresh checks; other privacy failures require Enable listening.";
@@ -553,7 +570,7 @@ public sealed partial class MainViewModel
         {
             Interlocked.Exchange(ref automaticUnlockRecoveryRevision, -1);
             ApplicationLog.Error(logger, exception, "Closing capture and output after a Windows privacy event");
-            uiDispatcher.Post(() => ShowFailure("Audio privacy closure needs attention.", exception.Message));
+            uiDispatcher.Post(() => ShowFailure("Audio privacy closure needs attention.", "The cause is unknown. No safe recovery is currently available from this message."));
         }
     }
 
@@ -570,8 +587,10 @@ public sealed partial class MainViewModel
 
     private void NotifyVoiceEnablementChanged()
     {
+        Interlocked.Increment(ref trayInputFeedbackRevision);
         RefreshSubmittedWorkActivity();
         OnPropertyChanged(nameof(TrayInputStatus));
+        OnPropertyChanged(nameof(TrayInputStatusFeedback));
         OnPropertyChanged(nameof(IsVoiceEnabled));
         OnPropertyChanged(nameof(IsPushToTalkVisible));
         OnPropertyChanged(nameof(CanPushToTalk));
@@ -707,7 +726,7 @@ public sealed partial class MainViewModel
         {
             HoldVoiceInput("Microphone closed · unlock recovery failed; use Enable listening");
             ApplicationLog.Error(logger, exception, "Restoring voice readiness after Windows unlock");
-            ShowFailure("Voice recovery needs attention.", exception.Message);
+            ShowFailure("Voice recovery needs attention.", "The cause is unknown. No safe recovery is currently available from this message.");
             activity.Complete(HostOperationOutcome.Failed);
         }
     }
@@ -795,7 +814,8 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Saving ongoing voice consent");
             if (revision != Interlocked.Read(ref consentRevision)) { return; }
             ShowFailure("Voice consent could not be saved.",
-                "Capture remains closed. Review the storage error before restarting: " + exception.Message);
+                "Capture remains closed. The consent save could not be confirmed. Check listening permission in Settings > Speech & audio and its audit result before restarting.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open listening permission", "settings.speech-audio.input.listening-permission")]);
             HoldVoiceInput("Microphone closed · consent persistence failed");
         }
     }
@@ -809,12 +829,13 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Information(logger, "Denied call-time push-to-talk without an eligible original native hold");
             ShowInformation("Push-to-talk is unavailable.",
-                "Press and hold the push-to-talk key or button while you speak. Kora also needs microphone permission, and can't listen while your PC is locked.");
+                $"Press and hold the push-to-talk key or button while you speak. {AssistantName} also needs microphone permission, and can't listen while your PC is locked.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")]);
             return;
         }
         if (sessionRoutingVoiceRequest is not null)
         {
-            ReportHostInteractionFailure("Kora is waiting for you to choose where to send your last request. Answer that first.");
+            ReportHostInteractionFailure("Choose where to send your last request before starting another voice request.");
             return;
         }
         var detailsTarget = CurrentDetailsOffer?.Key;
@@ -858,7 +879,7 @@ public sealed partial class MainViewModel
                 {
                     HoldVoiceInput("Microphone closed - wake capture release failed before manual activation");
                     ApplicationLog.Error(logger, exception, "Retiring wake capture before push-to-talk");
-                    ShowFailure("Microphone cleanup needs attention.", "No manual capture was opened. " + exception.Message);
+                    ShowFailure("Microphone cleanup needs attention.", "No manual capture was opened. " + "The cause is unknown. No safe recovery is currently available from this message.");
                     return;
                 }
             }
@@ -965,7 +986,8 @@ public sealed partial class MainViewModel
             {
                 ShowFailure(exception is ArgumentOutOfRangeException
                     ? "The selected microphone is unavailable."
-                    : "Windows speech recognition is unavailable.", exception.Message);
+                    : "Windows speech recognition is unavailable.", "The cause is unknown. No safe recovery is currently available from this message.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")]);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -974,7 +996,7 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Opening explicit push-to-talk capture unexpectedly");
             if (await TryStopFailedCaptureAsync("Closing an unexpectedly failed push-to-talk activation"))
             {
-                ShowFailure("Voice capture failed.", exception.Message);
+                ShowFailure("Voice capture failed.", "The cause is unknown. No safe recovery is currently available from this message.");
             }
         }
         finally
@@ -1015,7 +1037,7 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Error(logger, exception, operation);
             ShowFailure("Microphone cleanup needs attention.",
-                exception.Message + $" Restart {AssistantName} before using voice again.");
+                "The cause is unknown." + $" Restart {AssistantName} before using voice again.");
             return false;
         }
     }
@@ -1041,7 +1063,7 @@ public sealed partial class MainViewModel
         {
             HoldVoiceInput("Microphone closed · command completion failed");
             ApplicationLog.Error(logger, exception, "Completing explicit push-to-talk");
-            ShowFailure("Command capture failed.", exception.Message);
+            ShowFailure("Command capture failed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {
@@ -1275,7 +1297,8 @@ public sealed partial class MainViewModel
                 // A device change during startup or while Windows is locked is checked again once Kora can take input;
                 // the microphone stays unusable until then, so no alert is needed.
                 if (automatic) { microphoneRefreshDeferred = true; }
-                else { ShowFailure("Couldn't check microphones.", "Kora can't check your microphones right now. Try Refresh again in a moment."); }
+                else { ShowFailure("Couldn't check microphones.", "Microphones couldn't be checked because access or the current operation doesn't permit it. Finish the current operation and open the unlocked window that owns Settings, then use Refresh.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")]); }
                 activity.Complete(HostOperationOutcome.Failed);
                 return;
             }
@@ -1328,7 +1351,8 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Refreshing native microphone recovery");
             await TryStopFailedCaptureAsync("Releasing input after metadata refresh failure");
             ShowFailure("Microphone recovery needs attention.",
-                "Refresh devices to retry, or review voice consent and Windows privacy in Settings. Failure type: " + exception.GetType().Name);
+                "Refresh devices to retry, or review voice consent and Windows privacy in Settings. The cause is unknown. ",
+                actions: [new(ResponseActionKind.OpenSettings, "Open listening permission", "settings.speech-audio.input.listening-permission")]);
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally
@@ -1395,7 +1419,7 @@ public sealed partial class MainViewModel
             catch (Exception exception) when (exception is InvalidOperationException or IOException)
             {
                 ApplicationLog.Error(logger, exception, "Quiescing the host for handoff");
-                ShowFailure("Handoff could not release host resources.", exception.Message);
+                ShowFailure("Handoff could not release host resources.", "The cause is unknown. No safe recovery is currently available from this message.");
                 return false;
             }
         }

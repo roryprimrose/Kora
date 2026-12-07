@@ -420,7 +420,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
         {
             await discovery.RegisterAsync(path, () => CurrentWindow(opened, token) && admitted(), token);
             await RefreshAsync(token);
-            window?.Report("Read-only root registration saved with its directory identity. Select it to list bounded snapshots. No other authority granted.");
+            window?.Report("Read-only root registration was saved with its directory identity. Select it and choose List selected source to inspect snapshots within the read limits. No other permission was granted.");
         }
     }
 
@@ -463,8 +463,8 @@ internal sealed partial class SharedSkillSourcesWindowController(
             && opened.CatalogueGeneration == generation)
         {
             window?.Report(current
-                ? "Exact source/revision still matches the bounded recheck. This is not enablement, approval, execution or future freshness."
-                : "STALE: live source/revision no longer matches. Displayed text remains the exact old immutable snapshot, not current content. List again to review a new revision.");
+                ? "The exact source and version still match this limited recheck. This does not enable, approve or run anything, or guarantee the source will remain unchanged."
+                : "The live source or version no longer matches. The displayed text is the fixed old snapshot, not current content. Choose List selected source to review a new version.");
         }
     }
 

@@ -153,10 +153,10 @@ public sealed partial class MainViewModel
             {
                 if (preserveResponse || IsResponseInteractionPending)
                 {
-                    Transcript = "Call feedback preference not confirmed. " + exception.Message;
+                    Transcript = "Call feedback preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
                     PreserveSpokenResponseFailure("Call feedback was not confirmed; the complete response remains visual.");
                 }
-                else { ShowFailure("Call feedback preference not confirmed.", exception.Message); }
+                else { ShowFailure("Call feedback preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
             }
         }
         finally
@@ -294,11 +294,11 @@ public sealed partial class MainViewModel
                             + (command.SettingId is InCallFeedbackCommand.SpokenAlwaysApprovalsId
                                 ? "Spoken Always can create perpetual exact-operation grants; spoken approvals must also be On."
                                 : command.SettingId is InCallFeedbackCommand.VoiceActivationId
-                                    ? "Call audio may be captured while Kora listens during calls. Otherwise eligible activated commands and question replies can run during calls; listening consent and holds remain."
+                                    ? $"Call audio may be captured while {AssistantName} listens during calls. Otherwise eligible activated commands and question replies can run during calls; listening consent and holds remain."
                                     : "Spoken Once and Session approvals can authorize exact operations during calls; spoken Always still requires its separate setting.")
                         : " Protection is not reduced.")
                     + (desiredValue && current && command.SettingId is InCallFeedbackCommand.VoiceActivationId
-                        ? " Call audio may be captured while Kora listens during calls." : string.Empty)
+                        ? $" Call audio may be captured while {AssistantName} listens during calls." : string.Empty)
                     + " No setting is saved yet. Separately say confirm " + command.SettingId + " or cancel " + command.SettingId + ".";
                 proposed = new(communicationPolicy, call, saved, desired, command.SettingId!, Eligible,
                     speechSuggestionBinding?.Time ?? TimeProvider.System);

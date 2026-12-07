@@ -27,9 +27,9 @@ public sealed partial class MainViewModelTests
         }
         else if (route is "activated")
         {
-            await fixture.RaiseActivatedTranscriptAsync("Kora, set display.speech-text-word-emphasis to true", 1);
+            await fixture.RaiseActivatedTranscriptAsync("Kora, set settings.responses.presentation.speech-text-word-emphasis to true", 1);
         }
-        else { await fixture.RunAsync("set display.speech-text-word-emphasis to true"); }
+        else { await fixture.RunAsync("set settings.responses.presentation.speech-text-word-emphasis to true"); }
         fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.BottomRight, 5, true));
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("saved: on").And.Contain("effective preference: on")
@@ -39,7 +39,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SpeechCaptionEmphasis.Should().BeNull();
         fixture.Audit.Events.Should().Contain(item => string.Equals(item.ActionId, "configuration.speech-caption-word-emphasis", StringComparison.Ordinal)
             && item.Outcome == SecurityAuditOutcome.Succeeded);
-        await fixture.RunAsync("get display.speech-text-word-emphasis");
+        await fixture.RunAsync("get settings.responses.presentation.speech-text-word-emphasis");
         fixture.ViewModel.ResponseBody.Should().Contain("\"saved\":\"true\"").And.Contain("\"effective\":\"true\"")
             .And.Contain("not alignment readiness");
         fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.WordEmphasis;
@@ -55,8 +55,8 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set display.speech-text to CurrentUtterance");
-        await fixture.RunAsync("set display.speech-text-word-emphasis to true");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
+        await fixture.RunAsync("set settings.responses.presentation.speech-text-word-emphasis to true");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = fixture.TextToSpeech.SpeakCalls;

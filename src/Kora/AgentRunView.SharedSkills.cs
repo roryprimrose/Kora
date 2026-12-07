@@ -15,10 +15,10 @@ internal sealed partial class AgentRunView
     {
         panel.Children.Add(new TextBlock
         {
-            Text = "v3 can use one explicitly selected registered shared skill as inert LOCAL guidance. "
-                + "Choose its source and catalogue item, review the profile and declaration, separately consent to Markdown reads, "
-                + "review every complete file, enable once, then separately confirm the agent invocation. "
-                + "No registration, writing, executable skill, nested run or hosted use is available here.",
+            Text = "v3 can use one shared skill that you explicitly choose from an already registered source, as untrusted on-device guidance. "
+                + "Choose its source and catalogue item, review the profile and declaration, separately consent to reading its Markdown, "
+                + "review every complete file, enable it once, then separately confirm the agent run. "
+                + "This view cannot register or write sources, run an executable skill or nested agent, or use an online model.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         var sources = new Button { Content = "Refresh registered shared skill sources" };

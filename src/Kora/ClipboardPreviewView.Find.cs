@@ -64,7 +64,7 @@ internal sealed partial class ClipboardPreviewView
             {
                 if (generation != findGeneration) { return; }
                 ClearFindMatch();
-                findStatus!.Text = "Literal Find rejected or unavailable. Enter bounded, well-formed one-line text; nothing was truncated.";
+                findStatus!.Text = "Find cannot use this query or is unavailable. Enter valid text on one line within the displayed limits. Nothing was shortened.";
                 reportFailure(exception);
             });
             return button;
@@ -198,7 +198,7 @@ internal sealed partial class ClipboardPreviewView
         {
             if (generation != findGeneration) { return; }
             ClearFindMatch();
-            findStatus!.Text = "Literal Find rejected or unavailable. Enter bounded, well-formed one-line text; nothing was truncated.";
+            findStatus!.Text = "Find cannot use this query or is unavailable. Enter valid text on one line within the displayed limits. Nothing was shortened.";
             reportFailure(exception);
         }
     }

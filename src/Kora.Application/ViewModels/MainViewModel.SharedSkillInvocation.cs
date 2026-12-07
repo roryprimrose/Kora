@@ -145,7 +145,7 @@ public sealed partial class MainViewModel
         { Transcript = "Reviewed named skill use is unavailable in this host. No fallback was run."; return; }
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>
         {
-            if (!eligible()) { ReportHostInteractionFailure("That skill request is out of date. Please try again."); return; }
+            if (!eligible()) { ReportHostInteractionFailure("That skill request is out of date. Make a new request for the skill you want; the old request wasn't run."); return; }
             if (command.Action is "Review")
             {
                 await CloseNamedSkillUse();

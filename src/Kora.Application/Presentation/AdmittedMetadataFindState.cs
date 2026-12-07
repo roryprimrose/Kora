@@ -73,7 +73,7 @@ public sealed class AdmittedMetadataFindState(string admittedDetails, Func<bool>
             cursor = null;
             count = ordinal = 0;
             hasCount = false;
-            status = "Invalid literal Find query: enter nonempty, bounded, well-formed one-line text without unsafe controls. Nothing was truncated.";
+            status = "Enter a nonempty, single-line Find query within the allowed size, without unsupported control characters or invalid Unicode. Nothing was shortened.";
             return;
         }
         if (direction != SnapshotFindDirection.First && cursor is null)
@@ -91,7 +91,7 @@ public sealed class AdmittedMetadataFindState(string admittedDetails, Func<bool>
         exactMatch = found is null ? string.Empty : snapshot.Substring(found.Start, found.Length);
         cursor = found ?? (direction == SnapshotFindDirection.First ? null : cursor);
         status = found is not null
-            ? $"One exact literal match: UTF-16 [{found.Start}, {found.Start + found.Length}); end exclusive. Match {ordinal} of {count} in this selected admitted metadata string only."
+            ? $"Match {ordinal} of {count} in these selected metadata details only. The match starts at text position {found.Start} and ends before {found.Start + found.Length} (UTF-16 positions)."
             : direction == SnapshotFindDirection.First ? "No literal match in the selected admitted metadata details; count 0 in this string only."
                 : direction == SnapshotFindDirection.Next ? "End of forward direction; no wrap. Earlier matches may remain."
                     : "End of backward direction; no wrap. Later matches may remain.";

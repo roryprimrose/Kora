@@ -229,7 +229,7 @@ public sealed partial class MainViewModel
             {
                 Transcript = ManualCallCommandResult.Serialize(new("not-confirmed",
                     "Required admission, retirement or outcome receipt failed; the current cached process-memory state is shown, not rollback or durable manual state. "
-                    + exception.GetType().Name, communicationPolicy.Current));
+                    + "The cause is unknown.", communicationPolicy.Current));
             }
         }
         finally
@@ -320,7 +320,7 @@ public sealed partial class MainViewModel
                 if (!disposed)
                 {
                     if (IsResponseInteractionPending) { Transcript = "Call-aware output retirement could not be confirmed; the complete pending interaction remains visual."; }
-                    else { ShowFailure("The call-aware output policy could not be applied.", exception.Message); }
+                    else { ShowFailure("The call-aware output policy could not be applied.", "The cause is unknown. No safe recovery is currently available from this message."); }
                 }
             });
         }
@@ -439,7 +439,8 @@ public sealed partial class MainViewModel
             outcome = CallMutationOutcome.PersistenceFailed;
             failureReason = exception is UnauthorizedAccessException ? "access-denied" : "io-error";
             ApplicationLog.Error(logger, exception, "Saving call-aware settings");
-            ShowFailure("The call-aware settings could not be saved.", exception.Message);
+            ShowFailure("The call-aware settings could not be saved.", "The cause is unknown. No safe recovery is currently available from this message.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open call settings", "settings.calls")]);
         }
         await CompleteAuditAsync(audit, outcome is CallMutationOutcome.Applied or CallMutationOutcome.Unchanged
             ? SecurityAuditOutcome.Succeeded : outcome == CallMutationOutcome.PersistenceFailed

@@ -30,7 +30,7 @@ internal sealed partial class SessionsViewModel
     internal void ReportMixedContextFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        conversationStatus = "Kora couldn't add those messages and memories: " + exception.Message;
+        conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't add those messages and memories: " + exception.Message;
         NotifyConversation();
     }
     public bool CanOpenMixedContext => CanCompose && memories is not null && instructionUse is not null;
@@ -120,7 +120,7 @@ internal sealed partial class SessionsViewModel
                 mixedInstruction ?? throw new InvalidOperationException("Select one enabled owned instruction."),
                 mixedMemories, Original, lifetime.Token);
         mixedReview.Retired += () => Dispatcher.UIThread.Post(NotifyMixedContext);
-        conversationStatus = "Check everything Kora will use and your message, then confirm to send or cancel. "
+        conversationStatus = $"Check everything {AssistantNameDisplay.Current.Name} will use and your message, then confirm to send or cancel. "
             + "Nothing has been sent yet.";
     });
 
@@ -140,9 +140,9 @@ internal sealed partial class SessionsViewModel
             mixedBody = string.Empty;
             mixedOutcome = receipt.Message.AssistantResponse is { } answer
                 ? "Kora\n" + answer.Body
-                : "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
+                : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
                 : string.Empty;
         }
         finally { RetireMixedReview(clearOutcome: false); }

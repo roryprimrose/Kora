@@ -21,7 +21,7 @@ public sealed partial class AudioPlaybackSettingsCommandTests
             ModelTurnOutcome.Succeeded, ModelTurnReason.None)
         {
             Version = 2, Execution = provenance, ExecutionMetadataRevision = 0,
-            AssistantResponse = new(provenance, "set speech.playback-volume to 30"),
+            AssistantResponse = new(provenance, "set settings.speech-audio.output.playback-volume to 30"),
         };
     }
 

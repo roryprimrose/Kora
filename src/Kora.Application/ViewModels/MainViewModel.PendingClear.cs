@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
             {
                 ApplicationLog.Error(logger, exception, "Confirming an original pending-only clear review");
                 if (!disposed && IsHostInputEligible)
-                { ShowFailure("Pending-only clear unconfirmed.", exception.Message + " Inspect exact per-original receipts; no rollback or replay is claimed."); }
+                { ShowFailure("Pending-only clear unconfirmed.", "The cause is unknown." + " Inspect exact per-original receipts; no rollback or replay is claimed."); }
             }
         };
     }

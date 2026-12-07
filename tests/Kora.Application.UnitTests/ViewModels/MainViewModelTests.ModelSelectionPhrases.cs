@@ -158,7 +158,7 @@ public sealed partial class MainViewModelTests
         f.ProfilePreferences.Value = new(ProviderService.Claude,
             [new(ProviderService.Claude, new("account"), new(1), new("retired-model"), new("managed-effort"), new("managed-window"))]);
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("get providers.app.profile");
+        await f.RunAsync("get settings.providers.profile");
 
         f.ViewModel.ProviderSelectedServiceStatus.Should().EndWith(
             "The saved model isn't available because Claude no longer offers that model. "

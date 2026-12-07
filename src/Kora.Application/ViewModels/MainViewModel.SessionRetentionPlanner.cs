@@ -43,7 +43,7 @@ public sealed partial class MainViewModel
         get
         {
             var preview = sessionRetentionPlanner?.Get();
-            if (preview is null) { return "Session retention planner unavailable. No policy or session changes."; }
+            if (preview is null) { return "Conversation retention preview isn't available in this app instance. No settings or conversations were changed."; }
             var text = preview.Status;
             if (preview.Proposed is { } proposed)
             {

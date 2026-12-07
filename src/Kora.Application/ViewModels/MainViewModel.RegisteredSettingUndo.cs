@@ -102,7 +102,7 @@ public sealed partial class MainViewModel
             const string recoveryMessage = "A write may have persisted if execution began; inspect saved state and audit. No automatic retry or rollback.";
             settingsUndoError = "Settings undo not confirmed. " + recoveryMessage;
             if (!Eligible()) { return; }
-            settingsUndoError = "Settings undo not confirmed. " + exception.Message + " " + recoveryMessage;
+            settingsUndoError = "Settings undo not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message." + " " + recoveryMessage;
             PresentResponse(AssistantState.Failure, "Settings undo not confirmed.", settingsUndoError,
                 refreshOutput: false, sourceAssigned: () => forceVisualResponse = true);
         }

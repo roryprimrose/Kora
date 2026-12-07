@@ -26,11 +26,11 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.ResetReaderTextScaleCommand.ExecuteAsync();
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(100);
         await fixture.ViewModel.ExecuteAppearanceCommandAsync(
-            AppearanceCommand.Parse("set appearance.reader-text-scale to 200", "Kora")!, SecurityAuditInitiator.TypedCommand);
+            AppearanceCommand.Parse("set settings.appearance.theme-and-reading.reader-text-scale to 200", "Kora")!, SecurityAuditInitiator.TypedCommand);
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(200);
         await fixture.ViewModel.ExecuteAppearanceCommandAsync(
-            AppearanceCommand.Parse("status appearance.reader-text-scale", "Kora")!, SecurityAuditInitiator.TypedCommand);
-        fixture.ViewModel.ResponseBody.Should().Contain("appearance.reader-text-scale = 200 percent").And.Contain("Saved preference");
+            AppearanceCommand.Parse("status settings.appearance.theme-and-reading.reader-text-scale", "Kora")!, SecurityAuditInitiator.TypedCommand);
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.appearance.theme-and-reading.reader-text-scale = 200 percent").And.Contain("Saved preference");
     }
 
     [Theory]

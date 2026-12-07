@@ -128,7 +128,7 @@ public sealed partial class MainViewModelTests
 
         model.IsWakeWordOn.Should().BeTrue("a failed check never turns the setting off");
         model.HasWakeWordFailure.Should().BeTrue();
-        model.WakeWordStatus.Should().Be(MainViewModel.WakeWordStartupFailure);
+        model.WakeWordStatus.Should().Be(model.WakeWordStartupFailure);
         wake.Data.Store.Prepares.Should().Be(1, "the startup check never downloads");
         wake.Fixture.Voice.StartCalls.Should().Be(0, "the startup check never opens the microphone");
         model.Dispose();

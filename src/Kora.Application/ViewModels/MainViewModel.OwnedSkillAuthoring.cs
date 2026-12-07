@@ -90,18 +90,18 @@ public sealed partial class MainViewModel
         ManualCallInput input, Func<bool>? queuedEligibility)
     {
         if (command.Operation is "Invalid")
-        { ReportHostInteractionFailure("Kora didn't recognise that skill command. See \"Create and use a declarative skill\" in Help for the commands you can use."); return; }
+        { ReportHostInteractionFailure($"{AssistantName} didn't recognise that skill command. See \"Create and use a declarative skill\" in Help for the commands you can use."); return; }
         if (!isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
             || input.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
-        { ReportHostInteractionFailure($"Kora couldn't take that skill request. Type it, or start with \"{AssistantName}\" when speaking."); return; }
+        { ReportHostInteractionFailure($"{AssistantName} couldn't take that skill request. Type it, or start with \"{AssistantName}\" when speaking."); return; }
         var captured = queuedEligibility ?? CaptureSkillReviewEligibility(input);
         var privacy = CaptureInstructionEditorEligibility();
         var handler = ownedSkillAuthoring;
         var binding = Interlocked.Read(ref ownedSkillAuthoringBindingRevision);
         await uiDispatcher.InvokeAsync(() => HostRequestRunner.RunAsync(input.Origin, async () =>
         {
-            if (!captured()) { ReportHostInteractionFailure("That skill request is out of date. Please try again."); return; }
+            if (!captured()) { ReportHostInteractionFailure("That skill request is out of date. Make a new request for the skill you want; the old request wasn't run."); return; }
             var workflowConfirmation = command.Operation is "workflow"
                 && ObservationWorkflowCommand.Parse(command.Literal!).Operation is "save" or "close";
             var questions = (command.Operation is ("use" or "fixture" or "test" or "start-test" or "save" or "delete" or "rename")
@@ -130,7 +130,7 @@ public sealed partial class MainViewModel
                 },
             };
             if (handler is null || !authority.IsCurrent())
-            { ReportHostInteractionFailure("Skill editing isn't available right now. Please try again."); return; }
+            { ReportHostInteractionFailure("Skill editing isn't available in this app instance. There is no available setup action here."); return; }
             await handler(command, authority);
         }));
     }

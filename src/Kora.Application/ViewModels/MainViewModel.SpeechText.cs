@@ -52,12 +52,17 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         RetireSpeechCaption();
         if (!disposed && reportRecovery)
         {
-            Transcript = "Caption display unavailable. In Speech and audio settings, explicitly choose a current display or Return to primary. Retired text is not restored; required panels and caption preference recovery remain unchanged.";
+            ReportTranscriptFeedback("The caption display is unavailable. In Settings > Responses, choose a current display or Return to primary. Earlier text is not restored; required panels and caption-setting recovery are unchanged.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open caption display", "settings.responses.presentation.speech-text-screen")]);
         }
     }
     public string SpeechTextConfigurationStatus => speechTextConfiguration is null
-        ? "Caption settings are unavailable; captions remain off."
+        ? "Caption settings aren't available in this app instance, so captions remain off. There is no available setup action here."
         : Presentation.SettingsText.Describe(speechTextConfiguration.Get());
+    public Presentation.SettingsFeedbackActions? SpeechTextConfigurationStatusFeedback => speechTextConfiguration is null
+        ? new([new(ResponseActionKind.OpenSettings, "Open caption settings", "settings.responses.presentation.speech-text")],
+            () => !disposed && speechTextConfiguration is null)
+        : null;
     public AsyncCommand RefreshSpeechTextCommand { get; }
     public AsyncCommand SaveSpeechTextCommand { get; }
     public AsyncCommand ResetSpeechTextCommand { get; }
@@ -287,7 +292,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         }
         if (!CanChangeSpeechText)
         {
-            if (!disposed) { Transcript = "Speech-text configuration requires the owning unlocked host and no pending question or approval."; }
+            if (!disposed) { Transcript = "To change captions, finish the pending question or approval and use the unlocked window that owns Settings."; }
             return;
         }
         if (command.Operation == AppearanceCommandOperation.Clarify)

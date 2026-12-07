@@ -114,7 +114,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
             }
             Open();
             if (command.Action == AgentProfileAuthoringAction.CancelReview)
-            { Retire(); window!.Status.Text = "Proposal and save review cancelled. No write requested."; return; }
+            { Retire(); window!.Status.Text = "Agent proposal and save review cancelled. No save was requested."; return; }
             if (!Eligible() || !active.IsCompleted || decidingClose)
             { throw new InvalidOperationException("Wait for the current owned authoring operation."); }
             active = Reported(() => RunCommand(command, origin, eligible));
@@ -198,9 +198,9 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         try
         {
             if (action is "Cancel")
-            { Retire(); window!.Status.Text = "Proposal and save review cancelled. No write requested."; return; }
+            { Retire(); window!.Status.Text = "Agent proposal and save review cancelled. No save was requested."; return; }
             if (!active.IsCompleted || decidingClose)
-            { window!.Status.Text = "Wait for the current owned operation."; return; }
+            { window!.Status.Text = "Wait for the current agent operation to finish."; return; }
             var eligible = main.CaptureInstructionEditorEligibility();
             using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
             active = Reported(() => string.Equals(action, "Create", StringComparison.Ordinal)
@@ -230,7 +230,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         baseline = string.Empty;
         opened.Source.IsReadOnly = false;
         opened.Source.Text = string.Empty;
-        opened.Status.Text = "New volatile draft. Supply the complete v1 or v4 source, validate and review Save as new. Nothing saved or selected.";
+        opened.Status.Text = "New temporary agent draft. Enter the complete v1 or v4 source, choose Validate, then review Save as new. Nothing has been saved or selected.";
         return true;
     }
 
@@ -258,7 +258,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
             if (!Current()) { return; }
             opened.Inventory.ItemsSource = names;
             opened.Inventory.SelectedIndex = -1;
-            opened.Status.Text = "Owned originals only. Inspect, then explicitly Edit existing original. All remain inert and unselected for execution.";
+            opened.Status.Text = "Only your saved original agents are listed. Inspect one, then choose Edit existing original to change it. None is selected to run.";
             return;
         }
         if (action is "Inspect" or "Reload")
@@ -279,7 +279,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
             opened.NameInput.IsReadOnly = true;
             opened.Source.IsReadOnly = true;
             opened.Source.Text = baseline = saved.Document.Document.Text;
-            opened.Status.Text = $"Exact saved original reopened read-only: {saved.Destination.DisplayPath}. Not selected, enabled or invoked.";
+            opened.Status.Text = $"Opened the saved original read-only: {saved.Destination.DisplayPath}. It has not been selected, enabled or run.";
             return;
         }
         if (action is "Edit")
@@ -291,7 +291,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
             originalOrigin = RequestOrigin.LocalUi;
             originalEligible = eligible;
             opened.Source.IsReadOnly = false;
-            opened.Status.Text = "Editing the same pinned existing original in memory only. Validate, Review Save, then separately confirm. No activation or invocation.";
+            opened.Status.Text = "Your edits to this same saved original are kept in memory only. Choose Validate, then Review Save and confirm separately. This does not enable or run the agent.";
             return;
         }
         RequireDraft();
@@ -303,7 +303,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         {
             Retire();
             _ = workflow.Validate(draftName!, opened.Source.Text ?? string.Empty);
-            opened.Status.Text = "Complete compatible owned profile validated with host-clamped budgets. No write, resolution, enablement, selection or execution.";
+            opened.Status.Text = "The complete agent source passed the format and allowed-limit checks. Nothing was saved, read from its references, enabled, selected or run.";
             return;
         }
         if (action is "Review")
@@ -325,7 +325,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         if (!Exact()) { proposed.Dispose(); return; }
         review = proposed;
         opened.ShowReview(proposed);
-        opened.Status.Text = "Review the complete original/proposed source and exact destination, then separately confirm natively or open the exact Save question. No file written.";
+        opened.Status.Text = "Review the complete original, proposed source and destination. Confirm separately here, or open the Save question. No file has been written.";
     }
 
     private async Task Commit(AgentProfileEditorView opened, Func<bool> current, CancellationToken token, bool spoken = false)
@@ -350,8 +350,8 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
                 if (updating && result.State == AgentProfileWriteState.Conflict)
                 { await RecoverConflict(opened, result.Snapshot, current, token); return; }
                 opened.Status.Text = result.State == AgentProfileWriteState.Conflict
-                    ? "Destination occupied. Choose a different new ID or cancel; no overwrite."
-                    : "Save cancelled. Volatile draft retained; no write requested.";
+                    ? "A file already uses that destination. Choose a different new ID or cancel; it will not be overwritten."
+                    : "Save cancelled. Your temporary draft is kept; no save was requested.";
                 return;
             }
             var saved = result.Snapshot!;
@@ -362,7 +362,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
             draftName = null; originalEligible = null;
             opened.Inventory.ItemsSource = new[] { saved.Destination.Name };
             opened.Inventory.SelectedItem = null;
-            opened.Status.Text = $"Saved exact durable original: {saved.Destination.DisplayPath}. Inert and unselected. Reopen read-only from owned inventory.";
+            opened.Status.Text = $"Saved the original: {saved.Destination.DisplayPath}. It is not enabled or selected to run. Use the saved-agent list to reopen it read-only.";
         }
         catch (AgentProfilePublicationUnconfirmedException) { uncertain = true; throw; }
         finally
@@ -379,9 +379,9 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
         var captured = Interlocked.Read(ref revision);
         bool Exact() => current() && originalEligible?.Invoke() == true && captured == Interlocked.Read(ref revision);
         var choice = await ChooseAuthoring(opened, "Existing original changed",
-            "The reviewed base is changed, replaced or missing. No update was published. "
-            + "Reload abandons this draft only after a successful read. Overwrite prepares a NEW complete mutation review "
-            + "against the observed conflict; it does not save or approve another change.\n\n"
+            "The original changed, was replaced or is missing. No update was saved. "
+            + "Reload discards your draft only after the original is read successfully. Overwrite opens a new review "
+            + "of the complete change against the version found; it does not save or approve it.\n\n"
             + $"DESTINATION\n{originalSnapshot!.Destination.DisplayPath}\n\nOBSERVED SOURCE\n"
             + (observed?.Document.Document.Text ?? "(missing; recreation is not approved)")
             + $"\n\nRETAINED KORA DRAFT\n{opened.Source.Text}",
@@ -404,7 +404,7 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
             await PrepareReview(opened, current, token);
             return;
         }
-        opened.Status.Text = "Conflict cancelled. Volatile draft retained. No overwrite, retry or new copy.";
+        opened.Status.Text = "Conflict review cancelled. Your temporary draft is kept. Nothing was overwritten, retried or copied.";
     }
 
     private async Task<bool> Abandon(AgentProfileEditorView opened)
@@ -556,8 +556,8 @@ internal sealed partial class AgentProfileEditorController(MainViewModel main, A
     {
         AuthoringFailed(logger, exception.GetType().Name);
         var message = exception is AgentProfilePublicationUnconfirmedException
-            ? "The agent may have been saved, but Kora couldn't confirm it. Check the agent before trying again."
-            : "The agent wasn't saved. Your draft has been kept where possible so you can try again.";
+            ? $"The agent may have been saved, but {AssistantNameDisplay.Current.Name} could not confirm it. Inspect the saved original before another save."
+            : "The agent was not saved. Your draft is kept where possible. Inspect it before starting a new Save review.";
         if (window is { } opened && main.CanRevealPrivatePresentation)
         {
             opened.Status.Text = message + (exception is InvalidDataException or InvalidOperationException

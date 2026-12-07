@@ -616,9 +616,9 @@ cancellation remain available without a call-option mutation.
 
 With admitted voice input, say the assistant name followed by one exact command. `get <id>` speaks the current value; `set <id> to On` or `Off` speaks the setting, current/proposed values and any protection-reducing warning. Nothing is saved until a separate `confirm <id>`; `cancel <id>` discards the proposal ([grammar](../src/Kora.Application/Configuration/InCallFeedbackCommand.cs), [review owner](../src/Kora.Application/ViewModels/MainViewModel.InCallFeedback.cs)).
 
-- `calls.spoken-approvals` - Allow spoken approvals during calls
-- `calls.spoken-always-approvals` - Allow spoken Always approvals during calls
-- `calls.voice-activation` - Allow voice activation during calls
+- `settings.calls.input.spoken-approvals` - Allow spoken approvals during calls
+- `settings.calls.input.spoken-always-approvals` - Allow spoken Always approvals during calls
+- `settings.calls.input.voice-activation` - Allow voice activation during calls
 
 **Let voice turn on voice activation during calls** is a separate device-local
 setting in **Settings > Calls**, default **Off**. Kora reads the saved choice when
@@ -627,11 +627,11 @@ click can change it; there is no voice, model or registered-setting route
 ([native control](../src/Kora/SettingsView.CallVoiceActivation.cs),
 [versioned preference](../src/Kora.Application/Configuration/LocalCallVoiceActivationVoiceEnablementPreferences.cs)).
 
-When Off, `set calls.voice-activation to On` is refused by voice even with
+When Off, `set settings.calls.input.voice-activation to On` is refused by voice even with
 Calls open. Voice-off and the native activation review above are unaffected.
 When On, voice-on works without Calls open, reads back that **call audio may
 be captured while Kora listens during calls**, and still needs the separate
-`confirm calls.voice-activation`. This opt-in does not itself enable call
+`confirm settings.calls.input.voice-activation`. This opt-in does not itself enable call
 activation, listening, consent, speech or spoken approvals, or clear holds.
 Malformed, unconfirmed or unreadable preference state cannot authorize
 voice-on; inspect saved settings and audit before recovery, without automatic

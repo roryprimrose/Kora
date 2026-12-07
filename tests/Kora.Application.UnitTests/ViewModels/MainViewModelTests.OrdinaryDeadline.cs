@@ -32,9 +32,9 @@ public sealed partial class MainViewModelTests
         if (fault is "question") { await details.PresentAsync(); }
         if (fault is "prefix")
         {
-            await f.RunAsync("Kora, get work.active-deadline-minutes");
+            await f.RunAsync("Kora, get settings.sessions.execution.active-deadline-minutes");
             model.Transcript.Should().Contain("prefix routing is unavailable");
-            await f.RunAsync("get work.active-deadline-minutes");
+            await f.RunAsync("get settings.sessions.execution.active-deadline-minutes");
             model.SavedOrdinaryDeadlineMinutes.Should().Be(5);
         }
         else
@@ -56,9 +56,9 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         model.BindOrdinaryDeadlineNativeLifetime(static () => true);
 
-        if (route is "typed") { await f.RunAsync("review conversations.execution-maximum to 1"); }
+        if (route is "typed") { await f.RunAsync("review settings.responses.execution.execution-maximum to 1"); }
         else if (route is "activated")
-        { await f.RaiseActivatedTranscriptAsync("Kora, review conversations.execution-maximum to 1", 1); }
+        { await f.RaiseActivatedTranscriptAsync("Kora, review settings.responses.execution.execution-maximum to 1", 1); }
         else
         {
             model.SelectedConversationExecutionLimit = model.ConversationExecutionLimits[0];
@@ -68,9 +68,9 @@ public sealed partial class MainViewModelTests
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
         settings.Preferences.Load().Should().BeNull();
 
-        if (route is "typed") { await f.RunAsync("set work.active-deadline-minutes to 1"); }
+        if (route is "typed") { await f.RunAsync("set settings.sessions.execution.active-deadline-minutes to 1"); }
         else if (route is "activated")
-        { await f.RaiseActivatedTranscriptAsync("Kora, set work.active-deadline-minutes to 1", 1); }
+        { await f.RaiseActivatedTranscriptAsync("Kora, set settings.sessions.execution.active-deadline-minutes to 1", 1); }
         else
         {
             await model.RefreshOrdinaryDeadlineCommand.ExecuteAsync();
@@ -81,15 +81,15 @@ public sealed partial class MainViewModelTests
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
         model.CanConfirmConversationExecution.Should().BeTrue("saving a deadline does not confirm another setting");
 
-        if (route is "typed") { await f.RunAsync("confirm conversations.execution-maximum"); }
+        if (route is "typed") { await f.RunAsync("confirm settings.responses.execution.execution-maximum"); }
         else if (route is "activated")
-        { await f.RaiseActivatedTranscriptAsync("Kora, confirm conversations.execution-maximum", 1); }
+        { await f.RaiseActivatedTranscriptAsync("Kora, confirm settings.responses.execution.execution-maximum", 1); }
         else { await model.ConfirmConversationExecutionCommand.ExecuteAsync(); }
         f.ConversationExecutionPreferences.Value.Should().Be(new ConversationExecutionLimit(1));
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
         settings.Service.Capture().Minutes.Should().Be(1);
 
-        await f.RunAsync("reset work.active-deadline-minutes");
+        await f.RunAsync("reset settings.sessions.execution.active-deadline-minutes");
         settings.Preferences.Load().Should().BeNull();
         f.ConversationExecutionPreferences.Value.Should().Be(new ConversationExecutionLimit(1));
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
@@ -127,7 +127,7 @@ public sealed partial class MainViewModelTests
         startup.Registration.Writes.Should().Be(1);
         settings.Service.Capture().Minutes.Should().Be(1);
 
-        await f.RunAsync("reset work.active-deadline-minutes");
+        await f.RunAsync("reset settings.sessions.execution.active-deadline-minutes");
         settings.Preferences.Load().Should().BeNull();
         startup.Preferences.Value.Should().BeTrue();
         startup.Registration.Writes.Should().Be(1);
@@ -169,9 +169,9 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("get work.active-deadline-minutes", 5)]
-    [InlineData("set work.active-deadline-minutes to 10", 10)]
-    [InlineData("reset work.active-deadline-minutes", 5)]
+    [InlineData("get settings.sessions.execution.active-deadline-minutes", 5)]
+    [InlineData("set settings.sessions.execution.active-deadline-minutes to 10", 10)]
+    [InlineData("reset settings.sessions.execution.active-deadline-minutes", 5)]
     public async Task TypedDeadlineRoutesUseTheSameConfirmedPreference(string input, int minutes)
     {
         await using var settings = new OrdinaryDeadlineConfigurationFixture();
@@ -223,7 +223,7 @@ public sealed partial class MainViewModelTests
         await model.ExecuteOrdinaryDeadlineCommandAsync(new(AppearanceCommandOperation.Clarify, Error: "choose minutes"),
             SecurityAuditInitiator.TypedCommand, TestContext.Current.CancellationToken);
         model.ResponseTitle.Should().Be("Clarify future task deadline.");
-        await f.RaiseActivatedTranscriptAsync("Kora, set work.active-deadline-minutes to 1", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.sessions.execution.active-deadline-minutes to 1", 1);
         settings.Service.Capture().Minutes.Should().Be(1);
     }
 

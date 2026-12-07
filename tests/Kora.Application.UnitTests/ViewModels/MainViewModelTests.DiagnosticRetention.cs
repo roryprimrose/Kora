@@ -18,10 +18,10 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableDiagnosticRetention: true, enableDiagnosticImpact: true);
         await using var admission = f.DiagnosticAdmission;
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("set assistant.name to Nova");
+        await f.RunAsync("set settings.speech-audio.input.name to Nova");
         f.TextToSpeech.ClearSpokenResponse();
-        if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, preview logging.sqlite-diagnostic-retention-days 1", 1); }
-        else { await f.RunAsync("preview logging.sqlite-diagnostic-retention-days 1"); }
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Nova, preview settings.logging.diagnostics.sqlite-diagnostic-retention-days 1", 1); }
+        else { await f.RunAsync("preview settings.logging.diagnostics.sqlite-diagnostic-retention-days 1"); }
         f.ViewModel.Transcript.Should().Contain("1 newly due records").And.Contain("0 newly due records")
             .And.Contain("Nothing is saved or deleted").And.NotContain("private-stamp");
         f.DiagnosticImpactReader.Requests.Should().ContainSingle().Which.Origin
@@ -80,9 +80,9 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseTitle.Should().Contain("exact integer");
         await fixture.RunAsync("set " + DiagnosticRetentionCommand.OptionId + " to 1 apply now");
         fixture.DiagnosticPreferences.Value.Should().BeNull();
-        await fixture.RunAsync("set logging.audit-retention-days to 1");
+        await fixture.RunAsync("set settings.logging.security-audit.audit-retention-days to 1");
         fixture.ViewModel.Transcript.Should().Contain("Audit retention requires");
-        await fixture.RunAsync("set logging.unknown-setting to 1");
+        await fixture.RunAsync("set settings.logging.unknown-setting to 1");
         fixture.ViewModel.ResponseTitle.Should().Contain("Clarify");
         fixture.DiagnosticPreferences.WriteFailure = new IOException("atomic save failed");
         await fixture.RunAsync("set " + DiagnosticRetentionCommand.OptionId + " to 1");
@@ -140,7 +140,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SelectedDiagnosticRetentionDays.Should().Be(30);
         fixture.ViewModel.SavedDiagnosticRetentionDays.Should().Be(30);
         fixture.ViewModel.DiagnosticRetentionStatus.Should().Contain("Using the default");
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         var starts = fixture.Voice.StartCalls;
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.RaiseActivatedTranscriptAsync("Nova, set " + DiagnosticRetentionCommand.OptionId + " to 30", 1);

@@ -98,7 +98,7 @@ public sealed partial class PromptInputVoiceController : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            Retire(opened, "Prompt input cancelled or stale. No value admitted; microphone release pending.");
+            Retire(opened, "Prompt input cancelled or stale. No value was accepted; microphone release pending.");
             activity.Complete(HostOperationOutcome.Cancelled);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -124,7 +124,7 @@ public sealed partial class PromptInputVoiceController : IAsyncDisposable
     {
         Turn? current;
         lock (gate) { current = turn; }
-        if (current is not null && !Eligible(current)) { Retire(current, "Prompt input focus, source, edit or host admission changed. Late text discarded."); }
+        if (current is not null && !Eligible(current)) { Retire(current, "Prompt input focus, source, edit or required host access and safety checks changed. Late text discarded."); }
     }
 
     private void Transcript(object? sender, VoiceTranscriptEventArgs args)
@@ -186,7 +186,7 @@ public sealed partial class PromptInputVoiceController : IAsyncDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            Retire(current, "Prompt input rejected or release failed. No successful handoff claimed; use native controls.");
+            Retire(current, "Prompt input rejected or release failed. No successful transfer is confirmed; use on-screen controls.");
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally { delivered.TrySetResult(); }
@@ -201,7 +201,7 @@ public sealed partial class PromptInputVoiceController : IAsyncDisposable
     {
         Turn? current;
         lock (gate) { current = turn; if (current is null || args.Generation != current.Generation) { return; } }
-        Retire(current, "Prompt recognition failed. No value admitted.");
+        Retire(current, "Prompt recognition failed. No value was accepted.");
     }
 
     private void Completed(object? sender, VoiceRecognitionCompletedEventArgs args)

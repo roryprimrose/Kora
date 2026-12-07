@@ -41,7 +41,7 @@ internal sealed partial class SessionsViewModel
         stopAndDeleteReview = null;
         stopAndDeleteAdmission = static () => false;
         stopAndDeleteStatus = stopAndDeleteBusy
-            ? "Deletion cancelled. Kora is still stopping the running work, but won't delete the conversation."
+            ? $"Deletion cancelled. {AssistantNameDisplay.Current.Name} is still stopping the running work, but won't delete the conversation."
             : string.Empty;
         NotifyStopAndDelete();
     }
@@ -99,7 +99,7 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             if (!closed && access.CanInspect)
-            { stopAndDeleteStatus = "Kora couldn't prepare to stop and delete: " + exception.Message + " Nothing was stopped or deleted."; }
+            { stopAndDeleteStatus = $"{AssistantNameDisplay.Current.Name} couldn't prepare to stop and delete: " + exception.Message + " Nothing was stopped or deleted."; }
         }
         finally { stopAndDeleteBusy = false; NotifyStopAndDelete(); }
     }
@@ -176,8 +176,8 @@ internal sealed partial class SessionsViewModel
             {
                 SessionStopAndDeleteOutcome.Deleted => string.Empty,
                 SessionStopAndDeleteOutcome.WorkStoppedNotDeleted => "The work stopped, but the conversation wasn't deleted. Refresh and try again.",
-                SessionStopAndDeleteOutcome.StopUnconfirmed => "Kora asked the work to stop but isn't sure it has. The conversation wasn't deleted. Check it before trying again.",
-                SessionStopAndDeleteOutcome.DeletionUnconfirmed => "The work stopped, but Kora isn't sure the conversation was deleted. Refresh the list to check before trying again.",
+                SessionStopAndDeleteOutcome.StopUnconfirmed => $"{AssistantNameDisplay.Current.Name} asked the work to stop but isn't sure it has. The conversation wasn't deleted. Check it before trying again.",
+                SessionStopAndDeleteOutcome.DeletionUnconfirmed => $"The work stopped, but {AssistantNameDisplay.Current.Name} isn't sure the conversation was deleted. Refresh the list to check before trying again.",
                 _ => "Nothing was stopped or deleted. Refresh and review again if you still want to.",
             };
             if (result.Recovery is { } recovery) { stopAndDeleteStatus += "\nRecovery: " + recovery; }
@@ -189,7 +189,7 @@ internal sealed partial class SessionsViewModel
         {
             Failure(logger, exception.GetType().Name);
             if (PresentLive())
-            { stopAndDeleteStatus = "Kora isn't sure whether the work stopped or the conversation was deleted. Refresh the list to check before trying again."; }
+            { stopAndDeleteStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether the work stopped or the conversation was deleted. Refresh the list to check before trying again."; }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             return false;
         }

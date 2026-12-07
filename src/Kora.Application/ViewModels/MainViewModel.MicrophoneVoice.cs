@@ -150,7 +150,7 @@ public sealed partial class MainViewModel
             microphoneCommandReview = null;
             ApplicationLog.Error(logger, exception, "Controlling an exact consent-bound microphone review");
             if (!disposed && IsHostInputEligible)
-            { ShowFailure("Microphone operation refused.", exception.Message + " Inspect device/consent and audit; no automatic retry."); }
+            { ShowFailure("Microphone operation refused.", "The cause is unknown." + " Inspect device/consent and audit; no automatic retry."); }
         }
     }
 }

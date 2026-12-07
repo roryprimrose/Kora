@@ -97,7 +97,7 @@ public sealed partial class MainViewModelTests
     public async Task Renderer_get_distinguishes_unsaved_startup_choice_from_a_domain_default()
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        await fixture.RunAsync("get appearance.native-presence-renderer");
+        await fixture.RunAsync("get settings.appearance.presence.native-presence-renderer");
         fixture.ViewModel.ResponseBody.Should().Contain("Startup choice is effective; no saved preference.");
         await fixture.ViewModel.DisposeAsync();
     }
@@ -253,14 +253,14 @@ public sealed partial class MainViewModelTests
     {
         var fixture = await Fixture.CreateInitializedAsync();
         await fixture.RunAsync("list appearance settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("appearance.theme").And.Contain("appearance.speech-scale-amount")
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.appearance.theme-and-reading.theme").And.Contain("settings.appearance.presence.speech-scale-amount")
             .And.Contain("appearance-only").And.NotContain("call.audio");
-        await fixture.RunAsync("get appearance.theme");
+        await fixture.RunAsync("get settings.appearance.theme-and-reading.theme");
         fixture.ViewModel.ResponseBody.Should().Contain("system").And.Contain("revision");
-        await fixture.RunAsync("reset appearance.theme");
+        await fixture.RunAsync("reset settings.appearance.theme-and-reading.theme");
         fixture.ViewModel.ResponseTitle.Should().Contain("unchanged");
         fixture.ViewModel.ResponseBody.Should().Contain("no saved preference");
-        await fixture.RunAsync("set appearance.presence-timeout to -10");
+        await fixture.RunAsync("set settings.appearance.presence.presence-timeout to -10");
         fixture.ViewModel.State.Should().Be(AssistantState.Information);
         fixture.ViewModel.ResponseTitle.Should().Contain("Clarify");
         fixture.ViewModel.PresenceTimeoutSeconds.Should().Be(PresenceSettings.DefaultTimeoutSeconds);
@@ -269,7 +269,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ThemeMode = ApplicationThemeMode.Dark;
         await fixture.ViewModel.AppearanceUpdate;
         fixture.AppearancePreferences.SaveException = new IOException("owned fixture failure");
-        await fixture.RunAsync("reset appearance.theme");
+        await fixture.RunAsync("reset settings.appearance.theme-and-reading.theme");
         fixture.ViewModel.State.Should().Be(AssistantState.Failure);
         fixture.ViewModel.ThemeMode.Should().Be(ApplicationThemeMode.Dark);
         fixture.ViewModel.AppearanceSettingStatus.Should().Contain("owned fixture failure");

@@ -42,9 +42,9 @@ public sealed partial class OwnedInstructionEditorActions
         ArtifactFileDocument? proposed = null;
         string? failure = null;
         try { proposed = PrepareSave(name, original, draft); }
-        catch (InvalidDataException exception)
+        catch (InvalidDataException)
         {
-            failure = exception.Message;
+            failure = "The instruction draft could not be validated. Review its structure and current source before preparing a new save. Nothing was saved or enabled by validation.";
             DraftRejected(diagnosticLogger, "unsupported-structure");
         }
         catch (ArgumentException)

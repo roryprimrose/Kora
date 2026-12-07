@@ -47,8 +47,8 @@ internal static class EvidenceCutoverRecoveryStartup
         {
             exitCode = 1;
             var notification = committed
-                ? $"Evidence cutover committed, but its completion notification failed: {exception.Message}. Do not repeat recovery or remove files; inspect the committed state explicitly."
-                : $"Evidence cutover recovery did not complete: {exception.Message}. Existing state was preserved; no assistant was started and no ownership marker was released.";
+                ? "Evidence recovery was committed, but its completion notice failed. Do not repeat recovery or remove files; inspect the committed state."
+                : "Evidence recovery did not finish. Existing state was preserved; no assistant started and no ownership marker was released.";
             try
             {
                 error.WriteLine(JsonSerializer.Serialize(new
@@ -69,7 +69,7 @@ internal static class EvidenceCutoverRecoveryStartup
             }
             catch (Exception receiptFailure) when (receiptFailure is IOException or ObjectDisposedException)
             {
-                notification += $" The failure receipt could not be written: {receiptFailure.Message}.";
+                notification += " The failure receipt could not be written. The recovery result remains as previously reported; no safe automatic repeat is available.";
             }
             notify(notification);
         }

@@ -21,12 +21,12 @@ public sealed class SpeechTextCommandTests
 
     [Theory]
     [InlineData("list speech text settings", AppearanceCommandOperation.List, null)]
-    [InlineData("get display.speech-text", AppearanceCommandOperation.Get, null)]
-    [InlineData("status display.speech-text", AppearanceCommandOperation.Get, null)]
-    [InlineData("reset display.speech-text", AppearanceCommandOperation.Reset, null)]
-    [InlineData("set display.speech-text to Off", AppearanceCommandOperation.Set, SpeechTextMode.Off)]
-    [InlineData("set display.speech-text to CurrentUtterance", AppearanceCommandOperation.Set, SpeechTextMode.CurrentUtterance)]
-    [InlineData("set display.speech-text to CurrentSentence", AppearanceCommandOperation.Set, SpeechTextMode.CurrentSentence)]
+    [InlineData("get settings.responses.presentation.speech-text", AppearanceCommandOperation.Get, null)]
+    [InlineData("status settings.responses.presentation.speech-text", AppearanceCommandOperation.Get, null)]
+    [InlineData("reset settings.responses.presentation.speech-text", AppearanceCommandOperation.Reset, null)]
+    [InlineData("set settings.responses.presentation.speech-text to Off", AppearanceCommandOperation.Set, SpeechTextMode.Off)]
+    [InlineData("set settings.responses.presentation.speech-text to CurrentUtterance", AppearanceCommandOperation.Set, SpeechTextMode.CurrentUtterance)]
+    [InlineData("set settings.responses.presentation.speech-text to CurrentSentence", AppearanceCommandOperation.Set, SpeechTextMode.CurrentSentence)]
     public void Exact_current_name_and_bare_commands_share_one_contract(string input, AppearanceCommandOperation operation, SpeechTextMode? value)
     {
         foreach (var text in new[] { input, "Nova, " + input, "nova " + input.ToUpperInvariant() })
@@ -39,12 +39,12 @@ public sealed class SpeechTextCommandTests
     }
 
     [Theory]
-    [InlineData("set display.speech-text to current sentence")]
-    [InlineData("set display.speech-text to 1")]
-    [InlineData("set display.speech-text to Off trailing")]
+    [InlineData("set settings.responses.presentation.speech-text to current sentence")]
+    [InlineData("set settings.responses.presentation.speech-text to 1")]
+    [InlineData("set settings.responses.presentation.speech-text to Off trailing")]
     [InlineData("list speech text")]
-    [InlineData("get display.speech-text.extra")]
-    [InlineData("reset display.speech-text\n")]
+    [InlineData("get settings.responses.presentation.speech-text.extra")]
+    [InlineData("reset settings.responses.presentation.speech-text\n")]
     public void Unsupported_or_malformed_commands_clarify_without_widening(string input)
     {
         SpeechTextCommand.Parse(input, "Nova")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
@@ -53,9 +53,9 @@ public sealed class SpeechTextCommandTests
     [Fact]
     public void Limits_and_unrelated_commands_are_not_reinterpreted()
     {
-        SpeechTextCommand.Parse("get display.speech-text " + new string('a', 1024), "Nova")!.Error.Should().Contain("byte limit");
+        SpeechTextCommand.Parse("get settings.responses.presentation.speech-text " + new string('a', 1024), "Nova")!.Error.Should().Contain("byte limit");
         SpeechTextCommand.Parse("Kora", "Kora").Should().BeNull();
-        SpeechTextCommand.Parse("Korax, get display.speech-text", "Kora").Should().BeNull();
+        SpeechTextCommand.Parse("Korax, get settings.responses.presentation.speech-text", "Kora").Should().BeNull();
         SpeechTextCommand.Parse("show speech text", "Kora")!.Value.Should().Be(SpeechTextMode.CurrentUtterance);
         SpeechTextCommand.Parse("list speech text settings", "Kora")!.Error.Should().BeNull();
     }

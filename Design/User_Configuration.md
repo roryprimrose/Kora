@@ -78,6 +78,17 @@ ignored) selects All settings and resolves only its one owning editor result;
 matching ID prefixes or mentions in another setting's description are excluded.
 A unique exact setting title also takes precedence over incidental text matches.
 
+Setting IDs start with `settings.` and follow the visible tree: page, group
+(when present), then setting, using lowercase kebab-case segments. For example,
+`settings.appearance.startup.autostart` and `settings.models.local-enabled`.
+Whole leading paths such as `settings.appearance` or
+`settings.appearance.presence` show exactly that namespace and select its tree
+node. Plain page names also select their page; dotted paths require `settings.`.
+Readiness and Maintenance have no individual inputs; `settings.readiness` and
+`settings.maintenance` open those pages. Unknown dotted paths show no matches.
+This is a hard rename: previous IDs and compatibility aliases no longer work.
+Preference files and stored value formats are unchanged.
+
 Search is case-insensitive. Every whitespace-separated word must match somewhere
 in a setting's ID, title, description or explicitly bound displayed value.
 Related fields which share one review/save operation remain one result, searchable
@@ -96,15 +107,14 @@ The indexed [native metadata](../src/Kora/SettingsView.axaml) defines unique
 individual IDs, including collection-valued settings such as URI rules,
 knowledge sources, each customization-source kind, included MCP servers and
 the session/always action-approval collections. IDs are checked for
-case-insensitive uniqueness when the browser is initialized; aliases cannot
-collide with canonical IDs or other aliases.
+case-insensitive uniqueness when the browser is initialized. Compatibility
+aliases are not defined.
 Existing command-owned IDs are reused for captions, provider defaults, devices,
 diagnostic retention, call feedback and execution limits. Missing input-profile
 resource/residency and session archive/deletion options have distinct IDs.
-`appearance.presence.show` identifies the Show presence option; the previous
-`appearance.presence-display` remains a search alias. Other renamed initial
-presentation IDs remain aliases too. No preference file, persisted schema or
-existing mutation-command identifier is renamed.
+`settings.appearance.presence.show` identifies the Show presence option. Exact
+typed and voice commands, model suggestions and Debug presentation overrides
+use the same renamed IDs; no old ID grants access to these operations.
 
 Each setting-specific cog appends **Copy Setting ID** to its existing menu.
 A single-option cog copies its canonical ID directly; grouped cogs expose a
@@ -119,7 +129,8 @@ unavailable clipboard writes are reported, with no reset or automatic retry.
 
 Original typed or current-name activated `show setting <ID or search words>`,
 `view setting <ID or search words>` and `open setting <ID or search words>` open
-the same pane, select All settings and populate its search field. Existing exact
+the same pane and populate its search field, selecting a matching namespace node
+or All settings for an exact individual ID. Existing exact
 section commands clear a previous search before selecting their destination.
 `show <exact.setting.id>`, `show settings for <ID or title>` and
 `show me the settings for <ID or title>` use the same inert navigation route.
@@ -172,11 +183,11 @@ Setting values, formats, admission, requested/terminal audit and independent ret
 
 ### Implemented existing detail-offer suppression
 
-The existing `responses.detail-presentation` preference accepts Offer (unsaved legacy/default), LinkOnly and OpenAutomatically ([domain](../src/Kora.Core/Presentation/DetailPresentationPreference.cs)).
+The existing `settings.responses.presentation.detail-presentation` preference accepts Offer (unsaved legacy/default), LinkOnly and OpenAutomatically ([domain](../src/Kora.Core/Presentation/DetailPresentationPreference.cs)).
 Native Responses settings and exact original typed/current-name activated commands share inspect/review/confirm/cancel/reset. Set/reset require separate confirmation; reset explicitly saves Offer, not file deletion ([workflow](../src/Kora.Application/Configuration/DetailPresentationConfigurationService.cs), [parser](../src/Kora.Application/Configuration/DetailPresentationCommand.cs), [native controls](../src/Kora/SettingsWindow.axaml)).
 
 The closed inert-suggestion registry also admits this one existing family with `RequiresNativeReview=true`.
-A genuine retained successful model answer may supply exact `set responses.detail-presentation to Offer`, `LinkOnly` or `OpenAutomatically`, or exact `reset responses.detail-presentation`, either alone or as an independently selected canonical collection member.
+A genuine retained successful model answer may supply exact `set settings.responses.presentation.detail-presentation to Offer`, `LinkOnly` or `OpenAutomatically`, or exact `reset settings.responses.presentation.detail-presentation`, either alone or as an independently selected canonical collection member.
 There are no aliases, batch application or model-supplied defaults ([metadata](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs), [typed parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
 In the original Active conversation, explicit native Review shows the exact saved/default value, proposed choice and future-only shared scope without changing anything.
 Separate fresh native confirmation consumes the existing service's reviewed candidate and original LocalUser channel; it persists/audits/readbacks through that owner, never a model initiator or second policy/persistence owner ([adapter](../src/Kora.Application/Configuration/DetailPresentationSuggestionReview.cs)).
@@ -330,7 +341,7 @@ failures/skips; portable line/branch coverage 100%/100%. See the
 
 ### Delivered bounded device-local in-call feedback (R10/R15)
 
-Schema 1 admits **`calls.feedback-mode`**, with **Voice / UI / Both / Inherit**
+Schema 1 admits **`settings.calls.output.feedback-mode`**, with **Voice / UI / Both / Inherit**
 and unsaved/default **UI**. Native **Settings > Calls** provides an exact
 host-held draft and explicit Refresh/Save/Reset. Exact typed/current-name
 ACTIVATED `list call feedback settings`, get/status/set/reset use the same
@@ -384,12 +395,12 @@ configuration, general tools or A0-A4 acceptance. See the
 
 ### Delivered bounded local speech text (R25)
 
-Schema-1 **`display.speech-text`** supports exact `Off`, `CurrentUtterance` and `CurrentSentence`;
+Schema-1 **`settings.responses.presentation.speech-text`** supports exact `Off`, `CurrentUtterance` and `CurrentSentence`;
 unsaved/default/reset is **Off**. Native **Inspect speech text**, explicit
 host-held choice/save and reset share the same service as
-`list speech text settings`, `get/status display.speech-text`,
-`set display.speech-text to Off|CurrentUtterance|CurrentSentence`, and
-`reset display.speech-text`. The current assistant-name prefix is accepted only
+`list speech text settings`, `get/status settings.responses.presentation.speech-text`,
+`set settings.responses.presentation.speech-text to Off|CurrentUtterance|CurrentSentence`, and
+`reset settings.responses.presentation.speech-text`. The current assistant-name prefix is accepted only
 on the exact activated route; no fuzzy/model interpretation is advertised.
 
 `CurrentSentence` roundtrips through the same audited atomic preferences,
@@ -424,10 +435,10 @@ The same schema-1 native/exact typed/current-name ACTIVATED workflow now exposes
 
 | ID | Type, choices and units | Unsaved/default/reset | Timing and reset |
 |---|---|---|---|
-| `display.speech-text-placement` | Working-area corner: `BottomRight`, `BottomLeft`, `TopRight`, `TopLeft`; primary by default, or the explicit run-only display below | `BottomRight` | Next eligible playback; retires old caption immediately; reset changes only this option |
-| `display.speech-text-dismissal-delay` | Canonical integer seconds, 0-30 inclusive | 5 seconds | Delay after normal completion only; reset preserves placement and mode |
-| `display.speech-text-word-emphasis` | Boolean `true` / `false`; requires independently qualified source alignment | `false` | Next eligible playback; retires old caption immediately; reset preserves placement, delay and mode |
-| `display.speech-text-pin` | Boolean `true` / `false`, run-only current-caption state | `false` | Retains already-observed text until unpinned or source retirement; reset unpins, never persists |
+| `settings.responses.presentation.speech-text-placement` | Working-area corner: `BottomRight`, `BottomLeft`, `TopRight`, `TopLeft`; primary by default, or the explicit run-only display below | `BottomRight` | Next eligible playback; retires old caption immediately; reset changes only this option |
+| `settings.responses.presentation.speech-text-dismissal-delay` | Canonical integer seconds, 0-30 inclusive | 5 seconds | Delay after normal completion only; reset preserves placement and mode |
+| `settings.responses.presentation.speech-text-word-emphasis` | Boolean `true` / `false`; requires independently qualified source alignment | `false` | Next eligible playback; retires old caption immediately; reset preserves placement, delay and mode |
+| `settings.responses.presentation.speech-text-pin` | Boolean `true` / `false`, run-only current-caption state | `false` | Retains already-observed text until unpinned or source retirement; reset unpins, never persists |
 
 `list speech text settings` includes placement/delay/word-emphasis IDs, typed choices, bounds,
 defaults, saved/effective values, source, revision, scope, timing, reset and
@@ -446,7 +457,7 @@ Unknown schema/corner, noncanonical or out-of-range delay, malformed UTF-8,
 unreadable storage or pending evidence throws/refuses, holds captions unavailable
 and requires explicit repair. No corrupt companion is guessed by reset.
 
-Word emphasis is a saved/effective preference, not alignment readiness. No exact production Windows voice/rate/output profile is qualified; it remains unavailable while ordinary caption text stays readable. `get/status display.speech-text-word-emphasis` reports both values and this boundary; native option selection, Save and reset use the same path ([state](../src/Kora.Application/Configuration/SpeechTextState.cs)).
+Word emphasis is a saved/effective preference, not alignment readiness. No exact production Windows voice/rate/output profile is qualified; it remains unavailable while ordinary caption text stays readable. `get/status settings.responses.presentation.speech-text-word-emphasis` reports both values and this boundary; native option selection, Save and reset use the same path ([state](../src/Kora.Application/Configuration/SpeechTextState.cs)).
 
 The implemented [source-bound projection](Information_Display.md#source-bound-word-emphasis) never estimates timing, splits normalized numbers or changes the user's selection. It clears on completion, including retained **PREVIOUS SPEECH**, and every existing source/privacy retirement ([consumer regressions](../tests/Kora.Application.UnitTests/Voice/SpeechCaptionWordTests.cs)).
 
@@ -493,7 +504,7 @@ No content storage, logging, clipboard expansion, stable admission identity or t
 
 The [closed registered-setting suggestion path](../docs/setting-proposals.md)
 also admits one exact successful retained answer, such as
-`set speech.windows-rate to -1`, as inert lower-trust data. Both native conversation
+`set settings.speech-audio.output.windows-rate to -1`, as inert lower-trust data. Both native conversation
 sizes use the shared Review/Confirm/Cancel surface; exact typed/current-name
 ACTIVATED `review rate suggestion`, `confirm rate change`, `cancel rate review`
 use the host-pinned successful request, never latest-message guessing.
@@ -507,7 +518,7 @@ No model/provider enablement, automatic apply, generic parser, new undo family o
 provider qualification is added; deterministic platform fakes prove implementation
 only, not hardware/acoustic/installed E/Q.
 
-The independent schema-1 option **`speech.windows-rate`** admits one canonical
+The independent schema-1 option **`settings.speech-audio.output.windows-rate`** admits one canonical
 integer **-10 through 10 inclusive**, engine-normal/unsaved default/reset **0**.
 These are the Windows `System.Speech.Synthesis.SpeechSynthesizer.Rate` API's
 [documented native units](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.rate?view=net-10.0-pp),
@@ -518,8 +529,8 @@ There is no common speed mapping or Kokoro speed implementation.
 
 Native **Settings > Speech & audio** exposes an unsaved bounded draft and
 explicit Refresh/Save/Reset. Exact typed/current-name **ACTIVATED**
-`list rate settings`, `get/status speech.windows-rate`,
-`set speech.windows-rate to <canonical integer>` and `reset speech.windows-rate`
+`list rate settings`, `get/status settings.speech-audio.output.windows-rate`,
+`set settings.speech-audio.output.windows-rate to <canonical integer>` and `reset settings.speech-audio.output.windows-rate`
 use the same [rate workflow](../src/Kora.Application/Configuration/WindowsSpeechRateConfigurationService.cs).
 Exact typed/current-name ACTIVATED `speak faster` / `speak slower` use a [domain-owned 1-native-unit step](../src/Kora.Core/Configuration/WindowsSpeechRate.cs#L21) and [revision-bound proposal](../src/Kora.Application/Configuration/WindowsSpeechRateConfigurationService.cs#L118), then the existing audited apply/readback/hold path.
 Kokoro remains unsupported; no model inference or provider switch is involved ([rate control](../src/Kora.Application/ViewModels/MainViewModel.WindowsSpeechRate.cs#L99)).
@@ -578,7 +589,7 @@ rate implementation does not replace wake/model/license/acoustic receipts.
 
 ### Delivered bounded future-only audit retention (R10/R04)
 
-The independent schema-1 option `logging.audit-retention-days` accepts one
+The independent schema-1 option `settings.logging.security-audit.audit-retention-days` accepts one
 canonical integer **30–365**, unsaved default/reset **90**. Native
 **Settings > Logging** Refresh/Save/Reset and exact typed/current-name ACTIVATED
 get/status/set/reset delegate to the same
@@ -682,7 +693,7 @@ accessibility and broader R04/R10 E/Q qualification are not claimed.
 
 ### Delivered bounded future-only SQLite diagnostic retention (R10/R04)
 
-The diagnostic schema-1 option is `logging.sqlite-diagnostic-retention-days`: canonical
+The diagnostic schema-1 option is `settings.logging.diagnostics.sqlite-diagnostic-retention-days`: canonical
 integer **1–365**, unsaved default/reset **30**. Native **Settings > Logging**
 Refresh/Save/Reset and exact typed/current-name ACTIVATED
 `list logging settings` / get/status/set/reset share one
@@ -811,7 +822,7 @@ Full R04/R10/D-009, installed/native, acoustic and forensic acceptance remain op
 
 ### Delivered R10 Durable Provider Mode Preference - 2026-10-09
 
-Native **Settings > Providers** offers explicit Inspect/Save/Reset using host-held choices; exact typed/current-name activated input uses `list provider settings`, `get`/`status providers.default-mode`, `set providers.default-mode to LocalOnly|LocalFirst|HostedPreferred` and `reset providers.default-mode` ([native workflow](../src/Kora.Application/ViewModels/MainViewModel.ProviderModeConfiguration.cs), [parser](../src/Kora.Application/Configuration/ProviderModeCommand.cs)).
+Native **Settings > Providers** offers explicit Inspect/Save/Reset using host-held choices; exact typed/current-name activated input uses `list provider settings`, `get`/`status settings.providers.default-mode`, `set settings.providers.default-mode to LocalOnly|LocalFirst|HostedPreferred` and `reset settings.providers.default-mode` ([native workflow](../src/Kora.Application/ViewModels/MainViewModel.ProviderModeConfiguration.cs), [parser](../src/Kora.Application/Configuration/ProviderModeCommand.cs)).
 
 Only the device-local initial provider mode is delivered. Unsaved/default/reset means **LocalOnly**. Discovery reports schema, enum choices/default, device scope, revision, saved/default/unavailable provenance, desired mode, timing, reset effect and recovery; it does not claim an effective provider or available hosted adapter ([result contract](../src/Kora.Application/Configuration/ProviderModeCommandResult.cs)).
 
@@ -827,7 +838,7 @@ Approve/decline/cancel/removal reuse the same workflow; removal requires fresh r
 
 ### Delivered bounded device-default response mode (R10)
 
-Schema 1 admits only `responses.default-mode`: the existing `ResponseOutputMode`
+Schema 1 admits only `settings.responses.output.default-mode`: the existing `ResponseOutputMode`
 enum values `Hybrid`, `VoiceOnly` and `VisualOnly`, default `Hybrid`. Native
 Inspect/Save/Reset and [exact typed/activated commands](../docs/commands-settings-tasks.md#inspect-or-change-the-device-default-response-mode)
 share the [response-mode workflow](../src/Kora.Application/Configuration/ResponseModeConfigurationService.cs).
@@ -875,8 +886,8 @@ for unique speech/hardware/runtime/worker/storage experiments or historical rece
 #### Retained-model response-mode proposal
 
 The [closed registered-setting path](../docs/setting-proposals.md) also accepts
-one exact successful retained answer or an independently selected collection member: `set responses.default-mode to Hybrid`,
-`set responses.default-mode to VoiceOnly`, or `set responses.default-mode to VisualOnly`.
+one exact successful retained answer or an independently selected collection member: `set settings.responses.output.default-mode to Hybrid`,
+`set settings.responses.output.default-mode to VoiceOnly`, or `set settings.responses.output.default-mode to VisualOnly`.
 The model policy advertises those canonical enum values as inert data, never
 approval or write authority. Undefined/numeric enums, aliases, batch application and
 commentary are rejected without a write.
@@ -907,7 +918,7 @@ separate from hardware, acoustic, installed/native and provider E/Q evidence.
 
 ### Delivered bounded assistant display/PTT prefix (R10)
 
-Schema 1 admits only `assistant.name` (spoken: **assistant name**), the already
+Schema 1 admits only `settings.speech-audio.input.name` (spoken: **assistant name**), the already
 delivered device-local presentation and explicitly activated PTT command-prefix
 name. [The descriptor](../src/Kora.Core/Configuration/AssistantNameOption.cs)
 references the existing `AssistantNameRules` defaults and exact bounds:
@@ -967,13 +978,13 @@ settings, consent/privacy downgrade, general registry or full R10/R09 acceptance
 ### Delivered bounded appearance subset (R10)
 
 Fourteen independently persisted options are admitted:
-`appearance.theme`, `appearance.presence-display`, `appearance.presence-timeout`,
-`appearance.response-timeout`, `appearance.presence-size`,
-`appearance.dot-size`, `appearance.dot-density`,
-`appearance.movement-speed`, `appearance.speech-scaling` and
-`appearance.speech-scale-amount`, `appearance.reader-text-scale`,
-`appearance.native-presence-renderer`, `appearance.reduced-motion` and
-`appearance.conversation-on-right`. The [end-user reference](../docs/settings-appearance-and-voice.md#appearance)
+`settings.appearance.theme-and-reading.theme`, `settings.appearance.presence.show`, `settings.appearance.presence.presence-timeout`,
+`settings.appearance.response-window.response-timeout`, `settings.appearance.presence.presence-size`,
+`settings.appearance.presence.dot-size`, `settings.appearance.presence.dot-density`,
+`settings.appearance.presence.movement-speed`, `settings.appearance.presence.speech-scaling` and
+`settings.appearance.presence.speech-scale-amount`, `settings.appearance.theme-and-reading.reader-text-scale`,
+`settings.appearance.presence.native-presence-renderer`, `settings.appearance.theme-and-reading.reduced-motion` and
+`settings.appearance.response-window.conversation-on-right`. The [end-user reference](../docs/settings-appearance-and-voice.md#appearance)
 lists their exact types, units, defaults and bounds. Each descriptor declares
 device-local scope, appearance-only effect, local-host availability,
 immediate-after-save timing and per-option reset. Animation driven by playback
@@ -1017,17 +1028,17 @@ are exposed by the appearance slice.
 
 Approved supporting outcome: reliably inspect the existing conversation and
 readable-result UI during local development. A Copilot session launches its
-owned Debug build with `--response-window.always-show=true`,
-then activates Computer Use and inspects the session without racing inactivity
+owned Debug build with `--settings.appearance.response-window.always-show=true`,
+then activates Computer Use and inspects the Chat window without racing inactivity
 auto-hide or permanently changing device-local settings. Startup/presentation
 is host-owned, not an extension tool or a model-issued configuration grant.
 
 The CLI shape is `--{setting_id}=value`, with multiple independent arguments
-such as `--response-window.always-show=true --appearance.theme=dark`. The desktop
+such as `--settings.appearance.response-window.always-show=true --settings.appearance.theme-and-reading.theme=dark`. The desktop
 [argument parser](../src/Kora/SettingOverrideArguments.cs) accepts exact
 [appearance catalogue IDs](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs)
-and `response-window.always-show` / `response-window.topmost` /
-`response-window.escape-hides`
+and `settings.appearance.response-window.always-show` / `settings.appearance.response-window.topmost` /
+`settings.appearance.response-window.escape-hides`
 IDs using existing typed-command validation. IDs are case-sensitive; values
 retain their normal parsing and range rules. Escape hiding accepts `never`,
 `chat-window`, `workbench`, and `both` (default Never). Duplicate IDs, malformed values,
@@ -1048,7 +1059,7 @@ normally; response-window tuple writes retain the underlying saved/default
 overridden fields while updating only non-overridden fields and position.
 Restart without the argument restores saved behavior, with no cleanup write.
 
-`response-window.always-show=true` also requests normal guarded session presentation
+`settings.appearance.response-window.always-show=true` also requests normal guarded Chat window presentation
 after startup, including when background startup hid it. It disables only idle
 auto-hide, not explicit Hide/Close, privacy, ownership or output policy; it does
 not keep the separate particle presence visible. It neither creates authority
@@ -1083,7 +1094,7 @@ Typed input and current-name-activated voice carry their original provenance ([p
 
 ### Delivered bounded installed speech choices (R10)
 
-The [retained model-answer bridge](../src/Kora.Application/Configuration/InstalledSpeechVoiceSuggestionReview.cs) also accepts one exact `speech.voice` Set with a user-supplied installed `provider / voice ID`.
+The [retained model-answer bridge](../src/Kora.Application/Configuration/InstalledSpeechVoiceSuggestionReview.cs) also accepts one exact `settings.speech-audio.output.voice` Set with a user-supplied installed `provider / voice ID`.
 Both conversation sizes and exact typed/activated-voice Review/Confirm/Cancel routes bind the successful source, current catalogue and configuration; fresh original-user confirmation uses the existing atomic pair writer and exact persisted/current readback.
 
 Review exposes current/proposed provider AND voice, effective selection, saved/default provenance, shared device-local scope and future-only timing. The 60-second review never synthesizes/replays the answer or acquires assets.
@@ -1092,8 +1103,8 @@ Original channel, protected calls, privacy/ownership, source/request/configurati
 This adds no provider-only model Set/Reset, catalogue-enumeration tool, new provider, Reset/Undo behavior or adapter enablement. The parser derives the qualified answer bound from the full 256-character domain voice-ID bound without increasing other setting-family limits ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
 See [user interaction and recovery](../docs/voice-and-audio.md#review-an-installed-voice-suggestion).
 
-Schema version 1 admits `speech.provider` (spoken name: speech provider) and
-`speech.voice` (speech voice), using the delivered Windows SAPI (`windows-sapi`)
+Schema version 1 admits `settings.speech-audio.setup.provider` (spoken name: speech provider) and
+`settings.speech-audio.output.voice` (speech voice), using the delivered Windows SAPI (`windows-sapi`)
 and Kokoro adapters only. Descriptors classify both as device-local,
 installed-choice, voice-output settings, applied after atomic save to the next
 speech operation. Discovery lists only installed catalogue voices and providers
@@ -1149,7 +1160,7 @@ slice above; the original provider/voice slice supplies no rate authority.
 
 ### Delivered registered response-timeout proposal
 
-The existing `appearance.response-timeout` preference joins the [closed shared registry](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs): canonical integer 1-60 seconds, default 5. It is the existing response-window inactivity hide delay, not a provider or conversation deadline; its [visibility exceptions](../docs/settings-appearance-and-voice.md#independent-visibility-timeouts) are unchanged.
+The existing `settings.appearance.response-window.response-timeout` preference joins the [closed shared registry](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs): canonical integer 1-60 seconds, default 5. It is the existing response-window inactivity hide delay, not a provider or conversation deadline; its [visibility exceptions](../docs/settings-appearance-and-voice.md#independent-visibility-timeouts) are unchanged.
 
 Both conversation windows and exact typed/current-name activated-voice review/confirm/cancel use the [same appearance review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs) and authoritative appearance proposal/writer. Timeout-only voice admission preserves the most restrictive original source/review/confirmation channel, exact retained source, current preference revision, private host eligibility and a 60-second review.
 
@@ -1200,8 +1211,8 @@ These settings affect future ordinary-speech admission only: no immediate speech
 
 Reset changes only the requested cap and refuses unknown companion state ([service](../src/Kora.Application/Configuration/SpeechConfigurationService.cs)).
 
-Registry schema version 2 adds `speech.summary-sentences` (positive integer
-1-3, default 3) and `speech.summary-words` (1-80, default 80), with exact spoken
+Registry schema version 2 adds `settings.speech-audio.output.summary-sentences` (positive integer
+1-3, default 3) and `settings.speech-audio.output.summary-words` (1-80, default 80), with exact spoken
 names speech summary sentences / speech summary words. One
 [validated domain contract](../src/Kora.Core/Configuration/SpokenSummaryLimits.cs)
 owns maxima, defaults and independent reset. Both use the existing speech
@@ -1247,13 +1258,13 @@ The following complete model-facing contract remains future work.
 
 ### Delivered bounded exact input-device preference (R10)
 
-Schema 1 admits only `speech.input-device`: an exact endpoint-ID choice,
+Schema 1 admits only `settings.speech-audio.input.device`: an exact endpoint-ID choice,
 device-local, input-preference-only, default `system-default`. Native Settings,
 tray and passive recovery-card selection share the existing atomic audio
 preference format and the [audited preference workflow](../src/Kora.Application/Configuration/InputDevicePreferenceService.cs)
 with typed and **activated** voice commands. Use `list input settings`,
-`get speech.input-device`, `set speech.input-device to <exact listed endpoint ID>`
-and `reset speech.input-device`; there are no friendly-name, index or
+`get settings.speech-audio.input.device`, `set settings.speech-audio.input.device to <exact listed endpoint ID>`
+and `reset settings.speech-audio.input.device`; there are no friendly-name, index or
 natural-language selector aliases. Option grammar is case-insensitive, endpoint
 IDs are ordinal exact. The configured assistant-name prefix is supported.
 The original input is limited to the existing 1,024 UTF-8 bytes, without controls;
@@ -1288,13 +1299,13 @@ a pending question. Separate existing native Enable remains separate. No model
 tools, general registry, full R10/R03/R09/R05/A or hardware acceptance is claimed.
 ### Delivered bounded exact output-device preference (R10)
 
-Schema 1 admits the existing `speech.output-device` preference through shared
+Schema 1 admits the existing `settings.speech-audio.output.device` preference through shared
 [configuration](../src/Kora.Application/Configuration/OutputDeviceConfigurationService.cs)
 and [audio-control admission](../src/Kora.Application/Voice/AudioControlAdmission.cs).
 Native Settings Refresh/Save/reset and exact typed/ACTIVATED commands share that
-workflow: `list output settings`, `get speech.output-device`,
-`status speech.output-device`, `set speech.output-device to <exact presented ID>`,
-and `reset speech.output-device`. Grammar is case-insensitive; endpoint IDs are
+workflow: `list output settings`, `get settings.speech-audio.output.device`,
+`status settings.speech-audio.output.device`, `set settings.speech-audio.output.device to <exact presented ID>`,
+and `reset settings.speech-audio.output.device`. Grammar is case-insensitive; endpoint IDs are
 ordinal exact. There are no spoken-name, friendly-name, index or fuzzy aliases.
 Original input retains the existing 1,024 UTF-8 byte/control limits; complete
 versioned results retain 64 KiB bounds and are rejected, never truncated.
@@ -1345,7 +1356,7 @@ retained: metadata, storage and native-binding fixtures do not supersede them.
 
 ### Delivered bounded per-Kora playback volume (R10)
 
-`speech.playback-volume` is a device-local **integer percent, 0-100 inclusive**.
+`settings.speech-audio.output.playback-volume` is a device-local **integer percent, 0-100 inclusive**.
 The unsaved/reset default is **100**, preserving the original unscaled engine
 output; it is not amplification or a Windows volume percentage. One
 [domain scalar](../src/Kora.Core/Configuration/PlaybackVolume.cs) validates exact
@@ -1354,8 +1365,8 @@ leading zeros). A separate version-1 atomic preference file uses the existing
 store and application-data paths; no other preference is rewritten.
 
 Native Settings draft/save/reset and exact typed/ACTIVATED
-`list volume settings`, `get/status speech.playback-volume`,
-`set speech.playback-volume to <0-100>` and `reset speech.playback-volume`
+`list volume settings`, `get/status settings.speech-audio.output.playback-volume`,
+`set settings.speech-audio.output.playback-volume to <0-100>` and `reset settings.speech-audio.output.playback-volume`
 share the [volume workflow](../src/Kora.Application/Configuration/PlaybackVolumeConfigurationService.cs).
 Native Save, Reset and Refresh require the current visible Settings lifetime.
 Hiding, closing, replacing or disposing that surface retires pending native
@@ -1381,7 +1392,7 @@ configuration/call revisions, application timing and independent reset.
 #### Retained model playback-volume suggestion
 
 The complete successful retained ASSISTANT answer may be exactly
-`set speech.playback-volume to <canonical integer 0-100>`. Host review accepts
+`set settings.speech-audio.output.playback-volume to <canonical integer 0-100>`. Host review accepts
 only this single Set form through the existing command/domain scalar, not model
 authority, resets, relative adjustments, commentary or other settings.
 Expanded/compact Sessions review the actual selected immutable answer; exact
@@ -1444,8 +1455,8 @@ nothing is deleted or rerun.
 
 ### Bounded communications activity source
 
-The device-local `calls.activity-source` defaults/resets to `None`.
-Settings > Calls and exact typed/current-name activated `list call observation settings`, `get/status calls.activity-source`, `set calls.activity-source to None|WindowsCommunicationsAudio` and `reset calls.activity-source` share the [host writer](../src/Kora.Application/Configuration/CommunicationActivityConfigurationService.cs), not a caller-selected OS authority.
+The device-local `settings.calls.detection.activity-source` defaults/resets to `None`.
+Settings > Calls and exact typed/current-name activated `list call observation settings`, `get/status settings.calls.detection.activity-source`, `set settings.calls.detection.activity-source to None|WindowsCommunicationsAudio` and `reset settings.calls.detection.activity-source` share the [host writer](../src/Kora.Application/Configuration/CommunicationActivityConfigurationService.cs), not a caller-selected OS authority.
 
 The [bounded source contract](Call_Aware_Speech.md#bounded-windows-communications-activity-observations---2026-10-26) owns normalization, freshness and limitations.
 Native status shows selected source, qualification, automatic evidence, observed UTC time and health.
@@ -1488,7 +1499,7 @@ observe the same live state: mouse and validated verbal mutations publish the
 same change notifications, so neither surface requires reopening or polling to
 show the new effective value.
 
-The existing compound `notices.quiet-hours` also accepts one exact inert retained-answer proposal: Off, a full weekly ordered days/start/end/explicit installed zone schedule, or Reset to unsaved Off. The host resolves the strong schedule type and reads actual current saved/effective intent for full old/new/default review. Separate current native confirmation calls the existing quiet-hours configuration service and requires committed audit and exact atomic preference readback. Model advice is not original UI input and never confirms itself; source/session/expiry, native lifetime, ownership/privacy/call/control and consent drift retire the review. The separate [confirmed configured quiet-hours answer](#delivered-confirmed-configured-quiet-hours-answer) supplies the bounded compound reader; this proposal route grants no read authority. The change constrains future already-consented completion speech only, never listening, ordinary answers, consent or in-flight output ([owning contract](Proactive_Interaction.md#scheduled-proactive-speech-quiet-hours), [interaction](../docs/setting-proposals.md)).
+The existing compound `settings.speech-audio.quiet-hours.quiet-hours` also accepts one exact inert retained-answer proposal: Off, a full weekly ordered days/start/end/explicit installed zone schedule, or Reset to unsaved Off. The host resolves the strong schedule type and reads actual current saved/effective intent for full old/new/default review. Separate current native confirmation calls the existing quiet-hours configuration service and requires committed audit and exact atomic preference readback. Model advice is not original UI input and never confirms itself; source/session/expiry, native lifetime, ownership/privacy/call/control and consent drift retire the review. The separate [confirmed configured quiet-hours answer](#delivered-confirmed-configured-quiet-hours-answer) supplies the bounded compound reader; this proposal route grants no read authority. The change constrains future already-consented completion speech only, never listening, ordinary answers, consent or in-flight output ([owning contract](Proactive_Interaction.md#scheduled-proactive-speech-quiet-hours), [interaction](../docs/setting-proposals.md)).
 
 Bounded R15 now supplies run-scoped manual call controls and truthful automatic
 availability in **Settings > Calls**, outside the future generic settings/tool
@@ -1581,7 +1592,7 @@ registered by this design.
 | Conversational replies | On after ongoing listening consent; allows prefix-free answers only to the unique question Kora just presented | "Require me to say Kora for every answer" |
 | Conversational reply speech-start wait | 15 seconds; 5-60 seconds; expiry returns to wake listening without dismissing the question | "Wait twenty seconds for my answer" |
 | Trailing-silence endpoint | 1 second; 0.5-3 seconds | "Allow two seconds of silence before finishing my command" |
-| Maximum utterance | 60 seconds; delivered subset 10-60 seconds through `voice.maximum-capture`; broader 10-120 seconds remains design intent | "Limit commands to forty-five seconds" |
+| Maximum utterance | 60 seconds; delivered subset 10-60 seconds through `settings.speech-audio.input.maximum-capture`; broader 10-120 seconds remains design intent | "Limit commands to forty-five seconds" |
 | Recognition language/model | Initial supported local English configuration; choose only delivered/ready assets | "Use the more accurate installed recognition model" |
 | Local input provider profiles (planned) | Separate qualified wake/name and transcription engine/model/language selections; no hosted audio or automatic provider substitution | "Show my local speech input options" |
 | Optional speech assets (bounded preparation delivered) | Windows x64 Settings and unchecked installer preparation share exact PocketSphinx/Silero data, review/prepare/inspect/verify/remove; preparation never enables capture | Native Settings while speech is unavailable; no new verbal syntax registered |
@@ -1589,7 +1600,7 @@ registered by this design.
 | Learn my voice (`voice.learnFrequentSpeaker`) | Off until separate explained consent; local Windows-profile/device-scoped adaptation from new activated commands only; non-authorizing; status/test/correct/reset/delete workflows | "Learn my voice to improve recognition" |
 | Owner-aware private speech | Optional; On for an explicitly enrolled supported verifier, not baseline voice or learning; while enabled, private content is visual-only for `Uncertain`, `NotOwner`, or `Unavailable`, without silently switching protection Off | "Only read private information when you recognise my voice" |
 
-The [delivered capture-timing controls](../docs/voice-and-audio.md#speech-capture-timing) support four bounded speech-start/trailing-silence/maximum preferences through native and exact typed/already-activated get/review/set/reset/confirm/cancel. `set voice.maximum-capture to 40` reviews old/new/default values, then confirmed audit/readback persists only for future eligible captures. Reset restores 60 while preserving companions. Confirmed values snapshot into the next eligible capture; in-flight captures retain their timing. Legacy version-1 timing keeps 60; malformed storage fails explicitly. Independent authority/review lifetimes and the 60-second hard resource envelope remain unchanged. Natural-language examples above remain design intent, not additional exact aliases. No profile, consent or listening authority is enabled ([shared action](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
+The [delivered capture-timing controls](../docs/voice-and-audio.md#speech-capture-timing) support four bounded speech-start/trailing-silence/maximum preferences through native and exact typed/already-activated get/review/set/reset/confirm/cancel. `set settings.speech-audio.input.maximum-capture to 40` reviews old/new/default values, then confirmed audit/readback persists only for future eligible captures. Reset restores 60 while preserving companions. Confirmed values snapshot into the next eligible capture; in-flight captures retain their timing. Legacy version-1 timing keeps 60; malformed storage fails explicitly. Independent authority/review lifetimes and the 60-second hard resource envelope remain unchanged. Natural-language examples above remain design intent, not additional exact aliases. No profile, consent or listening authority is enabled ([shared action](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
 
 The [Windows recognizer residency key](../src/Kora.Windows/Audio/WindowsRecognizerResidency.cs) includes both speech-start and trailing-silence timing. A changed value joins release of the previous model before creating its replacement; reuse never retains microphone or stream ownership ([regression](../tests/Kora.Windows.IntegrationTests/Audio/WindowsActivatedCaptureResidencyTests.cs)).
 
@@ -1655,7 +1666,7 @@ visible and report missing or incompatible retained assets without fallback.
 | Output device | System by default and follows live Windows multimedia-default changes; a specific endpoint-ID override remains pinned until changed back to System; stale/missing/unselected/muted/zero-volume/open/playback failure forces visual fallback | "Speak through my headphones" |
 | Local voice | Supported installed voice; do not silently download on selection | "Use the second installed voice" |
 | Speech rate | Engine normal; advertised supported range | "Speak twenty percent slower" |
-| Kora playback volume | 100% original/unscaled; integer 0-100%, Kora-owned speech only; zero blocks synthesis with full visual output | Delivered exact: "set speech.playback-volume to 30" |
+| Kora playback volume | 100% original/unscaled; integer 0-100%, Kora-owned speech only; zero blocks synthesis with full visual output | Delivered exact: "set settings.speech-audio.output.playback-volume to 30" |
 | Spoken summary length | At most 3 sentences/80 words; user may lower either limit | "Keep spoken summaries under forty words" |
 | Detail presentation | Offer by default / Open automatically / Link only; applies to host-classified detail-recommended finalized foreground responses | "Always open detailed results" / "Stop asking about details" |
 | Speech text / rich display | Independent optional captions, source/rendered Markdown, diagram and viewer preferences | "Show the words you're saying" |
@@ -1705,16 +1716,16 @@ The exact caption, rich rendering, viewer, and text-scale options are defined in
 | Option | Default / limits | Example verbal setter |
 |---|---|---|
 | Call speech mode | Suppress automatic requested/proactive speech; one-shot override allowed | "Only suppress unsolicited suggestions during calls" |
-| In-call feedback override (`calls.feedback-mode`) | **Bounded delivered** UI default; Voice / UI / Both / Inherit; Active/Suspected only, ahead of ordinary response mode with all hard speech/privacy gates | Exact `set calls.feedback-mode to UI`; natural-language example remains proposed |
-| Allow spoken approvals during calls (`calls.allowSpokenApprovals`) | Off; device-local Boolean, exact native/voice review and downgrade confirmation | `get/set/confirm/cancel calls.spoken-approvals`; [readback and protected-call constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
-| Allow spoken Always approvals during calls (`calls.allowSpokenAlwaysApprovals`) | Off; independent Boolean, exact native/voice review; spoken Perpetual also needs ordinary spoken approvals | `get/set/confirm/cancel calls.spoken-always-approvals`; [shared constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
-| Voice activation during calls | On; safe disable and separate exact native/voice confirmation to restore; no capture or hold recovery | `get/set/confirm/cancel calls.voice-activation`; [shared constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
+| In-call feedback override (`settings.calls.output.feedback-mode`) | **Bounded delivered** UI default; Voice / UI / Both / Inherit; Active/Suspected only, ahead of ordinary response mode with all hard speech/privacy gates | Exact `set settings.calls.output.feedback-mode to UI`; natural-language example remains proposed |
+| Allow spoken approvals during calls (`calls.allowSpokenApprovals`) | Off; device-local Boolean, exact native/voice review and downgrade confirmation | `get/set/confirm/cancel settings.calls.input.spoken-approvals`; [readback and protected-call constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
+| Allow spoken Always approvals during calls (`calls.allowSpokenAlwaysApprovals`) | Off; independent Boolean, exact native/voice review; spoken Perpetual also needs ordinary spoken approvals | `get/set/confirm/cancel settings.calls.input.spoken-always-approvals`; [shared constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
+| Voice activation during calls | On; safe disable and separate exact native/voice confirmation to restore; no capture or hold recovery | `get/set/confirm/cancel settings.calls.input.voice-activation`; [shared constraints](../docs/responses-and-calls.md#reviewed-call-settings-voice-commands) |
 | Unknown enabled-detector behaviour | Suppress automatic speech | "Use normal speech when detection is unavailable" |
 | Detector enablement/account | Explicitly configured supported sources only | "Use Teams presence to decide when to stay quiet" |
 | Busy/DND/meeting quieting | Call/Suspected meeting handling as in call policy; additional Busy/DND preference off | "Stay quiet when Teams says do not disturb" |
 | Temporary call override | Up to 1 hour or observed call end; never persistent implicitly | "Allow spoken answers for this call for fifteen minutes" |
 | Proactive speech consent | Explained and chosen in setup | "You can make suggestions again" |
-| Quiet hours (`notices.quiet-hours`) | Delivered bounded proactive completion speech only; Off until chosen; explicit days, local start/end and zone; separate review/confirmation | `set notices.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC`, then `confirm notices.quiet-hours` |
+| Quiet hours (`settings.speech-audio.quiet-hours.quiet-hours`) | Delivered bounded proactive completion speech only; Off until chosen; explicit days, local start/end and zone; separate review/confirmation | `set settings.speech-audio.quiet-hours.quiet-hours to weekly Mon,Tue,Wed,Thu,Fri 09:00 17:00 UTC`, then `confirm settings.speech-audio.quiet-hours.quiet-hours` |
 | Quiet mode | Off normally; conversation or persistent scope explicit | "Use quiet mode for this conversation" |
 | Notification categories | Eligible task/setup/update events; categories individually configurable | "Tell me about task failures but not completed tasks" |
 | Reminder deferral | 24 hours; 1 hour-7 days | "Remind me about updates tomorrow" |
@@ -1749,7 +1760,7 @@ The table includes proposed controls as well as the [delivered future ordinary c
 | Pending queue capacity | 10; 1-50 entries | "Set the queue limit to twenty" |
 | Successful-completion dispatch | Automatic next ready item; manual mode optional | "Ask before starting each queued task" |
 | Pending request lifetime | Delivered fixed local-version subset: canonical integer 1-120 minutes, default/reset 30, future newly enqueued entries only; broader routing remains proposed | `set queue.pending-lifetime-minutes to 60` |
-| Ordinary turn check-in interval | Delivered: default/reset 5, canonical integer 1-60 minutes; future dispatched ordinary conversation turns post a non-blocking check-in at each interval instead of timing out | `set work.active-deadline-minutes to 10` |
+| Ordinary turn check-in interval | Delivered: default/reset 5, canonical integer 1-60 minutes; future dispatched ordinary conversation turns post a non-blocking check-in at each interval instead of timing out | `set settings.sessions.execution.active-deadline-minutes to 10` |
 | Session automatic archive inactivity | 24 hours; configurable finite positive duration | "Mark sessions done after two idle days" |
 | Session automatic deletion inactivity | 30 days from last meaningful activity; configurable and later than archive | "Delete sessions after sixty idle days" |
 | Concurrent session task limit | Proposed default 2; positive limit within verified provider/hardware envelope; one task per session | "Run up to three sessions at once" |
@@ -1782,9 +1793,9 @@ Fixed approval lifetimes, process cancellation grace, power confirmations, secre
 
 In Settings > Sessions, refresh **Ordinary turn check-in interval**, choose 1-60 whole minutes, then Save.
 Readback distinguishes saved/default/unavailable state; Reset restores five minutes.
-Typed or activated voice uses `get work.active-deadline-minutes`, `status work.active-deadline-minutes`, `set work.active-deadline-minutes to 10`, or `reset work.active-deadline-minutes` ([shared control](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadline.cs)).
+Typed or activated voice uses `get settings.sessions.execution.active-deadline-minutes`, `status settings.sessions.execution.active-deadline-minutes`, `set settings.sessions.execution.active-deadline-minutes to 10`, or `reset settings.sessions.execution.active-deadline-minutes` ([shared control](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadline.cs)).
 
-The closed inert model-setting registry also admits an exact `set work.active-deadline-minutes to <canonical integer 1-60>` or `reset work.active-deadline-minutes`.
+The closed inert model-setting registry also admits an exact `set settings.sessions.execution.active-deadline-minutes to <canonical integer 1-60>` or `reset settings.sessions.execution.active-deadline-minutes`.
 An original local user selects that exact successful retained answer in the Active conversation, reviews actual saved/default, effective and proposed minutes, the five-minute default and future-only shared device-local scope, then separately confirms natively within 60 seconds or cancels.
 The same audited atomic writer and strict unconfirmed-write fence own persistence; model output and review cannot save.
 Review binds the exact retained source, session/generation, original native request, preference observation/revision, host/privacy/call/ownership and native foreground epoch.
@@ -1822,10 +1833,10 @@ No socket-close or physical provider-stop claim is added, and provider qualifica
 | Local model execution | On; device-local; disabling cancels active local inference while deterministic built-ins remain available | "Disable local models" |
 | Hosted model execution | Off until explicitly enabled; still requires at least one independently qualified configured service and signed-in account | "Enable hosted models" |
 | Processing mode | Selected explicitly in setup; local-only or remote-enabled | "Use local-only processing" |
-| Desired app provider service | Local if supported Ollama installation is observed; otherwise Unset. Explicit Local/Copilot/Claude/Codex selection is retained, without authentication or fallback | `set providers.app.default-service to Claude` |
-| App profile model | Exact current service/account model; production catalogue unavailable | `set providers.app.model to <id> for <account> at <revision>`, then confirm the complete tuple |
-| App profile reasoning | Exact saved-model option or advertised provider-managed value | `set providers.app.reasoning to <id> for <account> at <revision>`, then confirm |
-| App profile context | Exact saved-model budget/preset or advertised provider-managed value | `set providers.app.context to <id> for <account> at <revision>`, then confirm |
+| Desired app provider service | Local if supported Ollama installation is observed; otherwise Unset. Explicit Local/Copilot/Claude/Codex selection is retained, without authentication or fallback | `set settings.providers.default-service to Claude` |
+| App profile model | Exact current service/account model; production catalogue unavailable | `set settings.providers.model to <id> for <account> at <revision>`, then confirm the complete tuple |
+| App profile reasoning | Exact saved-model option or advertised provider-managed value | `set settings.providers.reasoning to <id> for <account> at <revision>`, then confirm |
+| App profile context | Exact saved-model budget/preset or advertised provider-managed value | `set settings.providers.context to <id> for <account> at <revision>`, then confirm |
 | Pinned models (proposed) | Device-local ordered exact model IDs per service, at most 16 each; presentation only, never selection, resolution or authority | "Pin Sonnet 5.5" |
 | Local model | Verified installed compatible model | "Use the smaller installed model" |
 | Ollama endpoint | Validated local endpoint by default | "Use my existing Ollama endpoint" |
@@ -1866,11 +1877,11 @@ It never writes app/session defaults or supplies credentials, provider qualifica
 
 ### Delivered app-default provider profiles
 
-The [bounded canonical provider increment](Model_Providers_Memory_And_Knowledge.md#delivered-bounded-app-provider-profile-configuration) is app-scope only. Native Providers, typed and activated commands share original-user audited atomic save/readback/confirmation. `providers.default-mode` remains LocalOnly by default/reset and is not changed by desired-service selection.
+The [bounded canonical provider increment](Model_Providers_Memory_And_Knowledge.md#delivered-bounded-app-provider-profile-configuration) is app-scope only. Native Providers, typed and activated commands share original-user audited atomic save/readback/confirmation. `settings.providers.default-mode` remains LocalOnly by default/reset and is not changed by desired-service selection.
 
-`providers.app.default-service` supports explicit Unset/Local/Copilot/Claude/Codex and installation-based reset. `providers.app.profile` saves complete exact model/reasoning/context IDs for the chosen service, bound to one opaque host account and catalogue revision; reset removes that service's tuple only. All other service tuples survive switching/reset.
+`settings.providers.default-service` supports explicit Unset/Local/Copilot/Claude/Codex and installation-based reset. `settings.providers.profile` saves complete exact model/reasoning/context IDs for the chosen service, bound to one opaque host account and catalogue revision; reset removes that service's tuple only. All other service tuples survive switching/reset.
 
-Native and exact `providers.app.model`, `.reasoning` and `.context` edits review one field while retaining the saved complete tuple's other exact IDs. Separate host-issued confirmation uses the existing audited atomic writer. Compatible model edits retain reasoning/context; missing, stale or incompatible bases require complete tuple draft/save. These field edits fill in no defaults, and no partial persistence or field-only resets occur. Individual edits leave the app default and session overrides unchanged.
+Native and exact `settings.providers.model`, `.reasoning` and `.context` edits review one field while retaining the saved complete tuple's other exact IDs. Separate host-issued confirmation uses the existing audited atomic writer. Compatible model edits retain reasoning/context; missing, stale or incompatible bases require complete tuple draft/save. These field edits fill in no defaults, and no partial persistence or field-only resets occur. Individual edits leave the app default and session overrides unchanged.
 
 Choosing a model row in Settings, or in the chat window's model picker, fills in each option not yet chosen: the saved exact ID while still offered, otherwise the only option, otherwise the service's marked provider default, such as Copilot's **Provider default (Medium)**. The complete choice then saves straight away and Settings shows the saved model with its options. A control with several options and no marked default still waits for the user; nothing that isn't offered is filled in ([decision](Decision_Register.md#provider-defaults-filled-in-when-a-model-is-chosen---2026-12-07)).
 
@@ -1879,7 +1890,7 @@ Sign-in remains unavailable without independent deployment/account approval; cre
 
 The [provider settings tools and refresh contract](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) completes native/activated-voice refresh and local-model inspection/proposals. Explicit refresh revalidates the selected native service (the desired service for exact commands), and can fetch a complete fresh hosted catalogue only with the saved Copilot or Claude sign-in. No credential discovery, sign-in, model acquisition, inference or fallback is authorized by refresh. A changed revision requires explicit reselection, never silent rebinding.
 
-Tool suggestions are volatile complete app-default proposals. Native **Review AI service suggestion** or `review providers.app.suggestion` opens a new original-user preview; separate existing confirmation uses the audited atomic writer. Cancel, expiry, changed saved state or catalogue/account drift cannot write. Tools cannot confirm their own suggestions, affect session overrides or supply new runtime/egress authority.
+Tool suggestions are volatile complete app-default proposals. Native **Review AI service suggestion** or `review settings.providers.suggestion` opens a new original-user preview; separate existing confirmation uses the audited atomic writer. Cancel, expiry, changed saved state or catalogue/account drift cannot write. Tools cannot confirm their own suggestions, affect session overrides or supply new runtime/egress authority.
 
 Controls expose exact advertised provider-managed choices and context presets/token metadata, not generic effort levels or budget overrides. Bounds and failure recovery are owned by the canonical provider topic and [workflow tests](../tests/Kora.Application.UnitTests/Configuration/ProviderProfileConfigurationServiceTests.cs).
 
@@ -1924,8 +1935,8 @@ Unknown audit/save/readback outcomes retain the existing destination-only durabl
 | Knowledge retrieval strategy | Lexical initially; verified hybrid/vector retrieval optional later | "Use lexical retrieval for Team TSGs" |
 | Knowledge source limits | Delivered original-user exact-source count/per-file/aggregate lowering within 32 files/256 KiB each/1 MiB total, consumed only by next separately reviewed refresh; generic model proposals remain unavailable | `source capture limits lower "Team TSGs" 8 65536 262144` |
 | Knowledge citation detail | Source plus heading/page/line location | "Show detailed knowledge citations" |
-| Diagnostic database retention | Delivered canonical integer 1–365; default/reset 30; only future ordinary SQLite commits, existing deadlines unchanged; apply-now unavailable; daily JSON stays 30 files/30 days | `set logging.sqlite-diagnostic-retention-days to 14` |
-| Audit retention | Delivered canonical integer 30–365; default/reset 90; only NEW required authority audit and independently qualified diagnostic audit projections; old deadlines unchanged; apply-now/pruning unavailable | `set logging.audit-retention-days to 180` |
+| Diagnostic database retention | Delivered canonical integer 1–365; default/reset 30; only future ordinary SQLite commits, existing deadlines unchanged; apply-now unavailable; daily JSON stays 30 files/30 days | `set settings.logging.diagnostics.sqlite-diagnostic-retention-days to 14` |
+| Audit retention | Delivered canonical integer 30–365; default/reset 90; only NEW required authority audit and independently qualified diagnostic audit projections; old deadlines unchanged; apply-now/pruning unavailable | `set settings.logging.security-audit.audit-retention-days to 180` |
 | Diagnostic verbosity | Content-minimising normal; bounded metadata-only detail | "Use detailed diagnostics for this session" |
 
 Paths can be spoken or taken from explicitly selected clipboard text, then resolved/read back and validated.

@@ -36,7 +36,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     {
         await using var fixture = new Fixture();
         fixture.Service.GetProfiles().Should().Equal(SpeechInputProfileCatalogue.Profiles);
-        var command = SpeechInputCommand.Parse("set speech.input to pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime", "Nova")!;
+        var command = SpeechInputCommand.Parse("set settings.speech-audio.input.components to pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime", "Nova")!;
         command.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
         command.Operation.Should().Be(AppearanceCommandOperation.Set);
         SpeechInputProfileCatalogue.UnavailableReason(command.Selection!).Should().NotBeNull();
@@ -190,14 +190,14 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("get speech.input", AppearanceCommandOperation.Get)]
-    [InlineData("Nova, status speech.input", AppearanceCommandOperation.Get)]
-    [InlineData("set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime", AppearanceCommandOperation.Set)]
-    [InlineData("Nova, set speech.input to windows-activated-v1 Gpu KeepLoaded", AppearanceCommandOperation.Set)]
-    [InlineData("set speech.input to unknown Cpu KeepLoaded", AppearanceCommandOperation.Clarify)]
-    [InlineData("set speech.input to windows-activated-v1 0 0", AppearanceCommandOperation.Clarify)]
-    [InlineData("set speech.input to windows-activated-v1 WindowsManaged,Cpu CaptureLifetime", AppearanceCommandOperation.Clarify)]
-    [InlineData("set speech.input to windows-activated-v1 Cpu KeepLoaded extra", AppearanceCommandOperation.Clarify)]
+    [InlineData("get settings.speech-audio.input.components", AppearanceCommandOperation.Get)]
+    [InlineData("Nova, status settings.speech-audio.input.components", AppearanceCommandOperation.Get)]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime", AppearanceCommandOperation.Set)]
+    [InlineData("Nova, set settings.speech-audio.input.components to windows-activated-v1 Gpu KeepLoaded", AppearanceCommandOperation.Set)]
+    [InlineData("set settings.speech-audio.input.components to unknown Cpu KeepLoaded", AppearanceCommandOperation.Clarify)]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 0 0", AppearanceCommandOperation.Clarify)]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged,Cpu CaptureLifetime", AppearanceCommandOperation.Clarify)]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 Cpu KeepLoaded extra", AppearanceCommandOperation.Clarify)]
     public void ParserAdmitsOnlyCompleteKnownTuples(string text, AppearanceCommandOperation expected)
     {
         SpeechInputCommand.Parse(text, "Nova")!.Operation.Should().Be(expected);
@@ -205,8 +205,8 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("review speech.input install fixture-input", SpeechComponentOperation.Prepare)]
-    [InlineData("Nova, review speech.input remove fixture-input", SpeechComponentOperation.Remove)]
+    [InlineData("review settings.speech-audio.input.components install fixture-input", SpeechComponentOperation.Prepare)]
+    [InlineData("Nova, review settings.speech-audio.input.components remove fixture-input", SpeechComponentOperation.Remove)]
     public void ComponentParserRequiresOneExactIdentity(string text, SpeechComponentOperation operation)
     {
         var parsed = SpeechInputCommand.Parse(text, "Nova")!;
@@ -216,9 +216,9 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("get speech.input components", null)]
-    [InlineData("confirm speech.input component", true)]
-    [InlineData("cancel speech.input component", false)]
+    [InlineData("get settings.speech-audio.input.components components", null)]
+    [InlineData("confirm settings.speech-audio.input.components component", true)]
+    [InlineData("cancel settings.speech-audio.input.components component", false)]
     public void ComponentParserSeparatesDiscoveryAndReviewDecisions(string text, bool? decision)
     {
         var parsed = SpeechInputCommand.Parse(text, "Kora")!;
@@ -228,13 +228,13 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("review speech.input install")]
-    [InlineData("review speech.input install fixture-input extra")]
-    [InlineData("review speech.input verify fixture-input")]
-    [InlineData("review speech.input install Fixture-input")]
-    [InlineData("review speech.input remove ../fixture")]
-    [InlineData("review speech.input remove -fixture")]
-    [InlineData("review speech.input remove fixture-")]
+    [InlineData("review settings.speech-audio.input.components install")]
+    [InlineData("review settings.speech-audio.input.components install fixture-input extra")]
+    [InlineData("review settings.speech-audio.input.components verify fixture-input")]
+    [InlineData("review settings.speech-audio.input.components install Fixture-input")]
+    [InlineData("review settings.speech-audio.input.components remove ../fixture")]
+    [InlineData("review settings.speech-audio.input.components remove -fixture")]
+    [InlineData("review settings.speech-audio.input.components remove fixture-")]
     public void ComponentParserRejectsAmbiguousIncompleteAndNoncanonicalTargets(string text) =>
         SpeechInputCommand.Parse(text, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
 
@@ -242,7 +242,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     public void ComponentParserPhrasesAreDisjointFromOtherFixedAndDynamicCommandParsers()
     {
         var added = SpeechInputCommand.FixedPhrases.Where(phrase => phrase.Contains("component", StringComparison.Ordinal)
-            || phrase.StartsWith("review speech.input", StringComparison.Ordinal)).ToArray();
+            || phrase.StartsWith("review settings.speech-audio.input.components", StringComparison.Ordinal)).ToArray();
         var assemblies = new[] { typeof(SpeechInputCommand).Assembly, typeof(Kora.Core.Commands.SessionCommand).Assembly };
         foreach (var type in assemblies.SelectMany(assembly => assembly.GetTypes()))
         {
@@ -276,25 +276,25 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("get speech.input-device")]
-    [InlineData("status speech.input-device")]
-    [InlineData("set speech.input-device to mic")]
-    [InlineData("Nova, set speech.input-device to mic")]
-    [InlineData("get speech.input.other")]
+    [InlineData("get settings.speech-audio.input.device")]
+    [InlineData("status settings.speech-audio.input.device")]
+    [InlineData("set settings.speech-audio.input.device to mic")]
+    [InlineData("Nova, set settings.speech-audio.input.device to mic")]
+    [InlineData("get settings.speech-audio.input.components.other")]
     public void ProfileParserDoesNotInterceptAnotherSetting(string text)
     {
         SpeechInputCommand.Parse(text, "Nova").Should().BeNull();
     }
 
     [Theory]
-    [InlineData("get speech.input extra")]
-    [InlineData("get speech.input\n")]
-    [InlineData("set speech.input")]
-    [InlineData("set speech.input to windows-activated-v1 Other CaptureLifetime")]
-    [InlineData("set speech.input to windows-activated-v1 WindowsManaged Other")]
-    [InlineData("set speech.input to windows-activated-v1 WindowsManaged 99")]
-    [InlineData("set speech.input to windows-activated-v1 99 CaptureLifetime")]
-    [InlineData("set speech.input to windows-activated-v1 WindowsManaged,Cpu CaptureLifetime")]
+    [InlineData("get settings.speech-audio.input.components extra")]
+    [InlineData("get settings.speech-audio.input.components\n")]
+    [InlineData("set settings.speech-audio.input.components")]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 Other CaptureLifetime")]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged Other")]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged 99")]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 99 CaptureLifetime")]
+    [InlineData("set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged,Cpu CaptureLifetime")]
     public void ProfileParserRejectsInvalidCompleteInput(string text)
     {
         SpeechInputCommand.Parse(text, "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
@@ -303,9 +303,9 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     [Fact]
     public void ProfileParserRejectsOversizeInputAndNameLookalikes()
     {
-        SpeechInputCommand.Parse("Nova get speech.input", "Nova")!.Operation.Should().Be(AppearanceCommandOperation.Get);
-        SpeechInputCommand.Parse("get speech.input " + new string('x', 1024), "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
-        SpeechInputCommand.Parse("Koral get speech.input", "Kora").Should().BeNull();
+        SpeechInputCommand.Parse("Nova get settings.speech-audio.input.components", "Nova")!.Operation.Should().Be(AppearanceCommandOperation.Get);
+        SpeechInputCommand.Parse("get settings.speech-audio.input.components " + new string('x', 1024), "Kora")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        SpeechInputCommand.Parse("Koral get settings.speech-audio.input.components", "Kora").Should().BeNull();
         SpeechInputCommand.Parse("Kora", "Kora").Should().BeNull();
     }
 
@@ -643,13 +643,13 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("confirm speech.input", true)]
-    [InlineData("Nova, cancel speech.input", false)]
+    [InlineData("confirm settings.speech-audio.input.components", true)]
+    [InlineData("Nova, cancel settings.speech-audio.input.components", false)]
     public void ParserRecognizesOnlyExactProfileReviewDecisions(string input, bool decision)
     {
         SpeechInputCommand.Parse(input, "Nova")!.ReviewDecision.Should().Be(decision);
         SpeechInputCommand.Parse(input + " extra", "Nova")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
-        SpeechInputCommand.Parse("confirm speech.input-device", "Nova").Should().BeNull();
+        SpeechInputCommand.Parse("confirm settings.speech-audio.input.device", "Nova").Should().BeNull();
     }
 
     private sealed class Fixture : IAsyncDisposable

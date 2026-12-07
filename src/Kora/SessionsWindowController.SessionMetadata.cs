@@ -180,7 +180,7 @@ internal sealed partial class SessionsWindowController
         {
             activity?.Complete(HostOperationOutcome.Failed);
             opened.Fields.Clear();
-            main.ReportHostInteractionFailure("Kora couldn't answer the question about session details. Check the conversation before asking again.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't answer the question about session details. Check the conversation before asking again.");
         }
         finally
         {

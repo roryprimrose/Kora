@@ -158,7 +158,7 @@ internal sealed partial class SessionsWindowController(
         {
             return () =>
             {
-                main.ReportHostInteractionFailure("Kora couldn't find that session in the list. Show your sessions first, then choose one by its number.");
+                main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't find that session in the list. Show your sessions first, then choose one by its number.");
                 return Task.CompletedTask;
             };
         }
@@ -171,7 +171,7 @@ internal sealed partial class SessionsWindowController(
         {
             if (!Live() || !source.CanRead)
             {
-                main.ReportHostInteractionFailure("The session list changed before Kora could open your choice. Show your sessions and choose again.");
+                main.ReportHostInteractionFailure($"The session list changed before {AssistantNameDisplay.Current.Name} could open your choice. Show your sessions and choose again.");
                 return;
             }
             await source.SelectAsync(row, Live);
@@ -198,7 +198,7 @@ internal sealed partial class SessionsWindowController(
             && (request is null || !EvidenceReadAdmission.IsAllowed(request, target == WorkspaceSurfaceTarget.SessionAudit
                 ? EvidenceSource.AuthorityAudit : EvidenceSource.Log)))
         {
-            main.ReportHostInteractionFailure("Kora can only open session logs or audit when you ask in the Kora window or by voice.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} can only open session logs or audit when you ask in the {AssistantNameDisplay.Current.Name} window or by voice.");
             return;
         }
         if (target == WorkspaceSurfaceTarget.SessionLogs && request!.Origin == RequestOrigin.ActivatedVoice)
@@ -211,11 +211,11 @@ internal sealed partial class SessionsWindowController(
                     return Current() && interaction is not null
                         && await state!.ReadEvidenceDetailsAsync(EvidenceSource.Log, request.Origin, Current);
                 }, CancellationToken.None))
-                { main.ReportHostInteractionFailure("Kora didn't open the session logs because the selected session changed. Select it and try again."); }
+                { main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} didn't open the session logs because the selected session changed. Select it and try again."); }
             }
             catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
                 or IOException or UnauthorizedAccessException)
-            { main.ReportHostInteractionFailure("Kora couldn't open the session logs. Try again."); }
+            { main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't open the session logs. Try again."); }
             return;
         }
         await ShowInteractionAsync(true, Current);
@@ -445,7 +445,7 @@ internal sealed partial class SessionsWindowController(
                         || active.IsMcpCapabilityManagerOpen));
             if (!Live()) { throw new InvalidOperationException("MCP commands require the exact foreground selected session and explicit native server/account choices."); }
             token.ThrowIfCancellationRequested();
-            if (command.Stop) { await active!.CancelMcpConversationAsync(); return "Stopping the tool. Kora is waiting for it to finish stopping."; }
+            if (command.Stop) { await active!.CancelMcpConversationAsync(); return $"Stopping the tool. {AssistantNameDisplay.Current.Name} is waiting for it to finish stopping."; }
             if (command.Manage || command.ContentKind is not null)
             {
                 if (command.Manage) { await active!.ManageMcpCapabilitiesAsync(origin, Live); }
@@ -658,15 +658,15 @@ internal sealed partial class SessionsWindowController(
         interactionListInitialized = false;
         model = new(service, evidence, access, logger, localEvents,
             content => details?.OpenHistoryDetail(content, DetailOwner())
-                ?? "Kora can't show activity details right now.",
+                ?? $"{AssistantNameDisplay.Current.Name} can't show activity details right now.",
             session => details?.RevokeSession(session), memories, attachments, providers, conversation,
             (content, admitted, resolve, token) => details?.OpenConversationDetailAsync(content,
                 DetailOwner(), admitted, resolve, token)
-                ?? Task.FromResult("Kora can't show conversation details right now."),
+                ?? Task.FromResult($"{AssistantNameDisplay.Current.Name} can't show conversation details right now."),
             session => details?.RevokeConversationSession(session),
             (source, original, admitted, token) => ReviewOriginalMessageReuse?.Invoke(source, original,
                 window ?? (Avalonia.Controls.Window?)compact ?? interaction, admitted, token)
-                ?? Task.FromResult("Kora can't copy your message into a new request right now."),
+                ?? Task.FromResult($"{AssistantNameDisplay.Current.Name} can't copy your message into a new request right now."),
             reviewAppearanceSuggestion: main.ReviewAppearanceSuggestionAsync,
             confirmAppearanceSuggestion: main.ConfirmAppearanceSuggestionAsync,
             instructionUse: instructionUse,
@@ -706,24 +706,24 @@ internal sealed partial class SessionsWindowController(
         model.PresentEvidenceDetails = (page, admitted, validate) =>
         {
             if (DetailOwner() is not ResponseWindow primary)
-            { return (false, "Kora can't show session logs right now."); }
+            { return (false, $"{AssistantNameDisplay.Current.Name} can't show session logs right now."); }
             primary.ShowSessions(expanded: true);
             var presented = primary.SessionView.ShowEvidence(page, admitted, validate);
             return (presented, presented
                 ? string.Empty
-                : "Kora couldn't show those session logs because the session or window changed. Open them again.");
+                : $"{AssistantNameDisplay.Current.Name} couldn't show those session logs because the session or window changed. Open them again.");
         };
         model.PresentScreenshotDetails = (thumbnail, image, admitted) =>
         {
             if (DetailOwner() is not ResponseWindow primary)
             {
                 image.Dispose();
-                return "Kora can't show screenshots right now.";
+                return $"{AssistantNameDisplay.Current.Name} can't show screenshots right now.";
             }
             primary.ShowSessions(expanded: true);
             return primary.SessionView.ShowScreenshot(thumbnail, image, admitted)
                 ? string.Empty
-                : "Kora couldn't show that screenshot because the session or window changed. Open it again.";
+                : $"{AssistantNameDisplay.Current.Name} couldn't show that screenshot because the session or window changed. Open it again.";
         };
         if (ConversationQuestions is { } questions)
         {

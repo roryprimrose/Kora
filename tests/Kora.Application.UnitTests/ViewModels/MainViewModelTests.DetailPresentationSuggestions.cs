@@ -13,10 +13,10 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
-    [InlineData("responses.detail-presentation", "LinkOnly")]
-    [InlineData("notices.quiet-hours", "Off")]
-    [InlineData("work.active-deadline-minutes", "10")]
-    [InlineData("voice.maximum-capture", "50")]
+    [InlineData("settings.responses.presentation.detail-presentation", "LinkOnly")]
+    [InlineData("settings.speech-audio.quiet-hours.quiet-hours", "Off")]
+    [InlineData("settings.sessions.execution.active-deadline-minutes", "10")]
+    [InlineData("settings.speech-audio.input.maximum-capture", "50")]
     public async Task AReadbackCallbackCannotPromoteHostSystemInputToSettingReviewAuthority(string id, string value)
     {
         await using var details = new DetailPresentationConfigurationServiceTests.Fixture();
@@ -33,13 +33,13 @@ public sealed partial class MainViewModelTests
             new(Guid.NewGuid()), RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request);
         Task Review() => id switch
         {
-            "responses.detail-presentation" => DetailPresentationSuggestionReview.ReviewAsync(details.Service,
+            "settings.responses.presentation.detail-presentation" => DetailPresentationSuggestionReview.ReviewAsync(details.Service,
                 details.Policy, details.Time, message, static () => true, static _ => Task.CompletedTask,
                 CancellationToken.None, readback: readback),
-            "notices.quiet-hours" => QuietHoursSuggestionReview.ReviewAsync(quiet.Service,
+            "settings.speech-audio.quiet-hours.quiet-hours" => QuietHoursSuggestionReview.ReviewAsync(quiet.Service,
                 details.Policy, message, static () => true, static _ => Task.CompletedTask,
                 CancellationToken.None, readback: readback),
-            "work.active-deadline-minutes" => OrdinaryTurnDeadlineSuggestionReview.ReviewAsync(deadline.Service,
+            "settings.sessions.execution.active-deadline-minutes" => OrdinaryTurnDeadlineSuggestionReview.ReviewAsync(deadline.Service,
                 details.Policy, details.Time, message, static () => true, static _ => Task.CompletedTask,
                 CancellationToken.None, readback: readback),
             _ => VoiceCaptureTimingSuggestionReview.ReviewAsync(f.CaptureTimingConfiguration!, details.Policy,
@@ -62,12 +62,12 @@ public sealed partial class MainViewModelTests
     {
         foreach (var (id, value) in new (string, string)[]
         {
-            ("appearance.theme", "dark"), ("responses.detail-presentation", "LinkOnly"),
-            ("notices.quiet-hours", "Off"), ("work.active-deadline-minutes", "10"),
-            ("voice.maximum-capture", "50"),
+            ("settings.appearance.theme-and-reading.theme", "dark"), ("settings.responses.presentation.detail-presentation", "LinkOnly"),
+            ("settings.speech-audio.quiet-hours.quiet-hours", "Off"), ("settings.sessions.execution.active-deadline-minutes", "10"),
+            ("settings.speech-audio.input.maximum-capture", "50"),
         })
         {
-            if (unavailable && id is "appearance.theme") { continue; }
+            if (unavailable && id is "settings.appearance.theme-and-reading.theme") { continue; }
             await using var details = new DetailPresentationConfigurationServiceTests.Fixture();
             await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
             await using var deadline = new OrdinaryDeadlineConfigurationFixture();
@@ -112,13 +112,13 @@ public sealed partial class MainViewModelTests
     {
         foreach (var (id, value) in new (string, string)[]
         {
-            ("responses.detail-presentation", "LinkOnly"),
-            ("notices.quiet-hours", "weekly Mon,Fri 22:00 06:00 UTC"),
-            ("work.active-deadline-minutes", "10"),
-            ("voice.command-start-wait", "2"),
-            ("voice.reply-start-wait", "10"),
-            ("voice.trailing-silence", "0.5000001"),
-            ("voice.maximum-capture", "50"),
+            ("settings.responses.presentation.detail-presentation", "LinkOnly"),
+            ("settings.speech-audio.quiet-hours.quiet-hours", "weekly Mon,Fri 22:00 06:00 UTC"),
+            ("settings.sessions.execution.active-deadline-minutes", "10"),
+            ("settings.speech-audio.input.command-start-wait", "2"),
+            ("settings.speech-audio.input.reply-start-wait", "10"),
+            ("settings.speech-audio.input.trailing-silence", "0.5000001"),
+            ("settings.speech-audio.input.maximum-capture", "50"),
         })
         {
             await using var details = new DetailPresentationConfigurationServiceTests.Fixture();
@@ -151,11 +151,11 @@ public sealed partial class MainViewModelTests
             if (voice) { await DeliverMicrophoneCommandAsync(f, "confirm setting change " + id); }
             else { await f.RunAsync("confirm setting change " + id); }
             main.ResponseTitle.Should().Be("Setting saved.", id + ": " + main.ResponseBody);
-            if (id is "responses.detail-presentation")
+            if (id is "settings.responses.presentation.detail-presentation")
             { details.Preferences.Value.Should().Be(reset ? DetailPresentationMode.Offer : DetailPresentationMode.LinkOnly); }
-            else if (id is "notices.quiet-hours")
+            else if (id is "settings.speech-audio.quiet-hours.quiet-hours")
             { quiet.Preferences.Value.Should().Be(reset ? null : Kora.Core.Configuration.QuietHoursSchedule.Parse(value)); }
-            else if (id is "work.active-deadline-minutes")
+            else if (id is "settings.sessions.execution.active-deadline-minutes")
             { deadline.Preferences.Load().Should().Be(reset ? null : new Kora.Core.Configuration.OrdinaryTurnDeadline(10)); }
             else
             {
@@ -189,7 +189,7 @@ public sealed partial class MainViewModelTests
             await using var main = f.ViewModel;
             await main.InitializeAsync();
             var (store, adapter) = BindSpeechSuggestions(f);
-            adapter.Answer = value is null ? "reset responses.detail-presentation" : "set responses.detail-presentation to " + value;
+            adapter.Answer = value is null ? "reset settings.responses.presentation.detail-presentation" : "set settings.responses.presentation.detail-presentation to " + value;
             await SubmitSpeechSuggestion(f, store, voice: false);
             var message = store.RequestMessage!;
             var validations = 0;
@@ -244,7 +244,7 @@ public sealed partial class MainViewModelTests
         await using var main = f.ViewModel;
         await main.InitializeAsync();
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set responses.detail-presentation to OpenAutomatically";
+        adapter.Answer = "set settings.responses.presentation.detail-presentation to OpenAutomatically";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         var current = true;
@@ -298,7 +298,7 @@ public sealed partial class MainViewModelTests
         var main = f.ViewModel;
         await main.InitializeAsync();
         var (store, adapter) = BindSpeechSuggestions(f);
-        adapter.Answer = "set responses.detail-presentation to LinkOnly";
+        adapter.Answer = "set settings.responses.presentation.detail-presentation to LinkOnly";
         await SubmitSpeechSuggestion(f, store, voice: false);
         var message = store.RequestMessage!;
         using var input = DetailPresentationSuggestionReviewTests.Input(message);
@@ -347,7 +347,7 @@ public sealed partial class MainViewModelTests
         await main.InitializeAsync();
         await foreignMain.InitializeAsync();
         await unavailableMain.InitializeAsync();
-        var message = DetailPresentationSuggestionReviewTests.Answer("reset responses.detail-presentation");
+        var message = DetailPresentationSuggestionReviewTests.Answer("reset settings.responses.presentation.detail-presentation");
         using var input = DetailPresentationSuggestionReviewTests.Input(message);
         await unavailableMain.Invoking(vm => vm.ReviewDetailPresentationSuggestionAsync(message, static () => true,
             _ => Task.CompletedTask, TestContext.Current.CancellationToken)).Should().ThrowAsync<InvalidOperationException>();

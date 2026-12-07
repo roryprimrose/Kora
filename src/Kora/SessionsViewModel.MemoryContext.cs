@@ -91,9 +91,9 @@ internal sealed partial class SessionsViewModel
             memoryContextRequest = string.Empty;
             memoryContextOutcome = receipt.Message.AssistantResponse is { } answer
                 ? "Kora\n" + answer.Body
-                : "Kora didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
+                : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
                 : string.Empty;
         }
         finally { RetireMemoryContext(clearOutcome: false); }

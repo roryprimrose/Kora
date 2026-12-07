@@ -119,7 +119,7 @@ public sealed partial class MainViewModel
                 live => revealOfferedDetails!(request, live), CancellationToken.None);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { ReportHostInteractionFailure("Kora couldn't show the extra details. Ask again if you still want them."); }
+        { ReportHostInteractionFailure($"{AssistantName} couldn't open the extra details. Use the answer's Details control to open the complete answer when it is available."); }
         finally
         {
             await uiDispatcher.InvokeAsync(() =>

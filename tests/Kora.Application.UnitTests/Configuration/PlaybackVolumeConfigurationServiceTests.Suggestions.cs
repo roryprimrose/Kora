@@ -24,7 +24,7 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests
         await using var native = new Fixture();
         if (saved) { f.Preferences.Value = native.Preferences.Value = new(30); }
         f.Service.Observe();
-        var message = VolumeSuggestion("reset speech.playback-volume");
+        var message = VolumeSuggestion("reset settings.speech-audio.output.playback-volume");
         PlaybackVolumeSuggestionReview review;
         using (VolumeInput(message))
         {
@@ -111,7 +111,7 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private static ConversationMessage VolumeSuggestion(string text = "set speech.playback-volume to 30",
+    private static ConversationMessage VolumeSuggestion(string text = "set settings.speech-audio.output.playback-volume to 30",
         RequestOrigin origin = RequestOrigin.LocalUi)
     {
         var request = HostRequest.Create(origin);
@@ -327,7 +327,7 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests
         if (saved) { f.Preferences.Value = new(60); }
         f.Service.Observe();
         var state = f.Service.Get();
-        var message = VolumeSuggestion("set speech.playback-volume to " + percent.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var message = VolumeSuggestion("set settings.speech-audio.output.playback-volume to " + percent.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var reads = 0;
         Task Validate(CancellationToken _) { reads++; return Task.CompletedTask; }
         PlaybackVolumeSuggestionReview review;
@@ -368,24 +368,24 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests
     }
 
     [Theory]
-    [InlineData("set speech.playback-volume to -1")]
-    [InlineData("set speech.playback-volume to 101")]
-    [InlineData("set speech.playback-volume to 01")]
-    [InlineData("set speech.playback-volume to +1")]
-    [InlineData("set speech.playback-volume to 1.0")]
-    [InlineData("set speech.playback-volume to 30%")]
-    [InlineData(" set speech.playback-volume to 30")]
-    [InlineData("SET speech.playback-volume to 30")]
-    [InlineData("set speech.playback-volume to 30 ")]
-    [InlineData("Kora, set speech.playback-volume to 30")]
-    [InlineData("set speech.playback-volume to 30\nset speech.playback-volume to 0")]
-    [InlineData("set speech.playback-volume to 30 and confirm")]
-    [InlineData("I suggest set speech.playback-volume to 30")]
-    [InlineData("reset speech.playback-volume to 100")]
+    [InlineData("set settings.speech-audio.output.playback-volume to -1")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 101")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 01")]
+    [InlineData("set settings.speech-audio.output.playback-volume to +1")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 1.0")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 30%")]
+    [InlineData(" set settings.speech-audio.output.playback-volume to 30")]
+    [InlineData("SET settings.speech-audio.output.playback-volume to 30")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 30 ")]
+    [InlineData("Kora, set settings.speech-audio.output.playback-volume to 30")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 30\nset settings.speech-audio.output.playback-volume to 0")]
+    [InlineData("set settings.speech-audio.output.playback-volume to 30 and confirm")]
+    [InlineData("I suggest set settings.speech-audio.output.playback-volume to 30")]
+    [InlineData("reset settings.speech-audio.output.playback-volume to 100")]
     [InlineData("speak quieter")]
-    [InlineData("get speech.playback-volume")]
-    [InlineData("set speech.windows-rate to 1")]
-    [InlineData("set appearance.theme to dark")]
+    [InlineData("get settings.speech-audio.output.playback-volume")]
+    [InlineData("set settings.speech-audio.output.windows-rate to 1")]
+    [InlineData("set settings.appearance.theme-and-reading.theme to dark")]
     [InlineData("set system.volume to 30")]
     public async Task VolumeSuggestionRejectsNoncanonicalMixedRelativeAndForeignAnswers(string text)
     {
@@ -425,7 +425,7 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests
         f.Service.Observe();
         var reset = loss.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { loss = loss[6..]; }
-        var message = VolumeSuggestion(reset ? "reset speech.playback-volume" : "set speech.playback-volume to 30");
+        var message = VolumeSuggestion(reset ? "reset settings.speech-audio.output.playback-volume" : "set settings.speech-audio.output.playback-volume to 30");
         var clock = new VolumeSuggestionClock();
         var eligible = true;
         var confirmation = false;
@@ -545,7 +545,7 @@ public sealed partial class PlaybackVolumeConfigurationServiceTests
         f.Service.Observe();
         var reset = failure.StartsWith("reset-", StringComparison.Ordinal);
         if (reset) { failure = failure[6..]; }
-        var message = VolumeSuggestion(reset ? "reset speech.playback-volume" : "set speech.playback-volume to 30");
+        var message = VolumeSuggestion(reset ? "reset settings.speech-audio.output.playback-volume" : "set settings.speech-audio.output.playback-volume to 30");
         PlaybackVolumeSuggestionReview review;
         using (VolumeInput(message))
         {

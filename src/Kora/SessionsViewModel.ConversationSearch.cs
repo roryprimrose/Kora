@@ -190,10 +190,10 @@ internal sealed partial class SessionsViewModel
                 }
                 conversationSearchStatus = exception switch
                 {
-                    ArgumentException => "Kora can't search for that. Use up to 32 words (no more than 256 characters), and make sure the start date is before the end date. Then search again.",
-                    ConversationSnapshotChangedException => "The conversation changed while Kora was searching. Search again.",
+                    ArgumentException => $"{AssistantNameDisplay.Current.Name} can't search for that. Use up to 32 words (no more than 256 characters), and make sure the start date is before the end date. Then search again.",
+                    ConversationSnapshotChangedException => $"The conversation changed while {AssistantNameDisplay.Current.Name} was searching. Search again.",
                     OperationCanceledException => "Search stopped.",
-                    _ => "Kora couldn't search this conversation. Select the session again, then search again.",
+                    _ => $"{AssistantNameDisplay.Current.Name} couldn't search this conversation. Select the session again, then search again.",
                 };
             }
             else if (conversationSearchEpoch == epoch) { ClearConversationSearch(); }

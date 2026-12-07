@@ -103,7 +103,7 @@ public sealed partial class MainViewModelTests
         var preview = fixture.ViewModel.ResponseBody;
         fixture.ViewModel.CanChangeAudioOutputDevice.Should().BeFalse();
         await fixture.ViewModel.RefreshOutputDevicesCommand.ExecuteAsync();
-        await fixture.RunAsync("reset speech.output-device");
+        await fixture.RunAsync("reset settings.speech-audio.output.device");
         fixture.ViewModel.HasDetailsQuestion.Should().BeTrue();
         fixture.ViewModel.ResponseBody.Should().Be(preview);
         fixture.ViewModel.HostedModelsEnabled.Should().Be(false);
@@ -274,11 +274,11 @@ public sealed partial class MainViewModelTests
         fixture.TextToSpeech.ClearSpokenResponse();
         var microphones = fixture.Voice.StartCalls;
         await fixture.RunAsync("Kora, list output settings");
-        fixture.ViewModel.ResponseBody.Should().Contain("speech.output-device").And.Contain("exact-endpoint-choice");
-        await fixture.RunAsync("set speech.output-device to 0");
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.speech-audio.output.device").And.Contain("exact-endpoint-choice");
+        await fixture.RunAsync("set settings.speech-audio.output.device to 0");
         fixture.AudioPreferences.SavedOutputDeviceId.Should().Be("0");
         fixture.ViewModel.SelectedOutputDevice!.Id.Should().Be("0");
-        await fixture.RunAsync("status speech.output-device");
+        await fixture.RunAsync("status settings.speech-audio.output.device");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"saved\"").And.Contain("\"effective\":\"0\"");
         fixture.ViewModel.SelectedOutputChoice = fixture.ViewModel.OutputDeviceChoices.Single(item => item.Device.IsSystemDefault);
         await fixture.ViewModel.SaveOutputDeviceCommand.ExecuteAsync();
@@ -301,14 +301,14 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         await fixture.RaiseActivatedTranscriptAsync("Kora, list output settings", 1);
-        await fixture.RaiseActivatedTranscriptAsync("Kora, set speech.output-device to 0", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, set settings.speech-audio.output.device to 0", 1);
         fixture.AudioPreferences.SavedOutputDeviceId.Should().Be("0");
         fixture.CallState.SetState(CallState.Active);
         await fixture.ViewModel.SetAllowVoiceActivationDuringCallsAsync(false);
         await fixture.Dispatcher.LastInvocation;
-        await fixture.RaiseActivatedTranscriptAsync("Kora, reset speech.output-device", 1);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, reset settings.speech-audio.output.device", 1);
         fixture.AudioPreferences.OutputDeviceId.Should().Be("0");
-        await fixture.RunAsync("reset speech.output-device");
+        await fixture.RunAsync("reset settings.speech-audio.output.device");
         fixture.AudioPreferences.OutputDeviceId.Should().BeNull();
 
     }
@@ -359,10 +359,10 @@ public sealed partial class MainViewModelTests
                 fixture.ViewModel.SelectedOutputDevice = new("forged", "Fake");
             }
         };
-        await fixture.RunAsync("set speech.output-device to default output");
+        await fixture.RunAsync("set settings.speech-audio.output.device to default output");
         fixture.ViewModel.State.Should().Be(Kora.Core.AssistantState.Failure);
         fixture.AudioPreferences.OutputDeviceId.Should().Be("missing");
-        await fixture.RunAsync("reset speech.output-device");
+        await fixture.RunAsync("reset settings.speech-audio.output.device");
         fixture.ViewModel.SelectedOutputDevice.Should().Be(SystemAudioDevices.Output);
         fixture.TextToSpeech.OutputDevices = [];
         await fixture.ViewModel.RefreshOutputDevicesCommand.ExecuteAsync();
@@ -465,7 +465,7 @@ public sealed partial class MainViewModelTests
                 fixture.ViewModel.Dispose();
             }
         };
-        await fixture.RunAsync("set speech.output-device to 0");
+        await fixture.RunAsync("set settings.speech-audio.output.device to 0");
         fixture.AudioPreferences.SavedOutputDeviceId.Should().Be("0");
         fixture.ViewModel.ResponseBody.Should().Be(before);
         fixture.ViewModel.CanChangeAudioOutputDevice.Should().BeFalse();
@@ -581,7 +581,7 @@ public sealed partial class MainViewModelTests
         {
             if (fixture.AudioPreferences.SavedOutputDeviceId is not null) { fixture.CallState.SetState(CallState.Active); }
         };
-        await fixture.RunAsync("set speech.output-device to 0");
+        await fixture.RunAsync("set settings.speech-audio.output.device to 0");
         fixture.AudioPreferences.SavedOutputDeviceId.Should().Be("0");
         fixture.ViewModel.ResponseBody.Should().Be(original);
     }

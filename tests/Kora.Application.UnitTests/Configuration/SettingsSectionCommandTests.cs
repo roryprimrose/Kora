@@ -20,12 +20,12 @@ public sealed class SettingsSectionCommandTests
     }
 
     [Theory]
-    [InlineData("show setting speech.windows-rate", "speech.windows-rate")]
+    [InlineData("show setting settings.speech-audio.output.windows-rate", "settings.speech-audio.output.windows-rate")]
     [InlineData("view setting voice speed", "voice speed")]
     [InlineData("Nova Prime, open setting Reading text size", "Reading text size")]
-    [InlineData("show appearance.presence.show", "appearance.presence.show")]
+    [InlineData("show settings.appearance.presence.show", "settings.appearance.presence.show")]
     [InlineData("Nova Prime, show settings for Reduced motion", "Reduced motion")]
-    [InlineData("show me the settings for appearance.presence.show", "appearance.presence.show")]
+    [InlineData("show me the settings for settings.appearance.presence.show", "settings.appearance.presence.show")]
     public void SearchCommandsPreserveTheQueryAsInertNavigation(string phrase, string query)
     {
         var command = SettingsSectionCommand.Parse(phrase, "Nova Prime")!;

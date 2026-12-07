@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
         }
         if (webSummary is null)
         {
-            WebSummaryStatus = "Local web summary unavailable: the host workflow is not composed.";
+            WebSummaryStatus = "Local web summaries aren't available in this app instance. There is no available setup action here.";
             NotifyWebSummary();
             return;
         }

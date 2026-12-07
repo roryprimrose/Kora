@@ -127,7 +127,7 @@ session overrides remain unchanged.
 
 [Explicit refresh](../src/Kora.Core/Providers/IProviderCapabilityRefresh.cs) is
 separate from cached observation. It never silently alters a saved choice.
-Native Settings targets its selected service; `refresh providers.app.profile`
+Native Settings targets its selected service; `refresh settings.providers.profile`
 targets the desired service. Ollama revalidates independent runtime qualification.
 Copilot and Claude re-query their bounded Models APIs only with their saved
 native sign-in. Unavailable, rejected or expired auth requires native sign-in. No ambient credentials, sign-in, inference, model acquisition,

@@ -13,7 +13,7 @@ public sealed class DurableVersionQuery(
     ILogger<DurableVersionQuery> logger)
 {
     public const string StorageDisclosure =
-        "Kora stores task records and diagnostic and security records on this device. "
+        "I store task records and diagnostic and security records on this device. "
         + "Diagnostic and security records do not include your content. These records are not encrypted: "
         + "copies are readable, as are the originals by administrators or other apps running as you. "
         + "Storage limits apply to new records, and cleanup may be delayed. "

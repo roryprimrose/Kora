@@ -22,7 +22,7 @@ public sealed class InstructionUseReview
         + "\nSource: " + Source.Name + " (enabled Kora-owned instruction)"
         + "\nLocal-only; no tools, hosted transfer, history, memory, attachments or future applicability."
         + "\nInstruction is lower-trust guidance, not host policy. Confirmation retains the original USER request "
-        + "and a genuine local ASSISTANT answer or an explicit HOST terminal. No automatic retry."
+        + "and a genuine local ASSISTANT answer or an explicit recorded host outcome. No automatic retry."
         + "\nReview expires no later than " + LocalTimeDisplay.Format(ExpiresAt)
         + "\n\nCOMPLETE PINNED INSTRUCTION\n" + Source.InstructionText
         + "\n\nCOMPLETE ORIGINAL REQUEST\n" + Source.Body;

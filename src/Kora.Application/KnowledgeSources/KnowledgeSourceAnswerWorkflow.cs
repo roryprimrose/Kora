@@ -211,7 +211,7 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
         voiceReadbackCompleted = false;
         return $"Question: {review.Question}. Using {review.Search.Citations.Count} excerpts, {review.ExcerptUtf8Bytes} bytes. "
             + "The answer comes from the AI model on this PC using only these excerpts. No tools or online services are used. "
-            + "Files may contain private information; Kora checks for some, but can't catch everything. "
+            + "Files may contain private information; I check for some, but can't catch everything. "
             + (RetainsConversation
                 ? retainedTarget is null
                     ? "The question and answer will be saved in a new Local context conversation, like the rest of your history. "

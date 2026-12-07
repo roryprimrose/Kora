@@ -71,7 +71,7 @@ internal sealed partial class SessionsViewModel
         {
             replyReview = await (replyWorkflow ?? throw new InvalidOperationException("Choose an exact answer again."))
                 .ReviewReplyAsync(target, body, source, Original, lifetime.Token);
-            conversationStatus = "Check Kora's earlier answer and your reply, then confirm to send. "
+            conversationStatus = $"Check {AssistantNameDisplay.Current.Name}'s earlier answer and your reply, then confirm to send. "
                 + "Your earlier message isn't included.";
         }
         catch
@@ -97,7 +97,7 @@ internal sealed partial class SessionsViewModel
             ClearAssistantReply();
             RememberUnsent();
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? "Kora didn't answer your reply (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                ? $"{AssistantNameDisplay.Current.Name} didn't answer your reply (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
                 : string.Empty;
         }
         catch

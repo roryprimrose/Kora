@@ -138,8 +138,9 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Reviewing an exact retained playback volume suggestion");
             if (!disposed && IsHostInputEligible)
             {
-                ShowFailure("Volume change unconfirmed.", exception.Message
-                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.");
+                ShowFailure("Volume change unconfirmed.", "The cause is unknown."
+                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open playback volume", "settings.speech-audio.output.playback-volume")]);
             }
         }
     }

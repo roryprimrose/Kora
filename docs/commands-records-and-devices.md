@@ -237,13 +237,13 @@ Native **Settings > Calls** and exact typed/current-name ACTIVATED commands
 share one device-local, original-input host workflow:
 
 - `list call feedback settings` - One admitted descriptor: choices/UI default, scope, saved/default/unavailable provenance, desired/effective/applied mode, revisions, timing, hard gates and recovery
-- `get calls.feedback-mode` - Current preference and independent output policy
-- `status calls.feedback-mode` - Same bounded status
-- `set calls.feedback-mode to Voice` - Save only the in-call feedback preference
-- `set calls.feedback-mode to UI` - Save UI-only preference
-- `set calls.feedback-mode to Both` - Save combined preference
-- `set calls.feedback-mode to Inherit` - Restore ordinary response selection during calls
-- `reset calls.feedback-mode` - Remove only this override; unsaved UI default
+- `get settings.calls.output.feedback-mode` - Current preference and independent output policy
+- `status settings.calls.output.feedback-mode` - Same bounded status
+- `set settings.calls.output.feedback-mode to Voice` - Save only the in-call feedback preference
+- `set settings.calls.output.feedback-mode to UI` - Save UI-only preference
+- `set settings.calls.output.feedback-mode to Both` - Save combined preference
+- `set settings.calls.output.feedback-mode to Inherit` - Restore ordinary response selection during calls
+- `reset settings.calls.output.feedback-mode` - Remove only this override; unsaved UI default
 
 Use the current configured prefix, not an old alias. Complete input/result
 bounds are 1,024 UTF-8 bytes/64 KiB. Extra words, unknown targets, controls and
@@ -331,10 +331,10 @@ Native **Settings > Logging** and exact typed/current-name ACTIVATED commands
 share one independent host-admitted workflow:
 
 - `list logging settings` - Both independent diagnostic/audit options' integer schema/default/bounds, saved/effective provenance, revisions, timing, exclusions and recovery
-- `get logging.sqlite-diagnostic-retention-days` - Inspect the confirmed preference or explicit unavailable recovery
-- `status logging.sqlite-diagnostic-retention-days` - Same bounded current status
-- `set logging.sqlite-diagnostic-retention-days to 14` - Canonical integer 1–365; applies only to newly committed ordinary SQLite records after required audit and atomic save/readback/receipt
-- `reset logging.sqlite-diagnostic-retention-days` - Remove only this override; future commits use default 30
+- `get settings.logging.diagnostics.sqlite-diagnostic-retention-days` - Inspect the confirmed preference or explicit unavailable recovery
+- `status settings.logging.diagnostics.sqlite-diagnostic-retention-days` - Same bounded current status
+- `set settings.logging.diagnostics.sqlite-diagnostic-retention-days to 14` - Canonical integer 1–365; applies only to newly committed ordinary SQLite records after required audit and atomic save/readback/receipt
+- `reset settings.logging.diagnostics.sqlite-diagnostic-retention-days` - Remove only this override; future commits use default 30
 
 Use **Kora,** or the current configured prefix, not an old alias. The complete
 input is at most 1,024 UTF-8 bytes and output 64 KiB; controls, ambiguous/extra
@@ -355,10 +355,10 @@ See [settings and explicit recovery](settings.md#sqlite-diagnostic-retention).
 Native **Settings > Logging** and exact typed/current-name ACTIVATED input
 share the independent audit workflow:
 
-- `get logging.audit-retention-days` - Complete saved/default/effective policy, 30–365 bounds/default 90, revision, timing/exclusions and explicit held recovery
-- `status logging.audit-retention-days` - Same bounded current status
-- `set logging.audit-retention-days to 180` - Canonical integer 30–365; changes NEW required authority audit and independent diagnostic audit projections after required prior-policy receipts and atomic save/readback/intent outcome
-- `reset logging.audit-retention-days` - Removes only the audit override; future audit commits use 90
+- `get settings.logging.security-audit.audit-retention-days` - Complete saved/default/effective policy, 30–365 bounds/default 90, revision, timing/exclusions and explicit held recovery
+- `status settings.logging.security-audit.audit-retention-days` - Same bounded current status
+- `set settings.logging.security-audit.audit-retention-days to 180` - Canonical integer 30–365; changes NEW required authority audit and independent diagnostic audit projections after required prior-policy receipts and atomic save/readback/intent outcome
+- `reset settings.logging.security-audit.audit-retention-days` - Removes only the audit override; future audit commits use 90
 
 Use the current assistant prefix, not an old alias. `list logging settings`
 includes this option alongside independent ordinary SQLite days. Inputs remain
@@ -380,9 +380,9 @@ Typed input and explicitly activated voice use the same host configuration
 workflow as **Settings > Speech & audio > Assistant name** and its **Reset name to Kora** cog action:
 
 - `list assistant settings` - Schema/default/bounds/scope/effect/timing/reset and current revision/provenance/recovery for the one admitted setting
-- `get assistant.name` - Current display/PTT prefix and saved/default provenance, or explicit unavailable recovery
-- `set assistant.name to Nova Prime` - Validate with the existing name rules and atomically save one device-local value
-- `reset assistant.name` - Restore Kora only; no durable identity, session-name, grant, approval, data-path or namespace reset
+- `get settings.speech-audio.input.name` - Current display/PTT prefix and saved/default provenance, or explicit unavailable recovery
+- `set settings.speech-audio.input.name to Nova Prime` - Validate with the existing name rules and atomically save one device-local value
+- `reset settings.speech-audio.input.name` - Restore Kora only; no durable identity, session-name, grant, approval, data-path or namespace reset
 
 The [same parser](../src/Kora.Application/Configuration/AssistantNameCommand.cs) also admits these whole-utterance natural commands, case-insensitively with an optional current-name prefix:
 
@@ -396,7 +396,7 @@ Use the old **currently configured** prefix for the rename, for example **Kora, 
 Natural set grammar uses the literal spaces shown above and preserves the entire raw proposed name, including case, Unicode and whitespace, until the [existing service](../src/Kora.Application/Configuration/AssistantNameConfigurationService.cs) applies authoritative normalization/validation.
 Empty proposals or malformed recognized grammar clarify locally; invalid domain names are audited denials, never repaired or sent to inference. Extra punctuation is not accepted for get/reset except the one optional query `?` ([grammar tests](../tests/Kora.Application.UnitTests/Configuration/AssistantNameCommandTests.cs)).
 
-The spoken target **assistant name** is equivalent to `assistant.name`.
+The spoken target **assistant name** is equivalent to `settings.speech-audio.input.name`.
 The active configured prefix is optional: **Kora, set assistant name to Nova**.
 After success use **Nova, get assistant name** or **Kora, get assistant name**;
 Kora is always accepted, but other previous names are not aliases.
@@ -466,11 +466,11 @@ Optional source observation is a separate device-local setting, not manual call 
 
 ```text
 list call observation settings
-get calls.activity-source
-status calls.activity-source
-set calls.activity-source to WindowsCommunicationsAudio
-set calls.activity-source to None
-reset calls.activity-source
+get settings.calls.detection.activity-source
+status settings.calls.detection.activity-source
+set settings.calls.detection.activity-source to WindowsCommunicationsAudio
+set settings.calls.detection.activity-source to None
+reset settings.calls.detection.activity-source
 ```
 
 The current activation prefix is optional for exact typed commands.
@@ -574,9 +574,9 @@ Existing help, version, setup/status, lock and power phrases retain their behavi
 
 ## Exact speech-input profile review
 
-For capture timing, use `get voice.timing`, `set voice.command-start-wait to 7`, `set voice.reply-start-wait to 20`, `set voice.trailing-silence to 2`, or `set voice.maximum-capture to 40`. The maximum supports 10-60 exact decimal seconds, default 60; values have no suffix. Review, then `confirm voice.timing` or `cancel voice.timing`; `reset voice.maximum-capture` reviews restoration to 60 without changing companions. Saving affects the next eligible capture, never in-flight timing or listening/review authority ([bounds and complete operation](voice-and-audio.md#speech-capture-timing)).
+For capture timing, use `get voice.timing`, `set settings.speech-audio.input.command-start-wait to 7`, `set settings.speech-audio.input.reply-start-wait to 20`, `set settings.speech-audio.input.trailing-silence to 2`, or `set settings.speech-audio.input.maximum-capture to 40`. The maximum supports 10-60 exact decimal seconds, default 60; values have no suffix. Review, then `confirm voice.timing` or `cancel voice.timing`; `reset settings.speech-audio.input.maximum-capture` reviews restoration to 60 without changing companions. Saving affects the next eligible capture, never in-flight timing or listening/review authority ([bounds and complete operation](voice-and-audio.md#speech-capture-timing)).
 
-Use `get speech.input` or `status speech.input` to inspect saved, desired and effective selection. `set speech.input to windows-activated-v1 WindowsManaged CaptureLifetime` opens review, not an immediate save. Complete the same original-channel operation with `confirm speech.input` or `cancel speech.input` ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
+Use `get settings.speech-audio.input.components` or `status settings.speech-audio.input.components` to inspect saved, desired and effective selection. `set settings.speech-audio.input.components to windows-activated-v1 WindowsManaged CaptureLifetime` opens review, not an immediate save. Complete the same original-channel operation with `confirm settings.speech-audio.input.components` or `cancel settings.speech-audio.input.components` ([parser](../src/Kora.Application/Configuration/SpeechInputCommand.cs)).
 
 Two tuples are confirmable: `windows-activated-v1 WindowsManaged CaptureLifetime` and, once its speech data is downloaded and the assistant name is Kora, the wake word `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime`. Old unsupported intent is not silently replaced. Confirmation joins owned runtime retirement before cutover, without enabling listening, downloading or opening capture ([wake word](voice-and-audio.md#wake-word)).
 
@@ -588,10 +588,10 @@ Typed input and **activated** voice use:
 
 - **list input settings** — metadata-only discovery with the existing
   five-second single-flight deadline;
-- **get speech.input-device** — recorded desired/effective choice, source,
+- **get settings.speech-audio.input.device** — recorded desired/effective choice, source,
   metadata/call revisions, availability/readiness and recovery;
-- **set speech.input-device to {exact listed endpoint ID}** — preference only;
-- **reset speech.input-device** — explicitly selects `system-default` (System).
+- **set settings.speech-audio.input.device to {exact listed endpoint ID}** — preference only;
+- **reset settings.speech-audio.input.device** — explicitly selects `system-default` (System).
 
 The configured-name prefix is supported. Option grammar is case-insensitive;
 endpoint IDs are exact and case-sensitive. Friendly names, indices, fuzzy

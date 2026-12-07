@@ -25,11 +25,11 @@ internal sealed partial class SessionsViewModel
             var saved = await (confirmPlaybackVolumeSuggestion
                 ?? throw new InvalidOperationException("Volume confirmation is unavailable."))(review, lifetime.Token);
             conversationStatus = saved ? string.Empty
-                : "Kora isn't sure the volume change was saved. Check Settings before trying again.";
+                : $"{AssistantNameDisplay.Current.Name} isn't sure the volume change was saved. Check Settings before trying again.";
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
-            throw new InvalidOperationException("Kora isn't sure the volume change was saved. Check Settings before trying again.", exception);
+            throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} isn't sure the volume change was saved. Check Settings before trying again.", exception);
         }
     });
 

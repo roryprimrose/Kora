@@ -475,8 +475,8 @@ public sealed class SettingsResetMenuTests
                 // Reset is offered only after saved pins are found unreadable.
                 items[3].IsEnabled.Should().BeFalse();
                 items[^1].Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal(
-                    "providers.app.default-service", "providers.app.profile", "providers.app.model",
-                    "providers.app.reasoning", "providers.app.context");
+                    "settings.providers.default-service", "settings.providers.profile", "settings.providers.model",
+                    "settings.providers.reasoning", "settings.providers.context");
                 var refresh = items[0];
                 refresh.Command.Should().BeSameAs(fixture.Main.RefreshProviderProfileCommand);
                 ControlAutomationPeer.CreatePeerForElement(refresh)!.GetName().Should().Be("Refresh services and models");

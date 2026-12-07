@@ -7,9 +7,9 @@ namespace Kora.Application.Configuration;
 
 public sealed record ProviderModeCommand(AppearanceCommandOperation Operation, ModelProviderMode? Value = null, string? Error = null)
 {
-    public const string OptionId = "providers.default-mode";
-    public const string Syntax = "list provider settings | get providers.default-mode | status providers.default-mode | "
-        + "set providers.default-mode to LocalOnly|LocalFirst|HostedPreferred | reset providers.default-mode";
+    public const string OptionId = "settings.providers.default-mode";
+    public const string Syntax = "list provider settings | get settings.providers.default-mode | status settings.providers.default-mode | "
+        + "set settings.providers.default-mode to LocalOnly|LocalFirst|HostedPreferred | reset settings.providers.default-mode";
     public static IReadOnlyList<string> FixedPhrases { get; } =
         ["list provider settings", "get " + OptionId, "status " + OptionId, "reset " + OptionId,
             "set " + OptionId + " to LocalOnly", "set " + OptionId + " to LocalFirst", "set " + OptionId + " to HostedPreferred"];
@@ -24,10 +24,10 @@ public sealed record ProviderModeCommand(AppearanceCommandOperation Operation, M
             text = text[name.Length..].TrimStart(' ', ',', '\t');
         }
         if (!text.StartsWith("list provider", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("get providers.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("status providers.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("set providers.", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset providers.", StringComparison.OrdinalIgnoreCase))
+            && !text.StartsWith("get settings.providers.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("status settings.providers.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.providers.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.providers.", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

@@ -106,7 +106,7 @@ public sealed partial class DetailWindowController : IDisposable
     // This is a host-only route from the guide's explicit button, never an action/schema/model route.
     internal string OpenEmbeddedPage(UserDocumentationPage page, Window? owner)
     {
-        if (disposed || !canAccess()) { return "Details unavailable: the privacy/input gate is closed."; }
+        if (disposed || !canAccess()) { return "This Details viewer is closed, or private display and input are unavailable. No content was opened. No safe opening is available from this request."; }
         if (!documentation.GetPages().Contains(page))
         {
             return "Details unavailable: this is not the current immutable embedded page.";
@@ -392,7 +392,7 @@ public sealed partial class DetailWindowController : IDisposable
         if (content?.Origin != DetailContentOrigin.RetrievedWebResult || content.WebResult is null
             || content.Reference != reference)
         {
-            return "Exact web-result details unavailable: this volatile reference is no longer current.";
+            return "These web-result details are unavailable because this temporary reference is no longer current. No safe opening is available from this reference.";
         }
         if (owner is ResponseWindow primary && viewModel is not null) { primary.PrepareDocumentHost?.Invoke(); }
         return OpenContent(content, owner);
@@ -512,7 +512,7 @@ public sealed partial class DetailWindowController : IDisposable
         if (disposed || !CanAccess(content) || state.Content is null)
         {
             RevokeReference(reference);
-            return "Details unavailable: the exact source admission changed before publication.";
+            return "Details could not be shown because permission to use this exact source changed. No safe opening is available from this review.";
         }
         try
         {
@@ -645,7 +645,7 @@ public sealed partial class DetailWindowController : IDisposable
             ClipboardFailure(logger, reference.ItemId.Value, reference.Revision, NativeDetailProfile.Name);
             if (state.Generation == generation && state.Content is not null)
             {
-                state.ReportStatus("Clipboard write failed; no successful copy is claimed.");
+                state.ReportStatus("The clipboard copy failed. No successful copy is confirmed. Check the clipboard before another copy.");
             }
         }
     }

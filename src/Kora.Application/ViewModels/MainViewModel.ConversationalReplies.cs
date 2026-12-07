@@ -58,7 +58,8 @@ public sealed partial class MainViewModel
         var native = conversationalReplyNativeLifetime;
         if (service?.Get() is not { } state || !CanChangeConversationalReplies)
         {
-            ShowFailure("Automatic voice reply setting unavailable.", "Use the current unlocked owning Settings window with no pending question or approval.");
+            ShowFailure("Automatic voice reply settings aren't available.", "Use the current unlocked owning Settings window with no pending question or approval.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open automatic voice replies", "settings.speech-audio.input.conversational-replies")]);
             return;
         }
         var origin = OriginalOrigin(SecurityAuditInitiator.LocalUser);
@@ -70,12 +71,13 @@ public sealed partial class MainViewModel
         {
             if (!await service.SetAsync(enabled, state.Revision, CallPolicyRevision, origin,
                 SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
-            { ShowFailure("Automatic voice reply setting denied.", "Current call/channel policy refused the change; inspect before retrying."); }
+            { ShowFailure("Automatic voice reply setting denied.", "The current call or input method doesn't allow this change. Check the setting before making a new request."); }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Changing conversational reply preference");
-            ShowFailure("Automatic voice reply setting not confirmed.", "Automatic replies remain unavailable. Inspect saved state and audit before recovery.");
+            ShowFailure("Automatic voice reply setting not confirmed.", "Automatic replies remain unavailable. Check the saved setting and its audit result before changing it again.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open automatic voice replies", "settings.speech-audio.input.conversational-replies")]);
         }
         finally
         {

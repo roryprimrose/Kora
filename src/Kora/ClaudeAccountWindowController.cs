@@ -89,7 +89,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
         {
             var outcome = await browser!.LaunchAsync(ExternalBrowserDestination.Validate(ConsoleKeysAddress)!, live, token);
             if (outcome != ExternalBrowserLaunchOutcome.Accepted && live())
-            { status.Text = "Kora couldn't open your browser. Go to " + ConsoleKeysAddress + " to create a key."; }
+            { status.Text = $"{AssistantNameDisplay.Current.Name} couldn't open your browser. Go to " + ConsoleKeysAddress + " to create a key."; }
         }, Failure);
         var signIn = new Button { Content = "Sign in" };
         var available = current.State != ProviderSignInState.Unavailable;
@@ -126,7 +126,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
             {
                 ProviderSignInRejectedException => "Anthropic didn't accept this API key. Check that you copied the whole key, or create a new one. Nothing was saved.",
                 IOException => "Windows Credential Manager couldn't save the key. Nothing was saved.",
-                _ => "Kora couldn't verify this key with Anthropic. Nothing was saved. Check your connection and try again.",
+                _ => $"{AssistantNameDisplay.Current.Name} could not verify this key with Anthropic. The cause is unknown. Nothing was saved. Check the key in the Claude Console before starting a new sign-in.",
             };
         }
         return new StackPanel
@@ -159,7 +159,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 SetupFailed(logger, exception.GetType().Name);
-                status.Text = "Kora couldn't finish signing out. Claude use has stopped; the saved key may still be on this computer. Try again.";
+                status.Text = $"{AssistantNameDisplay.Current.Name} couldn't finish signing out. Claude use has stopped; the saved key may still be on this computer. Try again.";
             }
         };
         var cancel = new Button { Content = "Cancel" };
@@ -197,7 +197,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
         var cancellation = lifetime; lifetime = null;
         try { cancellation?.Cancel(); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
-        { SetupFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Kora couldn't confirm Claude sign-in stopped. It will finish stopping before Kora closes."); }
+        { SetupFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm Claude sign-in stopped. It will finish stopping before {AssistantNameDisplay.Current.Name} closes."); }
         finally
         {
             cancellation?.Dispose();

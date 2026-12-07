@@ -85,7 +85,7 @@ internal sealed partial class SessionsViewModel
                         Interlocked.Increment(ref composerBufferRevision);
                         RememberUnsent();
                     }
-                    conversationStatus = "Kora couldn't add what you said because the session changed. Your typed message is unchanged.";
+                    conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't add what you said because the session changed. Your typed message is unchanged.";
                     NotifyConversation();
                 }
             }

@@ -14,7 +14,7 @@ public sealed partial class MainViewModelTests
 {
     [Theory]
     [InlineData("Kora, turn on speech captions")]
-    [InlineData("Kora, set display.speech-text to CurrentUtterance")]
+    [InlineData("Kora, set settings.responses.presentation.speech-text to CurrentUtterance")]
     [InlineData("Kora, pin current speech caption")]
     public async Task NaturalCaptionUnconfirmedActivationNameRefusesPrefixedControl(string command)
     {

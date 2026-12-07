@@ -88,12 +88,12 @@ internal sealed partial class AgentProfileEditorController
             var origin = originalOrigin == RequestOrigin.ActivatedVoice || descriptionOrigin == RequestOrigin.ActivatedVoice
                 ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
             if (await ChooseAuthoring(opened, "Review local agent authoring disclosure",
-                "Send only the EXACT REQUEST and COMPLETE CURRENT DRAFT below to one admitted local tool-free model. "
-                + "No history, memory, attachments, references, tools, network or hosted fallback. "
-                + "The model may return only description and guidance; identity, local text format, limits and destination stay host-owned. "
-                + "An initial draft uses v1, references/tools none, zero calls, one round, 16000 input bytes, 2000 output bytes and 15000ms deadline. "
-                + "Existing v1 metadata is preserved. Generation never saves, enables or invokes an agent.\n\n"
-                + (original is null ? "Create only; no replacement. " : "Refine only this inspected existing original; generation never updates it. ")
+                "Send only the EXACT REQUEST and COMPLETE CURRENT DRAFT below to one allowed on-device model, without tools. "
+                + "No history, memories, attachments, references, network access or online fallback are included. "
+                + "The model may propose only the description and guidance. The host keeps control of identity, local format, limits and destination. "
+                + "A new draft uses v1: no references or tools, zero calls, one round, 16000 input bytes, 2000 output bytes and a 15000ms deadline. "
+                + "Existing v1 metadata stays unchanged. Generating a proposal does not save, enable or run the agent.\n\n"
+                + (original is null ? "Create a new original only; nothing can be replaced. " : "Refine only this inspected original; generating does not update it. ")
                 + $"DESTINATION (not sent to model)\n{destination.DisplayPath}\n\nEXACT REQUEST\n{request}\n\nCOMPLETE CURRENT DRAFT\n{source}",
                 ["Generate local agent proposal", "Cancel"], Current, origin, destination,
                 [new(AgentProfileAuthoringAction.GenerateProposal, "agent author generate proposal",
@@ -111,10 +111,10 @@ internal sealed partial class AgentProfileEditorController
                 (original is null ? "NEW CREATE-ONLY DESTINATION\n" : "PINNED EXISTING ORIGINAL DESTINATION\n")
                 + $"{destination.DisplayPath}\n\nEXACT REQUEST\n{request}\n\n"
                 + $"BEFORE: COMPLETE CURRENT DRAFT\n{source}\n\nAFTER: COMPLETE PROPOSED SOURCE\n{proposed.Document.Text}\n\n"
-                + "All source is inert untrusted data. Structural compatibility is not semantic harmlessness. "
-                + "Use proposed draft stages memory only. Refine or edit it, then independently Review Save and confirm the exact source/destination. "
-                + (original is null ? "Save as new remains create-only. " : "Save existing original separately reviews the complete pinned base and proposed source. ")
-                + "Save remains disabled and unselected; no activation, hosting or invocation is approved.",
+                + "Treat all source as untrusted content, not permission to act. Passing format checks does not prove the content is safe. "
+                + "Use proposed draft keeps the proposal only in memory. Refine or edit it, then separately review the save and confirm the exact complete source and destination. "
+                + (original is null ? "Save as new can only create a new file. " : "Save existing original separately reviews the complete inspected original and proposal. ")
+                + "Saving is still disabled and has not been selected. No activation, hosting or agent run is approved.",
                 ["Use proposed draft", "Reject proposal"], Current, origin, destination,
                 [new(AgentProfileAuthoringAction.UseProposal, "agent author use proposal",
                     "Use the proposed draft in memory only. Nothing is saved, enabled or invoked.", 0),
@@ -129,8 +129,8 @@ internal sealed partial class AgentProfileEditorController
             originalOrigin = origin;
             proposalDestination = destination;
             opened.Source.Text = proposed.Document.Text;
-            opened.Status.Text = "Validated complete agent source staged in memory. Refine/review, then separately confirm "
-                + (original is null ? "Save as new" : "Save existing original") + ". Nothing saved, enabled or invoked.";
+            opened.Status.Text = "The agent draft is ready for review and is held only in memory. Refine or review it, then separately confirm "
+                + (original is null ? "Save as new" : "Save existing original") + ". Nothing has been saved, enabled or run.";
             activity.Complete(HostOperationOutcome.Completed);
         }
         finally

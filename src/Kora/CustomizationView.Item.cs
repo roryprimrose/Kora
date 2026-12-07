@@ -144,7 +144,7 @@ internal sealed partial class CustomizationView
 
         powerShellWarning.Children.Add(new TextBlock
         {
-            Text = "This skill needs PowerShell, which isn't ready yet.",
+            Text = "This skill needs PowerShell, which is not ready. Open Readiness and use the PowerShell actions menu to check or prepare built-in skill setup.",
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
             [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraWarningBrush"),

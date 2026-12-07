@@ -151,7 +151,7 @@ public sealed partial class MainViewModel
         }
         if (webPageGet is null)
         {
-            ShowFailure("Web-page retrieval is unavailable.", "The host retrieval action is not composed.");
+            ShowFailure("Web-page retrieval is unavailable.", "Web-page retrieval isn't available in this app instance. There is no available setup action here.");
             return;
         }
         if (!IsHostInputEligible || IsBusy || IsWebPageRetrievalActive)
@@ -266,7 +266,7 @@ public sealed partial class MainViewModel
             RetireWebResultDetails();
             if (canReport && !disposed && !IsResponseInteractionPending)
             {
-                ShowFailure("Web page was not retrieved.", exception.Message);
+                ShowFailure("Web page was not retrieved.", "The cause is unknown. No safe recovery is currently available from this message.");
             }
         }
         finally

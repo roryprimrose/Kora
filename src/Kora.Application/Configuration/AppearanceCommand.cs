@@ -7,7 +7,7 @@ public sealed record AppearanceCommand(AppearanceCommandOperation Operation,
     AppearanceOptionDescriptor? Descriptor = null, AppearanceValue? Value = null, string? Error = null,
     int? ReaderTextScaleAdjustment = null)
 {
-    public const string Syntax = "Use list appearance settings, get/status <appearance.id>, set <appearance.id> to <value>, or reset <appearance.id>. The listed spoken name also works instead of the ID. Integers use the listed units, theme is system/light/dark, and booleans are true/false. Reset affects only that option.";
+    public const string Syntax = "Use list appearance settings, get/status <settings.appearance.group.setting>, set <settings.appearance.group.setting> to <value>, or reset <settings.appearance.group.setting>. The listed spoken name also works instead of the ID. Integers use the listed units, theme is system/light/dark, and booleans are true/false. Reset affects only that option.";
 
     public static AppearanceCommand? Parse(string transcript, string assistantName)
     {
@@ -19,10 +19,15 @@ public sealed record AppearanceCommand(AppearanceCommandOperation Operation,
             text = text[name.Length..].TrimStart(' ', ',', '\t');
         }
         if (!text.StartsWith("list appearance", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("list settings.appearance.", StringComparison.OrdinalIgnoreCase)
             && !text.StartsWith("get appearance", StringComparison.OrdinalIgnoreCase)
             && !text.StartsWith("status appearance", StringComparison.OrdinalIgnoreCase)
             && !text.StartsWith("set appearance", StringComparison.OrdinalIgnoreCase)
-            && !text.StartsWith("reset appearance", StringComparison.OrdinalIgnoreCase))
+            && !text.StartsWith("reset appearance", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("get settings.appearance.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("status settings.appearance.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("set settings.appearance.", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("reset settings.appearance.", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -52,7 +57,7 @@ public sealed record AppearanceCommand(AppearanceCommandOperation Operation,
             || string.Equals(item.SpokenName, target, StringComparison.OrdinalIgnoreCase));
         if (descriptor is null)
         {
-            return new(AppearanceCommandOperation.Clarify, Error: "Choose an exact admitted appearance ID. " + Syntax);
+            return new(AppearanceCommandOperation.Clarify, Error: "Choose one of the listed appearance setting IDs. " + Syntax);
         }
         if (string.Equals(operation, "get", StringComparison.OrdinalIgnoreCase)
             || string.Equals(operation, "status", StringComparison.OrdinalIgnoreCase))
@@ -82,9 +87,11 @@ public sealed record AppearanceCommand(AppearanceCommandOperation Operation,
                     AppearanceOptionRegistry.Validate(descriptor.Option, value);
                     return new(AppearanceCommandOperation.Set, descriptor, value);
                 }
-                catch (ArgumentOutOfRangeException exception)
+                catch (ArgumentOutOfRangeException)
                 {
-                    return new(AppearanceCommandOperation.Clarify, descriptor, Error: exception.Message);
+                    return new(AppearanceCommandOperation.Clarify, descriptor,
+                        Error: FormattableString.Invariant(
+                            $"The value for {descriptor.Description} must be an integer from {descriptor.Minimum} to {descriptor.Maximum} {descriptor.Units}. ") + Syntax);
                 }
             }
         }

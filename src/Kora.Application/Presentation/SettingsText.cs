@@ -111,13 +111,13 @@ internal static class SettingsText
         ? (mode switch
         {
             SpeechTextMode.Off => "Captions are off. ",
-            SpeechTextMode.CurrentSentence => "Current sentence requested. Captions are unavailable without exact-profile qualified alignment; the complete answer remains visual. ",
-            _ => "Show the words Kora speaks. ",
+            SpeechTextMode.CurrentSentence => "Current sentence captions are requested. They require verified sentence timing for the selected playback profile; otherwise the complete answer remains on screen. Choose Show spoken words in the Speech captions setting to use whole-utterance captions. ",
+            _ => "Show the words I speak. ",
         }) + Source(state.Source)
             + " Word emphasis saved: " + (state.SavedCaptionOptions is { } savedCaption
                 ? savedCaption.WordEmphasis ? "on" : "off" : "not saved")
             + "; effective preference: " + (state.EffectiveCaptionOptions?.WordEmphasis == true ? "on" : "off")
-            + ". Actual emphasis requires qualified source alignment; unavailable profiles keep ordinary text."
+            + ". Word emphasis needs verified timing for the selected voice and playback profile. Without it, captions keep ordinary text."
         : Unavailable(state.Recovery);
 
     public static string Describe(ProviderProfileConfigurationState state)
@@ -129,8 +129,8 @@ internal static class SettingsText
                 ? Describe(profile)
                 : "No model is ready to use with these settings."
                     + (state.Desired?.For(service) is { } retained
-                        ? " Saved choice retained: " + Describe(retained) + " Refresh or explicitly select another model; no replacement was made."
-                        : " Choose a current advertised model when the service is available."))
+                        ? " Your saved choice is kept: " + Describe(retained) + " Use Refresh in Default service and model's actions menu, or choose another model. No replacement was selected."
+                        : " Choose a model from the current list when the service is available."))
             + " " + Source(state.Saved is null ? "default" : "saved");
     }
 
@@ -158,6 +158,6 @@ internal static class SettingsText
     };
 
     private static string Unavailable(string? recovery) =>
-        "Setting unavailable."
-        + (string.IsNullOrWhiteSpace(recovery) ? " Refresh to check again." : " " + recovery);
+        "This setting could not be used."
+        + (string.IsNullOrWhiteSpace(recovery) ? " The cause and a safe recovery action are not known for this state." : " " + recovery);
 }

@@ -10,20 +10,20 @@ public sealed class WindowsSpeechRateCommandTests
 {
     [Theory]
     [InlineData("list rate settings", AppearanceCommandOperation.List)]
-    [InlineData("Nova, get speech.windows-rate", AppearanceCommandOperation.Get)]
-    [InlineData("Nova status speech.windows-rate", AppearanceCommandOperation.Get)]
-    [InlineData("reset speech.windows-rate", AppearanceCommandOperation.Reset)]
-    [InlineData("set speech.windows-rate to -10", AppearanceCommandOperation.Set)]
-    [InlineData("set speech.windows-rate to 10", AppearanceCommandOperation.Set)]
+    [InlineData("Nova, get settings.speech-audio.output.windows-rate", AppearanceCommandOperation.Get)]
+    [InlineData("Nova status settings.speech-audio.output.windows-rate", AppearanceCommandOperation.Get)]
+    [InlineData("reset settings.speech-audio.output.windows-rate", AppearanceCommandOperation.Reset)]
+    [InlineData("set settings.speech-audio.output.windows-rate to -10", AppearanceCommandOperation.Set)]
+    [InlineData("set settings.speech-audio.output.windows-rate to 10", AppearanceCommandOperation.Set)]
     [InlineData("list rate", AppearanceCommandOperation.Clarify)]
-    [InlineData("get speech.windows-rate.extra", AppearanceCommandOperation.Clarify)]
-    [InlineData("status speech.windows-rate extra", AppearanceCommandOperation.Clarify)]
-    [InlineData("reset speech.windows-rate extra", AppearanceCommandOperation.Clarify)]
-    [InlineData("set speech.windows-rate", AppearanceCommandOperation.Clarify)]
+    [InlineData("get settings.speech-audio.output.windows-rate.extra", AppearanceCommandOperation.Clarify)]
+    [InlineData("status settings.speech-audio.output.windows-rate extra", AppearanceCommandOperation.Clarify)]
+    [InlineData("reset settings.speech-audio.output.windows-rate extra", AppearanceCommandOperation.Clarify)]
+    [InlineData("set settings.speech-audio.output.windows-rate", AppearanceCommandOperation.Clarify)]
     [InlineData("speak faster please", AppearanceCommandOperation.Clarify)]
     [InlineData("speak slower by 2", AppearanceCommandOperation.Clarify)]
     [InlineData("speak faster\n", AppearanceCommandOperation.Clarify)]
-    [InlineData("speak slower and reset speech.windows-rate", AppearanceCommandOperation.Clarify)]
+    [InlineData("speak slower and reset settings.speech-audio.output.windows-rate", AppearanceCommandOperation.Clarify)]
     public void Exact_current_name_grammar_is_local(string input, AppearanceCommandOperation operation)
     {
         WindowsSpeechRateCommand.Parse(input, "Nova")!.Operation.Should().Be(operation);
@@ -69,8 +69,8 @@ public sealed class WindowsSpeechRateCommandTests
     [Fact]
     public void Bounded_input_controls_and_complete_result_size_fail_explicitly()
     {
-        WindowsSpeechRateCommand.Parse("get speech.windows-rate\n", "Nova")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
-        WindowsSpeechRateCommand.Parse("set speech.windows-rate to " + new string('1', SessionCommand.MaximumInputBytes), "Nova")!
+        WindowsSpeechRateCommand.Parse("get settings.speech-audio.output.windows-rate\n", "Nova")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
+        WindowsSpeechRateCommand.Parse("set settings.speech-audio.output.windows-rate to " + new string('1', SessionCommand.MaximumInputBytes), "Nova")!
             .Operation.Should().Be(AppearanceCommandOperation.Clarify);
         var state = new WindowsSpeechRateState(new(1), new(1), SpeechProviderIds.Windows, SpeechRateSupport.WindowsNative, 1, "saved", 1, null);
         var result = WindowsSpeechRateState.Serialize(state, 2, "saved");

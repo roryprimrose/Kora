@@ -60,7 +60,7 @@ public sealed partial class MainViewModel
         {
             MemoryCommandFailed(logger, exception.GetType().Name);
             if (disposed || !IsHostInputEligible) { return; }
-            ShowFailure("Memory command not confirmed.", exception.Message
+            ShowFailure("Memory command not confirmed.", "The cause is unknown."
                 + " Refresh the exact session/identity/revision after resolving privacy, ownership, call or storage gates."
                 + " A mutation may have committed before a receipt failure; no rollback or automatic retry is claimed.");
         }

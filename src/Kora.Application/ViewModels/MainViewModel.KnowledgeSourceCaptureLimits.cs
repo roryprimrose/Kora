@@ -18,13 +18,13 @@ public sealed partial class MainViewModel
             || !isAssistantNameAvailable && commandRouter.IsActivationPrefixed(text, AssistantName)
             || input.Origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(text))
         {
-            ReportHostInteractionFailure($"Kora can't change source limits right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking.");
+            ReportHostInteractionFailure($"{AssistantName} can't change source limits right now. Finish any open question, then type the request or start with \"{AssistantName}\" when speaking.");
             return;
         }
         if (command.Invalid || KnowledgeSourceCaptureLimitsRequested is not { } route)
         {
             ReportHostInteractionFailure(command.Invalid
-                ? "Kora didn't recognise that. Use source capture limits get, lower or reset followed by the source name in quotes, or source capture limits confirm or cancel. Lower also needs three numbers: files, bytes per file and total bytes."
+                ? $"{AssistantName} didn't recognise that. Use source capture limits get, lower or reset followed by the source name in quotes, or source capture limits confirm or cancel. Lower also needs three numbers: files, bytes per file and total bytes."
                 : "Source limits can't be changed right now. Nothing was changed.");
             return;
         }

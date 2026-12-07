@@ -22,10 +22,10 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetMarkdownDisplayCommand { get; private set; } = null!;
     public AsyncCommand ConfirmMarkdownDisplayCommand { get; private set; } = null!;
     public AsyncCommand CancelMarkdownDisplayCommand { get; private set; } = null!;
-    public string MarkdownDisplayStatus => markdownDisplay?.Description ?? "Markdown display preferences are not composed; no saved default is applied.";
+    public string MarkdownDisplayStatus => markdownDisplay?.Description ?? "Markdown display settings aren't available in this app instance, so no saved default is applied. There is no available setup action here.";
 
     /// <summary>A plain note for Settings, shown only while the setting can't be used; the dropdown shows its value.</summary>
-    public string? MarkdownDisplayNote => markdownDisplay?.Current is null ? "This setting isn't available right now." : null;
+    public string? MarkdownDisplayNote => markdownDisplay?.Current is null ? "This setting isn't available in this app instance. There is no available setup action here." : null;
     public string MarkdownDisplayReviewText => markdownDisplayReview?.Description ?? "No Markdown display change is awaiting confirmation.";
     public bool CanControlMarkdownDisplay => markdownDisplay is not null && !disposed && !markdownDisplayActive
         && IsCallMutationHostEligible && CanRevealPrivatePresentation && !IsResponseInteractionPending && !IsBusy && CanEnterRetainedAnswerRead;
@@ -89,7 +89,7 @@ public sealed partial class MainViewModel
                 (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
             || initiator == SecurityAuditInitiator.LocalUser && !native())
         {
-            Transcript = "Markdown preference unavailable: use original input in the current owning unlocked host with no active task, dictation or pending question/approval. Nothing was answered or cancelled.";
+            Transcript = "To change Markdown display, use the unlocked window that owns this request. Finish the current task, dictation, question or approval first. Nothing was answered or cancelled.";
             return;
         }
         if (command.Operation == MarkdownDisplayCommand.OperationType.Invalid)
@@ -97,7 +97,7 @@ public sealed partial class MainViewModel
         if (command.Operation == MarkdownDisplayCommand.OperationType.Cancel)
         {
             CancelMarkdownDisplayReview();
-            Transcript = "Markdown preference review cancelled. No preference write or other interaction was cancelled.";
+            Transcript = "Markdown display review cancelled. No setting was saved and no other interaction was cancelled.";
             return;
         }
         var service = markdownDisplay!;
@@ -149,7 +149,8 @@ public sealed partial class MainViewModel
             CancelMarkdownDisplayReview();
             ApplicationLog.Error(logger, exception, "Controlling reviewed Markdown display preference");
             if (!disposed)
-            { Transcript = "Markdown preference not confirmed. " + exception.Message + " Inspect saved state and audit before explicit recovery; no automatic retry."; }
+            { ReportTranscriptFeedback("Markdown preference not confirmed. " + "The cause is unknown." + " Inspect saved state and audit before explicit recovery; no automatic retry.",
+                actions: [new(ResponseActionKind.OpenSettings, "Open Markdown display", "settings.responses.presentation.markdown-display")]); }
         }
         finally { markdownDisplayActive = false; if (!disposed) { NotifyMarkdownDisplay(); } }
     }

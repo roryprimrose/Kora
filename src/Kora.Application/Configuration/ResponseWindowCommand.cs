@@ -6,11 +6,11 @@ public sealed record ResponseWindowCommand(
     AppearanceCommandOperation Operation, ResponseWindowOption? Option = null, bool? Value = null,
     ResponseWindowTopmostMode? TopmostMode = null, EscapeHidesKoraMode? EscapeHides = null)
 {
-    public const string AlwaysShowId = "response-window.always-show";
-    public const string TopmostId = "response-window.topmost";
-    public const string EscapeHidesId = "response-window.escape-hides";
-    public const string Syntax = "list response window settings | get/status response-window.always-show or response-window.topmost | "
-        + "set response-window.always-show to true/false | set response-window.topmost to never/compact/expanded/always | reset <exact ID>. "
+    public const string AlwaysShowId = "settings.appearance.response-window.always-show";
+    public const string TopmostId = "settings.appearance.response-window.topmost";
+    public const string EscapeHidesId = "settings.appearance.response-window.escape-hides";
+    public const string Syntax = "list response window settings | get/status settings.appearance.response-window.always-show or settings.appearance.response-window.topmost | "
+        + "set settings.appearance.response-window.always-show to true/false | set settings.appearance.response-window.topmost to never/compact/expanded/always | reset <exact ID>. "
         + "Topmost true/false remain aliases for always/never. Spoken targets: response window always show, response window topmost. "
         + "Natural commands: keep responses visible | allow responses to hide | keep response window on top | stop keeping response window on top. "
         + "get/status/reset response-window.escape-hides | set response-window.escape-hides to never/chat-window/workbench/both. "
@@ -20,6 +20,8 @@ public sealed record ResponseWindowCommand(
     private static readonly string[] ReservedPrefixes =
     [
         "list response window", "get response-window", "status response-window", "set response-window", "reset response-window",
+        "get " + AlwaysShowId, "status " + AlwaysShowId, "set " + AlwaysShowId, "reset " + AlwaysShowId,
+        "get " + TopmostId, "status " + TopmostId, "set " + TopmostId, "reset " + TopmostId,
         "get response window", "status response window", "set response window", "reset response window",
         "keep responses", "allow responses", "keep response window", "stop keeping response window",
         "get escape hides kora", "status escape hides kora", "set escape hides kora", "reset escape hides kora",

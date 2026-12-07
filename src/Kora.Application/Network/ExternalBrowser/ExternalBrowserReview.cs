@@ -36,15 +36,15 @@ public sealed class ExternalBrowserReview
     public string VoiceReadback => (IsIssueReport && Destination.Address.AbsolutePath.EndsWith("/issues/new", StringComparison.Ordinal)
         ? Kora.Application.Diagnostics.GitHubExceptionReport.NewIssueVoiceReadback
         : $"Exact ASCII HTTPS destination: {Destination.ExactAddress}. "
-            + $"Host: {Destination.Address.IdnHost}. Opens outside Kora. {Disclosure}")
+            + $"Host: {Destination.Address.IdnHost}. Opens outside this app. {Disclosure}")
         + (IsIssueReport
             ? " Say exception report confirm to open once, or exception report cancel."
             : " Say confirm external browser to open this exact destination once, or cancel external browser.");
     public const string Disclosure = "External website. Open this exact HTTPS destination once in the Windows registered browser. "
         + "Your external browser's identity, signed-in accounts, cookies, permissions and networking are user/browser-managed, "
         + "not protected by Kora's embedded sandbox. The website may receive IP, device and browser metadata and URL parameters. "
-        + "No conversation, clipboard or page text is sent by Kora. This does not read, scrape or summarise the page. "
-        + "Kora cannot stop or close the external browser or its background requests, including on lock, cancellation or privacy closure.";
+        + "I do not send conversation, clipboard or page text. This does not read, scrape or summarise the page. "
+        + "I cannot stop or close the external browser or its background requests, including on lock, cancellation or privacy closure.";
     internal WebResultSnapshot? Snapshot { get; }
     public FinalDocumentNavigationRequest? FinalSource { get; }
     internal Func<bool> Current { get; }

@@ -136,7 +136,7 @@ public sealed partial class MainViewModelTests
         fixture.WindowActions.Clear();
         var before = fixture.TextToSpeech.OutputEnumerationCalls;
         var present = typeof(MainViewModel).GetMethod("ShowInformation", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        present.Invoke(fixture.ViewModel, ["Original response", "Must not replace the output error.", true]);
+        present.Invoke(fixture.ViewModel, ["Original response", "Must not replace the output error.", true, null]);
         (await fixture.ViewModel.ResponseOutputUpdate).Should().BeFalse();
         var speak = typeof(MainViewModel).GetMethod("SpeakCurrentResponseAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
 

@@ -220,7 +220,7 @@ public sealed partial class MainViewModelTests
             PreapprovedUriCommand.Parse(opener, "Kora").Should().BeNull();
             Kora.Application.Skills.OwnedSkillAuthoringCommand.Parse(opener, "Kora").Should().BeNull();
             foreach (var prefix in new[] { "use", "make", "switch this chat to", "pin", "unpin", "allow",
-                "never allow", "deny", "choose another folder", "find text", "speech.input", "add a", "add an", "create",
+                "never allow", "deny", "choose another folder", "find text", "settings.speech-audio.input.components", "add a", "add an", "create",
                 "add preapproved address", "remove preapproved address", "create a skill that", "owned skill request:",
                 "owned skill create", "owned skill input purpose:", "owned skill workflow" })
             { PickerOpenerCommand.Parse(prefix + " " + opener).Should().BeNull(); }

@@ -162,7 +162,7 @@ internal sealed partial class NamedSkillInvocationController(
         {
             try { await CloseAndWait(); }
             catch (Exception exception) when (exception is not OutOfMemoryException)
-            { UseFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure("Kora couldn't confirm the skill closed cleanly."); }
+            { UseFailed(logger, exception.GetType().Name); main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm the skill closed cleanly."); }
             return;
         }
         if (!active.IsCompleted || !Eligible()) { return; }
@@ -195,8 +195,8 @@ internal sealed partial class NamedSkillInvocationController(
             if (ReferenceEquals(window, opened) && main.CanRevealPrivatePresentation)
             {
                 opened.Choices.ItemsSource = null;
-                opened.Status.Text = "Lookup or exact use unavailable, expired, changed, cancelled or unconfirmed. "
-                    + "No successful empty lookup, fallback or replay is claimed. Inspect again; check the exact conversation before retrying use.";
+                opened.Status.Text = "Skill lookup or use is unavailable, expired, changed, cancelled or could not be confirmed. "
+                    + "No empty lookup, replacement source or repeat is confirmed. Inspect again, and check the original conversation before a fresh use review.";
             }
         }
         finally
@@ -225,7 +225,7 @@ internal sealed partial class NamedSkillInvocationController(
                 using var questionContinuation = original!.Questions?.Open();
                 var accepted = await (questions ?? throw new InvalidOperationException("Spoken read consent is not bound."))
                     .ConfirmSkillReadAsync(opened.Owner, name,
-                        "all bounded saved owned packages and the SKILL.md files in every already registered shared root. "
+                        "all saved owned packages within the read limits, and the SKILL.md files in every already registered shared root. "
                         + "No references, new roots or other context are read", Eligible, token);
                 if (accepted is null)
                 { opened.Status.Text = "Read consent cancelled or expired. No skill files were read."; return; }

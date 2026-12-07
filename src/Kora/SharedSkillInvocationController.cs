@@ -250,7 +250,7 @@ internal sealed partial class SharedSkillInvocationController(
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 UseFailed(logger, exception.GetType().Name);
-                main.ReportHostInteractionFailure("Kora couldn't confirm the skill closed cleanly.");
+                main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm the skill closed cleanly.");
             }
             return;
         }
@@ -260,7 +260,7 @@ internal sealed partial class SharedSkillInvocationController(
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 UseFailed(logger, exception.GetType().Name);
-                main.ReportHostInteractionFailure("Kora couldn't confirm it stopped answering about the tool result.");
+                main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm it stopped answering about the tool result.");
             }
             return;
         }
@@ -285,7 +285,7 @@ internal sealed partial class SharedSkillInvocationController(
             catch (Exception joinFailure) when (joinFailure is not OutOfMemoryException)
             { UseFailed(logger, joinFailure.GetType().Name); }
             if (window is { } opened)
-            { opened.Clear(); opened.Status.Text = "Unavailable, cancelled or unconfirmed. Inspect the target conversation before any fresh review; no automatic retry."; }
+            { opened.Clear(); opened.Status.Text = "This skill use is unavailable, cancelled or could not be confirmed. Inspect the target conversation before a fresh review. Nothing will repeat automatically."; }
         }
         finally
         {
@@ -348,7 +348,7 @@ internal sealed partial class SharedSkillInvocationController(
             if (!Exact()) { invocation.Dispose(); invocation = null; return; }
             opened.Confirmation.Text = $"{opened.Instructions.Text}\n\nTARGET {selection.Authority.SessionId.Value:D}\nORIGINAL REQUEST\n{invocation.Body}";
             opened.Confirm.IsEnabled = true;
-            opened.Status.Text = "Confirm this exact skill, original request and target. Only a retained answer or truthful terminal failure completes the invocation.";
+            opened.Status.Text = "Confirm this exact skill, original request and target. The run is complete only when its genuine answer or accurate final failure is saved in that conversation.";
         }
         else if (string.Equals(action, "Invoke", StringComparison.Ordinal))
         {

@@ -36,7 +36,7 @@ internal sealed partial class SessionsViewModel
             catch (InvalidDataException exception)
             {
                 InvalidateListSearch();
-                status = "Kora couldn't sort this page: " + exception.Message + " Search again to fix it.";
+                status = $"{AssistantNameDisplay.Current.Name} couldn't sort this page: " + exception.Message + " Search again to fix it.";
                 Failure(logger, exception.GetType().Name);
             }
             Notify();

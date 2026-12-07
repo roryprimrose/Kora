@@ -61,7 +61,7 @@ internal sealed partial class SessionsViewModel
             PublishConversationCompletion(receipt.Message);
         }
         conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
-            ? "Kora tried again but didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            ? $"{AssistantNameDisplay.Current.Name} tried again but didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
             : string.Empty;
     }, submission: true);
 

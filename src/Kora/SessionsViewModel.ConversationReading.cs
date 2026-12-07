@@ -79,7 +79,7 @@ internal sealed partial class SessionsViewModel
         conversationTailRevision++;
         RememberUnsent();
         var readStatus = conversationHeld
-            ? "Kora isn't sure whether your last message was sent. Check the conversation before you send it again."
+            ? $"{AssistantNameDisplay.Current.Name} isn't sure whether your last message was sent. Check the conversation before you send it again."
             : string.Empty;
         if (conversationHeld) { conversationStatus = readStatus; }
         else { SetRoutineConversationStatus(readStatus); }

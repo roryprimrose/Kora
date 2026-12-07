@@ -81,8 +81,8 @@ Seconds inputs share number-only fields and visible spin buttons, with units in 
 
 For local Debug UI validation, the host supports
 [process-local presentation overrides](User_Configuration.md#debug-only-process-local-ui-overrides).
-Launch with `--response-window.always-show=true` to show the
-session after startup and keep it visible while the desktop tool is activated.
+Launch with `--settings.appearance.response-window.always-show=true` to show the
+Chat window after startup and keep it visible while the desktop tool is activated.
 This never persists the visibility change and never overrides explicit hide,
 privacy, ownership or output policy. Release rejects the argument.
 

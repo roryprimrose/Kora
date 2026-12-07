@@ -151,8 +151,8 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                 ProviderSignInRejectedException rejected => rejected.Message + again,
                 TimeoutException => "The code expired." + again,
                 IOException => "Windows Credential Manager couldn't save the sign-in." + again,
-                _ when approved => "GitHub approved Kora, but the GitHub Copilot CLI couldn't finish setup." + again,
-                _ => "Kora couldn't reach GitHub to sign in. Check your internet connection." + again,
+                _ when approved => "GitHub approved the registered Kora GitHub App, but the GitHub Copilot CLI couldn't finish setup." + again,
+                _ => $"{AssistantNameDisplay.Current.Name} could not finish signing in to GitHub Copilot. The cause is unknown. Nothing was saved. Check the account status before starting a new Sign in with GitHub.",
             };
         }
         var signIn = new AsyncCommand(async () =>
@@ -181,17 +181,17 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                 var address = pending.VerificationUri.AbsoluteUri;
                 status.Text = (copied, opened) switch
                 {
-                    (true, true) => "Code copied. Paste it on the GitHub page that opened, then approve Kora.",
-                    (true, false) => "Code copied. Go to " + address + ", paste it, then approve Kora.",
-                    (false, true) => "Enter this code on the GitHub page that opened, then approve Kora.",
-                    _ => "Go to " + address + ", enter this code, then approve Kora.",
+                    (true, true) => "Code copied. Paste it on the GitHub page that opened, then approve the registered Kora GitHub App.",
+                    (true, false) => "Code copied. Go to " + address + ", paste it, then approve the registered Kora GitHub App.",
+                    (false, true) => "Enter this code on the GitHub page that opened, then approve the registered Kora GitHub App.",
+                    _ => "Go to " + address + ", enter this code, then approve the registered Kora GitHub App.",
                 } + expires;
                 void Approved() => Dispatcher.UIThread.Post(() =>
                 {
                     if (!live()) { return; }
                     approved = true;
                     code.IsVisible = codeActions.IsVisible = false;
-                    status.Text = "GitHub approved Kora. Finishing setup…";
+                    status.Text = "GitHub approved the registered Kora GitHub App. Finishing setup…";
                     main.PublishCopilotSignInPhase(CopilotSignInPhase.Finishing);
                 });
                 var completing = admission.RunObservedAsync(RequestOrigin.LocalUi, live, async ct =>
@@ -221,14 +221,14 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         {
             if (pending is null || !live()) { return; }
             status.Text = await TryCopyAsync(code, pending.UserCode, live)
-                ? "Code copied. Paste it on the GitHub page, then approve Kora."
-                : "Kora couldn't copy the code. Select it and copy it, then enter it at " + pending.VerificationUri.AbsoluteUri + ".";
+                ? "Code copied. Paste it on the GitHub page, then approve the registered Kora GitHub App."
+                : $"{AssistantNameDisplay.Current.Name} couldn't copy the code. Select it and copy it, then enter it at " + pending.VerificationUri.AbsoluteUri + ".";
         }, Failure);
         openGitHub.Command = new AsyncCommand(async () =>
         {
             if (pending is null || !live()) { return; }
             if (!await TryOpenAsync(pending, live, token) && live())
-            { status.Text = "Kora couldn't open your browser. Go to " + pending.VerificationUri.AbsoluteUri + " and enter the code."; }
+            { status.Text = $"{AssistantNameDisplay.Current.Name} couldn't open your browser. Go to " + pending.VerificationUri.AbsoluteUri + " and enter the code."; }
         }, Failure);
         Refresh();
         start = Start;
@@ -281,7 +281,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 SetupFailed(logger, exception.GetType().Name);
-                status.Text = "Kora couldn't finish signing out. Copilot use has stopped; the saved sign-in may still be on this computer. Try again.";
+                status.Text = $"{AssistantNameDisplay.Current.Name} couldn't finish signing out. Copilot use has stopped; the saved sign-in may still be on this computer. Try again.";
             }
         };
         var authorizations = new Button { Content = "Open GitHub app authorizations", IsEnabled = browser is not null };
@@ -289,7 +289,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         {
             var outcome = await browser!.LaunchAsync(ExternalBrowserDestination.Validate(AuthorizationsAddress)!, live, token);
             if (outcome != ExternalBrowserLaunchOutcome.Accepted && live())
-            { status.Text = "Kora couldn't open your browser. Go to " + AuthorizationsAddress + "."; }
+            { status.Text = $"{AssistantNameDisplay.Current.Name} couldn't open your browser. Go to " + AuthorizationsAddress + "."; }
         }, exception => SetupFailed(logger, exception.GetType().Name));
         var cancel = new Button { Content = "Cancel" };
         cancel.Click += (_, _) => Close();
@@ -330,7 +330,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             SetupFailed(logger, exception.GetType().Name);
-            main.ReportHostInteractionFailure("Kora couldn't confirm Copilot sign-in stopped. Sign-in stays unavailable until it finishes stopping.");
+            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm Copilot sign-in stopped. Sign-in stays unavailable until it finishes stopping.");
         }
         finally
         {

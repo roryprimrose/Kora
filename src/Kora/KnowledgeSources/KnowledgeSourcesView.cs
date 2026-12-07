@@ -236,7 +236,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         review.Children.Clear();
         review.Children.Add(new TextBlock
         {
-            Text = "Check these files before Kora reads them. This expires in 2 minutes.\n" + exact.Metadata.CanonicalPath
+            Text = $"Check these files before {AssistantNameDisplay.Current.Name} reads them. This expires in 2 minutes.\n" + exact.Metadata.CanonicalPath
                 + $"\n{DescribeScope(exact.Metadata.Scope)}. "
                 + $"Limits: {exact.Metadata.CaptureLimits.MaximumFiles} files, {exact.Metadata.CaptureLimits.MaximumFileBytes} bytes each, "
                 + $"{exact.Metadata.CaptureLimits.MaximumCombinedBytes} bytes in total. "
@@ -356,7 +356,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         review.Children.Add(new TextBlock
         {
             Text = $"Remove '{source.Name}'?\n{source.Folder.CanonicalPath}\n"
-                + $"Kora deletes its saved copy ({source.StoredBytes} bytes) and the limits you set for this source. "
+                + $"{AssistantNameDisplay.Current.Name} deletes its saved copy ({source.StoredBytes} bytes) and the limits you set for this source. "
                 + "Your original files aren't changed. The source stops being used straight away. "
                 + "If removal doesn't finish, the source stays unusable and you can try again. This expires in 2 minutes.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
@@ -394,10 +394,10 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         LocalFileSearchOutcome.Matched => $"Found {Count(excerpts, "matching excerpt")}."
             + (truncated ? " There are more matches than can be shown." : string.Empty),
         LocalFileSearchOutcome.NoMatch => "No matches.",
-        LocalFileSearchOutcome.InvalidQuery => "Kora can't search for that. Try different words.",
+        LocalFileSearchOutcome.InvalidQuery => $"{AssistantNameDisplay.Current.Name} can't search for that. Try different words.",
         LocalFileSearchOutcome.Stale => "The source changed. Open it again, then search.",
         LocalFileSearchOutcome.Denied => "Searching this source isn't allowed right now.",
-        LocalFileSearchOutcome.Busy => "Kora is busy. Try again shortly.",
+        LocalFileSearchOutcome.Busy => $"{AssistantNameDisplay.Current.Name} is busy. Try again shortly.",
         LocalFileSearchOutcome.Cancelled => "Search cancelled.",
         _ => "Search isn't available right now.",
     };

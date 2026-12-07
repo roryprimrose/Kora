@@ -120,7 +120,7 @@ internal sealed partial class SessionsViewModel
                 else if (submitted.Stop == ConversationStopOutcome.NotStopped)
                 {
                     // The running answer continues first, so this stays visible rather than routine.
-                    conversationStatus = "Your message is queued, but Kora couldn't stop the current answer. "
+                    conversationStatus = $"Your message is queued, but {AssistantNameDisplay.Current.Name} couldn't stop the current answer. "
                         + "That answer finishes first; choose Stop to cancel it.";
                 }
                 else
@@ -156,13 +156,13 @@ internal sealed partial class SessionsViewModel
             if (PresentLive())
             {
                 conversationHeld |= exception is ConversationSubmissionUnconfirmedException;
-                conversationStatus = "Kora isn't sure whether your message was sent: " + exception.Message
+                conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether your message was sent: " + exception.Message
                     + " If it wasn't, it's still in the message box. Check the conversation before sending it again.";
             }
             else if (!sourceAccepted && !closed && access.CanInspect && access.ControlRevision == control && selected == target)
             {
                 conversationHeld = true;
-                conversationStatus = "You changed sessions before Kora finished sending. The message is kept with its original session; check that conversation before sending again.";
+                conversationStatus = $"You changed sessions before {AssistantNameDisplay.Current.Name} finished sending. The message is kept with its original session; check that conversation before sending again.";
                 RememberUnsent();
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
@@ -176,8 +176,8 @@ internal sealed partial class SessionsViewModel
 
     private static string TerminalConversationStatus(ConversationSubmissionReceipt receipt) =>
         receipt.Message.AssistantResponse is null
-            ? "Kora didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
-            : "Kora answered your message.";
+            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            : $"{AssistantNameDisplay.Current.Name} answered your message.";
 
     /// <summary>A turn that produced its answer is routine; one without an answer stays visible in the chat.</summary>
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
@@ -213,7 +213,7 @@ internal sealed partial class SessionsViewModel
             else
             {
                 conversationHeld = true;
-                conversationStatus = "Kora isn't sure how your last message ended. Check the conversation before sending it again.";
+                conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure how your last message ended. Check the conversation before sending it again.";
             }
             NotifyConversation();
         }
@@ -299,7 +299,7 @@ internal sealed partial class SessionsViewModel
         if (live())
         {
             pendingClearText = Encoding.UTF8.GetString(SessionCommandResult.Serialize(
-                new(result.Outcome, "Result for each message. Messages Kora isn't sure about may still be waiting.")
+                new(result.Outcome, $"Result for each message. Messages {AssistantNameDisplay.Current.Name} isn't sure about may still be waiting.")
                 { PendingClearResult = result }));
         }
     });
@@ -325,7 +325,7 @@ internal sealed partial class SessionsViewModel
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Failure(logger, exception.GetType().Name);
-            if (Live()) { conversationStatus = "Kora isn't sure whether that change to waiting messages worked: " + exception.Message + " Refresh to check before trying again."; }
+            if (Live()) { conversationStatus = $"{AssistantNameDisplay.Current.Name} isn't sure whether that change to waiting messages worked: " + exception.Message + " Refresh to check before trying again."; }
         }
         finally { changingPendingConversation = false; NotifyConversation(); }
     }

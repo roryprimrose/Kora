@@ -39,7 +39,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var details = new DetailPresentationConfigurationService(preferences, admission, audit, f.Time);
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
-            var adapter = new SummaryAnswerAdapter(value is null ? "reset responses.detail-presentation" : "set responses.detail-presentation to " + value);
+            var adapter = new SummaryAnswerAdapter(value is null ? "reset settings.responses.presentation.detail-presentation" : "set settings.responses.presentation.detail-presentation to " + value);
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             model.BindDetailPresentationSuggestions((message, eligible, validate, token) =>
@@ -126,7 +126,7 @@ public sealed partial class SessionsConversationTests
             var audit = new AuditLog();
             var details = new DetailPresentationConfigurationService(preferences, admission, audit, f.Time);
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
-            await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set responses.detail-presentation to OpenAutomatically"));
+            await using var composed = new Composition(f, adapter: new SummaryAnswerAdapter("set settings.responses.presentation.detail-presentation to OpenAutomatically"));
             var model = composed.Model;
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -46,7 +46,7 @@ public sealed partial class MainViewModelTests
         await Run("decrease reader text scale by 100 percentage points");
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(75);
         await Run("get reader text scale");
-        fixture.ViewModel.ResponseBody.Should().Contain("appearance.reader-text-scale = 75 percent").And.Contain("Saved preference");
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.appearance.theme-and-reading.reader-text-scale = 75 percent").And.Contain("Saved preference");
         await Run("reset reader text scale");
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(100);
         await Run("reset reader text scale");

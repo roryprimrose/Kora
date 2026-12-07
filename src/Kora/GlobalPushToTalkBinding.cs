@@ -30,7 +30,7 @@ internal sealed class GlobalPushToTalkBinding : IDisposable
         this.hotkey = hotkey;
         gesture = new(main, tapToTalk: true, static () => { }, time,
             "The push-to-talk shortcut couldn't start listening. Try again.",
-            "Kora couldn't confirm it stopped listening when the push-to-talk shortcut finished.");
+            $"{AssistantNameDisplay.Current.Name} couldn't confirm it stopped listening when the push-to-talk shortcut finished.");
         hotkey.HoldChanged += OnHoldChanged;
         hotkey.Failed += OnNativeFailure;
         main.PropertyChanged += OnMainChanged;

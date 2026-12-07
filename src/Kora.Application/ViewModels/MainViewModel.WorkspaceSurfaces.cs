@@ -103,7 +103,7 @@ public sealed partial class MainViewModel
     {
         if (command.Target == WorkspaceSurfaceTarget.Invalid)
         {
-            ReportHostInteractionFailure("Kora didn't recognise that. Try one of these: "
+            ReportHostInteractionFailure($"{AssistantName} didn't recognise that. Try one of these: "
                 + string.Join(", ", WorkspaceSurfaceCommand.FixedPhrases) + ".");
             return;
         }
@@ -157,7 +157,7 @@ public sealed partial class MainViewModel
         }
         if (!Admitted() || WorkspaceSurfaceRequested is not { } handler)
         {
-            ReportHostInteractionFailure("Kora can't open that right now. Try again in a moment.");
+            ReportHostInteractionFailure($"{AssistantName} couldn't open that window. The reason is unknown; no safe recovery is available from this message.");
             return;
         }
         if (command.Target == WorkspaceSurfaceTarget.WaitingQuestions)
@@ -328,8 +328,8 @@ public sealed partial class MainViewModel
             if (navigation.Outcome != WorkspaceSurfaceNavigationOutcome.Completed)
             {
                 ReportHostInteractionFailure(navigation.Outcome == WorkspaceSurfaceNavigationOutcome.Cancelled
-                    ? "Something changed while Kora was checking for waiting questions. Try again."
-                    : "Kora couldn't check for waiting questions. Open Needs answer and choose Refresh to try again.");
+                    ? "Access to waiting questions changed. Open Needs answer and choose Refresh to check the current questions."
+                    : $"{AssistantName} couldn't check waiting questions. Open Needs answer and choose Refresh to check their current state.");
             }
         }
         catch

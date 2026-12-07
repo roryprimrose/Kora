@@ -15,7 +15,7 @@ public sealed partial class MainViewModelTests
     public async Task NaturalVoiceBudgetsRequireTheCurrentExactNameAndRemainLocal()
     {
         var fixture = await Fixture.CreateInitializedAsync();
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.ViewModel.AssistantName.Should().Be("Nova");
         await fixture.RaiseActivatedTranscriptAsync("set spoken summary word limit to 40", 1);
         fixture.ViewModel.Transcript.Should().Contain("current assistant-name prefix");
@@ -62,7 +62,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.DefaultResponseMode = ResponseOutputMode.VoiceOnly;
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.RunAsync("show spoken summary limits");
-        fixture.ViewModel.ResponseBody.Should().Contain("speech.summary-sentences = 3").And.Contain("speech.summary-words = 80")
+        fixture.ViewModel.ResponseBody.Should().Contain("settings.speech-audio.output.summary-sentences = 3").And.Contain("settings.speech-audio.output.summary-words = 80")
             .And.Contain("unsaved limit defaults").And.Contain("revision");
         fixture.Preferences.SummaryLimits.Should().BeNull();
         await fixture.RunAsync("set spoken summary word limit to 40");

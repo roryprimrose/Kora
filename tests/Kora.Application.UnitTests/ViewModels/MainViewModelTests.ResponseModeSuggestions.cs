@@ -25,7 +25,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = $"set responses.default-mode to {mode}";
+        model.Answer = $"set settings.responses.output.default-mode to {mode}";
         await SubmitSpeechSuggestion(f, store, sourceVoice);
         var retained = store.RequestMessage;
         f.TextToSpeech.ClearSpokenResponse();
@@ -82,7 +82,7 @@ public sealed partial class MainViewModelTests
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
         var (store, model) = BindSpeechSuggestions(f);
-        model.Answer = "set responses.default-mode to VoiceOnly";
+        model.Answer = "set settings.responses.output.default-mode to VoiceOnly";
         await SubmitSpeechSuggestion(f, store, voice: true);
         f.TextToSpeech.ClearSpokenResponse();
         if (loss is not "confirm-first") { await f.RunAsync("review response mode suggestion"); }
@@ -90,7 +90,7 @@ public sealed partial class MainViewModelTests
         if (loss is "unprefixed") { await f.RaiseActivatedTranscriptAsync("confirm response mode change", 1); }
         if (loss is "call") { f.CallState.SetState(CallState.Unknown); await f.Dispatcher.LastInvocation; }
         if (loss is "source") { store.RequestMessage = store.RequestMessage! with { Body = "changed exact retained source" }; }
-        if (loss is "settings") { await f.RunAsync("set responses.default-mode to VisualOnly"); }
+        if (loss is "settings") { await f.RunAsync("set settings.responses.output.default-mode to VisualOnly"); }
         if (loss is "owner") { f.ViewModel.BindCallOwnershipGate(() => false); }
         if (loss is "privacy") { f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 2 }; }
         if (loss is "rebind") { BindSpeechSuggestions(f); }
@@ -117,7 +117,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         if (serviceMissing) { BindSpeechSuggestions(f); }
         var message = AppearanceSuggestionMessage();
-        message = message with { AssistantResponse = new(message.Execution!, "set responses.default-mode to Hybrid") };
+        message = message with { AssistantResponse = new(message.Execution!, "set settings.responses.output.default-mode to Hybrid") };
         using (AppearanceSuggestionInput(message))
         {
             await f.ViewModel.Invoking(view => view.ReviewResponseModeSuggestionAsync(message, () => true,
@@ -154,9 +154,9 @@ public sealed partial class MainViewModelTests
         var (store, model) = BindSpeechSuggestions(f);
         model.Answer = failure switch
         {
-            "noncanonical" => "set responses.default-mode to voiceonly",
-            "foreign-setting" => "set speech.summary-words to 40",
-            _ => "set responses.default-mode to VoiceOnly",
+            "noncanonical" => "set settings.responses.output.default-mode to voiceonly",
+            "foreign-setting" => "set settings.speech-audio.output.summary-words to 40",
+            _ => "set settings.responses.output.default-mode to VoiceOnly",
         };
         await SubmitSpeechSuggestion(f, store, voice: false);
         await f.RunAsync("review response mode suggestion");
@@ -208,7 +208,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         BindSpeechSuggestions(f);
         var message = AppearanceSuggestionMessage();
-        message = message with { AssistantResponse = new(message.Execution!, "set responses.default-mode to VoiceOnly") };
+        message = message with { AssistantResponse = new(message.Execution!, "set settings.responses.output.default-mode to VoiceOnly") };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var blocking = false;

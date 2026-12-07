@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
             PickerOpenerStatus = PickerOpenerOutcome.Failed;
-            ReportHostInteractionFailure("Picker opener failed. Failure type: " + exception.GetType().Name);
+            ReportHostInteractionFailure("Picker opener failed. The cause is unknown. ");
             Transcript = refused;
         }
         finally

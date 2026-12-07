@@ -26,17 +26,17 @@ public sealed partial class MainViewModelTests
             "voice" => f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1),
             _ => f.RunAsync(phrase),
         };
-        await Run("get responses.markdown-display", main.InspectMarkdownDisplayCommand.ExecuteAsync);
+        await Run("get settings.responses.presentation.markdown-display", main.InspectMarkdownDisplayCommand.ExecuteAsync);
         main.MarkdownDisplayStatus.Should().Contain("Rendered (unsaved default)");
-        await Run("set responses.markdown-display to Source", main.SourceMarkdownDisplayCommand.ExecuteAsync);
+        await Run("set settings.responses.presentation.markdown-display to Source", main.SourceMarkdownDisplayCommand.ExecuteAsync);
         main.MarkdownDisplayReviewText.Should().Contain("Rendered (unsaved default) -> Source");
         settings.Preferences.Writes.Should().Be(0);
         await Run("cancel markdown display change", main.CancelMarkdownDisplayCommand.ExecuteAsync);
-        await Run("set responses.markdown-display to Source", main.SourceMarkdownDisplayCommand.ExecuteAsync);
+        await Run("set settings.responses.presentation.markdown-display to Source", main.SourceMarkdownDisplayCommand.ExecuteAsync);
         await Run("confirm markdown display change", main.ConfirmMarkdownDisplayCommand.ExecuteAsync);
         settings.Preferences.Value.Should().Be(MarkdownDisplayMode.Source);
         settings.Preferences.Writes.Should().Be(1);
-        await Run("reset responses.markdown-display", main.ResetMarkdownDisplayCommand.ExecuteAsync);
+        await Run("reset settings.responses.presentation.markdown-display", main.ResetMarkdownDisplayCommand.ExecuteAsync);
         settings.Preferences.Value.Should().Be(MarkdownDisplayMode.Source);
         await Run("confirm markdown display change", main.ConfirmMarkdownDisplayCommand.ExecuteAsync);
         settings.Preferences.Value.Should().Be(MarkdownDisplayMode.Rendered);
@@ -78,13 +78,13 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(markdownDisplayConfiguration: settings.Service);
         using var main = f.ViewModel;
         await main.InitializeAsync();
-        await f.RunAsync("set responses.markdown-display to Source now");
+        await f.RunAsync("set settings.responses.presentation.markdown-display to Source now");
         main.Transcript.Should().Contain("input not accepted");
         await f.RunAsync("confirm markdown display change");
         main.Transcript.Should().Contain("not confirmed");
         await f.RunAsync("review markdown display change");
         main.Transcript.Should().Contain("Choose Rendered or Source first");
-        await f.RunAsync("set responses.markdown-display to Source");
+        await f.RunAsync("set settings.responses.presentation.markdown-display to Source");
         await f.RunAsync("review markdown display change");
         main.MarkdownDisplayReviewText.Should().Contain("-> Source");
         main.BindMarkdownDisplayNativeLifetime(static () => true);
@@ -105,8 +105,8 @@ public sealed partial class MainViewModelTests
         using var main = f.ViewModel;
         if (corruptName) { f.NamePreferences.Name = "\0"; }
         await main.InitializeAsync();
-        if (corruptName) { await f.RunAsync("set responses.markdown-display to Source"); }
-        else { await f.RaiseActivatedTranscriptAsync("set responses.markdown-display to Source", 1); }
+        if (corruptName) { await f.RunAsync("set settings.responses.presentation.markdown-display to Source"); }
+        else { await f.RaiseActivatedTranscriptAsync("set settings.responses.presentation.markdown-display to Source", 1); }
         main.Transcript.Should().Contain("current assistant-name voice prefix");
         settings.Preferences.Writes.Should().Be(0);
 
@@ -119,7 +119,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(markdownDisplayConfiguration: settings.Service);
         using var main = f.ViewModel;
         await main.InitializeAsync();
-        await f.RaiseActivatedTranscriptAsync("Kora, set responses.markdown-display to Source", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set settings.responses.presentation.markdown-display to Source", 1);
         settings.Audit.BeforeWrite = item =>
         {
             if (item.Outcome == SecurityAuditOutcome.Requested) { f.CallState.SetState(CallState.Active); }
@@ -157,7 +157,7 @@ public sealed partial class MainViewModelTests
         await main.InitializeAsync();
         settings.Preferences.Value = MarkdownDisplayMode.Source;
         settings.Service.Changed += (_, _) => main.BindCallOwnershipGate(static () => false);
-        await f.RunAsync("get responses.markdown-display");
+        await f.RunAsync("get settings.responses.presentation.markdown-display");
         main.Transcript.Should().Contain("not confirmed").And.Contain("host admission changed before presentation");
         settings.Preferences.Writes.Should().Be(0);
 

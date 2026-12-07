@@ -66,28 +66,28 @@ internal sealed partial class OwnedSkillEditorController
         try
         {
             var disclosure = initial && package
-                ? "Send only the unchanged original purpose/input/output and complete original-user-authored fixed tree below "
-                    + "to one admitted local tools-NONE model. Preserve the native v5 schema, every manifest field, exact component paths "
-                    + "and literal component bytes. Generate only complete primary guidance. No model-chosen files, metadata, source reads, "
-                    + "tools, executable directives, history, memory, attachments, network or hosted fallback. "
-                    + "Adoption is volatile only; no automatic Save, enablement or invocation.\n\nPURPOSE\n" + critique
+                ? "Send only the unchanged original purpose, input/output and complete original-user-authored fixed tree below "
+                    + "to one allowed on-device model, with no tools. Preserve native v5, every manifest field, exact component path "
+                    + "and literal component bytes. Generate only complete primary guidance. The model cannot choose files, metadata, extra source reads "
+                    + "or executable directives. No tools, history, memories, attachments, network or online fallback. "
+                    + "Accepting keeps the proposal only in memory; it does not automatically save, enable or run it.\n\nPURPOSE\n" + critique
                     + "\n\nEXPECTED INPUT\n" + generationInput!.Input + "\n\nEXPECTED OUTPUT\n" + generationInput.Output
                     + "\n\nEXACT HOST-OWNED DESTINATION\n" + destination
                     + "\n\nCOMPLETE FROZEN ORIGINAL TREE\n" + draft.CompleteText
                 : initial
                 ? "Send only this unchanged original purpose, the two explicit input/output fields and the exact user-declared required names "
-                    + "to one admitted local tools-none model. The host preserves " + format
-                    + ", local runtime, tools none, references none and the owned destination. "
+                    + "to one allowed on-device model, with no tools. The host keeps " + format
+                    + ", on-device runtime, no tools or references, and the owned destination. "
                     + "The model may return only complete guidance using exactly the declared names in first-use order; "
-                    + "no inferred names, metadata, capabilities, paths, scripts or files.\n\nPURPOSE\n"
+                    + "it cannot infer names, metadata, capabilities, paths, scripts or files.\n\nPURPOSE\n"
                     + critique + "\n\nEXPECTED INPUT\n" + generationInput!.Input + "\n\nEXPECTED OUTPUT\n" + generationInput.Output
                     + "\n\nFROZEN REQUIRED INPUT NAMES (FIRST-USE ORDER)\n" + requiredInputs
                 : "Send only the complete current guidance" + (package ? " and unchanged fixed component tree" : "")
-                + " and unchanged original critique to one admitted local model with tools none. "
+                + " and unchanged original critique to one allowed on-device model, with no tools. "
                 + (mcp ? "The package declares one fixed read-only MCP capability, but authoring cannot use it. "
-                    + "A still-held independently admitted trusted descriptor is required; no connection or refresh will be attempted. " : "")
-                + "No history, memory, attachments, " + (package ? "additional source reads" : "references") + ", network or hosted fallback. Metadata, required input names, format, "
-                + "ID/version, paths and publication authority cannot be chosen by the model. The draft is not changed or saved.\n\nCRITIQUE\n" + critique;
+                    + "A still-held trusted descriptor, separately checked and allowed, is required; no connection or refresh will be attempted. " : "")
+                + "No history, memories, attachments, " + (package ? "additional source reads" : "references") + ", network or online fallback. The model cannot choose metadata, required input names, format, "
+                + "ID/version, paths or permission to save. The draft is not changed or saved.\n\nCRITIQUE\n" + critique;
             if (await opened.ChooseGuidance(initial ? "Review initial skill generation disclosure" : "Review local skill refinement disclosure",
                 disclosure, package ? draft.CompleteText : initial ? "" : draft.Guidance,
                 package ? draft.CompleteText : initial ? "" : draft.Guidance,
@@ -101,36 +101,36 @@ internal sealed partial class OwnedSkillEditorController
                     {
                         return await opened.ChoosePackageGuidance("Review complete generated skill source",
                             "Exact host-chosen owned destination: " + proposal.Destination
-                            + "\nComplete old/proposed primary and ALL unchanged original-user components. Native v5, local runtime, tools NONE. "
-                            + "Only primary guidance changes. Structural validation is not semantic harmlessness. "
-                            + "Accept stages only this exact volatile proposal. Validate, separately confirmed whole-tree disabled Save/readback, "
-                            + "reference-body review, enablement and use remain independent.\n\n" + disclosure,
+                            + "\nReview the complete old and proposed primary guidance and ALL unchanged original-user components. Native v5; on-device runtime; no tools. "
+                            + "Only primary guidance changes. Passing format checks does not prove the content is safe. "
+                            + "Use proposal for next Save keeps only this exact proposal in memory. Validate, the separately confirmed disabled whole-tree save and readback, "
+                            + "reference-body review, enabling and use remain separate.\n\n" + disclosure,
                             draft, proposal.Proposed, ["Use proposal for next Save", "Reject proposal"],
                             () => Current() && proposal.IsCurrent(), admitted) == 0 && proposal.IsCurrent();
                     }
                     return await opened.ChooseInitial("Review complete generated skill source",
                         "Exact host-chosen owned destination: " + proposal.Destination
-                        + "\nComplete " + format + " source, local runtime, tools none, references none. Required names: "
-                        + requiredInputs + ". Inert untrusted data, not authority. "
-                        + "Accept stages only this exact source. Validate and Save still require separate complete review and publication confirmation. "
-                        + "Saved disabled; no grants, trust, applicability, enablement or invocation.\n\n" + disclosure,
+                        + "\nComplete " + format + " source; on-device runtime; no tools or references. Required names: "
+                        + requiredInputs + ". Treat content as untrusted, not permission to act. "
+                        + "Use proposal for next Save keeps only this exact source in memory. Validate and Save still need separate complete review and save confirmation. "
+                        + "The saved skill is disabled; no grants, trust, applicability, enabling or running are approved.\n\n" + disclosure,
                         proposal.Proposed.ManifestText, proposal.Proposed.Guidance, ["Use proposal for next Save", "Reject proposal"],
                         () => Current() && proposal.IsCurrent(), admitted) == 0 && proposal.IsCurrent();
                 }
                 if (package)
                 {
                     return await opened.ChoosePackageGuidance("Compare complete skill guidance proposal",
-                        "Complete old/proposed primary and ALL unchanged components. Only primary guidance changes. "
-                        + "Volatile adoption only; Validate and separately confirmed disabled Save remain required.\n\nCRITIQUE\n" + critique,
+                        "Review the complete old and proposed primary guidance and ALL unchanged components. Only primary guidance changes. "
+                        + "Accepting keeps the proposal only in memory; Validate and a separately confirmed disabled Save are still required.\n\nCRITIQUE\n" + critique,
                         draft, proposal.Proposed, ["Use proposal for next Save", "Reject proposal"],
                         () => Current() && proposal.IsCurrent(), admitted) == 0 && proposal.IsCurrent();
                 }
                 return await opened.ChooseGuidance("Compare complete skill guidance proposal",
-                    "Complete current and proposed guidance. Metadata and input names are unchanged. Content remains inert and untrusted; "
-                    + (mcp ? "Declared package capability: read-only MCP; authoring model tools: none. "
+                    "Review the complete current and proposed guidance. Metadata and input names stay unchanged. Content is untrusted and gives no permission to act. "
+                    + (mcp ? "Declared package capability is read-only MCP; the authoring model has no tools. "
                         + "Complete unchanged new-version manifest:\n" + draft.ManifestText + "\n" : "")
-                    + "structural validation is not semantic harmlessness. Accept only stages this proposal. Validate, Save and the separate "
-                    + "native publication confirmation are still required. The saved package remains disabled; enable/invoke are separate.\n\nCRITIQUE\n" + critique,
+                    + "Passing format checks does not prove the content is safe. Use proposal for next Save keeps only the proposal in memory. Validate, Save and its separate "
+                    + "native save confirmation are still required. The saved package stays disabled; enabling and running are separate.\n\nCRITIQUE\n" + critique,
                     mcp ? draft.ManifestText + "\ninstructions.md\n" + draft.Guidance : draft.Guidance,
                     mcp ? proposal.Proposed.ManifestText + "\ninstructions.md\n" + proposal.Proposed.Guidance : proposal.Proposed.Guidance,
                     ["Use proposal for next Save", "Reject proposal"],
@@ -143,8 +143,8 @@ internal sealed partial class OwnedSkillEditorController
             if (initial && pendingRefinement is not null) { generatedBase = pendingRefinement; }
             if (pendingRefinement is not null) { dirty = true; invocation?.Retire(); }
             opened.Report(pendingRefinement is null
-                ? "Proposal rejected. Draft and critique retained; nothing saved or enabled."
-                : "Complete guidance proposal reviewed in memory. Draft unchanged. Validate, then Save for both existing publication reviews. No automatic save, enablement or invocation.");
+                ? "Proposal rejected. Your draft and critique are kept; nothing was saved or enabled."
+                : "The complete guidance proposal was reviewed and is kept in memory. The draft itself is unchanged. Choose Validate, then Save for both existing save reviews. Nothing is saved, enabled or run automatically.");
         }
         finally
         {

@@ -87,7 +87,7 @@ public sealed class SpeechSummarySuggestionReview : IDisposable
                 (SpeechOption.SummaryWords, (string?)null),
             RegisteredSettingProposal.Reset { Setting: RegisteredSetting.SummarySentences } =>
                 (SpeechOption.SummarySentences, (string?)null),
-            _ => throw new InvalidDataException("Request one exact speech.summary-words or speech.summary-sentences Set or Reset suggestion only."),
+            _ => throw new InvalidDataException("Request one exact settings.speech-audio.output.summary-words or settings.speech-audio.output.summary-sentences Set or Reset suggestion only."),
         };
         var optionDescriptor = SpeechOptionRegistry.Get(option);
         var state = configuration.Get();

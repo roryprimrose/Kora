@@ -37,11 +37,11 @@ public sealed partial class MainViewModelTests
         };
         await Run("stop asking about details", main.LinkOnlyDetailPresentationCommand.ExecuteAsync);
         var detailReview = main.DetailPresentationReviewText;
-        await Run("review conversations.execution-maximum to 1", main.ReviewConversationExecutionCommand.ExecuteAsync);
+        await Run("review settings.responses.execution.execution-maximum to 1", main.ReviewConversationExecutionCommand.ExecuteAsync);
         main.DetailPresentationReviewText.Should().Be(detailReview);
         settings.Preferences.Writes.Should().Be(0);
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
-        await Run("confirm conversations.execution-maximum", main.ConfirmConversationExecutionCommand.ExecuteAsync);
+        await Run("confirm settings.responses.execution.execution-maximum", main.ConfirmConversationExecutionCommand.ExecuteAsync);
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
         settings.Preferences.Writes.Should().Be(0);
@@ -52,14 +52,14 @@ public sealed partial class MainViewModelTests
         settings.Preferences.Writes.Should().Be(1);
         settings.Service.IsOfferCurrent(epoch).Should().BeFalse();
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
-        await Run("review conversations.execution-maximum to 2", main.ReviewConversationExecutionCommand.ExecuteAsync);
-        await Run("reset responses.detail-presentation", main.ResetDetailPresentationCommand.ExecuteAsync);
+        await Run("review settings.responses.execution.execution-maximum to 2", main.ReviewConversationExecutionCommand.ExecuteAsync);
+        await Run("reset settings.responses.presentation.detail-presentation", main.ResetDetailPresentationCommand.ExecuteAsync);
         await Run("confirm detail presentation change", main.ConfirmDetailPresentationCommand.ExecuteAsync);
         settings.Preferences.Value.Should().Be(DetailPresentationMode.Offer);
         settings.Preferences.Writes.Should().Be(2);
         settings.Service.IsOfferCurrent(epoch).Should().BeFalse("reset must not revive the earlier epoch");
         main.CanConfirmConversationExecution.Should().BeTrue();
-        await Run("cancel conversations.execution-maximum", main.CancelConversationExecutionCommand.ExecuteAsync);
+        await Run("cancel settings.responses.execution.execution-maximum", main.CancelConversationExecutionCommand.ExecuteAsync);
         main.CanConfirmConversationExecution.Should().BeFalse();
         f.ConversationExecutionPreferences.Value!.Value.Should().Be(1);
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
@@ -157,7 +157,7 @@ public sealed partial class MainViewModelTests
         await main.InitializeAsync();
         settings.Preferences.Value = DetailPresentationMode.LinkOnly;
         settings.Service.Changed += (_, _) => main.BindCallOwnershipGate(static () => false);
-        await f.RunAsync("get responses.detail-presentation");
+        await f.RunAsync("get settings.responses.presentation.detail-presentation");
         main.Transcript.Should().Contain("not confirmed").And.Contain("host admission changed before presentation");
         settings.Preferences.Writes.Should().Be(0);
 

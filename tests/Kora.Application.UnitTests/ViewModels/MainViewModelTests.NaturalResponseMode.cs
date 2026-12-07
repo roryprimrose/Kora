@@ -32,7 +32,7 @@ public sealed partial class MainViewModelTests
                 await fixture.ViewModel.SaveResponseModeCommand.ExecuteAsync();
             }
             else if (route is "activated") { await fixture.RaiseActivatedTranscriptAsync("Nova, " + phrase, 1); }
-            else { await fixture.RunAsync(route is "enum" ? "set responses.default-mode to " + mode : "Nova, " + phrase); }
+            else { await fixture.RunAsync(route is "enum" ? "set settings.responses.output.default-mode to " + mode : "Nova, " + phrase); }
 
             fixture.OutputPreferences.SavedMode.Should().Be(mode, route);
             fixture.ViewModel.DefaultResponseMode.Should().Be(mode);
@@ -129,7 +129,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         var starts = fixture.Voice.StartCalls;
-        await fixture.RunAsync("set speech.playback-volume to 0");
+        await fixture.RunAsync("set settings.speech-audio.output.playback-volume to 0");
         await fixture.RunAsync("use spoken responses");
         fixture.ViewModel.ResponseBody.Should().Contain("\"desired\":\"VoiceOnly\"").And.Contain("\"effective\":\"VoiceOnly\"")
             .And.Contain("\"speechEligible\":false").And.Contain("\"mandatoryVisual\":true");

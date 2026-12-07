@@ -11,30 +11,30 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class NaturalSpeechCaptionCommandTests
 {
     [Theory]
-    [InlineData("turn on speech captions", "set display.speech-text to CurrentUtterance")]
-    [InlineData("show speech captions", "set display.speech-text to CurrentUtterance")]
-    [InlineData("show speech text", "set display.speech-text to CurrentUtterance")]
-    [InlineData("show the words you're saying", "set display.speech-text to CurrentUtterance")]
-    [InlineData("show the current sentence", "set display.speech-text to CurrentSentence")]
-    [InlineData("turn off speech captions", "set display.speech-text to Off")]
-    [InlineData("hide speech captions", "set display.speech-text to Off")]
-    [InlineData("hide speech text", "set display.speech-text to Off")]
+    [InlineData("turn on speech captions", "set settings.responses.presentation.speech-text to CurrentUtterance")]
+    [InlineData("show speech captions", "set settings.responses.presentation.speech-text to CurrentUtterance")]
+    [InlineData("show speech text", "set settings.responses.presentation.speech-text to CurrentUtterance")]
+    [InlineData("show the words you're saying", "set settings.responses.presentation.speech-text to CurrentUtterance")]
+    [InlineData("show the current sentence", "set settings.responses.presentation.speech-text to CurrentSentence")]
+    [InlineData("turn off speech captions", "set settings.responses.presentation.speech-text to Off")]
+    [InlineData("hide speech captions", "set settings.responses.presentation.speech-text to Off")]
+    [InlineData("hide speech text", "set settings.responses.presentation.speech-text to Off")]
     [InlineData("list speech caption settings", "list speech text settings")]
-    [InlineData("inspect speech caption settings", "get display.speech-text")]
-    [InlineData("status speech captions", "status display.speech-text")]
-    [InlineData("reset speech captions", "reset display.speech-text")]
-    [InlineData("get speech caption placement", "get display.speech-text-placement")]
-    [InlineData("status speech caption placement", "status display.speech-text-placement")]
-    [InlineData("reset speech caption placement", "reset display.speech-text-placement")]
-    [InlineData("get speech caption dismissal delay", "get display.speech-text-dismissal-delay")]
-    [InlineData("status speech caption dismissal delay", "status display.speech-text-dismissal-delay")]
-    [InlineData("reset speech caption dismissal delay", "reset display.speech-text-dismissal-delay")]
-    [InlineData("put speech captions in the bottom-right", "set display.speech-text-placement to BottomRight")]
-    [InlineData("put speech captions in the bottom-left", "set display.speech-text-placement to BottomLeft")]
-    [InlineData("put speech captions in the top-right", "set display.speech-text-placement to TopRight")]
-    [InlineData("put speech captions in the top-left", "set display.speech-text-placement to TopLeft")]
-    [InlineData("pin current speech caption", "set display.speech-text-pin to true")]
-    [InlineData("unpin current speech caption", "set display.speech-text-pin to false")]
+    [InlineData("inspect speech caption settings", "get settings.responses.presentation.speech-text")]
+    [InlineData("status speech captions", "status settings.responses.presentation.speech-text")]
+    [InlineData("reset speech captions", "reset settings.responses.presentation.speech-text")]
+    [InlineData("get speech caption placement", "get settings.responses.presentation.speech-text-placement")]
+    [InlineData("status speech caption placement", "status settings.responses.presentation.speech-text-placement")]
+    [InlineData("reset speech caption placement", "reset settings.responses.presentation.speech-text-placement")]
+    [InlineData("get speech caption dismissal delay", "get settings.responses.presentation.speech-text-dismissal-delay")]
+    [InlineData("status speech caption dismissal delay", "status settings.responses.presentation.speech-text-dismissal-delay")]
+    [InlineData("reset speech caption dismissal delay", "reset settings.responses.presentation.speech-text-dismissal-delay")]
+    [InlineData("put speech captions in the bottom-right", "set settings.responses.presentation.speech-text-placement to BottomRight")]
+    [InlineData("put speech captions in the bottom-left", "set settings.responses.presentation.speech-text-placement to BottomLeft")]
+    [InlineData("put speech captions in the top-right", "set settings.responses.presentation.speech-text-placement to TopRight")]
+    [InlineData("put speech captions in the top-left", "set settings.responses.presentation.speech-text-placement to TopLeft")]
+    [InlineData("pin current speech caption", "set settings.responses.presentation.speech-text-pin to true")]
+    [InlineData("unpin current speech caption", "set settings.responses.presentation.speech-text-pin to false")]
     public void ParseUsesExistingExactContractAndDiscovery(string natural, string canonical)
     {
         var expected = SpeechTextCommand.Parse(canonical, "Nova");
@@ -56,7 +56,7 @@ public sealed class NaturalSpeechCaptionCommandTests
             var value = new SpeechCaptionValue.Delay(seconds);
             var phrase = "keep speech text visible for " + value.Label + (seconds == 1 ? " second" : " seconds");
             var command = SpeechTextCommand.Parse(phrase, "Nova");
-            command.Should().Be(SpeechTextCommand.Parse("set display.speech-text-dismissal-delay to " + value.Label, "Nova"));
+            command.Should().Be(SpeechTextCommand.Parse("set settings.responses.presentation.speech-text-dismissal-delay to " + value.Label, "Nova"));
             command!.CaptionValue.Should().Be(value);
             SpeechTextCommand.FixedPhrases.Should().Contain(phrase);
         }
@@ -79,7 +79,7 @@ public sealed class NaturalSpeechCaptionCommandTests
             foreach (var word in new[] { words[seconds], words[seconds].Replace('-', ' ') }.Distinct(StringComparer.Ordinal))
             {
                 var phrase = "keep speech text visible for " + word + (seconds == 1 ? " second" : " seconds");
-                var expected = SpeechTextCommand.Parse("set display.speech-text-dismissal-delay to " + seconds, "Nova");
+                var expected = SpeechTextCommand.Parse("set settings.responses.presentation.speech-text-dismissal-delay to " + seconds, "Nova");
                 foreach (var input in new[] { phrase, "Nova, " + phrase, "nova " + phrase.ToUpperInvariant() })
                 {
                     SpeechTextCommand.Parse(input, "Nova").Should().Be(expected);

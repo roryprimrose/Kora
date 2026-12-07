@@ -66,7 +66,7 @@ internal sealed partial class SessionsViewModel
 
     private string ListQueryHint => IsListQueryValid
         ? string.Empty
-        : "Kora can't search for that. Enter a session name on one line (up to 120 characters) without spaces at the start or end. "
+        : $"{AssistantNameDisplay.Current.Name} can't search for that. Enter a session name on one line (up to 120 characters) without spaces at the start or end. "
             + "To browse all sessions, leave the search box empty. To find a session by its ID, paste the full ID.";
 
     public void CancelListSearch() => listSearchCancellation?.Cancel();

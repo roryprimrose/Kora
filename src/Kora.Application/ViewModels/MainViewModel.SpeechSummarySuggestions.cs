@@ -182,8 +182,9 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Reviewing an exact retained speech limit suggestion");
             if (!disposed && IsHostInputEligible)
             {
-                ShowFailure("Speech limit change unconfirmed.", exception.Message
-                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.");
+                ShowFailure("Speech limit change unconfirmed.", "The cause is unknown."
+                    + " Inspect Settings and audit receipts; a write may have persisted. No automatic retry or rollback.",
+                    actions: [new(ResponseActionKind.OpenSettings, "Open speech output", "settings.speech-audio.output")]);
             }
         }
     }

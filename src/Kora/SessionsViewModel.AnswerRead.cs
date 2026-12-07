@@ -53,7 +53,7 @@ internal sealed partial class SessionsViewModel
             if (Interlocked.Exchange(ref used, 1) != 0 || !Live() || answerReadCancellation is not null
                 || HostActivity.Current is null)
             {
-                answerReadStatus = "Kora couldn't read that answer because the conversation changed. Choose the answer again.";
+                answerReadStatus = $"{AssistantNameDisplay.Current.Name} couldn't read that answer because the conversation changed. Choose the answer again.";
                 NotifyAnswerRead();
                 return;
             }
@@ -82,7 +82,7 @@ internal sealed partial class SessionsViewModel
                 or AggregateException)
             {
                 Failure(logger, exception.GetType().Name);
-                answerReadStatus = "Kora isn't sure the answer was read aloud. Check that speech is working in Settings, then try again.";
+                answerReadStatus = $"{AssistantNameDisplay.Current.Name} isn't sure the answer was read aloud. Check that speech is working in Settings, then try again.";
                 activity.Complete(HostOperationOutcome.Failed);
             }
             finally
@@ -109,7 +109,7 @@ internal sealed partial class SessionsViewModel
 
     private Task ReportAnswerReadUnavailable()
     {
-        answerReadStatus = "Choose one of Kora's answers in this session to hear it read aloud.";
+        answerReadStatus = $"Choose one of {AssistantNameDisplay.Current.Name}'s answers in this session to hear it read aloud.";
         NotifyAnswerRead();
         return Task.CompletedTask;
     }

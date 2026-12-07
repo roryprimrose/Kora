@@ -108,9 +108,9 @@ public sealed partial class MainViewModel
         {
             value = new(SelectedVoiceContinuationMinutes, SelectedVoiceFreshStartMinutes, SelectedOneOffDestination.Value);
         }
-        catch (ArgumentOutOfRangeException exception)
+        catch (ArgumentOutOfRangeException)
         {
-            ShowFailure("Voice routing setting not saved.", exception.Message);
+            ShowFailure("Voice routing setting not saved.", "The cause is unknown. No safe recovery is currently available from this message.");
             return Task.CompletedTask;
         }
         return SetVoiceRoutingAsync(value);
@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
         {
             if (!await voiceRouting.SetAsync(value, state.Revision, CallPolicyRevision, origin,
                 SecurityAuditInitiator.LocalUser, communicationPolicy, Eligible, CancellationToken.None))
-            { ShowFailure("Voice routing setting denied.", "Current call/channel policy refused the change. Inspect before retrying."); }
+            { ShowFailure("Voice routing setting denied.", "The current call or input method doesn't allow this change. Check the setting before making a new request."); }
         }
         finally
         {

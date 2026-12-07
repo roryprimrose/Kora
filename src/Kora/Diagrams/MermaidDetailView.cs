@@ -76,7 +76,7 @@ internal sealed class MermaidDetailView : StackPanel, IAsyncDisposable
         render.IsEnabled = false;
         cancel.IsEnabled = true;
         diagrams.IsEnabled = false;
-        status.Text = "Rendering bounded native Mermaid; no browser, scripts, network, plugins or host bridge.";
+        status.Text = "Rendering the Mermaid diagram within the native renderer's limits. No browser, scripts, network, plugins or host bridge are used.";
         try
         {
             var result = await session.StartAsync(source.Text, () => !retired && admitted());

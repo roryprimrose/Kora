@@ -51,7 +51,7 @@ public sealed partial class MainViewModelTests
         fixture.Voice.StartCalls.Should().Be(microphones);
         fixture.Audit.Events.Where(item => item.Category == SecurityAuditCategory.ConfigurationWrite)
             .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
-        await fixture.RunAsync("set assistant.name to Nova");
+        await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.Audit.Events.Clear();
         await fixture.RaiseActivatedTranscriptAsync("Nova, " + alias, 1);
         AssertAdjustment(expected, expected + expected - current);

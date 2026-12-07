@@ -62,8 +62,8 @@ internal sealed partial class ClipboardPreviewView
             { review.Retire(); throw new InvalidOperationException("The exact question/source review is no longer current or owned work is still releasing."); }
             input.Text = review.Question;
             questionReview = review;
-            reviewText.Text = "Destination: LocalOnly. Tools: none. Volatile answer only; no history, speech or previous answer.\n"
-                + "The original capture's 15-minute lifetime is unchanged. The clipboard.explain-local permission is separate.\n\n"
+            reviewText.Text = "Destination: on-device only. No tools. The answer is temporary and will not be spoken. No history or previous answer is included.\n"
+                + "The original capture still expires after 15 minutes. The separate clipboard.explain-local permission is required.\n\n"
                 + "EXACT ORIGINAL QUESTION:\n" + review.Question + "\n\nCOMPLETE UNTRUSTED SNAPSHOT:\n" + snapshot.Text;
             status.Text = "Review the complete question and source, then separately confirm this one use.";
         }

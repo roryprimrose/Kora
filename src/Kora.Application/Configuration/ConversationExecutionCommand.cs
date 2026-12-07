@@ -8,7 +8,7 @@ namespace Kora.Application.Configuration;
 public sealed record ConversationExecutionCommand(ConversationExecutionOperation Operation,
     ConversationExecutionLimit? Limit = null)
 {
-    public const string OptionId = "conversations.execution-maximum";
+    public const string OptionId = "settings.responses.execution.execution-maximum";
     public const string Syntax = "get " + OptionId + " | review " + OptionId + " to 1|2 | confirm " + OptionId + " | cancel " + OptionId;
     public static IReadOnlyList<string> FixedPhrases { get; } =
         ["get " + OptionId, "review " + OptionId + " to 1", "review " + OptionId + " to 2",

@@ -14,7 +14,7 @@ public sealed class ReaderTextScaleSettingsTests
     {
         ReaderTextScaleSettings.ValidatePercent(percent);
         var descriptor = AppearanceOptionRegistry.Get(AppearanceOption.ReaderTextScale);
-        descriptor.Id.Should().Be("appearance.reader-text-scale");
+        descriptor.Id.Should().Be("settings.appearance.theme-and-reading.reader-text-scale");
         descriptor.Default.Should().Be(new AppearanceValue.Number(100));
         descriptor.Minimum.Should().Be(75);
         descriptor.Maximum.Should().Be(200);

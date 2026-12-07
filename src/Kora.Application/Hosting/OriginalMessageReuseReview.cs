@@ -59,7 +59,7 @@ public sealed class OriginalMessageReuseReview : IDisposable
     public string PreviousBody => Available ? previousBody : string.Empty;
     public bool RequiresReplacement => Available && replacement;
     public string Attribution => Available
-        ? "Historical retained original USER text only; copying content does not resume or replay its task or HOST outcome."
+        ? "Historical retained original USER text only; copying content does not resume or replay its task or recorded host outcome."
             + "\nSource session " + source!.Authority.SessionId.Value.ToString("D")
             + " | current generation " + source.Authority.Generation.Value.ToString(CultureInfo.InvariantCulture)
             + " | metadata revision " + (source.Metadata?.Revision.Value ?? 0).ToString(CultureInfo.InvariantCulture)

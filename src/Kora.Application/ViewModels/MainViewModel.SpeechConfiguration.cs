@@ -107,7 +107,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or InvalidOperationException)
         {
-            ShowInformation("Choose an installed speech setting.", exception.Message);
+            ShowInformation("Choose an installed speech setting.", "The cause is unknown.");
             return;
         }
         ApplySpeechProposal(proposal);
@@ -173,7 +173,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or InvalidOperationException)
         {
-            ShowInformation("Choose an installed speech setting.", exception.Message);
+            ShowInformation("Choose an installed speech setting.", "The cause is unknown.");
             return Task.CompletedTask;
         }
         return uiDispatcher.InvokeAsync(() =>
@@ -187,11 +187,11 @@ public sealed partial class MainViewModel
     }
 
     private static string DescribeSpeechConfiguration(SpeechConfigurationState state) =>
-        $"schema {SpeechOptionRegistry.SchemaVersion}; speech.provider = {state.Selection?.ProviderId ?? "invalid"}; speech.voice = {state.Selection?.VoiceId ?? "default"}; "
+        $"schema {SpeechOptionRegistry.SchemaVersion}; settings.speech-audio.setup.provider = {state.Selection?.ProviderId ?? "invalid"}; settings.speech-audio.output.voice = {state.Selection?.VoiceId ?? "default"}; "
         + $"effective voice = {state.EffectiveVoice?.Id ?? "unavailable"}; revision {state.Revision}; "
         + (state.IsSaved ? "saved selection. " : "unsaved selection defaults. ") + (state.Recovery ?? "Ready installed assets.")
-        + $" speech.summary-sentences = {state.SummaryLimits?.Sentences.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
-        + $"speech.summary-words = {state.SummaryLimits?.Words.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
+        + $" settings.speech-audio.output.summary-sentences = {state.SummaryLimits?.Sentences.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
+        + $"settings.speech-audio.output.summary-words = {state.SummaryLimits?.Words.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "invalid"}; "
         + (state.AreSummaryLimitsSaved ? "saved limits. " : "unsaved limit defaults. ")
         + (state.SummaryLimitsRecovery ?? "Ordinary speech must fit both caps; no truncation; full visual results are preserved.");
 }

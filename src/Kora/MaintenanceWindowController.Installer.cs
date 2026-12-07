@@ -66,7 +66,7 @@ internal sealed partial class MaintenanceWindowController
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                main.ReportHostInteractionFailure("Kora couldn't confirm the installer started. Try again.");
+                main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't confirm the installer started. Try again.");
                 completion.TrySetException(exception);
             }
             finally { review.Close(); }

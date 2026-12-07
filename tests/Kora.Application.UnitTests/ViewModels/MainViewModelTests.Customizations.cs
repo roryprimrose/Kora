@@ -80,7 +80,7 @@ public sealed partial class MainViewModelTests
     [InlineData("create kora adaptation adapted")]
     [InlineData("save skill adaptation")]
     [InlineData("open new request")]
-    [InlineData("get appearance.presence-size")]
+    [InlineData("get settings.appearance.presence.presence-size")]
     [InlineData("use dark mode")]
     [InlineData("set speech rate to 1")]
     [InlineData("preview clipboard")]

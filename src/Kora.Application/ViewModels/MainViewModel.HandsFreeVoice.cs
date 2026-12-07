@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
             HandsFreeVoiceState.WakeListening => "Wake listening - local name detection only",
             HandsFreeVoiceState.CapturingCommand => "Capturing command - bounded local transcription",
             HandsFreeVoiceState.CompletingOperation => "Microphone closed - completing activated command",
-            HandsFreeVoiceState.RecoveryRequired => "Listening stopped after a problem. Select Enable listening to try again.",
+            HandsFreeVoiceState.RecoveryRequired => "Listening stopped after a problem. Select Enable listening to check whether listening can resume.",
             _ => null,
         }
         : null;
@@ -81,9 +81,9 @@ public sealed partial class MainViewModel
         NotifyVoiceEnablementChanged();
         if (voiceRecognition is HandsFreeVoiceRecognitionService { State: HandsFreeVoiceState.RecoveryRequired })
         {
-            HoldVoiceInput("Listening stopped after a problem. Select Enable listening to try again.");
+            HoldVoiceInput("Listening stopped after a problem. Select Enable listening to check whether listening can resume.");
             ShowInformation("Listening stopped.",
-                "Something went wrong while Kora was listening, so it turned the microphone off. Select Enable listening to try again.");
+                "A listening problem turned the microphone off. The reason is unknown. Select Enable listening to check whether listening can resume.");
         }
     });
 

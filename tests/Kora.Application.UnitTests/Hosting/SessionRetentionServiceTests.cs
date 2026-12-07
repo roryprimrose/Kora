@@ -217,13 +217,42 @@ public sealed class SessionRetentionServiceTests : IDisposable
         await Until(() => reports.Count == 2);
 
         reports.Should().HaveCount(2, "the repeated failure is shown once, and again only after a success");
-        reports.Should().OnlyContain(message => message.EndsWith("Reason: Storage is unavailable.", StringComparison.Ordinal));
+        reports.Should().OnlyContain(message => !message.Contains("Storage is unavailable.", StringComparison.Ordinal)
+            && message.Contains("every minute", StringComparison.Ordinal));
 
         async Task Until(Func<bool> done)
         {
             for (var attempt = 0; attempt < 500 && !done(); attempt++) { await Task.Delay(10, fixture.Token); }
             done().Should().BeTrue();
         }
+    }
+
+    [Fact]
+    public async Task Distinct_private_storage_failures_are_reported_without_disclosing_exception_text_or_claiming_success()
+    {
+        await using var fixture = new Fixture();
+        var reports = new List<string>();
+        var reported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Service.Failed += message =>
+        {
+            reports.Add(message);
+            reported.TrySetResult();
+        };
+        fixture.Store.Failure = new IOException("private-store-path-one");
+        fixture.Service.Start();
+        fixture.Time.Timer!.Fire();
+        await reported.Task.WaitAsync(fixture.Token);
+
+        reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Store.Failure = new UnauthorizedAccessException("private-store-path-two");
+        fixture.Time.Timer.Fire();
+        await reported.Task.WaitAsync(fixture.Token);
+
+        reports.Should().HaveCount(2, "distinct failures must not be collapsed by identical safe display text");
+        reports.Should().OnlyContain(message => !message.Contains("private-store-path", StringComparison.Ordinal));
+        fixture.Logger.Failures.Should().Be(2);
+        fixture.Logger.Completed.Should().Be(0);
+        fixture.Store.Calls.Should().Be(2);
     }
 
     private sealed class Fixture : IAsyncDisposable

@@ -40,7 +40,7 @@ public sealed partial class SessionsConversationTests
             var timing = new VoiceCaptureTimingConfigurationService(preferences, admission, audit,
                 NullLogger<VoiceCaptureTimingConfigurationService>.Instance);
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
-            var adapter = new SummaryAnswerAdapter(reset ? "reset voice.trailing-silence" : "set voice.trailing-silence to 2.5000001");
+            var adapter = new SummaryAnswerAdapter(reset ? "reset settings.speech-audio.input.trailing-silence" : "set settings.speech-audio.input.trailing-silence to 2.5000001");
             await using var composed = new Composition(storage, adapter: adapter);
             var model = composed.Model;
             model.BindVoiceCaptureTimingSuggestions((message, eligible, validate, token) =>
@@ -106,7 +106,7 @@ public sealed partial class SessionsConversationTests
         var timing = new VoiceCaptureTimingConfigurationService(preferences, admission, audit,
             NullLogger<VoiceCaptureTimingConfigurationService>.Instance);
         using var policy = new CallCommunicationPolicy(new SummaryCallState());
-        await using var composed = new Composition(storage, adapter: new SummaryAnswerAdapter("set voice.trailing-silence to 2"));
+        await using var composed = new Composition(storage, adapter: new SummaryAnswerAdapter("set settings.speech-audio.input.trailing-silence to 2"));
         var model = composed.Model;
         model.BindVoiceCaptureTimingSuggestions((message, eligible, validate, token) =>
             VoiceCaptureTimingSuggestionReview.ReviewAsync(timing, policy, storage.Time, message, eligible, validate, token),
@@ -170,7 +170,7 @@ public sealed partial class SessionsConversationTests
             var timing = new VoiceCaptureTimingConfigurationService(preferences, admission, audit,
                 NullLogger<VoiceCaptureTimingConfigurationService>.Instance);
             using var policy = new CallCommunicationPolicy(new SummaryCallState());
-            var adapter = new SummaryAnswerAdapter("set voice.trailing-silence to 2");
+            var adapter = new SummaryAnswerAdapter("set settings.speech-audio.input.trailing-silence to 2");
             await using var composed = new Composition(storage, adapter: adapter);
             var model = composed.Model;
             var waiting = false;

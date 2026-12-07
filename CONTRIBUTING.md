@@ -946,6 +946,17 @@ version-specific metadata override only with evidence, then regenerate:
 Commit the resulting `THIRD-PARTY-NOTICES.md` change with the package and lock
 file changes.
 
+KokoroSharp's unused LGPL OpenAL native dependency remains visible in the
+license report but is excluded from Kora's Windows build/publish assets.
+Run `.\eng\Test-InstallerPayloadContracts.ps1` after changing those exclusions;
+it checks actual MSBuild asset rejection and refuses forbidden native payloads
+before installer staging, including attempts to regenerate their manifests.
+See the [reviewed dependency disposition](DEPENDENCY-LICENSES.md#automated-nuget-control).
+
+Avalonia 12.2 queues bring-into-view requests until layout. Native table
+inspection flushes that layout before its existing admission recheck and focus;
+the row-inspection regressions preserve retirement during scrolling or focus.
+
 Package versions are centralized in `Directory.Packages.props`; project-level
 overrides are rejected. After an intentional reviewed version change, refresh
 locked dependencies with `dotnet restore .\Kora.slnx --force-evaluate`, then run

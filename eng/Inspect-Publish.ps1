@@ -13,6 +13,7 @@ param(
 . (Join-Path $PSScriptRoot 'NativeInspection.Common.ps1')
 $Payload = (Resolve-Path -LiteralPath $Payload).Path
 Assert-NoLinks $Payload
+Assert-NoOpenAlNativeAssets $Payload
 $EvidenceDirectory = [IO.Path]::GetFullPath($EvidenceDirectory)
 if ($EvidenceDirectory.Equals($Payload, [StringComparison]::OrdinalIgnoreCase) -or
     $EvidenceDirectory.StartsWith($Payload.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar,

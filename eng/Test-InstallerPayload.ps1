@@ -8,7 +8,9 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'NativeInspection.Common.ps1')
 $root = [IO.Path]::GetFullPath($PayloadPath)
+Assert-NoOpenAlNativeAssets $root
 $manifestPath = Join-Path $root 'payload-manifest.json'
 $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force |
     Where-Object FullName -NE $manifestPath | ForEach-Object {

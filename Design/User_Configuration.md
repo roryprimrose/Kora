@@ -88,6 +88,8 @@ Readiness and Maintenance have no individual inputs; `settings.readiness` and
 `settings.maintenance` open those pages. Unknown dotted paths show no matches.
 This is a hard rename: previous IDs and compatibility aliases no longer work.
 Preference files and stored value formats are unchanged.
+The [migration table](Settings_Id_Migration.md) lists the previous IDs and removed
+aliases alongside their current IDs, including the Escape-hiding setting.
 
 Search is case-insensitive. Every whitespace-separated word must match somewhere
 in a setting's ID, title, description or explicitly bound displayed value.

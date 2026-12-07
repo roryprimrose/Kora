@@ -178,7 +178,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture(enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
         await f.ViewModel.InitializeAsync();
-        await f.RunAsync("set providers.app.default-service to Claude");
+        await f.RunAsync("set settings.providers.default-service to Claude");
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
         f.Dispatcher.DeferPosts = true;

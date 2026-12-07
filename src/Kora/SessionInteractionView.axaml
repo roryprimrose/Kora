@@ -166,8 +166,8 @@
           <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap"
               IsVisible="{Binding Body, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <controls:FeedbackActionsView Entry="{Binding}"
-              Model="{Binding $parent[local:SessionInteractionView].DataContext.SettingsFeedbackModel}"
-              FeedbackFactory="{Binding $parent[local:SessionInteractionView].DataContext.KoraEntryFeedbackFactory}" />
+              Model="{Binding $parent[UserControl].DataContext.SettingsFeedbackModel}"
+              FeedbackFactory="{Binding $parent[UserControl].DataContext.KoraEntryFeedbackFactory}" />
         </StackPanel>
       </StackPanel>
     </DataTemplate>

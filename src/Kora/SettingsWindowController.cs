@@ -107,6 +107,8 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
 
     private void PresentRequestedSettings(Action<SettingsView>? select = null)
     {
+        // Explicit requests retire earlier navigation; admitted navigation can still create its first presentation.
+        Interlocked.Increment(ref navigationLifetimeRevision);
         try
         {
             var target = OpenWindow(() => !disposed && viewModel.CanRevealPrivatePresentation);

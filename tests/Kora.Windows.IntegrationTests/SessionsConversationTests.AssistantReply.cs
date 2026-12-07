@@ -19,6 +19,279 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Theory]
+    [InlineData("close")]
+    [InlineData("rename")]
+    [InlineData("confirm")]
+    public async Task VoiceReplyControllerShowsCompletePrivateReviewWithoutActivationAndCompletesExactDecision(string decision)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var storage = new InteractionStorageFixture();
+            await storage.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(storage);
+            var adapter = new MemoryAnswerAdapter();
+            await using var composed = new Composition(storage, adapter: adapter);
+            await composed.Model.RefreshAsync();
+            await composed.Model.SelectAsync(composed.Model.Sessions.Single());
+            composed.Model.ComposerBody = "original";
+            await composed.Model.SubmitConversationAsync();
+            composed.Audit.ExpectedOrigin = Kora.Core.Hosting.RequestOrigin.ActivatedVoice;
+            using var native = new Kora.NativeUxFixture.NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
+            var speech = new SkillReadSpeech();
+            native.SpeechOverride = speech;
+            await native.InitializeAsync();
+            var main = native.Main;
+            main.BindVoiceOwnershipGate(static () => true);
+            main.BindClipboardOwnershipGate(static () => true);
+            await main.SetVoiceConsentAsync(true);
+            await main.BeginPushToTalkAsync();
+            await main.EndPushToTalkAsync();
+            var preferences = new Kora.Application.Configuration.LocalConversationalReplyPreferences(native);
+            preferences.BeginWrite();
+            preferences.Save(false);
+            preferences.ConfirmWrite();
+            await using var admission = new Kora.Application.Voice.AudioControlAdmission(native.Interactions,
+                native.Interactions, new(native.Tasks));
+            var configuration = new Kora.Application.Configuration.ConversationalReplyConfigurationService(
+                preferences, admission, native.Audit);
+            configuration.Observe();
+            typeof(Kora.Application.ViewModels.MainViewModel).GetField("conversationalReplies",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(main, configuration);
+            using var responses = new ResponseWindowController(main,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ResponseWindowController>.Instance);
+            using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
+                composed.Access, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance,
+                conversation: composed.Conversation);
+            ResponseWindow? surface = null;
+            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner, controller.Open);
+            controller.Bind();
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)surface!.SessionView.DataContext!;
+            await model.SelectAsync(model.Sessions.Single());
+            await model.ReadConversationAsync();
+            model.ComposerBody = "native private composer";
+            main.IsSpeechResponseEnabled.Should().BeTrue();
+            main.HasVoiceConsent.Should().BeTrue();
+            main.IsVoiceEnabled.Should().BeTrue();
+            model.CanCompose.Should().BeTrue();
+            var opened = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var readback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var observation = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+            {
+                if (string.Equals(window.Title, $"Review reply to {main.AssistantName}'s latest answer", StringComparison.Ordinal))
+                { opened.TrySetResult(window); }
+            });
+            main.PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName, nameof(main.Transcript), StringComparison.Ordinal)
+                    && main.Transcript.StartsWith("Readback complete.", StringComparison.Ordinal))
+                { readback.TrySetResult(); }
+            };
+            native.Voice.PublishTranscript(main.AssistantName + ", reply to latest answer PRIVATE_VOICE_BODY");
+            Window review;
+            try { review = await opened.Task.WaitAsync(TimeSpan.FromSeconds(20), storage.Token); }
+            catch (TimeoutException exception)
+            {
+                throw new InvalidOperationException("Voice review did not open: " + main.Transcript + " / "
+                    + main.ResponseBody + " / " + model.ConversationStatus, exception);
+            }
+            await readback.Task.WaitAsync(TimeSpan.FromSeconds(20), storage.Token);
+            review.ShowActivated.Should().BeFalse();
+            var reader = review.GetVisualDescendants().OfType<TextBox>().Single();
+            reader.Text.Should().Contain("PRIVATE_VOICE_BODY").And.Contain(model.ConversationMessages.Single().AssistantResponse!.Body);
+            speech.Texts.Should().ContainSingle().Which.Should().Contain("latest answer")
+                .And.NotContain("PRIVATE_VOICE_BODY").And.NotContain(model.ConversationMessages.Single().AssistantResponse!.Body);
+            model.ComposerBody.Should().Be("native private composer");
+            model.HasAssistantReply.Should().BeFalse();
+            if (decision is "rename")
+            {
+                await main.SetAssistantNameAsync("Nova");
+                main.AssistantName.Should().Be("Nova");
+                main.IsVoiceEnabled.Should().BeTrue();
+            }
+            else if (decision is "confirm")
+            {
+                review.IsVisible.Should().BeTrue("the pending reader remains open before separate activation");
+                await main.BeginPushToTalkAsync();
+                review.IsVisible.Should().BeTrue("ordinary push-to-talk preparation does not replace the reviewed reply");
+                await main.EndPushToTalkAsync();
+                review.IsVisible.Should().BeTrue("ending capture does not replace the reviewed reply");
+                var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                main.PropertyChanged += (_, args) =>
+                {
+                    if (string.Equals(args.PropertyName, nameof(main.Transcript), StringComparison.Ordinal)
+                        && main.Transcript.StartsWith($"{main.AssistantName} answered your reply.", StringComparison.Ordinal))
+                    { answered.TrySetResult(); }
+                };
+                native.Voice.PublishTranscript(main.AssistantName + ", confirm answer reply");
+                try { await answered.Task.WaitAsync(TimeSpan.FromSeconds(20), storage.Token); }
+                catch (TimeoutException exception)
+                { throw new InvalidOperationException("Native confirmation did not complete: " + main.Transcript, exception); }
+                await model.ReadConversationAsync();
+                model.ConversationMessages.MaxBy(message => message.Sequence)!.Body.Should().Be("PRIVATE_VOICE_BODY");
+                model.ComposerBody.Should().Be("native private composer");
+            }
+            else { review.Close(); }
+            review.IsVisible.Should().BeFalse();
+            reader.Text.Should().BeEmpty();
+            if (decision is "rename")
+            {
+                await main.BeginPushToTalkAsync();
+                await main.EndPushToTalkAsync();
+                var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                main.PropertyChanged += (_, args) =>
+                {
+                    if (string.Equals(args.PropertyName, nameof(main.Transcript), StringComparison.Ordinal)
+                        && main.Transcript.StartsWith("Answer reply was not confirmed.", StringComparison.Ordinal))
+                    { refused.TrySetResult(); }
+                };
+                native.Voice.PublishTranscript("Nova, confirm answer reply");
+                await refused.Task.WaitAsync(TimeSpan.FromSeconds(20), storage.Token);
+                main.Transcript.Should().NotContain("PRIVATE_VOICE_BODY");
+                model.ComposerBody.Should().Be("native private composer");
+            }
+            adapter.Calls.Should().Be(decision is "confirm" ? 2 : 1,
+                "only a current separate confirmation invokes a model");
+            await main.ExitAsync();
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceReplyUsesOnlyLatestDisplayedAnswerAndPreservesNativeComposer(bool nativeLatest)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var adapter = new MemoryAnswerAdapter();
+        await using var composition = new Composition(f, adapter: adapter);
+        var model = composition.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        model.ComposerBody = "earlier original";
+        await model.SubmitConversationAsync();
+        model.ComposerBody = "latest original must not be included";
+        await model.SubmitConversationAsync();
+        await model.ReadConversationAsync();
+        var latest = model.ConversationMessages.MaxBy(message => message.Sequence)!;
+        model.ComposerBody = "private native composer untouched";
+        if (nativeLatest) { await model.ReplyToAnswerAsync(latest); }
+        composition.Audit.ExpectedOrigin = Kora.Core.Hosting.RequestOrigin.ActivatedVoice;
+        using var activity = Kora.Core.Diagnostics.HostActivity.BeginRoot(new(new(Guid.NewGuid()),
+            model.SelectedSessionRecord!.Authority.SessionId, new(Guid.NewGuid()), Kora.Core.Hosting.RequestOrigin.ActivatedVoice),
+            Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
+        const string body = "  private spoken follow-up  ";
+        using var review = await model.ReviewAssistantReplyVoiceAsync(body, static () => true);
+        review.IsCurrent.Should().BeTrue();
+        review.Text.Should().Contain(body).And.Contain(latest.AssistantResponse!.Body).And.NotContain(latest.Body);
+        adapter.Calls.Should().Be(2);
+        var receipt = await review.ConfirmAsync();
+        receipt.Should().NotBeNull(model.ConversationStatus);
+        receipt!.Message.Body.Should().Be(body);
+        receipt.Message.Request.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+        receipt.Message.AssistantResponse.Should().NotBeNull();
+        model.ComposerBody.Should().Be("private native composer untouched");
+        model.HasAssistantReply.Should().Be(nativeLatest);
+        adapter.Calls.Should().Be(3);
+        using var wire = JsonDocument.Parse(adapter.Wire!);
+        wire.RootElement.GetProperty("UserRequest").GetString().Should().Be(body);
+        wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);
+        using var evidence = JsonDocument.Parse(wire.RootElement.GetProperty("Evidence").EnumerateArray()
+            .Single().GetProperty("Content").GetString()!);
+        evidence.RootElement.GetProperty("Sequence").GetInt64().Should().Be(latest.Sequence);
+        evidence.RootElement.GetProperty("Role").GetString().Should().Be("ASSISTANT");
+        await review.ConfirmAsync();
+        adapter.Calls.Should().Be(3);
+        (await f.Store.ReadConversationDraftAsync(receipt.Message.Request.SessionId, f.Token)).Draft.Body.Should().BeNull();
+        model.Close();
+    }
+
+    [Fact]
+    public async Task VoiceReplyRefusesOlderNativeSourceWithoutAlteringReplyOrComposer()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var adapter = new MemoryAnswerAdapter();
+        await using var composition = new Composition(f, adapter: adapter);
+        var model = composition.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        model.ComposerBody = "earlier";
+        await model.SubmitConversationAsync();
+        model.ComposerBody = "later";
+        await model.SubmitConversationAsync();
+        await model.ReadConversationAsync();
+        await model.ReplyToAnswerAsync(model.ConversationMessages[0]);
+        model.ComposerBody = "native body";
+        await model.ReviewAssistantReplyAsync();
+        var source = model.ReplySourceText;
+        var nativeReview = model.ReplyReviewText;
+        using var activity = Kora.Core.Diagnostics.HostActivity.BeginRoot(
+            Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.ActivatedVoice),
+            Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
+        await model.Invoking(value => value.ReviewAssistantReplyVoiceAsync("voice body", static () => true))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage(SessionsViewModel.OlderNativeReplyRefusal);
+        model.HasAssistantReply.Should().BeTrue();
+        model.ReplySourceText.Should().Be(source);
+        model.ReplyReviewText.Should().Be(nativeReview);
+        model.CanConfirmAssistantReply.Should().BeTrue();
+        model.ComposerBody.Should().Be("native body");
+        adapter.Calls.Should().Be(2);
+        f.Count("conversation_messages").Should().Be(2);
+        model.Close();
+    }
+
+    [Theory]
+    [InlineData("new-answer")]
+    [InlineData("page")]
+    [InlineData("expiry")]
+    [InlineData("privacy")]
+    [InlineData("native-reply")]
+    [InlineData("cancel")]
+    public async Task VoiceReplyRefusesChangedLatestSourceOrExpiredReviewWithoutFallback(string change)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var adapter = new MemoryAnswerAdapter();
+        await using var composition = new Composition(f, adapter: adapter);
+        var model = composition.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        model.ComposerBody = "original";
+        await model.SubmitConversationAsync();
+        await model.ReadConversationAsync();
+        model.ComposerBody = "native composer untouched";
+        SessionsViewModel.AssistantReplyVoiceReview review;
+        using (Kora.Core.Diagnostics.HostActivity.BeginRoot(
+            Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.ActivatedVoice),
+            Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request))
+        { review = await model.ReviewAssistantReplyVoiceAsync("private voice follow-up", static () => true); }
+        using (review)
+        {
+            if (change is "new-answer") { await model.SubmitConversationAsync(); model.ComposerBody = "native composer untouched"; }
+            if (change is "page") { await model.ReadConversationAsync(); }
+            if (change is "expiry") { f.Time.Now = f.Time.Now.AddSeconds(60); }
+            if (change is "privacy") { composition.Access.ControlRevision++; }
+            if (change is "native-reply") { await model.ReplyToAnswerAsync(model.ConversationMessages.Single()); }
+            if (change is "cancel") { review.Dispose(); }
+            review.IsCurrent.Should().BeFalse();
+            review.Text.Should().BeEmpty();
+            var calls = adapter.Calls;
+            using var activity = Kora.Core.Diagnostics.HostActivity.BeginRoot(
+                Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.ActivatedVoice),
+                Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
+            (await review.ConfirmAsync()).Should().BeNull();
+            adapter.Calls.Should().Be(calls);
+            f.Count("conversation_messages").Should().Be(change is "new-answer" ? 2 : 1);
+            model.ComposerBody.Should().Be(change is "privacy" ? string.Empty : "native composer untouched");
+        }
+        model.Close();
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]

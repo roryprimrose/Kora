@@ -100,7 +100,15 @@ Only that one exact answer is included, not its original USER message, another a
 
 Editing the new follow-up retires its review. Changed/deleted/expired sources, page or session selection changes, Done state, privacy and ownership changes refuse stale sends without silently sending the follow-up alone. Switching away preserves unsent text under the existing per-session policy, but returning requires choosing and reviewing the source again or explicitly cancelling Reply. **Cancel reply** sends nothing, reads no new history and leaves the follow-up unchanged; privacy clearing remains authoritative ([reply state and fences](../src/Kora/ReviewedContext/SessionsViewModel.AssistantReply.cs), [unsent policy](../src/Kora/SessionsViewModel.Unsent.cs)).
 
-This native operation has no spoken/typed ordinal Reply command. Existing voice dictation, history reads, Details and original-USER reuse remain separate. No implicit Copilot/Claude routing, hosted egress, tool use, grants, source promotion, future history consent or draft autosave is added. Runtime availability still depends on existing qualified local admission; deterministic fake-model tests do not enable a provider ([interaction evidence](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AssistantReply.cs)).
+To reply by voice, select one Active conversation in **Sessions** and read its answers first. Say `Kora, reply to latest answer <body>`, using your current activation name. This targets only the newest retained ASSISTANT answer on the displayed page, not an answer on another page or in another conversation.
+
+Kora shows the complete answer and your spoken reply without taking focus. It speaks only the conversation name and a description: replying to the latest displayed answer, local only, no tools, with the earlier USER message excluded and a **60-second** expiry. Neither the answer nor your reply is spoken. Separately say `confirm answer reply` or `cancel answer reply`.
+
+With **Automatic voice replies** on, Kora opens one consent- and privacy-gated reply window for those exact phrases. With it off, use your current activation name for the separate confirmation or cancellation. Closing the review or choosing **Cancel voice reply** cancels without sending. Changing the assistant name closes the review; listening under the new name cannot confirm it. Speech unavailable or forbidden, changed selection/page/answer, expiry, privacy or ownership loss refuses confirmation.
+
+The voice body stays in memory for this review; it never reads, writes or clears your per-session composer. Native Reply remains unchanged. If an older answer is already selected in native Reply mode, voice refuses without changing that selection: use native Reply, or choose **Cancel reply** before asking to reply to the latest answer.
+
+Existing voice dictation, history reads, Details and original-USER reuse remain separate. No implicit Copilot/Claude routing, hosted egress, tool use, grants, source promotion, future history consent or draft autosave is added. Runtime availability still depends on existing qualified local admission; a confirmation retains a genuine ASSISTANT answer or a truthful HOST outcome, not a promised answer ([interaction evidence](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AssistantReply.cs)).
 
 ## Select and inspect
 

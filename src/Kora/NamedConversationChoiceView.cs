@@ -78,6 +78,18 @@ internal sealed class NamedConversationChoiceView : UserControl
     }
 
     internal void Hide() => Withdraw();
+    internal SessionWorkspaceEntry? CaptureChoice(int number) =>
+        Current() && number >= 1 && number <= choices.ItemCount
+            ? (choices.Items[number - 1] as Choice)?.Entry : null;
+
+    internal bool Choose(int number, SessionWorkspaceEntry target)
+    {
+        if (!ReferenceEquals(CaptureChoice(number), target)) { return false; }
+        acknowledged = true;
+        Result = target;
+        Close();
+        return true;
+    }
     private void OnOwnerClosed(object? sender, EventArgs args) => Withdraw();
     private bool Current() => !retired && presentation.IsPresented && admitted();
     private void Validate(object? sender, EventArgs args) { if (!Current()) { Withdraw(); } }

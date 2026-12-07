@@ -10,12 +10,145 @@ using Kora.Core.Context;
 using Kora.Core.Context.FolderAnswers;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Application.Hosting;
+using Kora.Application.ViewModels;
+using Kora.NativeUxFixture;
+using Kora.Tools.Files;
+using Kora.Tools.Files.FolderAnswers;
+using Kora.Windows.IntegrationTests.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class FolderAnswerWindowTests
 {
+    [Theory]
+    [InlineData("confirm")]
+    [InlineData("question")]
+    [InlineData("selection")]
+    [InlineData("cancel")]
+    public Task VoiceFolderQuestionAndNumberedChoiceUseRealControllerWithoutImplicitEvidence(string change) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+            { SpeechOverride = speech };
+            await native.InitializeAsync();
+            native.Main.BindClipboardOwnershipGate(static () => true);
+            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+            var model = new FolderVoiceModel();
+            using var preview = new LocalFilePreview(new FolderVoiceInspector(), native.Audit, TimeProvider.System,
+                NullLogger<LocalFilePreview>.Instance);
+            native.Main.BindFilePreview(preview, new FolderVoicePicker(), folders: new FolderVoicePicker());
+            native.Main.BindFolderAnswer(new(preview, new LocalFileLexicalRetrieval(), new FolderVoicePolicy(), model,
+                native.Audit, TimeProvider.System, NullLogger<LocalFolderAnswer>.Instance));
+            var owner = new ResponseWindow(native.Main);
+            owner.Show();
+            using var controller = new LocalFilePreviewWindowController(native.Main, owner);
+            MainViewModel.LocalFolderAnswerVoiceEventArgs? captured = null;
+            native.Main.FolderAnswerVoiceRequested += (_, request) => captured = request;
+            try
+            {
+                await native.Main.PreviewFolderAsync();
+                await native.Main.ConfirmFilePreviewAsync(native.Main.FolderReview!.ReviewId);
+                await SendFolderVoice(native, "answer folder question  ALPHA?  ", "Folder excerpts ready:");
+                var window = controller.View!.Owner;
+                Question(window).Text.Should().Be(" ALPHA?  ");
+                Candidates(window).SelectedItems!.Count.Should().Be(0);
+                Confirm(window).IsEnabled.Should().BeFalse();
+                model.Calls.Should().Be(0);
+                await SendFolderVoice(native, "choose folder excerpts 2", "Readback complete");
+                Candidates(window).SelectedItems!.Count.Should().Be(1);
+                Rows(window).ItemsSource!.Cast<LocalFileCitation>().Should().ContainSingle();
+                captured!.IsCurrent.Should().BeTrue();
+                speech.Text.Should().Contain("Team").And.Contain("2 files").And.Contain("1 chosen excerpts")
+                    .And.Contain("1 omitted").And.Contain(LocalContextSessionTarget.FreshSessionDisclosure)
+                    .And.NotContain("ALPHA").And.NotContain(FolderVoiceInspector.Text).And.NotContain(@"C:\");
+                if (change is "question") { Question(window).Text = "changed"; }
+                if (change is "selection") { Candidates(window).SelectedItems!.Clear(); }
+                if (change is "cancel")
+                {
+                    await SendFolderVoice(native, "cancel folder answer", "Folder answer cancelled");
+                    Rows(window).ItemsSource.Should().BeNull();
+                }
+                else
+                {
+                    await SendFolderVoice(native, "confirm folder answer",
+                        change is "confirm" ? "Local folder answer:" : "Folder answer not confirmed");
+                }
+                model.Calls.Should().Be(change is "confirm" ? 1 : 0);
+                if (change is "confirm")
+                {
+                    model.Target!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                    Status(window).Text.Should().Contain("Unavailable");
+                    Confirm(window).IsEnabled.Should().BeFalse();
+                }
+            }
+            finally { owner.Close(); }
+        });
+
+    private static async Task SendFolderVoice(NativeUxFixtureSession native, string phrase, string outcome)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(native.Main.Transcript)
+                && native.Main.Transcript.StartsWith(outcome, StringComparison.Ordinal)) { completed.TrySetResult(); }
+        }
+        native.Main.PropertyChanged += Changed;
+        try
+        {
+            await ExternalBrowserTests.SendBrowserVoice(native, "Kora, " + phrase);
+            await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        }
+        finally { native.Main.PropertyChanged -= Changed; }
+    }
+
+    private sealed class FolderVoicePicker : IUserFolderPicker, IUserFilePicker
+    {
+        public Task<string?> SelectFolderAsync(CancellationToken token) => Task.FromResult<string?>(@"C:\Team");
+        public Task<string?> SelectAsync(CancellationToken token) => throw new NotSupportedException();
+    }
+
+    private sealed class FolderVoiceInspector : ILocalFileInspector
+    {
+        internal const string Text = "alpha exact private marker";
+        public Task<ILocalFileSelection> InspectAsync(string path, CancellationToken token) => throw new NotSupportedException();
+        public Task<ILocalFolderSelection> InspectFolderAsync(string path, CancellationToken token) =>
+            Task.FromResult<ILocalFolderSelection>(new Selection());
+        private sealed class Selection : ILocalFolderSelection
+        {
+            public LocalFolderMetadata Metadata { get; } = new(@"C:\Team", "directory",
+                Enumerable.Range(0, 2).Select(index => new LocalFileMetadata($@"C:\Team\{index}.md", $"identity-{index}",
+                    Encoding.UTF8.GetByteCount(Text), DateTimeOffset.UnixEpoch)));
+            public Task ValidateAsync(CancellationToken token) => Task.CompletedTask;
+            public Task<byte[]> ReadAsync(LocalFileMetadata file, CancellationToken token) => Task.FromResult(Encoding.UTF8.GetBytes(Text));
+            public void Dispose() { }
+        }
+    }
+
+    private sealed class FolderVoicePolicy : ILocalFileModelUsePolicy
+    {
+        public Task<LocalFileModelUseDecision> AdmitAsync(LocalFileRevision source, string question,
+            LocalFileSearchResult search, CancellationToken token) => Task.FromResult(LocalFileModelUseDecision.Allowed);
+    }
+
+    private sealed class FolderVoiceModel : IModelContextRunner
+    {
+        internal int Calls { get; private set; }
+        internal LocalContextSessionTarget? Target { get; private set; }
+        public Task<ModelContextAdmission> AdmitAsync(LocalContextSessionTarget target, Func<bool> current,
+            CancellationToken token, Func<CancellationToken, Task>? validateSource = null)
+        {
+            Calls++;
+            Target = target;
+            current().Should().BeTrue();
+            return Task.FromResult(new ModelContextAdmission(new LocalContextTurnReceipt(target.Request,
+                ModelTurnOutcome.Unavailable, LocalContextTurnReason.Completed)));
+        }
+    }
+
     [Fact]
     public async Task CompleteExcerptReviewPrecedesSeparateConfirmationAndExactCrossFileNavigation()
     {

@@ -30,6 +30,31 @@ public sealed class FolderAnswerTests : IDisposable
         HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
 
     [Fact]
+    public async Task VoiceAnswerRequiresExactLiveTargetAndAuditsChosenContextAsVoice()
+    {
+        using var native = Root();
+        await using var fixture = new Fixture();
+        await fixture.Capture();
+        var original = native.Request;
+        var input = new HostRequest(new(Guid.NewGuid()), original.SessionId, original.TaskId, RequestOrigin.ActivatedVoice);
+        using var voice = HostActivity.BeginRoot(input, HostActivityLayer.Application, HostOperation.Request);
+        var target = LocalContextSessionTarget.ReviewedFresh(input, HostRequest.Create(RequestOrigin.ActivatedVoice));
+        var raw = (await fixture.Action.PrepareAsync(fixture.Source.Reference, "alpha?", target, () => true, Token)).Review!;
+        fixture.ModelCalls.Should().Be(0);
+        raw.TryConsume().Should().BeFalse();
+        var selected = raw.SelectEvidence([raw.Search.Citations[1]]);
+        var result = await fixture.Action.AnswerAsync(selected, () => true, Token);
+        result.Outcome.Should().Be(LocalFileAnswerOutcome.Succeeded);
+        fixture.Context!.Request.Should().BeSameAs(target.Request);
+        fixture.Context.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+        fixture.Context.Evidence.Select(item => item.Content).Should().Equal(selected.Search.Citations.Select(item => item.Excerpt));
+        fixture.Events.Where(item => item.ActionId.StartsWith("folder.answer.", StringComparison.Ordinal))
+            .Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        (await fixture.Action.AnswerAsync(selected, () => true, Token)).Outcome.Should().Be(LocalFileAnswerOutcome.Denied);
+        fixture.ModelCalls.Should().Be(1);
+    }
+
+    [Fact]
     public async Task RetrievalAloneDoesNotAuthorizeModelAndOnlyChosenWholeEvidenceReachesPolicyAndModel()
     {
         using var root = Root();

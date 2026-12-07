@@ -28,7 +28,8 @@ public sealed class FolderAnswerReview
             || search.Truncated != (search.MatchingChunks > search.Citations.Count)
             || target.SourceRequest.SessionId != source.Review.Request.SessionId
             || target.SourceRequest.TaskId != source.Review.Request.TaskId
-            || target.SourceRequest.Origin != Kora.Core.Hosting.RequestOrigin.LocalUi
+            || target.SourceRequest.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice
+                && (!target.CreatesSession || ReferenceEquals(target.SourceRequest, target.Request))
             || target.SourceRequest.InvocationId is not null)
         {
             throw new InvalidDataException("The exact folder question, source lineage or lexical selection is not admitted.");

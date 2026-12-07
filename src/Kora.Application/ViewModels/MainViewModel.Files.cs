@@ -33,6 +33,12 @@ public sealed partial class MainViewModel
     private async Task ExecuteFileSearchCommandAsync(LocalFileCommand command, SecurityAuditInitiator initiator,
         bool activationPrefixed)
     {
+        if (command.Operation is LocalFileOperation.FolderAnswerQuestion or LocalFileOperation.ChooseFolderExcerpts)
+        {
+            await ExecuteFolderAnswerVoiceAsync(command, activationPrefixed);
+            return;
+        }
+        folderAnswerVoiceReview = null;
         if (command.Operation == LocalFileOperation.AnswerQuestion)
         {
             await ExecuteFileAnswerVoiceAsync(command, activationPrefixed);
@@ -321,6 +327,12 @@ public sealed partial class MainViewModel
 
     private async Task ExecuteFileCommandAsync(LocalFileCommand command, bool activationPrefixed)
     {
+        if (command.Operation is LocalFileOperation.ConfirmFolderAnswer or LocalFileOperation.CancelFolderAnswer)
+        {
+            await ExecuteFolderAnswerVoiceAsync(command, activationPrefixed);
+            return;
+        }
+        folderAnswerVoiceReview = null;
         if (command.Operation is LocalFileOperation.ConfirmAnswer or LocalFileOperation.CancelAnswer)
         {
             await ExecuteFileAnswerVoiceAsync(command, activationPrefixed);

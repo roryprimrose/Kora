@@ -55,8 +55,9 @@ public sealed partial class MainViewModel
     public bool CanResetPinnedModels => pinnedModels is { Current: null };
 
     /// <summary>
-    /// Fills the Settings draft from a picked row. An option is kept only when the model advertises the saved tuple's exact
-    /// ID or offers exactly one; anything else stays unselected until the user chooses. Nothing is saved here.
+    /// Fills the Settings choice from a picked row: each option keeps the saved tuple's exact ID while the model still
+    /// offers it, otherwise takes the only option or the service's provider default. A control with neither stays
+    /// unselected for the user to choose. Nothing is saved here; the row's caller saves a complete choice.
     /// </summary>
     internal void SelectProviderModel(ChatModelRow row)
     {
@@ -65,8 +66,8 @@ public sealed partial class MainViewModel
         // Settings lists models only from a current catalogue, which exists only after a completed inspection populated Desired.
         var saved = providerProfileConfiguration!.Get().Desired!.For(row.Service);
         SelectedProviderProfileModel = model;
-        SelectedProviderReasoning = Retained(model.Reasoning, saved?.Reasoning);
-        SelectedProviderContext = Retained(model.Context, saved?.Context);
+        SelectedProviderReasoning = ProviderProfileRules.Prefill(model.Reasoning, saved?.Reasoning);
+        SelectedProviderContext = ProviderProfileRules.Prefill(model.Context, saved?.Context);
     }
 
     internal void ToggleProviderModelPin(ChatModelRow row)
@@ -167,9 +168,6 @@ public sealed partial class MainViewModel
                 .Select(match => match.Label + " on " + SettingsText.Service(match.Service))) + ". Say the full name. Nothing was changed."),
         };
     }
-
-    private static ProviderProfileOption? Retained(IReadOnlyList<ProviderProfileOption> options, ProviderChoiceId? saved) =>
-        options.SingleOrDefault(option => option.Id == saved) ?? (options.Count == 1 ? options[0] : null);
 
     private void OnPinnedModelsChanged(object? sender, EventArgs args) => uiDispatcher.Post(() =>
     {

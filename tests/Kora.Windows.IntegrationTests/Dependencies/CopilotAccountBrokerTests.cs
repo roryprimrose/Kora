@@ -255,9 +255,9 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
 
         var entry = catalogue.Models.Should().ContainSingle().Which;
         entry.Label.Should().Be("Model One");
-        entry.Reasoning.Select(option => (option.Id.Value, option.Label, option.ProviderManaged)).Should().Equal(
-            ("default", "Provider default (Extra high)", false), ("low", "Low", false), ("xhigh", "Extra high", false));
-        entry.Context.Should().ContainSingle().Which.Should().Be(new ProviderProfileOption(new("default"), "Provider default", true));
+        entry.Reasoning.Select(option => (option.Id.Value, option.Label, option.ProviderManaged, option.ProviderDefault)).Should().Equal(
+            ("default", "Provider default (Extra high)", false, true), ("low", "Low", false, false), ("xhigh", "Extra high", false, false));
+        entry.Context.Should().ContainSingle().Which.Should().Be(new ProviderProfileOption(new("default"), "Provider default", true, ProviderDefault: true));
         entry.Notice.Should().Be("Prompts may be retained. Retiring soon.");
         entry.CostMultiplier.Should().Be(0.33m);
         foreach (var effort in new[] { "default", "low", "xhigh" })

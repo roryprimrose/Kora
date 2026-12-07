@@ -251,7 +251,9 @@ They expose discovery/status, explicit desired-service selection, complete exact
 
 Individual app field edits use the same current saved complete tuple, host-issued preview and audited writer, not a sparse preference or second authority. Exact typed/current-name activated setters bind the ID/account/catalogue; separate `confirm providers.app.profile <host-issued-id>` or native confirmation saves the reviewed whole tuple. Cancel writes nothing; no field-only reset exists.
 
-Native review shows the selected service, saved and proposed complete tuples, field, dependent validity, preference revision and inert catalogue provenance. Reasoning/context edit the saved model; a model edit retains both exact dependent IDs only if still supported. A missing/stale base or incompatible result explicitly requires the existing complete tuple draft/save. Nothing selects a default or substitutes a provider-managed value.
+Native review shows the selected service, saved and proposed complete tuples, field, dependent validity, preference revision and inert catalogue provenance. Reasoning/context edit the saved model; a model edit retains both exact dependent IDs only if still supported. A missing/stale base or incompatible result explicitly requires the existing complete tuple draft/save. These typed field edits never select a default or substitute a provider-managed value.
+
+**Provider defaults filled in (2026-12-07).** Under the [dated decision](Decision_Register.md#provider-defaults-filled-in-when-a-model-is-chosen---2026-12-07), choosing a model row in Settings fills in each option not yet chosen with one shared rule ([`ProviderProfileRules.Prefill`](../src/Kora.Core/Providers/ProviderProfileRules.cs)): the saved exact ID while the model still offers it, otherwise the only offered option, otherwise the one option the adapter marks `ProviderDefault`. The complete tuple then saves straight away through the same audited writer, and the page shows the saved model with its options so another option can be chosen. A control with several options and no marked default stays unselected; nothing that isn't offered is filled in. Copilot marks its `default` reasoning and context options; Claude effort levels have no default. Settings page actions show their result in the page and present only a plain refusal or failure message; typed commands keep their exact machine-readable output.
 
 Field edits preserve the desired default service, all other service tuples and session overrides. Native selection changes and current host/privacy/session/generation/call, app preference or account/catalogue/expiry changes reject confirmation. Existing complete-profile, desired-service and selected-service reset routes remain available and compatible.
 
@@ -492,9 +494,12 @@ confirmation step is removed, and only for this native route.
   refreshes the popup and states what changed.
 - **Fields.** A model row sets service and model. The current effective
   reasoning and context are kept only when the new model advertises the same
-  exact option IDs. A model that advertises exactly one option for a control,
-  including a provider-managed value, supplies that exact value; this is not
-  substitution. Otherwise the row opens the detail view, and **Apply** stays
+  exact option IDs. Otherwise a control's only option, including a
+  provider-managed value, or the one option the service marks as its provider
+  default supplies that exact value
+  ([2026-12-07 decision](Decision_Register.md#provider-defaults-filled-in-when-a-model-is-chosen---2026-12-07));
+  this is not substitution. A control with several options and no default opens
+  the detail view, and **Apply** stays
   unavailable until the user chooses. A detail-view Apply makes each chosen
   field explicit. The **App default** row sets service and clears dependents;
   **Use app defaults for this chat** clears all four fields.
@@ -632,10 +637,14 @@ turn admission already refused hosted dispatch.
   using?", the pick rules, the MS3 phrases and the MS5 session tools all use it.
 - **Picker.** Online groups stay listed. Their rows and **App default** row are
   disabled, marked **Unavailable**, carry the reason in their accessible name
-  and offer no detail view. Pins still work because pins select nothing. Every
+  and offer no detail view. Pins still work because pins select nothing. An
+  online group's status names that service's own problem first, such as a
+  missing sign-in, then the chat's restriction, so its advice is never circular
+  ([group status](../src/Kora.Application/Presentation/ModelSelectionText.cs)). Every
   row's accessible name is composed in the Application layer from its label,
   badges (cost, **App default**, **Current**, **Unavailable**), provider notice
-  (such as Copilot advisories or a Claude retirement date) and any unavailable
+  (such as Copilot advisories or a Claude retirement date; a Copilot "planned
+  deprecation date" sentence is shown as "Retiring on" and a local long date) and any unavailable
   reason, so screen readers hear what the row shows.
 - **Voice and typed.** "Use {service}" and online model picks are refused with
   the reason. Model names consider only on-device matches, so a name shared with
@@ -647,7 +656,7 @@ turn admission already refused hosted dispatch.
   re-observes the mode before and inside the audited commit, so a chat that
   became on-device only after the readback keeps its model. Clearing overrides
   is never blocked.
-- **Recovery.** Choose an on-device model, or change the provider mode in
+- **Recovery.** Choose an on-device model, or change the AI service mode in
   Settings and start a new chat: a seeded chat keeps its mode until Kora
   restarts.
 - **Settings.** The shared picker in Settings > Providers edits app defaults,

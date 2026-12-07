@@ -50,7 +50,7 @@ internal static class ChatModelPicker
                 return (Marks(("App default", model.Id == appModel), ("Current", current)), current);
             }, blocked);
             if (query.Length != 0 && pinned.Count == 0 && other.Count == 0) { continue; }
-            var status = blocked is not null ? ModelSelectionText.Unavailable(SettingsText.Service(service), service, ProviderSelectionAvailability.OnDeviceOnly)
+            var status = blocked is not null ? ModelSelectionText.OnlineServiceInOnDeviceChat(service, state)
                 : listable ? null : ModelSelectionText.Unavailable(SettingsText.Service(service), service, state);
             groups.Add(new(service, title, status, defaults, pinned, other, query.Length != 0, sections));
         }
@@ -66,7 +66,8 @@ internal static class ChatModelPicker
     {
         var query = search?.Trim() ?? string.Empty;
         var (pinned, other) = Sections(service, models, models.Count != 0, pins, query, model =>
-            (Marks(("Saved default", model.Id == savedModel), ("Selected", model.Id == selectedModel)), model.Id == selectedModel));
+            (Marks(("Saved default", model.Id == savedModel), ("Selected", model.Id == selectedModel && model.Id != savedModel)),
+                model.Id == selectedModel));
         return new(service, SettingsText.Service(service), null, [], pinned, other, query.Length != 0, sections);
     }
 
@@ -81,7 +82,8 @@ internal static class ChatModelPicker
             var (marks, current) = describe(model);
             string[] cost = model.CostMultiplier is { } multiplier ? [multiplier.ToString("0.##", CultureInfo.InvariantCulture) + "×"] : [];
             string[] unavailable = blocked is null ? [] : ["Unavailable"];
-            return new(service, model, model.Label, model.Notice, string.Join(" · ", cost.Concat(marks).Concat(unavailable)), current,
+            return new(service, model, model.Label, ModelSelectionText.Notice(model.Notice, CultureInfo.CurrentCulture),
+                string.Join(" · ", cost.Concat(marks).Concat(unavailable)), current,
                 blocked is null, pins?.Contains(service, model.Id) == true, null, pins is not null, blocked);
         }
         var pinnedIds = pins?.For(service) ?? [];

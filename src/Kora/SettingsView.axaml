@@ -2023,11 +2023,12 @@
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
                       controls:SettingApply.Command="{Binding SaveProviderServiceCommand}"
                       AutomationProperties.Name="Default AI service" />
-            <TextBlock Text="Choose a service, then a model and its options. Each choice applies when changed. Pinned models stay at the top here and in the chat window."
+            <TextBlock Text="Choose a service, then a model. The model is saved as your default straight away, with the service's default thinking level and conversation size unless you choose others below. Pinned models stay at the top here and in the chat window."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="Use Refresh in this setting’s menu to check the service again. It doesn’t download models or run anything. Online model lists need a signed-in account."
                        Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding ProviderProfileDraftStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ProviderProfileDraftStatus}" Classes="settings-description" TextWrapping="Wrap"
+                       IsVisible="{Binding ProviderProfileDraftStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="{Binding ProviderSelectedServiceStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderSuggestionStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Review AI service suggestion" Command="{Binding ReviewProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
@@ -2035,23 +2036,22 @@
             <TextBlock Text="Model" FontWeight="SemiBold" />
             <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models" MaxWidth="400" HorizontalAlignment="Left"
                      IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models for the selected service" />
-            <ScrollViewer MaxHeight="360">
-              <controls:ModelPickerList x:Name="ProviderModelPicker" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
-                  IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
-                  AutomationProperties.Name="Models for the selected service" />
-            </ScrollViewer>
+            <!-- The page scrolls, so the list takes its full height instead of an inner scroll region that cuts rows. -->
+            <controls:ModelPickerList x:Name="ProviderModelPicker" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
+                IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
+                AutomationProperties.Name="Models for the selected service" />
             <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
                        IsVisible="{Binding ProviderModelPinStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="Thinking level" FontWeight="SemiBold" IsVisible="{Binding SelectedProviderProfileModel, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <ListBox ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}"
+            <ListBox ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}" AutoScrollToSelectedItem="False"
                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
                      controls:SettingApply.Command="{Binding ApplyProviderProfileCommand}" AutomationProperties.Name="Thinking level" />
             <TextBlock Text="Conversation size" FontWeight="SemiBold" IsVisible="{Binding SelectedProviderProfileModel, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <ListBox ItemsSource="{Binding ProviderContextChoices}" SelectedItem="{Binding SelectedProviderContext}"
+            <ListBox ItemsSource="{Binding ProviderContextChoices}" SelectedItem="{Binding SelectedProviderContext}" AutoScrollToSelectedItem="False"
                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
                      controls:SettingApply.Command="{Binding ApplyProviderProfileCommand}" AutomationProperties.Name="Conversation size" />
-            <TextBlock Text="{Binding SelectedProviderContext.InputTokenLimit, StringFormat='Maximum input size (tokens): {0}'}"
-                       IsVisible="{Binding SelectedProviderContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Text="{Binding ProviderContextLimitText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ProviderContextLimitText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="These are defaults for the whole app. Changing them doesn’t sign in, send data or download a model."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />

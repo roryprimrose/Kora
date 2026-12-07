@@ -29,8 +29,8 @@ automatic use of the saved key, rejection and sign-out are recorded in the
 audit log without the key ([account owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.cs),
 [credential store](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs)).
 
-After signing in, refresh **Default service and model**, then choose and save a
-Claude model. Kora keeps that choice across restarts, and when Anthropic adds,
+After signing in, refresh **Default service and model**, then choose a Claude
+model and, when it offers several, its effort level; Kora saves the choice straight away once it's complete. Kora keeps that choice across restarts, and when Anthropic adds,
 removes or renames other models, while the same key still offers the chosen
 model with the same effort levels, input ceiling, output limit and image
 support. If Anthropic removes or changes that model, the saved choice becomes

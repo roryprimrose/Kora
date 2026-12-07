@@ -25,11 +25,17 @@ public sealed class ProviderProfileConfigurationUiContractTests
             selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderProfile}");
             selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
                 .Value.Should().Be("{Binding " + apply + "}");
+            // A saved option is selected when the page shows; scrolling it into view would jump the page away from the user.
+            if (selector.Name.LocalName is "ListBox") { selector.Attribute("AutoScrollToSelectedItem")!.Value.Should().Be("False"); }
         }
         // The shared model picker replaces the model combo box; a row fills the draft, which saves once complete.
         var picker = controls.Single(control => string.Equals(control.Name.LocalName, "ModelPickerList", StringComparison.Ordinal));
         picker.Attribute("Groups")!.Value.Should().Be("{Binding ProviderModelGroups}");
         picker.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderProfile}");
+        // The Settings page already scrolls; an inner fixed-height scroll region cut rows in half.
+        picker.Ancestors().Should().NotContain(control => control.Name.LocalName == "ScrollViewer");
+        var limit = controls.Single(control => string.Equals(control.Attribute("Text")?.Value, "{Binding ProviderContextLimitText}", StringComparison.Ordinal));
+        limit.Attribute("IsVisible")!.Value.Should().Contain("ProviderContextLimitText").And.Contain("IsNotNullOrEmpty");
         (picker.Attribute("RowInvoked")!.Value, picker.Attribute("PinToggled")!.Value).Should().Be(("OnProviderModelRow", "OnProviderModelPin"));
         controls.Where(control => string.Equals(control.Attribute("SelectedItem")?.Value, "{Binding SelectedProviderProfileModel}", StringComparison.Ordinal))
             .Should().BeEmpty();

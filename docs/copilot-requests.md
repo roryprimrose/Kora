@@ -62,7 +62,7 @@ sign-in in Windows Credential Manager for your Windows account and shows
 or your account has no Copilot access, nothing is saved.
 
 After signing in, choose **GitHub Copilot** under **Default service and model**,
-use **Refresh** in its actions menu, then select and save a model. Enable
+use **Refresh** in its actions menu, then choose a model; Kora saves it straight away. Enable
 **Allow hosted models** and choose the **Hosted preferred** provider mode; Local
 only never sends to a hosted service, and Local first uses Copilot only through a
 handoff after the local model is unavailable. In **Sessions**, select a
@@ -165,8 +165,10 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   Kora cannot revoke it for you, because that needs a secret a desktop app can't keep.
 - **Models:** the signed-in account's model list stays current for up to an
   hour, then Kora re-checks it automatically. Models show the display name
-  GitHub publishes. When a model supports thinking levels, choose **Provider
-  default** (GitHub's own choice, shown in brackets) or an explicit level such
+  GitHub publishes. When you choose a model, Kora uses **Provider default**
+  (GitHub's own choice, shown in brackets) for thinking level and the standard
+  context size unless you've already chosen others the model offers; you can
+  then choose an explicit level such
   as **Low** or **High**; other models keep **Provider default** only. When
   GitHub prices a model with a long-context tier, context size offers each tier
   as an exact choice labelled with its input size, such as **272K** or **1M**

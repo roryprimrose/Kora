@@ -19,7 +19,11 @@ public sealed class ProviderModeConfigurationService(
     private bool applying;
     private bool held = true;
     private string? recovery = "Kora reads AI service preferences when it first needs them, for example when a chat starts, or when you ask, and neither has happened in this window yet. To read them now, "
-        + Presentation.SettingsText.RefreshFromActionsMenu + ".";
+        + RefreshFromProvidersHeading + ".";
+
+    // The mode's actions menu sits beside the page heading rather than beside the dropdown, so its location is named.
+    internal const string RefreshFromProvidersHeading =
+        "choose Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page)";
 
     public event EventHandler? Changed;
     public IReadOnlyList<ProviderModeChoice> Choices { get { lock (gate) { return choices; } } }
@@ -208,7 +212,8 @@ public sealed class ProviderModeConfigurationService(
         lock (gate)
         {
             held = true;
-            recovery = "Provider preference or admission/evidence is unconfirmed. Inspect saved state and receipts before explicit repair and refresh; no automatic retry.";
+            recovery = "Kora couldn't confirm the AI service mode, so it isn't shown and can't be changed. To check it again, "
+                + RefreshFromProvidersHeading + ".";
             choices = [];
             revision = checked(revision + 1);
             Changed?.Invoke(this, EventArgs.Empty);

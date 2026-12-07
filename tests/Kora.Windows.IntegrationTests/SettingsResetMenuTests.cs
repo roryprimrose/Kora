@@ -495,17 +495,16 @@ public sealed class SettingsResetMenuTests
                 cog.IsEffectivelyEnabled.Should().BeTrue();
                 refresh.IsEffectivelyEnabled.Should().BeTrue();
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
-                fixture.Main.SelectedProviderProfileModel.Should().BeNull();
-                fixture.Main.CanSaveProviderProfile.Should().BeFalse();
+                (fixture.Main.SelectedProviderProfileModel?.Id.Value).Should().Be(available ? "model" : null, "the page shows the saved choice");
                 fixture.Main.CanConfirmProviderField.Should().BeFalse();
-                fixture.Main.ResponseBody.Should().Contain("Observed; no execution authority").And.Contain("\"refreshedService\":\"Claude\"");
+                fixture.Main.ResponseTitle.Should().NotBe("App provider configuration only.", "the page shows the refreshed state, not a raw JSON card");
                 flyout.Hide();
                 fixture.Main.SelectedProviderServiceChoice = fixture.Main.ProviderServiceChoices.Single(choice =>
                     choice.Service == ProviderService.Claude);
                 if (!available)
                 {
                     fixture.Main.ProviderProfileModels.Should().BeEmpty();
-                    fixture.Main.ProviderSelectedServiceStatus.Should().Contain("No current models are available");
+                    fixture.Main.ProviderSelectedServiceStatus.Should().Contain("Claude has no models available right now");
                     fixture.Main.CanReviewProviderModel.Should().BeFalse();
                     return;
                 }
@@ -527,7 +526,8 @@ public sealed class SettingsResetMenuTests
                 var savedClaude = preferences.Load()!.For(ProviderService.Claude)!;
                 ProviderProfileRules.SameChoice(savedClaude, original with { Model = new("model-next") }).Should().BeTrue();
                 savedClaude.ModelBinding.Should().Be(TestModelBindings.For("model-next"));
-                fixture.Main.ResponseBody.Should().Contain("Desired configuration saved only");
+                fixture.Main.ResponseTitle.Should().NotBe("App provider configuration only.");
+                fixture.Main.ProviderServiceChoices.Should().NotBeEmpty("the page keeps its lists after a save");
             }
             finally
             {

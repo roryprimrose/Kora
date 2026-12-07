@@ -649,6 +649,13 @@ internal static class Program
             provider.GetRequiredService<WindowsPowerShellSetupService>());
         services.AddSingleton<IDependencyProbe>(provider =>
             provider.GetRequiredService<WindowsPowerShellSetupService>());
+        services.AddSingleton(provider => new CopilotCliSetupService(provider.GetRequiredService<CopilotRuntimeLocator>()
+#if DEBUG
+            , (coordinator as Kora.Windows.Coordination.WindowsInstanceCoordinator)?.DebugRecovery
+#endif
+            ));
+        services.AddSingleton<ICopilotCliSetup>(provider => provider.GetRequiredService<CopilotCliSetupService>());
+        services.AddSingleton<IDependencyProbe>(provider => provider.GetRequiredService<CopilotCliSetupService>());
         services.AddKeyedSingleton(
             "ollama-probe",
             (_, _) => new HttpClient(new HttpClientHandler

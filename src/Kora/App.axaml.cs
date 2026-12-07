@@ -469,6 +469,8 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotRuntimeLocator>(),
                 Services.GetRequiredService<Kora.Core.Network.ExternalBrowser.IExternalBrowserLauncher>());
             copilotAccountWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
+            var copilotSettings = settingsWindow;
+            copilotAccountWindow.BindSettingsHost(() => copilotSettings?.CurrentView);
             viewModel.BindFilePreview(Services.GetRequiredService<Kora.Tools.Files.LocalFilePreview>(), fileWindow,
                 Services.GetRequiredService<Kora.Tools.Files.LocalFileSearch>(), fileWindow,
                 Services.GetRequiredService<Kora.Tools.Files.LocalFileRefresh>());

@@ -1874,11 +1874,133 @@
             <Button x:Name="ClaudeAccountButton" Content="{Binding ClaudeAccountAction}" Click="OnClaudeAccountClicked"
                     IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding ClaudeAccountAction}" />
             <TextBlock Text="GitHub Copilot" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding CopilotAccountStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="Uses the GitHub Copilot CLI on this PC and your Copilot plan." Classes="settings-description" TextWrapping="Wrap" />
+            <Grid x:Name="CopilotSetupSteps" ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto" Margin="0,6"
+                  AutomationProperties.Name="GitHub Copilot setup steps">
+              <Grid.Styles>
+                <Style Selector="Ellipse.step">
+                  <Setter Property="Width" Value="22" />
+                  <Setter Property="Height" Value="22" />
+                  <Setter Property="StrokeThickness" Value="1.5" />
+                  <Setter Property="Fill" Value="Transparent" />
+                  <Setter Property="Stroke" Value="{DynamicResource KoraMutedForegroundBrush}" />
+                  <Setter Property="Opacity" Value="0.6" />
+                </Style>
+                <Style Selector="Ellipse.step.current">
+                  <Setter Property="Stroke" Value="{DynamicResource KoraAccentBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="Ellipse.step.done">
+                  <Setter Property="Fill" Value="{DynamicResource KoraSuccessBrush}" />
+                  <Setter Property="Stroke" Value="{DynamicResource KoraSuccessBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="Ellipse.step.failed">
+                  <Setter Property="Fill" Value="{DynamicResource KoraErrorBrush}" />
+                  <Setter Property="Stroke" Value="{DynamicResource KoraErrorBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="TextBlock.step-number">
+                  <Setter Property="FontSize" Value="11" />
+                  <Setter Property="FontWeight" Value="SemiBold" />
+                  <Setter Property="HorizontalAlignment" Value="Center" />
+                  <Setter Property="VerticalAlignment" Value="Center" />
+                  <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+                  <Setter Property="Opacity" Value="0.7" />
+                </Style>
+                <Style Selector="TextBlock.step-number.current">
+                  <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="TextBlock.step-number.done, TextBlock.step-number.failed">
+                  <Setter Property="Foreground" Value="{DynamicResource KoraWindowBackgroundBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="TextBlock.step">
+                  <Setter Property="VerticalAlignment" Value="Center" />
+                  <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+                  <Setter Property="Opacity" Value="0.7" />
+                </Style>
+                <Style Selector="TextBlock.step.current">
+                  <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+                  <Setter Property="FontWeight" Value="SemiBold" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="TextBlock.step.done">
+                  <Setter Property="Foreground" Value="{DynamicResource KoraSuccessBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="TextBlock.step.failed">
+                  <Setter Property="Foreground" Value="{DynamicResource KoraErrorBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+                <Style Selector="Rectangle.step-line">
+                  <Setter Property="Height" Value="2" />
+                  <Setter Property="MinWidth" Value="16" />
+                  <Setter Property="Margin" Value="12,0" />
+                  <Setter Property="VerticalAlignment" Value="Center" />
+                  <Setter Property="Fill" Value="{DynamicResource KoraMutedForegroundBrush}" />
+                  <Setter Property="Opacity" Value="0.35" />
+                </Style>
+                <Style Selector="Rectangle.step-line.done">
+                  <Setter Property="Fill" Value="{DynamicResource KoraSuccessBrush}" />
+                  <Setter Property="Opacity" Value="1" />
+                </Style>
+              </Grid.Styles>
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[0]}"
+                          AutomationProperties.Name="{Binding AccessibleName}">
+                <Panel>
+                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                  <TextBlock Text="1" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                </Panel>
+                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+              </StackPanel>
+              <Rectangle Grid.Column="1" Classes="step-line" Classes.done="{Binding CopilotSetupSteps[0].IsDone}" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[1]}"
+                          AutomationProperties.Name="{Binding AccessibleName}">
+                <Panel>
+                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                  <TextBlock Text="2" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                </Panel>
+                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+              </StackPanel>
+              <Rectangle Grid.Column="3" Classes="step-line" Classes.done="{Binding CopilotSetupSteps[1].IsDone}" />
+              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[2]}"
+                          AutomationProperties.Name="{Binding AccessibleName}">
+                <Panel>
+                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                  <TextBlock Text="3" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                </Panel>
+                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+              </StackPanel>
+              <Rectangle Grid.Column="5" Classes="step-line" Classes.done="{Binding CopilotSetupSteps[2].IsDone}" />
+              <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[3]}"
+                          AutomationProperties.Name="{Binding AccessibleName}">
+                <Panel>
+                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                  <TextBlock Text="4" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+                </Panel>
+                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+              </StackPanel>
+            </Grid>
+            <TextBlock x:Name="CopilotSetupStatus" Text="{Binding CopilotSetupStatus}" Classes="settings-description" TextWrapping="Wrap"
+                       IsVisible="{Binding CopilotSetupStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Button x:Name="ProvidersCopilotCliButton" Content="{Binding CopilotCliSetupAction}" Click="OnInstallProvidersCopilotCliClicked"
+                    IsVisible="{Binding ShouldOfferCopilotCliSetup}" IsEnabled="{Binding CanInstallCopilotCli}"
+                    AutomationProperties.Name="{Binding CopilotCliSetupAction}" />
+            <StackPanel x:Name="ProvidersCopilotCliInstallConfirmation" IsVisible="False" Spacing="8">
+              <TextBlock x:Name="ProvidersCopilotCliInstallDisclosure" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Install and verify" Click="OnConfirmProvidersCopilotCliInstall" IsEnabled="{Binding CanInstallCopilotCli}" />
+                <Button Content="Cancel" Click="OnCancelProvidersCopilotCliInstall" />
+              </StackPanel>
+            </StackPanel>
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsCopilotCliSetupActive}" MaxWidth="400" HorizontalAlignment="Left"
+                         AutomationProperties.Name="GitHub Copilot CLI setup in progress" />
             <Button x:Name="CopilotAccountButton" Content="{Binding CopilotAccountAction}" Click="OnCopilotAccountClicked"
-                    IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding CopilotAccountAction}" />
-            <TextBlock Text="Copilot needs the GitHub Copilot app installed with &quot;winget install GitHub.Copilot&quot;. Kora finds and verifies it automatically, signs in through github.com and uses your Copilot plan."
-                       Classes="settings-description" TextWrapping="Wrap" />
+                    AutomationProperties.Name="{Binding CopilotAccountAction}"
+                    IsVisible="{Binding IsCopilotAccountActionAvailable}" IsEnabled="{Binding CanChangeProviderProfile}" />
+            <StackPanel x:Name="CopilotSignInHost" Spacing="12" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <TextBlock Text="Default service and model" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="Default service and model" SettingIds="providers.app.default-service providers.app.profile providers.app.model providers.app.reasoning providers.app.context"
@@ -2024,6 +2146,37 @@
                   <StackPanel x:Name="SkillRuntimeSetupHost" />
                 </StackPanel>
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PowerShellDependency.DisplayReadiness}"
+                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />
+              </Grid>
+            </Border>
+
+            <Border Classes="settings-card" IsVisible="{Binding CopilotCliDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="{Binding CopilotCliDependency.Name}" Classes="settings-title" />
+                <controls:SettingActionsButton x:Name="CopilotCliActions" Grid.Row="1" Grid.Column="2" SettingName="the GitHub Copilot CLI" CanCopySettingId="False"
+                                               IsVisible="{Binding ShouldOfferCopilotCliSetup}">
+                  <controls:SettingActionsButton.Flyout>
+                    <MenuFlyout>
+                      <MenuItem x:Name="InstallCopilotCli" Header="{Binding CopilotCliSetupAction}" IsEnabled="{Binding CanInstallCopilotCli}"
+                                Click="OnInstallCopilotCliClicked" AutomationProperties.Name="{Binding CopilotCliSetupAction}" />
+                    </MenuFlyout>
+                  </controls:SettingActionsButton.Flyout>
+                </controls:SettingActionsButton>
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock Text="{Binding CopilotCliSetupStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <StackPanel IsVisible="{Binding ShouldOfferCopilotCliSetup}" Spacing="8">
+                    <StackPanel x:Name="CopilotCliInstallConfirmation" IsVisible="False" Spacing="8">
+                      <TextBlock x:Name="CopilotCliInstallDisclosure" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Install and verify" Click="OnConfirmCopilotCliInstall" IsEnabled="{Binding CanInstallCopilotCli}" />
+                        <Button Content="Cancel" Click="OnCancelCopilotCliInstall" />
+                      </StackPanel>
+                    </StackPanel>
+                  </StackPanel>
+                  <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsCopilotCliSetupActive}"
+                               AutomationProperties.Name="GitHub Copilot CLI setup in progress" />
+                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CopilotCliDependency.DisplayReadiness}"
                            Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />
               </Grid>
             </Border>

@@ -72,6 +72,34 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
         HostActivity.Current.Should().BeSameAs(root);
     }
 
+    [Theory]
+    [InlineData(false, "token", "github.com", "octocat", null, "not-authenticated")]
+    [InlineData(true, "gh-cli", "github.com", "octocat", null, "auth-type")]
+    [InlineData(true, "token", "ghe.example", "octocat", null, "host")]
+    [InlineData(true, "token", "github.com", null, null, "login-missing")]
+    [InlineData(true, "token", "github.com", "octo cat", null, "login-format")]
+    [InlineData(true, "token", "github.com", "octocat_contoso_extra", null, "login-format")]
+    [InlineData(true, "token", "https://github.com", "octocat", "other", "subject-mismatch")]
+    [InlineData(true, "env", "github.com", "OctoCat", "octocat", null)]
+    [InlineData(true, "token", "github.com", "octo-cat_contoso", "octo-cat_contoso", null)]
+    public void Account_rejection_names_the_failed_check_without_the_login(
+        bool authenticated, string authType, string host, string? login, string? expected, string? reason) =>
+        CopilotAccountBroker.RejectionOf(new() { IsAuthenticated = authenticated, AuthType = authType, Host = host, Login = login }, expected)
+            .Should().Be(reason);
+
+    [Fact]
+    public void Runtime_failure_detail_is_bounded_and_never_contains_a_token()
+    {
+        var secret = "ghu_" + new string('s', 36);
+        var failure = new InvalidOperationException("RPC failed for " + secret + " and ghr_" + new string('r', 20) + "\r\nline two",
+            new HttpRequestException("github_pat_" + new string('p', 20) + " rejected"));
+
+        var detail = CopilotAccountBroker.DescribeFailure(failure, secret);
+
+        detail.Should().Be("RPC failed for [token] and [token]  line two | [token] rejected");
+        CopilotAccountBroker.DescribeFailure(new InvalidOperationException(new string('x', 400)), "").Should().HaveLength(301).And.EndWith("…");
+    }
+
     [Fact]
     public async Task CachedCatalogueReadDuringHeldAuthenticationDoesNotStartAnotherOperation()
     {

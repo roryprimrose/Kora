@@ -288,7 +288,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         var preferenceWrites = new AuditedPreferenceWriter(Audit);
         preferenceWriter = preferenceWrites;
         main = new(commands, new(commands), catalogue, new(catalogue), bootstrapper,
-            new(bootstrapper, execution, execution), models, Access,
+            new(bootstrapper, execution, execution, new FixtureCopilotCli()), models, Access,
             voiceRecognition ?? Voice, speech, assistantNameConfiguration, appearances,
             new LocalOptionalSpeechOfferPreferences(this),
             audioPreferences,

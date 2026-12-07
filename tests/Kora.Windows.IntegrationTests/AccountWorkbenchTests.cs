@@ -1,11 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Infrastructure;
+using Kora.Application.ViewModels;
 using Kora.Application.Voice;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -126,7 +128,13 @@ public sealed class AccountWorkbenchTests
             using var controller = new CopilotAccountWindowController(native.Main, broker, admission,
                 NullLogger<CopilotAccountWindowController>.Instance, missing);
             native.Main.IsCopilotSignedIn.Should().Be(action is "sign-out");
-            if (action is "unavailable") { native.Main.CopilotAccountStatus.Should().Contain("winget install GitHub.Copilot"); }
+            if (action is "unavailable")
+            {
+                native.Main.CopilotAccountStatus.Should().Be("Not signed in.");
+                native.Main.CopilotCliSetupStatus.Should().Contain("Install GitHub Copilot CLI");
+                native.Main.ShouldOfferCopilotCliSetup.Should().BeTrue();
+                native.Main.IsCopilotAccountActionAvailable.Should().BeFalse();
+            }
             native.Main.CopilotAccountAction.Should().Be(action is "sign-out" ? "Sign out of GitHub Copilot" : "Sign in with GitHub");
             var shell = new ResponseWindow(native.Main);
             controller.BindWorkbench(() => shell);
@@ -148,16 +156,23 @@ public sealed class AccountWorkbenchTests
                     native.Main.CopilotAccountStatus.Should().Be("Not signed in.");
                     return;
                 }
-                var signIn = buttons.Single(button => button.Content is "Sign in with GitHub");
-                signIn.IsEnabled.Should().Be(action is not "unavailable");
+                view.GetVisualDescendants().OfType<Button>().Select(button => button.Content as string).Should().NotContain(
+                    ["Sign in with GitHub", "Get a new code"],
+                    "choosing Sign in with GitHub in Settings starts the device flow; starting again uses that same button");
                 if (action is "sign-in" or "hold-authentication")
                 {
-                    PointerClick(signIn);
                     if (action is "hold-authentication")
                     {
                         await f.Client.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), native.Token);
                         Dispatcher.UIThread.RunJobs();
                         view.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text.Should().Be("ABCD-1234");
+                        var clipboard = TopLevel.GetTopLevel(view)!.Clipboard!;
+                        (await clipboard.TryGetTextAsync()).Should().Be("ABCD-1234", "the device code is copied for pasting on GitHub");
+                        buttons.Single(button => button.Content is "Copy code").IsEffectivelyVisible.Should().BeFalse(
+                            "after GitHub approves, the code is no longer needed while setup finishes");
+                        native.Main.CopilotSignInPhase.Should().Be(CopilotSignInPhase.Finishing);
+                        view.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text)
+                            .Should().Contain("GitHub approved Kora. Finishing setup…");
                         Withdraw(shell, "hide");
                         controller.PresentedView.Should().BeNull();
                         await f.Client.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), native.Token);
@@ -199,6 +214,55 @@ public sealed class AccountWorkbenchTests
             }
         });
     }
+    [Fact]
+    public async Task Copilot_sign_in_from_Settings_runs_in_place_without_opening_a_pane()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var native = NativeUxTestFixture.Create(OwnedStorageFixture.ScratchParent());
+            await native.InitializeAsync();
+            var f = new CopilotAccountBrokerTests.Fixture { Approved = true };
+            await using var broker = f.Create();
+            await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
+            using var controller = new CopilotAccountWindowController(native.Main, broker, admission,
+                NullLogger<CopilotAccountWindowController>.Instance);
+            var settings = new SettingsWindow(native.Main);
+            controller.BindSettingsHost(() => settings.View);
+            var windows = new List<Window>();
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => windows.Add(window));
+            try
+            {
+                settings.Show();
+                settings.View.RefreshNativePresentation();
+                settings.View.IsNativePresented.Should().BeTrue();
+                settings.View.ShowFilter("providers.app.default-service");
+                Dispatcher.UIThread.RunJobs();
+                settings.UpdateLayout();
+
+                native.Main.ConfigureCopilotAccount();
+                Dispatcher.UIThread.RunJobs();
+
+                controller.PresentedView.Should().BeNull("Settings shows sign-in in place, not in a separate pane");
+                controller.PresentedInline!.Parent.Should().BeSameAs(settings.View.CopilotSignInPanel);
+                for (var attempt = 0; f.Saved is null && attempt < 20; attempt++)
+                {
+                    await controller.Operation;
+                    Dispatcher.UIThread.RunJobs();
+                }
+                f.Saved!.Subject.Should().Be("selected-user");
+                (await settings.Clipboard!.TryGetTextAsync()).Should().Be("ABCD-1234");
+                native.Main.IsCopilotSignedIn.Should().BeTrue();
+                windows.Should().Equal(settings);
+
+                settings.Hide();
+                Dispatcher.UIThread.RunJobs();
+                controller.PresentedInline.Should().BeNull("hiding Settings retires the in-place sign-in");
+                settings.View.CopilotSignInPanel!.Children.Should().BeEmpty();
+            }
+            finally { settings.Close(); }
+        });
+    }
+
     private static void PointerClick(Button button)
     {
         var top = TopLevel.GetTopLevel(button)!;

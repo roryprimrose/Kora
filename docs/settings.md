@@ -665,7 +665,7 @@ provider fallback or confidence-based handoff.
 **Settings > Providers > Accounts** lists each online AI service with its sign-in status and one button.
 
 - **Claude**: **Sign in to Claude** opens a private window where you paste a Claude API key. Kora checks it with Anthropic, then saves it in Windows Credential Manager for your Windows account. When signed in, the button becomes **Sign out of Claude**, which deletes the saved key. See [Claude sign-in](claude-requests.md#sign-in-to-claude).
-- **GitHub Copilot**: **Sign in with GitHub** opens a private window that shows a code to enter at github.com/login/device. Kora needs the GitHub Copilot app installed (`winget install GitHub.Copilot`); it finds and verifies it automatically. When signed in, the button becomes **Sign out of GitHub Copilot**. See [Sign in with GitHub](copilot-requests.md#sign-in-with-github).
+- **GitHub Copilot**: Kora runs Copilot through the GitHub Copilot CLI on this PC and shows whether it's installed and supported. If it's missing or too old, select **Install GitHub Copilot CLI** or **Update GitHub Copilot CLI**, then **Install and verify**; **Sign in with GitHub** is available once the CLI is verified. It shows a sign-in code, copies it to your clipboard and opens github.com/login/device so you can paste it and approve Kora. When signed in, the button becomes **Sign out of GitHub Copilot**. See [Install the GitHub Copilot CLI](copilot-requests.md#install-the-github-copilot-cli) and [Sign in with GitHub](copilot-requests.md#sign-in-with-github).
 
 Sign-in and sign-out are native-only. The exact `sign in providers.app.service` command can open the window for the desired service, but every step still needs your clicks, and a saved credential is never shown again. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
 
@@ -858,6 +858,16 @@ does not gate local reasoning or the current C# built-ins. Scripts a model
 writes run with the PowerShell 7 shown here; if it isn't ready they don't run.
 Neither setup button grants permission to run a script: each script still asks
 first.
+The **GitHub Copilot CLI** card shows whether the CLI that runs GitHub Copilot is
+installed, verified and a supported version. When it is missing, its menu offers
+**Install GitHub Copilot CLI**, which installs GitHub's package for your Windows
+account with Windows Package Manager. When an older verified 1.x CLI is installed,
+the menu offers **Update GitHub Copilot CLI**, which runs that CLI's own update to
+the latest stable release. Both explain what happens and run only after you select
+**Install and verify**; Kora then checks the publisher (**GitHub, Inc.**) and
+version before reporting it ready. A CLI that isn't signed by GitHub is never run,
+even to update it. The same action is available under
+[Accounts](#accounts) in Providers. Setting up the CLI doesn't sign in or send anything.
 The optional Kokoro speech provider is offered separately and is not a
 required queued setup task.
 

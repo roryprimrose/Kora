@@ -81,10 +81,12 @@ public sealed class ModelPickerListTests
         await HeadlessSession.RunAsync(() =>
         {
             const string Reason = "this chat uses on-device models only";
+            var status = "Claude can't be used in this chat because it uses on-device models only. To use online services, change the AI "
+                + "service mode at the top of Settings, Providers, then start a new chat.";
             var blocked = new ChatModelRow(ProviderService.Claude, Model("opus", "Opus 5"), "Opus 5", null, "Unavailable", false, false,
                 false, null, true, Reason);
             var allowed = new ChatModelRow(ProviderService.Local, Model("qwen", "Qwen"), "Qwen", null, string.Empty, false, true);
-            var group = new ChatModelGroup(ProviderService.Claude, "Claude · Online", "Claude isn't available because " + Reason + ".",
+            var group = new ChatModelGroup(ProviderService.Claude, "Claude · Online", status,
                 [], [], [blocked, allowed], false, new());
             var picker = new ModelPickerList { Groups = new[] { group } };
             var window = new Window { Content = picker, Width = 420, Height = 600 };
@@ -92,6 +94,10 @@ public sealed class ModelPickerListTests
             {
                 window.Show();
                 window.UpdateLayout();
+                var shown = picker.GetVisualDescendants().OfType<TextBlock>().Single(text => string.Equals(text.Text, status, StringComparison.Ordinal));
+                (shown.TextWrapping, shown.TextTrimming).Should().Be((Avalonia.Media.TextWrapping.Wrap, Avalonia.Media.TextTrimming.None));
+                shown.Bounds.Width.Should().BeLessThanOrEqualTo(420);
+                shown.Bounds.Height.Should().BeGreaterThan(shown.FontSize * 2, "the whole status wraps onto more lines instead of being cut off");
                 var buttons = picker.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
 
                 buttons.Single(button => string.Equals(Avalonia.Automation.AutomationProperties.GetName(button),

@@ -19,4 +19,11 @@ public static class LocalTimeDisplay
         ArgumentNullException.ThrowIfNull(culture);
         return TimeZoneInfo.ConvertTime(value, zone).ToString("G", culture);
     }
+
+    /// <summary>A calendar date, such as a published retirement date, in the culture's long date format; no time zone applies.</summary>
+    public static string FormatDate(DateOnly value, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+        return value.ToString("D", culture);
+    }
 }

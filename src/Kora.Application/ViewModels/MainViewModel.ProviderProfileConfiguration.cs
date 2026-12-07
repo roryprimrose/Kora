@@ -15,6 +15,10 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    // A Settings page change that policy refused, such as during a call that limits setting changes, wrote nothing.
+    private const string SettingNotSavedTitle = "AI service setting not saved.";
+    private const string SettingNotSavedDetail =
+        "Kora couldn't save this change right now, for example because a call limits setting changes. Your previous choice is unchanged.";
     private static readonly JsonSerializerOptions ProviderProfileJsonOptions = new()
     {
         Converters = { new JsonStringEnumConverter<ProviderService>(), new JsonStringEnumConverter<LocalProviderInstallation>(),
@@ -106,7 +110,7 @@ public sealed partial class MainViewModel
         {
             if (!SetProperty(ref selectedProviderServiceChoice, value)) { return; }
             providerServiceDraftRevision = checked(providerServiceDraftRevision + 1);
-            SelectedProviderProfileModel = null;
+            ShowSavedProviderModel();
             SelectedProviderReasoningField = null;
             SelectedProviderContextField = null;
             OnPropertyChanged(nameof(ProviderReasoningFieldChoices));
@@ -150,7 +154,11 @@ public sealed partial class MainViewModel
         set
         {
             if (SetProperty(ref selectedProviderContext, value))
-            { OnPropertyChanged(nameof(CanSaveProviderProfile)); OnPropertyChanged(nameof(ProviderProfileDraftStatus)); }
+            {
+                OnPropertyChanged(nameof(CanSaveProviderProfile));
+                OnPropertyChanged(nameof(ProviderProfileDraftStatus));
+                OnPropertyChanged(nameof(ProviderContextLimitText));
+            }
         }
     }
     public bool CanChangeProviderProfile => providerProfileConfiguration is not null && !disposed && IsCallMutationHostEligible
@@ -160,17 +168,44 @@ public sealed partial class MainViewModel
     public bool CanSaveProviderProfile => CanChangeProviderProfile && SelectedProviderProfileModel is not null
         && SelectedProviderReasoning is not null && SelectedProviderContext is not null
         && ProviderProfileModels.Any(model => ReferenceEquals(model, SelectedProviderProfileModel));
+    /// <summary>
+    /// Which option the chosen model still needs, or empty when there is nothing to choose. Choosing a model fills in
+    /// the service's defaults and saves straight away, so this applies only when a service offers several options and
+    /// no default for one of them.
+    /// </summary>
     public string ProviderProfileDraftStatus
     {
         get
         {
-            return $"Not yet saved. Service: {SelectedProviderServiceChoice?.Label ?? "not selected"}; "
-                + $"model: {SelectedProviderProfileModel?.Label ?? "not selected"}; "
-                + $"thinking level: {SelectedProviderReasoning?.Label ?? "not selected"}; "
-                + $"conversation size: {SelectedProviderContext?.Label ?? "not selected"}. "
-                + (ProviderProfileModels.Count == 0 ? "No models are currently available to choose." : $"{ProviderProfileModels.Count} models available.");
+            if (SelectedProviderProfileModel is not { } model) { return string.Empty; }
+            var missing = (SelectedProviderReasoning, SelectedProviderContext) switch
+            {
+                (null, null) => "a thinking level and conversation size",
+                (null, _) => "a thinking level",
+                (_, null) => "a conversation size",
+                _ => null,
+            };
+            return missing is null ? string.Empty : $"Choose {missing} for {model.Label} to make it your default model.";
         }
     }
+
+    // Shows the selected service's saved model and its options, so the page always reflects what is saved.
+    private void ShowSavedProviderModel()
+    {
+        var choice = SelectedProviderServiceChoice;
+        var model = choice is null ? null : providerProfileConfiguration?.SavedModelFor(choice);
+        SelectedProviderProfileModel = model;
+        if (model is null) { return; }
+        // SavedModelFor resolves only a saved tuple whose exact options the model still offers.
+        var saved = providerProfileConfiguration!.Get().Desired!.For(choice!.Service)!;
+        SelectedProviderReasoning = model.Reasoning.Single(option => option.Id == saved.Reasoning);
+        SelectedProviderContext = model.Context.Single(option => option.Id == saved.Context);
+    }
+
+    /// <summary>The chosen conversation size's input limit, or empty when the service doesn't publish one.</summary>
+    public string ProviderContextLimitText => SelectedProviderContext?.InputTokenLimit is { } limit
+        ? "Maximum input size: " + limit.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " tokens."
+        : string.Empty;
     public string ProviderProfileConfigurationStatus => providerProfileConfiguration is null
         ? "AI service settings are unavailable."
         : SettingsText.Describe(providerProfileConfiguration.Get());
@@ -179,19 +214,26 @@ public sealed partial class MainViewModel
         get
         {
             if (SelectedProviderServiceChoice is not { } choice || choice.Service == ProviderService.Unset)
-            { return "No service selected. Built-in commands remain available without a model."; }
+            { return "No service selected. Built-in commands still work without a model."; }
             var current = providerProfileConfiguration?.CatalogueFor(choice);
-            if (current is null) { return "Service status is unconfirmed. Refresh to inspect it again."; }
+            var name = SettingsText.Service(choice.Service);
+            if (current is null)
+            { return $"Kora hasn't checked {name} in this window yet, or the last check didn't finish. To check it now, {SettingsText.RefreshFromActionsMenu}."; }
             if (choice.Service == ProviderService.Local && providerProfileConfiguration!.Get().Installation != LocalProviderInstallation.Installed)
-            { return "Ollama installation is missing or unconfirmed. Review on-device setup; no other service will be selected automatically."; }
+            {
+                return "Kora couldn't confirm that Ollama is installed on this PC. Install Ollama, then " + SettingsText.RefreshFromActionsMenu
+                    + ". Kora won't switch to another service automatically.";
+            }
             if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
-            { return "Account authentication is required. Use native account configuration; do not dictate credentials."; }
+            { return $"Sign in to {name} under Accounts above to see its models."; }
             var models = ProviderProfileModels.Count switch
             {
-                0 when choice.Service == ProviderService.Local =>
-                    "No on-device models are ready. Review and allow the running runtime under On-device runtime access in Settings, Providers; an installed Ollama alone doesn't make a model ready. Saved choices are retained without fallback.",
-                0 => "No current models are available. Check service setup, account access and readiness, then Refresh. Saved choices are retained without fallback.",
-                var count => $"{count} current models advertised. Runtime qualification and permission to send data remain separate.",
+                0 when choice.Service == ProviderService.Local => "No on-device models are ready. "
+                    + ModelSelectionText.OnDeviceModelRecovery + " Then " + SettingsText.RefreshFromActionsMenu + ". Your saved choice is kept.",
+                0 => $"{name} has no models available right now. Check that you're signed in and your plan includes models, then "
+                    + SettingsText.RefreshFromActionsMenu + ". Your saved choice is kept.",
+                1 => "1 model available.",
+                var count => $"{count} models available.",
             };
             return models + ModelSelectionText.SavedChoice(choice.Service, providerProfileConfiguration!.ExplainSaved(choice),
                 providerProfileConfiguration.SavedChoiceChanged(choice));
@@ -211,7 +253,7 @@ public sealed partial class MainViewModel
         // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
         OnPropertyChanged(nameof(ProviderServiceChoices));
         SelectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == providerProfileConfiguration!.Get().Desired?.Service);
-        SelectedProviderProfileModel = null;
+        ShowSavedProviderModel();
         OnPropertyChanged(nameof(ProviderProfileModels));
         OnPropertyChanged(nameof(ProviderModelGroups));
         OnPropertyChanged(nameof(ProviderProfileConfigurationStatus));
@@ -259,10 +301,14 @@ public sealed partial class MainViewModel
                     SelectedProviderProfileModel ?? throw new InvalidOperationException("Choose a current exact model."),
                     SelectedProviderReasoning ?? throw new InvalidOperationException("Choose a current exact reasoning option."),
                     SelectedProviderContext ?? throw new InvalidOperationException("Choose a current exact context option."),
-                    SelectedProviderServiceChoice));
+                    SelectedProviderServiceChoice), settingsPage: true);
 
+    /// <summary>
+    /// Runs one provider settings command. Settings page actions show their result in the page's own status text, so
+    /// only a review or a change that wasn't saved is presented; typed and spoken commands keep their exact readback.
+    /// </summary>
     internal async Task ExecuteProviderProfileCommandAsync(ProviderProfileCommand command, SecurityAuditInitiator initiator,
-        ProviderProfileChoice? nativeChoice = null, CancellationToken cancellationToken = default)
+        ProviderProfileChoice? nativeChoice = null, bool settingsPage = false, CancellationToken cancellationToken = default)
     {
         if (!CanChangeProviderProfile)
         {
@@ -350,6 +396,14 @@ public sealed partial class MainViewModel
                 }
                 saved = await service.SelectAsync(choice, callRevision, origin, initiator, communicationPolicy, Eligible, cancellationToken);
             }
+            // A save retires the issued choices; reading the cached observation again keeps the page's lists filled.
+            if (settingsPage && saved) { await service.RefreshAsync(origin, Eligible, cancellationToken); }
+            // A refusal also ends this request's admission, so it is reported before that check turns it into a generic failure.
+            if (settingsPage && !reviewed && !saved && command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset)
+            {
+                ReportSettingNotSaved();
+                return;
+            }
             if (!Eligible()) { throw new InvalidOperationException("App provider presentation admission changed."); }
             if (!reviewed) { SynchronizeProviderProfileConfiguration(); }
             // The preceding refresh always resolves a desired service.
@@ -372,17 +426,21 @@ public sealed partial class MainViewModel
                 syntax = ProviderProfileCommand.Syntax,
             }, ProviderProfileJsonOptions);
             if (Encoding.UTF8.GetByteCount(response) > 65536) { throw new InvalidDataException("Provider discovery exceeds its complete 64 KiB output bound."); }
-            if (IsSpeaking)
+            // A Settings page result shows in the page's status text; reviews and typed or spoken commands present it here.
+            if (!settingsPage || reviewed)
             {
-                Transcript = response;
-                PreserveSpokenResponseFailure("App provider result remains visual; nothing authenticated or executed.");
-            }
-            else
-            {
-                PresentResponse(AssistantState.Information, "App provider configuration only.", response, refreshOutput: false);
-                forceVisualResponse = true;
-                NotifyOutputPolicyChanged();
-                if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                if (IsSpeaking)
+                {
+                    Transcript = response;
+                    PreserveSpokenResponseFailure("App provider result remains visual; nothing authenticated or executed.");
+                }
+                else
+                {
+                    PresentResponse(AssistantState.Information, "App provider configuration only.", response, refreshOutput: false);
+                    forceVisualResponse = true;
+                    NotifyOutputPolicyChanged();
+                    if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                }
             }
             // Opening is presentation only: every credential step stays in the native window's own controls.
             if (signInTarget is ProviderService.Claude) { ConfigureClaudeAccount(); }
@@ -416,6 +474,9 @@ public sealed partial class MainViewModel
             NotifyProviderFieldControls();
         }
     }
+    // The call policy refuses only after the request lost its call evidence, which has already stopped any speech.
+    private void ReportSettingNotSaved() => ShowFailure(SettingNotSavedTitle, SettingNotSavedDetail);
+
     private static string SignInOutcome(ProviderService? target) => target switch
     {
         ProviderService.Claude => "Opened Claude sign-in; enter the API key in that window. Nothing was sent or saved",

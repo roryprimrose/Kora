@@ -1,4 +1,4 @@
-﻿using AwesomeAssertions;
+using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Core;
 using Kora.Core.Auditing;
@@ -122,6 +122,13 @@ public sealed partial class MainViewModelTests
         if (fail) { f.ProviderPreferences.SaveException = new IOException("owned atomic failure"); }
         f.ViewModel.SelectedProviderModeChoice = f.ViewModel.ProviderModeChoices.Single(choice => choice.Mode == ModelProviderMode.LocalFirst);
         await f.ViewModel.SaveProviderModeCommand.ExecuteAsync();
+        // A typed command's exact readback goes to the transcript rather than replacing the spoken response.
+        if (!fail)
+        {
+            await f.ViewModel.ExecuteProviderModeCommandAsync(new(AppearanceCommandOperation.Get), SecurityAuditInitiator.TypedCommand,
+                cancellationToken: TestContext.Current.CancellationToken);
+            f.ViewModel.Transcript.Should().Contain("\"outcome\":\"observed\"");
+        }
         f.TextToSpeech.SpeakGate.TrySetResult();
         await speaking;
         f.ViewModel.ResponseBody.Should().Be(body);
@@ -174,13 +181,56 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task SettingsPageModeChangesKeepTheDropdownFilledAndShowNoRawJson()
+    {
+        var f = new Fixture(enableProviderModeConfiguration: true);
+        await using var admission = f.OutputAdmission;
+        await f.ViewModel.InitializeAsync();
+        var (title, body) = (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody);
+        await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
+        f.ViewModel.SelectedProviderModeChoice = f.ViewModel.ProviderModeChoices.Single(choice => choice.Mode == ModelProviderMode.LocalFirst);
+
+        await f.ViewModel.SaveProviderModeCommand.ExecuteAsync();
+
+        f.ProviderPreferences.Mode.Should().Be(ModelProviderMode.LocalFirst);
+        (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody).Should().Be((title, body));
+        f.ViewModel.SelectedProviderModeChoice!.Mode.Should().Be(ModelProviderMode.LocalFirst, "a save must not leave the dropdown blank");
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Prefer on-device for new sessions. Saved on this device.");
+
+        // A typed change retires the dropdown's choices without reading them again, so the page says how to fill it.
+        await f.RunAsync("set providers.default-mode to HostedPreferred");
+        f.ViewModel.ProviderModeChoices.Should().BeEmpty();
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Prefer online for new sessions. Saved on this device. To change it, choose "
+            + "Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page).");
+        f.ViewModel.ResponseTitle.Should().Be("Provider configuration.");
+    }
+
+    [Fact]
+    public async Task ARefusedSettingsPageModeChangeSaysPlainlyThatNothingWasSaved()
+    {
+        var f = new Fixture(enableProviderModeConfiguration: true);
+        await using var admission = f.OutputAdmission;
+        await f.ViewModel.InitializeAsync();
+        await f.ViewModel.RefreshProviderModeCommand.ExecuteAsync();
+        f.ViewModel.SelectedProviderModeChoice = f.ViewModel.ProviderModeChoices.Single(choice => choice.Mode == ModelProviderMode.LocalFirst);
+        // A refusal at the commit itself, after the choice was checked, is the only way a Settings page change is refused.
+        f.Audit.BeforeWrite = audit => { if (audit.Outcome == SecurityAuditOutcome.Requested) { ((Kora.Application.Communication.CallCommunicationPolicy)f.ViewModel.AuthorizationPolicyGate).HoldManualControlEvidenceUnavailable(); } };
+
+        await f.ViewModel.SaveProviderModeCommand.ExecuteAsync();
+
+        f.ProviderPreferences.Mode.Should().BeNull();
+        f.ViewModel.ResponseTitle.Should().Be("AI service setting not saved.");
+    }
+
+    [Fact]
     public async Task UnreadProviderSettingsExplainWhyTheyAreNotShownAndHowToLoadThem()
     {
         var f = new Fixture(enableProviderModeConfiguration: true, enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
 
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Setting unavailable. Kora reads AI service preferences when it first needs them, for example when a chat starts, "
-            + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from this setting's actions menu (the gear icon on the right).");
+            + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from the actions menu beside the "
+            + "Providers heading (the gear icon at the top right of this page).");
         f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("Setting unavailable. Kora checks your AI services only when you ask, because checking reads "
             + "Ollama on this PC and your signed-in AI accounts. To check them now, choose Refresh from this setting's actions menu (the gear icon on the right).");
     }

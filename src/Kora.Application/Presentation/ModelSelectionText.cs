@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Kora.Application.Configuration;
 using Kora.Core.Providers;
 
 namespace Kora.Application.Presentation;
 
 /// <summary>Short spoken and visual model-selection text. Labels are inert provider data; identifiers are never spoken.</summary>
-internal static class ModelSelectionText
+internal static partial class ModelSelectionText
 {
     internal const int SpokenPageSize = 6;
     internal const string SuggestionWaiting = "A model change was suggested for this chat. Say or type '"
@@ -31,7 +32,7 @@ internal static class ModelSelectionText
             ProviderSelectionAvailability.SessionChoiceConflict => "this chat's saved model choices don't match its service",
             ProviderSelectionAvailability.LocalNotInstalled => "Ollama isn't installed or couldn't be confirmed",
             ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
-                ? "no admitted on-device model is ready" : name + " isn't available in Kora yet",
+                ? "no on-device model is ready" : name + " isn't available in Kora yet",
             ProviderSelectionAvailability.SignInRequired => "you need to sign in to " + name,
             ProviderSelectionAvailability.CatalogueExpired => name + "'s model list is out of date",
             ProviderSelectionAvailability.AccountChanged => "your " + name + " account changed",
@@ -47,8 +48,13 @@ internal static class ModelSelectionText
     internal const string OnDeviceOnlyReason = "this chat uses on-device models only";
 
     // Seeded chats keep their mode, so a new chat is the reliable way to pick up a changed provider mode.
-    internal const string OnDeviceOnlyRecovery = "Say 'use on-device for this chat' or choose an on-device model, "
-        + "or change the provider mode in Settings, Providers and start a new chat.";
+    internal const string OnlineServicesRecovery =
+        "To use online services, change the AI service mode at the top of Settings, Providers, then start a new chat.";
+
+    internal const string OnDeviceOnlyRecovery = "Choose an on-device model instead. " + OnlineServicesRecovery;
+
+    internal const string OnDeviceModelRecovery =
+        "Make sure Ollama is running and has at least one model downloaded. To install one, use Readiness in Settings.";
 
     public static string Recovery(ProviderService service, ProviderSelectionAvailability availability)
     {
@@ -58,9 +64,9 @@ internal static class ModelSelectionText
             ProviderSelectionAvailability.Available => string.Empty,
             ProviderSelectionAvailability.ServiceUnset => "Choose a service in Settings, Providers.",
             ProviderSelectionAvailability.SessionChoiceConflict => "Use the app defaults for this chat in Sessions.",
-            ProviderSelectionAvailability.LocalNotInstalled => "Install Ollama, then review on-device setup in Settings, Providers.",
+            ProviderSelectionAvailability.LocalNotInstalled => "Install Ollama, then choose Refresh.",
             ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
-                ? "Review the on-device runtime in Settings, Providers." : "Choose another service.",
+                ? OnDeviceModelRecovery : "Choose another service.",
             ProviderSelectionAvailability.SignInRequired => "Sign in under Settings, Providers, Accounts.",
             ProviderSelectionAvailability.CatalogueExpired => "Refresh " + name + " in Settings, Providers.",
             ProviderSelectionAvailability.OnDeviceOnly => OnDeviceOnlyRecovery,
@@ -70,6 +76,37 @@ internal static class ModelSelectionText
 
     public static string Unavailable(string subject, ProviderService service, ProviderSelectionAvailability availability) =>
         subject + " isn't available because " + Reason(service, availability) + ". " + Recovery(service, availability);
+
+    /// <summary>
+    /// An online service's picker status in a chat restricted to on-device models. The service's own problem, such as a
+    /// missing sign-in, comes first because it also needs fixing; the chat's restriction and how to lift it follow.
+    /// </summary>
+    public static string OnlineServiceInOnDeviceChat(ProviderService service, ProviderSelectionAvailability own)
+    {
+        var name = SettingsText.Service(service);
+        if (own == ProviderSelectionAvailability.NoSavedChoice)
+        { return name + " can't be used in this chat because it uses on-device models only. " + OnlineServicesRecovery; }
+        return Unavailable(name, service, own) + " This chat also uses on-device models only. " + OnlineServicesRecovery;
+    }
+
+    /// <summary>
+    /// Plain wording for provider notices shown with a model. A published "planned deprecation date" sentence becomes a
+    /// short retirement date in the user's date format; anything else is shown unchanged.
+    /// </summary>
+    public static string? Notice(string? notice, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+        if (notice is null) { return null; }
+        return PlannedDeprecation().Replace(notice, match =>
+            DateOnly.TryParseExact(match.Groups["date"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? "Retiring on " + LocalTimeDisplay.FormatDate(date, culture) + "."
+                : match.Value);
+    }
+
+    // One sentence naming the model, without crossing an earlier sentence's ". " boundary; model names may contain dots.
+    [GeneratedRegex(@"(?<=^|\.\s)(?:(?!\.\s).)+? has a planned deprecation date of (?<date>\d{4}-\d{2}-\d{2})\.?",
+        RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex PlannedDeprecation();
 
     /// <summary>
     /// Describes only choice-level problems; service-level states are reported by the service status itself. A changed

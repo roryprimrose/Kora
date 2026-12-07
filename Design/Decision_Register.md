@@ -16,6 +16,33 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Provider defaults filled in when a model is chosen - 2026-12-07
+
+During a live check of the model picker the product owner approved this change
+to [D11](#per-provider-model-selection---2026-12-04-d11):
+
+- **Fill in provider defaults.** When a model is chosen in Settings, Providers
+  or in the chat window's model picker, Kora fills in any thinking level or
+  conversation size not yet chosen with that service's provider default, such
+  as Copilot's **Provider default (Medium)**, so the complete choice saves
+  straight away. Settings then shows the saved model with its options, so a
+  different option can still be chosen.
+- **No invented values.** A saved option is kept while the chosen model still
+  offers it. Only an option the service marks as its default is filled in; a
+  service that offers several options without a default, such as Claude effort
+  levels, still asks the user to choose. Nothing that isn't offered is
+  substituted.
+- **Settings page results.** Actions on the Providers page show their result in
+  the page instead of a machine-readable result card, and show a plain message
+  only when a change is refused or fails. Typed commands keep their exact
+  machine-readable output.
+
+This replaces the earlier rule that a Settings model choice saved only after
+every option was chosen explicitly. It changes no sign-in, runtime, tool or
+transmission admission. See
+[filled-in provider defaults](Model_Providers_Memory_And_Knowledge.md#delivered-bounded-app-provider-profile-configuration)
+and the [app-default settings](User_Configuration.md#delivered-app-default-provider-profiles).
+
 ## In-app Copilot CLI setup and sign-in - 2026-12-07
 
 During a live sign-in check the product owner asked for GitHub Copilot setup to
@@ -474,6 +501,9 @@ Follow-up decisions on 2026-12-04:
   channel and chat rules, or by saying a fuller name. No new decision was needed; see
   [on-device-only chats](Model_Providers_Memory_And_Knowledge.md#on-device-only-chats)
   and [numbered model lists](Model_Providers_Memory_And_Knowledge.md#numbered-model-lists).
+- **Provider defaults filled in (2026-12-07).** Choosing a model fills in the
+  service's provider default for any option not yet chosen and saves straight
+  away; see [the dated decision](#provider-defaults-filled-in-when-a-model-is-chosen---2026-12-07).
 
 This decision enables no provider, account, runtime or tool phase.
 

@@ -33,7 +33,7 @@ public sealed partial class CopilotAccountBrokerTests
         var catalogue = await broker.ObserveAsync(Token);
 
         var entry = catalogue.Models.Should().ContainSingle().Which;
-        entry.Context.Should().Equal(new ProviderProfileOption(new("default"), "272K", false, 272_000),
+        entry.Context.Should().Equal(new ProviderProfileOption(new("default"), "272K", false, 272_000, ProviderDefault: true),
             new ProviderProfileOption(new("long_context"), "1M", false, 1_000_000));
         entry.Notice.Should().Be("Prompts may be retained. 1M context costs 2x the 272K input price and 1.5x its output price per token.");
         foreach (var context in new[] { "default", "long_context" })

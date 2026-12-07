@@ -57,6 +57,31 @@ public sealed class SessionProviderNativePickTests
     }
 
     [Fact]
+    public async Task AModelPickFillsInTheServiceDefaultAndKeepsTheChatsStillOfferedOption()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Profiles.Catalogue.Models = selection =>
+        [
+            new(new("exact-model"), "Current model", selection,
+                [new(new("managed-effort"), "Provider default (Medium)", false, ProviderDefault: true), new(new("high"), "High", false)],
+                [new(new("managed-window"), "272K", false, 272_000, ProviderDefault: true), new(new("long"), "1M", false, 1_000_000)],
+                Kora.Testing.TestModelBindings.For("exact-model")),
+            new(new("other-model"), "Other model", selection with { Model = new(Guid.Parse("44444444-4444-4444-4444-444444444444")) },
+                [new(new("default"), "Provider default (High)", false, ProviderDefault: true), new(new("managed-effort"), "Medium", false)],
+                [new(new("default"), "200K", false, 200_000, ProviderDefault: true), new(new("long"), "1M", false, 1_000_000)],
+                Kora.Testing.TestModelBindings.For("other-model")),
+        ];
+        var draft = await f.Inspect();
+
+        var plan = f.Service.PlanPick(draft, new(ProviderService.Local, new("other-model")));
+        await f.Service.ApplyNativeAsync(draft, plan.Desired!, () => f.Eligible, f.Token);
+
+        f.Snapshot.Desired.Model.Should().Be(new ProviderChoiceId("other-model"));
+        f.Snapshot.Desired.Reasoning.Should().Be(new ProviderChoiceId("managed-effort"), "the chat's option is kept while still offered");
+        f.Snapshot.Desired.Context.Should().Be(new ProviderChoiceId("default"), "an unoffered option takes the service's default");
+    }
+
+    [Fact]
     public async Task AModelWithSeveralOptionsAndNothingToKeepNeedsExplicitChoicesNeverTheFirstOne()
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);

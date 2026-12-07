@@ -162,7 +162,7 @@ public sealed partial class SessionsConversationTests
 
                 if (continuation is "current")
                 {
-                    model.RunningConversationStatus.Should().Contain("couldn't check what's running");
+                    model.RunningConversationStatus.Should().Be("Kora could not check the running work. Its current state is unknown. Refresh the conversation before stopping or sending another message.");
                     model.CanCancelRunningConversation.Should().BeFalse();
                     await model.RefreshRunningConversationAsync();
                     model.CanCancelRunningConversation.Should().BeTrue("a deliberate fresh read recovers the exact Stop control");

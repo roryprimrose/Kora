@@ -127,7 +127,7 @@ public sealed class GlobalPushToTalkHotkeyTests
             fixture.Main.BindGlobalPttNativeLifetime(static () => true);
             fixture.Main.SelectedGlobalPttShortcut = GlobalPttShortcut.ControlShiftSpace;
             await fixture.Main.SaveGlobalPttCommand.ExecuteAsync();
-            fixture.Main.Transcript.Should().Contain("registration unavailable");
+            fixture.Main.Transcript.Should().Be("Global shortcut not available. Inspect saved state, registration and audit before recovery. The cause is unknown.");
             fixture.Main.GlobalPttStatus.Should().Contain("No fallback");
             fixture.Main.EffectiveGlobalPttShortcut.Should().Be(GlobalPttShortcut.ControlShiftSpace);
             native.Registered.Should().BeFalse();

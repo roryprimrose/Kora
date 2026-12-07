@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using AwesomeAssertions;
 
 using Kora.Application.Visuals;
+using Kora.Core;
 using Kora.Core.Configuration;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
@@ -161,6 +162,11 @@ public sealed class ResponseEngagementTests
             using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true,
                 timeProvider: time);
             await fixture.InitializeAsync();
+            fixture.Main.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly;
+            fixture.Main.CommandText = "what power action is pending";
+            await fixture.Main.RunTypedCommand.ExecuteAsync();
+            fixture.Main.State.Should().Be(AssistantState.Information);
+            fixture.Main.HasResponseActions.Should().BeFalse();
             var window = new ResponseWindow(fixture.Main, timeProvider: time);
             try
             {

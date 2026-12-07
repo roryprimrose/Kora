@@ -147,7 +147,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                 (_, _, _) => throw new InvalidOperationException("No navigation."),
                 new WindowsSqliteSessionWorkspaceTests.Access(), () => true, NullLogger<AttachmentCatalogueViewModel>.Instance);
             await model.Refresh();
-            model.Status.Should().Contain("InvalidDataException");
+            model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
+                .And.NotContain("InvalidDataException");
             model.CanOrderPage.Should().BeFalse();
             model.PageOrder = model.PageOrders[1];
             model.Records.Should().BeEmpty();

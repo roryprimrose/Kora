@@ -314,7 +314,8 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                     input.Text = "12345678-1234-1234-1234-123456789ABC";
                     state.HistoryRows.Should().BeEmpty();
                     state.ReadHistoryCommand.Execute(null);
-                    state.Message.Should().Contain("unavailable").And.Contain(nameof(InvalidDataException));
+                    state.Message.Should().Be("The permission-grant operation could not be confirmed. No success or rollback is claimed. Close and reopen the grant review, then refresh and inspect the current grant before making another change.")
+                        .And.NotContain(nameof(InvalidDataException));
                     state.CanReadHistory.Should().BeFalse();
                     await state.ClearHistoryFiltersCommand.ExecuteAsync();
                     inputs.Should().OnlyContain(item => item.Text == string.Empty);

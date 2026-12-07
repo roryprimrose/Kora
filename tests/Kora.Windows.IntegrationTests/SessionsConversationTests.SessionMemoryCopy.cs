@@ -215,7 +215,7 @@ public sealed partial class SessionsConversationTests
                     await pending;
                     window.UpdateLayout();
                     Dispatcher.UIThread.RunJobs();
-                    model.ConversationStatus.Should().Contain("isn't sure whether that worked")
+                    model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again.")
                         .And.NotContain("admitted independently");
                     var outcome = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
                     outcome.IsFocused.Should().BeTrue();

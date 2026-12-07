@@ -142,7 +142,8 @@ public sealed partial class SkillReviewNavigationTests
             controller.TryOpen(static () => true).Should().BeTrue();
             var view = window ?? throw new InvalidOperationException("The shared inspector did not open.");
             await WhenEnabled(view.FindControl<Button>("SearchSharedPackages")!).WaitAsync(f.Token);
-            view.FindControl<TextBlock>("SharedStatus")!.Text.Should().Contain("Shared source unavailable:")
+            view.FindControl<TextBlock>("SharedStatus")!.Text.Should()
+                .Contain("The shared source could not be read or changed. Nothing was enabled or sent to a model.")
                 .And.NotContain("not valid registration metadata");
             view.RegisteredSources.Should().BeEmpty();
             reader.Calls.Should().Be(0);

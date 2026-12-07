@@ -130,7 +130,7 @@ public sealed partial class SessionsConversationTests
                     audit.Events.Select(item => item.Outcome)
                         .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Unknown);
                     audit.Events[1].ReasonCode.Should().Be("request-accepted-physical-state-unobserved");
-                    controller.Status.Should().Contain("Don't repeat it, even if nothing seems to have happened yet");
+                    controller.Status.Should().Be("Windows accepted the request. Do not repeat it, even if nothing appears to have happened yet; completion is not confirmed.");
                 }
                 else { audit.Events.Should().BeEmpty(); }
                 native.Main.IsResponseInteractionPending.Should().BeFalse();

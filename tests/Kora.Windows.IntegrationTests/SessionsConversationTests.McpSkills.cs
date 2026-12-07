@@ -416,7 +416,7 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
-                    opened.Status.Text.Should().Be("Unavailable, cancelled or unconfirmed. Inspect the target conversation before any fresh review; no automatic retry.");
+                    opened.Status.Text.Should().Be("This skill use is unavailable, cancelled or could not be confirmed. Inspect the target conversation before a fresh review. Nothing will repeat automatically.");
                     retained.Outcome.Should().BeNull();
                     retained.Reason.Should().BeNull();
                     retained.AssistantResponse.Should().BeNull();

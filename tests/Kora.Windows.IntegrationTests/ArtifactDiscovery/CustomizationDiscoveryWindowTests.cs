@@ -103,7 +103,7 @@ public sealed partial class CustomizationDiscoveryWindowTests
             if (changeSource)
             {
                 transport.Requests.Should().BeEmpty();
-                window.Status.Text.Should().Contain("Selected metadata entry 1");
+                window.Status.Text.Should().Be("The customization search is unavailable, changed, no longer allowed or invalid. No complete result is confirmed. Choose fresh sources and inspect the exact conversation before starting a new review.");
             }
             else
             {

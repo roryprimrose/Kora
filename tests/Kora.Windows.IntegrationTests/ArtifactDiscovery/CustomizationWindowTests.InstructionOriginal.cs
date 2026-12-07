@@ -112,7 +112,7 @@ public sealed partial class CustomizationWindowTests
                 await authoring.Started.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
                 await controller.WaitForOperation();
                 next.Task.IsCompleted.Should().BeFalse();
-                editor!.Status.Text.Should().Contain(state is "unavailable" ? "local model" : "own words");
+                editor!.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
             }
             else
             {
@@ -300,7 +300,7 @@ public sealed partial class CustomizationWindowTests
         editor.Should().NotBeNull();
         editor!.Editor.IsReadOnly.Should().BeTrue();
         editor.Editor.Text.Should().BeEmpty();
-        editor.Status.Text.Should().Contain("No original content has been read");
+        editor.Status.Text.Should().Contain("Nothing in the original has been read. Read-only registration is not permission to edit.");
         var selectedSource = (await store.List(f.Token)).Single(source => source.Kind == CustomizationKind.Instruction && source.Scope == CustomizationScope.User);
         var registration = await BeginReview("Review original registration");
         registration.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(path).And.Contain("does NOT approve a write");
@@ -359,7 +359,7 @@ public sealed partial class CustomizationWindowTests
             Choose(saveReview, "Save");
             await controller.WaitForOperation();
             editor.Editor.Text.Should().Be(proposed);
-            editor.Status.Text.Should().Contain("changed");
+            editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
             (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(ArtifactFileDocument.Encode(external, true));
             var comparison = await BeginReview("Compare external");
             comparison.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(external).And.Contain(proposed);
@@ -375,7 +375,7 @@ public sealed partial class CustomizationWindowTests
             await File.WriteAllBytesAsync(path, ArtifactFileDocument.Encode(external + "\r\nChanged again.", true), f.Token);
             Choose(comparison, "Rebase complete draft");
             await controller.WaitForOperation();
-            editor.Status.Text.Should().Contain("changed again");
+            editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
             editor.Editor.Text.Should().Be(proposed);
             comparison = await BeginReview("Compare external");
             if (state is "spoken")

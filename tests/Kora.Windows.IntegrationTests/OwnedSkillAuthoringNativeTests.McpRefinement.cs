@@ -94,7 +94,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             var refining = Run("owned skill refine");
             var disclosure = await Review(refining);
             string.Join("\n", disclosure.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text))
-                .Should().Contain("tools none").And.Contain("fixed read-only MCP");
+                .Should().Contain("with no tools").And.Contain("fixed read-only MCP");
             Choose(disclosure, "Generate local guidance proposal");
             if (scenario is not "missing-proof")
             {

@@ -32,7 +32,7 @@ public sealed class AsyncEventBoundaryTests
             state.PropertyChanged += (_, args) =>
             {
                 if (string.Equals(args.PropertyName, nameof(DetailViewerState.Status), StringComparison.Ordinal)
-                    && state.Status.StartsWith("Copy failed or is unconfirmed", StringComparison.Ordinal))
+                    && state.Status.StartsWith("The clipboard copy failed or could not be confirmed.", StringComparison.Ordinal))
                 { reported.TrySetResult(); }
             };
             var calls = 0;
@@ -52,7 +52,7 @@ public sealed class AsyncEventBoundaryTests
 
                 await reported.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-                state.Status.Should().Be("Copy failed or is unconfirmed; no successful clipboard write is claimed.");
+                state.Status.Should().Be("The clipboard copy failed or could not be confirmed. Check the clipboard before copying again; no successful write is confirmed.");
                 state.Content.Should().BeSameAs(content);
                 calls.Should().Be(1, "a failed write must not be retried automatically");
             }

@@ -115,7 +115,8 @@ public sealed class SkillIdentityMetadataFindTests
         foreach (var invalid in new[] { "", "\n", "\u200b", new string('x', 257), new string('界', 171), new string('\ud800', 1) })
         {
             Find(pane, invalid);
-            Status(pane).Text.Should().StartWith("Invalid");
+            Status(pane).Text.Should().StartWith("Enter a nonempty, single-line Find query")
+                .And.Contain("Nothing was shortened.");
             Match(pane).IsVisible.Should().BeFalse();
         }
         Query(pane).Text = " ";

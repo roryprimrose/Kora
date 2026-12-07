@@ -49,7 +49,7 @@ public sealed class ConversationExecutionUiContractTests
                 cog.IsEffectivelyEnabled.Should().BeFalse();
                 refresh.IsEnabled.Should().BeFalse();
                 fixture.Main.CanConfirmConversationExecution.Should().BeFalse();
-                status.Should().Contain("unavailable");
+                status.Should().Be("Conversation execution settings aren't available in this app instance. There is no available setup action here.");
 
                 fixture.Main.SelectedConversationExecutionLimit.Should().BeSameAs(demand);
                 fixture.Main.ConversationExecutionStatus.Should().Be(status);

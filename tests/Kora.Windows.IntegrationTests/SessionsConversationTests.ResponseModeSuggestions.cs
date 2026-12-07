@@ -222,8 +222,7 @@ public sealed partial class SessionsConversationTests
         await model.ConfirmRegisteredSettingSuggestionAsync();
         preferences.ReadBackDefaultMode().Should().Be(ResponseOutputMode.VoiceOnly);
         preferences.Invoking(item => item.LoadDefaultMode()).Should().Throw<InvalidDataException>();
-        model.ConversationStatus.Should().Contain("isn't sure").And.Contain("was saved")
-            .And.Contain("Check Settings before trying again");
+        model.ConversationStatus.Should().Be("The Default response mode change may have been saved, but it could not be confirmed. Check the current value in Default response mode before changing it again.");
         model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
         model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
         audit.Events.Should().ContainSingle().Which.Outcome.Should().Be(SecurityAuditOutcome.Requested);

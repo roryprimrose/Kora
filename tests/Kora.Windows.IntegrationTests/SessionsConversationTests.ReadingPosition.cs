@@ -189,7 +189,7 @@ public sealed partial class SessionsConversationTests
                 model.ConversationUpdates.Should().ContainSingle().Which.Sequence.Should().Be(27);
                 model.HasConversationUpdates.Should().BeTrue();
                 ReadingLayout(window);
-                interaction.FindControl<TextBlock>("ConversationReaderStatus")!.Text.Should().Contain("no replacement anchor");
+                interaction.FindControl<TextBlock>("ConversationReaderStatus")!.Text.Should().Be("The earlier message and its exact version are not on this page. Read its page again or choose New updates. No replacement reading position was selected.");
                 model.ComposerBody = "  independent unsent input e\u0301\r\n stays exactly  ";
                 var unsent = model.ComposerBody;
                 var retention = await f.Store.ReadRetentionAsync(originalSession, f.Token);
@@ -538,7 +538,7 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 ReadingLayout(window);
                 var readerStatus = interaction.FindControl<TextBlock>("ConversationReaderStatus")!;
-                readerStatus.Text.Should().Contain("exact earlier message/revision").And.Contain("no replacement anchor");
+                readerStatus.Text.Should().Be("The earlier message and its exact version are not on this page. Read its page again or choose New updates. No replacement reading position was selected.");
                 readerStatus.IsVisible.Should().BeTrue("an unrestorable reading position needs the reader's attention");
                 model.ConversationMessages[3].Request.Should().Be(pendingRequest);
                 model.ConversationMessages[3].Revision.Should().Be(2);

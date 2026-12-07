@@ -55,13 +55,13 @@ public sealed class EvidenceRequestNavigationUiTests
                 model.RequestSummary.Should().Contain("Failed").And.Contain("provider.unavailable");
                 Click("ReadRequest");
                 model.Records.Should().ContainSingle();
-                model.RequestSummary.Should().Contain("Recorded terminal outcome: Failed");
+                model.RequestSummary.Should().Contain("Saved final outcomes: Failed.");
                 window.FindControl<ListBox>("Records")!.SelectedItem = model.Records.Single();
                 Click("ReadActivity");
                 model.Records.Should().ContainSingle().Which.Should().Be(span);
                 window.FindControl<ListBox>("Records")!.SelectedItem = model.Records.Single();
                 model.CanReadRequest.Should().BeFalse();
-                model.RequestSummary.Should().Contain("Diagnostic correlation only");
+                model.RequestSummary.Should().Contain("diagnostic correlation only, not an authoritative audit outcome");
                 window.FindControl<ListBox>("Segments")!.SelectedItem = model.Segments.Single();
                 Click("OpenSegment");
                 model.Records.Should().ContainSingle().Which.Should().Be(span);

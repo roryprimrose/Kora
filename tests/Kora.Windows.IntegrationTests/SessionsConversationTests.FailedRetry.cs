@@ -46,7 +46,7 @@ public sealed partial class SessionsConversationTests
                 Click("ReviewFailedRetry");
                 await window.ConversationOperation;
                 window.FindControl<TextBox>("FailedRetryReview")!.Text.Should().Contain(body).And.Contain("Ollama")
-                    .And.Contain("NEW attempt");
+                    .And.Contain("A new attempt, not replay. The original failure and unsent input stay unchanged.");
                 model.ComposerBody.Should().Be("unrelated unsent input must survive");
                 f.Count("conversation_messages").Should().Be(1);
                 adapter.Calls.Should().Be(1);
@@ -111,7 +111,7 @@ public sealed partial class SessionsConversationTests
                 model.SelectedAnswerRecord = model.ConversationMessages.Single();
                 model.ComposerBody = "still unsent";
                 await model.ReviewFailedRetryAsync();
-                model.ConversationStatus.Should().Contain("no recorded original provider");
+                model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again.");
                 model.CanConfirmFailedRetry.Should().BeFalse();
                 model.ComposerBody.Should().Be("still unsent");
                 f.Count("conversation_messages").Should().Be(1);

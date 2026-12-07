@@ -185,7 +185,7 @@ public sealed partial class OwnedSkillAuthoringNativeTests
             if (initialV5)
             {
                 string.Join("\n", disclosure.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text))
-                    .Should().Contain("native v5").And.Contain("tools-NONE").And.Contain(store.Destination(draft))
+                    .Should().Contain("native v5").And.Contain("with no tools").And.Contain(store.Destination(draft))
                     .And.Contain(draft.CompleteText).And.Contain(purpose);
                 disclosure.GetLogicalDescendants().OfType<TextBox>().Select(box => box.Text)
                     .Should().Equal(draft.CompleteText, draft.CompleteText);

@@ -229,7 +229,7 @@ public sealed partial class SessionsConversationTests
                         model.Detail.Should().BeEmpty();
                         model.CanAnswerConversationNotice.Should().BeFalse();
                     }
-                    else { model.Status.Should().Contain("couldn't open that notice"); }
+                    else { model.Status.Should().Be("Kora could not open that notice. The cause is unknown. Refresh the session, select the current notice and review it. No question was answered."); }
                     activations.Should().Be(0, "a refused gesture must not activate any question presenter");
                     transport.Requests.Should().ContainSingle();
                     f.Count("host_tasks").Should().Be(tasks);

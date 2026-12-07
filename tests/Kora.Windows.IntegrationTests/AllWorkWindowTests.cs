@@ -140,10 +140,10 @@ public sealed partial class AllWorkWindowTests
                     model.QueryText = invalid;
                     model.CanSearch.Should().BeFalse();
                     search.IsEnabled.Should().BeFalse();
-                    model.QueryHint.Should().StartWith("Invalid");
+                    model.QueryHint.Should().StartWith("For NameSubstring, enter nonblank text on one line");
                     await model.RefreshAsync();
                     model.Records.Should().BeEmpty("invalid text cannot fall back to All");
-                    model.Status.Should().Contain("unavailable");
+                    model.Status.Should().Be("The work overview could not be read. No complete result or all-clear is available. Choose Refresh when private access is available.");
                 }
                 model.QueryKind = SessionListSearchKind.ExactId;
                 model.QueryText = "AAAAAAAA-0000-0000-0000-000000000001";
@@ -402,7 +402,7 @@ public sealed partial class AllWorkWindowTests
                 waiting = overview.Records.Single();
                 overview.Select(waiting);
                 overview.SelectedDetails.Should().Contain(question.Key.QuestionId.Value.ToString("D"))
-                    .And.Contain("Question IDs are observed metadata only").And.NotContain(question.Spec.Text);
+                    .And.Contain("Question IDs are saved metadata only, not permission to answer").And.NotContain(question.Spec.Text);
                 var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var tasks = f.Count("host_tasks");
                 var audits = f.Count("security_audit_events");
@@ -422,7 +422,7 @@ public sealed partial class AllWorkWindowTests
                 overview.SelectedRecord.Should().BeNull();
                 overview.SelectedDetails.Should().BeEmpty();
                 overview.CanNext.Should().BeFalse();
-                overview.Status.Should().Contain("revoked");
+                overview.Status.Should().Be("The session's lifecycle, availability or retention source changed. Its page and page position were cleared. Choose Refresh for a fresh read.");
                 await overview.RefreshAsync();
                 window.Close();
                 overview.Records.Should().BeEmpty();

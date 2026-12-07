@@ -145,7 +145,7 @@ public sealed class NewRequestDraftFindTests
         f.Click("DraftFindFirst");
         f.Query.Text = literal;
         f.Click("DraftFindFirst");
-        f.Status.Text.Should().Contain("Invalid literal").And.Contain("Nothing truncated");
+        f.Status.Text.Should().Be("Find cannot use this query. Enter nonempty, valid text on one line within the displayed limits, without unsafe control characters. Nothing was shortened.");
         f.Query.Text.Should().Be(literal);
         f.Next.IsEnabled.Should().BeFalse();
         f.Composer.Body.Should().Be("alpha alpha");

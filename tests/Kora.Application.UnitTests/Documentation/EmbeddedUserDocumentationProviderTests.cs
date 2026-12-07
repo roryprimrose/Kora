@@ -38,6 +38,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("pre-dispatch **Denied / ContextExpired**")
             .And.Contain("validation does not restart the clock")
             .And.Contain("historical source attribution separate from its fresh native initiator")
+            .And.Contain("Reusing an expired request's saved text stays a native fresh-request review; replaying expired text by voice is intentionally unavailable.")
             .And.Contain("**Release manual dispatch hold**")
             .And.Contain("**Resume held dispatch**")
             .And.Contain("cannot clear either hold or renew old authority")

@@ -40,7 +40,7 @@ public sealed class SettingOverrideArgumentsTests
         var original = ResponseWindowSettings.Default with { EscapeHides = EscapeHidesKoraMode.Workbench };
         saved.SaveResponseWindowSettings(original);
         store.Writes = 0;
-        var effective = SettingOverrideArguments.Parse(["--response-window.escape-hides=" + value]).Apply(saved);
+        var effective = SettingOverrideArguments.Parse(["--settings.appearance.response-window.escape-hides=" + value]).Apply(saved);
         effective.LoadResponseWindowSettings()!.EscapeHides.Should().Be(mode);
         store.Writes.Should().Be(0);
         effective.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { Position = new(30, 40) });

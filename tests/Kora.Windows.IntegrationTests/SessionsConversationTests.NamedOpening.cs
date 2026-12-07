@@ -6,6 +6,8 @@ using Avalonia.VisualTree;
 using AwesomeAssertions;
 
 using Kora.Application.Hosting;
+using Kora.Application.Configuration;
+using Kora.Application.Voice;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -19,6 +21,68 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedConversationNumberedVoiceChoiceCompletesTheExactRetainedHistoryOpening(bool automatic)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NamedOpeningFixture(true, automatic);
+            await f.Initialize(expanded: true);
+            var page = await f.Store.Store.ReadMetadataPageAsync(null, 25, f.Store.Token);
+            var expected = page.Records.Where(entry => entry.Metadata?.Name.Value is "Shared topic").ElementAt(1);
+            var opening = f.ObserveOpening();
+            await f.Start("open conversation \"Shared topic\"", true);
+            var choice = await opening.WaitAsync(TimeSpan.FromSeconds(20), f.Store.Token);
+            if (automatic)
+            {
+                await f.Native.Voice.ReplyStarted.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Store.Token);
+                f.Native.Voice.PublishTranscript("conversation choice 2");
+            }
+            else
+            {
+                await f.Native.Main.BeginPushToTalkAsync();
+                await f.Native.Main.EndPushToTalkAsync();
+                f.Native.Voice.PublishTranscript("Kora, conversation choice 2");
+            }
+            await f.Controller.NamedConversationOperation.WaitAsync(TimeSpan.FromSeconds(20), f.Store.Token);
+            f.Model.SelectedSessionRecord.Should().Be(expected, f.Native.Main.Transcript);
+            f.Model.ConversationMessages.Should().ContainSingle();
+            f.Speech.Texts.Should().Contain(text => text.Contains("Open conversation Shared topic", StringComparison.Ordinal)
+                && text.Contains("existing retained history", StringComparison.Ordinal)
+                && text.Contains("no model is called", StringComparison.Ordinal));
+            f.Native.Voice.IsCaptureQuiescent.Should().BeTrue();
+            f.Adapter.Calls.Should().Be(2);
+            f.Store.Count("conversation_messages").Should().Be(2);
+            choice.Content.Should().BeNull();
+        });
+    }
+
+    [Theory]
+    [InlineData("conversation choice 3")]
+    [InlineData("conversation choice cancel")]
+    public async Task NamedConversationAutomaticOutOfPageAndCancelNeverOpenHistory(string reply)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NamedOpeningFixture(true, automatic: true);
+            await f.Initialize(expanded: true);
+            var prior = f.Model.SelectedSessionRecord;
+            var opening = f.ObserveOpening();
+            await f.Start("open conversation \"Shared topic\"", true);
+            var choice = await opening.WaitAsync(TimeSpan.FromSeconds(20), f.Store.Token);
+            await f.Native.Voice.ReplyStarted.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Store.Token);
+            f.Native.Voice.PublishTranscript(reply);
+            await f.Controller.NamedConversationOperation.WaitAsync(TimeSpan.FromSeconds(20), f.Store.Token);
+            f.Model.SelectedSessionRecord.Should().Be(prior);
+            f.Model.ConversationMessages.Should().BeEmpty();
+            f.Adapter.Calls.Should().Be(2);
+            f.Native.Voice.IsCaptureQuiescent.Should().BeTrue();
+            choice.Content.Should().BeNull();
+        });
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -268,6 +332,7 @@ public sealed partial class SessionsConversationTests
         internal HistoryAdapter Adapter { get; } = new();
         internal Composition Composed { get; private set; } = null!;
         internal NativeUxFixtureSession Native { get; }
+        internal SkillReadSpeech Speech { get; } = new();
         internal SessionsWindowController Controller { get; private set; } = null!;
         internal ResponseWindow? Window { get; private set; }
         internal SessionsViewModel Model => (SessionsViewModel)Window!.SessionView.DataContext!;
@@ -283,7 +348,12 @@ public sealed partial class SessionsConversationTests
         private WorkspaceSurfaceCommandController? commands;
         private EventHandler? openingObservation;
 
-        internal NamedOpeningFixture(bool voice) => Native = new(Path.GetFullPath("."), syntheticVoice: voice);
+        internal NamedOpeningFixture(bool voice, bool automatic = false)
+        {
+            Native = new(Path.GetFullPath("."), syntheticVoice: voice);
+            if (voice) { Native.SpeechOverride = Speech; }
+            new LocalConversationalReplyPreferences(Native).Save(automatic);
+        }
 
         internal async Task Initialize(bool expanded)
         {
@@ -304,6 +374,7 @@ public sealed partial class SessionsConversationTests
             }
             Adapter.Calls.Should().Be(2);
             await Native.InitializeAsync();
+            Native.Main.BindSessionRoutingCaptureRelease(HandsFreeVoiceContinuation.CaptureRelease.Preserved);
             if (Native.Voice.SyntheticCapture)
             {
                 Native.Main.BindVoiceOwnershipGate(static () => true);

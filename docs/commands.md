@@ -317,6 +317,24 @@ conversation**. The existing interaction window then shows that conversation's
 real retained history. This does not send a request, call a model, resume Done
 work or grant permission.
 
+Alternatively, say `Kora, conversation choice 2` using the exact displayed
+number (1-25), or `Kora, conversation choice cancel`. The number selects and
+opens that exact presented choice; there is no second confirmation because
+this is navigation only. Kora first speaks the conversation name, Active/Done
+state and the retained-history-only effect. A forbidden or unavailable spoken
+readback refuses opening ([voice decision](../src/Kora.Application/ViewModels/MainViewModel.WorkspaceSurfaces.cs),
+[page binding](../src/Kora/SessionsWindowController.NamedConversation.cs)).
+
+A voice-started chooser reads the numbered page and opens one automatic reply
+capture when **Automatic voice replies** is On. Say `conversation choice 2`
+or `conversation choice cancel` in that exact reply window. When Off, use
+push-to-talk with the current assistant-name prefix. Only that one scoped reply
+capture can inherit the chooser; other capture replacement retires it.
+Out-of-page numbers, stale pages and withdrawn choices refuse without looking
+up another target. Native selection and **Open this exact conversation** stay
+unchanged ([capture admission](../src/Kora.Application/ViewModels/MainViewModel.WorkspaceSurfaces.cs),
+[native controls](../src/Kora/NamedConversationChoiceView.cs)).
+
 Other conversations' unsent input is kept unchanged. An
 already-open unchanged history page keeps its reading snapshot. Cancel, expiry
 (60 seconds), input replacement, private/control changes, or changed/deleted

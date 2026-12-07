@@ -14,6 +14,147 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("conversation choice 1", 1)]
+    [InlineData("conversation choice 25", 25)]
+    [InlineData("conversation choice cancel", 0)]
+    [InlineData("conversation choice 26", null)]
+    [InlineData("Kora, lock the machine", null)]
+    public async Task NamedConversationAutomaticReplyUsesOneCaptureAndNeverRoutesUnrelatedSpeech(string answer, int? expected)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var main = f.ViewModel;
+        int? chosen = -1;
+        main.WorkspaceSurfaceRequested += async navigation =>
+        {
+            navigation.Target.Should().Be(WorkspaceSurfaceTarget.OpenNamedConversation);
+            chosen = await navigation.VoiceChoice!("Exact numbered conversation page.", navigation.IsAdmitted,
+                TestContext.Current.CancellationToken);
+            navigation.IsAdmitted().Should().BeTrue();
+        };
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = answer;
+        await f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Planning\"", 1);
+        chosen.Should().Be(expected);
+        f.Voice.StartCalls.Should().Be(2);
+        f.Voice.StartedPhrases.Should().HaveCount(26).And.Contain("conversation choice 25", "conversation choice cancel");
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.Session.LockCalls.Should().Be(0);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedConversationExplicitChoiceInheritsOnlyTheExactNextInput(bool voice)
+    {
+        var f = await AutomaticConfirmationHost(enabled: false);
+        await using var main = f.ViewModel;
+        var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        WorkspaceSurfaceNavigation? original = null;
+        WorkspaceSurfaceNavigation? selected = null;
+        main.WorkspaceSurfaceRequested += async navigation =>
+        {
+            if (navigation.Target == WorkspaceSurfaceTarget.OpenNamedConversation)
+            {
+                original = navigation;
+                await navigation.VoiceChoice!("Exact numbered page.", navigation.IsAdmitted, TestContext.Current.CancellationToken);
+                presented.SetResult();
+                await closed.Task;
+            }
+            else
+            {
+                original!.IsAdmitted().Should().BeTrue();
+                navigation.ChoiceNumber.Should().Be(2);
+                selected = navigation;
+                closed.SetResult();
+            }
+        };
+        var opening = f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Planning\"", 1);
+        await presented.Task.WaitAsync(TestContext.Current.CancellationToken);
+        if (voice)
+        {
+            await f.RaiseActivatedTranscriptAsync("Kora, conversation choice 2", 1);
+        }
+        else { await f.RunAsync("conversation choice 2"); }
+        await opening;
+        selected.Should().NotBeNull();
+        selected!.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("input")]
+    [InlineData("capture")]
+    [InlineData("closed")]
+    public async Task NamedConversationChoiceCannotReviveRetiredInputOrCapture(string boundary)
+    {
+        var f = await AutomaticConfirmationHost(enabled: false);
+        await using var main = f.ViewModel;
+        var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        WorkspaceSurfaceNavigation? original = null;
+        var selected = 0;
+        main.WorkspaceSurfaceRequested += async navigation =>
+        {
+            if (navigation.Target == WorkspaceSurfaceTarget.OpenNamedConversation)
+            {
+                original = navigation;
+                await navigation.VoiceChoice!("Exact numbered page.", navigation.IsAdmitted, TestContext.Current.CancellationToken);
+                presented.SetResult();
+                await closed.Task;
+            }
+            else if (navigation.Target == WorkspaceSurfaceTarget.NamedConversationChoice) { selected++; }
+        };
+        var opening = f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Planning\"", 1);
+        await presented.Task.WaitAsync(TestContext.Current.CancellationToken);
+        if (boundary is "input") { await f.RunAsync("open all work"); }
+        if (boundary is "capture")
+        {
+            await f.ReplyVoice!.BeginReplyAsync(main.SelectedMicrophone!, ["other"], static () => true, TestContext.Current.CancellationToken);
+            await f.ReplyVoice.BeginReplyAsync(main.SelectedMicrophone!, ["other"], static () => true, TestContext.Current.CancellationToken);
+        }
+        if (boundary is "closed") { closed.SetResult(); await opening; }
+        else { original!.IsAdmitted().Should().BeFalse(); }
+        await f.RunAsync("conversation choice 1");
+        selected.Should().Be(0);
+        if (!closed.Task.IsCompleted) { closed.SetResult(); }
+        await opening;
+    }
+
+    [Theory]
+    [InlineData("success")]
+    [InlineData("refused")]
+    [InlineData("speech")]
+    [InlineData("stale")]
+    public async Task NamedConversationVoiceDecisionReadsItsExactEffectBeforeAuditedOpening(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var target = new SessionCommandStore(f).Session;
+        target = target with { Metadata = new(target.Authority.SessionId, new(1), new("Planning")) };
+        var current = true;
+        var opens = 0;
+        if (boundary is "speech") { main.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "stale") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        var operation = async () => await main.OpenNamedConversationChoiceByVoiceAsync(target, () => current, () =>
+        {
+            f.TextToSpeech.SpokenText.Should().Contain("Planning").And.Contain("existing retained history")
+                .And.Contain("no model is called").And.Contain("no permission is granted");
+            opens++;
+            return Task.FromResult(boundary is "success");
+        }, TestContext.Current.CancellationToken);
+        if (boundary is "speech" or "stale") { await operation.Should().ThrowAsync<InvalidOperationException>(); }
+        else { (await operation()).Should().Be(boundary is "success"); }
+        opens.Should().Be(boundary is "success" or "refused" ? 1 : 0);
+        f.Audit.Events.Where(item => item.ActionId is "session.conversation.open").Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, boundary is "success" ? SecurityAuditOutcome.Succeeded
+                : boundary is "refused" ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData("success")]
     [InlineData("unnamed")]
     [InlineData("not-shown")]

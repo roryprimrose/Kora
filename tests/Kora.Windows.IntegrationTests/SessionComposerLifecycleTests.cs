@@ -80,6 +80,8 @@ public sealed class SessionComposerLifecycleTests
             // Compacting with the retired chat deselected opens the most recent Active chat; join that first.
             await f.Controller.InteractionOperation;
             await f.Interaction.SessionView.Operation;
+            // Opening management refreshes the shared list, after which the chat reopens its most recent chat.
+            await f.WhenSettledAsync();
             model = f.Model;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == otherAuthority.SessionId));
@@ -314,6 +316,25 @@ public sealed class SessionComposerLifecycleTests
             Model.ComposerBody = OtherBody;
             await Model.SelectAsync(Model.Sessions.Single(row => row.Authority.SessionId == Target.Authority.SessionId));
             Model.ComposerBody = TargetBody;
+        }
+
+        /// <summary>Joins reads started by other surfaces and any chat the workbench then opens automatically.</summary>
+        internal async Task WhenSettledAsync()
+        {
+            while (true)
+            {
+                if (!Model.CanRead)
+                {
+                    var readable = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                    { if (Model.CanRead) { readable.TrySetResult(); } }
+                    Model.PropertyChanged += Changed;
+                    try { if (!Model.CanRead) { await readable.Task.WaitAsync(Native.Token); } }
+                    finally { Model.PropertyChanged -= Changed; }
+                }
+                await Interaction.SessionView.AutomaticSelection;
+                if (Model.CanRead) { return; }
+            }
         }
 
         internal async Task ChangeNativeLifecycleAsync(bool resume)

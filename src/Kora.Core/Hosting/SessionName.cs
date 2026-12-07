@@ -12,6 +12,10 @@ public sealed record SessionName
     public const int MaximumScalars = 120;
     public const int MaximumUtf8Bytes = 480;
     public const int MaximumDerivedScalars = 60;
+    /// <summary>The name of a fresh session created by request routing without a more specific title.</summary>
+    public const string NewConversationPlaceholder = "New conversation";
+    /// <summary>The name earlier builds gave a session started in place with +; retained sessions may still have it.</summary>
+    private const string LegacyNewChatPlaceholder = "New chat";
     private readonly int scalarCount;
 
     public SessionName(string value)
@@ -46,6 +50,10 @@ public sealed record SessionName
     public string Value { get; }
 
     public int GetScalarCount() => scalarCount;
+
+    /// <summary>Whether a session has no user-meaningful name: unnamed or a host placeholder for a fresh session.</summary>
+    public static bool IsPlaceholder(SessionName? name) =>
+        name is null || name.Value is Default or NewConversationPlaceholder or LegacyNewChatPlaceholder;
 
     /// <summary>
     /// Host-normalized title from untrusted text such as a request body or model proposal: the first nonblank line,

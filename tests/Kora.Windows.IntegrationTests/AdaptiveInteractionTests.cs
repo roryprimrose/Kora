@@ -207,6 +207,8 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.SelectedSessionRecord.Should().Be(current, "an out-of-range ordinal never changes the session");
             f.Native.Main.ResponseBody.Should().Contain("couldn't find that session in the list");
             f.Model.SessionFilter = SessionListFilter.Done;
+            // The filter change replaced the presented list; join the chat it opened before reading again.
+            await f.Window!.SessionView.AutomaticSelection;
             await f.Model.RefreshAsync();
             var target = f.Model.Sessions.Single(row => row.Authority.SessionId == f.Done!.Authority.SessionId);
             var rows = f.Model.Sessions.ToArray();

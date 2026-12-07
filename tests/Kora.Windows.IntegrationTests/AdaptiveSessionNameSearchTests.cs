@@ -41,7 +41,8 @@ public sealed class AdaptiveSessionNameSearchTests
             field.Focus().Should().BeTrue();
             ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Contain("editing does not search");
             search.IsEnabled.Should().BeFalse();
-            model.SelectedSessionRecord.Should().BeNull();
+            model.SelectedSessionRecord!.Metadata!.Name.Value.Should().Be("unrelated", "showing Sessions opens the most recently active chat");
+            f.AutomaticReads.Should().Be(1);
 
             // Advanced management's technical mode must not leak into ordinary name search.
             model.ListSearchKind = SessionListSearchKind.ExactId;
@@ -52,13 +53,13 @@ public sealed class AdaptiveSessionNameSearchTests
             search.IsEnabled.Should().BeTrue();
             model.ListSearchKind.Should().Be(SessionListSearchKind.NameSubstring);
             model.ListNameAvailability.Should().Be(SessionNameAvailability.Any);
-            f.Probe.ContentReads.Should().Be(0);
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads);
             await f.Click("SearchSessionNames");
             model.Sessions.Select(row => row.Authority.SessionId).Should()
                 .BeEquivalentTo([f.First.Authority.SessionId, f.Second.Authority.SessionId]);
             model.SelectedSessionRecord.Should().BeNull("duplicate matching names never choose a conversation");
             model.ConversationMessages.Should().BeEmpty();
-            f.Probe.ContentReads.Should().Be(0);
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads);
             f.Admission.Calls.Should().Be(0);
             var rows = model.Sessions.ToArray();
             var list = f.View.FindControl<ListBox>("SessionList")!;
@@ -76,7 +77,7 @@ public sealed class AdaptiveSessionNameSearchTests
             await f.View.Operation;
             model.ComposerBody.Should().BeEmpty();
             model.ComposerBody = "second unsent";
-            f.Probe.ContentReads.Should().Be(2, "each native chat-list selection opens only that session's latest page");
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads + 2, "each native chat-list selection opens only that session's latest page");
 
             field.Text = "unrelated";
             await f.Click("SearchSessionNames");
@@ -91,7 +92,7 @@ public sealed class AdaptiveSessionNameSearchTests
             model.ComposerBody.Should().Be("first unsent");
             await f.Select(rows[1].Authority.SessionId);
             model.ComposerBody.Should().Be("second unsent");
-            f.Probe.ContentReads.Should().Be(4, "searching reads nothing; each chat-list selection opens one page");
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads + 4, "searching reads nothing; each chat-list selection opens one page");
             (await f.Native.Interactions.ReadConversationDraftAsync(rows[0].Authority.SessionId, f.Native.Token))
                 .Draft.Body.Should().BeNull();
             (await f.Native.Interactions.ReadConversationDraftAsync(rows[1].Authority.SessionId, f.Native.Token))
@@ -151,8 +152,9 @@ public sealed class AdaptiveSessionNameSearchTests
                 await Task.Delay(10, TestContext.Current.CancellationToken);
             }
             model.Sessions.Should().NotBeEmpty();
-            model.SelectedSessionRecord.Should().BeNull();
-            f.Probe.ContentReads.Should().Be(0);
+            await f.View.AutomaticSelection;
+            model.SelectedSessionRecord.Should().NotBeNull("the ordinary list again keeps its most recently active chat open");
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads + 1, "search, paging and clearing read no conversation");
             f.Admission.Calls.Should().Be(0);
         });
     }
@@ -194,7 +196,7 @@ public sealed class AdaptiveSessionNameSearchTests
             escape.Handled.Should().BeTrue();
             f.Field.Text.Should().BeEmpty();
             f.Window.IsVisible.Should().BeTrue("Escape clears only the search");
-            f.Probe.ContentReads.Should().Be(0);
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads);
             f.Admission.Calls.Should().Be(0);
         });
     }
@@ -218,7 +220,7 @@ public sealed class AdaptiveSessionNameSearchTests
             f.Model.CanCompose.Should().BeFalse();
             (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token))
                 .Authority.Should().Be(f.Done.Authority);
-            f.Probe.ContentReads.Should().Be(0);
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads);
             f.Admission.Calls.Should().Be(0);
         });
     }
@@ -259,7 +261,7 @@ public sealed class AdaptiveSessionNameSearchTests
             await captured();
             f.Model.SelectedSessionRecord.Should().BeNull();
             f.Model.ConversationMessages.Should().BeEmpty();
-            f.Probe.ContentReads.Should().Be(0);
+            f.Probe.ContentReads.Should().Be(f.AutomaticReads);
             f.Admission.Calls.Should().Be(0);
         });
     }
@@ -383,6 +385,8 @@ public sealed class AdaptiveSessionNameSearchTests
         internal SessionWorkspaceEntry First { get; private set; } = null!;
         internal SessionWorkspaceEntry Second { get; private set; } = null!;
         internal SessionWorkspaceEntry Done { get; private set; } = null!;
+        /// <summary>Conversation reads made by showing Sessions, which opens the most recently active chat.</summary>
+        internal int AutomaticReads { get; private set; }
 
         internal async Task Initialize()
         {
@@ -409,6 +413,7 @@ public sealed class AdaptiveSessionNameSearchTests
             commands = new(Native.Main, Native.Access, all, Sessions);
             commands.Bind();
             await Run("show sessions");
+            AutomaticReads = Probe.ContentReads;
             View.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
             Window.UpdateLayout();
         }

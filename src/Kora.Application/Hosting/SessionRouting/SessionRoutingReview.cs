@@ -34,7 +34,7 @@ public sealed class SessionRoutingReview
 
     public sealed record PreselectedDestination(SessionRouteDescriptor Destination, PreselectionBasis Basis);
 
-    private static readonly SessionName Placeholder = new("New conversation");
+    private static readonly SessionName Placeholder = new(SessionName.NewConversationPlaceholder);
 
     internal SessionRoutingReview(string body, RequestOrigin origin, SessionRouteSnapshot snapshot,
         SessionRouteMatch match, ImmutableArray<SessionRouteDescriptor> candidates, DateTimeOffset expiresAt,

@@ -160,6 +160,26 @@ public sealed partial class MainViewModelTests
 
     }
 
+    [Fact]
+    public async Task ARefreshKeepsItsServiceSelectedWhenItsOwnChangeNotificationArrivesLate()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await f.ViewModel.InitializeAsync();
+        await f.RunAsync("set providers.app.default-service to Claude");
+        await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
+        f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
+        f.Dispatcher.DeferPosts = true;
+
+        await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
+        f.Dispatcher.FlushPosts();
+
+        f.ProfileCatalogue.Refreshes.Should().Contain(ProviderService.Copilot);
+        f.ViewModel.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Copilot,
+            "the refresh's own change notification is already shown and must not return the page to the saved service");
+        f.ProfilePreferences.Value!.Service.Should().Be(ProviderService.Claude);
+    }
+
     [Theory]
     [InlineData(LocalProviderInstallation.Installed, ProviderService.Local)]
     [InlineData(LocalProviderInstallation.Unknown, ProviderService.Unset)]

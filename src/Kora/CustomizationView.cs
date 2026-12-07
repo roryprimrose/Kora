@@ -451,6 +451,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         internal string Readback { get; } = readback;
         internal Func<bool> Current { get; } = current;
         internal IInstructionMutationReview.Answer? Answer { get; set; }
+        internal bool IsAuthoring { get; init; }
+        internal CustomizationVoiceRequest.AuthoringDecision? AuthoringDecision { get; init; }
     }
 
     internal Task<string> Review(string title, string text, SpokenDecision decision,
@@ -463,8 +465,11 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         var expires = TimeProvider.System.GetUtcNow() + TimeSpan.FromMinutes(2);
         bool Current() => decision.Current() && TimeProvider.System.GetUtcNow() < expires;
         var target = new MainViewModel.CustomizationHostedReviewTarget(choices[0], string.Empty,
-            () => Current() && shown(), (_, _, _) => throw new InvalidOperationException("Use an exact displayed choice."))
+            () => Current() && shown() && (decision.AuthoringDecision?.IsCurrent ?? true),
+            (_, _, _) => throw new InvalidOperationException("Use an exact displayed choice."))
         {
+            IsAuthoring = decision.IsAuthoring,
+            AuthoringDecision = decision.AuthoringDecision,
             Choices = choices.ToArray(),
             DecisionReadback = decision.Readback + "\nChoices: " + string.Join("; ", choices) + ".",
             AnswerChoiceAsync = (choice, origin, admitted) =>
@@ -472,6 +477,9 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                 if (!admitted()) { throw new OperationCanceledException("Customization decision changed."); }
                 var channel = origin == RequestOrigin.ActivatedVoice
                     ? decision.Main.CaptureCustomizationItemDecision() : static () => true;
+                decision.AuthoringDecision?.Accept(choice, origin);
+                if (decision.IsAuthoring && string.Equals(choice, choices[^1], StringComparison.Ordinal))
+                { complete(choice); return Task.CompletedTask; }
                 decision.Answer = IInstructionMutationReview.Answer.Capture(!string.Equals(choice, choices[^1], StringComparison.Ordinal),
                     () => Current() && channel());
                 complete(choice);

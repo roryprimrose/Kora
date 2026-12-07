@@ -60,6 +60,8 @@ internal sealed partial class CustomizationWindowController(
     private CustomizationVoiceRequest? voiceRequest;
     private bool voiceHandoff;
     private CancellationTokenSource? promptAuthoringLifetime;
+    private Func<bool>? promptAuthoringConfiguration;
+    private Func<bool>? promptAuthoringInput;
     private long promptAuthoringRevision;
     private (CustomizationSource Source, bool Enabled)? pendingUse;
     private string? listedLocations;
@@ -281,6 +283,11 @@ internal sealed partial class CustomizationWindowController(
             if (!Current()) { throw new InvalidOperationException("Customization privacy, host or call admission changed."); }
             using var activity = HostActivity.BeginOperation(Kora.Core.Diagnostics.HostActivityLayer.Desktop,
                 Kora.Core.Diagnostics.HostOperation.Request, HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi);
+            if (action is "Command" && pendingCommand?.Operation is "Refine" && activity.Request.Origin == RequestOrigin.ActivatedVoice)
+            {
+                originalInput = pendingCommand.ReviewContinuation
+                    ?? throw new InvalidOperationException("The original activated authoring authority is unavailable.");
+            }
             if (action is "Command" && activity.Request.Origin == RequestOrigin.ActivatedVoice && IsSpokenWriteReview())
             {
                 originalInput = pendingCommand!.ReviewContinuation
@@ -401,7 +408,7 @@ internal sealed partial class CustomizationWindowController(
     private async Task VoiceCore(Func<bool> current, CancellationToken token)
     {
         var request = voiceRequest!;
-        bool Exact() => current() && request.IsCurrent;
+        bool Exact() => current() && (request.IsCurrent || request.IsAuthoringDecisionCurrent);
         RequireCurrent(Exact, token);
         if (source is null || source.IsReadOnly || baseline?.RecoveryDetails is not null)
         { throw new InvalidOperationException("Voice authoring needs an editable artifact without pending recovery. Built-ins require an explicitly chosen Kora copy."); }
@@ -409,12 +416,20 @@ internal sealed partial class CustomizationWindowController(
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
         token = deadline.Token;
         var metadata = System.Text.Json.JsonSerializer.Serialize(request.Target.Context);
-        if (await window!.Review("Review editor voice routing disclosure",
+        var routingAnswer = await ReviewAuthoring("Review editor voice routing disclosure",
             "LOCAL ROUTING ONLY. Send exactly this recognized request and editor metadata to the local model."
             + "\nNo draft files, session conversations, tools or save authority are supplied.\n\nREQUEST\n" + request.Text + "\n\nMETADATA\n" + metadata,
-            token, "Interpret editor intent", "Cancel") is not "Interpret editor intent") { return; }
+            "Interpret editor intent: send your recognized request and editor metadata to the local model on this device. "
+                + "No draft files, conversations, tools or save are supplied.",
+            "Interpret editor intent", Exact, token);
+        if (routingAnswer is null) { return; }
         RequireCurrent(Exact, token);
-        var intent = await authoring.Interpret(request.Target.Context, request.Text, Exact, token);
+        CustomizationVoiceIntent intent;
+        using (var continuation = routingAnswer.ContinueRead())
+        {
+            intent = await authoring.Interpret(request.Target.Context, request.Text, Exact, token);
+            continuation.Complete(HostOperationOutcome.Completed);
+        }
         RequireCurrent(Exact, token);
         if (intent is CustomizationVoiceIntent.Clarify)
         {
@@ -427,7 +442,7 @@ internal sealed partial class CustomizationWindowController(
             CustomizationVoiceChoice choice;
             try
             {
-                choice = await window.ReviewClarification(
+                choice = await window!.ReviewClarification(
                 "Did you mean this artifact?\n" + source.Kind + " / " + source.Scope + " / " + source.Name
                 + "\n" + source.Location
                 + "\n\nREQUEST\n" + request.Text
@@ -444,7 +459,7 @@ internal sealed partial class CustomizationWindowController(
             intent = choice is CustomizationVoiceChoice.Discuss ? CustomizationVoiceIntent.Discuss : CustomizationVoiceIntent.Edit;
         }
         voiceHandoff = true;
-        try { window.Request.Text = request.Text; }
+        try { window!.Request.Text = request.Text; }
         finally { voiceHandoff = false; }
         RequireCurrent(Exact, token);
         await Refine(Exact, token, new(request.Target.Context.Component,
@@ -793,13 +808,15 @@ internal sealed partial class CustomizationWindowController(
     {
         if (source?.Kind != CustomizationKind.Prompt)
         { await RefineCore(current, context, revalidateSource, token); return; }
-        var input = main.CapturePromptAuthoringEligibility();
+        var input = main.CaptureCustomizationAuthoringObservation();
+        promptAuthoringInput = input;
         var epoch = Interlocked.Read(ref promptAuthoringRevision);
         var candidates = catalogue.Candidates;
         var failure = catalogue.ReloadFailureRevision;
         var expires = DateTimeOffset.UtcNow.AddMinutes(2);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         promptAuthoringLifetime = cancellation;
+        promptAuthoringConfiguration = main.CaptureCustomizationHostedConfiguration();
         bool Exact() => current() && input() && !cancellation.IsCancellationRequested
             && epoch == Interlocked.Read(ref promptAuthoringRevision)
             && ReferenceEquals(candidates, catalogue.Candidates) && failure == catalogue.ReloadFailureRevision
@@ -808,7 +825,7 @@ internal sealed partial class CustomizationWindowController(
         timer.Tick += (_, _) => { if (!Exact()) { RetirePromptAuthoring(); } };
         timer.Start();
         try { await RefineCore(Exact, context, revalidateSource: true, cancellation.Token); }
-        finally { timer.Stop(); promptAuthoringLifetime = null; }
+        finally { timer.Stop(); promptAuthoringLifetime = null; promptAuthoringConfiguration = null; promptAuthoringInput = null; }
     }
 
     private async Task RefineCore(Func<bool> current, CustomizationAuthoringContext? context,
@@ -843,12 +860,21 @@ internal sealed partial class CustomizationWindowController(
                 : context.Mode is CustomizationAuthoringMode.Edit ? "Edit proposal" : "Follow original request")
             + "\n\nREQUEST\n" + request + "\n\n"
             + string.Join("\n\n", frozen.Select(file => "===== " + file.Name + " =====\n" + file.Text));
-        if (await window.Review("Review model authoring disclosure", disclosure, token, "Send for local authoring", "Cancel") is not "Send for local authoring" || !Exact()) { return; }
+        var authoringAnswer = await ReviewAuthoring("Review model authoring disclosure", disclosure,
+            "Send for local authoring: send this request and the complete draft to the local model on this device. "
+                + "No tools, hosted transfer, save or enablement are authorized.",
+            "Send for local authoring", Exact, token);
+        if (authoringAnswer is null || !Exact()) { return; }
         if (revalidateSource) { await management.RequireUnchangedSource(source, baseline, Exact, token); }
         var originalSource = source;
         var originalBaseline = baseline;
-        var result = await authoring.Refine(source, frozen, context, request, Exact, token,
-            revalidateSource ? management.CaptureAuthoringSourceValidation(originalSource, originalBaseline, Exact) : null);
+        CustomizationAuthoringResult result;
+        using (var continuation = authoringAnswer.ContinueRead())
+        {
+            result = await authoring.Refine(source, frozen, context, request, Exact, token,
+                revalidateSource ? management.CaptureAuthoringSourceValidation(originalSource, originalBaseline, Exact) : null);
+            continuation.Complete(HostOperationOutcome.Completed);
+        }
         if (revalidateSource) { await management.RequireUnchangedSource(source, baseline, Exact, token); }
         if (!Exact()) { throw new InvalidOperationException("The draft changed during generation. Late output was not applied."); }
         if (context.Mode is CustomizationAuthoringMode.Discuss && (result.Files.Count != frozen.Length || result.Files.Any(file =>
@@ -859,7 +885,10 @@ internal sealed partial class CustomizationWindowController(
         draft = result.Files.ToList();
         var proposal = result.Explanation + "\n\n" + ReviewText();
         draft = previous;
-        if (await window.Review("Review proposed draft", proposal, token, "Use proposed draft", "Cancel") is "Use proposed draft" && Exact())
+        var proposalAnswer = await ReviewAuthoring("Review proposed draft", proposal,
+            "Use proposed draft: put the proposed draft into the editor only. Save is still a separate review.",
+            "Use proposed draft", Exact, token);
+        if (proposalAnswer is not null && proposalAnswer.IsCurrent() && Exact())
         {
             if (revalidateSource) { await management.RequireUnchangedSource(source, baseline, Exact, token); }
             RequireCurrent(Exact, token);
@@ -1046,6 +1075,8 @@ internal sealed partial class CustomizationWindowController(
     }
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainViewModel.CommandText) && main.IsCustomizationAuthoringReply(main.CommandText))
+        { _ = promptAuthoringInput?.Invoke(); return; }
         if (spokenReviewLifetime is not null && args.PropertyName is nameof(MainViewModel.CommandText))
         {
             if (CustomizationCommand.Parse(main.CommandText, main.AssistantName)?.Operation is "HostedDecision") { return; }
@@ -1057,7 +1088,7 @@ internal sealed partial class CustomizationWindowController(
         if (args.PropertyName is nameof(MainViewModel.ProviderModeConfigurationStatus)
             or nameof(MainViewModel.ProviderProfileConfigurationStatus))
         {
-            RetirePromptAuthoring();
+            if (promptAuthoringConfiguration?.Invoke() == false) { RetirePromptAuthoring(); }
             if (ownedConfigurationCurrent?.Invoke() != true) { CancelOwnedReviews(); }
             if (selectedConfigurationCurrent?.Invoke() == false) { selectedCancellation?.Cancel(); }
             return;

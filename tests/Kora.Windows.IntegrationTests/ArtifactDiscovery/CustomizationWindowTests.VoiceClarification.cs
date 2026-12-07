@@ -85,12 +85,15 @@ public sealed partial class CustomizationWindowTests
             await ActivateEditor(editor!);
             await f.Main.BeginPushToTalkAsync();
             await f.Main.EndPushToTalkAsync();
-            f.Main.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName is nameof(f.Main.IsBusy) && !f.Main.IsBusy) { finished.TrySetResult(); }
-            };
             f.Voice.PublishTranscript("make this clearer");
             var routing = await Next();
+            var operation = controller.WaitForOperation();
+            async Task JoinOperation()
+            {
+                await operation;
+                finished.TrySetResult();
+            }
+            var joined = JoinOperation();
             next = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Click(routing, "Interpret editor intent");
             var question = await Next();
@@ -148,6 +151,7 @@ public sealed partial class CustomizationWindowTests
                 }
             }
             await finished.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+            await joined;
             await controller.WaitForOperation();
             if (state is "component") { editor!.Files.SelectedItem = seed.PrimaryFile; }
             f.Voice.PublishTranscript("Refine this artifact");

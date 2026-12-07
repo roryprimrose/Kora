@@ -402,6 +402,8 @@ internal sealed partial class SessionsWindowController(
     internal void Bind()
     {
         main.BindEvidenceVoiceSelection(CaptureEvidenceConversation);
+        main.BindAssistantReplyVoiceSelection(CaptureEvidenceConversation);
+        main.AssistantReplyVoiceRequested += OnAssistantReplyVoiceAsync;
         BindMetadataAnswer();
         if (scopeCommands is not null && scopeBroker is not null)
         {
@@ -901,7 +903,7 @@ internal sealed partial class SessionsWindowController(
         { main.ReportUnavailable("Sessions can't open right now.", "Try again in a moment."); }
     }
     private void OnPrivacyClosure(object? sender, EventArgs args)
-    { RetireMetadataAnswer(); RetireNamedConversation(); instructionScopes?.RevokeAll(); presentation?.Revoke(); }
+    { RetireAssistantReplyVoice(); RetireMetadataAnswer(); RetireNamedConversation(); instructionScopes?.RevokeAll(); presentation?.Revoke(); }
 
     public void Dispose()
     {
@@ -909,6 +911,9 @@ internal sealed partial class SessionsWindowController(
         disposed = true;
         AssistantNameDisplay.Current.PropertyChanged -= OnAssistantNameFeedbackChanged;
         main.BindEvidenceVoiceSelection(null);
+        main.BindAssistantReplyVoiceSelection(null);
+        main.AssistantReplyVoiceRequested -= OnAssistantReplyVoiceAsync;
+        RetireAssistantReplyVoice();
         RetirePickerOpeners?.Invoke();
         knowledgeSources?.Close();
         UnbindMetadataAnswer();

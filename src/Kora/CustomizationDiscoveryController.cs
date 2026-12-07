@@ -36,6 +36,8 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
     private SharedSkillUseReview? skillReview;
     private SharedSkillInvocation? skillInvocation;
     private Func<bool>? originalAdmission;
+    private bool metadataReadback;
+    private bool invocationReadback;
 
     internal void Bind()
     {
@@ -51,6 +53,11 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
 
     private async Task Open(CustomizationDiscoveryCommand command, RequestOrigin origin, Func<bool> admitted)
     {
+        if (command.Action is not "Open")
+        {
+            await RouteVoice(command, origin, admitted);
+            return;
+        }
         await CloseAndJoin();
         if (closed || !admitted()) { main.ReportHostInteractionFailure("That customization search is out of date, so nothing was read or shared. Please ask again."); return; }
         owner = ownerRevision();
@@ -74,6 +81,10 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
         window.Sources.SelectionChanged += (_, _) => Retire();
         window.Targets.SelectionChanged += (_, _) => Retire();
         window.Closed += (_, _) => Close();
+        var opened = window;
+        main.BindDiscoveryWindow(() => ReferenceEquals(window, opened) && ownsHost() && ownerRevision() == owner
+            && main.CanRevealPrivatePresentation && main.CallPolicyRevision == call
+            && main.IsSkillReviewCallEligible && cancellation?.IsCancellationRequested == false, Close);
         window.Show();
         if (!Eligible() || !admitted()) { Close(); }
     }
@@ -87,6 +98,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
 
     private void Retire()
     {
+        metadataReadback = invocationReadback = false;
         inputRevision++;
         snapshot?.Retire();
         agentProposal = null;
@@ -99,6 +111,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
 
     private void RetireSkill()
     {
+        invocationReadback = false;
         skillProposal?.Dispose();
         skillProposal = null;
         skillReview?.Dispose();
@@ -118,7 +131,50 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
         await JoinActive();
     }
 
-    private async Task RunReported(string action)
+    private async Task RouteVoice(CustomizationDiscoveryCommand command, RequestOrigin origin, Func<bool> admitted)
+    {
+        if (command.Action is "Close") { await CloseAndJoin(); return; }
+        if (window is not { } opened || !Eligible() || !admitted() || !active.IsCompleted)
+        { main.ReportHostInteractionFailure("That discovery step is unavailable or still running. Nothing was changed."); return; }
+        if (command.Action is "Choose" or "Target" or "SkillMode" or "AgentMode")
+        {
+            if (command.Action is "Choose")
+            {
+                var rows = opened.Sources.ItemsSource as SourceChoice[];
+                if (rows is null || command.Choices.IsEmpty || command.Choices.Any(number => number > rows.Length))
+                { main.ReportHostInteractionFailure("Choose one to six exact numbers from the current source list."); return; }
+                opened.Sources.SelectedItems!.Clear();
+                foreach (var number in command.Choices) { opened.Sources.SelectedItems.Add(rows[number - 1]); }
+            }
+            else if (command.Action is "Target")
+            {
+                var rows = opened.Targets.ItemsSource as TargetChoice[];
+                if (rows is null || command.Choices.Length != 1 || command.Choices[0] > rows.Length)
+                { main.ReportHostInteractionFailure("Choose one exact conversation number from the current page."); return; }
+                opened.Targets.SelectedItem = rows[command.Choices[0] - 1];
+            }
+            else
+            {
+                opened.ProposeSkill.IsChecked = command.Action is "SkillMode";
+                opened.ProposeAgent.IsChecked = command.Action is "AgentMode";
+            }
+            if (origin == RequestOrigin.ActivatedVoice)
+            {
+                await main.ReadDiscoveryStep(command.Action is "Choose"
+                    ? $"Selected {command.Choices.Length} displayed sources for discovery. No metadata was shared."
+                    : command.Action is "Target" ? "Selected the displayed Active conversation for discovery. No request was submitted."
+                    : command.Action is "SkillMode" ? "Discovery will propose one registered zero-tool skill only. Nothing was enabled or invoked."
+                    : "Discovery will recommend one agent only. No agent will be invoked.", admitted, cancellation!.Token);
+            }
+            return;
+        }
+        var action = origin == RequestOrigin.ActivatedVoice && command.Action is "Review"
+            && opened.ProposeSkill.IsChecked == true ? "ReviewByVoice" : command.Action;
+        active = RunReported(action, origin);
+        await JoinActive();
+    }
+
+    private async Task RunReported(string action, RequestOrigin? stepOrigin = null)
     {
         var opened = window;
         HostActivity? activity = null;
@@ -129,8 +185,12 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
             var revision = inputRevision;
             bool Current() => Eligible() && ReferenceEquals(window, opened) && inputRevision == revision
                 && originalAdmission?.Invoke() == true;
-            activity = HostActivity.BeginRoot(HostRequest.Create(action is "ReadSkill" or "ReadSkillByVoice" or "ReviewByVoice"
-                || action is "Review" && opened.ProposeSkill.IsChecked == true ? RequestOrigin.LocalUi : inputOrigin),
+            var voice = stepOrigin == RequestOrigin.ActivatedVoice;
+            var requestOrigin = stepOrigin ?? inputOrigin;
+            var activityOrigin = action is "ReadSkillByVoice" or "ReviewByVoice" ? RequestOrigin.LocalUi
+                : stepOrigin ?? (action is "ReadSkill" || action is "Review" && opened.ProposeSkill.IsChecked == true
+                    ? RequestOrigin.LocalUi : inputOrigin);
+            activity = HostActivity.BeginRoot(HostRequest.Create(activityOrigin),
                 HostActivityLayer.Desktop, HostOperation.Request);
             if (action is "Sources")
             {
@@ -138,7 +198,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 revision = inputRevision;
                 var choices = await metadata.List(Current, token);
                 if (!Current()) { return; }
-                opened.Sources.ItemsSource = choices.Select(source => new SourceChoice(source)).ToArray();
+                opened.Sources.ItemsSource = choices.Select((source, index) => new SourceChoice(source, index + 1)).ToArray();
                 opened.Status.Text = "Only supported skill, agent and instruction choices were listed. Select exact sources; none is selected or enabled automatically.";
             }
             else if (action is "Targets" or "NextTargets")
@@ -149,7 +209,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 var page = await workspace.ReadMetadataAsync(after, 25, token);
                 if (!Current()) { return; }
                 next = page.Next;
-                opened.Targets.ItemsSource = page.Records.Where(entry => entry.Authority.IsActive).Select(entry => new TargetChoice(entry)).ToArray();
+                opened.Targets.ItemsSource = page.Records.Where(entry => entry.Authority.IsActive).Select((entry, index) => new TargetChoice(entry, index + 1)).ToArray();
                 opened.Status.Text = "Choose one exact existing Active conversation. No session was created, resumed or relatedness-routed.";
             }
             else if (action is "Review" or "ReviewByVoice")
@@ -163,12 +223,13 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                     ?? throw new InvalidOperationException("Select one exact Active conversation.");
                 if (opened.ProposeSkill.IsChecked == true && opened.ProposeAgent.IsChecked == true)
                 { throw new InvalidOperationException("Choose skill selection or agent recommendation, not both."); }
-                var readOrigin = RequestOrigin.LocalUi;
-                if (action is "ReviewByVoice")
+                var readOrigin = stepOrigin ?? RequestOrigin.LocalUi;
+                if (action is "ReviewByVoice" || voice && opened.ProposeSkill.IsChecked == true)
                 {
                     if (opened.ProposeSkill.IsChecked != true || selected.Length is < 1 or > 6
                         || selected.Any(source => source.Kind != CustomizationKind.Skill))
                     { throw new InvalidOperationException("Select one to six exact registered skill sources for spoken read consent."); }
+                    using var collection = main.OpenDiscoveryReadCollection();
                     var accepted = await (questions ?? throw new InvalidOperationException("Spoken read consent is not bound."))
                         .ConfirmSkillReadAsync(opened, string.Join("; ", selected.Select(source => source.Name)),
                             "the selected primary skill metadata and each selected registered SKILL.md source identity. "
@@ -180,15 +241,15 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 }
                 CustomizationDiscoverySnapshot reviewed;
                 using (var readActivity = HostActivity.BeginRoot(HostRequest.Create(opened.ProposeSkill.IsChecked == true
-                    ? readOrigin : inputOrigin), HostActivityLayer.Desktop, HostOperation.Storage,
+                    ? readOrigin : requestOrigin), HostActivityLayer.Desktop, HostOperation.Storage,
                     [new(HostActivity.RequireCurrent().Activity!.Context)]))
                 {
                     try
                     {
                         reviewed = opened.ProposeSkill.IsChecked == true
                             ? await metadata.ReviewSkillSelection(selected, target, opened.Request.Text ?? string.Empty,
-                                new(inputOrigin, Current), Current, token, readOrigin)
-                            : await metadata.Review(selected, target, opened.Request.Text ?? string.Empty, inputOrigin, Current, token,
+                                new(requestOrigin, Current), Current, token, readOrigin)
+                            : await metadata.Review(selected, target, opened.Request.Text ?? string.Empty, requestOrigin, Current, token,
                                 opened.ProposeAgent.IsChecked == true);
                         readActivity.Complete(HostOperationOutcome.Completed);
                     }
@@ -205,21 +266,24 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                             : string.Empty) + "\n\nEXACT SHARED METADATA\n" + reviewed.Preview;
                 opened.Confirm.IsEnabled = true;
                 opened.Status.Text = "Review is not sharing or execution. Confirmation authorizes only ONE local metadata answer; changed sources require a fresh choice.";
+                if (voice)
+                {
+                    var confirmation = await main.ReadDiscoveryConfirmation(
+                        $"Share only the {reviewed.Records.Length} reviewed metadata entries for one local metadata answer. "
+                        + $"The original request and the answer or terminal are retained in {target.Metadata!.Name.Value}. "
+                        + "No customization is enabled or invoked. Say discovery confirm, or discovery close.",
+                        "discovery confirm", Current, token);
+                    if (!Current()) { throw new OperationCanceledException("Discovery readback changed.", token); }
+                    metadataReadback = true;
+                    if (confirmation == false) { Close(); return; }
+                    if (confirmation == true) { await ConfirmMetadata(); }
+                }
             }
             else if (action is "Confirm")
             {
-                var reviewed = snapshot ?? throw new InvalidOperationException("Choose and review a fresh metadata snapshot.");
-                opened.Confirm.IsEnabled = false;
-                var receipt = await conversation.SubmitCustomizationDiscovery(reviewed, Current, token);
-                if (!Current()) { return; }
-                opened.Result.Text = receipt.Message.AssistantResponse?.Body
-                    ?? $"Retained terminal: {receipt.Message.Outcome} / {receipt.Message.Reason}. "
-                        + (reviewed.SourceFailure?.Message ?? "No answer or invocation was fabricated.");
-                opened.Status.Text = "Original request and genuine answer or terminal retained in the selected conversation. No customization was invoked.";
-                agentProposal = reviewed.AgentProposal;
-                opened.ReviewAgent.IsEnabled = agentProposal is not null && reviewAgent is not null;
-                skillProposal = receipt.Message.Outcome == Kora.Core.Dependencies.ModelTurnOutcome.Succeeded ? reviewed.SkillProposal : null;
-                opened.ReadSkill.IsEnabled = opened.ReadSkillByVoice.IsEnabled = skillProposal?.IsCurrent == true && skills is not null;
+                if (voice && !metadataReadback)
+                { throw new InvalidOperationException("Review the exact metadata and hear its readback before confirming."); }
+                await ConfirmMetadata();
             }
             else if (action is "ReviewAgent")
             {
@@ -239,9 +303,10 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 if (action is "ReadSkill" or "ReadSkillByVoice")
                 {
                     opened.ReadSkill.IsEnabled = opened.ReadSkillByVoice.IsEnabled = false;
-                    var readOrigin = RequestOrigin.LocalUi;
+                    var readOrigin = stepOrigin ?? RequestOrigin.LocalUi;
                     if (action is "ReadSkillByVoice")
                     {
+                        using var collection = main.OpenDiscoveryReadCollection();
                         var accepted = await (questions ?? throw new InvalidOperationException("Spoken read consent is not bound."))
                             .ConfirmSkillReadAsync(opened, proposed.SourceLabel,
                                 "the exact selected registered single-file SKILL.md guidance and its selected revision only. "
@@ -273,6 +338,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 }
                 else if (action is "EnableSkill")
                 {
+                    if (voice) { await main.ReadDiscoveryStep("Enable only the reviewed skill revision in memory. No task is run.", Exact, token); }
                     opened.EnableSkill.IsEnabled = false;
                     await workflow.EnableAsync(skillReview ?? throw new InvalidOperationException("Read and review the exact source first."),
                         Exact, proposed.Origin, token);
@@ -289,9 +355,28 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                     opened.SkillConfirmation.Text = opened.SkillReview.Text + "\n\nCONFIRM ONE INVOCATION\n" + proposed.Description;
                     opened.InvokeSkill.IsEnabled = true;
                     opened.Status.Text = "Only separate confirmation invokes this skill. No model-selected task, target, channel or tool is accepted.";
+                    if (voice)
+                    {
+                        var confirmation = await main.ReadDiscoveryConfirmation(
+                            "Run the reviewed skill once for the unchanged original task in one local zero-tool turn. "
+                            + $"The answer or terminal is retained in the original conversation {proposed.Target.Metadata!.Name.Value}. "
+                            + "Say discovery confirm invocation, or discovery close.", "discovery confirm invocation", Exact, token);
+                        if (!Exact()) { throw new OperationCanceledException("Skill invocation readback changed.", token); }
+                        invocationReadback = true;
+                        if (confirmation == false) { Close(); return; }
+                        if (confirmation == true) { await InvokeSkill(); }
+                    }
                 }
                 else
                 {
+                    if (voice && !invocationReadback)
+                    { throw new InvalidOperationException("Review the exact invocation and hear its readback before confirming."); }
+                    await InvokeSkill();
+                }
+
+                async Task InvokeSkill()
+                {
+                    invocationReadback = false;
                     opened.InvokeSkill.IsEnabled = false;
                     var invocation = skillInvocation ?? throw new InvalidOperationException("Review the exact original task invocation first.");
                     skillInvocation = null;
@@ -303,7 +388,26 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                     proposed.Dispose();
                 }
             }
+            if (voice && action is "Sources" or "Targets" or "NextTargets")
+            { await main.ReadDiscoveryStep("Discovery choices refreshed on screen. Choose displayed numbers. No request was submitted.", Current, token); }
             activity.Complete(HostOperationOutcome.Completed);
+
+            async Task ConfirmMetadata()
+            {
+                metadataReadback = false;
+                var reviewed = snapshot ?? throw new InvalidOperationException("Choose and review a fresh metadata snapshot.");
+                opened.Confirm.IsEnabled = false;
+                var receipt = await conversation.SubmitCustomizationDiscovery(reviewed, Current, token);
+                if (!Current()) { return; }
+                opened.Result.Text = receipt.Message.AssistantResponse?.Body
+                    ?? $"Retained terminal: {receipt.Message.Outcome} / {receipt.Message.Reason}. "
+                        + (reviewed.SourceFailure?.Message ?? "No answer or invocation was fabricated.");
+                opened.Status.Text = "Original request and genuine answer or terminal retained in the selected conversation. No customization was invoked.";
+                agentProposal = reviewed.AgentProposal;
+                opened.ReviewAgent.IsEnabled = agentProposal is not null && reviewAgent is not null;
+                skillProposal = receipt.Message.Outcome == Kora.Core.Dependencies.ModelTurnOutcome.Succeeded ? reviewed.SkillProposal : null;
+                opened.ReadSkill.IsEnabled = opened.ReadSkillByVoice.IsEnabled = skillProposal?.IsCurrent == true && skills is not null;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -341,6 +445,7 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
         agentProposal = null;
         RetireSkill();
         originalAdmission = null;
+        main.BindDiscoveryWindow(null);
         retired?.Retire();
         var lifetime = cancellation;
         cancellation = null;
@@ -389,12 +494,12 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
 
     public async ValueTask DisposeAsync() => await Shutdown();
 
-    private sealed record SourceChoice(CustomizationSource Source)
+    private sealed record SourceChoice(CustomizationSource Source, int Number)
     {
-        public override string ToString() => $"{Source.Scope} / {Source.Kind} / {Source.Name} - PRIVATE source: {Source.Location}";
+        public override string ToString() => $"{Number}. {Source.Scope} / {Source.Kind} / {Source.Name} - PRIVATE source: {Source.Location}";
     }
-    private sealed record TargetChoice(SessionWorkspaceEntry Entry)
+    private sealed record TargetChoice(SessionWorkspaceEntry Entry, int Number)
     {
-        public override string ToString() => Entry.Metadata?.Name.Value ?? $"Active conversation {Entry.Authority.SessionId.Value:D}";
+        public override string ToString() => $"{Number}. " + (Entry.Metadata?.Name.Value ?? $"Active conversation {Entry.Authority.SessionId.Value:D}");
     }
 }

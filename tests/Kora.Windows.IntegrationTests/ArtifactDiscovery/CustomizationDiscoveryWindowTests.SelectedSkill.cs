@@ -14,6 +14,7 @@ using Kora.Application.Skills;
 using Kora.Application.Tools;
 using Kora.Application.Voice;
 using Kora.Core.Artifacts;
+using Kora.Core.Auditing;
 using Kora.Core.Customizations;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -28,11 +29,18 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 
 public sealed partial class CustomizationDiscoveryWindowTests
 {
+    private static readonly string[] SelectedSkillReadActions = ["skills.selection.review", "skills.selected.read"];
+
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public Task SelectedSkillNativeSeparateReviewsRetainActualCanonicalAnswerOrRetireOnTaskEdit(bool editTask, bool voiceRead) =>
+    [InlineData(false, false, false, null)]
+    [InlineData(true, false, false, null)]
+    [InlineData(false, true, false, null)]
+    [InlineData(false, true, true, null)]
+    [InlineData(true, true, true, null)]
+    [InlineData(false, true, true, "generic")]
+    [InlineData(false, true, true, "selection")]
+    public Task SelectedSkillNativeSeparateReviewsRetainActualCanonicalAnswerOrRetireOnTaskEdit(
+        bool editTask, bool voiceRead, bool voiceFlow, string? readRefusal) =>
         HeadlessSession.RunAsync(async () =>
         {
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
@@ -94,8 +102,26 @@ public sealed partial class CustomizationDiscoveryWindowTests
             CustomizationDiscoveryWindow? opened = null;
             using var observe = Window.WindowOpenedEvent.AddClassHandler<CustomizationDiscoveryWindow>((view, _) => opened = view);
             const string task = "Review this exact original prose.";
-            f.Main.CommandText = "discover customizations " + task;
-            await f.Main.RunTypedCommand.ExecuteAsync();
+            async Task Command(string command)
+            {
+                await f.Main.BeginPushToTalkCommand.ExecuteAsync();
+                await f.Main.EndPushToTalkCommand.ExecuteAsync();
+                f.Voice.PublishTranscript(f.Main.AssistantName + ", " + command);
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(static () => { },
+                    Avalonia.Threading.DispatcherPriority.Background);
+                await controller.WaitForOperation();
+            }
+            if (voiceFlow)
+            {
+                await f.Main.SetVoiceConsentAsync(true);
+                await f.Main.DisableConversationalRepliesCommand.ExecuteAsync();
+                await Command("discover customizations " + task);
+            }
+            else
+            {
+                f.Main.CommandText = "discover customizations " + task;
+                await f.Main.RunTypedCommand.ExecuteAsync();
+            }
             var window = opened ?? throw new InvalidOperationException(f.Main.ResponseBody);
             async Task Click(string caption)
             {
@@ -107,7 +133,7 @@ public sealed partial class CustomizationDiscoveryWindowTests
             {
                 var shown = new TaskCompletionSource<QuestionWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var observeQuestion = Window.WindowOpenedEvent.AddClassHandler<QuestionWindow>((view, _) => shown.TrySetResult(view));
-                var running = Click(caption);
+                var running = voiceFlow ? Command(selectedGuidance ? "discovery read skill" : "discovery review") : Click(caption);
                 if (await Task.WhenAny(shown.Task, running) == running)
                 { throw new InvalidOperationException(window.Status.Text); }
                 var question = await shown.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
@@ -129,26 +155,57 @@ public sealed partial class CustomizationDiscoveryWindowTests
                 finally { model.PropertyChanged -= VoiceReady; }
                 await questions.SkillReadVoicePreparation.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
                 f.Voice.IsListening.Should().BeTrue();
-                f.Voice.PublishTranscript("Read skill source concise-review");
+                if (!selectedGuidance && readRefusal is "selection") { window.Sources.SelectedIndex = -1; }
+                f.Voice.PublishTranscript(!selectedGuidance && readRefusal is "generic" ? "yes" : "Read skill source concise-review");
+                if (!selectedGuidance && readRefusal is not null)
+                {
+                    await replies!.Quiescence.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                    if (!model.Completion.IsCompleted) { await model.CancelAsync(); }
+                }
                 await running.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
                 speech.Texts.Should().Contain(model.Question.Spec.Text);
             }
-            await Click("Refresh supported source choices (no definition bodies)");
-            window.Sources.SelectedItem = window.Sources.ItemsSource!.Cast<object>()
-                .Single(item => item.ToString()!.Contains(source.Location, StringComparison.Ordinal));
-            await Click("Refresh existing Active conversations");
-            window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<object>()
-                .Single(item => string.Equals(item.ToString(), "Fixture session 1", StringComparison.Ordinal));
-            window.ProposeSkill.IsChecked = true;
+            if (voiceFlow)
+            {
+                await Command("discovery refresh sources");
+                window.Sources.ItemsSource.Should().NotBeNull(window.Status.Text + "; " + f.Main.ResponseBody);
+                var sources = window.Sources.ItemsSource!.Cast<object>().ToArray();
+                var sourceNumber = Array.FindIndex(sources, item => item.ToString()!.Contains(source.Location, StringComparison.Ordinal)) + 1;
+                await Command("discovery choose " + sourceNumber);
+                await Command("discovery targets");
+                var targets = window.Targets.ItemsSource!.Cast<object>().ToArray();
+                var targetNumber = Array.FindIndex(targets, item => item.ToString()!.EndsWith(". Fixture session 1", StringComparison.Ordinal)) + 1;
+                await Command("discovery target " + targetNumber);
+                await Command("discovery skill mode");
+            }
+            else
+            {
+                await Click("Refresh supported source choices (no definition bodies)");
+                window.Sources.SelectedItem = window.Sources.ItemsSource!.Cast<object>()
+                    .Single(item => item.ToString()!.Contains(source.Location, StringComparison.Ordinal));
+                await Click("Refresh existing Active conversations");
+                window.Targets.SelectedItem = window.Targets.ItemsSource!.Cast<object>()
+                    .Single(item => item.ToString()!.EndsWith(". Fixture session 1", StringComparison.Ordinal));
+                window.ProposeSkill.IsChecked = true;
+            }
             if (voiceRead)
             {
                 await f.Main.SetVoiceConsentAsync(true);
                 await SpokenRead("Hear selected skill metadata read scope and answer consent by voice", false);
+                if (readRefusal is not null)
+                {
+                    transport.Requests.Should().BeEmpty();
+                    window.Preview.Text.Should().BeNullOrEmpty();
+                    window.Confirm.IsEnabled.Should().BeFalse();
+                    host.IsQuiescent.Should().BeTrue();
+                    return;
+                }
             }
             else { await Click("Read selected primary metadata and preview exact shared fields"); }
             window.Preview.Text.Should().Contain(task, window.Status.Text).And.NotContain(text);
             transport.Requests.Should().BeEmpty();
-            await Click("Share only this reviewed metadata for ONE local answer");
+            if (voiceFlow) { await Command("discovery confirm"); }
+            else { await Click("Share only this reviewed metadata for ONE local answer"); }
             host.IsQuiescent.Should().BeTrue();
             window.Result.Text.Should().Contain("No skill guidance was read, enabled or invoked", window.Status.Text);
             window.ReadSkill.IsEnabled.Should().BeTrue(window.Status.Text);
@@ -160,9 +217,11 @@ public sealed partial class CustomizationDiscoveryWindowTests
             else { await Click("Authorize exact selected skill source read and revision review"); }
             window.SkillReview.Text.Should().Contain(text).And.Contain(task).And.Contain("LocalOnly").And.Contain("ZERO tools");
             window.EnableSkill.IsEnabled.Should().BeTrue(window.Status.Text);
-            await Click("Enable only this reviewed skill revision once");
+            if (voiceFlow) { await Command("discovery enable skill"); }
+            else { await Click("Enable only this reviewed skill revision once"); }
             window.PrepareSkill.IsEnabled.Should().BeTrue(window.Status.Text);
-            await Click("Review frozen original task invocation");
+            if (voiceFlow) { await Command("discovery review invocation"); }
+            else { await Click("Review frozen original task invocation"); }
             window.InvokeSkill.IsEnabled.Should().BeTrue(window.Status.Text);
             transport.Requests.Should().HaveCount(2);
             if (editTask)
@@ -174,12 +233,19 @@ public sealed partial class CustomizationDiscoveryWindowTests
             }
             else
             {
-                await Click("Confirm exact selected skill for the unchanged original task");
+                if (voiceFlow) { await Command("discovery confirm invocation"); }
+                else { await Click("Confirm exact selected skill for the unchanged original task"); }
                 window.Result.Text.Should().Be("Actual skill-produced original-task answer.", window.Status.Text);
                 transport.Requests.Should().HaveCount(3);
                 transport.Requests[2].Context.ToolMode.Should().Be(ModelToolMode.None);
                 transport.Requests[2].Context.Evidence.Single().Content.Should().Be(text);
                 transport.Requests[2].Context.UserRequest.Should().Be(task);
+                if (voiceFlow)
+                {
+                    transport.Requests.Should().OnlyContain(request => request.Provenance.Request.Origin == RequestOrigin.ActivatedVoice);
+                    speech.Texts.Should().NotContain(text).And.NotContain(task);
+                    speech.Texts.Should().Contain(value => value.Contains("answer or terminal", StringComparison.Ordinal));
+                }
             }
             using var read = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Storage, RequestOrigin.LocalUi);
             var retained = await conversation.ReadPageAsync(f.LifecycleTarget!.SessionId, null, 25, f.Token);
@@ -188,6 +254,29 @@ public sealed partial class CustomizationDiscoveryWindowTests
             if (!editTask)
             { retained.Messages.Should().Contain(message => message.AssistantResponse != null
                 && string.Equals(message.AssistantResponse.Body, "Actual skill-produced original-task answer.", StringComparison.Ordinal)); }
+            if (voiceRead)
+            {
+                foreach (var action in SelectedSkillReadActions)
+                {
+                    var audits = await f.Evidence.QueryAsync(new()
+                    {
+                        Source = EvidenceSource.Audit,
+                        ActionId = action,
+                        AuditOutcome = SecurityAuditOutcome.Succeeded,
+                    }, null, f.Token);
+                    audits.Records.Should().ContainSingle(action);
+                    audits.Records.Should().OnlyContain(record => record.Host!.Origin == RequestOrigin.ActivatedVoice
+                        && record.Audit!.Initiator == SecurityAuditInitiator.VoiceCommand);
+                }
+                var consent = await f.Evidence.QueryAsync(new()
+                {
+                    Source = EvidenceSource.AuthorityAudit,
+                    ActionId = "skills.read-consent",
+                    AuditOutcome = SecurityAuditOutcome.Succeeded,
+                }, null, f.Token);
+                consent.Records.Should().HaveCount(2).And.OnlyContain(record =>
+                    record.Audit!.Initiator == SecurityAuditInitiator.VoiceCommand);
+            }
             File.ReadAllBytes(source.Location).Should().Equal(bytes);
             host.IsQuiescent.Should().BeTrue();
             f.Access.SetOpen(false);

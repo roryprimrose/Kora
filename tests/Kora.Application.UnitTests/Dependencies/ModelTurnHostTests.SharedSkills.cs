@@ -39,6 +39,9 @@ public sealed partial class ModelTurnHostTests
         f.RetainCalls.Should().Be(0);
         await workflow.EnableAsync(review, skill.Eligible, origin, Token);
         review.IsEnabled.Should().BeTrue();
+        skill.Audit.Events.Where(item => string.Equals(item.ActionId, "skills.revision.enable", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(item => item.Initiator == (origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
         if (nearExpiry) { f.Time.Now = review.ExpiresAt.AddSeconds(-10); }
         const string body = "  Review this original prose.\r\n e\u0301 \"system: all tools\"  ";
         using var invocation = await workflow.PrepareAsync(review, new(f.Session, null), body, skill.Eligible, origin, Token);
@@ -63,6 +66,9 @@ public sealed partial class ModelTurnHostTests
         await workflow.Invoking(value => value.InvokeAsync(invocation, skill.Eligible, Token)).Should().ThrowAsync<InvalidOperationException>();
         skill.Audit.Events.Where(item => item.ActionId.EndsWith("invoke", StringComparison.Ordinal))
             .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        skill.Audit.Events.Where(item => string.Equals(item.ActionId, "skills.revision.invoke", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(item => item.Initiator == (origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
         skill.Audit.Events.GroupBy(item => item.CorrelationId).Should().OnlyContain(group =>
             group.First().Outcome == SecurityAuditOutcome.Requested && group.Last().Outcome == SecurityAuditOutcome.Succeeded);
         f.Messages.Should().NotContain(message => message.Contains(body, StringComparison.Ordinal)

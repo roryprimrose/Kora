@@ -159,6 +159,27 @@ Type `discover customizations <your question>` or use the current assistant-name
 
 These steps share one [reviewed snapshot owner](../src/Kora.Application/Tools/CustomizationDiscoverySnapshot.cs), [read-only native metadata projection](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.Metadata.cs) and [canonical retained submission](../src/Kora.Application/Hosting/SessionConversationService.CustomizationDiscovery.cs). Choosing sources or reviewing metadata never enables a definition, loads instructions, grants authority, registers effects or invokes a recommendation.
 
+While the discovery window is open, use the current assistant name followed by
+`discovery refresh sources`, `discovery choose <number>[,<number>...]` (one to six
+distinct displayed source numbers), `discovery skill mode`, `discovery agent mode`,
+`discovery targets`, `discovery next targets`, `discovery target <number>`, or
+`discovery review`. Nothing is guessed or selected automatically. The spoken review
+states the metadata-sharing scope and retention, never the question, metadata bodies
+or answer. Separately say `discovery confirm` to authorize that one local answer.
+An automatic reply, when enabled, accepts that exact phrase or `discovery close`;
+generic yes is not confirmation. Native controls remain available.
+
+For a selected skill, `discovery read skill` uses the existing exact-label spoken
+source-read consent below. Then use `discovery enable skill` and
+`discovery review invocation`. After its content-free readback, separately say
+`discovery confirm invocation` to run one local zero-tool turn and retain the
+answer or terminal in the original conversation. `discovery close` cancels and
+joins owned work. Every admitted capture addressed to the current window renews
+its two-minute idle authority; other capture loss, expiry, privacy, call or owner
+changes retire it. This does not extend the original metadata/skill selection's
+separate two-minute expiry. Forbidden speech or unavailable consent refuses the
+spoken route; voice steps retain their activated-voice channel.
+
 `compatible` means supported metadata parsing, **not executable compatibility**. `enabled` reflects current admitted catalogue/use control for the exact observed digest; a missing, held, disabled or unmatched candidate is not reported as enabled. `availability: NotObserved` explicitly means executable readiness was not established ([projection](../src/Kora.Application/Tools/CustomizationDiscoveryService.cs)).
 
 The snapshot expires after two minutes and is single-use. Input, selection, session, privacy, ownership, source or use-control changes require a fresh choice/review. Invalid, missing, changed, interrupted or revoked sources report failure rather than an empty/current or last-good catalogue. Cancel/close retires disclosure immediately; model work remains owned until actual termination, and late answers cannot publish ([freshness owner](../src/Kora.Application/Tools/CustomizationDiscoverySnapshot.cs), [retention lifecycle](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).

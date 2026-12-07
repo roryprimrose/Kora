@@ -45,14 +45,14 @@ internal static class CopilotCatalogueModels
     private static ProviderProfileOption[] Context(Model model)
     {
         var prices = model.Billing?.TokenPrices;
-        if (prices?.LongContext is not { } extended) { return [new(Default, "Provider default", true)]; }
+        if (prices?.LongContext is not { } extended) { return [new(Default, "Provider default", true, ProviderDefault: true)]; }
         var standard = PromptTokens(prices.MaxPromptTokens);
         var longer = PromptTokens(extended.MaxPromptTokens);
         if (longer <= standard) { throw new InvalidDataException("The Copilot long-context tier must exceed the default tier."); }
         var (standardLabel, longerLabel) = (TokenLabel(standard), TokenLabel(longer));
         if (string.Equals(standardLabel, longerLabel, StringComparison.Ordinal))
         { (standardLabel, longerLabel) = (ExactTokens(standard), ExactTokens(longer)); }
-        return [new(Default, standardLabel, false, standard), new(LongContext, longerLabel, false, longer)];
+        return [new(Default, standardLabel, false, standard, ProviderDefault: true), new(LongContext, longerLabel, false, longer)];
     }
 
     private static int PromptTokens(long? tokens) => tokens is > 0 and <= int.MaxValue ? (int)tokens.Value
@@ -81,10 +81,10 @@ internal static class CopilotCatalogueModels
 
     private static ProviderProfileOption[] Reasoning(Model model)
     {
-        if (model.SupportedReasoningEfforts is not { Count: > 0 } efforts) { return [new(Default, "Provider default", true)]; }
+        if (model.SupportedReasoningEfforts is not { Count: > 0 } efforts) { return [new(Default, "Provider default", true, ProviderDefault: true)]; }
         var preferred = string.IsNullOrWhiteSpace(model.DefaultReasoningEffort)
             ? "Provider default" : "Provider default (" + EffortLabel(model.DefaultReasoningEffort) + ")";
-        return [new(Default, preferred, false), .. efforts.Select(effort =>
+        return [new(Default, preferred, false, ProviderDefault: true), .. efforts.Select(effort =>
         {
             ProviderProfileRules.ValidateId(effort);
             return new ProviderProfileOption(new(effort), EffortLabel(effort), false);

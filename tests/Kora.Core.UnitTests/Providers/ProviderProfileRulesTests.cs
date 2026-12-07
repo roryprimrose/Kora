@@ -173,6 +173,7 @@ public sealed class ProviderProfileRulesTests
     [InlineData("option-capacity")]
     [InlineData("duplicate-option")]
     [InlineData("mixed-managed")]
+    [InlineData("two-defaults")]
     [InlineData("option-id")]
     [InlineData("zero-tokens")]
     [InlineData("negative-tokens")]
@@ -214,6 +215,8 @@ public sealed class ProviderProfileRulesTests
             case "option-capacity": models[0] = Model(context: Enumerable.Range(0, 17).Select(index => Option(index.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray()); break;
             case "duplicate-option": models[0] = Model(reasoning: [Option(), Option()]); break;
             case "mixed-managed": models[0] = Model(reasoning: [Option(), Option("other") with { ProviderManaged = false }]); break;
+            case "two-defaults": models[0] = Model(reasoning: [Option("low") with { ProviderManaged = false, ProviderDefault = true },
+                Option("high") with { ProviderManaged = false, ProviderDefault = true }]); break;
             case "option-id": models[0] = Model(context: [new(null!, "Choice", false)]); break;
             case "zero-tokens": models[0] = Model(context: [new(new("choice"), "Choice", false, 0)]); break;
             case "negative-tokens": models[0] = Model(context: [new(new("choice"), "Choice", false, -1)]); break;
@@ -253,5 +256,20 @@ public sealed class ProviderProfileRulesTests
     {
         var model = Model(reasoning: [Option("low") with { ProviderManaged = false }, Option("high") with { ProviderManaged = false }]);
         Catalogue([model]).Models[0].Reasoning.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void PrefillKeepsAStillOfferedChoiceThenUsesTheOnlyOptionOrTheMarkedDefaultAndInventsNothing()
+    {
+        ProviderProfileOption[] withDefault = [new(new("default"), "Provider default (Medium)", false, ProviderDefault: true),
+            new(new("low"), "Low", false), new(new("high"), "High", false)];
+        ProviderProfileOption[] noDefault = [new(new("low"), "Low", false), new(new("high"), "High", false)];
+
+        ProviderProfileRules.Prefill(withDefault, new("high")).Should().BeSameAs(withDefault[2], "a saved option still offered is kept");
+        ProviderProfileRules.Prefill(withDefault, new("retired")).Should().BeSameAs(withDefault[0], "an unoffered saved option falls to the default");
+        ProviderProfileRules.Prefill(withDefault, null).Should().BeSameAs(withDefault[0]);
+        ProviderProfileRules.Prefill([noDefault[0]], null).Should().BeSameAs(noDefault[0], "the only option is exact, not a substitute");
+        ProviderProfileRules.Prefill(noDefault, new("medium")).Should().BeNull("a control without a default leaves the choice to the user");
+        FluentActions.Invoking(() => ProviderProfileRules.Prefill(null!, null)).Should().Throw<ArgumentNullException>();
     }
 }

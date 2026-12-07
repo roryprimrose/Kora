@@ -27,4 +27,11 @@ public sealed class LocalTimeDisplayTests
         LocalTimeDisplay.Format((DateTimeOffset?)utc).Should().Be(LocalTimeDisplay.Format(utc));
         LocalTimeDisplay.Format((DateTimeOffset?)null).Should().BeEmpty();
     }
+
+    [Fact]
+    public void ACalendarDateUsesTheCulturesLongDateWithoutAnyTimeZoneShift()
+    {
+        LocalTimeDisplay.FormatDate(new(2026, 12, 18), System.Globalization.CultureInfo.InvariantCulture)
+            .Should().Be("Friday, 18 December 2026");
+    }
 }

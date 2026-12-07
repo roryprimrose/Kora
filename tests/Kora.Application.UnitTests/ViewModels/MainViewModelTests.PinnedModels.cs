@@ -201,6 +201,52 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task ChoosingAModelInSettingsFillsInTheServiceDefaultsAndSavesTheWholeChoice()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfileCatalogue.OnlyService = ProviderService.Copilot;
+        f.ProfileCatalogue.Models = selection =>
+        [
+            new(new("sonnet"), "Claude Sonnet 5.5", selection,
+                [new(new("default"), "Provider default (Medium)", false, ProviderDefault: true), new(new("low"), "Low", false),
+                    new(new("high"), "High", false)],
+                [new(new("default"), "Provider default", true, ProviderDefault: true)], Kora.Testing.TestModelBindings.For("sonnet")),
+            new(new("gpt"), "GPT", selection with { Model = new(Guid.Parse("55555555-5555-5555-5555-555555555555")) },
+                [new(new("default"), "Provider default (Low)", false, ProviderDefault: true), new(new("high"), "High", false)],
+                [new(new("default"), "272K", false, 272_000, ProviderDefault: true), new(new("long_context"), "1M", false, 1_000_000)],
+                Kora.Testing.TestModelBindings.For("gpt")),
+        ];
+        await f.ViewModel.InitializeAsync();
+        await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
+        f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
+        f.ViewModel.ProviderSelectedServiceStatus.Should().StartWith("2 models available.");
+        ChatModelRow Row(string id) => f.ViewModel.ProviderModelGroups.Single().Rows.Single(row => string.Equals(row.Model?.Id.Value, id, StringComparison.Ordinal));
+
+        // The Settings row handler: fill in the choice, then save it when complete.
+        f.ViewModel.SelectProviderModel(Row("sonnet"));
+        await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
+
+        var saved = f.ProfilePreferences.Value!.For(ProviderService.Copilot)!;
+        (saved.Model.Value, saved.Reasoning.Value, saved.Context.Value).Should().Be(("sonnet", "default", "default"));
+        (f.ViewModel.SelectedProviderProfileModel?.Label, f.ViewModel.SelectedProviderReasoning?.Label)
+            .Should().Be(("Claude Sonnet 5.5", "Provider default (Medium)"), "the page shows the saved choice so another option can be chosen");
+        f.ViewModel.ProviderProfileDraftStatus.Should().BeEmpty();
+        Row("sonnet").Badges.Should().Be("Saved default");
+
+        f.ViewModel.SelectedProviderReasoning = f.ViewModel.ProviderReasoningChoices.Single(option => string.Equals(option.Id.Value, "high", StringComparison.Ordinal));
+        await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
+        f.ProfilePreferences.Value.For(ProviderService.Copilot)!.Reasoning.Value.Should().Be("high");
+
+        f.ViewModel.SelectProviderModel(Row("gpt"));
+        await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
+        saved = f.ProfilePreferences.Value.For(ProviderService.Copilot)!;
+        (saved.Model.Value, saved.Reasoning.Value, saved.Context.Value).Should().Be(("gpt", "high", "default"),
+            "a saved option still offered is kept and the rest take the service's default");
+    }
+
+    [Fact]
     public async Task SettingsPickerLeavesSeveralOptionsUnchosenForAServiceWithoutASavedDefault()
     {
         var f = new Fixture(enableProviderProfiles: true);
@@ -221,9 +267,11 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SelectProviderModel(group.Other[0]);
 
         f.ViewModel.SelectedProviderProfileModel!.Id.Value.Should().Be("exact-model");
-        f.ViewModel.SelectedProviderReasoning.Should().BeNull();
+        f.ViewModel.SelectedProviderReasoning.Should().BeNull("these options have no provider default, so none is invented");
         f.ViewModel.SelectedProviderContext.Should().BeNull();
         f.ViewModel.CanSaveProviderProfile.Should().BeFalse();
+        f.ViewModel.ProviderProfileDraftStatus.Should().Be(
+            "Choose a thinking level and conversation size for Same inert label to make it your default model.");
         var changes = new List<string?>();
         f.ViewModel.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
         f.ViewModel.ProviderModelSearch = "exact";
@@ -255,7 +303,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SelectProviderModel(new ChatModelRow(ProviderService.Claude, null, "retired", null, "Unavailable", false, false, true, new("retired"), true));
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ViewModel.SelectProviderModel(stale);
-        f.ViewModel.SelectedProviderProfileModel.Should().BeNull();
+        f.ViewModel.SelectedProviderProfileModel!.Id.Value.Should().Be("exact-model", "a stale row is ignored and the saved choice stays shown");
         preferences.Saves.Should().Be(0);
 
         preferences.SaveFailure = new IOException("Synthetic locked file");

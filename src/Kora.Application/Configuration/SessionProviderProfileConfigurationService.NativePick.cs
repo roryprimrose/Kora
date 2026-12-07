@@ -8,8 +8,8 @@ public sealed partial class SessionProviderProfileConfigurationService
 {
     /// <summary>
     /// Plans a composer pick without substitution: an explicit option must be advertised, the current same-service
-    /// option is kept only when the new model advertises the same exact ID, and a single advertised option is exact.
-    /// Anything else needs an explicit choice in the detail view.
+    /// option is kept only when the new model advertises the same exact ID, and otherwise the only option or the
+    /// service's provider default is filled in. A control with neither needs an explicit choice in the detail view.
     /// </summary>
     public SessionModelPickPlan PlanPick(SessionProviderDraft draft, SessionModelPick pick)
     {
@@ -67,6 +67,6 @@ public sealed partial class SessionProviderProfileConfigurationService
             var exact = options.SingleOrDefault(option => option.Id == chosen);
             return (exact, exact is null);
         }
-        return (options.SingleOrDefault(option => option.Id == retained) ?? (options.Count == 1 ? options[0] : null), false);
+        return (ProviderProfileRules.Prefill(options, retained), false);
     }
 }

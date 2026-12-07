@@ -144,7 +144,7 @@ public sealed class ModelSelectionTextTests
     [InlineData(ProviderSelectionAvailability.OptionNotOffered, "saved effort or context size", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.CatalogueChanged, "model list changed since it was chosen", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.ModelChanged, "Claude changed that model's options or limits since it was chosen", "Choose a Claude model")]
-    [InlineData(ProviderSelectionAvailability.OnDeviceOnly, "this chat uses on-device models only", "Say 'use on-device for this chat'")]
+    [InlineData(ProviderSelectionAvailability.OnDeviceOnly, "this chat uses on-device models only", "Choose an on-device model instead. To use online services")]
     public void EveryReasonHasAnExplanationAndRecovery(ProviderSelectionAvailability availability, string reason, string recovery)
     {
         ModelSelectionText.Reason(ProviderService.Claude, availability).Should().Contain(reason);
@@ -154,10 +154,38 @@ public sealed class ModelSelectionTextTests
     }
 
     [Fact]
-    public void OnDeviceUnavailabilityPointsAtTheLocalRuntimeAndUnknownValuesFail()
+    public void AnOnlineServiceInAnOnDeviceChatNamesItsOwnProblemBeforeTheChatsRestriction()
     {
-        ModelSelectionText.Reason(ProviderService.Local, ProviderSelectionAvailability.ServiceUnavailable).Should().Be("no admitted on-device model is ready");
-        ModelSelectionText.Recovery(ProviderService.Local, ProviderSelectionAvailability.ServiceUnavailable).Should().Contain("on-device runtime");
+        ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Claude, ProviderSelectionAvailability.SignInRequired).Should().Be(
+            "Claude isn't available because you need to sign in to Claude. Sign in under Settings, Providers, Accounts. "
+            + "This chat also uses on-device models only. To use online services, change the AI service mode at the top of "
+            + "Settings, Providers, then start a new chat.");
+        ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Copilot, ProviderSelectionAvailability.NoSavedChoice).Should().Be(
+            "GitHub Copilot can't be used in this chat because it uses on-device models only. To use online services, change the AI "
+            + "service mode at the top of Settings, Providers, then start a new chat.");
+    }
+
+    [Theory]
+    [InlineData("MAI-Code-1.1-Flash has a planned deprecation date of 2026-12-18.", "Retiring on 18 December 2026.")]
+    [InlineData("Data may be retained. GPT 5.1 has a planned deprecation date of 2026-12-18. Try GPT 6.",
+        "Data may be retained. Retiring on 18 December 2026. Try GPT 6.")]
+    [InlineData("Model X has a planned deprecation date of 2026-13-40.", "Model X has a planned deprecation date of 2026-13-40.")]
+    [InlineData("Preview model; behaviour may change.", "Preview model; behaviour may change.")]
+    public void PlannedDeprecationNoticesBecomeAPlainLocalRetirementDate(string notice, string expected)
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
+
+        ModelSelectionText.Notice(notice, culture).Should().Be(expected.Replace("18 December 2026",
+            LocalTimeDisplay.FormatDate(new(2026, 12, 18), culture), StringComparison.Ordinal));
+        ModelSelectionText.Notice(null, culture).Should().BeNull();
+    }
+
+    [Fact]
+    public void OnDeviceUnavailabilityNamesOllamaAndReadinessAndUnknownValuesFail()
+    {
+        ModelSelectionText.Reason(ProviderService.Local, ProviderSelectionAvailability.ServiceUnavailable).Should().Be("no on-device model is ready");
+        ModelSelectionText.Recovery(ProviderService.Local, ProviderSelectionAvailability.ServiceUnavailable).Should().Be(
+            "Make sure Ollama is running and has at least one model downloaded. To install one, use Readiness in Settings.");
         ModelSelectionText.Reason(ProviderService.Unset, ProviderSelectionAvailability.ServiceUnset).Should().Be("no AI service is selected");
         ModelSelectionText.Recovery(ProviderService.Unset, ProviderSelectionAvailability.ServiceUnset).Should().StartWith("Choose a service");
         ModelSelectionText.SpokenService(ProviderService.Copilot).Should().Be("Copilot");

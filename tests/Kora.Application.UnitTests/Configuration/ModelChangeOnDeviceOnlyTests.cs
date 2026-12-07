@@ -12,8 +12,8 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed class ModelChangeOnDeviceOnlyTests
 {
     private const string Prompt = " Say 'confirm model change' to apply, or 'cancel model change'.";
-    private const string Because = " isn't available because this chat uses on-device models only. Say 'use on-device for this chat' or choose an "
-        + "on-device model, or change the provider mode in Settings, Providers and start a new chat.";
+    private const string Because = " isn't available because this chat uses on-device models only. Choose an on-device model instead. "
+        + "To use online services, change the AI service mode at the top of Settings, Providers, then start a new chat.";
     private const string Copilot = "GitHub Copilot Advertised fake model with Provider-managed reasoning and Provider-managed context";
     private const string Local = "On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context";
 

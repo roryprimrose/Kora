@@ -46,6 +46,18 @@ public static class ProviderProfileRules
     /// <summary>True when the whole-catalogue revision rule applies to the tuple.</summary>
     public static bool IsSnapshotBound(ProviderProfileTuple tuple) => tuple.CatalogueRevision.Value > 0;
 
+    /// <summary>
+    /// The option filled in when a model is chosen without picking this control: the retained exact ID while it is still
+    /// offered, otherwise the only offered option, otherwise the service's one provider default. A control with several
+    /// options and no provider default returns null, so the user chooses and no value is invented.
+    /// </summary>
+    public static ProviderProfileOption? Prefill(IReadOnlyList<ProviderProfileOption> options, ProviderChoiceId? retained)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.FirstOrDefault(option => option.Id == retained)
+            ?? (options.Count == 1 ? options[0] : options.FirstOrDefault(option => option.ProviderDefault));
+    }
+
     public static void ValidateCatalogue(ProviderCapabilityCatalogue catalogue)
     {
         if (catalogue.Service is not (ProviderService.Local or ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex)
@@ -76,6 +88,8 @@ public static class ProviderProfileRules
         { throw new InvalidDataException("Catalogue options are incomplete, duplicate or exceed their bound."); }
         if (options.Count != 1 && options.Any(option => option.ProviderManaged))
         { throw new InvalidDataException("Provider-managed controls must advertise one fixed exact value, not selectable substitutes."); }
+        if (options.Count(option => option.ProviderDefault) > 1)
+        { throw new InvalidDataException("A control advertises at most one provider default."); }
         foreach (var option in options)
         {
             ValidateLabel(option.Label);

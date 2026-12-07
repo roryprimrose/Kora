@@ -62,6 +62,7 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData("conversation choice 3")]
     [InlineData("conversation choice cancel")]
+    [InlineData("Kora, lock the machine")]
     public async Task NamedConversationAutomaticOutOfPageAndCancelNeverOpenHistory(string reply)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -347,12 +348,19 @@ public sealed partial class SessionsConversationTests
         private AllWorkWindowController? all;
         private WorkspaceSurfaceCommandController? commands;
         private EventHandler? openingObservation;
+        private readonly AudioControlAdmission replyAdmission;
+        private readonly ConversationalReplyConfigurationService replies;
+        private readonly bool automaticReplies;
 
         internal NamedOpeningFixture(bool voice, bool automatic = false)
         {
+            automaticReplies = automatic;
             Native = new(Path.GetFullPath("."), syntheticVoice: voice);
             if (voice) { Native.SpeechOverride = Speech; }
-            new LocalConversationalReplyPreferences(Native).Save(automatic);
+            var preferences = new LocalConversationalReplyPreferences(Native);
+            preferences.Save(automatic);
+            replyAdmission = new(Native.Interactions, Native.Interactions, new(Native.Tasks));
+            replies = new(preferences, replyAdmission, Native.Audit);
         }
 
         internal async Task Initialize(bool expanded)
@@ -373,7 +381,8 @@ public sealed partial class SessionsConversationTests
                 await Composed.Model.SubmitConversationAsync();
             }
             Adapter.Calls.Should().Be(2);
-            await Native.InitializeAsync();
+            await Native.InitializeAsync(null, conversationalReplies: replies);
+            replies.Get()!.Enabled.Should().Be(automaticReplies);
             Native.Main.BindSessionRoutingCaptureRelease(HandsFreeVoiceContinuation.CaptureRelease.Preserved);
             if (Native.Voice.SyntheticCapture)
             {
@@ -452,6 +461,7 @@ public sealed partial class SessionsConversationTests
             if (presented is not null) { await presented.JoinStoreWorkAsync(); }
             responses?.Dispose();
             await Native.Main.ExitAsync();
+            await replyAdmission.DisposeAsync();
             Native.Dispose();
             if (passiveReader is not null) { await passiveReader.DisposeAsync(); }
             if (Composed is not null) { await Composed.DisposeAsync(); }

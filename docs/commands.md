@@ -331,7 +331,8 @@ or `conversation choice cancel` in that exact reply window. When Off, use
 push-to-talk with the current assistant-name prefix. Only that one scoped reply
 capture can inherit the chooser; other capture replacement retires it.
 Out-of-page numbers, stale pages and withdrawn choices refuse without looking
-up another target. Native selection and **Open this exact conversation** stay
+up another target. An unrecognised automatic reply closes the chooser without
+opening history. Native selection and **Open this exact conversation** stay
 unchanged ([capture admission](../src/Kora.Application/ViewModels/MainViewModel.WorkspaceSurfaces.cs),
 [native controls](../src/Kora/NamedConversationChoiceView.cs)).
 

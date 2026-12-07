@@ -22,13 +22,13 @@ public sealed partial class MainViewModel
     {
         internal OwnedSkillQuestionContinuation? Questions { get; } = questions;
         internal IQuestionVoiceRecognitionService? Capture { get; set; }
-        internal Func<bool> AcceptInput { get; set; } = static () => false;
+        internal required Func<bool> AcceptInput { get; init; }
         public void Dispose() => Interlocked.Exchange(ref collection, null)?.Dispose();
         private IDisposable? collection;
         internal void OpenManual(IQuestionVoiceRecognitionService capture)
         {
             Capture = capture;
-            collection = Questions?.OpenExact(capture);
+            collection = Questions!.OpenExact(capture);
         }
         internal void Acknowledge(RequestOrigin origin)
         {
@@ -51,6 +51,7 @@ public sealed partial class MainViewModel
         var outcome = SecurityAuditOutcome.Failed;
         try
         {
+            token.ThrowIfCancellationRequested();
             await SpeakExactQuestionAsync("Open conversation " + target.Metadata!.Name.Value + ", "
                 + (target.Authority.IsActive ? "Active" : "Done")
                 + ". Show its existing retained history. No request is sent, no model is called, "
@@ -172,18 +173,20 @@ public sealed partial class MainViewModel
         }
         if (namedConversationReply is not null)
         { ReportHostInteractionFailure("Finish or cancel the current conversation choice first."); return; }
-        using var binding = new NamedConversationReply(questions);
-        binding.AcceptInput = () =>
+        using var binding = new NamedConversationReply(questions)
         {
-            if (!Stable() || retired || Interlocked.Read(ref workspaceSurfaceInputRevision) != revision + 1) { return false; }
-            revision = Interlocked.Read(ref workspaceSurfaceInputRevision);
-            sourceText = CommandText;
-            return true;
+            AcceptInput = () =>
+            {
+                if (!Stable() || retired || Interlocked.Read(ref workspaceSurfaceInputRevision) != revision + 1) { return false; }
+                revision = Interlocked.Read(ref workspaceSurfaceInputRevision);
+                sourceText = CommandText;
+                return true;
+            },
         };
         namedConversationReply = binding;
         try
         {
-            await HostRequestRunner.RunAsync(origin, () => handler(new(command.Target, Admitted, command.SessionPosition,
+            await RunTranscriptOperationAsync(origin, () => handler(new(command.Target, Admitted, command.SessionPosition,
                 command.ConversationName, origin, command.ObservationName)
             {
                 VoiceChoice = questions is null ? null : (text, current, token) =>
@@ -289,7 +292,7 @@ public sealed partial class MainViewModel
         }
         failure?.Throw();
         if (result is null) { ReportHostInteractionFailure("No exact conversation choice was received. Nothing was opened."); }
-        return result;
+        return result ?? 0;
     }
 
     private async Task ReadWaitingQuestionsAsync(Func<WorkspaceSurfaceNavigation, Task> handler,

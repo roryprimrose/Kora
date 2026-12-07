@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 
 using Kora.Application.Hosting;
+using Kora.Application.Hosting.SessionRouting;
 using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
@@ -8,17 +9,318 @@ using Kora.Core.Hosting;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Voice;
+using Kora.Application.Voice;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("capture-unavailable")]
+    [InlineData("preference-unavailable")]
+    [InlineData("preference-unobserved")]
+    [InlineData("capture-busy")]
+    [InlineData("release-unbound")]
+    [InlineData("routing-owner")]
+    [InlineData("retirement")]
+    [InlineData("push-to-talk")]
+    [InlineData("listening-stop")]
+    [InlineData("catalogue")]
+    public async Task NamedConversationReplyRefusesMissingOrCompetingCaptureWithoutOpening(string boundary)
+    {
+        var f = await AutomaticConfirmationHost(captureAvailable: boundary is not "capture-unavailable",
+            preferenceAvailable: boundary is not "preference-unavailable");
+        await using var main = f.ViewModel;
+        int? chosen = -1;
+        main.WorkspaceSurfaceRequested += async navigation =>
+            chosen = await navigation.VoiceChoice!("Exact numbered page.", navigation.IsAdmitted,
+                TestContext.Current.CancellationToken);
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            switch (boundary)
+            {
+                case "capture-busy": f.Voice.PreventQuiescence = true; break;
+                case "release-unbound": Field(f, "routingCaptureRelease", null); break;
+                case "routing-owner":
+                    Field(f, "sessionRoutingVoiceRequest", new SessionRoutingVoiceRequest(string.Empty,
+                        HostActivity.RequireCurrent().Request, static () => true, f.ReplyVoice));
+                    break;
+                case "retirement": Field(f, "sessionRoutingVoiceRetirement", Task.FromCanceled(new CancellationToken(true))); break;
+                case "push-to-talk": Field(f, "pushToTalkHeld", 1); break;
+                case "listening-stop": Field(f, "listeningStopRequests", 1); break;
+                case "catalogue": Field(f, "microphoneCatalogCurrent", false); break;
+                case "preference-unobserved": f.ConversationalConfiguration!.HoldUnavailable(); break;
+            }
+        };
+        var opening = () => f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Planning\"", 1);
+        if (boundary is "preference-unavailable" or "preference-unobserved") { await opening(); }
+        else { await opening.Should().ThrowAsync<InvalidOperationException>(); }
+        chosen.Should().Be(boundary is "preference-unavailable" or "preference-unobserved" ? null : -1);
+        f.Voice.StartCalls.Should().Be(1);
+        f.HostStore.Records.Should().BeEmpty();
+        f.Session.LockCalls.Should().Be(0);
+        f.Voice.PreventQuiescence = false;
+        Field(f, "sessionRoutingVoiceRequest", null);
+        Field(f, "sessionRoutingVoiceRetirement", Task.CompletedTask);
+        Field(f, "pushToTalkHeld", 0);
+        Field(f, "listeningStopRequests", 0);
+    }
+
+    [Fact]
+    public async Task NamedConversationWakeReplyHandsOverTheClosedOriginalCaptureWithoutAnotherCommand()
+    {
+        var stage = new HandsFreeStage();
+        HandsFreeVoiceRecognitionService? decorated = null;
+        var f = new Fixture(enableSpeechInput: true, enableConversationalReplies: true,
+            voiceDecorator: native => decorated = new HandsFreeVoiceRecognitionService(native, stage,
+                NullLogger<HandsFreeVoiceRecognitionService>.Instance));
+        f.ConversationalPreferences.Value = true;
+        f.ConversationalConfiguration!.Observe();
+        f.VoiceConsent.Consent = true;
+        f.Voice.Microphones = [new("mic", "Synthetic headset")];
+        f.Voice.DefaultMicrophoneId = "mic";
+        f.ViewModel.BindSessionRoutingCaptureRelease(HandsFreeVoiceContinuation.CaptureRelease.Preserved);
+        await using var voice = decorated!;
+        await using var main = f.ViewModel;
+        int? chosen = -1;
+        main.WorkspaceSurfaceRequested += async navigation =>
+            chosen = await navigation.VoiceChoice!("Exact page.", navigation.IsAdmitted, TestContext.Current.CancellationToken);
+        await main.InitializeAsync();
+        var original = await stage.NextAsync();
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            original.IsQuiescent.Should().BeTrue();
+            f.Voice.EarlyTranscript = "conversation choice 2";
+        };
+        original.Wake.SetResult(new(original.Binding.Generation, 12, true));
+        await original.CaptureStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        original.Result.SetResult(new("open conversation \"Planning\"", 1, original.Binding.Generation));
+        await Task.WhenAny(stage.NextAsync(), voice.Completion);
+        chosen.Should().Be(2, main.Transcript);
+        stage.OpenCount.Should().Be(2);
+        f.Voice.StartCalls.Should().Be(1);
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        original.IsQuiescent.Should().BeTrue();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedConversationTypedPageAllowsAnExactVoiceChoiceButRefusesACompetingOpening(bool competingOpening)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var main = f.ViewModel;
+        var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var selected = 0;
+        var openings = 0;
+        main.WorkspaceSurfaceRequested += async navigation =>
+        {
+            if (navigation.Target == WorkspaceSurfaceTarget.OpenNamedConversation)
+            {
+                openings++;
+                navigation.VoiceChoice.Should().BeNull();
+                presented.SetResult();
+                await closed.Task;
+            }
+            else
+            {
+                navigation.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                navigation.ChoiceNumber.Should().Be(1);
+                selected++;
+                closed.TrySetResult();
+            }
+        };
+        var original = f.RunAsync("open conversation \"Planning\"");
+        await presented.Task.WaitAsync(TestContext.Current.CancellationToken);
+        if (competingOpening)
+        {
+            await f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Other\"", 1);
+            main.ResponseBody.Should().Contain("Finish or cancel");
+            closed.TrySetResult();
+        }
+        else { await f.RaiseActivatedTranscriptAsync("Kora, conversation choice 1", 1); }
+        await original;
+        selected.Should().Be(competingOpening ? 0 : 1);
+        openings.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("silence")]
+    [InlineData("failure")]
+    [InlineData("retired-events")]
+    [InlineData("foreign-evidence")]
+    [InlineData("generation")]
+    [InlineData("source-stale")]
+    [InlineData("preference-off")]
+    [InlineData("retire")]
+    [InlineData("opening-cancel")]
+    [InlineData("opening-failure")]
+    [InlineData("acknowledgment-refused")]
+    public async Task NamedConversationReplyJoinsItsCaptureAndRefusesTerminalOrStaleAnswers(string boundary)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var main = f.ViewModel;
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var current = true;
+        int? chosen = -1;
+        main.WorkspaceSurfaceRequested += async navigation =>
+            chosen = await navigation.VoiceChoice!("Exact numbered page.", () => current && navigation.IsAdmitted(),
+                TestContext.Current.CancellationToken);
+        Action? retired = null;
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            retired = f.Voice.CaptureReviewedTerminalCallback();
+            f.Voice.RejectAcknowledgement = boundary is "acknowledgment-refused";
+            if (boundary is "opening-failure") { f.Voice.StartException = new System.IO.IOException("Synthetic capture opening failure"); }
+            f.Voice.AfterStart = () =>
+            {
+                if (boundary is "opening-cancel") { main.RetireQuestionVoiceReply(); }
+                opened.TrySetResult();
+            };
+        };
+        var opening = f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Planning\"", 1);
+        if (boundary is not ("opening-failure" or "opening-cancel" or "acknowledgment-refused"))
+        {
+            await opened.Task.WaitAsync(TestContext.Current.CancellationToken);
+            switch (boundary)
+            {
+                case "silence":
+                    f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized)); break;
+                case "failure": f.Voice.RaiseFailure("Synthetic recognition refusal"); break;
+                case "retired-events":
+                    retired!();
+                    f.Voice.RaiseTranscriptForGeneration(f.Voice.Generation - 1);
+                    f.Voice.PublishCaptureState(new(f.Voice.Generation, false));
+                    opening.IsCompleted.Should().BeFalse();
+                    f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
+                    break;
+                case "foreign-evidence":
+                    await f.Voice.RaiseTranscriptAsync("conversation choice 1", 1, new UnknownWakeEvidence()); break;
+                case "generation":
+                    f.Voice.AdvanceGeneration();
+                    f.Voice.PublishCaptureState(new(f.Voice.Generation, false)); break;
+                case "source-stale":
+                    current = false;
+                    f.Voice.RaiseTranscript("conversation choice 1", 1); break;
+                case "preference-off":
+                    f.ConversationalPreferences.Value = false;
+                    f.ConversationalConfiguration!.Observe(); break;
+                case "retire": main.RetireQuestionVoiceReply(); break;
+            }
+        }
+        if (boundary is "opening-failure")
+        {
+            var failedOpening = async () => await opening;
+            await failedOpening.Should().ThrowAsync<System.IO.IOException>();
+        }
+        else { await opening; }
+        chosen.Should().Be(boundary is "opening-failure" ? -1 : 0);
+        f.Voice.StartCalls.Should().Be(2);
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.HostStore.Records.Should().BeEmpty();
+        f.Session.LockCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedConversationReplyCannotBeginAfterItsSubscriptionRevokesAuthority(bool generationChanged)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var main = f.ViewModel;
+        int? chosen = -1;
+        main.WorkspaceSurfaceRequested += async navigation =>
+            chosen = await navigation.VoiceChoice!("Exact page.", navigation.IsAdmitted, TestContext.Current.CancellationToken);
+        f.TextToSpeech.BeforeSpeak = () => f.ReplyVoice!.OnCaptureStateSubscription = () =>
+        {
+            if (generationChanged) { f.Voice.AdvanceGeneration(); }
+            else { main.RetireQuestionVoiceReply(); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Planning\"", 1);
+        chosen.Should().Be(0);
+        f.Voice.StartCalls.Should().Be(1);
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.ReplyVoice!.OnCaptureStateSubscription = null;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedConversationReplyRetainsFailedReleaseAndRefusesAnotherAutomaticCapture(bool generationChanged)
+    {
+        var f = await AutomaticConfirmationHost();
+        var main = f.ViewModel;
+        int? chosen = -1;
+        main.WorkspaceSurfaceRequested += async navigation =>
+            chosen = await navigation.VoiceChoice!("Exact page.", navigation.IsAdmitted, TestContext.Current.CancellationToken);
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            f.Voice.EarlyTranscript = "conversation choice 1";
+            if (generationChanged) { f.Voice.BeforeStopFailure = f.Voice.AdvanceGeneration; }
+            else { f.Voice.StopException = new System.IO.IOException("Synthetic capture release failure"); }
+        };
+        var opening = () => f.RaiseActivatedTranscriptAsync("Kora, open conversation \"Planning\"", 1);
+        if (generationChanged) { await opening.Should().ThrowAsync<InvalidOperationException>(); }
+        else { await opening.Should().ThrowAsync<System.IO.IOException>(); }
+        chosen.Should().Be(-1);
+        f.Voice.StopException = null;
+        f.Voice.BeforeStopFailure = null;
+        f.Voice.CompleteCapture();
+        f.TextToSpeech.BeforeSpeak = null;
+        await opening.Should().ThrowAsync<InvalidOperationException>();
+        f.Voice.StartCalls.Should().Be(3);
+        chosen.Should().Be(-1);
+        var closing = () => main.DisposeAsync().AsTask();
+        if (generationChanged) { await closing.Should().ThrowAsync<InvalidOperationException>(); }
+        else { await closing.Should().ThrowAsync<System.IO.IOException>(); }
+    }
+
+    [Theory]
+    [InlineData("typed")]
+    [InlineData("invocation")]
+    [InlineData("owner")]
+    [InlineData("call")]
+    [InlineData("cancelled")]
+    [InlineData("late-currentness")]
+    public async Task NamedConversationVoiceOpeningRequiresOriginalCurrentVoiceAndCancelsBeforeDisclosure(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var target = new SessionCommandStore(f).Session;
+        target = target with { Metadata = new(target.Authority.SessionId, new(1), new("Planning")) };
+        var current = true;
+        using var cancellation = new CancellationTokenSource();
+        if (boundary is "owner") { current = false; }
+        if (boundary is "call") { f.CallState.SetState(CallState.Active); }
+        if (boundary is "cancelled") { cancellation.Cancel(); }
+        if (boundary is "late-currentness")
+        {
+            main.PropertyChanged += (_, args) =>
+            { if (string.Equals(args.PropertyName, nameof(main.IsSpeaking), StringComparison.Ordinal) && !main.IsSpeaking) { current = false; } };
+        }
+        var request = HostRequest.Create(boundary is "typed" ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
+        if (boundary is "invocation")
+        { request = new(request.RequestId, request.SessionId, request.TaskId, request.Origin, new(Guid.NewGuid())); }
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
+        var opens = 0;
+        var operation = () => main.OpenNamedConversationChoiceByVoiceAsync(target, () => current,
+            () => { opens++; return Task.FromResult(true); }, cancellation.Token);
+        if (boundary is "cancelled" or "late-currentness") { await operation.Should().ThrowAsync<OperationCanceledException>(); }
+        else { await operation.Should().ThrowAsync<InvalidOperationException>(); }
+        opens.Should().Be(0);
+        f.Audit.Events.Should().NotContain(item => item.ActionId == "session.conversation.open"
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
     [InlineData("conversation choice 1", 1)]
     [InlineData("conversation choice 25", 25)]
     [InlineData("conversation choice cancel", 0)]
-    [InlineData("conversation choice 26", null)]
-    [InlineData("Kora, lock the machine", null)]
+    [InlineData("conversation choice 26", 0)]
+    [InlineData("Kora, lock the machine", 0)]
     public async Task NamedConversationAutomaticReplyUsesOneCaptureAndNeverRoutesUnrelatedSpeech(string answer, int? expected)
     {
         var f = await AutomaticConfirmationHost();
@@ -123,6 +425,7 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("success")]
+    [InlineData("done")]
     [InlineData("refused")]
     [InlineData("speech")]
     [InlineData("stale")]
@@ -132,6 +435,7 @@ public sealed partial class MainViewModelTests
         await using var main = f.ViewModel;
         var target = new SessionCommandStore(f).Session;
         target = target with { Metadata = new(target.Authority.SessionId, new(1), new("Planning")) };
+        if (boundary is "done") { target = target with { Authority = target.Authority with { IsActive = false } }; }
         var current = true;
         var opens = 0;
         if (boundary is "speech") { main.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
@@ -143,13 +447,13 @@ public sealed partial class MainViewModelTests
             f.TextToSpeech.SpokenText.Should().Contain("Planning").And.Contain("existing retained history")
                 .And.Contain("no model is called").And.Contain("no permission is granted");
             opens++;
-            return Task.FromResult(boundary is "success");
+            return Task.FromResult(boundary is "success" or "done");
         }, TestContext.Current.CancellationToken);
         if (boundary is "speech" or "stale") { await operation.Should().ThrowAsync<InvalidOperationException>(); }
-        else { (await operation()).Should().Be(boundary is "success"); }
-        opens.Should().Be(boundary is "success" or "refused" ? 1 : 0);
+        else { (await operation()).Should().Be(boundary is "success" or "done"); }
+        opens.Should().Be(boundary is "success" or "done" or "refused" ? 1 : 0);
         f.Audit.Events.Where(item => item.ActionId is "session.conversation.open").Select(item => item.Outcome)
-            .Should().Equal(SecurityAuditOutcome.Requested, boundary is "success" ? SecurityAuditOutcome.Succeeded
+            .Should().Equal(SecurityAuditOutcome.Requested, boundary is "success" or "done" ? SecurityAuditOutcome.Succeeded
                 : boundary is "refused" ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed);
         f.HostStore.Records.Should().BeEmpty();
     }

@@ -8,9 +8,9 @@ dependencies remain under their respective licenses.
 The [portable transport decision](Design/Decision_Register.md#portable-meai-model-transport-contract---2026-11-26) admits a direct MIT `Microsoft.Extensions.AI.Abstractions` reference in [Kora.Core](src/Kora.Core/Kora.Core.csproj), using the existing [central version](Directory.Packages.props) and [notice](THIRD-PARTY-NOTICES.md). This adds inert message types, not provider SDKs, execution or egress authority.
 
 The Claude adapter pins the official Apache-2.0 `Anthropic`
-13.12.0 package and MIT `Microsoft.Extensions.AI.Abstractions` 11.0.1 ([central pin](Directory.Packages.props)). The
+13.14.0 package and MIT `Microsoft.Extensions.AI.Abstractions` 11.0.1 ([central pin](Directory.Packages.props)). The
 Anthropic package records upstream source commit
-`0cb7408849fb0fc3277c6c3f35fced7d26c2bf4e` in its NuGet metadata.
+`57449956808aa6528f901d12312758426b2b0cee` in its NuGet metadata.
 These library licenses do not grant provider/account-use approval or enable
 Claude. SDK retries and content telemetry are disabled by the adapter.
 
@@ -36,14 +36,44 @@ and raw admission gates. No OAuth, automatic tools, sampling, elicitation,
 roots, reconnects or content logging is enabled. This package admission
 does not qualify a delegated account or widen the supported text-only profile.
 
-The Windows dependency closure pairs MIT SkiaSharp 4.157.0 with
-`SkiaSharp.NativeAssets.Win32` 4.157.0. Avalonia's Linux/WebAssembly native
+The Windows dependency closure pairs MIT SkiaSharp 4.158.0 with
+`SkiaSharp.NativeAssets.Win32` 4.158.0. Avalonia's Linux/WebAssembly native
 dependencies remain in the restored inventory, not in the supported Windows
 runtime profile. MIT NAudio 3.3.0 supplies Core, Midi, Wasapi and WinMM; its
 removed Asio/Dmo meta-package dependencies are not used by Kora. ONNX Runtime
 1.32.0 and its matching managed package retain MIT license files and upstream
 commit `fab30a46491a40f5e4c968b80e8a59acbbb91b53`. These upgrades do not
 qualify physical audio, model quality or a new runtime capability.
+
+KokoroSharp 0.8.5 is MIT-licensed and records source commit
+`6bfefa189975505f9515f79a346f53876139099e`. Its new transitive
+`Silk.NET.OpenAL.Soft.Native` 1.23.1 dependency declares LGPL-2.0-or-later.
+The license report retains that declaration; it is not reclassified or ignored.
+Kora excludes all assets from this native-only package with a private direct
+reference in every Windows project through `Directory.Build.targets`; exclusions
+in one library do not propagate through project references.
+Kokoro's OpenAL player is restricted to Linux/macOS, while Kora
+uses `KokoroWavSynthesizer` on Windows. No OpenAL binary is redistributed,
+loaded or needed for that route.
+
+The reviewed Windows package DLLs match Silk.NET release commit
+`ff35bea3441a6cef8316af6d43f65967946e7ea5` byte-for-byte. Its
+[build recipe](https://github.com/dotnet/Silk.NET/blob/ff35bea3441a6cef8316af6d43f65967946e7ea5/build/nuke/Native/OpenALSoft.cs)
+uses OpenAL Soft source commit `d3875f333fb6abe2f39d82caca329414871ae53b`
+(1.23.1). This establishes provenance, not permission to ship the DLL.
+Build/publish asset checks and native/installer payload checks reject accidental
+inclusion. Regenerating a payload manifest cannot admit the excluded library.
+
+The [LGPL 2.0 distribution obligations](https://www.gnu.org/licenses/old-licenses/lgpl-2.0.html)
+include license/copyright notices and corresponding source. Linking a distributed
+application adds applicable modification/relinking requirements; electing a later
+version can permit a replaceable shared-library mechanism under
+[LGPL 2.1 section 6](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html).
+Because Kora does not ship or link this library in its supported profile, no new
+Kora license exception or OpenAL source archive is required for its Windows
+packages. Admitting OpenAL redistribution later requires a separate qualified
+license review, complete source/notice delivery and applicable user rights.
+The allowlisted identifier is not blanket OpenAL redistribution approval.
 
 The repository pins `nuget-license` as a local .NET tool. The license gate:
 
@@ -113,7 +143,7 @@ The [native payload contract](eng/NativeInspection.Common.ps1) recognizes this
 package as the owner of `e_sqlite3.dll`; [source staging](eng/SourceBootstrap.Common.ps1)
 still requires its exact identity to match the selected checkout's dependency lock.
 
-The WiX 7 bootstrapper API supplies `OSMFEULA.txt`, which is not a standard SPDX
+The WiX 7.0.1 bootstrapper API supplies `OSMFEULA.txt`, which is not a standard SPDX
 licence. The gate maps only the SHA-256-pinned file identified in
 `eng/licenses/license-file-identities.json` to `LicenseRef-WiX-7-OSMF`, retaining
 the actual EULA text rather than substituting a permissive licence. A changed
@@ -124,6 +154,11 @@ including WiX's MS-RL source-provision obligations and self-contained runtime
 notice review. The WiX SDK projects are built separately on Windows and are
 not themselves members of the solution's NuGet report.
 
+The 7.0.1 package records upstream commit
+`642f1a0f7c857ffa4fc9fa3f9d1433aab895dd29`. Its EULA is byte-identical to
+the reviewed 7.0.0 file; the mapping still pins the exact upgraded version.
+The MSI/Burn SDK and extension packages remain at 7.0.0.
+
 Dependencies outside NuGet, including downloaded executables, models, fonts,
 media, and datasets, require separate review before selection or distribution.
 Record the exact identity, version or digest, source, license, required notices,
@@ -131,18 +166,18 @@ and whether Kora redistributes it. Kora currently installs Ollama 0.35.1 only
 after user consent under its MIT license and downloads the pinned Qwen3 1.7B
 model under Apache-2.0; neither is bundled into Kora's publish archives.
 
-The hosted adapter pins the MIT-licensed `GitHub.Copilot.SDK` **1.0.26**.
+The hosted adapter pins the MIT-licensed `Microsoft.Copilot.SDK` **2.0.4**.
 Its managed dependency closure includes
-`Microsoft.Extensions.AI.Abstractions` 10.2.0; logging abstractions are supplied
+`Microsoft.Extensions.AI.Abstractions` 11.0.1; logging abstractions are supplied
 by the .NET 11 shared framework. The package's build/content assets are excluded: restoring,
 building or publishing Kora must not implicitly download or redistribute the
-separate Copilot runtime. The package declares runtime **1.0.103**; that is
+separate Copilot runtime. The package declares runtime **1.0.117**; that is
 dependency metadata, not installed-runtime or distribution approval.
 
-The public SDK API was researched at release tag `v1.0.26`, commit
+Historical public SDK API research used release tag `v1.0.26`, commit
 `f527e6134f9b38980af8aa796b4c959458a88769`. The actual restored NuGet package
 instead identifies `github/copilot-agent-runtime` commit
-`131fc866123af5df4451497f183cadef4ddf20f2` in its repository metadata.
+`8d28cbed42053a7cc5dd083d912a8fef57165733` in its repository metadata.
 Compilation against the released package is verified independently; no
 public-source/package byte-parity claim is made. Final-request interception
 and typed session-filesystem APIs carry the SDK's experimental `GHCP001`

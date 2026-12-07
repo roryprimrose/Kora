@@ -203,6 +203,44 @@ public sealed partial class MainViewModelTests
         f.HostStore.Records.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task VoiceFileReadRevocationAsExactReplyWindowClosesRefusesWithoutReading(bool folder, bool clearReview)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var files = new FakeFileInspector();
+        var folders = new FolderInspector();
+        using var preview = new LocalFilePreview(folder ? folders : files, f.Audit, TimeProvider.System,
+            NullLogger<LocalFilePreview>.Instance);
+        model.BindFilePreview(preview, new FakeFilePicker(), folders: new NativeFolderPicker());
+        if (folder) { await model.PreviewFolderAsync(); }
+        else { await model.PreviewFileAsync(); }
+        var revoked = false;
+        // Revoke synchronously on the command flow, after capture release and before the read decision.
+        model.PropertyChanged += (_, args) =>
+        {
+            if (revoked || !string.Equals(args.PropertyName, nameof(MainViewModel.Transcript), StringComparison.Ordinal)
+                || model.Transcript?.StartsWith("Automatic confirmation window closed", StringComparison.Ordinal) != true)
+            { return; }
+            revoked = true;
+            if (clearReview) { model.ClearFilePreview(); }
+            else { model.BindVoiceOwnershipGate(() => false); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, " + (folder ? "confirm folder read" : "confirm file read"), 1);
+        revoked.Should().BeTrue();
+        files.Reads.Should().Be(0);
+        folders.Reads.Should().Be(0);
+        model.Transcript.Should().StartWith("File read not confirmed.");
+        model.FileRevision.Should().BeNull();
+        model.FolderRevision.Should().BeNull();
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task VoiceFileReadReportsInvalidReviewedContentWithoutCompletingOrSending()
     {

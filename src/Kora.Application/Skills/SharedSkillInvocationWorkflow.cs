@@ -142,7 +142,8 @@ public sealed partial class SharedSkillInvocationWorkflow(
                 {
                     var snapshot = review.Require(this);
                     var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.SecurityApproval,
-                        "skills.revision.enable", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser,
+                        "skills.revision.enable", SecurityAuditOutcome.Requested,
+                        request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
                         $"shared-revision.{snapshot.SourceId:N}.{snapshot.RevisionDigest}");
                     audit.Write(entry);
                     try
@@ -211,7 +212,9 @@ public sealed partial class SharedSkillInvocationWorkflow(
                 var snapshot = review.Require(this);
                 var entry = new SecurityAuditEvent(HostActivity.RequireCurrent().Request.RequestId.Value,
                     SecurityAuditCategory.ProtectedOperation, "skills.revision.invoke", SecurityAuditOutcome.Requested,
-                    SecurityAuditInitiator.LocalUser, $"shared-revision.{snapshot.SourceId:N}.{snapshot.RevisionDigest}");
+                    HostActivity.RequireCurrent().Request.Origin == RequestOrigin.ActivatedVoice
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+                    $"shared-revision.{snapshot.SourceId:N}.{snapshot.RevisionDigest}");
                 audit.Write(entry);
                 try
                 {

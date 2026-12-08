@@ -1,7 +1,11 @@
+using System.ComponentModel;
+
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
+using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Core.Context;
 using Kora.Core.Storage;
 
@@ -12,6 +16,9 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
     internal Window Owner { get; }
     private readonly NativeViewLifetime presentation;
     private bool disposed;
+    private MainViewModel? findVoiceHost;
+    private string? findVoiceSource;
+    private Action<SnapshotFindDirection, Func<bool>>? voiceFind;
     internal bool IsNativePresented => presentation.IsPresented;
     internal event EventHandler? Closed;
     internal event EventHandler? PresentationLost;
@@ -45,6 +52,8 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
         MetadataFindNext.Click += (_, _) => FindMetadata(SnapshotFindDirection.Next);
         MetadataFindPrevious.Click += (_, _) => FindMetadata(SnapshotFindDirection.Previous);
         MetadataFindClear.Click += (_, _) => model.ClearMetadataFind();
+        model.PropertyChanged += OnFindChanged;
+        voiceFind = FindMetadata;
         MetadataFindPanel.AddHandler(KeyDownEvent, (_, args) =>
         {
             if (args.Key == Key.Escape)
@@ -86,20 +95,65 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
             if (args.Key == Key.Escape && !args.Handled) { Close(); args.Handled = true; }
         };
 
-        void FindMetadata(SnapshotFindDirection direction)
+        void FindMetadata(SnapshotFindDirection direction, Func<bool>? admitted = null)
         {
+            if (admitted?.Invoke() == false) { return; }
             model.FindMetadata(direction);
-            if (!model.HasMetadataFindMatch) { return; }
+            if (admitted?.Invoke() == false || !model.HasMetadataFindMatch) { return; }
             UpdateLayout();
             model.SynchronizeAuthority();
-            if (!model.HasMetadataFindMatch) { return; }
+            if (admitted?.Invoke() == false || !model.HasMetadataFindMatch) { return; }
             MetadataFindSpan.BringIntoView();
             model.SynchronizeAuthority();
-            if (!model.HasMetadataFindMatch) { return; }
+            if (admitted?.Invoke() == false || !model.HasMetadataFindMatch) { return; }
             if (!MetadataFindSpan.Focus())
             { model.MetadataFindFocusUnavailable(); }
             model.SynchronizeAuthority();
         }
+    }
+
+    internal void BindLiteralFindVoice(MainViewModel host)
+    {
+        findVoiceHost?.UnbindLiteralFindVoice(this);
+        findVoiceSource = null;
+        findVoiceHost = host;
+        RefreshFindVoice();
+    }
+
+    private void OnFindChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (string.Equals(args.PropertyName, nameof(AttachmentCatalogueViewModel.CanFindMetadata), StringComparison.Ordinal))
+        { RefreshFindVoice(); }
+    }
+
+    private void RefreshFindVoice()
+    {
+        if (findVoiceHost is not { } host || DataContext is not AttachmentCatalogueViewModel model) { return; }
+        var source = model.CanFindMetadata ? model.SelectedDetails : null;
+        if (ReferenceEquals(source, findVoiceSource)) { return; }
+        host.UnbindLiteralFindVoice(this);
+        findVoiceSource = source;
+        if (source is null) { return; }
+        host.BindLiteralFindVoice(this, new LiteralFindVoiceTarget(
+            () => !disposed && IsNativePresented && MetadataDetailsPane.IsKeyboardFocusWithin
+                && Owner.IsActive && ReferenceEquals(model.SelectedDetails, source) && model.CanFindMetadata,
+            (command, admitted) =>
+            {
+                if (!admitted() || !MetadataFindQuery.Focus() || !admitted()) { return Task.FromResult(false); }
+                if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { model.ClearMetadataFind(); }
+                else
+                {
+                    if (command.Action == LiteralFindVoiceCommand.Operation.First) { model.MetadataFindQuery = command.Literal!; }
+                    if (!admitted()) { return Task.FromResult(false); }
+                    voiceFind!(command.Action switch
+                    {
+                        LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                        LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                        _ => SnapshotFindDirection.Previous,
+                    }, admitted);
+                }
+                return Task.FromResult(admitted());
+            }));
     }
 
     private static void BlockTransfer(object? sender, RoutedEventArgs args) => args.Handled = true;
@@ -126,9 +180,17 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
     {
         if (disposed) { return; }
         disposed = true;
+        findVoiceHost?.UnbindLiteralFindVoice(this);
+        findVoiceHost = null;
+        findVoiceSource = null;
+        voiceFind = null;
         Owner.Closed -= OnOwnerClosed;
         presentation.Dispose();
-        if (DataContext is AttachmentCatalogueViewModel model) { model.Dispose(); }
+        if (DataContext is AttachmentCatalogueViewModel model)
+        {
+            model.PropertyChanged -= OnFindChanged;
+            model.Dispose();
+        }
         Closed?.Invoke(this, EventArgs.Empty);
         if (Owner is ResponseWindow primary) { primary.RemoveHostedView(this); }
         else if (Owner is AttachmentCatalogueWindow) { Owner.Close(); }

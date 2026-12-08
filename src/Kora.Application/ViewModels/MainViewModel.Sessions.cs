@@ -75,13 +75,18 @@ public sealed partial class MainViewModel
         Action<SessionCommandResult>? selectedResult = null, SessionPermissionPolicy? selectedPermissionPolicy = null)
     {
         if (disposed) { return; }
-        if (command.UseSelectedTarget || command.TaskNumber is not null || command.TaskCancellationDecision is not null)
+        if (command.UseSelectedTarget || command.TaskNumber is not null || command.TaskCancellationDecision is not null
+            || command.LifecycleDecision is not null || command.HistoryNumber is not null)
         {
             await ExecuteSelectedSessionWorkAsync(command, initiator, originalScopeEligibility, scopeActivationPrefixed);
             return;
         }
         if (selectedResult is null)
         {
+            selectedLifecycleReview = null;
+            if (command.Operation is SessionCommandOperation.History or SessionCommandOperation.HistorySearch
+                or SessionCommandOperation.HistoryGet)
+            { selectedHistorySnapshot = null; }
             if (command.IsPermissionCommand) { selectedPermissionReview = null; }
             if (command.IsRetentionCommand) { selectedRetentionReview = null; }
             if (command.Operation == SessionCommandOperation.Inspect) { selectedWorkSnapshot = null; }

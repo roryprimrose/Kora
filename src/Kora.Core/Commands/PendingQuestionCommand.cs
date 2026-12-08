@@ -5,7 +5,9 @@ namespace Kora.Core.Commands;
 
 public sealed record PendingQuestionCommand(bool IsHelp = false, Guid? SessionId = null, Guid? TaskId = null)
 {
-    public const string Help = "pending question help | open pending question <session-id> <task-id>. "
+    public bool UseSelectedTarget { get; init; }
+    public int? QuestionNumber { get; init; }
+    public const string Help = "pending question help | open pending question selected | open pending question <number> | open pending question <session-id> <task-id>. "
         + "Use nonempty canonical lowercase D-format IDs. Focus only the exact currently hosted native question. "
         + "No historical recovery, answer, approval, selection, replay or lifetime extension.";
 
@@ -24,6 +26,17 @@ public sealed record PendingQuestionCommand(bool IsHelp = false, Guid? SessionId
         if (input.Any(char.IsControl)) { return new(); }
         if (text.Equals("pending question help", StringComparison.OrdinalIgnoreCase)) { return new(true); }
         var words = text.Split(' ');
+        if (words.Length == 4 && string.Equals(string.Join(' ', words.Take(3)), "open pending question",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(words[3], "selected", StringComparison.OrdinalIgnoreCase))
+            { return new() { UseSelectedTarget = true }; }
+            if (int.TryParse(words[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out var number) && number is >= 1 and <= 50
+                && string.Equals(words[3], number.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))
+            { return new() { QuestionNumber = number }; }
+            return new();
+        }
         if (words.Length != 5 || !string.Equals(string.Join(' ', words.Take(3)), "open pending question",
             StringComparison.OrdinalIgnoreCase)) { return new(); }
         try

@@ -259,6 +259,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
         window.PresentationLost += (_, _) => activeOperation?.Cancel();
         window.BindInvocation(() => RunAsync(ReviewInvocationAsync));
         window.BindToolInvocation(() => RunAsync(ReviewToolInvocationAsync));
+        window.BindLiteralFindVoice(main);
         window.Closed += OnClosed;
         main.PrivacyClosureRequested += OnPrivacyClosed;
         main.PropertyChanged += OnMainChanged;

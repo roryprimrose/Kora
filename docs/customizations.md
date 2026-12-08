@@ -144,7 +144,8 @@ plain source; it does not execute scripts, invoke agents or connect MCP servers.
 Binary, oversized, unsafe-path or unsupported packages report an error rather
 than silently omitting components.
 
-MCP entries are the native-only exception: selecting a Kora entry first asks consent to read that exact entry into private HTTPS fields.
+Selecting a Kora MCP entry first asks consent to show that exact entry in private HTTPS fields. Say the current assistant name followed by **Show selected HTTPS entry** to consent, or use the native button ([source-read workflow](../src/Kora/CustomizationWindowController.Mcp.cs)).
+Only HTTPS endpoint entry stays native. After filling the fields, voice can complete the separate Save reviews; see [MCP setup](#set-up-one-kora-https-mcp-server) for the exact phrases and disabled/excluded result.
 User/profile and additional MCP files remain metadata-only here.
 Unsupported or sensitive selected-entry fields are not shown or silently removed ([source-read workflow](../src/Kora/CustomizationWindowController.Mcp.cs)).
 

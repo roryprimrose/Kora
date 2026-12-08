@@ -23,6 +23,8 @@ internal sealed partial class MemoryManagementService : IAsyncDisposable, IMemor
     private bool disposed;
     private Task? disposal;
     private long? observedControl;
+    internal long ControlRevision => access.ControlRevision;
+    internal sealed record SelectedVoiceRow(MemorySummary Summary, MemoryContentClass ContentClass);
 
     public MemoryManagementService(SessionWorkspaceService sessions, ISessionWorkspaceStore workspace,
         ISessionWorkspaceAccess access, ICapabilityHostAccess host, IMemoryStore store,
@@ -85,12 +87,16 @@ internal sealed partial class MemoryManagementService : IAsyncDisposable, IMemor
 
     internal Task<MemoryCommandResult> ExecuteAsync(MemoryCommand command, RequestOrigin origin,
         Func<bool> admission, CancellationToken token, MemoryRecord? exactRecord = null,
-        Action<MemoryResult>? completed = null) =>
-        ExecuteCoreAsync(command, origin, admission, MemoryScopeKind.Session, token, exactRecord, completed);
+        Action<MemoryResult>? completed = null, IReadOnlyList<MemorySummary>? exactSnapshot = null,
+        Action<IReadOnlyList<SelectedVoiceRow>>? selectedVoiceRows = null) =>
+        ExecuteCoreAsync(command, origin, admission, MemoryScopeKind.Session, token, exactRecord, completed,
+            exactSnapshot, selectedVoiceRows);
 
     private async Task<MemoryCommandResult> ExecuteCoreAsync(MemoryCommand command, RequestOrigin origin,
         Func<bool> admission, MemoryScopeKind scopeKind, CancellationToken token,
-        MemoryRecord? exactRecord = null, Action<MemoryResult>? completed = null)
+        MemoryRecord? exactRecord = null, Action<MemoryResult>? completed = null,
+        IReadOnlyList<MemorySummary>? exactSnapshot = null,
+        Action<IReadOnlyList<SelectedVoiceRow>>? selectedVoiceRows = null)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(admission);
@@ -111,6 +117,8 @@ internal sealed partial class MemoryManagementService : IAsyncDisposable, IMemor
             throw new InvalidOperationException("Memory management requires fresh original local user input.");
         }
         if (command.Operation == MemoryCommandOperation.Invalid) { throw new InvalidOperationException(command.Error); }
+        if (command.IsSelectedChoice)
+        { throw new InvalidOperationException("Resolve the exact selected memory choice before management."); }
         var mutating = command.Operation is not (MemoryCommandOperation.Help or MemoryCommandOperation.List or MemoryCommandOperation.Inspect);
         if (mutating)
         { contextSource.Invalidate(); profileContextSource.Invalidate(); }
@@ -143,6 +151,8 @@ internal sealed partial class MemoryManagementService : IAsyncDisposable, IMemor
             {
                 var owner = scopeKind == MemoryScopeKind.DeviceProfile ? profileAdmission : Admission;
                 var rows = await owner.ObserveSessionAsync(token).ConfigureAwait(false);
+                if (exactSnapshot is not null && !rows.Select(Summary).SequenceEqual(exactSnapshot))
+                { throw new InvalidOperationException("The numbered memory list changed. Request memory list selected again."); }
                 MemoryCommandResult result;
                 if (command.Operation == MemoryCommandOperation.Propose)
                 {
@@ -229,6 +239,8 @@ internal sealed partial class MemoryManagementService : IAsyncDisposable, IMemor
                 token.ThrowIfCancellationRequested();
                 if (!eligible()) { throw new InvalidOperationException("Memory management admission changed before presentation. Inspect durable state before retrying; no rollback is claimed."); }
                 MemoryCommandResult.Serialize(result);
+                if (command.Operation == MemoryCommandOperation.List)
+                { selectedVoiceRows?.Invoke([.. rows.Select(row => new SelectedVoiceRow(Summary(row), row.Candidate?.ContentClass ?? MemoryContentClass.Unknown))]); }
                 return result;
             }, token).ConfigureAwait(false);
         }

@@ -10,6 +10,13 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
     Guid? MemoryId = null, long Revision = 0, bool Accept = false,
     MemoryCandidate? Candidate = null, string? Error = null)
 {
+    public bool UseSelectedTarget { get; init; }
+    public int? RowNumber { get; init; }
+    public bool ConfirmChoice { get; init; }
+    public bool CancelChoice { get; init; }
+    public bool ActivationPrefixed { get; init; }
+    public bool IsSelectedChoice => UseSelectedTarget || RowNumber is not null || ConfirmChoice || CancelChoice;
+
     public const int MaximumInputBytes = MemoryPolicy.MaximumCandidateUtf8Bytes + 512;
     public static IReadOnlyList<string> DiscoveryPhrases { get; } = ["memory help", "list memories"];
     public const string Syntax = "memory help | memory list <session-id> | memory inspect/get <session-id> <memory-id> <revision>"
@@ -17,6 +24,10 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
         + " | memory review <session-id> <memory-id> <revision> accept|reject"
         + " | memory admit/disable/forget <session-id> <memory-id> <revision>"
         + " | memory edit/set <session-id> <memory-id> <revision> ExplicitFact|ResponsePreference|WorkflowPreference|Decision \"<exact value>\"."
+        + " Selected conversation: memory list selected | memory propose selected <class> \"<value>\""
+        + " | memory inspect/admit/disable/forget <number> | memory review <number> accept|reject"
+        + " | memory edit <number> <class> \"<value>\" | confirm memory choice | cancel memory choice."
+        + " Numbers refer only to the last unchanged selected-conversation list. Mutations need separate confirmation after content-free readback."
         + " Canonical nonempty D GUIDs and positive decimal revisions only. Double a quote inside the final quoted value."
         + " Session only; list is content-free. Inspect before review; review does not admit."
         + " Propose creates a volatile Proposed/Pending user candidate; it does not review or admit."
@@ -26,14 +37,29 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
     {
         var text = input.Trim();
         var name = AssistantNameRules.ResolveActivationName(text, assistantName);
-        if (text.StartsWith(name, StringComparison.OrdinalIgnoreCase) && text.Length > name.Length
-            && (char.IsWhiteSpace(text[name.Length]) || text[name.Length] == ','))
+        var prefixed = text.StartsWith(name, StringComparison.OrdinalIgnoreCase) && text.Length > name.Length
+            && (char.IsWhiteSpace(text[name.Length]) || text[name.Length] == ',');
+        if (prefixed)
         {
             text = text[name.Length..].TrimStart(' ', ',', '\t');
         }
+        var result = ParseBody(input, text);
+        return result is null ? null : result with { ActivationPrefixed = prefixed };
+    }
+
+    private static MemoryCommand? ParseBody(string input, string text)
+    {
+        var confirm = text.Equals("confirm memory choice", StringComparison.OrdinalIgnoreCase);
+        var cancel = text.Equals("cancel memory choice", StringComparison.OrdinalIgnoreCase);
+        if ((confirm || cancel) && !input.Any(char.IsControl))
+        {
+            return new(MemoryCommandOperation.Help) { ConfirmChoice = confirm, CancelChoice = cancel };
+        }
         if (text.Equals("list memories", StringComparison.OrdinalIgnoreCase)) { return new(MemoryCommandOperation.Help); }
         if (!text.Equals("memory", StringComparison.OrdinalIgnoreCase)
-            && !(text.StartsWith("memory", StringComparison.OrdinalIgnoreCase) && char.IsWhiteSpace(text[6]))) { return null; }
+            && !(text.StartsWith("memory", StringComparison.OrdinalIgnoreCase) && char.IsWhiteSpace(text[6]))
+            && !text.StartsWith("confirm memory choice", StringComparison.OrdinalIgnoreCase)
+            && !text.StartsWith("cancel memory choice", StringComparison.OrdinalIgnoreCase)) { return null; }
         static MemoryCommand Invalid() => new(MemoryCommandOperation.Invalid, Error: Syntax);
         if (input.Any(char.IsControl)) { return Invalid(); }
         try
@@ -64,8 +90,47 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
         {
             return new(MemoryCommandOperation.Help);
         }
-        if (words.Length < 3 || !ExactId(words[2], out var session)) { return Invalid(); }
+        if (words.Length < 3) { return Invalid(); }
         var verb = words[1].ToLowerInvariant();
+        if (words[2].Equals("selected", StringComparison.OrdinalIgnoreCase))
+        {
+            if (verb is "list" && words.Length == 3 && value is null)
+            { return new(MemoryCommandOperation.List) { UseSelectedTarget = true }; }
+            if (verb is "propose" && words.Length == 4 && value is not null)
+            {
+                var candidate = CandidateFor(words[3], value);
+                return MemoryPolicy.ValidateCandidate(candidate) == MemoryReason.None
+                    ? new(MemoryCommandOperation.Propose, Candidate: candidate) { UseSelectedTarget = true } : Invalid();
+            }
+            return Invalid();
+        }
+        if (int.TryParse(words[2], NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0)
+        {
+            var operation = verb switch
+            {
+                "inspect" => MemoryCommandOperation.Inspect,
+                "review" => MemoryCommandOperation.Review,
+                "admit" => MemoryCommandOperation.Admit,
+                "edit" => MemoryCommandOperation.Edit,
+                "disable" => MemoryCommandOperation.Disable,
+                "forget" => MemoryCommandOperation.Forget,
+                _ => MemoryCommandOperation.Invalid,
+            };
+            if (operation is MemoryCommandOperation.Inspect or MemoryCommandOperation.Admit
+                or MemoryCommandOperation.Disable or MemoryCommandOperation.Forget && words.Length == 3 && value is null)
+            { return new(operation) { RowNumber = number }; }
+            if (operation == MemoryCommandOperation.Review && words.Length == 4 && value is null
+                && words[3].ToLowerInvariant() is "accept" or "reject")
+            { return new(operation, Accept: words[3].Equals("accept", StringComparison.OrdinalIgnoreCase)) { RowNumber = number }; }
+            if (operation == MemoryCommandOperation.Edit && words.Length == 4 && value is not null)
+            {
+                var candidate = CandidateFor(words[3], value);
+                if (MemoryPolicy.ValidateCandidate(candidate) == MemoryReason.None)
+                { return new(operation, Candidate: candidate) { RowNumber = number }; }
+            }
+            return Invalid();
+        }
+        if (!ExactId(words[2], out var session)) { return Invalid(); }
         if (verb is "list" && words.Length == 3 && value is null) { return new(MemoryCommandOperation.List, session); }
         if (verb is "propose" && words.Length == 4 && value is not null)
         {

@@ -52,6 +52,7 @@ public sealed partial class SessionWorkspaceServiceTests
                 mask % 2 == 0 ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice, () => true, f.Token);
             prepared.Selection.Should().Equal(subset.Select(entry => new SessionQueueSelection(entry.Request.TaskId, entry.Revision)));
             prepared.ControlRevision.Should().Be(f.ControlRevision);
+            prepared.Origin.Should().Be(mask % 2 == 0 ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
             prepared.Work.Queue.Entries.Should().Equal(rows);
             prepared.Work.Queue.DispatchControl!.RunId.Should().Be(f.QueueRun);
         }
@@ -62,6 +63,8 @@ public sealed partial class SessionWorkspaceServiceTests
 
     [Theory]
     [InlineData("error")]
+    [InlineData("decision")]
+    [InlineData("selected")]
     [InlineData("help")]
     [InlineData("session")]
     [InlineData("default")]
@@ -86,6 +89,8 @@ public sealed partial class SessionWorkspaceServiceTests
         var command = failure switch
         {
             "error" => exact with { Error = "invalid" },
+            "decision" => exact with { Confirm = true },
+            "selected" => exact with { SelectedNumbers = [1] },
             "help" => exact with { IsHelp = true },
             "session" => exact with { SessionId = Guid.Empty },
             "default" => exact with { TaskIds = default },

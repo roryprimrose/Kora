@@ -228,11 +228,17 @@ Voice first reads back the conversation name, item number and state; cancel/remo
 Cancellation/removal affects only the pending entry, retains history and does not terminate running work, dispatch, renew deadlines or cancel dependents ([queue service](../src/Kora.Application/Hosting/SessionQueueService.cs)).
 
 No selection, changed selection/control, stale queue/entry revisions, an out-of-range number, window close or model replacement refuses. Names are never matched; the GUID forms remain available.
-This numbered route does not enter native subset cancellation preparation. `session queue cancellation review selected` is not delivered; the existing GUID preparation and separate native confirmation below are unchanged ([grammar](../src/Kora.Core/Commands/SessionQueueCancellationReviewCommand.cs), [native review](../src/Kora/SessionsViewModel.QueueCancellation.cs)).
+`session queue cancellation review selected <number>[,<number>...]` prepares the native cancellation review for a unique subset from that unchanged numbered snapshot. Voice reads back the conversation name and count, never message text. No selection, a changed selection or stale snapshot refuses the whole preparation; names are never matched ([grammar](../src/Kora.Core/Commands/SessionQueueCancellationReviewCommand.cs), [selected preparation](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
 
 `session queue cancellation review <session-id> <task-id>[,<task-id>...]` prepares the existing private native review of an explicit bounded pending subset.
 It does not commit cancellation; inspect the complete original records and separately confirm **Cancel these pending entries only**.
 Missing, stale, previous-run or otherwise ineligible records refuse the whole request without selecting replacements ([preparation](../src/Kora.Application/Hosting/SessionWorkspaceService.QueueCancellationPreparation.cs), [native cancellation](../src/Kora/SessionsViewModel.QueueCancellation.cs)).
+
+Say the configured assistant name followed by `session queue cancellation confirm` or `session queue cancellation discard` to answer a review prepared by voice. Before voice confirmation, Kora reads back the conversation name, count and effect, without message text. Nothing is cancelled by that readback; a separate exact `session queue cancellation confirm` is required ([voice review](../src/Kora.Application/ViewModels/MainViewModel.QueueCancellationPreparation.cs)).
+
+Confirmation and discard use the same input channel as preparation. For a review prepared by clicking, use its native buttons, or prepare a fresh review by voice; voice never replaces or relabels the existing review ([same-channel guard](../src/Kora/SessionsViewModel.QueueCancellationPreparation.cs)).
+
+Voice readback expires after two minutes. A changed review, selection, subset, queue, ownership or privacy state refuses confirmation. Running work is not stopped, and dependents remain blocked rather than cancelled. Native clicks keep their existing channel; spoken preparation and decisions use the voice channel ([native review](../src/Kora/SessionsViewModel.QueueCancellationPreparation.cs), [decision execution](../src/Kora/SessionsViewModel.QueueCancellation.cs)).
 
 Native cancellation-review opening preserves the original session's unsent input in memory, without saving or a discard decision ([session buffers](../src/Kora/SessionsViewModel.Unsent.cs)).
 

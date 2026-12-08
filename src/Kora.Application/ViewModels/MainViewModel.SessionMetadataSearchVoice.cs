@@ -28,7 +28,11 @@ public sealed partial class MainViewModel
     private async Task ExecuteSessionMetadataSearchVoiceAsync(
         SessionMetadataSearchVoiceCommand command, SecurityAuditInitiator initiator, bool activationPrefixed)
     {
-        var refused = $"{AssistantName} couldn't run that All work metadata command. Focus one visible All work view and try again. No other request was dispatched.";
+        var allWork = command.Target == SessionMetadataSearchVoiceCommand.Surface.AllWork;
+        var refused = allWork
+            ? $"{AssistantName} couldn't run that All work metadata command. Focus one visible All work view and try again. No other request was dispatched."
+            : $"{AssistantName} couldn't run that session list command. Focus the search controls in one visible Sessions or Session management list. No other request was dispatched.";
+        var displayName = allWork ? "All work" : "session list";
         Transcript = refused;
         var name = assistantNameConfiguration.Get().Revision;
         var call = CallPolicyRevision;
@@ -56,23 +60,18 @@ public sealed partial class MainViewModel
             var targets = sessionMetadataSearchVoiceTargets.Values.Where(target => target.IsCurrent).ToArray();
             if (targets.Length != 1) { return; }
             var target = targets[0];
+            if (target.Surface != command.Target) { return; }
+            displayName = target.DisplayName;
+            if (target.UnavailableReason(action) is { } reason)
+            { Transcript = $"{AssistantName} couldn't run that session list command. " + reason; return; }
             var source = target.CaptureAdmission();
             bool Focused() => Admitted() && target.IsCurrent
                 && sessionMetadataSearchVoiceTargets.Values.Count(candidate => candidate.IsCurrent) == 1;
             bool Current() => Focused() && source();
-            var readback = action switch
-            {
-                SessionMetadataSearchVoiceCommand.Operation.Search =>
-                    "Search saved metadata in the focused All work view using its visible query and filters. The current row selection will be cleared. No conversation will be opened.",
-                SessionMetadataSearchVoiceCommand.Operation.Next =>
-                    "Read the next metadata page in the focused All work view using its visible query and filters. The current row selection will be cleared. No conversation will be opened.",
-                SessionMetadataSearchVoiceCommand.Operation.Cancel =>
-                    "Cancel the read in the focused All work view. Its loaded page and row selection may be cleared. No new read or conversation will be opened.",
-                _ => "Clear the metadata query, loaded page and row selection in the focused All work view. No read or conversation will be opened.",
-            };
+            var readback = target.Readback(action);
             await SpeakExactQuestionAsync(readback + " Query text, names and result content will not be spoken.", Current, CancellationToken.None);
             var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ApplicationExecution,
-                "session.metadata.search", SecurityAuditOutcome.Requested, SecurityAuditInitiator.VoiceCommand, "all-work");
+                "session.metadata.search", SecurityAuditOutcome.Requested, SecurityAuditInitiator.VoiceCommand, target.TargetId);
             await WriteAuditAsync(audit);
             if (!Current())
             {
@@ -93,10 +92,11 @@ public sealed partial class MainViewModel
             await CompleteAuditAsync(audit, completed ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Denied);
             auditConfirmed = true;
             if (!completed) { return; }
-            Transcript = "The All work command ran, but its source changed. Check All work for the current state.";
+            Transcript = $"The {displayName} command ran, but its source changed. Check {displayName} for the current state.";
             if (!Focused() || !resultSource!()) { return; }
-            var summary = "All work metadata command completed."
-                + (result!.Count is { } count ? " This page: " + count.ToString(CultureInfo.InvariantCulture) + " groups." : string.Empty)
+            var summary = (allWork ? "All work metadata command completed." : $"{displayName} command completed.")
+                + (result!.Count is { } count ? (allWork ? " This page: " : " Sessions on this page: ")
+                    + count.ToString(CultureInfo.InvariantCulture) + (allWork ? " groups." : ".") : string.Empty)
                 + " Query text, names and result content remain on screen.";
             if (result.Count is not null)
             { await SpeakExactQuestionAsync(summary, () => Focused() && resultSource(), CancellationToken.None); }
@@ -108,8 +108,8 @@ public sealed partial class MainViewModel
             // Native failures may contain private query or result text.
             Transcript = completed
                 ? auditConfirmed
-                    ? $"{AssistantName} ran the All work command, but couldn't finish its spoken readback. Check All work before trying again."
-                    : $"{AssistantName} ran the All work command, but couldn't confirm its audit outcome. Check All work before trying again."
+                    ? $"{AssistantName} ran the {displayName} command, but couldn't finish its spoken readback. Check {displayName} before trying again."
+                    : $"{AssistantName} ran the {displayName} command, but couldn't confirm its audit outcome. Check {displayName} before trying again."
                 : refused;
         }
         finally

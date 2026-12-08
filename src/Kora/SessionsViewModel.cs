@@ -533,7 +533,8 @@ internal sealed partial class SessionsViewModel(
         status = string.Empty;
     });
 
-    public Task SelectAsync(SessionWorkspaceEntry? record, Func<bool>? admitted = null)
+    public Task SelectAsync(SessionWorkspaceEntry? record, Func<bool>? admitted = null,
+        RequestOrigin origin = RequestOrigin.LocalUi, IEnumerable<ActivityLink>? activityLinks = null)
     {
         if (notifying) { return Task.CompletedTask; }
         if (protectingComposer) { Notify(); return Task.CompletedTask; }
@@ -558,7 +559,7 @@ internal sealed partial class SessionsViewModel(
             await ReadSelectedAsync(candidate);
             if (admitted?.Invoke() == false || admission != access.ControlRevision)
             { throw new OperationCanceledException("The original navigation admission changed."); }
-        });
+        }, origin: origin, activityLinks: activityLinks);
     }
 
     internal Task SelectExactAsync(HostId<SessionIdentity> session, Func<bool> admitted, CancellationToken token) =>
@@ -794,7 +795,7 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                RequestListReload();
+                RequestListReload(ListReloadTrigger.Capture(origin));
                 status = $"That stopped before it finished, and {AssistantNameDisplay.Current.Name} isn't sure whether anything changed. Check the session before trying again.";
             }
             else { status = "That stopped because you chose a different session. Try again if you still need it."; }
@@ -829,7 +830,7 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                RequestListReload();
+                RequestListReload(ListReloadTrigger.Capture(origin));
                 status = "Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.";
             }
             Failure(logger, exception.GetType().Name);
@@ -874,7 +875,7 @@ internal sealed partial class SessionsViewModel(
                 NotifyHistory();
             }
             else { busy = false; Notify(); }
-            if (listReloadPending && !closed) { RequestListReload(); }
+            if (listReloadPending && !closed) { Avalonia.Threading.Dispatcher.UIThread.Post(StartListReload); }
             if (passive && !dispatchControl && !routineNoticeControl && passiveObservationIdle is { } idle)
             {
                 passiveObservationIdle = null;
@@ -882,7 +883,8 @@ internal sealed partial class SessionsViewModel(
             }
             if (closed && !busy && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         }
-        if (!passive && !dispatchControl && !routineNoticeControl) { await SelectChatWhenClearedAsync(); }
+        if (!passive && !dispatchControl && !routineNoticeControl)
+        { await SelectChatWhenClearedAsync(ListReloadTrigger.Capture(origin)); }
     }
 
     private void ClearSelection()

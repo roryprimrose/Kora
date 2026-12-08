@@ -90,14 +90,16 @@ internal sealed partial class SessionsViewModel
         && providerEpoch == selectionEpoch && providerDraft?.Saved.Session == selected?.Authority
         ? providerStatus : "Select a session and refresh to see its model settings.";
 
-    public Task RefreshProviders() => RunAsync(async () =>
+    public Task RefreshProviders() => RefreshProviders(ListReloadTrigger.Native);
+
+    private Task RefreshProviders(ListReloadTrigger trigger) => RunAsync(async () =>
     {
         ClearProviderReview();
         var target = RequireSelected().Authority;
         providerEpoch = selectionEpoch;
         var epoch = providerEpoch;
         var reviewRevision = providerReviewRevision;
-        var draft = await providers!.Inspect(target.SessionId, RequestOrigin.LocalUi,
+        var draft = await providers!.Inspect(target.SessionId, trigger.Origin,
             () => !closed && providerSurfaceOpen && access.CanInspect && providerReviewRevision == reviewRevision
                 && selectionEpoch == epoch && selected?.Authority == target, lifetime.Token);
         if (closed || !providerSurfaceOpen || providerReviewRevision != reviewRevision
@@ -113,10 +115,10 @@ internal sealed partial class SessionsViewModel
                 reasoning = draft.Saved.Desired.Reasoning is null, context = draft.Saved.Desired.Context is null,
             },
             draft.App, draft.Effective, draft.Status, catalogue = Provenance(draft),
-        });
+            });
         OnPropertyChanged(nameof(ProviderModels));
         NotifyProviderReview();
-    });
+        }, origin: trigger.Origin, activityLinks: trigger.Links);
 
     public Task ReviewProviderCopy() => RunAsync(async () =>
     {

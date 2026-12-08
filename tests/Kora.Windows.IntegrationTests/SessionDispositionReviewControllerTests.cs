@@ -26,6 +26,40 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SessionDispositionReviewControllerTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedDispositionUsesBoundRowAndCannotConfirmAfterOwnerCloses(bool closeOwner)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var f = new NativeUxFixtureSession(parent);
+            await f.InitializeAsync();
+            using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
+            controller.Bind();
+            SessionsWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
+            controller.Open();
+            var model = (SessionsViewModel)window!.DataContext!;
+            await model.RefreshAsync();
+            var target = model.Sessions.Single(row => row.Authority.SessionId == f.LifecycleTarget!.SessionId);
+            await model.SelectAsync(target);
+            f.Main.CommandText = "review session disposition selected";
+            await f.Main.RunTypedCommand.ExecuteAsync();
+            model.CanConfirmDisposition.Should().BeTrue();
+            model.SelectedSessionRecord.Should().Be(target);
+            (await f.Interactions.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeFalse();
+            if (closeOwner) { window.Close(); }
+            f.Main.CommandText = "confirm session disposition selected";
+            await f.Main.RunTypedCommand.ExecuteAsync();
+            (await f.Interactions.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().Be(!closeOwner);
+            f.Main.ResponseTitle.Should().Be(closeOwner ? "Session disposition review unavailable." : "Session disposition confirmed.");
+            if (!closeOwner) { window.Close(); }
+        });
+    }
+
+    [Theory]
     [InlineData(0, SessionRetentionApplyEffect.DeadlinesOnly, false, false)]
     [InlineData(2, SessionRetentionApplyEffect.Archive, false, false)]
     [InlineData(3, SessionRetentionApplyEffect.Delete, true, false)]

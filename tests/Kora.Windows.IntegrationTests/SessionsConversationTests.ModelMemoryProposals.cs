@@ -9,12 +9,131 @@ using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
 using Kora.Windows.IntegrationTests.Storage;
+using Kora.Application.ViewModels;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
     private const string MemoryProposal = """{"version":1,"class":"responsePreference","value":"Prefer short answers."}""";
+
+    [Theory]
+    [InlineData("save")]
+    [InlineData("reject")]
+    [InlineData("refresh")]
+    [InlineData("selection")]
+    [InlineData("close")]
+    [InlineData("latest")]
+    public async Task VoiceMemorySuggestionUsesPresentationOwnerAndSeparateExactSessionAdmission(string decision)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var storage = new InteractionStorageFixture();
+            await storage.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(storage);
+            var adapter = new SummaryAnswerAdapter(MemoryProposal);
+            await using var composed = new Composition(storage, adapter: adapter, memoryContext: true);
+            var model = composed.Model;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            await model.ReadConversationAsync();
+            model.ComposerBody = "Explicitly propose one short-answer preference.";
+            await model.SubmitConversationAsync();
+            var answer = model.ConversationMessages.Single();
+            composed.Audit.ExpectedOrigin = RequestOrigin.ActivatedVoice;
+            using var native = new Kora.NativeUxFixture.NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
+            var speech = new SkillReadSpeech();
+            native.SpeechOverride = speech;
+            await native.InitializeAsync();
+            var main = native.Main;
+            main.BindVoiceOwnershipGate(static () => true);
+            main.BindClipboardOwnershipGate(static () => true);
+            await main.SetVoiceConsentAsync(true);
+            await main.BeginPushToTalkAsync();
+            await main.EndPushToTalkAsync();
+            var preferences = new Kora.Application.Configuration.LocalConversationalReplyPreferences(native);
+            preferences.BeginWrite();
+            preferences.Save(false);
+            preferences.ConfirmWrite();
+            await using var admission = new Kora.Application.Voice.AudioControlAdmission(native.Interactions,
+                native.Interactions, new(native.Tasks));
+            var configuration = new Kora.Application.Configuration.ConversationalReplyConfigurationService(
+                preferences, admission, native.Audit);
+            configuration.Observe();
+            typeof(MainViewModel).GetField("conversationalReplies",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(main, configuration);
+            var target = model.SelectedSessionRecord!;
+            var selected = true;
+            main.BindEvidenceVoiceSelection(() => new(target, () => selected && model.SelectedSessionRecord == target));
+            var owner = new SessionsPresentationOwner(model, main);
+            var window = new SessionsWindow(model, owner);
+            window.Show();
+            try
+            {
+                async Task Say(string phrase)
+                {
+                    var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                    {
+                        if (string.Equals(args.PropertyName, nameof(main.Transcript), StringComparison.Ordinal)
+                            && (main.Transcript.StartsWith("Readback complete", StringComparison.Ordinal)
+                                || main.Transcript.StartsWith("Memory suggestion", StringComparison.Ordinal)
+                                || main.Transcript.StartsWith("This exact Session", StringComparison.Ordinal)))
+                        { completed.TrySetResult(); }
+                    }
+                    main.PropertyChanged += Changed;
+                    try
+                    {
+                        await main.BeginPushToTalkAsync();
+                        await main.EndPushToTalkAsync();
+                        native.Voice.PublishTranscript(main.AssistantName + ", " + phrase);
+                        await completed.Task.WaitAsync(TimeSpan.FromSeconds(20), storage.Token);
+                    }
+                    finally { main.PropertyChanged -= Changed; }
+                }
+                await Say("review memory suggestion");
+                model.ModelMemoryProposalDescription.Should().Contain("Prefer short answers.").And.Contain(answer.Body);
+                speech.Texts.Should().ContainSingle().Which.Should().Contain("latest answer")
+                    .And.Contain("ResponsePreference").And.Contain("Session only")
+                    .And.Contain("Accept alone saves nothing").And.Contain("without granting use")
+                    .And.NotContain("Prefer short answers.").And.NotContain(answer.Body);
+                storage.Count("reviewed_memory").Should().Be(0);
+                await Say("accept memory suggestion");
+                model.CanAdmitModelMemoryProposal.Should().BeTrue();
+                storage.Count("reviewed_memory").Should().Be(0);
+                switch (decision)
+                {
+                    case "refresh": await model.ReadConversationAsync(); break;
+                    case "selection": selected = false; break;
+                    case "close": owner.Revoke(); break;
+                    case "latest":
+                        composed.Audit.ExpectedOrigin = RequestOrigin.LocalUi;
+                        model.ComposerBody = "Another memory proposal.";
+                        await model.SubmitConversationAsync();
+                        composed.Audit.ExpectedOrigin = RequestOrigin.ActivatedVoice;
+                        break;
+                }
+                await Say(decision is "reject" ? "reject memory suggestion" : "save memory suggestion");
+                storage.Count("reviewed_memory").Should().Be(decision is "save" ? 1 : 0);
+                if (decision is "save")
+                {
+                    var row = (await composed.Memories.ExecuteAsync(
+                        new(MemoryCommandOperation.List, target.Authority.SessionId.Value),
+                        RequestOrigin.ActivatedVoice, () => true, storage.Token)).Memories.Single();
+                    row.Scope.Should().Be(MemoryScope.Session(target.Authority.SessionId));
+                    row.Review.Should().Be(MemoryReviewState.Admitted);
+                    var inspected = await composed.Memories.ExecuteAsync(
+                        new(MemoryCommandOperation.Inspect, target.Authority.SessionId.Value, row.Id, row.Revision),
+                        RequestOrigin.ActivatedVoice, () => true, storage.Token);
+                    inspected.Inspected!.Lineage.Request.Should().Be(answer.Request);
+                }
+                speech.Texts.Should().OnlyContain(text => !text.Contains("Prefer short answers.", StringComparison.Ordinal));
+                storage.Count("scoped_grants").Should().Be(0);
+                adapter.Calls.Should().Be(decision is "latest" ? 2 : 1);
+            }
+            finally { owner.Revoke(); }
+        });
+    }
 
     [Theory]
     [InlineData(false, false)]

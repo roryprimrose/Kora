@@ -230,6 +230,9 @@ After a genuine ASSISTANT completion, explicitly read the conversation and choos
 This records the canonical bytes handed to the admitted local adapter, not provider delivery, processing or reasoning. Instruction current availability is always **Unknown**: no instruction file, catalogue or body is read. Complete original capture does not mean all current sources are retained or usable; history and memory availability are separate metadata-only observations
 ([projection](../src/Kora.Core/Conversation/AnswerContextInspection.cs)).
 
+You can also say **"\<assistant name\>, show answer context"** after selecting a conversation in Sessions and reading its answers. Kora reads back the conversation name, then opens the same inspector for the latest genuine answer on that page. It never speaks the inspector's contents. No selection, no answer, a changed page or selection, or unavailable private speech playback refuses the voice route
+([voice route](../src/Kora/SessionsWindowController.AnswerContextVoice.cs)).
+
 **Back to conversation** returns to the exact answer without submitting or changing unsent input. Changed answer/source availability or lost privacy retires the existing inspector. Legacy and unsupported answers remain **Unknown / not recorded**. Inspection grants no source use, renews no retention/activity and preserves independent memory and definition lifetimes
 ([inspection contract](../Design/Interaction_And_Sessions.md#retained-answer-context-handoff-inspection)).
 

@@ -32,6 +32,7 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
         ("show me the detailed results", WorkspaceSurfaceTarget.Details),
         ("show detailed results", WorkspaceSurfaceTarget.Details),
         ("show details", WorkspaceSurfaceTarget.Details),
+        ("show answer context", WorkspaceSurfaceTarget.AnswerContext),
         ("hide details", WorkspaceSurfaceTarget.HideDetails),
         ("show session logs", WorkspaceSurfaceTarget.SessionLogs),
         ("show session audit", WorkspaceSurfaceTarget.SessionAudit),
@@ -110,6 +111,7 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
             && !normalized.StartsWith("show me the detailed results", StringComparison.Ordinal)
             && !normalized.StartsWith("show detailed results", StringComparison.Ordinal)
             && !normalized.StartsWith("show details", StringComparison.Ordinal)
+            && !normalized.StartsWith("show answer context", StringComparison.Ordinal)
             && !normalized.StartsWith("hide details", StringComparison.Ordinal)
             && !normalized.StartsWith("show session logs", StringComparison.Ordinal)
             && !normalized.StartsWith("show session audit", StringComparison.Ordinal)

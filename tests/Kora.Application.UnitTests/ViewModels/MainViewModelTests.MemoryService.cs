@@ -94,6 +94,7 @@ public sealed partial class MainViewModelTests
     {
         internal bool MemoryEnabled { get; init; }
         internal Action? BeforeMemoryRead { get; set; }
+        internal ImmutableArray<MemoryRecord> MemoryRows { get; set; } = [];
         private readonly HostId<DeviceProfileIdentity> memoryProfile = new(Guid.NewGuid());
         public bool IsCurrentHost => true;
         public ValueTask<MemoryBoundary> ReadMemoryBoundaryAsync(HostRequest request, long controlRevision, CancellationToken token) =>
@@ -103,9 +104,14 @@ public sealed partial class MainViewModelTests
             Func<ImmutableArray<MemoryRecord>, MemoryStorageCommit> transition, Func<bool> admitted, CancellationToken token)
         {
             BeforeMemoryRead?.Invoke();
-            admitted().Should().BeTrue();
+            if (!admitted()) { throw new InvalidOperationException("Memory admission changed before the test transaction."); }
             token.ThrowIfCancellationRequested();
-            return ValueTask.FromResult(transition([]).Result);
+            var commit = transition(MemoryRows);
+            if (commit.Replacement is { } replacement)
+            {
+                MemoryRows = [.. MemoryRows.Where(row => row.Id != replacement.Id), replacement];
+            }
+            return ValueTask.FromResult(commit.Result);
         }
     }
 }

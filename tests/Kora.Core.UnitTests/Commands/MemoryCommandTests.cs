@@ -12,6 +12,42 @@ public sealed class MemoryCommandTests
     private const string Target = Session + " " + Memory + " 4";
 
     [Theory]
+    [InlineData("memory list selected", MemoryCommandOperation.List, null)]
+    [InlineData("memory propose selected Decision \"private value\"", MemoryCommandOperation.Propose, null)]
+    [InlineData("memory inspect 2", MemoryCommandOperation.Inspect, 2)]
+    [InlineData("memory review 2 accept", MemoryCommandOperation.Review, 2)]
+    [InlineData("memory review 2 reject", MemoryCommandOperation.Review, 2)]
+    [InlineData("memory admit 2", MemoryCommandOperation.Admit, 2)]
+    [InlineData("memory edit 2 Decision \"private value\"", MemoryCommandOperation.Edit, 2)]
+    [InlineData("memory disable 2", MemoryCommandOperation.Disable, 2)]
+    [InlineData("memory forget 2", MemoryCommandOperation.Forget, 2)]
+    public void SelectedAndNumberedFormsCarryOnlyUnresolvedSelectors(string input, MemoryCommandOperation operation, int? number)
+    {
+        var command = MemoryCommand.Parse("Nova, " + input, "Nova")!;
+        command.Operation.Should().Be(operation);
+        command.SessionId.Should().BeNull();
+        command.MemoryId.Should().BeNull();
+        command.Revision.Should().Be(0);
+        command.RowNumber.Should().Be(number);
+        command.UseSelectedTarget.Should().Be(number is null);
+        command.ActivationPrefixed.Should().BeTrue();
+        command.IsSelectedChoice.Should().BeTrue();
+        if (operation is MemoryCommandOperation.Edit or MemoryCommandOperation.Propose)
+        { command.Candidate.Should().Be(new MemoryCandidate(MemoryContentClass.Decision, "private value")); }
+    }
+
+    [Theory]
+    [InlineData("confirm memory choice", true)]
+    [InlineData("cancel memory choice", false)]
+    public void ExactChoiceRepliesRemainInMemoryDispatch(string input, bool confirm)
+    {
+        var command = MemoryCommand.Parse(input, "Kora")!;
+        command.ConfirmChoice.Should().Be(confirm);
+        command.CancelChoice.Should().Be(!confirm);
+        command.ActivationPrefixed.Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("memory help", MemoryCommandOperation.Help)]
     [InlineData("list memories", MemoryCommandOperation.Help)]
     [InlineData("memory list " + Session, MemoryCommandOperation.List)]
@@ -41,6 +77,24 @@ public sealed class MemoryCommandTests
 
     [Theory]
     [InlineData("memory list")]
+    [InlineData("memory list 1")]
+    [InlineData("memory inspect 0")]
+    [InlineData("memory inspect -1")]
+    [InlineData("memory inspect +1")]
+    [InlineData("memory inspect 99999999999999999")]
+    [InlineData("memory inspect 1 extra")]
+    [InlineData("memory inspect 1 \"value\"")]
+    [InlineData("memory inspect selected")]
+    [InlineData("memory list selected extra")]
+    [InlineData("memory list selected \"value\"")]
+    [InlineData("memory review 1 yes")]
+    [InlineData("memory review 1 accept \"value\"")]
+    [InlineData("memory edit 1 Decision")]
+    [InlineData("memory edit 1 Credential \"secret\"")]
+    [InlineData("memory propose selected Credential \"secret\"")]
+    [InlineData("memory propose selected Decision")]
+    [InlineData("confirm memory choice extra")]
+    [InlineData("cancel memory choice extra")]
     [InlineData("memory list profile")]
     [InlineData("memory list " + Session + " \"value\"")]
     [InlineData("memory list 00000000-0000-0000-0000-000000000000")]

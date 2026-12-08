@@ -17,7 +17,9 @@ public sealed partial class MainViewModel
         {
             service.ClearVolatile();
             ClearMemoryCommandDraft();
+            ClearSelectedMemoryChoice();
         };
+        ClearSelectedMemoryChoice();
     }
 
     private void ClearMemoryCommandDraft()
@@ -31,6 +33,7 @@ public sealed partial class MainViewModel
         ClearMemoryCommandDraft();
         if (command.Operation == MemoryCommandOperation.Invalid)
         {
+            ClearSelectedMemoryChoice();
             ShowInformation("Memory command not accepted.", command.Error!);
             return;
         }
@@ -43,6 +46,12 @@ public sealed partial class MainViewModel
             }
             return;
         }
+        if (command.IsSelectedChoice)
+        {
+            await ExecuteSelectedMemoryChoiceAsync(command, initiator);
+            return;
+        }
+        ClearSelectedMemoryChoice();
         var origin = initiator switch
         {
             SecurityAuditInitiator.VoiceCommand => RequestOrigin.ActivatedVoice,

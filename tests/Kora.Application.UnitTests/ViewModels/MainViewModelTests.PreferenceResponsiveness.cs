@@ -1,5 +1,7 @@
 ﻿using AwesomeAssertions;
 
+using System.Diagnostics;
+
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Voice;
@@ -8,6 +10,48 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task PreferenceDrainPublishesItsOwnerBeforeCallbacksAndJoinsReentrantChanges()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await using var lifetime = fixture.ViewModel;
+        var entered = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var token = TestContext.Current.CancellationToken;
+        var observed = 0;
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => string.Equals(source.Name, "Kora.Application", StringComparison.Ordinal),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStarted = activity =>
+            {
+                if (!string.Equals(activity.OperationName, "storage.commit", StringComparison.Ordinal)
+                    || Interlocked.Exchange(ref observed, 1) != 0) { return; }
+                entered.SetResult(fixture.ViewModel.PreferenceUpdate);
+                release.Wait(token);
+            },
+        };
+        ActivitySource.AddActivityListener(listener);
+        var enqueue = Task.Run(() => fixture.ViewModel.QueuePresencePosition(new(10, 20)), token);
+        Task owner;
+        try
+        {
+            owner = await entered.Task.WaitAsync(token);
+            owner.IsCompleted.Should().BeFalse("the drain must publish its join task before invoking external callbacks");
+            fixture.ViewModel.QueueResponseWindowPosition(new(30, 40));
+            fixture.ViewModel.QueueResponseWindowPosition(new(50, 60));
+            fixture.ViewModel.PreferenceUpdate.Should().BeSameAs(owner);
+        }
+        finally { release.Set(); }
+        await enqueue.WaitAsync(token);
+        await owner.WaitAsync(token);
+
+        fixture.AppearancePreferences.SavedPresencePosition.Should().Be(new PresencePosition(10, 20));
+        fixture.AppearancePreferences.SavedResponseWindowSettings.Should().Be(ResponseWindowSettings.Default with { Position = new(50, 60) });
+        fixture.Audit.Events.Where(audit => string.Equals(audit.ActionId, "configuration.response-window", StringComparison.Ordinal)
+            && audit.Outcome == SecurityAuditOutcome.Succeeded).Should().ContainSingle();
+    }
+
     [Fact]
     public async Task StalledPlacementCommitYieldsAndKeepsOnlyTheLatestQueuedPositionWithoutLosingWindowOptions()
     {

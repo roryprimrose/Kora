@@ -69,9 +69,19 @@ public sealed partial class MainViewModel
             ClearAttachmentRemovalVoiceReview();
             var capture = attachmentRemovalVoiceTarget;
             if (capture is null) { Transcript = refused; return; }
-            bool Admitted() => Eligible() && binding == Interlocked.Read(ref attachmentRemovalVoiceBinding);
+            SessionSelectedTarget? selection = null;
+            bool Admitted() => Eligible() && binding == Interlocked.Read(ref attachmentRemovalVoiceBinding)
+                && (selection is null || selection.IsCurrent());
+            if (command.UseSelectedTarget)
+            {
+                selection = CaptureSessionSelectedTarget(Eligible);
+                command = command with { SessionId = selection.Target.Authority.SessionId.Value, UseSelectedTarget = false };
+                await SpeakExactQuestionAsync(selection.Readback, Admitted, CancellationToken.None);
+                if (!Admitted()) { Transcript = refused; return; }
+            }
             var exact = await capture(new(command.SessionId), Admitted, CancellationToken.None);
-            bool Current() => Admitted() && exact.Exact.Removal.Session.Value == command.SessionId && exact.IsCurrent();
+            bool Current() => Admitted() && exact.Exact.Removal.Session.Value == command.SessionId && exact.IsCurrent()
+                && (selection is null || exact.Exact.Target == selection.Target);
             var metadata = exact.Exact;
             var name = metadata.Target.Metadata?.Name.Value ?? SessionName.Default;
             var retentionState = metadata.Removal.ReplacementCopyVerificationPending || metadata.Removal.ReplacementSwapUnconfirmed

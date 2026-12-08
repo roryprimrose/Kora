@@ -3,6 +3,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia;
+using Avalonia.Controls.Templates;
+using System.ComponentModel;
 
 namespace Kora;
 
@@ -10,6 +12,7 @@ internal sealed partial class ModelHistoryContextView : UserControl, IDisposable
 {
     private readonly SessionsViewModel model;
     private readonly SessionContextReviewPresentation presentation;
+    private readonly PropertyChangedEventHandler synchronizeSelection;
     internal event EventHandler? CloseRequested;
     internal void Show() => presentation.Show();
     internal void Activate() => presentation.Show();
@@ -24,9 +27,31 @@ internal sealed partial class ModelHistoryContextView : UserControl, IDisposable
         DataContext = model;
         presentation = new(this, owner, model, () => model.HasModelHistoryContext,
             model.ClearHistoryContext, "Review context for the original question");
+        Sources.ItemTemplate = new FuncDataTemplate<SessionsViewModel.HistoryContextCandidate>((item, _) =>
+            new TextBlock { Text = item is null ? string.Empty : (model.HistoryContextCandidates.ToList().IndexOf(item) + 1)
+                + ". " + item.Role + " - Earlier message " + item.Sequence + "\n" + item.Body,
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var synchronizing = false;
         SizeChanged += (_, _) => ReviewLayout.Height = Math.Max(500, Bounds.Height - 24);
-        Sources.SelectionChanged += (_, _) => model.SelectHistoryContext(
-            Sources.SelectedItems?.OfType<SessionsViewModel.HistoryContextCandidate>() ?? []);
+        Sources.SelectionChanged += (_, _) =>
+        {
+            if (!synchronizing) { model.SelectHistoryContext(Sources.SelectedItems?.OfType<SessionsViewModel.HistoryContextCandidate>() ?? []); }
+        };
+        synchronizeSelection = (_, args) =>
+        {
+            if (!string.Equals(args.PropertyName, nameof(model.HistoryContextCandidates), StringComparison.Ordinal)) { return; }
+            synchronizing = true;
+            try
+            {
+                var selected = Sources.SelectedItems ?? throw new InvalidOperationException("The whole-history selection is unavailable.");
+                var rows = model.HistoryContextCandidates.Where(item => model.IsModelHistoryContextSelected(item)).ToArray();
+                if (selected.Cast<SessionsViewModel.HistoryContextCandidate>().SequenceEqual(rows)) { return; }
+                selected.Clear();
+                foreach (var row in rows) { selected.Add(row); }
+            }
+            finally { synchronizing = false; }
+        };
+        model.PropertyChanged += synchronizeSelection;
         CompleteReview.CopyingToClipboard += BlockReviewTransfer;
         CompleteReview.CuttingToClipboard += BlockReviewTransfer;
         CompleteReview.PastingFromClipboard += BlockReviewTransfer;
@@ -64,6 +89,7 @@ internal sealed partial class ModelHistoryContextView : UserControl, IDisposable
 
     public void Dispose()
     {
+        model.PropertyChanged -= synchronizeSelection;
         presentation.Dispose();
         model.ClearHistoryContext();
         DataContext = null;

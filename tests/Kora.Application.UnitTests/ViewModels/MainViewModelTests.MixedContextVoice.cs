@@ -12,10 +12,13 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
-    [InlineData("confirm context answer", 1)]
-    [InlineData("cancel context answer", 0)]
-    [InlineData("yes", 0)]
-    public async Task MixedContextReadbackRequiresExactReplyAndNeverSpeaksTheQuestion(string reply, int expected)
+    [InlineData("context answer open", "confirm context answer", 1)]
+    [InlineData("context answer open", "cancel context answer", 0)]
+    [InlineData("context answer open", "yes", 0)]
+    [InlineData("context advisory open", "confirm context answer", 1)]
+    [InlineData("context advisory open", "cancel context answer", 0)]
+    [InlineData("context advisory open", "yes", 0)]
+    public async Task MixedContextReadbackRequiresExactReplyAndNeverSpeaksTheQuestion(string opening, string reply, int expected)
     {
         var f = await AutomaticConfirmationHost();
         await using var main = f.ViewModel;
@@ -25,6 +28,7 @@ public sealed partial class MainViewModelTests
         var retired = false;
         main.MixedContextVoiceRequested += capture =>
         {
+            capture.OpeningOperation.Should().Be(opening is "context advisory open" ? Operation.AdvisoryOpen : Operation.Open);
             capture.TryBind(() => !retired, command =>
             {
                 HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
@@ -37,8 +41,8 @@ public sealed partial class MainViewModelTests
             capture.TryBind(static () => true, _ => throw new InvalidOperationException(), static () => { }).Should().BeFalse();
             return Task.FromResult(true);
         };
-        await f.RaiseActivatedTranscriptAsync("Nova, context answer open", 1);
-        main.Transcript.Should().Contain("Context selection opened");
+        await f.RaiseActivatedTranscriptAsync("Nova, " + opening, 1);
+        main.Transcript.Should().Contain(opening is "context advisory open" ? "Advisory context selection opened" : "Context selection opened");
         await f.RaiseActivatedTranscriptAsync("Nova, context question  PRIVATE_QUESTION  ", 1);
         f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = reply;
         await f.RaiseActivatedTranscriptAsync("Nova, review context answer", 1);

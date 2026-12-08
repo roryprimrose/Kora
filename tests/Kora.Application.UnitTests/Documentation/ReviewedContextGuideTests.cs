@@ -34,5 +34,8 @@ public sealed class ReviewedContextGuideTests
             .And.Contain("omit context item <n>").And.Contain("cannot be confirmed by voice")
             .And.Contain("never speaks source bodies or your question")
             .And.Contain("installed and running").And.NotContain("outside explicitly admitted evaluation");
+        page.Markdown.Should().Contain("context advisory open").And.Contain("original channel")
+            .And.Contain("original 60-second binding").And.Contain("An answer is not guaranteed")
+            .And.NotContain("There is no spoken ordinal shortcut");
     }
 }

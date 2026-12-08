@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Kora.Application.ViewModels;
+using Kora.Core.Commands;
 
 namespace Kora;
 
@@ -26,6 +27,8 @@ internal sealed partial class SessionsWindowController
     private async Task<bool> OnMixedContextVoiceAsync(MainViewModel.MixedContextVoiceCapture capture)
     {
         RetireMixedContextVoice();
+        if (capture.OpeningOperation is MixedContextVoiceCommand.OperationKind.AdvisoryOpen)
+        { return await OnModelHistoryContextVoiceAsync(capture); }
         var state = model;
         bool Admitted() => !disposed && ReferenceEquals(model, state) && capture.IsAdmitted
             && capture.Conversation.IsCurrent() && state?.SelectedSessionRecord == capture.Conversation.Target;
@@ -63,6 +66,53 @@ internal sealed partial class SessionsWindowController
         opened.Closed += (_, _) => Retire();
         opened.KeyDown += (_, args) => { if (args.Key == Key.Escape) { Retire(); args.Handled = true; } };
         if (!capture.TryBind(Current, command => state.ExecuteMixedContextVoiceAsync(command, Current), Retire))
+        { Retire(); return false; }
+        retireMixedContextVoice = Retire;
+        main.PropertyChanged += Revalidate;
+        state.PropertyChanged += Revalidate;
+        opened.Show();
+        if (!Current()) { Retire(); return false; }
+        return true;
+    }
+
+    private async Task<bool> OnModelHistoryContextVoiceAsync(MainViewModel.MixedContextVoiceCapture capture)
+    {
+        var state = model;
+        bool Admitted() => !disposed && ReferenceEquals(model, state) && capture.IsAdmitted
+            && capture.Conversation.IsCurrent() && state?.SelectedSessionRecord == capture.Conversation.Target;
+        if (!Admitted() || state is null) { return false; }
+        await state.OpenModelHistoryContextVoiceAsync(Admitted);
+        if (!Admitted()) { state.ClearHistoryContext(); return false; }
+        var source = state.CaptureModelHistoryContextVoiceCurrent();
+        var opened = new Window
+        {
+            Title = "Review context for the original question", Width = 780, Height = 780, ShowActivated = false,
+            DataContext = state,
+        };
+        var view = new ModelHistoryContextView(state, opened);
+        opened.Content = view;
+        var retired = false;
+        bool Current() => !retired && Admitted() && source();
+        void Retire()
+        {
+            if (retired) { return; }
+            retired = true;
+            main.PropertyChanged -= Revalidate;
+            state.PropertyChanged -= Revalidate;
+            view.Dispose();
+            opened.Content = null;
+            opened.DataContext = null;
+            opened.Close();
+            retireMixedContextVoice = null;
+        }
+        void Revalidate(object? sender, PropertyChangedEventArgs args)
+        {
+            if (!capture.HasAuthority || !source()) { Retire(); }
+        }
+        view.CloseRequested += (_, _) => Retire();
+        opened.Closed += (_, _) => Retire();
+        opened.KeyDown += (_, args) => { if (args.Key == Key.Escape) { Retire(); args.Handled = true; } };
+        if (!capture.TryBind(Current, command => state.ExecuteModelHistoryContextVoiceAsync(command, Current), Retire))
         { Retire(); return false; }
         retireMixedContextVoice = Retire;
         main.PropertyChanged += Revalidate;

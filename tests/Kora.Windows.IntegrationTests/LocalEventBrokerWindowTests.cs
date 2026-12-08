@@ -28,6 +28,97 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class LocalEventBrokerWindowTests
 {
+    [Theory]
+    [InlineData("selection")]
+    [InlineData("filter")]
+    [InlineData("session")]
+    [InlineData("hidden")]
+    [InlineData("host")]
+    [InlineData("expired")]
+    [InlineData("revision")]
+    public async Task SelectedEventVoiceChoiceCannotApplyAfterItsExactTargetRetires(string change)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Storage.InitializeAsync();
+            await WindowsSqliteTaskControlTests.WaitAsync(f.Storage);
+            await using var broker = f.Broker();
+            var viewer = f.Viewer(broker);
+            await viewer.RefreshAsync();
+            await viewer.SelectAsync(viewer.Sessions.Single());
+            var window = new SessionsWindow(viewer);
+            window.Show();
+            try
+            {
+                viewer.CaptureNoticeVoiceCommand(NoticeVoiceCommand.Operation.DismissSelectedEvent, () => true, () => true)
+                    .Should().BeNull("no exact notice has been selected");
+                viewer.SelectLocalEvent(viewer.LocalEvents.Single());
+                var notice = viewer.SelectedLocalEvent!.Event;
+                var target = viewer.CaptureNoticeVoiceCommand(NoticeVoiceCommand.Operation.DismissSelectedEvent, () => true, () => true)!;
+                target.Readback.Should().Contain("work question").And.Contain("Reject only this exact notice revision");
+                if (change is "selection")
+                {
+                    var row = viewer.SelectedLocalEvent;
+                    viewer.SelectLocalEvent(null);
+                    viewer.SelectLocalEvent(row);
+                }
+                if (change is "filter") { viewer.LocalEventCategoryFilter = LocalEventCategory.Failure; viewer.ClearLocalEventFilters(); }
+                if (change is "session") { await viewer.SelectAsync(null); }
+                if (change is "hidden") { window.Hide(); window.Show(); }
+                if (change is "expired") { f.Storage.Time.Now = notice.ExpiresAt; }
+                if (change is "revision")
+                {
+                    await broker.ExecuteAsync(new(LocalEventOperation.Defer, notice.Id, notice.Revision),
+                        RequestOrigin.LocalUi, () => true, f.Token);
+                }
+                var audits = f.Audits.Count;
+                var apply = () => target.ApplyAsync(RequestOrigin.ActivatedVoice, () => change is not "host");
+                await apply.Should().ThrowAsync<InvalidOperationException>();
+                f.Audits.Should().HaveCount(audits);
+                f.State.Load()!.Receipts.Should().NotContain(item => item.Disposition == LocalEventDisposition.Dismissed);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [WindowsFact]
+    public async Task SelectedEventVoiceChoiceRechecksSelectionDuringAuthoritativeRead()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Storage.InitializeAsync();
+            await WindowsSqliteTaskControlTests.WaitAsync(f.Storage);
+            var source = new PausedSource(f.Source());
+            await using var broker = new LocalEventBroker(source, f.State, f.Access, f.Storage.Time,
+                f, NullLogger<LocalEventBroker>.Instance);
+            var viewer = f.Viewer(broker);
+            await viewer.RefreshAsync();
+            await viewer.SelectAsync(viewer.Sessions.Single());
+            var window = new SessionsWindow(viewer);
+            window.Show();
+            try
+            {
+                viewer.SelectLocalEvent(viewer.LocalEvents.Single());
+                var target = viewer.CaptureNoticeVoiceCommand(NoticeVoiceCommand.Operation.DeferSelectedEvent, () => true, () => true)!;
+                var audits = f.Audits.Count;
+                var detail = viewer.Detail;
+                source.Pause = true;
+                var pending = target.ApplyAsync(RequestOrigin.ActivatedVoice, () => true);
+                await source.Entered.Task;
+                viewer.SelectLocalEvent(null);
+                source.Release.SetResult();
+                var finish = () => pending;
+                await finish.Should().ThrowAsync<InvalidOperationException>();
+                f.Audits.Should().HaveCount(audits);
+                viewer.Detail.Should().Be(detail, "no late notice detail may replace the existing session detail");
+                f.State.Load()!.Receipts.Should().NotContain(item => item.Disposition == LocalEventDisposition.Deferred);
+            }
+            finally { source.Release.TrySetResult(); window.Close(); }
+        });
+    }
+
     [WindowsFact]
     public async Task Native_delivery_preserves_focus_pending_questions_history_activity_and_exact_command_parity()
     {

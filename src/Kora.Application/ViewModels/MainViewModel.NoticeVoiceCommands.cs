@@ -74,13 +74,15 @@ public sealed partial class MainViewModel
             noticeChoice = null;
             var target = noticeVoiceCommands?.Invoke(command.Action.Value);
             if (target is null || !Admitted() || !target.IsCurrent()) { Transcript = refused; return; }
-            var text = target.Readback + (command.Action == NoticeVoiceCommand.Operation.ReadExactResult
+            var readOnly = command.Action is NoticeVoiceCommand.Operation.ReadExactResult
+                or NoticeVoiceCommand.Operation.ReviewSelectedEvent;
+            var text = target.Readback + (readOnly
                 ? string.Empty : " Say confirm notice choice to apply, or cancel notice choice.");
             Transcript = text;
             if (origin == RequestOrigin.ActivatedVoice)
             { await SpeakExactQuestionAsync(text, () => Admitted() && target.IsCurrent(), CancellationToken.None); }
             if (!Admitted() || !target.IsCurrent()) { Transcript = refused; return; }
-            if (command.Action == NoticeVoiceCommand.Operation.ReadExactResult)
+            if (readOnly)
             { Transcript = await target.ApplyAsync(origin, Admitted); }
             else
             {

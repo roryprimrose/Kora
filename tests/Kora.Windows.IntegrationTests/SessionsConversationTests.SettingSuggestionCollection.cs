@@ -269,6 +269,8 @@ public sealed partial class SessionsConversationTests
             Composed = new(Storage, adapter: Adapter);
             Native = new(Storage.Paths.LocalRoot);
             await Native.InitializeAsync(null, callState: Call, ordinaryDeadlineConfiguration: Deadline);
+            Native.Main.HostedModelsEnabled = true;
+            await Native.Main.PreferenceUpdate;
             AppearancePreferences = new(Native, NullLogger<LocalAppearancePreferences>.Instance);
             controller = new(Native.Main, Composed.Workspace, Native.Evidence, Composed.Access,
                 NullLogger<SessionsViewModel>.Instance, conversation: Composed.Conversation);

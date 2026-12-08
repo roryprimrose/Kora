@@ -419,6 +419,13 @@ lowercase D-format GUIDs. Typed input may use the current assistant-name prefix;
 activated voice requires it. `pending question help` shows constant syntax only,
 without reading a question or revealing current IDs.
 
+`open pending question selected` uses the exact conversation selected in Sessions, never a name match.
+With one pending question it focuses that question's existing native presenter; with several it reads a content-free numbered list, and `open pending question <number>` uses only that unchanged list.
+No selection, no question, an incomplete list or a changed selection/question refuses ([selected navigation](../src/Kora.Application/ViewModels/MainViewModel.PendingQuestionNavigation.cs)).
+
+For voice, prefix either form with the configured assistant name. Kora speaks the selected conversation's name before acting, never the question or its answers. Forbidden private speech refuses the spoken route.
+Selection/window/model replacement, privacy, ownership or presenter changes retire the numbered list; request `open pending question selected` again ([selection binding](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedTarget.cs), [navigation](../src/Kora.Application/ViewModels/MainViewModel.PendingQuestionNavigation.cs)).
+
 This focuses only the **same already-open native question window** for the exact
 currently host-owned admitted wait matching both IDs. The current production
 host owns at most one local-version question; Sessions and All work question
@@ -429,7 +436,7 @@ report unavailable. There is no latest-question fallback or historical recovery.
 Navigation preserves question/options, saved and unsaved answers, original
 expiry, revision and session generation. It does not answer, approve, cancel,
 resume, replay, submit work, select a session, replace a dirty composer, read
-question bodies from storage, refresh the source, speak or copy. Answer separately
+question bodies from storage, refresh the source or copy. The GUID form adds no spoken readback. Answer separately
 through the existing native one-shot controls. Protected calls refuse focus.
 Malformed reserved commands are refused before question-answer/model routing.
 The separate navigation status does not replace the transcript, current response,

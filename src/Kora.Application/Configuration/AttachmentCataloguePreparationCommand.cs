@@ -9,7 +9,8 @@ public sealed record AttachmentCataloguePreparationCommand(Guid? SessionId, bool
     private const string Prefix = "prepare attachment catalogue ";
     private const string SearchPhrase = "search attachment catalogue";
     public bool IsSearch { get; init; }
-    public const string Syntax = "prepare attachment catalogue <session-id> | search attachment catalogue | attachment catalogue help. "
+    public bool UseSelectedTarget { get; init; }
+    public const string Syntax = "prepare attachment catalogue selected | prepare attachment catalogue <session-id> | search attachment catalogue | attachment catalogue help. "
         + "Use one nonempty canonical lowercase D-format session ID. Preparation only: no I/O, search, count, "
         + "session selection, capture or read. Review all visible filters, which remain AND-composed, then explicitly Search. "
         + "Search uses only the open catalogue's visible filters; metadata results are displayed, never spoken.";
@@ -45,6 +46,8 @@ public sealed record AttachmentCataloguePreparationCommand(Guid? SessionId, bool
         { return new(null, false, activated) { IsSearch = true }; }
         if (!text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) { return Invalid(); }
         var id = text[Prefix.Length..];
+        if (string.Equals(id, "selected", StringComparison.OrdinalIgnoreCase))
+        { return new(null, false, activated) { UseSelectedTarget = true }; }
         return SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, id)
             ? new(Guid.ParseExact(id, "D"), false, activated) : Invalid();
     }

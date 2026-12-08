@@ -97,7 +97,9 @@ its old selection when it is no longer present. No matching session is selected
 or resumed automatically, and searching never reads conversation bodies.
 Separate memory-only unsent buffers remain attached to their original conversations.
 
-Session-list metadata searches in **Sessions/Chat** and **Session management** remain native-only, including Search, More/Next, Cancel and Clear. They are separate from [All work metadata voice search](windows-and-tray.md#all-work--attention-overview).
+With the search controls focused in one visible **Sessions/Chat** or **Session management** list, say `Kora, search session list`, `Kora, next session list search`, `Kora, cancel session list search` or `Kora, clear session list search` (use your configured assistant name). These use the visible search and filters; editing them stays on screen.
+Kora describes the effect before acting and speaks only a result count, never queries, names or results. Clearing an applied search closes its results and reloads the list; failure or cancellation may also reload it. The usual automatic selection may then open a conversation or start a new one. Clearing a search that has not been applied only clears it.
+Voice cannot cancel or clear an in-flight search started on screen: use **Cancel** on screen first. Missing, ambiguous or changed focus refuses without choosing another surface. These commands are separate from [All work metadata voice search](windows-and-tray.md#all-work--attention-overview) ([voice route](../src/Kora/SessionsViewModel.ListSearch.cs)).
 Keeping voice attribution during list recovery does not add voice commands for these controls ([search owner](../src/Kora/SessionsViewModel.ListSearch.cs), [reload owner](../src/Kora/SessionsViewModel.ListReload.cs)).
 
 The session list shows your conversations. Kora also keeps records of its own

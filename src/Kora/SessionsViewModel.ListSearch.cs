@@ -1,5 +1,10 @@
 using System.Globalization;
+using System.Diagnostics;
 
+using Kora.Application.Presentation;
+using Kora.Core.Commands;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -14,6 +19,7 @@ internal sealed partial class SessionsViewModel
     private bool listSearchMode;
     private bool listSearching;
     private long listSearchEpoch;
+    private RequestOrigin? listSearchOrigin;
 
     public IReadOnlyList<SessionListSearchKind> ListSearchKinds { get; } = Enum.GetValues<SessionListSearchKind>();
     public IReadOnlyList<SessionNameAvailability> ListNameAvailabilities { get; } = Enum.GetValues<SessionNameAvailability>();
@@ -82,23 +88,29 @@ internal sealed partial class SessionsViewModel
         Notify();
     }
 
-    public async Task SearchListAsync(bool next = false)
+    public Task SearchListAsync(bool next = false) => SearchListAsync(next, RequestOrigin.LocalUi, null);
+
+    private async Task SearchListAsync(bool next, RequestOrigin origin, IEnumerable<ActivityLink>? links,
+        Func<bool>? admitted = null)
     {
         if (!CanRead || refreshingWork) { return; }
         listSearching = true;
+        listSearchOrigin = origin;
         try
         {
-            await RunAsync(() => ReadListSearchAsync(next));
+            await RunAsync(() => ReadListSearchAsync(next, admitted), origin: origin, activityLinks: links);
         }
         finally
         {
+            listSearchOrigin = null;
             listSearching = false;
             NotifyListSearch();
         }
     }
 
-    private async Task ReadListSearchAsync(bool next)
+    private async Task ReadListSearchAsync(bool next, Func<bool>? admitted)
     {
+        if (admitted?.Invoke() == false) { throw new OperationCanceledException("List search voice admission changed."); }
         if (!await ProtectComposerAsync()) { return; }
         var cursor = next ? listSearch?.Next
             ?? throw new InvalidOperationException("No list continuation. Start a fresh Search.") : null;
@@ -116,7 +128,7 @@ internal sealed partial class SessionsViewModel
                 nameAvailability: query.NameAvailability);
             cancellation.Token.ThrowIfCancellationRequested();
             if (closed || epoch != listSearchEpoch || selection != selectionEpoch
-                || !access.CanInspect || admission != access.ControlRevision)
+                || !access.CanInspect || admission != access.ControlRevision || admitted?.Invoke() == false)
             {
                 throw new OperationCanceledException("The metadata query, selected subject or source changed. Start a fresh Search.");
             }
@@ -165,6 +177,83 @@ internal sealed partial class SessionsViewModel
             listNameAvailability = SessionNameAvailability.Any;
         }
     }
+
+    internal Func<bool> CaptureListSearchVoiceAdmission()
+        {
+            var epoch = listSearchEpoch;
+            var control = access.ControlRevision;
+            var selection = selectionEpoch;
+            var page = sessions;
+            var read = listSearchCancellation;
+            var searching = listSearching;
+            var mode = listSearchMode;
+            var order = listPageOrderRevision;
+            return () => !closed && access.CanInspect && control == access.ControlRevision && epoch == listSearchEpoch
+                && selection == selectionEpoch && ReferenceEquals(page, sessions) && ReferenceEquals(read, listSearchCancellation)
+                && searching == listSearching && mode == listSearchMode && order == listPageOrderRevision;
+        }
+
+        internal string? ListSearchVoiceUnavailableReason(SessionMetadataSearchVoiceCommand.Operation action, bool names)
+        {
+            if (action is SessionMetadataSearchVoiceCommand.Operation.Cancel or SessionMetadataSearchVoiceCommand.Operation.Clear
+                && listSearching && listSearchOrigin != RequestOrigin.ActivatedVoice)
+            { return "This search was started on screen. Use Cancel on screen before starting a voice search."; }
+            return action switch
+            {
+                SessionMetadataSearchVoiceCommand.Operation.Search when (names ? CanSearchSessionNames : CanSearchList) => null,
+                SessionMetadataSearchVoiceCommand.Operation.Next when (names ? CanNextSessionNameSearch : CanNextListSearch) => null,
+                SessionMetadataSearchVoiceCommand.Operation.Cancel when CanCancelListSearch => null,
+                SessionMetadataSearchVoiceCommand.Operation.Clear when CanEditListSearch => null,
+                _ => "That search action isn't available. Check the visible search controls before choosing an action.",
+            };
+        }
+
+        internal string ListSearchVoiceReadback(SessionMetadataSearchVoiceCommand.Operation action, string displayName) => action switch
+        {
+            SessionMetadataSearchVoiceCommand.Operation.Search or SessionMetadataSearchVoiceCommand.Operation.Next =>
+                (action == SessionMetadataSearchVoiceCommand.Operation.Search ? "Search" : "Continue searching")
+                + $" saved session metadata in the focused {displayName} using its visible search and filters. "
+                + "Matching rows are shown and none is opened. An open conversation that isn't in the results is closed; its unsent text is kept. "
+                + "If the search can't finish, the list may reload. The usual automatic selection may then open a conversation or start a new one.",
+            SessionMetadataSearchVoiceCommand.Operation.Cancel =>
+                "Cancel the running session list search. Its results are discarded. The list may reload, "
+                + "and the usual automatic selection may open a conversation or start a new one.",
+            _ => "Clear the session list search."
+                + (listSearchMode ? " Close the search results and reload the list. The usual automatic selection may then open a conversation or start a new one."
+                    : string.Empty),
+        };
+
+        internal async Task<SessionMetadataSearchVoiceTarget.Outcome?> ApplyListSearchVoiceAsync(
+            SessionMetadataSearchVoiceCommand.Operation action, bool names, RequestOrigin origin, Func<bool> admitted)
+        {
+            var current = HostActivity.RequireCurrent();
+            if (origin != RequestOrigin.ActivatedVoice || current.Request.Origin != origin)
+            { throw new InvalidOperationException("List search requires the live original voice channel."); }
+            if (!admitted() || ListSearchVoiceUnavailableReason(action, names) is not null) { return null; }
+            ActivityLink[] links = current.Activity is { } cause ? [new(cause.Context)] : [];
+            using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, origin),
+                HostActivityLayer.Desktop, HostOperation.Request, links);
+            switch (action)
+            {
+                case SessionMetadataSearchVoiceCommand.Operation.Cancel:
+                    CancelListSearch();
+                    break;
+                case SessionMetadataSearchVoiceCommand.Operation.Clear:
+                    ClearListSearch();
+                    break;
+                default:
+                    if (names) { PrepareSessionNameSearch(); }
+                    var epoch = listSearchEpoch;
+                    await SearchListAsync(action == SessionMetadataSearchVoiceCommand.Operation.Next, origin,
+                        activity.Activity is { } parent ? [new(parent.Context)] : links, admitted);
+                    if (!admitted() || epoch != listSearchEpoch || !listSearchMode || listSearch is null)
+                    { activity.Complete(HostOperationOutcome.Cancelled); return null; }
+                    activity.Complete(HostOperationOutcome.Completed);
+                    return new(listSearch.Records.Length);
+            }
+            activity.Complete(HostOperationOutcome.Completed);
+            return new();
+        }
 
     private void NotifyListSearch()
     {

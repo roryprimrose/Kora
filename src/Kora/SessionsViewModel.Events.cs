@@ -243,6 +243,11 @@ internal sealed partial class SessionsViewModel
         {
             throw new OperationCanceledException("Local event presentation changed; no late selection or details are admitted.");
         }
+        PresentLocalEventResult(operation, result);
+    });
+
+    private void PresentLocalEventResult(LocalEventOperation operation, LocalEventView result)
+    {
         if (result.Reason is LocalEventReason.SourceUnavailable or LocalEventReason.AdmissionChanged
             or LocalEventReason.Expired or LocalEventReason.ClockRollback)
         {
@@ -258,7 +263,7 @@ internal sealed partial class SessionsViewModel
         if (selectedEvent is null) { RetireLocalEventSelection(); }
         status = string.Empty;
         NotifyLocalEvents();
-    });
+    }
 
     private long ClearLocalEvents()
     {

@@ -36,9 +36,10 @@ public sealed partial record SessionCommand(
         + "session search <exact-id> [after <generation>:<snapshot>:<sequence>:<query-digest>] [limit <1-50>] \"<lexical query>\". "
         + "IDs use canonical D GUIDs; revisions use decimal integers. Names use NFC single-line Unicode, "
         + "at most 120 scalars/480 UTF-8 bytes. Inside quotes, double a quote to include it. "
-        + "No name, selected-window, delete, general executor or approval targeting. " + AttachmentSyntax + " " + RequestSyntax + " " + RetentionSyntax
+        + "No name, delete, general executor or approval targeting. Selected-conversation targeting is limited to the explicit selected disposition, stop-and-delete and retention-apply forms. " + AttachmentSyntax + " " + RequestSyntax + " " + RetentionSyntax
         + " " + SessionDispositionReviewCommand.Syntax + ". " + SessionDispositionReviewCommand.Boundary
-        + " " + SessionDispositionReviewCommand.StopAndDeleteSyntax + ". Separate native confirmation required; voice-origin compound deletion is unavailable."
+        + " " + SessionDispositionReviewCommand.StopAndDeleteSyntax + ". Separate exact confirmation required in the app or by policy-admitted voice."
+        + " " + SessionDispositionReviewCommand.SelectedSyntax + ". Select one conversation in Sessions; names are labels, never selectors."
         + " " + SessionQueueCancellationReviewCommand.Syntax + ". " + SessionQueueCancellationReviewCommand.Boundary
         + " " + ConversationDispatchSyntax + " " + PendingClearSyntax + " " + PermissionSyntax + " " + MetricsSyntax
         + " " + KnowledgeSourceSyntax;

@@ -19,6 +19,8 @@ public sealed partial class MainViewModelTests
     [InlineData("turn routine quiet off")]
     [InlineData("enable completion voice notices for this run")]
     [InlineData("turn off completion voice notices")]
+    [InlineData("dismiss selected event")]
+    [InlineData("defer selected event")]
     public async Task NoticeChoicesRequireCompletedReadbackAndSameChannelConfirmation(string command)
     {
         var f = await ReplyHostAsync();
@@ -46,6 +48,9 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("read exact result")]
+    [InlineData("review selected event")]
+    [InlineData("dismiss selected event")]
+    [InlineData("defer selected event")]
     [InlineData("quiet routine notices for this run")]
     public async Task TypedNoticeCommandsUseTheSameCapturedTargetWithoutSpeech(string command)
     {
@@ -61,10 +66,39 @@ public sealed partial class MainViewModelTests
             }), TimeProvider.System);
         f.ViewModel.IsChatCommand("Kora, " + command).Should().BeTrue();
         await f.RunAsync(command);
-        applied.Should().Be(command is "read exact result" ? 1 : 0);
+        applied.Should().Be(command is "read exact result" or "review selected event" ? 1 : 0);
         if (applied == 0) { await f.RunAsync("confirm notice choice"); }
         applied.Should().Be(1);
         f.TextToSpeech.SpokenText.Should().BeNullOrEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("review selected event")]
+    [InlineData("dismiss selected event")]
+    [InlineData("defer selected event")]
+    public async Task SelectedEventVoiceCommandsRequirePrivateCompletedReadback(string command)
+    {
+        var f = await ReplyHostAsync();
+        var applied = 0;
+        f.ViewModel.BindNoticeVoiceCommands(_ => new("Selected session: Exact. Content-free selected notice.",
+            () => true, (origin, current) =>
+            {
+                origin.Should().Be(RequestOrigin.ActivatedVoice);
+                current().Should().BeTrue();
+                f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                applied++;
+                return Task.FromResult("Selected notice reviewed.");
+            }), TimeProvider.System);
+        f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly;
+        await f.RaiseActivatedTranscriptAsync("Kora, " + command, 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm notice choice", 2);
+        applied.Should().Be(0);
+        f.ViewModel.DefaultResponseMode = ResponseOutputMode.Hybrid;
+        await f.RaiseActivatedTranscriptAsync("Kora, " + command, 3);
+        applied.Should().Be(command is "review selected event" ? 1 : 0);
+        if (applied == 0) { await f.RaiseActivatedTranscriptAsync("Kora, confirm notice choice", 4); }
+        applied.Should().Be(1);
         await f.ViewModel.DisposeAsync();
     }
 

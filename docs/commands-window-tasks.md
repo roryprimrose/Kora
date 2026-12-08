@@ -163,6 +163,11 @@ assistant-name prefix supported. Use **session help** for the full syntax:
 - `session get <exact-id> <event-id>` - One exact history event belonging to that session, or explicit unknown; never name lookup or replay
 - `session search <exact-id> [after <generation>:<snapshot>:<sequence>:<query-digest>] [limit <1-50>] "<query>"` - Passive lexical search of committed retained fields, exact receipt citations and explicit bounded-scan gaps/omissions
 
+Select one conversation in Sessions to use `session status selected`, `session done selected`, `session resume selected` or `session rename selected "<name>"`. Voice first reads back the conversation name, current state and proposed effect. Done, resume and rename then require a separate exact `confirm session lifecycle` or `cancel session lifecycle` within two minutes; generic yes is not confirmation.
+The confirmation rechecks the same selection, generation and metadata revision. Selection, owner, privacy, speech-policy or call changes refuse stale work; no name matching or replacement target is used. Lifecycle changes retain the existing idle-work and pending-question gates, scoped-grant and memory invalidation, and original-channel audit ([selected route](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
+`session history selected [next]` and `session search selected "<query>" [next]` show a private numbered page. Use `session get <number>` for one event from that page. Voice reads only the conversation name and a content-free disclosure notice, never history, search queries or retained event contents. Numbers and continuations refuse after selection, metadata, lifecycle or history-head changes; request a fresh first page. Exact GUID forms remain unchanged ([grammar](../src/Kora.Core/Commands/SessionCommand.cs), [private snapshot](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
 IDs must be nonempty canonical hyphenated GUIDs. Revisions are unsigned decimal
 integers (generation positive, metadata revision zero for absent legacy metadata).
 Copy the exact observation; a stale revision fails and requires a fresh request.

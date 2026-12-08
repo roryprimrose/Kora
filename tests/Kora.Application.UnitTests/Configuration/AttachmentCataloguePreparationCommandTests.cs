@@ -11,6 +11,18 @@ public sealed class AttachmentCataloguePreparationCommandTests
     private const string Id = "12345678-abcd-1234-abcd-123456789abc";
 
     [Theory]
+    [InlineData("Nova, prepare attachment catalogue selected", true)]
+    [InlineData("prepare attachment catalogue SELECTED", true)]
+    [InlineData("prepare attachment catalogue selected extra", false)]
+    public void SelectedPreparationCarriesNoInventedId(string text, bool selected)
+    {
+        var result = AttachmentCataloguePreparationCommand.Parse(text, "Nova")!;
+        result.UseSelectedTarget.Should().Be(selected);
+        result.SessionId.Should().BeNull();
+        result.IsSearch.Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("search attachment catalogue", "search", false)]
     [InlineData("Kora, SEARCH ATTACHMENT CATALOGUE", "Kora", true)]
     [InlineData("search attachment catalogue, search attachment catalogue", "search attachment catalogue", true)]

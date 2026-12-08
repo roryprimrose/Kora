@@ -17,6 +17,63 @@ public sealed partial class MainViewModelTests
     private const string PrepareCatalogue = "prepare attachment catalogue " + CatalogueSessionId;
 
     [Theory]
+    [InlineData(false, "success")]
+    [InlineData(true, "success")]
+    [InlineData(true, "missing")]
+    [InlineData(true, "speech")]
+    [InlineData(true, "changed-during-speech")]
+    [InlineData(true, "changed-after-speech")]
+    [InlineData(true, "changed-before-dispatch")]
+    [InlineData(true, "presenter-failure")]
+    [InlineData(true, "changed-in-presenter")]
+    public async Task SelectedCataloguePreparationReadsNameAndAuditsTheOriginalChannel(bool voice, string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var target = SelectedDispositionRow();
+        var current = true;
+        model.BindEvidenceVoiceSelection(() => boundary is "missing" ? null : new(target, () => current));
+        var presenter = new CataloguePreparationFake
+        {
+            Failure = boundary is "presenter-failure",
+            AfterPrepare = boundary is "changed-in-presenter" ? () => current = false : null,
+        };
+        model.BindAttachmentCataloguePreparation(presenter);
+        if (boundary is "speech") { model.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (boundary is "changed-during-speech") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        if (boundary is "changed-after-speech")
+        {
+            model.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(model.IsSpeaking) && !model.IsSpeaking) { current = false; }
+            };
+        }
+        if (boundary is "changed-before-dispatch") { f.Dispatcher.BeforeInvoke = () => current = false; }
+        if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, prepare attachment catalogue selected", 1); }
+        else { await f.RunAsync("prepare attachment catalogue selected"); }
+        presenter.Searches.Should().Be(0);
+        presenter.Ids.Should().HaveCount(boundary is "success" or "changed-in-presenter" ? 1 : 0);
+        if (boundary is "success")
+        {
+            presenter.Ids.Should().Equal(target.Authority.SessionId.Value);
+            presenter.Origins.Should().Equal(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            if (voice) { f.TextToSpeech.SpokenText.Should().Be("Selected conversation: Project conversation."); }
+            model.Transcript.Should().Contain("No search or read has run");
+        }
+        else { model.Transcript.Should().NotContain("filters are ready"); }
+        var events = f.Audit.Events.Where(item => item.ActionId is "attachment.catalogue.prepare").ToArray();
+        if (boundary is "success" or "presenter-failure" or "changed-in-presenter")
+        {
+            events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested,
+                boundary is "success" ? SecurityAuditOutcome.Succeeded
+                    : boundary is "changed-in-presenter" ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed);
+            events.Should().OnlyContain(item => item.Initiator ==
+                (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand));
+        }
+        else { events.Should().BeEmpty(); }
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

@@ -119,7 +119,6 @@ public sealed class SessionCommandTests
     [InlineData("session create\"name\"")]
     [InlineData("session create \"name\" \"other\"")]
     [InlineData("session delete " + Id)]
-    [InlineData("session status selected")]
     [InlineData("session status 00000000-0000-0000-0000-000000000000")]
     [InlineData("session status {12345678-1234-1234-1234-123456789012}")]
     [InlineData("session status " + Id + " extra")]
@@ -144,7 +143,6 @@ public sealed class SessionCommandTests
     [InlineData("session inspect " + Id + " approvals")]
     [InlineData("session status \"title\"")]
     [InlineData("session history \"title\"")]
-    [InlineData("session history selected")]
     [InlineData("session history " + Id + " limit 51")]
     [InlineData("session history " + Id + " after 2:10:11")]
     [InlineData("session history " + Id + " after")]
@@ -183,6 +181,14 @@ public sealed class SessionCommandTests
 
     [Theory]
     [InlineData("session inspect selected", SessionCommandOperation.Inspect)]
+    [InlineData("session status selected", SessionCommandOperation.Status)]
+    [InlineData("session done selected", SessionCommandOperation.Done)]
+    [InlineData("Nova, session resume selected", SessionCommandOperation.Resume)]
+    [InlineData("session rename selected \"New label\"", SessionCommandOperation.Rename)]
+    [InlineData("session history selected", SessionCommandOperation.History)]
+    [InlineData("session history selected next", SessionCommandOperation.History)]
+    [InlineData("session search selected \"query\"", SessionCommandOperation.HistorySearch)]
+    [InlineData("session search selected \"query\" next", SessionCommandOperation.HistorySearch)]
     [InlineData("Nova, session inspect selected tasks", SessionCommandOperation.Inspect)]
     [InlineData("session inspect selected questions", SessionCommandOperation.Inspect)]
     [InlineData("session source open selected", SessionCommandOperation.KnowledgeSourceOpen)]
@@ -198,6 +204,38 @@ public sealed class SessionCommandTests
         command.UseSelectedTarget.Should().BeTrue();
         command.SessionId.Should().BeNull();
         command.Generation.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("confirm session lifecycle", true)]
+    [InlineData("Nova, cancel session lifecycle", false)]
+    public void LifecycleDecisionsRequireHostHeldReview(string text, bool decision)
+    {
+        var command = SessionCommand.Parse(text, "Nova")!;
+        command.LifecycleDecision.Should().Be(decision);
+        command.SessionId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("session get 1", 1)]
+    [InlineData("Nova, session get 25", 25)]
+    public void HistoryNumbersRequireHostSnapshot(string text, int number)
+    {
+        var command = SessionCommand.Parse(text, "Nova")!;
+        command.HistoryNumber.Should().Be(number);
+        command.HistoryEventId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("session history selected next", null)]
+    [InlineData("session search selected \"one \"\"quoted\"\" word\" next", "one \"quoted\" word")]
+    public void SelectedHistoryContinuationPreservesQuery(string text, string? query)
+    {
+        var command = SessionCommand.Parse(text, "Nova")!;
+        command.NextSelectedPage.Should().BeTrue();
+        command.HistoryQuery.Should().Be(query);
+        command.HistoryCursor.Should().BeNull();
+        command.HistorySearchCursor.Should().BeNull();
     }
 
     [Theory]
@@ -230,6 +268,18 @@ public sealed class SessionCommandTests
     [InlineData("task unknown 1")]
     [InlineData("task cancel 1 extra")]
     [InlineData("confirm task cancel\n")]
+    [InlineData("confirm session lifecycle\n")]
+    [InlineData("session done selected 1")]
+    [InlineData("session resume selected \"name\"")]
+    [InlineData("session rename selected")]
+    [InlineData("session history selected previous")]
+    [InlineData("session history selected next extra")]
+    [InlineData("session search selected")]
+    [InlineData("session search selected \"\"")]
+    [InlineData("session search selected \"word\" next extra")]
+    [InlineData("session get 0")]
+    [InlineData("session get 26")]
+    [InlineData("session get 01")]
     public void SelectedAndNumberedMalformedFormsFailClosed(string input) =>
         SessionCommand.Parse(input, "Nova")!.Operation.Should().Be(SessionCommandOperation.Invalid);
 

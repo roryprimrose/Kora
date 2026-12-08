@@ -53,6 +53,9 @@ grants no ownership, read authority or proof a retained copy exists. Native
 focus/preparation must acknowledge the original private host request; stale,
 unbound or unavailable presentation refuses, never falls back to Browse.
 
+`prepare attachment catalogue selected` instead prepares the exact conversation currently selected in Sessions. Activated voice requires the configured assistant-name prefix and a permitted spoken conversation-name readback.
+No selection or a selection change refuses; names are never matched. It still only prepares the filter, not a search, attachment inspection or catalogue-row Open ([preparation](../src/Kora.Application/ViewModels/MainViewModel.AttachmentCataloguePreparation.cs)).
+
 Open **Sessions**, select the exact Active session, then **Attach text file to this exact Session**. A trusted native picker opens only metadata; review canonical path/native identity, source and host session, bytes/time, fixed limits and local durable retention/copy disclosure. **Confirm: capture and retain this exact file for this Session** is separate persistence consent, not the existing volatile preview confirmation.
 
 One immutable UTF-8 `.txt`/`.md`/`.markdown` file per session; maximum 262,144 original bytes including BOM; sixteen retained files across the private profile; no eviction or silent overwrite. Attach refuses a second file. No typed/voice/model attachment path or confirmation command is delivered.
@@ -92,6 +95,8 @@ qualification is claimed. See the [source-bound route and evidence](../Design/Fi
 Removal reviews the exact session/generation, source/revision/item/digest, storage revision and all owned copies, then requires **Confirm: Remove attachment and Kora copies**. Native use is revoked before secure SQLite body/free-page removal and committed-journal verification. Live/Unknown work and uninventoried copies hold completion; inspect durable state after uncertainty. Original files and unrelated/kept sessions/Perpetual grants remain unchanged.
 
 With current-name activation, say `attachment removal review <session-id>`, then separately `attachment removal confirm <session-id>` or `attachment removal cancel <session-id>` using the same complete nonempty D GUID ([exact grammar](../src/Kora.Core/Commands/AttachmentRemovalVoiceCommand.cs)).
+Alternatively, `attachment removal review selected` uses the exact conversation selected in Sessions and speaks its name before opening the same single-attachment review. No selection, changed selection or no single retained attachment refuses.
+The existing metadata readback and separate exact-session confirmation remain unchanged; changing selection also retires that review ([selected review](../src/Kora.Application/ViewModels/MainViewModel.AttachmentRemovalVoice.cs)).
 The same removal view opens. Spoken readback gives the conversation name, media type, stored bytes, retained/held status, revocation and deletion of Kora-owned copies, unchanged original file, and no undo. It never reads attachment content, full paths or digests.
 The review is single-use and expires after two minutes. Generic yes, a different session, changed attachment/revision/inventory, privacy/ownership/control changes, forbidden speech, or a protected call without spoken approvals refuse. Voice confirmation retains voice authority and audit; capture, picker completion and replacement remain native-only ([review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.AttachmentRemovalVoice.cs), [copy-removal admission](../src/Kora.Application/Hosting/SessionFileAttachmentService.cs)).
 

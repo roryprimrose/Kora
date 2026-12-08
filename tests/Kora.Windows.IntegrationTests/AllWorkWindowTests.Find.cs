@@ -8,6 +8,7 @@ using AwesomeAssertions;
 
 using Kora.Application.Hosting;
 using Kora.Core.Context;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Audio;
@@ -19,6 +20,75 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AllWorkWindowTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ActivatedFindUsesOnlyTheFocusedCurrentAllWorkDetails(bool hosted) => HeadlessSession.RunAsync(async () =>
+    {
+        var speech = new ExternalBrowserTests.BrowserSpeech();
+        using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+        { SpeechOverride = speech };
+        await native.InitializeAsync();
+        await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+        using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence, native.Access,
+            NullLogger<SessionsViewModel>.Instance);
+        await using var controller = new AllWorkWindowController(native.Main, native.Sessions, native.Access,
+            NullLogger<AllWorkViewModel>.Instance, sessions);
+        var shell = new Window { Width = 1000, Height = 1000 };
+        AllWorkWindow? standalone = null;
+        using var opened = Window.WindowOpenedEvent.AddClassHandler<AllWorkWindow>((window, _) => standalone = window);
+        if (hosted)
+        {
+            controller.BindWorkbench(() => shell, view => { shell.Content = view; shell.Show(); });
+        }
+        controller.Open();
+        var owner = hosted ? shell : standalone!;
+        var view = (AllWorkView)owner.Content!;
+        var model = controller.CurrentModel!;
+        try
+        {
+            HeadlessSession.SetActivation(owner, true);
+            model.QueryKind = SessionListSearchKind.ExactId;
+            model.QueryText = native.LifecycleTarget!.SessionId.Value.ToString("D");
+            await model.RefreshAsync();
+            model.Select(model.Records.Single());
+            var row = model.SelectedRecord;
+            var details = model.SelectedDetails;
+            var query = view.FindControl<TextBox>("DetailsFindQuery")!;
+            var match = view.FindControl<Kora.Controls.NamedTextBlock>("DetailsFindMatch")!;
+            query.Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text  | ");
+            model.FindStatus.Should().Contain("selected 1 of");
+            match.IsFocused.Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
+            model.FindStatus.Should().Contain("selected 2 of");
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find previous match");
+            model.FindStatus.Should().Contain("selected 1 of");
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "clear find");
+            model.FindQuery.Should().BeEmpty();
+            match.Text.Should().BeEmpty();
+            view.FindControl<TextBox>("MetadataQuery")!.Focus().Should().BeTrue();
+            await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find text private-not-a-query");
+            native.Main.Transcript.Should().StartWith("Literal Find refused");
+            model.FindQuery.Should().BeEmpty();
+            model.SelectedRecord.Should().BeSameAs(row);
+            model.SelectedDetails.Should().BeSameAs(details);
+            model.Select(row);
+            query.Focus().Should().BeTrue();
+            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text Exact");
+            match.Text.Should().Be("Exact");
+            speech.Text.Should().NotContain("Exact").And.NotContain("private-not-a-query");
+            model.Revoke();
+            await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find next match");
+            native.Main.Transcript.Should().StartWith("Literal Find refused");
+            model.FindQuery.Should().BeEmpty();
+            model.FindMatch.Should().BeEmpty();
+            controller.Dispose();
+            view.IsKeyboardFocusWithin.Should().BeFalse();
+        }
+        finally { owner.Close(); shell.Close(); }
+    });
+
     [WindowsFact]
     public async Task FindOnlySearchesDisplayedSelectedMetadataWithCountedNativeKeysAndNoAuthority()
     {

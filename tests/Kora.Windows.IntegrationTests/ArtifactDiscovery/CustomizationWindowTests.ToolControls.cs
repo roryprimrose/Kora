@@ -10,6 +10,7 @@ using Kora.Application.Hosting;
 using Kora.Core.Artifacts;
 using Kora.Core.Customizations;
 using Kora.Core.Mcp;
+using Kora.Core.Hosting;
 using Kora.Definitions.Artifacts;
 using Kora.NativeUxFixture;
 using Kora.Windows.Artifacts;
@@ -20,13 +21,22 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 
 public sealed partial class CustomizationWindowTests
 {
-    [Fact]
-    public async Task BuiltInControlsSaveReviewedChoicesAndParentSuppressionWithoutChangingDefinitionDraftOrSourceVeto()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuiltInControlsSaveReviewedChoicesAndParentSuppressionWithoutChangingDefinitionDraftOrSourceVeto(bool voice)
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            var speech = new SelectedSourceSpeech();
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: voice)
+                { SpeechOverride = voice ? speech : null };
             await fixture.InitializeAsync();
+            if (voice)
+            {
+                fixture.Main.BindVoiceOwnershipGate(static () => true);
+                await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => fixture.Main.SetVoiceConsentAsync(true));
+            }
             await using var admission = new InstructionControlAdmission(fixture.Interactions, fixture.Interactions, new HostTaskCoordinator(fixture.Tasks));
             var profile = Path.Combine(fixture.LocalRoot, "tool-controls-profile");
             var store = new WindowsCustomizationStore(fixture, profile, Path.Combine(fixture.LocalRoot, "tool-controls-user"));
@@ -68,8 +78,20 @@ public sealed partial class CustomizationWindowTests
             dialog.GetLogicalDescendants().OfType<CheckBox>().Single(check => Equals(check.Content, "Server enabled in Kora")).IsChecked = false;
             buttons.Single(button => Equals(button.Content, "Review changes")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             policy.IsServerSelected(KoraMcpCatalog.ServerId).Should().BeTrue();
-            dialog.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Confirm Save of these preferences"))
-                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (voice)
+            {
+                var number = Array.IndexOf(KoraMcpCatalog.ToolIds.ToArray(), id) + 1;
+                await ExternalBrowserTests.SendBrowserVoice(fixture, "Kora, mcp include " + number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                policy.IsServerSelected(KoraMcpCatalog.ServerId).Should().BeTrue();
+                await ExternalBrowserTests.SendBrowserVoice(fixture, "Kora, confirm mcp capabilities");
+                speech.Spoken.Should().ContainSingle().Which.Should().Contain("approvals and connections are unchanged")
+                    .And.NotContain(id);
+            }
+            else
+            {
+                dialog.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Confirm Save of these preferences"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
             await controller.WaitForOperation();
             owner.Status.Text.Should().Contain("saved and verified");
             owner.Editor.Text.Should().Be("unsaved source buffer");

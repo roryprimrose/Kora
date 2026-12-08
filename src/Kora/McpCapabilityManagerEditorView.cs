@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Globalization;
 
 using Avalonia;
 using Avalonia.Automation;
@@ -7,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 
 using Kora.Application.Mcp;
+using Kora.Application.ViewModels;
 using Kora.Core.Mcp;
 
 namespace Kora;
@@ -22,12 +24,16 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
     private readonly StackPanel editor = new() { Spacing = 12 };
     private readonly StackPanel review = new() { Spacing = 12, IsVisible = false };
     private readonly Dictionary<McpCapability, CheckBox> items = [];
+    private readonly Dictionary<McpCapability, TextBlock> toolNumbers = [];
     private readonly Dictionary<McpCapabilityCategory, TextBlock> summaries = [];
     private readonly Dictionary<McpCapabilityCategory, StackPanel> categoryPanels = [];
     private readonly McpCapabilityRows displayed = new();
     internal readonly TextBlock CapabilityFilterSummary = new();
     private McpCapabilitySelection selection;
     private bool updating;
+    private long draftRevision;
+    private long readbackRevision = -1;
+    private Func<bool>? readbackCurrent;
 
     internal McpCapabilityManagerEditorView(Window owner, McpCapabilityManagerView inventory, Func<bool> admitted)
     {
@@ -84,6 +90,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
             actions.Children.Add(button);
         }
         panel.Children.Add(actions);
+        var toolNumber = 0;
         foreach (var capability in inventory.Items.Where(item => item.Category == category))
         {
             var check = new CheckBox
@@ -99,12 +106,23 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
                 RefreshSelections();
             };
             items.Add(capability, check);
-            panel.Children.Add(check);
+            if (category == McpCapabilityCategory.Tools)
+            {
+                var label = new TextBlock { Text = (++toolNumber).ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center };
+                toolNumbers.Add(capability, label);
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                row.Children.Add(label);
+                row.Children.Add(check);
+                panel.Children.Add(row);
+            }
+            else { panel.Children.Add(check); }
         }
     }
 
     private void RefreshSelections()
     {
+        draftRevision = checked(draftRevision + 1);
+        readbackCurrent = null;
         updating = true;
         try
         {
@@ -141,12 +159,14 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
 
     internal void FilterCapabilities(string? filter, McpCapabilityCategory? category)
     {
+        readbackCurrent = null;
         displayed.ApplyFilter(filter, category);
         ApplyCapabilityVisibility();
     }
 
     internal void ClearCapabilityFilter()
     {
+        readbackCurrent = null;
         displayed.ClearFilter();
         ApplyCapabilityVisibility();
     }
@@ -155,6 +175,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
     {
         var visible = displayed.Visible.Select(row => row.Capability).ToHashSet();
         foreach (var (capability, check) in items) { check.IsVisible = visible.Contains(capability); }
+        foreach (var (capability, label) in toolNumbers) { label.IsVisible = visible.Contains(capability); }
         foreach (var (category, panel) in categoryPanels)
         { panel.IsVisible = displayed.Category is null || displayed.Category == category; }
         CapabilityFilterSummary.Text = displayed.CountText;
@@ -202,6 +223,46 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         review.IsVisible = true;
     }
 
+    private MainViewModel.McpCapabilityVoiceTarget VoiceTarget(Func<bool> admitted)
+    {
+        bool Current() => !closed && presentation.IsPresented && admitted();
+        return new(Current, (numbers, included) =>
+        {
+            var tools = inventory.Items.Where(item => item.Category == McpCapabilityCategory.Tools).ToArray();
+            var visible = displayed.Visible.Select(row => row.Capability).ToHashSet();
+            if (!Current() || numbers.Count == 0
+                || numbers.Any(number => number <= 0 || number > tools.Length || !visible.Contains(tools[number - 1])))
+            { throw new InvalidOperationException("Use only visible tool numbers from this MCP editor. Nothing was saved."); }
+            foreach (var number in numbers)
+            {
+                var tool = tools[number - 1];
+                selection = selection.SetItem(inventory.ServerId, tool.Kind, tool.Id, included);
+            }
+            RefreshSelections();
+            ReviewChanges();
+        }, () =>
+        {
+            var tools = inventory.Items.Where(item => item.Category == McpCapabilityCategory.Tools).ToArray();
+            var included = tools.Count(item => selection.IsEnabled(inventory.ServerId, item.Kind, item.Id));
+            return "Server " + inventory.ServerName + ". " + included.ToString(CultureInfo.InvariantCulture)
+                + " tools included and " + (tools.Length - included).ToString(CultureInfo.InvariantCulture)
+                + " excluded. This only changes which tools " + AssistantNameDisplay.Current.Name
+                + " may consider; approvals and connections are unchanged. Say " + AssistantNameDisplay.Current.Name
+                + ", confirm mcp capabilities to save, or use the editor's buttons.";
+        }, current =>
+        {
+            readbackRevision = draftRevision;
+            readbackCurrent = current;
+        }, () => Current() && review.IsVisible && readbackRevision == draftRevision && readbackCurrent?.Invoke() == true,
+        answer =>
+        {
+            if (!Current() || !review.IsVisible || readbackRevision != draftRevision || readbackCurrent?.Invoke() != true
+                || !answer.Accepted || !answer.IsCurrent())
+            { throw new InvalidOperationException("The MCP draft changed after readback. Review the current draft again."); }
+            Close(new(server.IsChecked == true, selection) { Answer = answer });
+        });
+    }
+
     private void OnOwnerClosed(object? sender, EventArgs args) => Close();
 
     internal void Close(McpCapabilityChange? change = null)
@@ -246,8 +307,11 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         owner.PropertyChanged += OwnerChanged;
         owner.Closed += OwnerClosed;
         using var cancellation = token.Register(() => Dispatcher.UIThread.Post(() => window.Close()));
+        var voiceHost = model as MainViewModel ?? (model as SessionsViewModel)?.McpCapabilityVoiceHost;
+        var voiceTarget = window.VoiceTarget(admitted);
         try
         {
+            voiceHost?.BindMcpCapabilityVoice(voiceTarget);
             McpCapabilityChange? change;
             if (owner is ResponseWindow primary)
             {
@@ -264,6 +328,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         }
         finally
         {
+            voiceHost?.ReleaseMcpCapabilityVoice(voiceTarget);
             model.PropertyChanged -= ModelChanged;
             owner.PropertyChanged -= OwnerChanged;
             owner.Closed -= OwnerClosed;

@@ -2,7 +2,9 @@
 using System.Text.Json;
 
 using Kora.Application.Dependencies;
+using Kora.Application.Definitions;
 using Kora.Application.Mcp;
+using Kora.Core.Auditing;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -45,20 +47,23 @@ public sealed partial class SessionConversationService
     }
 
     public async Task SaveMcpCapabilitiesAsync(McpCapabilityInventory inventory, McpCapabilitySelection selection,
-        bool serverIncluded, Func<bool> admitted, CancellationToken token)
+        bool serverIncluded, Func<bool> admitted, CancellationToken token, IInstructionMutationReview.Answer? answer = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(inventory);
         RequireOriginalSource(inventory.Request.Origin);
-        await ValidateMcpInventoryAsync(inventory, admitted, token).ConfigureAwait(false);
+        bool Current() => admitted() && (answer is null || answer.Accepted && answer.IsCurrent());
+        await ValidateMcpInventoryAsync(inventory, Current, token).ConfigureAwait(false);
         if (mcpSettings is null) { throw new InvalidOperationException("Audited MCP capability configuration is unavailable."); }
         if (Interlocked.Exchange(ref inventory.Consumed, 1) != 0)
         { throw new InvalidOperationException("This MCP capability review has already been consumed. Review a fresh inventory."); }
         token.ThrowIfCancellationRequested();
-        if (!admitted() || access.ControlRevision != inventory.Control)
+        if (!Current() || access.ControlRevision != inventory.Control)
         { throw new InvalidOperationException("MCP preference approval was retired before publication."); }
         mcpSettings.SetMcpCapabilities(inventory.ServerId, serverIncluded, selection,
-            inventory.Selection.Fingerprint(inventory.ServerId));
+            inventory.Selection.Fingerprint(inventory.ServerId),
+            (answer?.CommitOrigin(inventory.Request.Origin) ?? inventory.Request.Origin) == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
         mcpConfiguration!.NotifyChanged();
     }
 

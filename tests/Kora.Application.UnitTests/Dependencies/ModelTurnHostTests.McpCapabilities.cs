@@ -7,10 +7,13 @@ using AwesomeAssertions;
 
 using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
+using Kora.Application.Definitions;
 using Kora.Application.Hosting;
 using Kora.Application.Mcp;
 using Kora.Application.Interaction;
 using Kora.Core.Authorization;
+using Kora.Core.Auditing;
+using Kora.Core.Diagnostics;
 using Kora.Core.Interaction;
 using Kora.Core.Configuration;
 using Kora.Core.Dependencies;
@@ -23,6 +26,57 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi, null)]
+    [InlineData(RequestOrigin.ActivatedVoice, null)]
+    [InlineData(RequestOrigin.LocalUi, RequestOrigin.ActivatedVoice)]
+    [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.LocalUi)]
+    public async Task McpCapabilitySaveUsesTheAnswerChannelWithoutRelabellingVoiceDiscovery(
+        RequestOrigin original, RequestOrigin? answered)
+    {
+        using var f = new Fixture(original);
+        using var activity = f.Root();
+        using var source = new McpSource();
+        var approvals = new McpApprovals(f);
+        var service = CapabilityService(f, f.Host, source, new CapabilityBroker(source.Account), approvals);
+        var inventory = await service.DiscoverMcpCapabilitiesAsync(new(f.Session, null), source.ServerId,
+            source.Account, approvals.Present, static () => true, Token, original);
+        IInstructionMutationReview.Answer? answer = null;
+        if (answered is { } channel)
+        {
+            using var response = HostActivity.BeginRoot(HostRequest.Create(channel), HostActivityLayer.Desktop, HostOperation.Request);
+            answer = IInstructionMutationReview.Answer.Capture(true, static () => true);
+        }
+        await service.SaveMcpCapabilitiesAsync(inventory,
+            inventory.Selection.SetCategory(source.ServerId, McpCapabilityCategory.Tools, false),
+            true, static () => true, Token, answer);
+        source.Settings.McpCapabilities.IsEnabled(source.ServerId, McpCapabilityKind.Tool, "private-tool").Should().BeFalse();
+        f.CancelAudit.Events.Where(entry => string.Equals(entry.ActionId, "configuration.artifact-sources", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
+                (original == RequestOrigin.ActivatedVoice || answered == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task McpCapabilitySaveRejectsDeclinedOrRetiredAnswersWithoutWriting(bool accepted, bool current)
+    {
+        using var f = new Fixture();
+        using var activity = f.Root();
+        using var source = new McpSource();
+        var approvals = new McpApprovals(f);
+        var service = CapabilityService(f, f.Host, source, new CapabilityBroker(source.Account), approvals);
+        var inventory = await service.DiscoverMcpCapabilitiesAsync(new(f.Session, null), source.ServerId,
+            source.Account, approvals.Present, static () => true, Token);
+        var live = true;
+        var answer = IInstructionMutationReview.Answer.Capture(accepted, () => live);
+        live = current;
+        await FluentActions.Awaiting(() => service.SaveMcpCapabilitiesAsync(inventory, inventory.Selection,
+            false, static () => true, Token, answer)).Should().ThrowAsync<InvalidOperationException>();
+        source.Settings.IncludedMcpServerIds.Should().Contain(source.ServerId);
+        f.CancelAudit.Events.Should().NotContain(entry => entry.ActionId == "configuration.artifact-sources");
+    }
     [Theory]
     [InlineData(McpCapabilityKind.Resource, null)]
     [InlineData(McpCapabilityKind.ResourceTemplate, null)]

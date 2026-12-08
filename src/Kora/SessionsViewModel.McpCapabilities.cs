@@ -9,6 +9,7 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
+    internal Kora.Application.ViewModels.MainViewModel? McpCapabilityVoiceHost => completionVoiceHost;
     private McpContentResult? mcpContent;
     private long mcpContentSelection;
     private long mcpContentEpoch;
@@ -72,7 +73,7 @@ internal sealed partial class SessionsViewModel
                     var change = await manager(inventory, Current, cancellation.Token);
                     if (!Current()) { throw new OperationCanceledException("The MCP capability review was retired."); }
                     if (change is null) { conversationStatus = string.Empty; return; }
-                    await conversation.SaveMcpCapabilitiesAsync(inventory, change.Selection, change.ServerIncluded, Current, cancellation.Token);
+                    await conversation.SaveMcpCapabilitiesAsync(inventory, change.Selection, change.ServerIncluded, Current, cancellation.Token, change.Answer);
                     conversationStatus = "Tool choices saved. Refresh the tool list before using a tool.";
                     mcpOptionsEpoch = -1;
                     return;

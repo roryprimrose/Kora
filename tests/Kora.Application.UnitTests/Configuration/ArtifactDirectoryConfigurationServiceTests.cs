@@ -13,6 +13,23 @@ public sealed class ArtifactDirectoryConfigurationServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void CapabilitySaveAuditsTheAdmittedAnswerChannelAndRetainsTheNativeDefault(bool voice)
+    {
+        var preferences = new Preferences();
+        var audit = new Audit();
+        var service = new ArtifactDirectoryConfigurationService(preferences, audit);
+        var server = new string('d', 64);
+        var current = service.Load().McpCapabilities;
+        var proposed = current.SetItem(server, McpCapabilityKind.Tool, "private-tool", false);
+        if (voice) { service.SetMcpCapabilities(server, true, proposed, current.Fingerprint(server), SecurityAuditInitiator.VoiceCommand); }
+        else { service.SetMcpCapabilities(server, true, proposed, current.Fingerprint(server)); }
+        preferences.Load().McpCapabilities.IsEnabled(server, McpCapabilityKind.Tool, "private-tool").Should().BeFalse();
+        audit.Events.Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
+            (voice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void InclusionWritePreservesDefaultAttributionAndAcceptsAnExplicitAnswerInitiator(bool explicitVoice)
     {
         var preferences = new Preferences();

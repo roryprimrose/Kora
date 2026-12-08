@@ -66,11 +66,13 @@ One immutable UTF-8 `.txt`/`.md`/`.markdown` file per session; maximum 262,144 o
 
 - `session attachment help` - Discover the bounded grammar
 - `session attachment inspect <session-id>` - Open the addressed session's currently admitted retained historical attachment in the same private native inert viewer used by Sessions
+- `session attachment inspect selected` - Open that viewer for the exact unchanged conversation selected in Sessions, after a policy-permitted spoken conversation-name readback for voice ([selected route](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs))
 
 For voice, use the **current** assistant-name prefix, for example
 `Kora, session attachment inspect 12345678-1234-1234-1234-123456789012`.
-The address must be a complete nonempty canonical lowercase D GUID.
-Names (including same-name sessions), selected windows, paths, URIs, digest-only
+The address must be a complete nonempty canonical lowercase D GUID, or the exact word `selected` with one conversation selected in Sessions.
+No selection, a selection change, window close or model replacement refuses the selected route. Names are never matched.
+Names (including same-name sessions), inferred windows, paths, URIs, digest-only
 identity, model targets, extra arguments and mutation verbs are not admitted.
 Invalid reserved input never answers a pending question or falls back to a model.
 
@@ -216,6 +218,17 @@ Existing records retain exact IDs, state, receipts and original deadlines. They 
 - `queue cancel` / `queue remove` - Operate only on an exact eligible pending record with displayed generation, queue and entry revisions
 
 Use `queue help` for the complete exact syntax and existing selected-subset review/confirm/discard operations. IDs and conflict tokens are still validated, not inferred from names or the selected window ([grammar](../src/Kora.Core/Commands/SessionCommand.Queue.cs)).
+
+**Numbered pending-queue choices**
+
+`queue list selected` shows a private numbered snapshot for the one conversation selected in Sessions. Generation, queue/control revisions, task IDs and entry revisions stay bound to that snapshot; request text and queue contents are never spoken ([selected route](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
+Use `queue status <number>`, `queue cancel <number>` or `queue remove <number>` only from that unchanged snapshot.
+Voice first reads back the conversation name, item number and state; cancel/remove also describe the effect and require a separate exact `confirm queue choice` or `cancel queue choice` within two minutes.
+Cancellation/removal affects only the pending entry, retains history and does not terminate running work, dispatch, renew deadlines or cancel dependents ([queue service](../src/Kora.Application/Hosting/SessionQueueService.cs)).
+
+No selection, changed selection/control, stale queue/entry revisions, an out-of-range number, window close or model replacement refuses. Names are never matched; the GUID forms remain available.
+This numbered route does not enter native subset cancellation preparation. `session queue cancellation review selected` is not delivered; the existing GUID preparation and separate native confirmation below are unchanged ([grammar](../src/Kora.Core/Commands/SessionQueueCancellationReviewCommand.cs), [native review](../src/Kora/SessionsViewModel.QueueCancellation.cs)).
 
 `session queue cancellation review <session-id> <task-id>[,<task-id>...]` prepares the existing private native review of an explicit bounded pending subset.
 It does not commit cancellation; inspect the complete original records and separately confirm **Cancel these pending entries only**.

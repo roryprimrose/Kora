@@ -18,8 +18,8 @@ public sealed partial record SessionCommand(
     public const int MaximumResultBytes = 65536;
     public static IReadOnlyList<string> DiscoveryPhrases { get; } = ["session help", "session list", "session remaining", "show session metrics", "session attachment help", "session request help", "ask this conversation", "session retention help", "session queue cancellation help", "task help", "queue help"];
     public const string AttachmentSyntax =
-        "session attachment inspect <session-id> | session attachment help. "
-        + "Use a complete canonical lowercase D GUID, never a name, path, URI or selected window. "
+        "session attachment inspect <session-id>|selected | session attachment help. "
+        + "Use a complete canonical lowercase D GUID or select one unchanged conversation in Sessions; never a name, path or URI. "
         + "Voice requires the current assistant-name prefix. Opens only the exact retained historical source "
         + "in the private native inert viewer; no capture, replacement, removal, model use or speech.";
     public const string KnowledgeSourceSyntax =
@@ -101,6 +101,14 @@ public sealed partial record SessionCommand(
         if (ParseRequest(text, activationPrefixed) is { } request) { return request with { RequestActivationPrefixed = activationPrefixed }; }
         if (ParseInstructionScopes(text, input) is { } scope) { return scope; }
         text = text.TrimEnd();
+        if (text.Equals("confirm queue choice", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("cancel queue choice", StringComparison.OrdinalIgnoreCase))
+        {
+            return Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)
+                ? new(SessionCommandOperation.Invalid, Error: QueueSyntax)
+                : new(SessionCommandOperation.QueueCancel)
+                { QueueChoiceDecision = text.StartsWith("confirm", StringComparison.OrdinalIgnoreCase) };
+        }
         if (text.Equals("confirm session lifecycle", StringComparison.OrdinalIgnoreCase)
             || text.Equals("cancel session lifecycle", StringComparison.OrdinalIgnoreCase))
         {
@@ -218,6 +226,9 @@ public sealed partial record SessionCommand(
         {
             if (words.Length == 3 && words[2].Equals("help", StringComparison.OrdinalIgnoreCase) && name is null)
             { return new(SessionCommandOperation.Help); }
+            if (words.Length == 4 && words[2].Equals("inspect", StringComparison.OrdinalIgnoreCase)
+                && words[3].Equals("selected", StringComparison.OrdinalIgnoreCase) && name is null)
+            { return new(SessionCommandOperation.AttachmentInspect) { UseSelectedTarget = true }; }
             if (words.Length == 4 && words[2].Equals("inspect", StringComparison.OrdinalIgnoreCase)
                 && name is null && ExactId(words[3], out var attachmentSession)
                 && string.Equals(words[3], attachmentSession.ToString("D"), StringComparison.Ordinal))

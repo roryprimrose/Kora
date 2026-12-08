@@ -192,6 +192,7 @@ public sealed class SessionCommandTests
     [InlineData("Nova, session inspect selected tasks", SessionCommandOperation.Inspect)]
     [InlineData("session inspect selected questions", SessionCommandOperation.Inspect)]
     [InlineData("session source open selected", SessionCommandOperation.KnowledgeSourceOpen)]
+    [InlineData("Nova, session attachment inspect selected", SessionCommandOperation.AttachmentInspect)]
     [InlineData("session retention status selected", SessionCommandOperation.RetentionStatus)]
     [InlineData("session retention review keep selected", SessionCommandOperation.RetentionReview)]
     [InlineData("session retention review ordinary selected", SessionCommandOperation.RetentionReview)]

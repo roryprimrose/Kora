@@ -845,6 +845,17 @@ selected session's chat.
 These are accepted product decisions. All of W1–W10 are implemented except the
 deferred W9 model-context offer.
 
+### Session title and selection - 2026-12-06
+
+The product owner directed that the session view must not show a "Select a session"
+title. **Sessions** titles only the session list; the selected session's title sits
+above its conversation.
+
+| ID | Decision |
+|---|---|
+| W11 | **Approved, implemented:** while Sessions or the Chat window is presented, a session that can accept a message is always open. Showing either mode, refreshing or changing the filter opens the most recently used Active session on the loaded ordinary list page. When that page has no Active session, Kora starts one "New session" through the ordinary audited create path. An expanded list filtered to Done instead opens its most recently used Done row. Name search results are never chosen automatically ([selection](../src/Kora/SessionsViewModel.RecentChat.cs)). |
+| W12 | **Approved, implemented:** the session title behaves the same in both modes: the heading in Sessions and the title of the Chat window's session switcher are hidden while the conversation has no message or Kora reply, and otherwise show the session name. The switcher stays available. Before the first message is submitted, a session named "New session" or "New conversation" (or the earlier "New chat", or unnamed) is renamed through the ordinary audited rename to the host-derived first line of the message. Only text that submission admits, including credential screening, is used. Named sessions are never renamed, and neither is a session with session instructions applied, because a rename retires that exact instruction binding ([naming](../src/Kora/SessionsViewModel.FirstMessageName.cs)). |
+
 ## Settings-routed single Submit and automatic hosted disclosure - 2026-11-27
 
 The product owner directed: "There should be no ordinary submit vs copilot submit buttons. The settings would define which platform is used", "We don't need the user to confirm bytes. Just send the session. The only reason the message should be blocked (before sending) would be related to permissions/grants/allow-all", "The chat UI should only have one submit button" and "A voice command is implicitly submitted when the text is obtained". For sessions below Approve all, the owner chose automatic sending, with the hosted platform choice in Settings acting as the permission.

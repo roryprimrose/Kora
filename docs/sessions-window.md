@@ -57,7 +57,19 @@ All or Done) and name search. The **...** menu has **Next page**,
 **Permission grants...** and **Session management...**. The list updates itself
 when any session is added, renamed, finished, resumed or removed, including by
 voice or another window, and the open session stays in it. Background progress
-does not rearrange this page. No session is selected automatically.
+does not rearrange this page. A session that accepts messages is always open:
+showing Sessions, refreshing or changing the filter opens the most recently used
+Active session on the page. When there is none, Kora starts a "New session".
+With the Done filter, the most recently used Done session opens instead. Name
+search results are never chosen for you
+([selection](../src/Kora/SessionsViewModel.RecentChat.cs)).
+
+The session's title sits above the conversation in Sessions and is the session
+switcher in the Chat window. It is hidden while the conversation is empty. A
+session still named "New session" (or "New conversation" or "New chat") is
+renamed from the first line of its first message when you send it, unless
+session instructions apply to it
+([naming](../src/Kora/SessionsViewModel.FirstMessageName.cs)).
 
 A dot marks another session that needs you: a question or approval is waiting,
 or a reply finished while you were in a different session. The session, including the
@@ -195,7 +207,8 @@ specialist setup/account and native question/review workflows still have
 separate surfaces; dedicated editors are not yet fully consolidated. **Session management** now opens its complete controls inside this same window, sharing the selected session and unsent message with Session ([management view](../src/Kora/SessionsManagementView.axaml)).
 
 Collapse keeps the selected conversation as the Chat window. If no session is
-selected, the Chat window opens your most recently used Active session. The
+selected, the Chat window opens your most recently used Active session, or
+starts a "New session" when there is none. The
 Chat window has no session list: select the session title to choose another
 session from the list, or choose **New session** at the top to start one
 ([switcher](../src/Kora/SessionInteractionView.axaml)). Expand
@@ -663,7 +676,7 @@ The existing lexical query and complete-page byte bounds apply unchanged. Submit
 
 ## Exact-session conversation and composer
 
-Open **Sessions**, select the exact session and use **Exact-session conversation and composer**. Its header shows the readable conversation name (or **New session**) and full stable session ID to distinguish identical names. Sessions and compact share this label; internal generations, revisions and private-control epochs are not ordinary session chrome ([target label](../src/Kora/SessionsViewModel.Conversation.cs)).
+Open **Sessions**, select the exact session and use **Exact-session conversation and composer**. Its title shows the readable conversation name (or **New session**) once the conversation has content, and is hidden while it is empty. Sessions and compact share this title; internal generations, revisions and private-control epochs are not ordinary session chrome ([target label](../src/Kora/SessionsViewModel.Conversation.cs)).
 
 Read/Next show bounded chronological **USER** messages and separate **HOST** statuses; no model answer is invented. Done history stays readable, but new work requires explicit Resume. Exact authority checks and target/effect disclosures for consequential reviews remain unchanged ([submission admission](../src/Kora.Application/Hosting/SessionConversationService.cs), [disposition review](../src/Kora/SessionsViewModel.cs)).
 

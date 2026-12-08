@@ -175,6 +175,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     {
         OnPropertyChanged(nameof(KoraEntries));
         OnPropertyChanged(nameof(LeadingKoraEntries));
+        OnPropertyChanged(nameof(HasConversationContent));
         OnPropertyChanged(nameof(ComposerCommandOptions));
         OnPropertyChanged(nameof(HasComposerCommandOptions));
     }

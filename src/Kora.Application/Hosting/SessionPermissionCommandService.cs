@@ -23,7 +23,8 @@ public sealed class SessionPermissionCommandService(
     }
 
     public async Task<SessionCommandResult> ExecuteAsync(SessionCommand command, RequestOrigin origin,
-        Func<bool> admitted, CancellationToken token, Func<bool>? reviewSourceAdmitted = null)
+        Func<bool> admitted, CancellationToken token, Func<bool>? reviewSourceAdmitted = null,
+        SessionPermissionPolicy? expectedPolicy = null)
     {
         Pending? previous;
         long attempt;
@@ -47,6 +48,8 @@ public sealed class SessionPermissionCommandService(
                 var target = await workspace.ReadExactMetadataAsync(session, token).ConfigureAwait(false);
                 var policy = await workspace.ReadSessionPermissionAsync(session, token).ConfigureAwait(false);
                 policy.Validate(target.Authority);
+                if (expectedPolicy is not null && policy != expectedPolicy)
+                { throw new InvalidOperationException("The read-back permission observation changed. Start a fresh selected review."); }
                 if (!Live()) { throw new InvalidOperationException("Permission observation admission changed."); }
                 var label = $"Conversation {target.Metadata?.Name.Value ?? "Unnamed"} ({session.Value:D}): {policy.DisplayName}. ";
                 if (command.Operation == SessionCommandOperation.PermissionStatus)
@@ -82,6 +85,8 @@ public sealed class SessionPermissionCommandService(
             }
             if (previous is null || previous.Policy.SessionId != session || previous.Origin != origin)
             { throw new InvalidOperationException("No current permission review matches this exact conversation and original channel. Review again."); }
+            if (expectedPolicy is not null && previous.Policy != expectedPolicy)
+            { throw new InvalidOperationException("The permission review no longer matches the read-back observation."); }
             if (command.Operation == SessionCommandOperation.PermissionCancel)
             {
                 activity.Complete(HostOperationOutcome.Completed);

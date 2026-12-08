@@ -105,6 +105,14 @@ Inherit captures the ordinary configured mode at review. This choice belongs onl
 
 Typed input can use `session request output <session-id> <generation> <metadata-revision> VoiceOnly -- <original body>`, then separately `session request confirm` or `session request cancel`. Activated voice requires the current assistant-name prefix and retains its original voice authority; native confirmation cannot bypass protected-call or revoked voice consent ([shared review](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
 
+With one conversation selected in Sessions, use
+`session request output selected <mode> -- <original body>`.
+Kora resolves the exact generation and metadata revision, reads the selected
+name and output choice for voice, and shows the original body privately.
+Nothing is sent until the existing separate request confirmation. Missing or
+changed selection refuses; no name matching or saved output preference is
+introduced ([selected review](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
 Choosing a mode never submits, speaks, listens, replays a previous answer or enables a model. Expired/changed authority and unconfirmed retention withhold output without retry. Later requests inherit normally ([one-task binding](../src/Kora.Application/Hosting/SessionConversationService.TaskResponseOutput.cs)).
 
 Ordinary speech is additionally admitted only when its complete title/body

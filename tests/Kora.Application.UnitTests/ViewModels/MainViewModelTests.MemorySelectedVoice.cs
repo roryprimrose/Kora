@@ -357,13 +357,23 @@ public sealed partial class MainViewModelTests
         await using var owned = service;
         var current = true;
         SelectMemoryConversation(f, store, () => current);
-        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        f.TextToSpeech.BeforeSpeak = () => f.Voice.AfterStart = () => opened.TrySetResult();
-        var proposal = f.RaiseActivatedTranscriptAsync("Kora, memory propose selected Decision \"private value\"", 1);
-        await opened.Task.WaitAsync(TestContext.Current.CancellationToken);
-        current = false;
-        f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
-        await proposal;
+        var opened = false;
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            f.Voice.CompleteCapture();
+            f.Voice.AfterStart = () =>
+            {
+                if (f.Voice.StartedPhrases.SequenceEqual(["confirm memory choice", "cancel memory choice"], StringComparer.Ordinal))
+                {
+                    opened = true;
+                    current = false;
+                }
+                else { f.Voice.CompleteCapture(); }
+            };
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, memory propose selected Decision \"private value\"", 1);
+        opened.Should().BeTrue(model.Transcript);
+        f.Voice.StartedPhrases.Should().Equal("confirm memory choice", "cancel memory choice");
         model.ResponseTitle.Should().Be("Memory choice not confirmed.");
         (await ReadMemoryRows(service, store)).Memories.Should().BeEmpty();
     }

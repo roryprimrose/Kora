@@ -56,8 +56,9 @@ public sealed partial class MainViewModel
 
     private sealed record PendingPreference(Func<Task> Apply, Func<bool> Eligible, Func<HostActivity> Begin);
 
+    private readonly Lock preferenceGate = new();
     private readonly Dictionary<string, PendingPreference> pendingPreferences = new(StringComparer.Ordinal);
-    private bool drainingPreferences;
+    private volatile bool drainingPreferences;
     private bool preferenceWriteActive;
     private bool modelPreferenceWriteActive;
     private bool modelPreferencesUnavailable;
@@ -97,23 +98,40 @@ public sealed partial class MainViewModel
             }
             return;
         }
-        pendingPreferences[propertyName] = new(apply, CapturePreferenceEligibility(SecurityAuditInitiator.LocalUser),
+        var pending = new PendingPreference(apply, CapturePreferenceEligibility(SecurityAuditInitiator.LocalUser),
             HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Storage, RequestOrigin.LocalUi));
-        if (!drainingPreferences) { PreferenceUpdate = DrainPreferencesAsync(); }
+        lock (preferenceGate)
+        {
+            pendingPreferences[propertyName] = pending;
+            if (!drainingPreferences) { PreferenceUpdate = DrainPreferencesAsync(); }
+        }
     }
 
     private async Task DrainPreferencesAsync()
     {
         drainingPreferences = true;
+        // Publish the join task under the gate before the drain can invoke callbacks.
+        await Task.Yield();
+        var completed = false;
         try
         {
-            while (pendingPreferences.Count > 0)
+            while (true)
             {
-                var next = pendingPreferences.First();
-                pendingPreferences.Remove(next.Key);
+                KeyValuePair<string, PendingPreference> next;
+                lock (preferenceGate)
+                {
+                    if (pendingPreferences.Count == 0)
+                    {
+                        completed = true;
+                        drainingPreferences = false;
+                        return;
+                    }
+                    next = pendingPreferences.First();
+                    pendingPreferences.Remove(next.Key);
+                }
                 if (disposed || lifecycleAdmissionClosed)
                 {
-                    pendingPreferences.Clear();
+                    lock (preferenceGate) { pendingPreferences.Clear(); }
                     return;
                 }
                 try
@@ -135,7 +153,10 @@ public sealed partial class MainViewModel
                 finally { if (!disposed) { OnPropertyChanged(next.Key); } }
             }
         }
-        finally { drainingPreferences = false; }
+        finally
+        {
+            if (!completed) { lock (preferenceGate) { drainingPreferences = false; } }
+        }
     }
 
     private async Task<bool> SavePreferenceAsync(Action persist, string actionId,

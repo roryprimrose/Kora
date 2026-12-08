@@ -7,6 +7,9 @@ public sealed record NoticeVoiceCommand(NoticeVoiceCommand.Operation? Action)
     public enum Operation
     {
         ReadExactResult,
+        ReviewSelectedEvent,
+        DismissSelectedEvent,
+        DeferSelectedEvent,
         Quiet,
         ClearQuiet,
         EnableCompletion,
@@ -18,6 +21,9 @@ public sealed record NoticeVoiceCommand(NoticeVoiceCommand.Operation? Action)
     public static IReadOnlyList<string> FixedPhrases { get; } =
     [
         "read exact result",
+        "review selected event",
+        "dismiss selected event",
+        "defer selected event",
         "quiet routine notices for this run",
         "turn routine quiet off",
         "enable completion voice notices for this run",
@@ -39,6 +45,9 @@ public sealed record NoticeVoiceCommand(NoticeVoiceCommand.Operation? Action)
         return text.ToLowerInvariant() switch
         {
             "read exact result" => new(Operation.ReadExactResult),
+            "review selected event" => new(Operation.ReviewSelectedEvent),
+            "dismiss selected event" => new(Operation.DismissSelectedEvent),
+            "defer selected event" => new(Operation.DeferSelectedEvent),
             "quiet routine notices for this run" => new(Operation.Quiet),
             "turn routine quiet off" => new(Operation.ClearQuiet),
             "enable completion voice notices for this run" => new(Operation.EnableCompletion),

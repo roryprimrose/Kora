@@ -69,6 +69,9 @@ This remains a bounded selected-session surface, not a general reminder schedule
 Keep **Sessions** management open and select the intended session. The following exact typed commands use that single selection; activated voice also requires the current assistant-name prefix on both the request and confirmation ([grammar](../src/Kora.Core/Commands/NoticeVoiceCommand.cs), [command owner](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)):
 
 ```text
+review selected event
+dismiss selected event
+defer selected event
 quiet routine notices for this run
 turn routine quiet off
 enable completion voice notices for this run
@@ -78,6 +81,12 @@ cancel notice choice
 ```
 
 Kora shows the exact session name and complete effect before a change. For voice, it must finish speaking that readback through the speech/privacy policy first; forbidden or interrupted readback refuses the route. Say **Kora, confirm notice choice** within sixty seconds, or **Kora, cancel notice choice**. Typed reviews require typed confirmation; switching channels does not apply the choice ([review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)).
+
+For selected-event commands, also select one exact current notice in that session. Kora reads back the session name, action, notice kind and local observation time, never notice or answer content. **Review selected event** then shows status on screen without a confirmation; it cannot answer, execute work or open another window ([selected-event capture](../src/Kora/ConversationNotices/SessionsViewModel.ConversationNotices.cs)).
+
+**Dismiss selected event** requires confirmation and rejects only that exact notice revision. **Defer selected event** requires confirmation and defers fifteen minutes, capped at the original notice deadline; it never extends a work deadline. Neither answers or cancels a question. The existing exact-ID/revision commands stay available ([broker effects](../src/Kora.Application/Interaction/LocalEventBroker.cs), [exact commands](commands-records-and-devices.md)).
+
+No selected conversation or notice means refusal, not name matching or a newest-notice fallback. Changing the selected notice, conversation, filters or window lifetime retires the captured choice; refresh and select again after refusal ([selection lifetime](../src/Kora/ConversationNotices/SessionsViewModel.ConversationNotices.cs)).
 
 Quiet is one run-wide Work/Maintenance choice, not a per-session mute. Turning it off permits only future new notices, never a muted backlog. Completion speech retains its separate exact active voice-session/run consent and full disclosure. Commands cannot enable listening or restore a retired choice ([quiet owner](../src/Kora.Application/Interaction/LocalEventBroker.Quiet.cs), [completion owner](../src/Kora.Application/Interaction/ConversationCompletionVoiceNotices.cs)).
 

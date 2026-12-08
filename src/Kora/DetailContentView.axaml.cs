@@ -13,6 +13,7 @@ using Kora.Core.Presentation;
 using Kora.Core.Context;
 using Kora.Controls;
 using Kora.CodeHighlighting;
+using static Kora.Application.Presentation.IDetailCopyVoiceTarget;
 
 namespace Kora;
 
@@ -258,6 +259,74 @@ public sealed partial class DetailContentView : UserControl
     }
 
     internal void FocusReader() => source.Focus();
+
+    internal void BindDetailCopyVoice(MainViewModel host,
+        Func<int?, int, DetailCopyRepresentation, DetailCopyMetadata?> inspect,
+        Func<int?, int, DetailCopyRepresentation, Func<bool>, Task<DetailCopyResult>> copy)
+    {
+        long revision = 0;
+        void Invalidate()
+        {
+            revision++;
+            host.InvalidateDetailCopyVoice();
+        }
+        bool Focused() => !cleared && IsEffectivelyVisible && IsKeyboardFocusWithin
+            && TopLevel.GetTopLevel(this) is Window { IsActive: true };
+        DetailCopyVoiceReview? Capture(DetailCopyVoiceCommand.Operation operation)
+        {
+            if (!Focused() || operation is not (DetailCopyVoiceCommand.Operation.All
+                or DetailCopyVoiceCommand.Operation.Source or DetailCopyVoiceCommand.Operation.Selection))
+            { return null; }
+            var selection = operation == DetailCopyVoiceCommand.Operation.Selection;
+            if (selection && !reader.IsVisible)
+            {
+                state.ReportStatus("Use Continuous text or Exact source to select a range before copying.");
+                return null;
+            }
+            int? start = selection ? Math.Min(reader.SelectionStart, reader.SelectionEnd) : null;
+            var length = selection ? Math.Abs(reader.SelectionEnd - reader.SelectionStart) : 0;
+            var representation = operation == DetailCopyVoiceCommand.Operation.Source
+                ? DetailCopyRepresentation.ExactSource : DetailCopyRepresentation.ActiveView;
+            var metadata = inspect(start, length, representation);
+            if (metadata is null) { return null; }
+            var captured = revision;
+            var generation = state.Generation;
+            bool Current() => Focused() && revision == captured && generation == state.Generation && state.Content is not null;
+            return new(operation, metadata, Current, admitted => copy(start, length, representation, () => Current() && admitted()));
+        }
+        void Changed(object? sender, PropertyChangedEventArgs args) => Invalidate();
+        void SelectionChanged(object? sender, Avalonia.AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == TextBox.SelectionStartProperty || args.Property == TextBox.SelectionEndProperty
+                || args.Property == IsVisibleProperty) { Invalidate(); }
+        }
+        state.PropertyChanged += Changed;
+        reader.PropertyChanged += SelectionChanged;
+        Window? window = null;
+        void Deactivated(object? sender, EventArgs args) => Invalidate();
+        AttachedToVisualTree += (_, _) =>
+        {
+            window = TopLevel.GetTopLevel(this) as Window;
+            if (window is not null) { window.Deactivated += Deactivated; }
+        };
+        AddHandler(LostFocusEvent, (_, _) => Invalidate(), RoutingStrategies.Bubble, handledEventsToo: true);
+        readingText.IsCheckedChanged += (_, _) => Invalidate();
+        host.BindDetailCopyVoice(this, new DetailCopyVoiceTarget(Focused, Capture));
+        DetachedFromVisualTree += (_, _) =>
+        {
+            state.PropertyChanged -= Changed;
+            reader.PropertyChanged -= SelectionChanged;
+            if (window is not null) { window.Deactivated -= Deactivated; }
+            host.UnbindDetailCopyVoice(this);
+        };
+    }
+
+    private sealed class DetailCopyVoiceTarget(Func<bool> current,
+        Func<DetailCopyVoiceCommand.Operation, DetailCopyVoiceReview?> capture) : IDetailCopyVoiceTarget
+    {
+        public bool IsCurrent => current();
+        public DetailCopyVoiceReview? Capture(DetailCopyVoiceCommand.Operation operation) => capture(operation);
+    }
     internal Task PendingNavigation => finalInteraction?.Pending ?? Task.CompletedTask;
     internal DetailReadingPosition CaptureReadingPosition() => pendingReadingPosition ?? new(source.IsChecked == true, readingText.IsChecked == true,
         wrapText.IsChecked == true, renderedViewport.Offset,

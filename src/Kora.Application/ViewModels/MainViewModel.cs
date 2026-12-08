@@ -3624,6 +3624,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             var editorTarget = Volatile.Read(ref capturedCustomizationVoiceTarget);
             var foregroundTarget = Volatile.Read(ref foregroundConversationTarget);
             var speechInput = Volatile.Read(ref capturedSpeechInterruption);
+            var detailCopyInput = CaptureDetailCopyVoiceInput(eventArgs.Transcript, SecurityAuditInitiator.VoiceCommand);
             await uiDispatcher.InvokeAsync(() =>
             {
                 if (eventArgs.ActivationEvidence is not null)
@@ -3639,11 +3640,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                         RoutingWakeContinuation = () => wakeOwner.CaptureRoutingContinuation(eventArgs, wakeRequest),
                     };
                 }
-                if (LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
+                if (DetailCopyVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
+                    || LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || PickerOpenerCommand.Parse(commandRouter.Match(eventArgs.Transcript, AssistantName).NormalizedTranscript) is not null)
                 {
                     return HandleRecognizedVoiceTranscriptCoreAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
-                        newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
+                        newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput, detailCopyInput);
                 }
                 return HandleRecognizedVoiceTranscriptAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
                     newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
@@ -3693,7 +3695,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         VoiceTranscriptEventArgs eventArgs, ManualCallInput manualInput, ResponseReadInput responseReadInput,
         Func<bool> reviewEligibility, Func<bool> newRequestEligibility, CurrentResponseInput currentResponseInput,
         PendingQuestionCapture questionTarget, Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget,
-        ForegroundConversationTarget? foregroundTarget, SpeechInterruptionInput? speechInput)
+        ForegroundConversationTarget? foregroundTarget, SpeechInterruptionInput? speechInput, DetailCopyVoiceInput? detailCopyInput = null)
     {
         if (!IsCurrentPushToTalkCall(manualInput.PushToTalkCall)
             || eventArgs.Generation != voiceRecognition.Generation || lifecycleAdmissionClosed
@@ -3730,6 +3732,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (speechInput?.Playback is not null || retainedAnswerSpeech is not null)
         {
             ReportResponseRead("Only an explicit stop speaking command can interrupt the original session playback. No other command, speech or model work was dispatched.");
+            return;
+        }
+        if (detailCopyInput is { } copyInput
+            && DetailCopyVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is { } detailCopy)
+        {
+            await ExecuteDetailCopyVoiceAsync(detailCopy, copyInput);
             return;
         }
         if (LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is { } literalFind)
@@ -3815,6 +3823,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
+        if (DetailCopyVoiceCommand.Parse(spokenText, AssistantName) is { } detailCopy)
+        {
+            await ExecuteDetailCopyVoiceAsync(detailCopy, CaptureDetailCopyVoiceInput(spokenText, initiator));
+            return;
+        }
+        ClearDetailCopyVoiceReview();
         if (LocalFileCommand.ParseSearch(spokenText, AssistantName) is { } searchCommand)
         {
             await RunTranscriptOperationAsync(OriginalOrigin(initiator),
@@ -5730,6 +5744,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(PromptFormVoiceCommand.FixedPhrases)
             .Concat(NoticeVoiceCommand.FixedPhrases)
             .Concat(LiteralFindVoiceCommand.FixedPhrases)
+            .Concat(DetailCopyVoiceCommand.FixedPhrases)
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(ExceptionReportVoiceCommand.FixedPhrases)

@@ -2,11 +2,41 @@ using AwesomeAssertions;
 
 using Kora.Core.Hosting;
 using Kora.Core.Presentation;
+using static Kora.Application.Presentation.IDetailCopyVoiceTarget;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class DetailWindowControllerTests
 {
+    [Fact]
+    public async Task VoiceCopyCoreReportsTypedOutcomesAndChecksExtraCurrentnessAtTheWriteBoundary()
+    {
+        using var f = new Fixture();
+        f.Documents.Pages[0] = f.Documents.GetStartPage() with { Markdown = "# Secret\n\n**value**" };
+        f.Controller.OpenEmbeddedPage(f.Documents.GetStartPage(), null);
+        var state = f.Views.Single().State;
+        var metadata = f.Controller.InspectCopy(state.Reference, state.Generation);
+        metadata.Should().Be(new DetailCopyMetadata(state.ActiveText.Length, true));
+        var checks = 0;
+        var refused = await f.Controller.CopyCoreAsync(state.Reference, state.Generation, true,
+            extraCurrent: () => { checks++; return false; });
+        refused.Should().Be(new DetailCopyResult(DetailCopyOutcome.Refused, DetailCopyRefusal.ReviewChanged));
+        checks.Should().Be(1);
+        f.Clipboard.Writes.Should().BeEmpty();
+        var copied = await f.Controller.CopyCoreAsync(state.Reference, state.Generation, true, extraCurrent: () => true);
+        copied.Outcome.Should().Be(DetailCopyOutcome.Copied);
+        f.Clipboard.Writes.Should().ContainSingle().Which.Should().Be(state.ActiveText);
+        f.Clipboard.Fail = true;
+        (await f.Controller.CopyCoreAsync(state.Reference, state.Generation, true)).Outcome.Should().Be(DetailCopyOutcome.Failed);
+        f.Clipboard.Writes.Should().ContainSingle();
+        f.Controller.InspectCopy(state.Reference, state.Generation, -1, 2).Should().BeNull();
+        (await f.Controller.CopyCoreAsync(state.Reference, state.Generation + 1, true)).Refusal.Should().Be(DetailCopyRefusal.Stale);
+        (await f.Controller.CopyCoreAsync(state.Reference, state.Generation, true, 0, 1, DetailCopyRepresentation.ExactSource))
+            .Refusal.Should().Be(DetailCopyRefusal.Representation);
+        f.Controller.ClearForPrivacy();
+        (await f.Controller.CopyCoreAsync(state.Reference, state.Generation, true)).Refusal.Should().Be(DetailCopyRefusal.Unavailable);
+    }
+
     [Fact]
     public async Task AuthorizedRenderedMarkdownCopiesCompleteSemanticTextAndFormattingInOneWrite()
     {

@@ -723,6 +723,12 @@ copy. Copying discloses the text to other applications and possibly clipboard
 history/sync. No page can initiate copy, fetch images, follow external links,
 approve an operation or capture model context.
 
+With one Details surface focused, say the configured assistant name followed by **copy details all**, **copy details source**, or **copy details selection**. Selection copy requires a nonempty selection in Continuous text or Exact source.
+Kora reviews the representation, character count, whether sanitized formatting is included, and that other applications can read the clipboard; it never speaks the copied content ([copy grammar](../src/Kora.Core/Context/DetailCopyVoiceCommand.cs)).
+
+After that readback, separately say **confirm details copy** or **cancel details copy** within 60 seconds. Generic **yes** is not confirmation. The existing one-reply microphone preference applies. Changed focus, selection, view, privacy, ownership or call policy retires the review ([voice review](../src/Kora.Application/ViewModels/MainViewModel.DetailCopyVoice.cs)).
+Protected calls require spoken approvals and permitted speech. Current-response and passive retained-conversation Details still grant no clipboard authority ([native copy boundary](../src/Kora/DetailWindowController.cs)).
+
 When the separately qualified pipe-table profile is available, Details exposes
 bounded read-only native tables to accessibility as tables. Use arrow keys for
 header/cell navigation, Home/End across a row and Ctrl+Home/End for the first

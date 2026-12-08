@@ -9,6 +9,9 @@ using AwesomeAssertions;
 
 using Kora.Application.Documentation;
 using Kora.Application.Presentation;
+using Kora.Application.Hosting;
+using Kora.Core.Hosting;
+using Kora.NativeUxFixture;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -17,6 +20,107 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DetailCopyNativeTests
 {
+    private static readonly string[] CopyOperations = ["all", "source", "selection"];
+    [Fact]
+    public Task SpokenCopyUsesTheFocusedNativeRepresentationAndNeverSpeaksTheCopiedText() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+            await native.InitializeAsync();
+            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+            var documents = new SelectionDocuments();
+            using var clipboard = new TransferClipboard();
+            DetailWindow? window = null;
+            DetailViewerState? observed = null;
+            using var controller = new DetailWindowController(documents, () => true,
+                new(NullLogger<NativeDetailRenderer>.Instance), clipboard, (state, result, copy) =>
+                {
+                    observed = state;
+                    return window = new(state, result, copy, native.Main);
+                }, NullLogger<DetailWindowController>.Instance, voiceHost: native.Main);
+            var owner = new Window();
+            owner.Show();
+            try
+            {
+                controller.OpenEmbeddedPage(documents.GetStartPage(), owner).Should().Contain("Rendered");
+                HeadlessSession.SetActivation(window!, true);
+                window!.FindControl<CheckBox>("ReadingTextToggle")!.IsChecked = true;
+                window.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var reader = window.FindControl<TextBox>("ContentReader")!;
+                reader.Focus().Should().BeTrue();
+                var text = observed!.ActiveText;
+                var selectedStart = text.IndexOf("selected", StringComparison.Ordinal);
+                reader.SelectionStart = selectedStart;
+                reader.SelectionEnd = selectedStart + "selected".Length;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                foreach (var operation in CopyOperations)
+                {
+                    var before = clipboard.Writes;
+                    await SendCopyVoice(native, "copy details " + operation, "Details copy readback completed.");
+                    clipboard.Writes.Should().Be(before);
+                    speech.Text.Should().Contain(operation is "source" ? documents.GetStartPage().Markdown.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : operation is "selection" ? "8 characters" : text.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    speech.Text.Should().NotContain("Hidden heading").And.NotContain("quoted").And.NotContain("unselected");
+                    window.IsActive.Should().BeTrue("the Details surface must remain active after readback");
+                    reader.IsFocused.Should().BeTrue("readback must not move keyboard focus away from Details");
+                    await SendCopyVoice(native, "confirm details copy", "Details copied outside", window);
+                    clipboard.Writes.Should().Be(before + 1);
+                    var transfer = clipboard.Current!;
+                    transfer.TryGetText().Should().Be(operation is "source" ? documents.GetStartPage().Markdown
+                        : operation is "selection" ? "selected" : text);
+                    if (operation is "source") { transfer.Formats.Should().Equal(DataFormat.Text); }
+                    else { transfer.Formats.Should().Contain(NativeDetailClipboard.HtmlFormat); }
+                }
+                await SendCopyVoice(native, "copy details selection", "Details copy readback completed.");
+                reader.SelectionEnd++;
+                await SendCopyVoice(native, "confirm details copy", "Details copy wasn't confirmed.");
+                clipboard.Writes.Should().Be(3);
+                await SendCopyVoice(native, "copy details all", "Details copy readback completed.");
+                window.FindControl<TextBox>("SearchInput")!.Focus().Should().BeTrue();
+                reader.Focus().Should().BeTrue();
+                await SendCopyVoice(native, "confirm details copy", "Details copy wasn't confirmed.");
+                clipboard.Writes.Should().Be(3, "moving focus away and back does not revive a review");
+                await SendCopyVoice(native, "copy details all", "Details copy readback completed.");
+                controller.ClearForPrivacy();
+                await SendCopyVoice(native, "confirm details copy", "Details copy wasn't confirmed.");
+                clipboard.Writes.Should().Be(3);
+            }
+            finally { window?.ClearAndClose(); owner.Close(); }
+        });
+
+    private static async Task SendCopyVoice(NativeUxFixtureSession native, string phrase, string terminal,
+        DetailWindow? expectedFocus = null)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(native.Main.Transcript)
+                && native.Main.Transcript.StartsWith(terminal, StringComparison.Ordinal)) { completed.TrySetResult(); }
+        }
+        native.Main.PropertyChanged += Changed;
+        try
+        {
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+            {
+                await native.Main.BeginPushToTalkAsync();
+                await native.Main.EndPushToTalkAsync();
+            });
+            if (expectedFocus is not null)
+            {
+                expectedFocus.IsActive.Should().BeTrue("the next deliberate voice capture must leave Details active");
+                expectedFocus.Reader.IsKeyboardFocusWithin.Should().BeTrue("voice capture must leave the reviewed Details focused");
+            }
+            native.Voice.PublishTranscript(native.Main.AssistantName + ", " + phrase);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken); }
+            catch (TimeoutException exception)
+            { throw new InvalidOperationException("Details voice command " + phrase + " did not complete: " + native.Main.Transcript, exception); }
+        }
+        finally { native.Main.PropertyChanged -= Changed; }
+    }
+
     [Fact]
     public Task EmbeddedDocumentationButtonsPublishCompleteActiveViewAndExactSourceThroughNativeTransfer() =>
         HeadlessSession.RunAsync(() =>

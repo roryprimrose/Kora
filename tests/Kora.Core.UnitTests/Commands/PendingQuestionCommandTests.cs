@@ -9,6 +9,27 @@ public sealed class PendingQuestionCommandTests
     private const string Task = "bbbbbbbb-1111-2222-3333-444444444444";
 
     [Theory]
+    [InlineData("Nova, open pending question selected", true, null)]
+    [InlineData("open pending question 1", false, 1)]
+    [InlineData("open pending question 50", false, 50)]
+    [InlineData("open pending question 0", false, null)]
+    [InlineData("open pending question 51", false, null)]
+    [InlineData("open pending question 01", false, null)]
+    [InlineData("open pending question +1", false, null)]
+    [InlineData("open pending question -1", false, null)]
+    [InlineData("open pending question 2147483648", false, null)]
+    [InlineData("open pending question named", false, null)]
+    [InlineData("open pending question selected extra", false, null)]
+    public void SelectedAndNumberedFormsNeverInferIds(string text, bool selected, int? number)
+    {
+        var command = PendingQuestionCommand.Parse(text, "Nova")!;
+        command.UseSelectedTarget.Should().Be(selected);
+        command.QuestionNumber.Should().Be(number);
+        command.SessionId.Should().BeNull();
+        command.TaskId.Should().BeNull();
+    }
+
+    [Theory]
     [InlineData("Kora")]
     [InlineData("open")]
     [InlineData("pending question")]

@@ -29,9 +29,12 @@ public sealed partial class MainViewModel
         var ownerBinding = Interlocked.Read(ref settingsOwnershipBindingRevision);
         var inputRevision = Interlocked.Read(ref workspaceSurfaceInputRevision);
         Func<bool> lifetime = static () => true;
+        SessionSelectedTarget? selection = null;
         try
         {
-            if ((command.SessionId is not null || command.IsSearch) && attachmentCataloguePreparation is { } presenter)
+            if (command.UseSelectedTarget) { selection = CaptureSessionSelectedTarget(static () => true); }
+            if ((command.SessionId is not null || command.IsSearch || command.UseSelectedTarget)
+                && attachmentCataloguePreparation is { } presenter)
             { lifetime = presenter.CaptureLifetime(); }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
@@ -46,7 +49,8 @@ public sealed partial class MainViewModel
             && Interlocked.Read(ref attachmentCatalogueComposerRevision) == composer
             && settingsOwnershipRevision() == owner
             && Interlocked.Read(ref settingsOwnershipBindingRevision) == ownerBinding
-            && Interlocked.Read(ref workspaceSurfaceInputRevision) == inputRevision + 1 && lifetime();
+            && Interlocked.Read(ref workspaceSurfaceInputRevision) == inputRevision + 1 && lifetime()
+            && (selection is null || selection.IsCurrent());
     }
 
     private async Task PrepareAttachmentCatalogue(AttachmentCataloguePreparationCommand command,
@@ -65,7 +69,7 @@ public sealed partial class MainViewModel
             Transcript = AttachmentCataloguePreparationCommand.Syntax;
             return;
         }
-        if (!command.IsSearch && command.SessionId is null)
+        if (!command.IsSearch && command.SessionId is null && !command.UseSelectedTarget)
         {
             Transcript = "Attachment catalogue preparation refused. " + AttachmentCataloguePreparationCommand.Syntax;
             return;
@@ -84,6 +88,7 @@ public sealed partial class MainViewModel
         var revision = Interlocked.Read(ref workspaceSurfaceInputRevision);
         var name = assistantNameConfiguration.Get().Revision;
         var initiallyAdmitted = input.NavigationInitiallyAdmitted && input.CatalogueEligible() && input.Eligible();
+        SessionSelectedTarget? selection = null;
         bool Admitted() => initiallyAdmitted && input.Origin == origin && input.CatalogueEligible() && input.Eligible()
             && input.Revision == CallPolicyRevision && !IsProtectedCall && CanRevealPrivatePresentation
             && (origin != RequestOrigin.ActivatedVoice || voiceOwnershipEligible())
@@ -92,10 +97,25 @@ public sealed partial class MainViewModel
             && Interlocked.Read(ref attachmentCatalogueBindingRevision) == binding
             && Interlocked.Read(ref attachmentCatalogueComposerRevision) == composer
             && Interlocked.Read(ref workspaceSurfaceInputRevision) == revision
-            && assistantNameConfiguration.Get().Revision == name;
+            && assistantNameConfiguration.Get().Revision == name
+            && (selection is null || selection.IsCurrent());
         var continuation = HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Presentation, origin);
         try
         {
+            if (command.UseSelectedTarget)
+            {
+                if (!Admitted()) { throw new InvalidOperationException("The selected conversation is unavailable."); }
+                selection = CaptureSessionSelectedTarget(() => initiallyAdmitted && input.Eligible()
+                    && input.CatalogueEligible() && (origin != RequestOrigin.ActivatedVoice
+                        || IsPrivateSpeechPresentationEligible && IsSpeechOutputAvailable
+                        && EffectiveResponseMode != Kora.Core.Voice.ResponseOutputMode.VisualOnly && !IsCallVisualOverrideActive));
+                if (origin == RequestOrigin.ActivatedVoice)
+                {
+                    await SpeakExactQuestionAsync(selection.Readback, Admitted, CancellationToken.None);
+                }
+                if (!Admitted()) { throw new OperationCanceledException("The selected conversation changed."); }
+                command = command with { SessionId = selection.Target.Authority.SessionId.Value };
+            }
             var lifetime = presenter.CaptureLifetime();
             await uiDispatcher.InvokeAsync(async () =>
             {
@@ -132,7 +152,27 @@ public sealed partial class MainViewModel
                         activity.Complete(HostOperationOutcome.Completed);
                         return;
                     }
-                    presenter.Prepare(command.SessionId!.Value, () => Admitted() && lifetime());
+                    if (command.UseSelectedTarget)
+                    {
+                        var audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation,
+                            "attachment.catalogue.prepare", initiator, "selected-conversation-filter");
+                        try
+                        {
+                            if (!Admitted() || !lifetime())
+                            { throw new OperationCanceledException("Selected catalogue preparation was revoked."); }
+                            presenter.Prepare(command.SessionId!.Value, () => Admitted() && lifetime());
+                            if (!Admitted() || !lifetime())
+                            { throw new OperationCanceledException("Selected catalogue preparation was revoked."); }
+                            await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
+                        }
+                        catch (Exception exception)
+                        {
+                            await CompleteAuditAsync(audit, exception is OperationCanceledException
+                                ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed, "catalogue-preparation-unavailable");
+                            throw;
+                        }
+                    }
+                    else { presenter.Prepare(command.SessionId!.Value, () => Admitted() && lifetime()); }
                     if (!Admitted() || !lifetime())
                     { throw new InvalidOperationException("Original catalogue preparation admission was revoked."); }
                     Transcript = "Attachment search filters are ready for review. No search or read has run. "

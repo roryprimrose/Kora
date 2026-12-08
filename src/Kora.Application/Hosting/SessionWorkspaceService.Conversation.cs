@@ -72,9 +72,9 @@ public sealed partial class SessionWorkspaceService
         ReadAsync(async () =>
         {
             var request = HostActivity.RequireCurrent().Request;
-            if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null
+            if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null
                 || request.SessionId != target.Authority.SessionId)
-            { throw new InvalidOperationException("Conversation Details require host-resolved exact-session native presentation, not model authority."); }
+            { throw new InvalidOperationException("Conversation Details require host-resolved exact-session original-user presentation, not model authority."); }
             return await ResolveConversationDetailAsync(target, expected, admitted, assistant, observationId, submittedContext, token).ConfigureAwait(false);
         }, token);
 

@@ -12,6 +12,87 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("search session list", SessionMetadataSearchVoiceCommand.Operation.Search, "Sessions list", "sessions-list", 2)]
+    [InlineData("next session list search", SessionMetadataSearchVoiceCommand.Operation.Next, "Session management list", "session-management-list", 0)]
+    [InlineData("cancel session list search", SessionMetadataSearchVoiceCommand.Operation.Cancel, "Sessions list", "sessions-list", null)]
+    [InlineData("clear session list search", SessionMetadataSearchVoiceCommand.Operation.Clear, "Session management list", "session-management-list", null)]
+    public async Task SessionListVoiceUsesItsOwnReadbackAuditTargetAndCountWithoutAllWorkOrContent(
+        string phrase, SessionMetadataSearchVoiceCommand.Operation action, string display, string target, int? count)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var calls = 0;
+        main.BindSessionMetadataSearchVoice(this, new SessionMetadataSearchVoiceTarget(() => true, () => () => true,
+            (command, origin, admitted) =>
+            {
+                command.Should().Be(action);
+                origin.Should().Be(RequestOrigin.ActivatedVoice);
+                admitted().Should().BeTrue();
+                f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                f.TextToSpeech.SpokenText.Should().Contain("List-specific readback.").And.NotContain("All work");
+                calls++;
+                return Task.FromResult<SessionMetadataSearchVoiceTarget.Outcome?>(new(count));
+            }, SessionMetadataSearchVoiceCommand.Surface.SessionList, target, display,
+            _ => "List-specific readback.", _ => null));
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+        calls.Should().Be(1);
+        main.Transcript.Should().StartWith(display + " command completed.").And.NotContain("groups.");
+        if (count is { } rows) { main.Transcript.Should().Contain($"Sessions on this page: {rows}."); }
+        f.Audit.Events.Where(item => item.ActionId is "session.metadata.search").Should()
+            .OnlyContain(item => item.TargetId == target && item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        f.Audit.Events.Where(item => item.ActionId is "session.metadata.search").Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("wrong-surface")]
+    [InlineData("unavailable")]
+    [InlineData("ambiguous")]
+    [InlineData("retired")]
+    [InlineData("output")]
+    [InlineData("call")]
+    [InlineData("terminal-audit")]
+    [InlineData("result-speech")]
+    public async Task SessionListVoicePreservesRefusalAndUncertainCompletionBoundaries(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var current = true;
+        var calls = 0;
+        var target = new SessionMetadataSearchVoiceTarget(() => current, () => () => current, (_, _, _) =>
+        {
+            calls++;
+            return Task.FromResult<SessionMetadataSearchVoiceTarget.Outcome?>(new(3));
+        }, SessionMetadataSearchVoiceCommand.Surface.SessionList, "sessions-list", "Sessions list",
+            _ => "Search saved session names.", _ => boundary is "unavailable" ? "Use Cancel on screen." : null);
+        main.BindSessionMetadataSearchVoice(this, target);
+        if (boundary is "ambiguous") { main.BindSessionMetadataSearchVoice(new object(), target); }
+        if (boundary is "output") { main.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "call") { f.CallState.SetState(CallState.Active); }
+        var speaks = 0;
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (boundary is "retired") { current = false; }
+            if (++speaks == 2 && boundary is "result-speech") { throw new IOException("PRIVATE_QUERY"); }
+        };
+        f.Audit.BeforeWrite = item =>
+        {
+            if (boundary is "terminal-audit" && item.ActionId is "session.metadata.search"
+                && item.Outcome == SecurityAuditOutcome.Succeeded) { throw new IOException("PRIVATE_QUERY"); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, " + (boundary is "wrong-surface" ? "search all work metadata" : "search session list"), 1);
+        calls.Should().Be(boundary is "terminal-audit" or "result-speech" ? 1 : 0);
+        main.Transcript.Should().NotContain("PRIVATE_QUERY").And.NotContain("completed.");
+        if (boundary is "unavailable") { main.Transcript.Should().Contain("Use Cancel on screen"); }
+        if (boundary is "terminal-audit") { main.Transcript.Should().Contain("couldn't confirm its audit"); }
+        if (boundary is "result-speech") { main.Transcript.Should().Contain("couldn't finish its spoken"); }
+        f.Audit.BeforeWrite = null;
+        f.TextToSpeech.BeforeSpeak = null;
+        current = true;
+        await f.RaiseActivatedTranscriptAsync("Kora, search session list", 2);
+    }
+
+    [Theory]
     [InlineData("search all work metadata", SessionMetadataSearchVoiceCommand.Operation.Search, 3)]
     [InlineData("next all work metadata search", SessionMetadataSearchVoiceCommand.Operation.Next, 0)]
     [InlineData("cancel all work metadata search", SessionMetadataSearchVoiceCommand.Operation.Cancel, null)]

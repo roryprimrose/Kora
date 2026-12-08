@@ -12,6 +12,7 @@ internal sealed partial class SessionsViewModel
 {
     private ImmutableArray<SessionQueueSelection> pendingCancellationSelection = [];
     private SessionQueueCancelReview? queueCancelReview;
+    private RequestOrigin queueCancellationReviewOrigin;
     private long pendingCancellationEpoch;
     private long cancellationSessionEpoch;
     private Func<bool> queueCancellationAdmission = static () => true;
@@ -77,7 +78,7 @@ internal sealed partial class SessionsViewModel
         return RunAsync(() => ReviewPendingCancellationCoreAsync(lifetime.Token), dispatchControl: true);
     }
 
-    private async Task ReviewPendingCancellationCoreAsync(CancellationToken token)
+    private async Task ReviewPendingCancellationCoreAsync(CancellationToken token, RequestOrigin origin = RequestOrigin.LocalUi)
     {
         var snapshot = queueSnapshot;
         var members = pendingCancellationSelection;
@@ -85,28 +86,33 @@ internal sealed partial class SessionsViewModel
         var subsetEpoch = pendingCancellationEpoch;
         if (snapshot is null || members.IsDefaultOrEmpty) { throw new InvalidOperationException("Select exact current pending IDs first."); }
         var command = CancellationCommand(SessionCommandOperation.QueueCancelSelectedReview, snapshot, members);
-        var result = await service.ExecuteCommandAsync(command, RequestOrigin.LocalUi,
+        var result = await service.ExecuteCommandAsync(command, origin,
             () => CancellationEligible(snapshot, sessionEpoch, subsetEpoch), token);
         if (!CancellationEligible(snapshot, sessionEpoch, subsetEpoch)) { throw new OperationCanceledException("Pending selection changed during review."); }
         queueCancelReview = result.QueueCancelReview ?? throw new InvalidDataException("Complete selected cancellation review is missing.");
+        queueCancellationReviewOrigin = origin;
         cancellationSessionEpoch = sessionEpoch;
         status = "Nothing has been cancelled yet. Check the messages, then confirm or cancel.";
         NotifyPendingCancellation();
     }
 
-    public Task ConfirmPendingCancellationAsync()
+    public Task ConfirmPendingCancellationAsync() => ConfirmPendingCancellationAsync(RequestOrigin.LocalUi, static () => true);
+
+    internal async Task<bool> ConfirmPendingCancellationAsync(RequestOrigin origin, Func<bool> admitted)
     {
         var review = queueCancelReview;
-        var admitted = CanConfirmPendingCancellation;
+        var canConfirm = CanConfirmPendingCancellation;
         var sessionEpoch = selectionEpoch;
         var subsetEpoch = pendingCancellationEpoch;
-        return RunAsync(async () =>
+        var completed = false;
+        await RunAsync(async () =>
         {
-            if (!admitted || review is null) { throw new InvalidOperationException("Refresh and review the exact complete pending subset first."); }
+            if (!canConfirm || review is null || !admitted()) { throw new InvalidOperationException("Refresh and review the exact complete pending subset first."); }
             var command = CancellationCommand(SessionCommandOperation.QueueCancelSelectedConfirm, review.Queue, pendingCancellationSelection)
                 with { QueueCancelReviewId = review.Id };
-            var result = await service.ExecuteCommandAsync(command, RequestOrigin.LocalUi,
-                () => CancellationEligible(review.Queue, sessionEpoch, subsetEpoch), lifetime.Token);
+            var result = await service.ExecuteCommandAsync(command, origin,
+                () => admitted() && ReferenceEquals(queueCancelReview, review)
+                    && CancellationEligible(review.Queue, sessionEpoch, subsetEpoch), lifetime.Token);
             if (!CancellationEligible(review.Queue, sessionEpoch, subsetEpoch))
             {
                 throw new OperationCanceledException("Selection changed after commit; refresh that exact session for the retained cancellation receipt.");
@@ -116,26 +122,37 @@ internal sealed partial class SessionsViewModel
             await RefreshSelectedWorkAsync();
             if (closed || selectionEpoch != sessionEpoch || selected?.Authority.SessionId != review.Queue.SessionId) { return; }
             status = result.Message;
+            completed = true;
             NotifyPendingCancellation();
-        }, dispatchControl: true);
+        }, dispatchControl: true, origin: origin);
+        return completed;
     }
 
-    public Task DiscardPendingCancellationAsync()
+    public Task DiscardPendingCancellationAsync() => DiscardPendingCancellationAsync(RequestOrigin.LocalUi, static () => true);
+
+    internal async Task<bool> DiscardPendingCancellationAsync(RequestOrigin origin, Func<bool> admitted)
     {
         var review = queueCancelReview;
         var epoch = selectionEpoch;
-        queueCancelReview = null;
-        queueCancellationAdmission = static () => true;
-        NotifyPendingCancellation();
-        return RunAsync(async () =>
+        var completed = false;
+        await RunAsync(async () =>
         {
             if (review is null) { return; }
             await service.ExecuteCommandAsync(new(SessionCommandOperation.QueueCancelSelectedDiscard, review.Queue.SessionId.Value)
-                { QueueCancelReviewId = review.Id }, RequestOrigin.LocalUi,
-                () => !closed && access.CanControl && selectionEpoch == epoch && selected?.Authority.SessionId == review.Queue.SessionId,
+                { QueueCancelReviewId = review.Id }, origin,
+                () => admitted() && ReferenceEquals(queueCancelReview, review) && !closed && access.CanControl
+                    && selectionEpoch == epoch && selected?.Authority.SessionId == review.Queue.SessionId,
                 lifetime.Token);
-            if (!closed && selectionEpoch == epoch) { status = string.Empty; }
-        }, dispatchControl: true);
+            if (!closed && selectionEpoch == epoch)
+            {
+                queueCancelReview = null;
+                queueCancellationAdmission = static () => true;
+                status = string.Empty;
+                completed = true;
+                NotifyPendingCancellation();
+            }
+        }, dispatchControl: true, origin: origin);
+        return completed;
     }
 
     private bool CancellationEligible(SessionQueueSnapshot snapshot, long epoch, long subsetEpoch) =>

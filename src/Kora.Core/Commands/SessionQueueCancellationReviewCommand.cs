@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 
 using Kora.Core.Configuration;
@@ -6,13 +7,16 @@ using Kora.Core.Hosting;
 
 namespace Kora.Core.Commands;
 
-/// <summary>Preparation only; IDs are selectors, never cancellation authority.</summary>
+/// <summary>Selectors and explicit decisions for the current native cancellation review.</summary>
 public sealed record SessionQueueCancellationReviewCommand(
     Guid SessionId, ImmutableArray<Guid> TaskIds, bool IsHelp = false, string? Error = null)
 {
-    public const string Syntax = "session queue cancellation help | session queue cancellation review <session-id> <task-id>[,<task-id>...]";
+    public ImmutableArray<int> SelectedNumbers { get; init; } = [];
+    public bool? Confirm { get; init; }
+    public const string Syntax = "session queue cancellation help | session queue cancellation review <session-id> <task-id>[,<task-id>...]"
+        + " | session queue cancellation review selected <number>[,<number>...] | session queue cancellation confirm | session queue cancellation discard";
     public const string Boundary = "Prepare only the complete explicit pending subset in private native Sessions. "
-        + "Separate one-shot native confirmation is required. No enqueue, cancellation commit, dispatch, pause/resume, "
+        + "Separate one-shot confirmation of the current review is required, in Sessions or after voice readback. No enqueue, dispatch, pause/resume, "
         + "running-work effects, renewal or history removal.";
 
     public static SessionQueueCancellationReviewCommand? Parse(string input, string assistantName)
@@ -32,6 +36,23 @@ public sealed record SessionQueueCancellationReviewCommand(
         if (words.Length < 4 || !words[2].Equals("cancellation", StringComparison.OrdinalIgnoreCase)) { return Invalid(); }
         if (words.Length == 4 && words[3].Equals("help", StringComparison.OrdinalIgnoreCase))
         { return new(Guid.Empty, [], IsHelp: true); }
+        if (words.Length == 4 && (words[3].Equals("confirm", StringComparison.OrdinalIgnoreCase)
+            || words[3].Equals("discard", StringComparison.OrdinalIgnoreCase)))
+        { return new(Guid.Empty, []) { Confirm = words[3].Equals("confirm", StringComparison.OrdinalIgnoreCase) }; }
+        if (words.Length == 6 && words[3].Equals("review", StringComparison.OrdinalIgnoreCase)
+            && words[4].Equals("selected", StringComparison.OrdinalIgnoreCase))
+        {
+            var numbers = ImmutableArray.CreateBuilder<int>();
+            foreach (var value in words[5].Split(','))
+            {
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                    || number < 1 || number > SessionQueueLimits.MaximumPendingPerSession
+                    || numbers.Contains(number) || !string.Equals(value, number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+                { return Invalid(); }
+                numbers.Add(number);
+            }
+            return new(Guid.Empty, []) { SelectedNumbers = numbers.ToImmutable() };
+        }
         if (words.Length != 6 || !words[3].Equals("review", StringComparison.OrdinalIgnoreCase)
             || !CanonicalId(words[4], out var session)) { return Invalid(); }
         var ids = words[5].Split(',');

@@ -560,7 +560,9 @@ internal sealed partial class SessionInteractionView : UserControl
     internal Task AutomaticSelection { get; private set; } = Task.CompletedTask;
     private bool selectingAutomaticChat;
 
-    internal Task OpenMostRecentChat()
+    internal Task OpenMostRecentChat() => OpenMostRecentChat(SessionsViewModel.ListReloadTrigger.Native);
+
+    private Task OpenMostRecentChat(SessionsViewModel.ListReloadTrigger trigger)
     {
         if (selectingAutomaticChat) { return AutomaticSelection; }
         if (DataContext is not SessionsViewModel { SelectedSessionRecord: null } model) { return Task.CompletedTask; }
@@ -571,19 +573,19 @@ internal sealed partial class SessionInteractionView : UserControl
 
         async Task SelectAsync()
         {
-            try { await Run(current => current.OpenMostRecentChatAsync(anyLifecycle)); }
+            try { await Run(current => current.OpenMostRecentChatAsync(trigger, anyLifecycle)); }
             finally { selectingAutomaticChat = false; }
         }
     }
 
-    private Task ReselectWhenClearedAsync()
+    private Task ReselectWhenClearedAsync(SessionsViewModel.ListReloadTrigger trigger)
     {
         // Once per presented list: a refused or empty attempt is not retried until the list itself changes.
         if (selectingAutomaticChat || !IsEffectivelyVisible
             || observedModel is not { SelectedSessionRecord: null, CanRead: true } model
             || model.AutomaticSelectionSource is not { } source
             || Equals(source, automaticSelectionSource)) { return Task.CompletedTask; }
-        return OpenMostRecentChat();
+        return OpenMostRecentChat(trigger);
     }
 
     private void OnComposerCommandClicked(object? sender, RoutedEventArgs args)

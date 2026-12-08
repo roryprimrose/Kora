@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Diagnostics;
+using System.Text;
 
 using Kora.Core.Authorization;
 using Kora.Core.Commands;
@@ -54,9 +55,11 @@ public sealed partial class SessionWorkspaceService(
     public Task<SessionPage<SessionWorkspaceEntry>> ReadMetadataAsync(Guid? after, int limit, CancellationToken token) =>
         ReadAsync(() => store.ReadMetadataPageAsync(after, limit, token), token);
 
-    public Task<SessionWorkspaceEntry> CreateAsync(SessionName name, RequestOrigin origin, CancellationToken token) =>
+    public Task<SessionWorkspaceEntry> CreateAsync(SessionName name, RequestOrigin origin, CancellationToken token,
+        IEnumerable<ActivityLink>? activityLinks = null) =>
         ControlAsync(new(Guid.NewGuid()), origin,
-            (request, eligible) => store.CreateNamedSessionAsync(request, name, eligible, token), token);
+            (request, eligible) => store.CreateNamedSessionAsync(request, name, eligible, token), token,
+            activityLinks: activityLinks);
 
     public Task<SessionWorkspaceEntry> RenameAsync(HostId<SessionIdentity> session, HostRevision expectedGeneration,
         long expectedMetadataRevision, SessionName name, RequestOrigin origin, CancellationToken token)
@@ -182,7 +185,7 @@ public sealed partial class SessionWorkspaceService(
         Func<bool>? additionalAdmission = null, bool inspection = false, bool existingSubject = false,
         bool terminalCommitted = false, Func<T, HostTaskState>? terminalState = null,
         bool resolveTerminalReceipt = false, HostId<TaskIdentity>? originalTask = null, HostRequest? originalRequest = null,
-        bool finalizeIncompleteOnFailure = false)
+        bool finalizeIncompleteOnFailure = false, IEnumerable<ActivityLink>? activityLinks = null)
     {
         if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         {
@@ -203,7 +206,7 @@ public sealed partial class SessionWorkspaceService(
             if (!Eligible()) { throw new InvalidOperationException("Task session admission changed during resolution."); }
         }
         var request = originalRequest ?? new HostRequest(new(Guid.NewGuid()), session, originalTask ?? new(Guid.NewGuid()), origin);
-        using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request, activityLinks);
         HostTaskRecord? intent = null;
         var terminalAttempted = false;
         var completed = false;

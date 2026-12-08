@@ -1,3 +1,4 @@
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -10,26 +11,30 @@ internal sealed partial class SessionsViewModel
     /// </summary>
     internal object? AutomaticSelectionSource => listSearchMode || sessions is null ? null : (sessions, sessionFilter);
 
-    private Func<Task>? automaticChatSelection;
+    private Func<ListReloadTrigger, Task>? automaticChatSelection;
 
     /// <summary>Binds the presenting chat workbench, which keeps a chat selected while its list has one.</summary>
-    internal void BindAutomaticChatSelection(Func<Task> select) => automaticChatSelection = select;
+    internal void BindAutomaticChatSelection(Func<ListReloadTrigger, Task> select) => automaticChatSelection = select;
 
     /// <summary>Unbinds only the workbench that is leaving; a newer binding is kept.</summary>
-    internal void ReleaseAutomaticChatSelection(Func<Task> select)
+    internal void ReleaseAutomaticChatSelection(Func<ListReloadTrigger, Task> select)
     {
         if (automaticChatSelection == select) { automaticChatSelection = null; }
     }
 
-    private Task SelectChatWhenClearedAsync() =>
-        closed || selected is not null || automaticChatSelection is not { } select ? Task.CompletedTask : select();
+    private Task SelectChatWhenClearedAsync(ListReloadTrigger? trigger = null) =>
+        closed || selected is not null || automaticChatSelection is not { } select
+            ? Task.CompletedTask : select(trigger ?? ListReloadTrigger.Native);
 
     /// <summary>
     /// Opens the most recently active presented chat when none is selected, so the chat can accept a message.
     /// With no Active chat on the loaded ordinary page, starts a New chat through the audited create path.
     /// <paramref name="anyLifecycle"/> lets an expanded Done-filtered list open its most recent Done row instead.
     /// </summary>
-    public async Task OpenMostRecentChatAsync(bool anyLifecycle = false)
+    public Task OpenMostRecentChatAsync(bool anyLifecycle = false) =>
+        OpenMostRecentChatAsync(ListReloadTrigger.Native, anyLifecycle);
+
+    internal async Task OpenMostRecentChatAsync(ListReloadTrigger trigger, bool anyLifecycle = false)
     {
         if (closed || selected is not null || conversation is null || !CanRead) { return; }
         if (!HasSessionListPage) { await RefreshAsync(); }
@@ -37,7 +42,7 @@ internal sealed partial class SessionsViewModel
         // Creation is bounded: once the loaded page holds an Active chat, no further chat is created.
         if (!listSearchMode && access.CanControl && sessions is { } page && !page.Records.Any(entry => entry.Authority.IsActive))
         {
-            await NewChatAsync();
+            await NewChatAsync(trigger);
             return;
         }
         SessionWorkspaceEntry? recent = null;
@@ -52,7 +57,17 @@ internal sealed partial class SessionsViewModel
                 var activity = (await service.ReadRetentionAsync(entry.Authority.SessionId, lifetime.Token)).State.LastMeaningfulActivity;
                 if (recent is null || activity > latest) { (recent, latest) = (entry, activity); }
             }
-        });
-        if (recent is not null && selected is null && Sessions.Contains(recent)) { await OpenAsync(recent); }
+        }, origin: trigger.Origin, activityLinks: trigger.Links);
+        if (recent is not null && selected is null && Sessions.Contains(recent))
+        {
+            await OpenAsync(recent, trigger);
+            if (selected == recent && CanCompose && trigger.Origin == RequestOrigin.ActivatedVoice)
+            {
+                status = recent.Authority.IsActive
+                    ? $"{AssistantNameDisplay.Current.Name} opened the most recent active conversation."
+                    : $"{AssistantNameDisplay.Current.Name} opened the most recent done conversation.";
+                OnPropertyChanged(nameof(Status));
+            }
+        }
     }
 }

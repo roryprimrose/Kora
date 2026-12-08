@@ -11,7 +11,8 @@ public sealed partial class SessionWorkspaceService
     public async Task<SessionQueueCancellationPreparation> PrepareQueueCancellationAsync(
         SessionQueueCancellationReviewCommand command, RequestOrigin origin, Func<bool> admitted, CancellationToken token)
     {
-        if (command.Error is not null || command.IsHelp || command.SessionId == Guid.Empty
+        if (command.Error is not null || command.IsHelp || command.Confirm is not null || !command.SelectedNumbers.IsDefaultOrEmpty
+            || command.SessionId == Guid.Empty
             || command.TaskIds.IsDefaultOrEmpty || command.TaskIds.Length > SessionQueueLimits.MaximumPendingPerSession
             || command.TaskIds.Contains(Guid.Empty) || command.TaskIds.Distinct().Count() != command.TaskIds.Length)
         { throw new InvalidOperationException("Select an exact session and complete bounded unique pending subset."); }
@@ -19,7 +20,7 @@ public sealed partial class SessionWorkspaceService
         bool Eligible() => admitted() && access.CanControl && access.ControlRevision == revision;
         var result = await ExecuteCommandAsync(new(SessionCommandOperation.QueueList, command.SessionId),
             origin, Eligible, token).ConfigureAwait(false);
-        var preparation = FreezeQueueCancellationPreparation(command, result.Work, revision);
+        var preparation = FreezeQueueCancellationPreparation(command, result.Work, revision) with { Origin = origin };
         token.ThrowIfCancellationRequested();
         if (!Eligible()) { throw new OperationCanceledException("Original queue preparation admission changed."); }
         return preparation;

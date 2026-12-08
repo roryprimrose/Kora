@@ -535,6 +535,31 @@ public sealed partial class MainViewModel
         return snapshot.Entries[number - 1];
     }
 
+    private async Task<(SessionQueueCancellationReviewCommand Command, Func<bool> IsCurrent)> ResolveSelectedQueueCancellationAsync(
+        SessionQueueCancellationReviewCommand command, RequestOrigin origin, Func<bool> input, Func<bool> retained)
+    {
+        var snapshot = selectedQueueSnapshot
+            ?? throw new InvalidOperationException("List the selected conversation's pending queue before choosing numbers.");
+        bool Current() => retained() && snapshot.IsCurrent() && ReferenceEquals(snapshot, selectedQueueSnapshot);
+        var ids = new List<Guid>();
+        foreach (var number in command.SelectedNumbers)
+        {
+            var entry = await ResolveNumberedQueueAsync(snapshot, number, () => input() && Current());
+            ids.Add(entry.Request.TaskId.Value);
+        }
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            await SpeakExactQuestionAsync(snapshot.Selection.Readback + " Prepare a cancellation review for "
+                + ids.Count.ToString(CultureInfo.InvariantCulture) + " waiting messages. Message text will not be spoken.",
+                () => input() && Current(), CancellationToken.None);
+        }
+        await RequireSelectedQueueSnapshotAsync(snapshot, () => input() && Current());
+        return (command with
+        {
+            SessionId = snapshot.Work.Session.Authority.SessionId.Value, TaskIds = [.. ids], SelectedNumbers = [],
+        }, Current);
+    }
+
     private static SessionCommand ExactQueueCommand(SelectedQueueSnapshot snapshot, SessionQueueEntry entry,
         SessionCommandOperation operation) => new(operation, snapshot.Work.Queue.SessionId.Value, snapshot.Work.Queue.Generation.Value)
         { QueueRevision = snapshot.Work.Queue.Revision, TaskId = entry.Request.TaskId.Value, TaskRevision = entry.Revision.Value };

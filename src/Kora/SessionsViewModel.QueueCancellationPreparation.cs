@@ -9,6 +9,30 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
+    internal ISessionQueueCancellationReviewPresenter.QueueCancellationDecision? CaptureQueueCancellationDecision(RequestOrigin origin)
+    {
+        if (!CanConfirmPendingCancellation || queueCancellationReviewOrigin != origin) { return null; }
+        var review = queueCancelReview!;
+        var epoch = selectionEpoch;
+        var subset = pendingCancellationEpoch;
+        bool Current() => ReferenceEquals(queueCancelReview, review) && CancellationEligible(review.Queue, epoch, subset)
+            && review.AdmissionRevision == access.ControlRevision && queueSnapshot?.Revision == review.Queue.Revision
+            && queueSnapshot.DispatchControl == review.Queue.DispatchControl;
+        var name = selected!.Metadata?.Name.Value ?? "Unnamed conversation";
+        return new(review.Id, "Conversation: " + name + ". Cancel "
+            + review.Entries.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " waiting messages? Nothing has been cancelled yet. Running work is not stopped; dependents stay blocked, not cancelled."
+            + " Message text will not be spoken. Separately say session queue cancellation confirm or session queue cancellation discard.",
+            Current, async (confirm, decisionOrigin, admitted, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (decisionOrigin != origin || !admitted() || !Current())
+                { throw new OperationCanceledException("The native cancellation review changed."); }
+                return confirm ? await ConfirmPendingCancellationAsync(decisionOrigin, admitted)
+                    : await DiscardPendingCancellationAsync(decisionOrigin, admitted);
+            });
+    }
+
     internal Func<bool> CaptureQueueCancellationInputEligibility(bool requireIdle = true)
     {
         var body = composerBody;
@@ -87,9 +111,10 @@ internal sealed partial class SessionsViewModel
                 && access.ControlRevision == preparation.ControlRevision
                 && Interlocked.Read(ref composerBufferRevision) == buffer
                 && string.Equals(composerBody, body, StringComparison.Ordinal);
-            await ReviewPendingCancellationCoreAsync(cancellation.Token);
+            await ReviewPendingCancellationCoreAsync(cancellation.Token, preparation.Origin);
             prepared = true;
-        }, activitySession: preparation.Work.Session.Authority.SessionId, dispatchControl: true, activityLinks: links);
+        }, activitySession: preparation.Work.Session.Authority.SessionId, dispatchControl: true,
+            origin: preparation.Origin, activityLinks: links);
         return prepared && CanConfirmPendingCancellation;
     }
 }

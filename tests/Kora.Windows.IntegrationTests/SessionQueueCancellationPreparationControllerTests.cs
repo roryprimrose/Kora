@@ -46,6 +46,8 @@ public sealed class SessionQueueCancellationPreparationControllerTests
             var model = (SessionsViewModel)window.DataContext!;
             model.SelectedSessionRecord!.Authority.SessionId.Should().Be(session.SessionId);
             model.CanConfirmPendingCancellation.Should().BeTrue(model.Status);
+            controller.CaptureQueueCancellationDecision(RequestOrigin.ActivatedVoice).Should().BeNull();
+            controller.CaptureQueueCancellationDecision(RequestOrigin.LocalUi)!.IsCurrent().Should().BeTrue();
             model.PendingCancellationStatus.Should().Contain("subset: 2");
             f.Main.ResponseTitle.Should().Be("Queue cancellation review prepared.");
             f.Main.ResponseBody.Should().NotContain(session.SessionId.Value.ToString("D"));

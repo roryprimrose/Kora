@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using Kora.Core.Configuration;
+using Kora.Core.Conversation;
+using Kora.Core.Dependencies;
 using Kora.Core.Memory;
 
 namespace Kora.Core.Commands;
@@ -18,9 +20,11 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
     public bool CancelProfileCopy { get; init; }
     public MemoryContentClass? CopyClassification { get; init; }
     public bool ActivationPrefixed { get; init; }
-    public bool IsSelectedChoice => UseSelectedTarget || RowNumber is not null || ConfirmChoice || CancelChoice || ProfileCopy;
+    public IReadOnlyList<int> AnswerRows { get; init; } = [];
+    public string? Question { get; init; }
+    public bool IsSelectedChoice => UseSelectedTarget || RowNumber is not null || ConfirmChoice || CancelChoice || ProfileCopy || Question is not null;
 
-    public const int MaximumInputBytes = MemoryPolicy.MaximumCandidateUtf8Bytes + 512;
+    public const int MaximumInputBytes = ConversationText.MaximumUtf8Bytes + 512;
     public static IReadOnlyList<string> DiscoveryPhrases { get; } = ["memory help", "list memories"];
     public const string Syntax = "memory help | memory list <session-id> | memory inspect/get <session-id> <memory-id> <revision>"
         + " | memory propose <session-id> ExplicitFact|ResponsePreference|WorkflowPreference|Decision \"<exact value>\""
@@ -31,6 +35,7 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
         + " | memory inspect/admit/disable/forget <number> | memory review <number> accept|reject"
         + " | memory edit <number> <class> \"<value>\" | confirm memory choice | cancel memory choice."
         + " | memory keep <number> for device profile <class> | memory copy accept|admit|cancel."
+        + " | memory answer <number,...> question <body> (activated voice only; Session memories, local-only tool-free answer)."
         + " Keep requires inspection of that exact numbered Session memory; each copy stage needs separate confirmation."
         + " Numbers refer only to the last unchanged selected-conversation list. Mutations need separate confirmation after content-free readback."
         + " Canonical nonempty D GUIDs and positive decimal revisions only. Double a quote inside the final quoted value."
@@ -72,6 +77,25 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
             if (new UTF8Encoding(false, true).GetByteCount(input) > MaximumInputBytes) { return Invalid(); }
         }
         catch (EncoderFallbackException) { return Invalid(); }
+        if (text.StartsWith("memory answer ", StringComparison.OrdinalIgnoreCase))
+        {
+            var separator = text.IndexOf(" question ", "memory answer ".Length, StringComparison.OrdinalIgnoreCase);
+            if (separator < 0) { return Invalid(); }
+            var selectors = text["memory answer ".Length..separator].Split(',');
+            if (selectors.Length > ModelContextEnvelope.MaximumEvidenceItems) { return Invalid(); }
+            var rows = new List<int>(selectors.Length);
+            foreach (var selector in selectors)
+            {
+                if (!int.TryParse(selector, NumberStyles.None, CultureInfo.InvariantCulture, out var row)
+                    || row <= 0 || rows.Contains(row))
+                { return Invalid(); }
+                rows.Add(row);
+            }
+            var question = text[(separator + " question ".Length)..];
+            try { ConversationText.Validate(question, submission: true); }
+            catch (InvalidDataException) { return Invalid(); }
+            return new(MemoryCommandOperation.Help) { AnswerRows = rows, Question = question };
+        }
         string? value = null;
         var quote = text.IndexOf('"', StringComparison.Ordinal);
         if (quote >= 0)

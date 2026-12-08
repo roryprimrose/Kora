@@ -56,7 +56,7 @@ internal sealed partial class SessionsWindowController(
         var epoch = Interlocked.Read(ref evidenceSelectionEpoch);
         bool Current() => !disposed && state is not null && selected is not null
             && access.CanInspect && main.CanRevealPrivatePresentation
-            && ReferenceEquals(model, state) && ReferenceEquals(state.SelectedSessionRecord, selected) && selection!()
+            && ReferenceEquals(model, state) && state.SelectedSessionRecord == selected && selection!()
             && epoch == Interlocked.Read(ref evidenceSelectionEpoch);
         return Current() ? new(selected!, Current) : null;
     }
@@ -408,6 +408,7 @@ internal sealed partial class SessionsWindowController(
         main.BindEvidenceVoiceSelection(CaptureEvidenceConversation);
         main.BindAssistantReplyVoiceSelection(CaptureEvidenceConversation);
         main.AssistantReplyVoiceRequested += OnAssistantReplyVoiceAsync;
+        main.MemoryContextVoiceRequested += OnMemoryContextVoiceAsync;
         main.BindMixedContextVoiceSelection(CaptureMixedContextConversation);
         main.MixedContextVoiceRequested += OnMixedContextVoiceAsync;
         BindMetadataAnswer();
@@ -920,6 +921,7 @@ internal sealed partial class SessionsWindowController(
         main.BindEvidenceVoiceSelection(null);
         main.BindAssistantReplyVoiceSelection(null);
         main.AssistantReplyVoiceRequested -= OnAssistantReplyVoiceAsync;
+        main.MemoryContextVoiceRequested -= OnMemoryContextVoiceAsync;
         RetireAssistantReplyVoice();
         main.BindMixedContextVoiceSelection(null);
         main.MixedContextVoiceRequested -= OnMixedContextVoiceAsync;

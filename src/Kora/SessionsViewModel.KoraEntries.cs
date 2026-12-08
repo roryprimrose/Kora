@@ -8,22 +8,25 @@ using Kora.Core.Hosting;
 
 namespace Kora;
 
-// Kora commands typed in a chat: "/" or the assistant name runs a command and keeps Kora's reply in that chat.
+// Exact built-in phrases, "/" and the assistant name run commands and keep Kora's reply in that chat.
 // Spoken command replies are kept in the current (last selected) chat.
 internal sealed partial class SessionsViewModel : IChatReplyRecorder
 {
     private Func<string, bool>? isChatCommand;
     private Func<string, Task<ChatCommandResult>>? runChatCommand;
+    private Func<string, Func<bool>, Task<ChatCommandResult>>? runAdmittedChatCommand;
     private Func<string, IReadOnlyList<ArtifactCommandOption>>? findChatCommandOptions;
     private ImmutableArray<KoraConversationEntry> koraEntries = [];
     private HostId<SessionIdentity>? koraEntriesSession;
     public MainViewModel? SettingsFeedbackModel { get; private set; }
 
     internal void BindChatCommands(Func<string, bool> detect, Func<string, Task<ChatCommandResult>> run,
-        Func<string, IReadOnlyList<ArtifactCommandOption>>? options = null, MainViewModel? feedbackModel = null)
+        Func<string, IReadOnlyList<ArtifactCommandOption>>? options = null, MainViewModel? feedbackModel = null,
+        Func<string, Func<bool>, Task<ChatCommandResult>>? runAdmitted = null)
     {
         isChatCommand = detect;
         runChatCommand = run;
+        runAdmittedChatCommand = runAdmitted;
         findChatCommandOptions = options;
         SettingsFeedbackModel = feedbackModel;
         OnPropertyChanged(nameof(SettingsFeedbackModel));
@@ -88,7 +91,11 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         var body = composerBody;
         var buffer = composerBufferRevision;
         var control = access.ControlRevision;
+        var epoch = selectionEpoch;
         bool Live() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control;
+        bool SourceCurrent() => Live() && selectionEpoch == epoch && ReferenceEquals(selected, target)
+            && target.Authority.IsActive && composerBufferRevision == buffer
+            && string.Equals(composerBody, body, StringComparison.Ordinal) && !conversationSourceHeld;
         var message = false;
         conversationBusy = true;
         Notify();
@@ -98,7 +105,8 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
             using (HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()),
                 RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request))
             { admission = await service.AdmitKoraEntryAsync(target, body, lifetime.Token); }
-            var result = await run(body);
+            if (!SourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
+            var result = await (runAdmittedChatCommand?.Invoke(body, SourceCurrent) ?? run(body));
             message = !result.IsCommand;
             if (!message)
             {
@@ -124,7 +132,8 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
             conversationBusy = false;
             Notify();
         }
-        if (message) { await SubmitOrdinaryConversationAsync(localAnswer: false, mode); }
+        if (message && SourceCurrent())
+        { await SubmitModelConversationAsync(mode, CaptureConversationFeedbackSource()); }
     }
 
     async Task<KoraEntryAdmission?> IChatReplyRecorder.AdmitSpokenCommandAsync(string command)

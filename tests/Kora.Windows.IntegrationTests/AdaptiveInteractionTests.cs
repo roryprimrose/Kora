@@ -268,6 +268,9 @@ public sealed partial class AdaptiveInteractionTests
             ISetupDependencyProbe? readinessProbe = null)
         {
             await Native.InitializeAsync(null, modelProbe: readinessProbe);
+            // Conversation cases use the synthetic admission owner below, not an installed model.
+            Native.Main.HostedModelsEnabled = true;
+            await Native.Main.PreferenceUpdate;
             Conversation = await Native.Sessions.CreateAsync(new("First topic"), RequestOrigin.LocalUi, Native.Token);
             foreach (var name in new[] { "Second topic", "Third topic" })
             { await Native.Sessions.CreateAsync(new(name), RequestOrigin.LocalUi, Native.Token); }

@@ -14,6 +14,71 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsProviderProfileTests
 {
+    [Theory]
+    [InlineData("composer")]
+    [InlineData("session")]
+    [InlineData("control")]
+    [InlineData("failed-read")]
+    public async Task Submit_does_not_use_a_retired_or_failed_model_observation(string boundary)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        var other = await workspace.CreateAsync(new("Other session"), Kora.Core.Hosting.RequestOrigin.LocalUi, f.Token);
+        await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+        var prefs = new LocalProviderProfilePreferences(f.Paths);
+        prefs.Save(new(ProviderService.Unset, []));
+        var catalogue = new PausedChatCatalogue(f.Time);
+        var app = new ProviderProfileConfigurationService(prefs, catalogue, admission, new Audit(), f.Time);
+        var profiles = new SessionProviderProfileConfigurationService(workspace, f.Store, prefs, catalogue, f.Time,
+            NullLogger<SessionProviderProfileConfigurationService>.Instance, app);
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+        await viewer.RefreshAsync();
+        await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == f.Request.SessionId));
+        viewer.ComposerBody = "original message";
+        var sending = viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
+        await catalogue.Entered.Task.WaitAsync(f.Token);
+        try
+        {
+            if (boundary is "composer") { viewer.ComposerBody = "replacement message"; }
+            if (boundary is "session") { await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority == other.Authority)); }
+            if (boundary is "control") { access.ControlRevision++; }
+        }
+        finally
+        {
+            if (boundary is "failed-read") { catalogue.Release.SetException(new IOException("Synthetic catalogue failure")); }
+            else { catalogue.Release.SetResult(); }
+        }
+        await sending.WaitAsync(f.Token);
+        viewer.ConversationStatusFeedback.Should().BeNull();
+        viewer.ConversationMessages.Should().BeEmpty();
+        if (boundary is "composer") { viewer.ComposerBody.Should().Be("replacement message"); }
+        if (boundary is "failed-read")
+        {
+            viewer.ComposerBody.Should().Be("original message");
+            viewer.ConversationStatus.Should().StartWith("Your model settings couldn't be checked.");
+            viewer.ConversationStatus.Should().NotContain("No AI model is on");
+        }
+        viewer.Close();
+    }
+
+    private sealed class PausedChatCatalogue(TimeProvider time) : IProviderCapabilityCatalogue
+    {
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return await new Catalogue(time).ObserveAsync(cancellationToken);
+        }
+    }
+
     [Fact]
     public async Task ComposerChipAppliesNativePicksDirectlyWithoutSubstitutingOptionsAndRefusesUnavailableSends()
     {
@@ -47,13 +112,18 @@ public sealed partial class SessionsProviderProfileTests
         await viewer.RefreshAsync();
         await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == session));
 
-        await viewer.OpenChatModelsAsync();
-        viewer.ModelChipLabel.Should().Be("Model unavailable");
-        viewer.ModelChipDescription.Should().StartWith("This session's model isn't available because no AI service is selected.");
         viewer.ComposerBody = "Keep this message";
         await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
-        viewer.ConversationStatus.Should().StartWith("Not sent. This session's model isn't available").And.EndWith("Your message was kept.");
+        viewer.ConversationStatus.Should().Be("No AI model is on or available for this session, so I couldn't answer your message. "
+            + "Open Settings > Models to turn one on or check its setup. Your message is still here.");
         viewer.ComposerBody.Should().Be("Keep this message");
+        viewer.ConversationStatusFeedback.Should().NotBeNull();
+        var feedback = viewer.ConversationStatusFeedback!;
+        feedback.IsCurrent.Should().BeTrue();
+        feedback.Actions.Should().ContainSingle().Which.Should().Be(new Kora.Application.ViewModels.ResponseAction(
+            Kora.Application.ViewModels.ResponseActionKind.OpenSettings, "Open Settings > Models", "settings.models"));
+        viewer.ComposerBody = "Changed message";
+        feedback.IsCurrent.Should().BeFalse();
 
         await viewer.OpenChatModelsAsync();
         var local = viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Local);

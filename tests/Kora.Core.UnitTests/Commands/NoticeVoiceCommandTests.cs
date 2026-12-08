@@ -8,6 +8,9 @@ public sealed class NoticeVoiceCommandTests
 {
     [Theory]
     [InlineData("read exact result", NoticeVoiceCommand.Operation.ReadExactResult)]
+    [InlineData("review selected event", NoticeVoiceCommand.Operation.ReviewSelectedEvent)]
+    [InlineData("dismiss selected event", NoticeVoiceCommand.Operation.DismissSelectedEvent)]
+    [InlineData("defer selected event", NoticeVoiceCommand.Operation.DeferSelectedEvent)]
     [InlineData("quiet routine notices for this run", NoticeVoiceCommand.Operation.Quiet)]
     [InlineData("turn routine quiet off", NoticeVoiceCommand.Operation.ClearQuiet)]
     [InlineData("enable completion voice notices for this run", NoticeVoiceCommand.Operation.EnableCompletion)]
@@ -26,6 +29,9 @@ public sealed class NoticeVoiceCommandTests
     [InlineData("read exact results")]
     [InlineData("read exact result from another session")]
     [InlineData("confirm notice choice extra")]
+    [InlineData("review selected events")]
+    [InlineData("dismiss selected event from another session")]
+    [InlineData("defer selected event 30 minutes")]
     [InlineData("quiet routine notices for this run\n")]
     public void MalformedRecognizedCommandsNeverFallThrough(string input) =>
         NoticeVoiceCommand.Parse(input, "Kora")!.Action.Should().BeNull();

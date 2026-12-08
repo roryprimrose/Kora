@@ -24,6 +24,7 @@ public sealed partial record SessionCommand
         + ForegroundRequestSyntax + " " + TaskResponseModeSyntax + " " + SpokenNameRouteSyntax;
     public const string TaskResponseModeSyntax =
         "session request output <session-id> <generation> <metadata-revision> <Inherit|VisualOnly|Hybrid|VoiceOnly> -- <original body>. "
+        + "session request output selected <Inherit|VisualOnly|Hybrid|VoiceOnly> -- <original body>. "
         + "Review the unchanged input, exact Active conversation and this one task's configured output, then confirm separately. "
         + "No preference write, replay, listening or provider-context change; mandatory output policy still applies.";
     public const string LocalRequestProfileSyntax =
@@ -107,10 +108,21 @@ public sealed partial record SessionCommand
         var parts = header.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 3 && parts[2].Equals("output", StringComparison.OrdinalIgnoreCase))
         {
-            if (parts.Length != 7 || separator < 0
-                || !Enum.TryParse<TaskResponseMode>(parts[6], true, out var mode) || !Enum.IsDefined(mode)
-                || !Enum.GetNames<TaskResponseMode>().Any(name => name.Equals(parts[6], StringComparison.OrdinalIgnoreCase)))
+            var selected = parts.Length == 5 && parts[3].Equals("selected", StringComparison.OrdinalIgnoreCase);
+            var modeIndex = selected ? 4 : 6;
+            if ((!selected && parts.Length != 7) || separator < 0
+                || !Enum.TryParse<TaskResponseMode>(parts[modeIndex], true, out var mode) || !Enum.IsDefined(mode)
+                || !Enum.GetNames<TaskResponseMode>().Any(name => name.Equals(parts[modeIndex], StringComparison.OrdinalIgnoreCase)))
             { return Invalid(); }
+            if (selected)
+            {
+                var body = text[(separator + 4)..];
+                try { ConversationText.Validate(body, submission: true); }
+                catch (InvalidDataException) { return Invalid(); }
+                catch (ConversationCredentialException) { return Invalid(); }
+                return new(SessionCommandOperation.RequestReview)
+                { UseSelectedTarget = true, RequestBody = body, RequestTaskResponseMode = mode };
+            }
             var ordinary = ParseRequest(string.Join(' ', parts.Take(2).Append("review").Concat(parts.Skip(3).Take(3)))
                 + text[separator..]);
             return ordinary!.Operation == SessionCommandOperation.RequestReview

@@ -483,7 +483,16 @@ These are **Sessions** controls, not global preferences:
 
 Keep stops automatic archive/delete only, not execution or egress checks.
 For voice, say `Kora, session retention review <session-id> keep` (or `ordinary`), then `Kora, session retention confirm <session-id> <review-id>` using the returned exact IDs within 60 seconds.
-Kora opens the native review and reads back the session name, ID, hold choice and unchanged archive/delete UTC dates before committing on the original voice channel.
+With one conversation selected in Sessions, use `session retention status selected`,
+`session retention review keep selected` (or `ordinary`),
+`session retention confirm selected` or `session retention cancel selected`.
+The selected confirmation uses only that conversation's held review, not a
+newer GUID review. Voice requires the current assistant-name prefix and a
+complete spoken readback; missing or changed selection refuses. Typed
+confirmation retains the existing native review rather than silently changing
+the hold ([selected routing](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs),
+[retention confirmation](../src/Kora.Application/Hosting/SessionRetentionCommandService.cs)).
+For voice, Kora opens the native review and reads back the session name, ID, hold choice and unchanged archive/delete dates in local time before committing on the original voice channel.
 Forbidden or incomplete speech, protected calls, changed source/state or expiry refuse the spoken change; the native review remains available. Confirmation is one-shot, with no automatic retry or apply-now cleanup ([confirmation workflow](../src/Kora.Application/Hosting/SessionRetentionCommandService.cs)).
 For apply-now, first refresh confirmed session preferences in Settings, then select one conversation (or read its exact ID retention metadata). Preview is read-only. Confirmation changes only that conversation's policy/deadlines from its original activity; any reviewed due archive or deletion executes now, not on an unreviewed later tick ([single-conversation workflow](../src/Kora/SessionsViewModel.RetentionApply.cs)).
 

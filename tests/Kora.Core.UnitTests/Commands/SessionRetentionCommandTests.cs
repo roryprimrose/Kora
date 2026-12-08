@@ -61,7 +61,6 @@ public sealed class SessionRetentionCommandTests
     [InlineData("")]
     [InlineData("help extra")]
     [InlineData("status")]
-    [InlineData("status selected")]
     [InlineData("status 00000000-0000-0000-0000-000000000000")]
     [InlineData("status {12345678-1234-1234-1234-123456789012}")]
     [InlineData("status ABCDEF12-1234-1234-1234-123456789012")]

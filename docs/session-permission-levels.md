@@ -38,6 +38,15 @@ session permission confirm <session-id>
 session permission cancel <session-id>
 ```
 
+Alternatively, select one conversation in Sessions and use
+`session permission status selected`, `session permission review <level> selected`,
+`session permission confirm selected` or `session permission cancel selected`.
+Voice reads back the selected name and permission choice before acting.
+Confirmation remains bound to that unchanged selection, policy observation,
+review and original channel; an intervening GUID review cannot replace the
+spoken review. Missing or changed selection refuses; names are never matched
+([selected permission owner](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
 Review shows the conversation, old/new level, original channel and warning.
 Nothing changes until separate confirmation, within 60 seconds and through the
 same channel. Activated voice requires the current assistant-name prefix on both

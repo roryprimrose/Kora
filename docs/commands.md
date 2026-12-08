@@ -211,6 +211,13 @@ session dispatch pause <session-id>
 session dispatch resume <session-id>
 ```
 
+With one conversation selected in Sessions, replace `<session-id>` with
+`selected`, for example `Kora, session dispatch pause selected`. Kora reads
+the selected conversation's name before acting. Names are labels, not selectors;
+missing or changed selection refuses the command. Voice also requires private
+speech and the existing call/channel permissions
+([selected command owner](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
 Activated voice requires the current assistant-name prefix, for example
 `Kora, session dispatch pause <session-id>`. No model is needed. Native
 **Refresh submitted work > Pause ordinary dispatch / Release manual dispatch

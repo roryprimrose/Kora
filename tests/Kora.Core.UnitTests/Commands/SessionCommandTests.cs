@@ -157,7 +157,6 @@ public sealed class SessionCommandTests
     [InlineData("session create \"multi\nline\"")]
     [InlineData("session source")]
     [InlineData("session source open")]
-    [InlineData("session source open selected")]
     [InlineData("session source link " + Id)]
     [InlineData("session source open 00000000-0000-0000-0000-000000000000")]
     [InlineData("session source open ABCDEFAB-1234-1234-1234-123456789012")]
@@ -181,6 +180,82 @@ public sealed class SessionCommandTests
         ((int)command.Operation).Should().Be(64);
         SessionCommand.Syntax.Should().Contain(SessionCommand.KnowledgeSourceSyntax);
     }
+
+    [Theory]
+    [InlineData("session inspect selected", SessionCommandOperation.Inspect)]
+    [InlineData("Nova, session inspect selected tasks", SessionCommandOperation.Inspect)]
+    [InlineData("session inspect selected questions", SessionCommandOperation.Inspect)]
+    [InlineData("session source open selected", SessionCommandOperation.KnowledgeSourceOpen)]
+    [InlineData("session retention status selected", SessionCommandOperation.RetentionStatus)]
+    [InlineData("session retention review keep selected", SessionCommandOperation.RetentionReview)]
+    [InlineData("session retention review ordinary selected", SessionCommandOperation.RetentionReview)]
+    [InlineData("session retention confirm selected", SessionCommandOperation.RetentionConfirm)]
+    [InlineData("session retention cancel selected", SessionCommandOperation.RetentionCancel)]
+    public void SelectedWorkFormsCarryNoInventedIdentity(string input, SessionCommandOperation operation)
+    {
+        var command = SessionCommand.Parse(input, "Nova")!;
+        command.Operation.Should().Be(operation);
+        command.UseSelectedTarget.Should().BeTrue();
+        command.SessionId.Should().BeNull();
+        command.Generation.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("task status 1", SessionCommandOperation.TaskStatus, 1, null)]
+    [InlineData("task inspect 25", SessionCommandOperation.TaskInspect, 25, null)]
+    [InlineData("Nova, task cancel 2", SessionCommandOperation.TaskCancel, 2, null)]
+    [InlineData("confirm task cancel", SessionCommandOperation.TaskCancel, null, true)]
+    [InlineData("Nova, cancel task cancel", SessionCommandOperation.TaskCancel, null, false)]
+    public void NumberedTaskCommandsRequireHostResolution(string input, SessionCommandOperation operation, int? number, bool? decision)
+    {
+        var command = SessionCommand.Parse(input, "Nova")!;
+        command.Operation.Should().Be(operation);
+        command.TaskNumber.Should().Be(number);
+        command.TaskCancellationDecision.Should().Be(decision);
+        command.SessionId.Should().BeNull();
+        command.TaskId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("session inspect selected approvals")]
+    [InlineData("session inspect selected tasks limit 2")]
+    [InlineData("session retention review selected keep")]
+    [InlineData("session retention confirm selected extra")]
+    [InlineData("session retention unknown selected")]
+    [InlineData("session retention review unknown selected")]
+    [InlineData("task cancel 0")]
+    [InlineData("task cancel 26")]
+    [InlineData("task cancel 01")]
+    [InlineData("task cancel -1")]
+    [InlineData("task unknown 1")]
+    [InlineData("task cancel 1 extra")]
+    [InlineData("confirm task cancel\n")]
+    public void SelectedAndNumberedMalformedFormsFailClosed(string input) =>
+        SessionCommand.Parse(input, "Nova")!.Operation.Should().Be(SessionCommandOperation.Invalid);
+
+    [Theory]
+    [InlineData("Inherit")]
+    [InlineData("VisualOnly")]
+    [InlineData("Hybrid")]
+    [InlineData("VoiceOnly")]
+    public void SelectedOutputPreservesOriginalBody(string mode)
+    {
+        var command = SessionCommand.Parse("Nova, session request output selected " + mode + " --  Original body ", "Nova")!;
+        command.Operation.Should().Be(SessionCommandOperation.RequestReview);
+        command.UseSelectedTarget.Should().BeTrue();
+        command.RequestTaskResponseMode!.Value.ToString().Should().Be(mode);
+        command.RequestBody.Should().Be(" Original body ");
+        command.SessionId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("session request output selected Unknown -- body")]
+    [InlineData("session request output selected 1 -- body")]
+    [InlineData("session request output selected Hybrid")]
+    [InlineData("session request output selected Hybrid -- ")]
+    [InlineData("session request output selected Hybrid -- password=syntheticvalue123")]
+    public void SelectedOutputRequiresValidModeAndOriginalBody(string input) =>
+        SessionCommand.Parse(input, "Nova")!.Operation.Should().Be(SessionCommandOperation.Invalid);
 
     [Fact]
     public void Quoting_unicode_and_whole_input_limits_are_exact()

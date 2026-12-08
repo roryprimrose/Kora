@@ -11,6 +11,32 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionPermissionTests
 {
+    [Fact]
+    public async Task SpokenPermissionSnapshotRefusesDriftWhileGuidReviewKeepsExistingBehavior()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        var commands = new SessionPermissionCommandService(workspace, access, f.Time);
+        var spoken = await f.Store.ReadSessionPermissionAsync(f.Request.SessionId, f.Token);
+        var current = await workspace.SetSessionPermissionAsync(spoken, SessionPermissionLevel.ApproveAll,
+            static () => true, f.Token);
+        var audit = f.Count("security_audit_events");
+        var tasks = await f.Store.ReadTaskPageAsync(f.Request.SessionId, null, 50, f.Token);
+        var review = new SessionCommand(SessionCommandOperation.PermissionReview, f.Request.SessionId.Value)
+        { PermissionLevel = SessionPermissionLevel.ModelReview };
+        await FluentActions.Awaiting(() => commands.ExecuteAsync(review, RequestOrigin.ActivatedVoice,
+            static () => true, f.Token, expectedPolicy: spoken)).Should().ThrowAsync<InvalidOperationException>();
+        (await f.Store.ReadSessionPermissionAsync(f.Request.SessionId, f.Token)).Should().Be(current);
+        f.Count("security_audit_events").Should().Be(audit);
+        (await f.Store.ReadTaskPageAsync(f.Request.SessionId, null, 50, f.Token)).Records.Should().Equal(tasks.Records);
+
+        var result = await commands.ExecuteAsync(review, RequestOrigin.ActivatedVoice, static () => true, f.Token);
+        result.Outcome.Should().Be("committed");
+        (await f.Store.ReadSessionPermissionAsync(f.Request.SessionId, f.Token)).Level.Should().Be(SessionPermissionLevel.ModelReview);
+    }
+
     [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]

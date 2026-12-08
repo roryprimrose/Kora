@@ -3817,6 +3817,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             foregroundTarget);
     }
 
+    public async Task<bool> ShowAnswerContextByVoiceAsync(Kora.Core.Storage.SessionWorkspaceEntry target,
+        Func<bool> admitted, Func<Task<bool>> show, CancellationToken token)
+    {
+        var request = HostActivity.RequireCurrent().Request;
+        bool Current() => !disposed && admitted() && IsHostInputEligible && !IsProtectedCall
+            && CanEnterRetainedAnswerRead && CanRevealPrivatePresentation;
+        if (request.Origin != RequestOrigin.ActivatedVoice || request.InvocationId is not null || !Current())
+        { throw new InvalidOperationException("Answer context requires original activated voice and current private non-call admission."); }
+        var audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation, "session.answer-context.read",
+            SecurityAuditInitiator.VoiceCommand, target.Authority.SessionId.Value.ToString("D"));
+        var outcome = SecurityAuditOutcome.Failed;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            await SpeakExactQuestionAsync((target.Metadata?.Name.Value ?? "Unnamed conversation")
+                + ": showing the context submitted for its latest answer. Source text will not be spoken.", Current, token);
+            token.ThrowIfCancellationRequested();
+            if (!Current()) { throw new OperationCanceledException("The selected answer changed during readback."); }
+            var shown = await show();
+            outcome = shown && Current() ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Cancelled;
+            return outcome == SecurityAuditOutcome.Succeeded;
+        }
+        catch (OperationCanceledException) { outcome = SecurityAuditOutcome.Cancelled; throw; }
+        finally { await CompleteAuditAsync(audit, outcome); }
+    }
+
     private async Task HandleTranscriptAsync(
         string spokenText,
         float confidence,
@@ -4021,7 +4047,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             return;
         }
         if (WorkspaceSurfaceCommand.Parse(spokenText, AssistantName)?.Target is
-                (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult)
+                (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.ObservedResult or WorkspaceSurfaceTarget.AnswerContext)
             && (!CanEnterRetainedAnswerRead || editorTarget is not null))
         {
             ReportHostInteractionFailure("The conversation cannot be opened yet.",

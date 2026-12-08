@@ -56,16 +56,24 @@ public sealed partial class SessionWorkspaceServiceTests
         f.ControlCalls.Should().Be(0);
     }
 
-    [Fact]
-    public async Task NoticeVoiceAdmissionDoesNotWidenGeneralConversationDetails()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NoticeAndGeneralDetailsAdmitOnlyExactOriginalUserVoice(bool invocation)
     {
         using var f = new ConversationFixture();
         var (snapshot, _, message) = NoticeResult(f);
         var request = new HostRequest(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, RequestOrigin.ActivatedVoice);
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        var detail = await f.Service.ReadConversationDetailAsync(snapshot.Session, message, () => true, f.Token, assistant: true);
+        detail.Source.Should().Be(message.AssistantResponse!.Body);
+        f.ExactReads.Should().Be(2);
+        var rejected = new HostRequest(request.RequestId, invocation ? request.SessionId : new(Guid.NewGuid()),
+            request.TaskId, RequestOrigin.ActivatedVoice, invocation ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        using var rejectedInput = HostActivity.BeginRoot(rejected, HostActivityLayer.Application, HostOperation.Request);
         await f.Service.Invoking(service => service.ReadConversationDetailAsync(snapshot.Session, message, () => true, f.Token, assistant: true))
-            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*native presentation*");
-        f.ExactReads.Should().Be(0);
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*exact-session original-user*");
+        f.ExactReads.Should().Be(2);
         f.TaskWrites.Should().BeEmpty();
         f.ControlCalls.Should().Be(0);
     }

@@ -8,9 +8,11 @@ namespace Kora.Application.UnitTests.Hosting;
 public sealed partial class SessionWorkspaceServiceTests
 {
     [Theory]
-    [InlineData(RequestOrigin.LocalUi)]
-    [InlineData(RequestOrigin.ActivatedVoice)]
-    public async Task SpeechSuggestionSourceIsExactPassiveAndOriginalChannelWithoutBroadeningNativeDetails(RequestOrigin origin)
+    [InlineData(RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    [InlineData(RequestOrigin.ActivatedVoice, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    public async Task SpeechSuggestionAndDetailsKeepExactPassiveOriginalUserAuthority(RequestOrigin origin, bool invocation)
     {
         using var f = new ConversationFixture { CanControl = true };
         var message = Message(f, 1, "original");
@@ -21,11 +23,17 @@ public sealed partial class SessionWorkspaceServiceTests
             .Should().Be(message);
         f.ExactReads.Should().Be(2);
         f.TaskWrites.Should().BeEmpty();
-        if (origin == RequestOrigin.ActivatedVoice)
-        {
-            await f.Service.Invoking(service => service.ReadConversationDetailAsync(new(f.Session, null), message, () => true, f.Token))
-                .Should().ThrowAsync<InvalidOperationException>();
-        }
+        var detail = await f.Service.ReadConversationDetailAsync(new(f.Session, null), message, () => true, f.Token);
+        detail.Source.Should().Be(message.Body);
+        f.ExactReads.Should().Be(4);
+        var rejected = new HostRequest(request.RequestId, invocation ? request.SessionId : new(Guid.NewGuid()),
+            request.TaskId, origin, invocation ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        using var rejectedInput = HostActivity.BeginRoot(rejected, HostActivityLayer.Application, HostOperation.Request);
+        await f.Service.Invoking(service => service.ReadConversationDetailAsync(new(f.Session, null), message, () => true, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*exact-session original-user*");
+        f.ExactReads.Should().Be(4);
+        f.TaskWrites.Should().BeEmpty();
+        f.ControlCalls.Should().Be(0);
     }
 
     [Theory]

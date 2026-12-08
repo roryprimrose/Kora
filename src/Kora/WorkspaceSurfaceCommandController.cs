@@ -44,8 +44,12 @@ internal sealed class WorkspaceSurfaceCommandController(
     {
         var revision = access.ControlRevision;
         var source = sessions.CaptureCompactNavigationEligibility();
-        var observationSource = navigation.Target == WorkspaceSurfaceTarget.ObservedResult
-            ? sessions.CaptureObservedResultEligibility() : static () => true;
+        var observationSource = navigation.Target switch
+        {
+            WorkspaceSurfaceTarget.ObservedResult => sessions.CaptureObservedResultEligibility(),
+            WorkspaceSurfaceTarget.AnswerContext => sessions.CaptureAnswerContextEligibility(),
+            _ => static () => true,
+        };
         bool Admitted() => !disposed && navigation.IsAdmitted() && main.CanRevealPrivatePresentation
             && access.CanInspect && revision == access.ControlRevision;
         bool SourceAdmitted() => observationSource()
@@ -55,7 +59,9 @@ internal sealed class WorkspaceSurfaceCommandController(
         if (!Admitted() || !SourceAdmitted())
         {
             navigation.Outcome = disposed ? WorkspaceSurfaceNavigationOutcome.Unavailable : WorkspaceSurfaceNavigationOutcome.Cancelled;
-            main.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} can't open that right now because something changed. Try again.");
+            main.ReportHostInteractionFailure(navigation.Target == WorkspaceSurfaceTarget.AnswerContext
+                ? $"Choose a conversation in Sessions and read a page with an answer from {AssistantNameDisplay.Current.Name}, then ask to show answer context."
+                : $"{AssistantNameDisplay.Current.Name} can't open that right now because something changed. Try again.");
             return;
         }
         var continuation = HostActivity.CaptureContinuation(HostActivityLayer.Desktop, HostOperation.Presentation);
@@ -117,6 +123,11 @@ internal sealed class WorkspaceSurfaceCommandController(
                 case WorkspaceSurfaceTarget.SessionAudit:
                     await sessions.ShowDetailsAsync(navigation.Target, Admitted);
                     break;
+                case WorkspaceSurfaceTarget.AnswerContext:
+                    var contextOpened = await sessions.ShowLatestAnswerContextAsync(navigation.Origin, Admitted);
+                    navigation.Outcome = contextOpened ? WorkspaceSurfaceNavigationOutcome.Completed : WorkspaceSurfaceNavigationOutcome.Unavailable;
+                    activity.Complete(contextOpened ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+                    return;
                 case WorkspaceSurfaceTarget.ObservedResult:
                     await sessions.OpenObservedResultAsync(navigation.ObservationName
                         ?? throw new InvalidOperationException("An exact presented observation name is required."),

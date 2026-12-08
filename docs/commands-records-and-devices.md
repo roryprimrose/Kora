@@ -321,9 +321,13 @@ Typed or current-name voice `search file <query>` and `search folder <query>` ex
 
 The query keeps case, punctuation, Unicode and spaces. Single-line lexical bounds apply. Without an open, confirmed preview of the requested kind, search refuses: use `preview file` or `preview folder` and confirm its native review first. Search grants no new access and never changes the retained-attachment search gate ([admission](../src/Kora.Application/ViewModels/MainViewModel.Files.cs)).
 
-**Literal Find is native-only**, not a typed/PTT command or model tool. In the inspected original file use **Find first / Find next / Find previous / Clear literal Find**. **Match case** defaults checked (ordinal); unchecked uses ordinal ignore case in this original-file Find only. Changing it clears the result without I/O and requires a separate **Find first**. Exact spaces/punctuation, nonoverlapping steps and no wrap apply; only one original-source match is disclosed. Argument-free inspect/search phrases still focus ranked inspection without selecting a new file; model retrieval is unchanged.
+For **Literal Find**, focus the inspected original-file preview and say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name ([grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs)). Native **Find first / Find next / Find previous / Clear literal Find** remain available.
 
-See [native Find](windows-and-tray.md#find-a-literal-in-the-currently-inspected-original-file). Shared 256 UTF-16 / 512 strict UTF-8 bounds apply without lexical token rules; unsafe controls, malformed Unicode or empty input reject. Retained Find revalidates the stored original, never its filesystem path. Queries remain native-only, not transcripts/history/model/log/clipboard data.
+**Match case** defaults checked (ordinal); unchecked uses ordinal ignore case in this original-file Find only. Changing it clears the result without I/O and requires a separate **Find first**. Exact spaces/punctuation, nonoverlapping steps and no wrap apply; only one original-source match is disclosed ([file Find](../src/Kora/LocalFilePreviewView.Find.cs)).
+
+See [native Find](windows-and-tray.md#find-a-literal-in-the-currently-inspected-original-file). Shared 256 UTF-16 / 512 strict UTF-8 bounds apply without lexical token rules; unsafe controls, malformed Unicode or empty input reject. Retained Find revalidates the stored original, never its filesystem path. Argument-free inspect/search focus and model retrieval are unchanged.
+
+Voice reads back only the operation and focused-surface scope, never the literal or match. Missing or ambiguous focus, changed source or unavailable speech/privacy/call/ownership admission refuses Find. The literal is never spoken, logged, retained in history/transcripts or sent to a model ([voice boundary](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 ## SQLite diagnostic retention
 
@@ -650,7 +654,11 @@ snapshot ID** button uses the displayed ID; **Revoke and clear**, closing the
 preview, cancel, privacy/ownership loss, call-policy change and host exit clear
 or suppress it. A new capture replaces the prior selection with a new ID.
 
-**Literal Find is native-only**, not a typed/voice command or model tool. Use **Find first / Find next / Find previous / Clear literal Find** in the already captured preview; no clipboard reread, reuse/revoke action or activity renewal occurs.
+For **Literal Find**, focus the already captured clipboard preview and say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name ([grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs)).
+
+Native **Find first / Find next / Find previous / Clear literal Find** remain available; neither route rereads the clipboard, reuses/revokes a snapshot or renews activity ([clipboard Find](../src/Kora/ClipboardPreviewView.Find.cs)). Voice reads back only the operation and focused-surface scope; the literal is never spoken, logged, retained in history/transcripts or sent to a model.
+Missing or ambiguous focus, changed source or unavailable speech/privacy/call/ownership admission refuses Find ([voice boundary](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+
 Exact case/spaces, one-line strict Unicode, 256 UTF-16 / 512 UTF-8 limits and visible invalid-input rejection apply. See [native clipboard Find](windows-and-tray.md#local-clipboard-preview) and its [contract](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07).
 
 The whole text must fit 256 KiB UTF-8, with valid paired Unicode surrogates.

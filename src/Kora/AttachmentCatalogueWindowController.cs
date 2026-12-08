@@ -80,6 +80,7 @@ internal sealed class AttachmentCatalogueWindowController : IAttachmentCatalogue
             model.SelectionRevoked += attachments.CloseExact;
             var view = getWorkbench is not null ? new AttachmentCatalogueView(getWorkbench(), model, Admitted)
                 : new AttachmentCatalogueWindow(model).View;
+            view.BindLiteralFindVoice(main);
             // Admission is bound to this exact owned window; opening itself performs no metadata read.
             owned = view;
             window = view;

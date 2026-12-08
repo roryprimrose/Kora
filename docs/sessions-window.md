@@ -94,6 +94,8 @@ its old selection when it is no longer present. No matching session is selected
 or resumed automatically, and searching never reads conversation bodies.
 Separate memory-only unsent buffers remain attached to their original conversations.
 
+Session-list metadata searches in **Sessions/Chat** and **Session management** remain native-only, including Search, More/Next, Cancel and Clear. They are separate from [All work metadata voice search](windows-and-tray.md#all-work--attention-overview). Their list-reload and automatic chat-selection recovery needs a separate voice-origin change before these controls can be routed by voice ([search owner](../src/Kora/SessionsViewModel.ListSearch.cs), [reload owner](../src/Kora/SessionsViewModel.ListReload.cs)).
+
 The session list shows your conversations. Kora also keeps records of its own
 settings changes, such as **Startup at sign-in** or **Instructions**, in internal
 sessions; those, and any unnamed session, aren't listed unless they hold

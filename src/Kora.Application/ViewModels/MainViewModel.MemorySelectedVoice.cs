@@ -5,6 +5,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
+using Kora.Core.Voice;
 
 namespace Kora.Application.ViewModels;
 
@@ -15,7 +16,7 @@ public sealed partial class MainViewModel
 
     private sealed record SelectedMemoryChoice(MemoryCommand Command, RequestOrigin Origin,
         MemoryNumberedSnapshot? Snapshot, string Readback, Func<bool> IsCurrent, DateTimeOffset ExpiresUtc,
-        MemoryProfileCopyVoice? ProfileCopy);
+        MemoryProfileCopyVoice? ProfileCopy, MemoryContextVoiceCapture? Context = null);
 
     private MemoryNumberedSnapshot? memoryNumberedSnapshot;
     private SelectedMemoryChoice? selectedMemoryChoice;
@@ -27,6 +28,7 @@ public sealed partial class MainViewModel
         Interlocked.Increment(ref memorySelectedRevision);
         memoryNumberedSnapshot = null;
         selectedMemoryChoice = null;
+        ClearMemoryContextVoice();
         ClearMemoryProfileCopy();
         inspectedSelectedMemory = null;
     }
@@ -40,6 +42,8 @@ public sealed partial class MainViewModel
         var owner = auditImpactOwnerRevision();
         var service = memoryCommands;
         var revision = Volatile.Read(ref memorySelectedRevision);
+        var activationPrefixed = command.ActivationPrefixed;
+        // Listening for the owned confirmation does not revoke the memory source's speech permission.
         return () => !disposed && ReferenceEquals(service, memoryCommands)
             && revision == Volatile.Read(ref memorySelectedRevision)
             && IsHostInputEligible && CanRevealPrivatePresentation && !IsProtectedCall
@@ -49,8 +53,9 @@ public sealed partial class MainViewModel
             && Volatile.Read(ref voiceRecoveryRevision) == recovery && CallPolicyRevision == call
             && assistantNameConfiguration.Get().Revision == name && auditImpactOwnerRevision() == owner
             && (origin == RequestOrigin.LocalUi || origin == RequestOrigin.ActivatedVoice
-                && command.ActivationPrefixed && IsVoiceEnabled && HasVoiceConsent
-                && CallObservation.AllowActivation && voiceOwnershipEligible() && IsSpeechResponseEnabled);
+                && activationPrefixed && IsVoiceEnabled && HasVoiceConsent
+                && CallObservation.AllowActivation && voiceOwnershipEligible() && IsPrivateSpeechPresentationEligible && IsSpeechOutputAvailable
+                && EffectiveResponseMode != ResponseOutputMode.VisualOnly && !IsCallVisualOverrideActive);
     }
 
     private async Task ExecuteSelectedMemoryChoiceAsync(MemoryCommand command, SecurityAuditInitiator initiator)
@@ -67,11 +72,12 @@ public sealed partial class MainViewModel
             var service = memoryCommands!;
             var origin = OriginalOrigin(initiator);
             var admitted = CaptureSelectedMemoryAdmission(command, origin);
-            if (!admitted())
+            if (!admitted() || origin == RequestOrigin.ActivatedVoice && !IsSpeechResponseEnabled)
             { throw new InvalidOperationException("Memory choices require current private original-user admission."); }
             if (command.CancelChoice)
             {
                 selectedMemoryChoice = null;
+                ClearMemoryContextVoice();
                 ClearMemoryProfileCopy();
                 ShowInformation("Memory choice cancelled.", "No pending memory choice will run.");
                 return;
@@ -84,6 +90,11 @@ public sealed partial class MainViewModel
                     || DateTimeOffset.UtcNow >= choice.ExpiresUtc)
                 { throw new InvalidOperationException("Request a fresh memory choice and complete its readback first."); }
                 bool Current() => admitted() && choice.IsCurrent() && DateTimeOffset.UtcNow < choice.ExpiresUtc;
+                if (choice.Context is { } context)
+                {
+                    await CompleteMemoryContextVoiceAsync(context, Current);
+                    return;
+                }
                 if (choice.ProfileCopy is { } copy)
                 {
                     await CompleteMemoryProfileCopyChoiceAsync(copy, choice.Command, origin, Current);
@@ -99,6 +110,12 @@ public sealed partial class MainViewModel
             }
 
             selectedMemoryChoice = null;
+            ClearMemoryContextVoice();
+            if (command.Question is not null)
+            {
+                await ReviewMemoryContextVoiceAsync(command, origin, admitted);
+                return;
+            }
             if (command.ProfileCopy)
             {
                 await ExecuteMemoryProfileCopyChoiceAsync(command, origin, admitted);
@@ -185,10 +202,10 @@ public sealed partial class MainViewModel
     }
 
     private async Task ReviewSelectedMemoryChoiceAsync(MemoryCommand exact, RequestOrigin origin,
-        MemoryNumberedSnapshot? snapshot, string readback, Func<bool> current)
+        MemoryNumberedSnapshot? snapshot, string readback, Func<bool> current, MemoryContextVoiceCapture? context = null)
     {
         var choice = new SelectedMemoryChoice(exact, origin, snapshot, readback, current, DateTimeOffset.UtcNow.AddMinutes(2),
-            exact.ProfileCopy ? memoryProfileCopyVoice : null);
+            exact.ProfileCopy ? memoryProfileCopyVoice : null, context);
         bool Current() => current() && DateTimeOffset.UtcNow < choice.ExpiresUtc;
         var text = readback + " Nothing has changed yet. Separately say confirm memory choice or cancel memory choice"
             + (exact.ProfileCopy ? " before the sixty-second copy review expires." : " within two minutes.");
@@ -201,6 +218,7 @@ public sealed partial class MainViewModel
         if (!Current()) { throw new OperationCanceledException("Memory choice changed during readback."); }
         selectedMemoryChoice = reply == false ? null : choice;
         if (reply == false && exact.ProfileCopy) { ClearMemoryProfileCopy(); }
+        if (reply == false && context is not null) { ClearMemoryContextVoice(); }
         Transcript = "Original-user memory choice; no model turn.";
         ShowInformation(reply == false ? "Memory choice cancelled." : "Memory choice ready.", text);
         if (reply == true)
@@ -209,6 +227,11 @@ public sealed partial class MainViewModel
             await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
             {
                 selectedMemoryChoice = null;
+                if (context is not null)
+                {
+                    await CompleteMemoryContextVoiceAsync(context, Current);
+                    return;
+                }
                 if (choice.ProfileCopy is { } copy)
                 {
                     await CompleteMemoryProfileCopyChoiceAsync(copy, exact, RequestOrigin.ActivatedVoice, Current);

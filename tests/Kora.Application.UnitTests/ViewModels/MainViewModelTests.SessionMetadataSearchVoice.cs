@@ -1,0 +1,173 @@
+using AwesomeAssertions;
+
+using Kora.Application.Presentation;
+using Kora.Core.Auditing;
+using Kora.Core.Commands;
+using Kora.Core.Communication;
+using Kora.Core.Hosting;
+using Kora.Core.Voice;
+
+namespace Kora.Application.UnitTests.ViewModels;
+
+public sealed partial class MainViewModelTests
+{
+    [Theory]
+    [InlineData("search all work metadata", SessionMetadataSearchVoiceCommand.Operation.Search, 3)]
+    [InlineData("next all work metadata search", SessionMetadataSearchVoiceCommand.Operation.Next, 0)]
+    [InlineData("cancel all work metadata search", SessionMetadataSearchVoiceCommand.Operation.Cancel, null)]
+    [InlineData("clear all work metadata search", SessionMetadataSearchVoiceCommand.Operation.Clear, null)]
+    public async Task AllWorkMetadataVoiceUsesExactReadbackVoiceOriginAndNoChatRetention(
+        string phrase, SessionMetadataSearchVoiceCommand.Operation action, int? count)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var recorder = new RecordingReplies(admit: true);
+        main.BindChatReplyRecorder(recorder);
+        var calls = 0;
+        main.BindSessionMetadataSearchVoice(this, new SessionMetadataSearchVoiceTarget(() => true, () => () => true,
+            (command, origin, admitted) =>
+            {
+                command.Should().Be(action);
+                origin.Should().Be(RequestOrigin.ActivatedVoice);
+                admitted().Should().BeTrue();
+                f.TextToSpeech.IsSpeaking.Should().BeFalse();
+                f.TextToSpeech.SpokenText.Should().Contain("All work").And.Contain("will not be spoken");
+                calls++;
+                return Task.FromResult<SessionMetadataSearchVoiceTarget.Outcome?>(new(count));
+            }));
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+        calls.Should().Be(1);
+        main.Transcript.Should().Contain("completed");
+        if (count is { } groups)
+        {
+            main.Transcript.Should().Contain($"This page: {groups} groups.");
+            f.TextToSpeech.SpokenText.Should().Contain($"This page: {groups} groups.");
+        }
+        recorder.Admitted.Should().BeEmpty();
+        recorder.Retained.Should().BeEmpty();
+        f.Audit.Events.Where(item => item.ActionId is "session.metadata.search")
+            .Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        f.Audit.Events.Where(item => item.ActionId is "session.metadata.search").Should()
+            .OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand
+                && string.Equals(item.TargetId, "all-work", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("requested-audit")]
+    [InlineData("terminal-audit")]
+    [InlineData("terminal-source")]
+    [InlineData("terminal-focus")]
+    [InlineData("result-speech")]
+    public async Task AllWorkMetadataVoiceReportsAuditAndResultRetirementWithoutRetryOrContent(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var current = true;
+        var source = true;
+        var calls = 0;
+        main.BindSessionMetadataSearchVoice(this, new SessionMetadataSearchVoiceTarget(() => current, () =>
+        {
+            var captured = source;
+            return () => source == captured;
+        }, (_, _, _) =>
+        {
+            calls++;
+            return Task.FromResult<SessionMetadataSearchVoiceTarget.Outcome?>(new(42));
+        }));
+        f.Audit.BeforeWrite = item =>
+        {
+            if (item.ActionId is not "session.metadata.search") { return; }
+            if (boundary is "requested-audit" && item.Outcome == SecurityAuditOutcome.Requested
+                || boundary is "terminal-audit" && item.Outcome == SecurityAuditOutcome.Succeeded)
+            { throw new IOException("PRIVATE_QUERY_OR_RESULT"); }
+            if (item.Outcome != SecurityAuditOutcome.Succeeded) { return; }
+            if (boundary is "terminal-source") { source = false; }
+            if (boundary is "terminal-focus") { current = false; }
+        };
+        var speaks = 0;
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (++speaks == 2 && boundary is "result-speech") { throw new IOException("PRIVATE_QUERY_OR_RESULT"); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, search all work metadata", 1);
+        calls.Should().Be(boundary is "requested-audit" ? 0 : 1);
+        main.Transcript.Should().NotContain("PRIVATE_QUERY_OR_RESULT").And.NotContain("42");
+        f.TextToSpeech.SpokenText.Should().NotContain("PRIVATE_QUERY_OR_RESULT");
+        if (boundary is "terminal-audit") { main.Transcript.Should().Contain("couldn't confirm its audit"); }
+        if (boundary is "result-speech") { main.Transcript.Should().Contain("couldn't finish its spoken"); }
+        if (boundary is "terminal-source" or "terminal-focus")
+        { main.Transcript.Should().Contain("ran, but its source changed"); }
+        f.Audit.BeforeWrite = null;
+        f.TextToSpeech.BeforeSpeak = null;
+        current = true;
+        await f.RaiseActivatedTranscriptAsync("Kora, search all work metadata", 2);
+        calls.Should().Be(boundary is "requested-audit" ? 0 : boundary is "terminal-audit" ? 1 : 2);
+        if (boundary is "requested-audit" or "terminal-audit") { main.Transcript.Should().NotContain("completed"); }
+        else { main.Transcript.Should().Contain("completed"); }
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("ambiguous")]
+    [InlineData("stale")]
+    [InlineData("invalid")]
+    [InlineData("unprefixed")]
+    [InlineData("output")]
+    [InlineData("call")]
+    [InlineData("ownership")]
+    [InlineData("typed")]
+    [InlineData("retired")]
+    [InlineData("new-target")]
+    [InlineData("source-retired")]
+    [InlineData("focus-retired")]
+    [InlineData("apply-null")]
+    [InlineData("apply-error")]
+    [InlineData("audit-retired")]
+    public async Task AllWorkMetadataVoiceRefusesInvalidOrChangedSourcesWithoutFallback(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var current = true;
+        var source = boundary is not "stale";
+        var calls = 0;
+        var target = new SessionMetadataSearchVoiceTarget(() => current, () => () => source, (_, _, admitted) =>
+        {
+            admitted().Should().BeTrue();
+            calls++;
+            if (boundary is "apply-error") { throw new IOException("PRIVATE_QUERY_OR_RESULT"); }
+            return Task.FromResult<SessionMetadataSearchVoiceTarget.Outcome?>(boundary is "apply-null" ? null : new(2));
+        });
+        if (boundary is not "none") { main.BindSessionMetadataSearchVoice(this, target); }
+        if (boundary is "ambiguous") { main.BindSessionMetadataSearchVoice(new object(), target); }
+        if (boundary is "output") { main.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "call") { f.CallState.SetState(CallState.Active); }
+        if (boundary is "ownership") { main.BindVoiceOwnershipGate(static () => false); }
+        f.Audit.BeforeWrite = item =>
+        {
+            if (boundary is "audit-retired" && item.Outcome == SecurityAuditOutcome.Requested
+                && item.ActionId is "session.metadata.search") { source = false; }
+        };
+        f.TextToSpeech.BeforeSpeak = () =>
+        {
+            if (boundary is "retired") { main.UnbindSessionMetadataSearchVoice(this); }
+            if (boundary is "new-target") { main.BindSessionMetadataSearchVoice(new object(), target); }
+            if (boundary is "source-retired") { source = false; }
+            if (boundary is "focus-retired") { current = false; }
+        };
+        var phrase = "search all work metadata" + (boundary is "invalid" ? " PRIVATE_QUERY_OR_RESULT" : string.Empty);
+        if (boundary is "typed") { await f.RunAsync(phrase); }
+        else { await f.RaiseActivatedTranscriptAsync(boundary is "unprefixed" ? phrase : "Kora, " + phrase, 1); }
+        calls.Should().Be(boundary is "apply-null" or "apply-error" ? 1 : 0);
+        main.Transcript.Should().Contain("couldn't").And.NotContain("PRIVATE_QUERY_OR_RESULT");
+        f.TextToSpeech.SpokenText.Should().NotContain("PRIVATE_QUERY_OR_RESULT");
+        f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "session.metadata.search", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
+        f.Session.LockCalls.Should().Be(0);
+        if (boundary is "audit-retired" or "apply-error" or "apply-null")
+        {
+            f.Audit.Events.Where(item => item.ActionId is "session.metadata.search").Select(item => item.Outcome)
+                .Should().Equal(SecurityAuditOutcome.Requested,
+                    boundary is "apply-error" ? SecurityAuditOutcome.Failed : SecurityAuditOutcome.Denied);
+        }
+    }
+}

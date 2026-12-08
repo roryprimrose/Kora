@@ -4,6 +4,8 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
+using Kora.Application.ViewModels;
+using Kora.Core.Diagnostics;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -16,6 +18,162 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MemoryAnswerControllerBindsNumberedSelectedConversationAndKeepsUnsentText(bool confirm)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var storage = new InteractionStorageFixture();
+            await storage.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(storage);
+            var adapter = new MemoryAnswerAdapter();
+            await using var composed = new Composition(storage, adapter: adapter, memoryContext: true);
+            await PrepareMemoryContext(composed.Model);
+            using var native = new Kora.NativeUxFixture.NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
+            var speech = new SkillReadSpeech();
+            native.SpeechOverride = speech;
+            await native.InitializeAsync();
+            var main = native.Main;
+            main.BindVoiceOwnershipGate(static () => true);
+            main.BindClipboardOwnershipGate(static () => true);
+            main.BindMemoryCommands(composed.Memories);
+            await main.SetVoiceConsentAsync(true);
+            var preferences = new Kora.Application.Configuration.LocalConversationalReplyPreferences(native);
+            preferences.BeginWrite();
+            preferences.Save(false);
+            preferences.ConfirmWrite();
+            await using var admission = new Kora.Application.Voice.AudioControlAdmission(native.Interactions,
+                native.Interactions, new(native.Tasks));
+            var configuration = new Kora.Application.Configuration.ConversationalReplyConfigurationService(
+                preferences, admission, native.Audit);
+            configuration.Observe();
+            typeof(MainViewModel).GetField("conversationalReplies",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(main, configuration);
+            using var responses = new ResponseWindowController(main,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ResponseWindowController>.Instance);
+            using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
+                composed.Access, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance,
+                memories: composed.Memories, conversation: composed.Conversation);
+            ResponseWindow? surface = null;
+            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner, controller.Open);
+            controller.Bind();
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)surface!.SessionView.DataContext!;
+            await model.SelectAsync(model.Sessions.Single());
+            await model.ReadConversationAsync();
+            model.ComposerBody = "PRIVATE_UNSENT_COMPOSER";
+            async Task Say(string command, string title)
+            {
+                var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (string.Equals(args.PropertyName, nameof(main.ResponseTitle), StringComparison.Ordinal)
+                        && string.Equals(main.ResponseTitle, title, StringComparison.Ordinal))
+                    { completed.TrySetResult(); }
+                }
+                main.PropertyChanged += Changed;
+                try
+                {
+                    await main.BeginPushToTalkAsync();
+                    await main.EndPushToTalkAsync();
+                    native.Voice.PublishTranscript(main.AssistantName + ", " + command);
+                    try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(20), storage.Token); }
+                    catch (TimeoutException exception)
+                    {
+                        throw new InvalidOperationException("Memory voice step failed: " + command.Split(' ')[0]
+                            + " / " + main.ResponseTitle + " / " + model.ConversationStatus, exception);
+                    }
+                }
+                finally { main.PropertyChanged -= Changed; }
+            }
+            composed.Audit.ExpectedOrigin = RequestOrigin.ActivatedVoice;
+            await Say("memory list selected", "Memory list ready.");
+            await Say("memory answer 1 question PRIVATE_VOICE_QUESTION", "Memory choice ready.");
+            adapter.Calls.Should().Be(0);
+            storage.Count("conversation_messages").Should().Be(0);
+            speech.Texts.Last().Should().Contain("Session scope").And.Contain("LOCAL ONLY, NO TOOLS")
+                .And.NotContain("PRIVATE_VOICE_QUESTION").And.NotContain("private reviewed session decision");
+            await Say(confirm ? "confirm memory choice" : "cancel memory choice",
+                confirm ? "Memory answer completed." : "Memory choice cancelled.");
+            adapter.Calls.Should().Be(confirm ? 1 : 0);
+            storage.Count("conversation_messages").Should().Be(confirm ? 1 : 0);
+            model.ComposerBody.Should().Be("PRIVATE_UNSENT_COMPOSER");
+            if (confirm)
+            {
+                var retained = (await storage.Store.ReadConversationPageAsync(model.SelectedSessionRecord!.Authority.SessionId,
+                    null, 25, storage.Token)).Messages.Single();
+                retained.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                retained.Body.Should().Be("PRIVATE_VOICE_QUESTION");
+            }
+            await main.ExitAsync();
+        });
+    }
+
+    [Theory]
+    [InlineData("confirm")]
+    [InlineData("cancel")]
+    [InlineData("selection")]
+    [InlineData("disable")]
+    public async Task VoiceMemoryAnswerPreservesVoiceOriginAndRequiresCurrentSingleUseReview(string action)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new MemoryAnswerAdapter();
+            await using var composition = new Composition(f, adapter: adapter, memoryContext: true);
+            var model = composition.Model;
+            await PrepareMemoryContext(model);
+            model.ComposerBody = "unsent composer stays private";
+            var target = model.SelectedSessionRecord!;
+            var selection = model.MemoryRecords.ToArray();
+            var admitted = true;
+            using var capture = new MainViewModel.MemoryContextVoiceCapture(target, selection,
+                "Explain selected memory by voice.", () => admitted);
+            composition.Audit.ExpectedOrigin = RequestOrigin.ActivatedVoice;
+            using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
+                new(Guid.NewGuid()), RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request);
+            (await model.ReviewMemoryContextVoiceAsync(capture, () => admitted)).Should().BeTrue();
+            adapter.Calls.Should().Be(0);
+            f.Count("conversation_messages").Should().Be(0);
+            if (action is "cancel") { capture.Dispose(); }
+            if (action is "selection") { admitted = false; }
+            if (action is "disable")
+            {
+                var row = selection.Single();
+                await composition.Memories.ExecuteAsync(new(Kora.Core.Commands.MemoryCommandOperation.Disable,
+                    target.Authority.SessionId.Value, row.Id, row.Revision), RequestOrigin.ActivatedVoice,
+                    static () => true, f.Token);
+            }
+            if (action is "confirm")
+            {
+                var receipt = await capture.ConfirmAsync();
+                receipt.Should().NotBeNull(model.ConversationStatus);
+                receipt!.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                receipt.Message.AssistantResponse!.Body.Should().Be("Answer from reviewed session fact.");
+                receipt.Message.Body.Should().Be("Explain selected memory by voice.");
+                JsonSerializer.Serialize(receipt.Message).Should().NotContain("private reviewed session decision");
+                adapter.Calls.Should().Be(1);
+                using var wire = JsonDocument.Parse(adapter.Wire!);
+                wire.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.None);
+                wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);
+                model.ComposerBody.Should().Be("unsent composer stays private");
+                f.Count("conversation_messages").Should().Be(1);
+                await capture.Invoking(value => value.ConfirmAsync()).Should().ThrowAsync<InvalidOperationException>();
+            }
+            else
+            {
+                await capture.Invoking(value => value.ConfirmAsync()).Should().ThrowAsync<InvalidOperationException>();
+                adapter.Calls.Should().Be(0);
+                f.Count("conversation_messages").Should().Be(0);
+            }
+            activity.Complete(HostOperationOutcome.Completed);
+        });
+    }
+
     [Theory]
     [InlineData(RequestOrigin.LocalUi, false)]
     [InlineData(RequestOrigin.ActivatedVoice, false)]

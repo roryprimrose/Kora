@@ -85,6 +85,15 @@ Order affects only the loaded page; Find searches only selected displayed metada
 Neither grants navigation or execution authority.
 Select an observed exact row before explicit navigation; source/private changes retire selection and late callbacks ([overview service](../src/Kora.Application/Hosting/SessionWorkspaceService.WorkOverview.cs), [Find](../src/Kora/AllWorkViewModel.Find.cs)).
 
+With focus in the details pane, say "**Kora, find text** _literal_", "**Kora, find next match**", "**Kora, find previous match**" or "**Kora, clear find**". Use your configured assistant name ([voice binding](../src/Kora/AllWorkView.Find.cs)).
+The readback describes the operation, never the query or matches; results remain on screen ([readback policy](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+
+With one visible All work view focused in the active window, say "**Kora, search all work metadata**", "**Kora, next all work metadata search**", "**Kora, cancel all work metadata search**" or "**Kora, clear all work metadata search**". Use your configured assistant name. Search and Next use the visible query and filters, just like the native buttons ([grammar](../src/Kora.Core/Commands/SessionMetadataSearchVoiceCommand.cs), [native binding](../src/Kora/AllWorkView.MetadataSearchVoice.cs)).
+
+The spoken readback describes the operation and its selection-clearing effect, never query text, names or result content. Search and Next clear the current row selection; Clear clears the query, page and selection without reading. Cancel requests cancellation of the current read, not rollback or proof that it has finished. Nothing opens a conversation. A completed page's group count is spoken only while the result source remains current; result content stays on screen ([voice route](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadataSearchVoice.cs), [read lifecycle](../src/Kora/AllWorkViewModel.cs)).
+
+No focused current view, multiple focused targets, changed query/filter/source or lost focus refuses or retires the voice operation. Speech output/privacy must permit the readback; protected calls refuse. Native clicks are unchanged and remain available ([admission](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadataSearchVoice.cs)).
+
 ## Search the session list
 
 Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
@@ -298,6 +307,11 @@ restore Source order; existing lifetime and private-admission checks remain.
 Read a catalogue page and select a row. Use **Private one-line Find** in its details pane: **Find first** (Enter), **Find next** (F3), **Find previous** (Shift+F3). Only that frozen displayed text is searched: exact case/spaces, no overlap or wrap, explicit invalid input ([state](../src/Kora.Application/Presentation/AdmittedMetadataFindState.cs)).
 
 Status gives UTF-16 start/end-exclusive coordinates and a focusable inert exact match span. At a boundary the span hides; reverse using the last cursor without wrapping. **Clear Find**, or Escape here, clears query/match/status without closing or reading ([controls](../src/Kora/AttachmentCatalogueView.axaml), [gestures](../src/Kora/AttachmentCatalogueView.axaml.cs)).
+
+The same four spoken Find commands described under **All work** also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused ([catalogue binding](../src/Kora/AttachmentCatalogueView.axaml.cs)).
+They also work in the shared-skill inspector's focused identity Find pane, excluding skill bodies and uninspected files ([identity binding](../src/Kora/Controls/IdentityMetadataFindPane.axaml.cs)).
+
+Voice uses the existing speech/privacy, microphone-consent, ownership and protected-call checks. Its readback never speaks the literal or matches, and the typed voice audit contains no query/source content. Queries remain only in the current private Find state, not session history ([voice admission and audit](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 Find cannot change filters/selection, open/resume a session, read files/bodies/paths or copy/paste/export metadata. Hidden and tombstone-suppressed metadata are excluded. Selection/filter/page/refresh/operation/cancellation, privacy/control/source revocation and close erase old Find state; each row needs a new Find ([lifecycle](../src/Kora/AttachmentCatalogueViewModel.cs)).
 
@@ -722,6 +736,12 @@ with the original Markdown, whitespace and line breaks. It is not rich HTML
 copy. Copying discloses the text to other applications and possibly clipboard
 history/sync. No page can initiate copy, fetch images, follow external links,
 approve an operation or capture model context.
+
+With one Details surface focused, say the configured assistant name followed by **copy details all**, **copy details source**, or **copy details selection**. Selection copy requires a nonempty selection in Continuous text or Exact source.
+Kora reviews the representation, character count, whether sanitized formatting is included, and that other applications can read the clipboard; it never speaks the copied content ([copy grammar](../src/Kora.Core/Context/DetailCopyVoiceCommand.cs)).
+
+After that readback, separately say **confirm details copy** or **cancel details copy** within 60 seconds. Generic **yes** is not confirmation. The existing one-reply microphone preference applies. Changed focus, selection, view, privacy, ownership or call policy retires the review ([voice review](../src/Kora.Application/ViewModels/MainViewModel.DetailCopyVoice.cs)).
+Protected calls require spoken approvals and permitted speech. Current-response and passive retained-conversation Details still grant no clipboard authority ([native copy boundary](../src/Kora/DetailWindowController.cs)).
 
 When the separately qualified pipe-table profile is available, Details exposes
 bounded read-only native tables to accessibility as tables. Use arrow keys for

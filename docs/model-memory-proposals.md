@@ -5,6 +5,16 @@ preference. **This build cannot generate new model answers**; manual
 [memory management](profile-memory.md) remains available.
 The proposal is not saved until you separately accept and admit it.
 
+## Voice review and decisions
+
+Select one Active conversation in Sessions and read its answers. Say the configured activation name followed by **review memory suggestion**. This targets only the latest retained ASSISTANT answer on the displayed page, never an answer found by name or on another page ([voice owner](../src/Kora/ModelMemoryProposals/SessionsViewModel.ModelMemoryProposalVoice.cs)).
+
+Inspect the complete value and source on screen. The spoken readback names the conversation, latest-answer source, classification and Session scope; it never speaks the memory value, original user text or answer. Separately say **accept memory suggestion**, then **save memory suggestion**. Accept alone saves nothing; save admits this exact Session-only memory without granting use, tools or hosted disclosure ([command route](../src/Kora.Application/ViewModels/MainViewModel.ModelMemoryProposalVoice.cs)).
+
+Say **reject memory suggestion** to reject before saving, including after acceptance, or **cancel memory suggestion** to withdraw without a rejection decision. With Automatic voice replies enabled, the readback opens one reply for the exact next accept/save phrase or cancel. To reject instead, let that reply close and separately say the activation name followed by **reject memory suggestion**. Generic yes never confirms ([reply route](../src/Kora.Application/ViewModels/MainViewModel.ModelMemoryProposalVoice.cs)).
+
+Without automatic replies, use the activation name for each separate step. Changed selection, page, latest answer, proposal, privacy, control or voice ownership retires the review. A missing selection or genuine proposal refuses; speech-disabled or protected-call policy cannot bypass the readback. Native controls remain available ([native binding](../src/Kora/ModelMemoryProposals/SessionsPresentationOwner.ModelMemoryProposals.cs), [shared lifecycle](../src/Kora/ModelMemoryProposals/SessionsViewModel.ModelMemoryProposals.cs)).
+
 ## Request and inspect
 
 There is **no automatic learning**. Ask for one memory proposal explicitly, for example: "Propose a short-answer response preference for this session." A qualified model may return one inert object; ordinary answers are never converted ([proposal format](../src/Kora.Core/Memory/ModelProposals/ModelMemoryProposal.cs)).

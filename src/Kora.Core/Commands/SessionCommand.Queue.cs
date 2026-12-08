@@ -24,8 +24,13 @@ public sealed partial record SessionCommand
     public ImmutableArray<SessionQueueSelection> QueueSelection { get; init; } = [];
     public SessionQueueReadProfile QueueProfile { get; init; } = SessionQueueReadProfile.Version;
     public SessionQueueCapabilityTarget? QueueTarget { get; init; }
+    public int? QueueNumber { get; init; }
+    public bool? QueueChoiceDecision { get; init; }
     public const string QueueSyntax =
         "queue help | queue list <session-id> | queue status <session-id> <task-id> | "
+        + "queue list selected | queue status|cancel|remove <number>. "
+        + "Numbers require the unchanged private pending-queue snapshot; cancel/remove require a separate "
+        + "confirm queue choice or cancel queue choice after readback. "
         + "queue cancel|remove <session-id> <generation> <queue-revision> <task-id> <entry-revision> | "
         + "queue clear <session-id> <generation> <queue-revision> confirm | "
         + "queue cancel-selected-review <session-id> <generation> <queue-revision> <run-id> <pause-revision> <task-id>:<entry-revision>[,<task-id>:<entry-revision>...] | "
@@ -44,6 +49,21 @@ public sealed partial record SessionCommand
         if (words.Length == 2 && words[1].Equals("help", StringComparison.OrdinalIgnoreCase))
         {
             return new(SessionCommandOperation.Help);
+        }
+        if (words.Length == 3 && words[1].Equals("list", StringComparison.OrdinalIgnoreCase)
+            && words[2].Equals("selected", StringComparison.OrdinalIgnoreCase))
+        { return new(SessionCommandOperation.QueueList) { UseSelectedTarget = true }; }
+        if (words.Length == 3 && CanonicalQueueRevision(words[2], true, out var number)
+            && number <= SessionQueueLimits.MaximumPendingPerSession)
+        {
+            var numbered = words[1].ToLowerInvariant() switch
+            {
+                "status" => SessionCommandOperation.QueueStatus,
+                "cancel" => SessionCommandOperation.QueueCancel,
+                "remove" => SessionCommandOperation.QueueRemove,
+                _ => SessionCommandOperation.Invalid,
+            };
+            return numbered == SessionCommandOperation.Invalid ? Invalid() : new(numbered) { QueueNumber = (int)number };
         }
         if (words.Length < 3 || !ExactId(words[2], out var session)) { return Invalid(); }
         var operation = words[1].ToLowerInvariant();

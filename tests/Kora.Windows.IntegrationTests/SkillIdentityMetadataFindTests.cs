@@ -12,6 +12,7 @@ using Kora.Core.Skills;
 using Kora.Definitions.Skills;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Audio;
+using Kora.Windows.IntegrationTests.Storage;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -21,6 +22,66 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SkillIdentityMetadataFindTests
 {
     private static readonly string[] SharedAbsentQueries = ["BodyOnlySecret", "HiddenOnlySecret", "missing"];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ActivatedFindUsesOnlyTheFocusedSharedSkillIdentityAndRetiresWithItsCatalogue(bool hosted) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+            { SpeechOverride = speech };
+            await native.InitializeAsync();
+            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+            using var controller = new SharedSkillSourcesWindowController(native.Main, native.SharedSkills, static () => true,
+                NullLogger<SharedSkillSourcesWindowController>.Instance);
+            var shell = new Window { Width = 1000, Height = 1000 };
+            if (hosted) { controller.BindWorkbench(() => shell, view => { shell.Content = view; shell.Show(); }); }
+            controller.TryOpen(static () => true, refresh: false).Should().BeTrue();
+            var view = controller.View!;
+            try
+            {
+                HeadlessSession.SetActivation(view.Owner, true);
+                var source = new SharedSkillSource(Guid.NewGuid(), ".copilot\\skills", new string('A', 48));
+                var bytes = Encoding.UTF8.GetBytes("---\nname: example\nversion: 1.0.0\ndescription: Example\n---\nBodyOnlySecret");
+                var snapshot = SharedSkillSnapshot.Parse(source.Id, "example\\SKILL.md", bytes, true, ["HiddenOnlySecret.ps1"]);
+                view.SetSources([source]);
+                view.SelectSource(1);
+                view.SetCatalogue(new(source, [snapshot]));
+                var pane = view.FindControl<IdentityMetadataFindPane>("IdentityFind")!;
+                Query(pane).Focus().Should().BeTrue();
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text example");
+                var first = Status(pane).Text;
+                Match(pane).IsFocused.Should().BeTrue();
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
+                Status(pane).Text.Should().NotBe(first);
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find previous match");
+                Status(pane).Text.Should().Be(first);
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "clear find");
+                Query(pane).Text.Should().BeEmpty();
+                view.FindControl<TextBox>("SharedQuery")!.Focus().Should().BeTrue();
+                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find text private-not-a-query");
+                native.Main.Transcript.Should().StartWith("Literal Find refused");
+                Query(pane).Text.Should().BeEmpty();
+                Query(pane).Focus().Should().BeTrue();
+                foreach (var literal in SharedAbsentQueries)
+                {
+                    await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text " + literal);
+                    Status(pane).Text.Should().StartWith("No literal match");
+                }
+                view.SelectedSource.Should().BeSameAs(source);
+                view.SelectedPackage.Should().BeSameAs(snapshot);
+                speech.Text.Should().NotContain("BodyOnlySecret").And.NotContain("HiddenOnlySecret").And.NotContain("example");
+                view.SetBusy(true);
+                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find next match");
+                native.Main.Transcript.Should().StartWith("Literal Find refused");
+                AssertRetired(pane);
+                view.Close();
+                Query(pane).IsEnabled.Should().BeFalse();
+            }
+            finally { view.Close(); shell.Close(); }
+        });
 
     [WindowsFact]
     public async Task SharedFindExcludesBodyAndUninspectedEntriesAndRetiresAtEveryOperationBoundary()

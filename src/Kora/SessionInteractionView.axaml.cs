@@ -558,19 +558,29 @@ internal sealed partial class SessionInteractionView : UserControl
     // The chat always shows a session when the presented list has one: the most recently active chat.
     // Compact keeps the Active-only current chat; expanded falls back to the most recent presented row.
     internal Task AutomaticSelection { get; private set; } = Task.CompletedTask;
+    private bool selectingAutomaticChat;
 
     internal Task OpenMostRecentChat()
     {
+        if (selectingAutomaticChat) { return AutomaticSelection; }
         if (DataContext is not SessionsViewModel { SelectedSessionRecord: null } model) { return Task.CompletedTask; }
         automaticSelectionSource = model.AutomaticSelectionSource;
         var anyLifecycle = !compactPresentation;
-        return AutomaticSelection = Run(current => current.OpenMostRecentChatAsync(anyLifecycle));
+        selectingAutomaticChat = true;
+        return AutomaticSelection = SelectAsync();
+
+        async Task SelectAsync()
+        {
+            try { await Run(current => current.OpenMostRecentChatAsync(anyLifecycle)); }
+            finally { selectingAutomaticChat = false; }
+        }
     }
 
     private Task ReselectWhenClearedAsync()
     {
         // Once per presented list: a refused or empty attempt is not retried until the list itself changes.
-        if (!IsEffectivelyVisible || observedModel is not { SelectedSessionRecord: null, CanRead: true } model
+        if (selectingAutomaticChat || !IsEffectivelyVisible
+            || observedModel is not { SelectedSessionRecord: null, CanRead: true } model
             || model.AutomaticSelectionSource is not { } source
             || Equals(source, automaticSelectionSource)) { return Task.CompletedTask; }
         return OpenMostRecentChat();

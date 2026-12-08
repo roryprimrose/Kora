@@ -84,6 +84,8 @@ internal sealed class AllWorkWindowController(
                 var model = CreateModel();
                 viewOwner = getWorkbench();
                 view = new(model, viewOwner);
+                view.BindLiteralFindVoice(main);
+                view.BindMetadataSearchVoice(main);
                 view.CloseRequested += OnHostedCloseRequested;
                 viewOwner.Closed += OnHostedOwnerClosed;
                 openedRevision = revision;
@@ -101,6 +103,8 @@ internal sealed class AllWorkWindowController(
         {
             var model = CreateModel();
             var opened = new AllWorkWindow(model);
+            ((AllWorkView)opened.Content!).BindLiteralFindVoice(main);
+            ((AllWorkView)opened.Content!).BindMetadataSearchVoice(main);
             opened.Closed += (_, _) =>
             {
                 retiredStopAll = Task.WhenAll(retiredStopAll, model.StopAllOperation);

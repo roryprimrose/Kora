@@ -8,6 +8,7 @@ using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Hosting;
 using Kora.Core.Presentation;
+using static Kora.Application.Presentation.IDetailCopyVoiceTarget;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -76,9 +77,8 @@ public sealed partial class DetailWindowController : IDisposable
             (state, result, copy) => new DetailWindow(state, result, copy, viewModel), logger,
             new StaticHtmlDetailRenderer(staticHtmlLogger),
             finalizedMarkdownFormat: NativeDetailFormat.MarkdownStrikethroughV4,
-            markdownDisplay: markdownDisplay is null ? null : markdownDisplay.CaptureAsync)
+            markdownDisplay: markdownDisplay is null ? null : markdownDisplay.CaptureAsync, voiceHost: viewModel)
     {
-        this.viewModel = viewModel;
         viewModel.PrivacyClosureRequested += OnPrivacyClosureRequested;
         BindWebResultSource(viewModel.ResolveWebResultDetails);
         viewModel.WebResultDetailsChanged += OnWebResultDetailsChanged;
@@ -91,8 +91,10 @@ public sealed partial class DetailWindowController : IDisposable
         IDetailClipboard clipboard, Func<DetailViewerState, NativeDocumentResult, DetailCopy, IDetailView> createView,
         ILogger<DetailWindowController> logger, StaticHtmlDetailRenderer? staticHtmlRenderer = null,
         NativeDetailFormat finalizedMarkdownFormat = NativeDetailFormat.MarkdownChecklistsV3,
-        Func<Func<bool>, CancellationToken, Task<MarkdownDisplayMode>>? markdownDisplay = null)
+        Func<Func<bool>, CancellationToken, Task<MarkdownDisplayMode>>? markdownDisplay = null,
+        MainViewModel? voiceHost = null)
     {
+        viewModel = voiceHost;
         this.documentation = documentation;
         this.canAccess = canAccess;
         this.renderer = renderer;
@@ -474,6 +476,19 @@ public sealed partial class DetailWindowController : IDisposable
             view = owner is ResponseWindow primary && viewModel is not null
                 ? new SessionDetailView(primary.SessionView, state, result, Copy, viewModel)
                 : createView(state, result, Copy);
+            var reader = view switch
+            {
+                DetailWindow window => window.Reader,
+                SessionDetailView pane => pane.Reader,
+                _ => null,
+            };
+            if (reader is not null && viewModel is not null)
+            {
+                reader.BindDetailCopyVoice(viewModel,
+                    (start, length, representation) => InspectCopy(reference, generation, start, length, representation),
+                    (start, length, representation, current) =>
+                        CopyCoreAsync(reference, generation, true, start, length, representation, current));
+            }
         }
         catch (InvalidOperationException exception)
         {
@@ -588,81 +603,120 @@ public sealed partial class DetailWindowController : IDisposable
 
     internal async Task CopyAsync(DetailContentReference reference, long generation, bool confirmed,
         int? selectionStart = null, int selectionLength = 0,
-        DetailCopyRepresentation representation = DetailCopyRepresentation.ActiveView)
+        DetailCopyRepresentation representation = DetailCopyRepresentation.ActiveView) =>
+        _ = await CopyCoreAsync(reference, generation, confirmed, selectionStart, selectionLength, representation);
+
+    private sealed record PreparedDetailCopy(DetailViewerState State, IDetailView View, string Text, string? Html, bool Rendered);
+
+    private PreparedDetailCopy? PrepareCopy(DetailContentReference reference, long generation, bool confirmed,
+        int? selectionStart, int selectionLength, DetailCopyRepresentation representation, out DetailCopyRefusal refusal)
     {
-        if (disposed || !windows.TryGetValue(reference, out var entry)) { return; }
+        refusal = DetailCopyRefusal.Unavailable;
+        if (disposed || !windows.TryGetValue(reference, out var entry)) { return null; }
         var state = entry.State;
         if (currentResponses.ContainsKey(reference))
         {
+            refusal = DetailCopyRefusal.CurrentResponse;
             state.ReportStatus("Copy unavailable: current response details grant no clipboard authority.");
-            return;
+            return null;
         }
         if (state.Generation != generation || state.Reference != reference)
         {
+            refusal = DetailCopyRefusal.Stale;
             state.ReportStatus("Copy blocked: the requested immutable revision or generation is stale.");
-            return;
+            return null;
         }
         if (!Enum.IsDefined(representation)
             || representation == DetailCopyRepresentation.ExactSource && selectionStart is not null)
         {
+            refusal = DetailCopyRefusal.Representation;
             state.ReportStatus("Copy blocked: the requested representation is invalid.");
-            return;
+            return null;
         }
         string? source;
         var accessible = state.Content is { } content && CanAccess(content);
         var allowed = selectionStart is { } start
             ? state.TryGetCopySelection(accessible, confirmed, start, selectionLength, out source)
             : state.TryGetCopySource(accessible, confirmed, out source);
-        if (!allowed) { return; }
+        refusal = DetailCopyRefusal.DisclosureOrAccess;
+        if (!allowed) { return null; }
+        var rendered = representation == DetailCopyRepresentation.ActiveView
+            && !state.IsSource && state.RenderState == DetailRenderState.Rendered
+            && state.Content?.Kind is DetailContentKind.Markdown or DetailContentKind.StaticHtml;
+        if (selectionStart is null && rendered) { source = state.ActiveText; }
+        string? html = null;
+        if (rendered)
+        {
+            if (selectionStart is { } selectedStart && state.Content?.Kind == DetailContentKind.Markdown)
+            {
+                var selection = entry.Document.ClipboardSelection;
+                if (selection is null || !string.Equals(selection.SemanticText, state.ActiveText, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException("The selected clipboard representation is unavailable.");
+                }
+                html = selection.Serialize(selectedStart, selectionLength);
+            }
+            else if (selectionStart is null) { html = entry.Document.ClipboardHtml; }
+        }
+        return new(state, entry.View, source!, html, rendered);
+    }
+
+    internal DetailCopyMetadata? InspectCopy(DetailContentReference reference, long generation,
+        int? selectionStart = null, int selectionLength = 0,
+        DetailCopyRepresentation representation = DetailCopyRepresentation.ActiveView)
+    {
+        var prepared = PrepareCopy(reference, generation, true, selectionStart, selectionLength, representation, out _);
+        return prepared is null ? null : new(prepared.Text.Length, prepared.Html is not null);
+    }
+
+    internal async Task<DetailCopyResult> CopyCoreAsync(DetailContentReference reference, long generation, bool confirmed,
+        int? selectionStart = null, int selectionLength = 0,
+        DetailCopyRepresentation representation = DetailCopyRepresentation.ActiveView, Func<bool>? extraCurrent = null)
+    {
+        DetailViewerState? state = null;
         try
         {
-            var rendered = representation == DetailCopyRepresentation.ActiveView
-                && !state.IsSource && state.RenderState == DetailRenderState.Rendered
-                && state.Content?.Kind is DetailContentKind.Markdown or DetailContentKind.StaticHtml;
-            if (selectionStart is null && rendered) { source = state.ActiveText; }
-            string? html = null;
-            if (rendered)
-            {
-                if (selectionStart is { } selectedStart && state.Content?.Kind == DetailContentKind.Markdown)
-                {
-                    var selection = entry.Document.ClipboardSelection;
-                    if (selection is null || !string.Equals(selection.SemanticText, state.ActiveText, StringComparison.Ordinal))
-                    {
-                        throw new InvalidOperationException("The selected clipboard representation is unavailable.");
-                    }
-                    html = selection.Serialize(selectedStart, selectionLength);
-                }
-                else if (selectionStart is null) { html = entry.Document.ClipboardHtml; }
-            }
+            var prepared = PrepareCopy(reference, generation, confirmed, selectionStart, selectionLength, representation, out var refusal);
+            if (prepared is null) { return new(DetailCopyOutcome.Refused, refusal); }
+            state = prepared.State;
+            var html = prepared.Html;
             // Revalidate the exact live state immediately before invoking the platform write.
             if (disposed || state.Content is null || !CanAccess(state.Content) || state.Generation != generation
                 || !windows.TryGetValue(reference, out var current) || !ReferenceEquals(current.State, state))
             {
                 state.ReportStatus("Copy blocked: revision/access/privacy changed.");
-                return;
+                return new(DetailCopyOutcome.Refused, DetailCopyRefusal.Stale);
             }
-            await clipboard.WriteAsync(entry.View, source!, html);
+            if (extraCurrent is not null && !extraCurrent())
+            {
+                state.ReportStatus("Copy blocked: the spoken review, focus, selection or permission changed. Request a new review.");
+                return new(DetailCopyOutcome.Refused, DetailCopyRefusal.ReviewChanged);
+            }
+            await clipboard.WriteAsync(prepared.View, prepared.Text, html);
             if (state.Generation == generation && state.Content is not null && CanAccess(state.Content))
             {
                 var format = state.Content.Kind == DetailContentKind.StaticHtml ? "static HTML" : "Markdown";
                 state.ReportStatus(selectionStart is null
-                    ? (rendered
+                    ? (prepared.Rendered
                         ? $"Complete rendered {format} copied as semantic Unicode plain text outside {AssistantNameDisplay.Current.Name}."
                         : $"Exact source copied as Unicode plain text outside {AssistantNameDisplay.Current.Name}.")
                         + (html is null ? string.Empty : $" Supported {format} formatting included as sanitized HTML.")
                     : $"Selected text copied as Unicode plain text outside {AssistantNameDisplay.Current.Name}."
                         + (html is null ? string.Empty : " Supported selected Markdown formatting included as sanitized HTML."));
             }
+            return new(DetailCopyOutcome.Copied);
         }
         catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
             or IOException or ExternalException)
         {
             // No exception message or source text enters logs.
             ClipboardFailure(logger, reference.ItemId.Value, reference.Revision, NativeDetailProfile.Name);
-            if (state.Generation == generation && state.Content is not null)
+            if (state is null && windows.TryGetValue(reference, out var failed)) { state = failed.State; }
+            if (state?.Generation == generation && state.Content is not null)
             {
                 state.ReportStatus("The clipboard copy failed. No successful copy is confirmed. Check the clipboard before another copy.");
             }
+            return new(DetailCopyOutcome.Failed);
         }
     }
 

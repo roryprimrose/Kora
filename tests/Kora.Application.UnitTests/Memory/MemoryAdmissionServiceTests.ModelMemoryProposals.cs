@@ -182,6 +182,7 @@ public sealed partial class MemoryAdmissionServiceTests
     [InlineData(RequestOrigin.LocalUi, RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.ActivatedVoice)]
+    [InlineData(RequestOrigin.LocalUi, RequestOrigin.ActivatedVoice)]
     public async Task ModelProposalRequiresFreshInspectAcceptAndSeparateSingleUseAdmissionWithOriginalLineage(
         RequestOrigin sourceOrigin, RequestOrigin inputOrigin)
     {

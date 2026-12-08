@@ -18,8 +18,8 @@ public sealed partial record SessionCommand(
     public const int MaximumResultBytes = 65536;
     public static IReadOnlyList<string> DiscoveryPhrases { get; } = ["session help", "session list", "session remaining", "show session metrics", "session attachment help", "session request help", "ask this conversation", "session retention help", "session queue cancellation help", "task help", "queue help"];
     public const string AttachmentSyntax =
-        "session attachment inspect <session-id> | session attachment help. "
-        + "Use a complete canonical lowercase D GUID, never a name, path, URI or selected window. "
+        "session attachment inspect <session-id>|selected | session attachment help. "
+        + "Use a complete canonical lowercase D GUID or select one unchanged conversation in Sessions; never a name, path or URI. "
         + "Voice requires the current assistant-name prefix. Opens only the exact retained historical source "
         + "in the private native inert viewer; no capture, replacement, removal, model use or speech.";
     public const string KnowledgeSourceSyntax =
@@ -40,6 +40,10 @@ public sealed partial record SessionCommand(
         + "session inspect selected [tasks|questions], session permission status|confirm|cancel selected, session permission review <level> selected, "
         + "session dispatch status|pause|resume selected, session retention status|confirm|cancel selected, session retention review keep|ordinary selected, "
         + "session request output selected <mode> -- <body>, and session source open selected. "
+        + "session status|done|resume selected, session rename selected \"<name>\", session history selected [next], "
+        + "session get <number>, session search selected \"<query>\" [next]. "
+        + "Selected done/resume/rename require a separate confirm session lifecycle or cancel session lifecycle after readback. "
+        + "History numbers and next stay bound to the unchanged private snapshot; history/search content is never spoken. "
         + "Selected disposition, stop-and-delete and retention-apply forms remain available. " + AttachmentSyntax + " " + RequestSyntax + " " + RetentionSyntax
         + " " + SessionDispositionReviewCommand.Syntax + ". " + SessionDispositionReviewCommand.Boundary
         + " " + SessionDispositionReviewCommand.StopAndDeleteSyntax + ". Separate exact confirmation required in the app or by policy-admitted voice."
@@ -63,6 +67,9 @@ public sealed partial record SessionCommand(
     public bool UseSelectedTarget { get; init; }
     public int? TaskNumber { get; init; }
     public bool? TaskCancellationDecision { get; init; }
+    public bool? LifecycleDecision { get; init; }
+    public int? HistoryNumber { get; init; }
+    public bool NextSelectedPage { get; init; }
     public const string TaskSyntax =
         "task status <session-id> <task-id> | task inspect <session-id> <task-id> | "
         + "task cancel <session-id> <task-id> <task-revision> <generation> <question-id> <question-revision>. "
@@ -94,6 +101,22 @@ public sealed partial record SessionCommand(
         if (ParseRequest(text, activationPrefixed) is { } request) { return request with { RequestActivationPrefixed = activationPrefixed }; }
         if (ParseInstructionScopes(text, input) is { } scope) { return scope; }
         text = text.TrimEnd();
+        if (text.Equals("confirm queue choice", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("cancel queue choice", StringComparison.OrdinalIgnoreCase))
+        {
+            return Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)
+                ? new(SessionCommandOperation.Invalid, Error: QueueSyntax)
+                : new(SessionCommandOperation.QueueCancel)
+                { QueueChoiceDecision = text.StartsWith("confirm", StringComparison.OrdinalIgnoreCase) };
+        }
+        if (text.Equals("confirm session lifecycle", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("cancel session lifecycle", StringComparison.OrdinalIgnoreCase))
+        {
+            return Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)
+                ? new(SessionCommandOperation.Invalid, Error: Syntax)
+                : new(SessionCommandOperation.Status)
+                { LifecycleDecision = text.StartsWith("confirm", StringComparison.OrdinalIgnoreCase) };
+        }
         if (text.Equals("confirm task cancel", StringComparison.OrdinalIgnoreCase)
             || text.Equals("cancel task cancel", StringComparison.OrdinalIgnoreCase))
         {
@@ -146,7 +169,8 @@ public sealed partial record SessionCommand(
                 if (tokens.Length == 4 && tokens[1].ToLowerInvariant() is "status" or "inspect")
                 {
                     return new(tokens[1].Equals("status", StringComparison.OrdinalIgnoreCase)
-                        ? SessionCommandOperation.TaskStatus : SessionCommandOperation.TaskInspect, session) { TaskId = task };
+                        ? SessionCommandOperation.TaskStatus : SessionCommandOperation.TaskInspect, session)
+                    { TaskId = task };
                 }
                 if (tokens.Length == 8 && tokens[1].Equals("cancel", StringComparison.OrdinalIgnoreCase)
                     && Revision(tokens[4], true, out var revision) && Revision(tokens[5], true, out var taskGeneration)
@@ -154,12 +178,18 @@ public sealed partial record SessionCommand(
                 {
                     return new(SessionCommandOperation.TaskCancel, session, taskGeneration)
                     {
-                        TaskId = task, TaskRevision = revision, QuestionId = question, QuestionRevision = questionRevision,
+                        TaskId = task,
+                        TaskRevision = revision,
+                        QuestionId = question,
+                        QuestionRevision = questionRevision,
                     };
                 }
             }
             return Invalid(TaskSyntax);
         }
+        var nextSelectedSearch = text.StartsWith("session search selected ", StringComparison.OrdinalIgnoreCase)
+            && text.EndsWith("\" next", StringComparison.OrdinalIgnoreCase);
+        if (nextSelectedSearch) { text = text[..^5]; }
         var quote = text.IndexOf('"', StringComparison.Ordinal);
         SessionName? name = null;
         string? query = null;
@@ -197,6 +227,9 @@ public sealed partial record SessionCommand(
             if (words.Length == 3 && words[2].Equals("help", StringComparison.OrdinalIgnoreCase) && name is null)
             { return new(SessionCommandOperation.Help); }
             if (words.Length == 4 && words[2].Equals("inspect", StringComparison.OrdinalIgnoreCase)
+                && words[3].Equals("selected", StringComparison.OrdinalIgnoreCase) && name is null)
+            { return new(SessionCommandOperation.AttachmentInspect) { UseSelectedTarget = true }; }
+            if (words.Length == 4 && words[2].Equals("inspect", StringComparison.OrdinalIgnoreCase)
                 && name is null && ExactId(words[3], out var attachmentSession)
                 && string.Equals(words[3], attachmentSession.ToString("D"), StringComparison.Ordinal))
             { return new(SessionCommandOperation.AttachmentInspect, attachmentSession); }
@@ -213,10 +246,38 @@ public sealed partial record SessionCommand(
             { return new(SessionCommandOperation.KnowledgeSourceOpen, sourceSession); }
             return Invalid(KnowledgeSourceSyntax);
         }
+        if (operation is "search" && words.Length == 3
+            && words[2].Equals("selected", StringComparison.OrdinalIgnoreCase) && query is not null)
+        {
+            return new(SessionCommandOperation.HistorySearch)
+            { UseSelectedTarget = true, HistoryQuery = query, NextSelectedPage = nextSelectedSearch };
+        }
         if (string.Equals(operation, "search", StringComparison.Ordinal)) { return ParseHistorySearch(words, query); }
         if (operation is "help" && words.Length == 2 && name is null) { return new(SessionCommandOperation.Help); }
         if (operation is "create" && words.Length == 2 && name is not null) { return new(SessionCommandOperation.Create, Name: name); }
         if (operation is "list" && name is null) { return Page(new(SessionCommandOperation.List), words, 2); }
+        if (operation is "get" && words.Length == 3 && name is null
+            && Revision(words[2], true, out var historyNumber) && historyNumber <= DefaultPageSize
+            && string.Equals(words[2], historyNumber.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+        { return new(SessionCommandOperation.HistoryGet) { HistoryNumber = (int)historyNumber }; }
+        if (words.Length >= 3 && words[2].Equals("selected", StringComparison.OrdinalIgnoreCase))
+        {
+            if (words.Length == 3 && name is null && operation is "status" or "done" or "resume")
+            {
+                return new(operation switch
+                {
+                    "done" => SessionCommandOperation.Done,
+                    "resume" => SessionCommandOperation.Resume,
+                    _ => SessionCommandOperation.Status,
+                })
+                { UseSelectedTarget = true };
+            }
+            if (operation is "rename" && words.Length == 3 && name is not null)
+            { return new(SessionCommandOperation.Rename, Name: name) { UseSelectedTarget = true }; }
+            if (operation is "history" && name is null && (words.Length == 3
+                || words.Length == 4 && words[3].Equals("next", StringComparison.OrdinalIgnoreCase)))
+            { return new(SessionCommandOperation.History) { UseSelectedTarget = true, NextSelectedPage = words.Length == 4 }; }
+        }
         if (operation is "inspect" && name is null && words.Length is 3 or 4
             && words[2].Equals("selected", StringComparison.OrdinalIgnoreCase))
         {

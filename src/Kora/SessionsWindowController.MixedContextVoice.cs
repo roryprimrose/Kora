@@ -27,7 +27,8 @@ internal sealed partial class SessionsWindowController
     private async Task<bool> OnMixedContextVoiceAsync(MainViewModel.MixedContextVoiceCapture capture)
     {
         RetireMixedContextVoice();
-        if (capture.OpeningOperation is MixedContextVoiceCommand.OperationKind.AdvisoryOpen)
+        if (capture.OpeningOperation is MixedContextVoiceCommand.OperationKind.AdvisoryOpen
+            or MixedContextVoiceCommand.OperationKind.FollowUpOpen)
         { return await OnModelHistoryContextVoiceAsync(capture); }
         var state = model;
         bool Admitted() => !disposed && ReferenceEquals(model, state) && capture.IsAdmitted
@@ -81,15 +82,18 @@ internal sealed partial class SessionsWindowController
         bool Admitted() => !disposed && ReferenceEquals(model, state) && capture.IsAdmitted
             && capture.Conversation.IsCurrent() && state?.SelectedSessionRecord == capture.Conversation.Target;
         if (!Admitted() || state is null) { return false; }
-        await state.OpenModelHistoryContextVoiceAsync(Admitted);
+        var followUp = capture.OpeningOperation is MixedContextVoiceCommand.OperationKind.FollowUpOpen;
+        if (followUp) { await state.OpenHistoryFollowUpVoiceAsync(Admitted); }
+        else { await state.OpenModelHistoryContextVoiceAsync(Admitted); }
         if (!Admitted()) { state.ClearHistoryContext(); return false; }
-        var source = state.CaptureModelHistoryContextVoiceCurrent();
+        var source = followUp ? state.CaptureHistoryFollowUpVoiceCurrent() : state.CaptureModelHistoryContextVoiceCurrent();
         var opened = new Window
         {
-            Title = "Review context for the original question", Width = 780, Height = 780, ShowActivated = false,
+            Title = followUp ? "Review earlier messages for a follow-up" : "Review context for the original question",
+            Width = 780, Height = 780, ShowActivated = false,
             DataContext = state,
         };
-        var view = new ModelHistoryContextView(state, opened);
+        Control view = followUp ? new ConversationHistoryView(state, opened) : new ModelHistoryContextView(state, opened);
         opened.Content = view;
         var retired = false;
         bool Current() => !retired && Admitted() && source();
@@ -99,7 +103,7 @@ internal sealed partial class SessionsWindowController
             retired = true;
             main.PropertyChanged -= Revalidate;
             state.PropertyChanged -= Revalidate;
-            view.Dispose();
+            ((IDisposable)view).Dispose();
             opened.Content = null;
             opened.DataContext = null;
             opened.Close();
@@ -109,10 +113,13 @@ internal sealed partial class SessionsWindowController
         {
             if (!capture.HasAuthority || !source()) { Retire(); }
         }
-        view.CloseRequested += (_, _) => Retire();
+        if (view is ConversationHistoryView history) { history.CloseRequested += (_, _) => Retire(); }
+        else if (view is ModelHistoryContextView advisory) { advisory.CloseRequested += (_, _) => Retire(); }
         opened.Closed += (_, _) => Retire();
         opened.KeyDown += (_, args) => { if (args.Key == Key.Escape) { Retire(); args.Handled = true; } };
-        if (!capture.TryBind(Current, command => state.ExecuteModelHistoryContextVoiceAsync(command, Current), Retire))
+        if (!capture.TryBind(Current, command => followUp
+            ? state.ExecuteHistoryFollowUpVoiceAsync(command, Current)
+            : state.ExecuteModelHistoryContextVoiceAsync(command, Current), Retire))
         { Retire(); return false; }
         retireMixedContextVoice = Retire;
         main.PropertyChanged += Revalidate;

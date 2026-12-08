@@ -36,11 +36,15 @@ its separately admitted question interaction.
 ## Why a pending clipboard read needs approval
 
 On the current native clipboard-read permission card, choose **Why is this allowed / why does it need approval?**.
+You can also say **Kora, why does it need approval** or **Kora, why is this allowed**, using your configured assistant name.
+Kora speaks only the policy reason shown on that card, never the request, clipboard content, paths or grant identifiers ([readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 The explanation names the exact built-in read and safe preview destination, observed session permission level, and applicable exact grant scope or native approval requirement.
 It does not read the clipboard, ask a model, use a grant or run the action ([policy owner](../src/Kora.Application/Interaction/HostAuthorizationService.Explanation.cs)).
 
 This is a **read snapshot**, not permission to execute later.
 Choose **Return to same approval** to recheck those facts without changing the pending question.
+Or say **Kora, return to same approval**. Asking why never approves the read; spoken approval still needs the full fresh approval readback and an exact approval phrase.
+These explanation phrases require assistant-name activation and are not accepted inside automatic approval reply windows ([phrases](../src/Kora.Core/Commands/SpokenApprovalReply.cs)).
 Changed or unavailable evidence invalidates the explanation; it never switches to a newer action.
 Then separately review and approve the original operation, or choose **Cancel question**.
 Reading the explanation does not count as reviewing the exact operation, and session **Approve all** cannot replace this independent native clipboard permission ([native interaction](../src/Kora/NativeQuestionViewModel.cs)).

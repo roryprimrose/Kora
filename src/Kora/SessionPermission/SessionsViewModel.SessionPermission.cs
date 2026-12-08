@@ -47,11 +47,13 @@ internal sealed partial class SessionsViewModel
                 : $"{AssistantNameDisplay.Current.Name} follows this level when checking actions. Device and provider permissions and built-in protections still apply.")
         : "Refresh to see this session's permission level.";
 
-    public Task ReadPermissionAsync() => RunAsync(async () =>
+    public Task ReadPermissionAsync() => ReadPermissionAsync(ListReloadTrigger.Native);
+
+    private Task ReadPermissionAsync(ListReloadTrigger trigger) => RunAsync(async () =>
     {
         ClearSessionPermission();
         await ReadSelectedPermissionAsync();
-    });
+    }, origin: trigger.Origin, activityLinks: trigger.Links);
 
     private async Task ReadSelectedPermissionAsync()
     {

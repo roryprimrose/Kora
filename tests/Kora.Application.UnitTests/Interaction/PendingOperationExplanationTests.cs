@@ -15,6 +15,46 @@ public sealed class PendingOperationExplanationTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    [InlineData(RequestOrigin.ActivatedVoice, false)]
+    [InlineData(RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.HostSystem, true)]
+    public async Task ExplanationAndReturnAuditTheAnswerChannelWithoutChangingTheOriginalRequest(RequestOrigin channel, bool admitted)
+    {
+        using var f = Fixture();
+        var question = await Present(f);
+        var before = f.Store.Snapshot;
+        var result = await f.RunAsync(() => f.Authorization.ExplainPendingClipboardReadAsync(
+            question, null, Token, channel, () => admitted));
+        if (admitted && channel is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+        {
+            result.Outcome.Should().Be(HostInteractionOutcome.Presented);
+            (await f.RunAsync(() => f.Authorization.ExplainPendingClipboardReadAsync(
+                question, result.Explanation, Token, channel, () => admitted))).Outcome.Should().Be(HostInteractionOutcome.Presented);
+        }
+        else { result.Outcome.Should().Be(HostInteractionOutcome.Denied); }
+        f.Store.Commits.Skip(1).Should().OnlyContain(commit => commit.Audit.Initiator ==
+            (channel == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand
+                : channel == RequestOrigin.LocalUi ? SecurityAuditInitiator.TypedCommand : SecurityAuditInitiator.System));
+        f.Store.Snapshot.Should().BeSameAs(before);
+        question.Key.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+    }
+
+    [Fact]
+    public async Task ExplanationRechecksTheVoiceCallPolicyInsideTheTransaction()
+    {
+        using var f = Fixture();
+        var question = await Present(f);
+        f.Store.BeforeTransition = () => f.Store.Change(s => s with { Policy = s.Policy with { IsProtectedCall = true } });
+        var result = await f.RunAsync(() => f.Authorization.ExplainPendingClipboardReadAsync(
+            question, null, Token, RequestOrigin.ActivatedVoice, static () => true));
+        result.Outcome.Should().Be(HostInteractionOutcome.Denied);
+        result.Explanation.Should().BeNull();
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData(SessionPermissionLevel.ReviewAll, RequestOrigin.LocalUi)]
     [InlineData(SessionPermissionLevel.ModelReview, RequestOrigin.LocalUi)]
     [InlineData(SessionPermissionLevel.ApproveAll, RequestOrigin.LocalUi)]

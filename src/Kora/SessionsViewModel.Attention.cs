@@ -64,14 +64,16 @@ internal sealed partial class SessionsViewModel
     }
 
     /// <summary>Opens a session from the native chat list: its latest conversation page, permission level and model.</summary>
-    public async Task OpenAsync(SessionWorkspaceEntry entry)
+    public Task OpenAsync(SessionWorkspaceEntry entry) => OpenAsync(entry, ListReloadTrigger.Native);
+
+    private async Task OpenAsync(SessionWorkspaceEntry entry, ListReloadTrigger trigger)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        await SelectAsync(entry);
+        await SelectAsync(entry, origin: trigger.Origin, activityLinks: trigger.Links);
         if (SelectedSessionRecord != entry) { return; }
-        if (CanReadConversation) { await ReadConversationAsync(); }
-        if (SelectedSessionRecord == entry && CanReadPermission) { await ReadPermissionAsync(); }
-        if (SelectedSessionRecord == entry) { await LoadChatModelAsync(); }
+        if (CanReadConversation) { await ReadConversationAsync(origin: trigger.Origin); }
+        if (SelectedSessionRecord == entry && CanReadPermission) { await ReadPermissionAsync(trigger); }
+        if (SelectedSessionRecord == entry) { await LoadChatModelAsync(trigger); }
         if (SelectedSessionRecord == entry)
         {
             ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Reply);

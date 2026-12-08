@@ -130,19 +130,23 @@ internal sealed partial class SessionsViewModel
     }
     public bool CanApplyChatDetail => CanReviewProviders && chatDetailModel is not null && chatDetailReasoning is not null && chatDetailContext is not null;
 
-    public async Task LoadChatModelAsync()
+    public Task LoadChatModelAsync() => LoadChatModelAsync(ListReloadTrigger.Native);
+
+    private async Task LoadChatModelAsync(ListReloadTrigger trigger)
     {
         if (!CanInspectProviders) { return; }
-        await OpenChatModelsAsync();
+        await OpenChatModelsAsync(trigger);
         CloseChatModels();
     }
 
-    public async Task OpenChatModelsAsync()
+    public Task OpenChatModelsAsync() => OpenChatModelsAsync(ListReloadTrigger.Native);
+
+    private async Task OpenChatModelsAsync(ListReloadTrigger trigger)
     {
         if (!CanInspectProviders) { return; }
         ObserveSuggestions();
         SetProviderSurfaceOpen(true);
-        await RefreshProviders();
+        await RefreshProviders(trigger);
         CaptureChatModelLabel();
         OnPropertyChanged(nameof(ChatModelGroups));
     }

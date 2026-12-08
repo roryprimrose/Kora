@@ -6,6 +6,26 @@ namespace Kora.Core.UnitTests.Commands;
 public sealed class SpokenApprovalReplyTests
 {
     [Theory]
+    [InlineData("Nova, why does it need approval?", SpokenApprovalReply.Operation.Explain)]
+    [InlineData("Kora why is this allowed", SpokenApprovalReply.Operation.Explain)]
+    [InlineData("Nova, return to same approval", SpokenApprovalReply.Operation.Return)]
+    public void ExplanationPhrasesRequireActivationAndStayOutsideReplyWindows(string text, SpokenApprovalReply.Operation operation)
+    {
+        SpokenApprovalReply.Parse(text, "Nova")!.Decision.Should().Be(operation);
+        SpokenApprovalReply.FixedPhrases.Should().Equal("approve once", "approve for session", "approve always", "deny");
+    }
+
+    [Theory]
+    [InlineData("why does it need approval")]
+    [InlineData("why is this allowed")]
+    [InlineData("return to same approval")]
+    [InlineData("Other, why does it need approval")]
+    [InlineData("Kora, why is this allowed extra")]
+    [InlineData("Kora,\nwhy is this allowed")]
+    public void UnactivatedOrInexactExplanationsAreNotReplies(string text) =>
+        SpokenApprovalReply.Parse(text, "Nova").Should().BeNull();
+
+    [Theory]
     [InlineData("Kora, approve once", SpokenApprovalReply.Operation.Once)]
     [InlineData("Nova approve for session.", SpokenApprovalReply.Operation.Session)]
     [InlineData("Kora deny!", SpokenApprovalReply.Operation.Deny)]

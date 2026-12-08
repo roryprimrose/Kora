@@ -333,6 +333,10 @@ Keep that owner through confirmed-state notifications: an observer can queue
 another value, which must join the same update task rather than start a competing
 drain. Reader readiness is separate from ownership; confirmed typography is
 available to notification observers once its physical write has completed.
+Other native preference writes use the same ownership invariant: enqueue,
+dequeue and idle release share one gate, and the join task is published before
+callbacks run. Do not enumerate the pending preferences while another input can
+change them or release the owner between an empty check and a fresh enqueue.
 
 Portable policy/architecture fixtures run alongside unit compilation and coverage,
 not inside the unit producer's critical path. Their independent job restores its

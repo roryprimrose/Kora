@@ -171,9 +171,28 @@ internal sealed partial class SessionsViewModel
         RetireSessionDetailsOffer();
         NotifyConversation();
     }
+    internal (ConversationMessage Message, Func<bool> IsCurrent)? CaptureLatestAnswerContext(Func<bool> admitted)
+    {
+        var target = selected;
+        var page = conversationPage;
+        var completed = completedConversationMessage;
+        var epoch = selectionEpoch;
+        var control = access.ControlRevision;
+        ConversationMessage? Latest() => ObservedConversationMessages.Where(message => message.HasAssistantResponse)
+            .MaxBy(message => message.Sequence);
+        var answer = Latest();
+        bool Current() => admitted() && CanPresentDetails && !conversationSourceHeld
+            && target is not null && selected == target && epoch == selectionEpoch
+            && control == access.ControlRevision && ReferenceEquals(page, conversationPage)
+            && ReferenceEquals(completed, completedConversationMessage) && ReferenceEquals(answer, Latest());
+        return CanOpenConversationDetails && page is not null && answer is not null && Current()
+            ? (answer, Current) : null;
+    }
+
     public Task OpenConversationDetailAsync(ConversationMessage message, bool assistant = false, Guid? observationId = null,
         Func<bool>? detailAdmission = null, bool submittedContext = false,
-        Kora.Core.Presentation.DetailContentReference? expectedReference = null) => RunConversationAsync(async (target, live) =>
+        Kora.Core.Presentation.DetailContentReference? expectedReference = null,
+        RequestOrigin origin = RequestOrigin.LocalUi) => RunConversationAsync(async (target, live) =>
     {
         var offered = ReferenceEquals(message, DetailsOfferMessage);
         if (!offered && !ObservedConversationMessages.Concat(ConversationSearchMessages).Any(record => ReferenceEquals(record, message)))
@@ -229,7 +248,7 @@ internal sealed partial class SessionsViewModel
         }
         RememberSelectedDetail(submittedContext ? DetailPart.Context : observationId is null ? assistant ? DetailPart.Assistant : DetailPart.Original : DetailPart.Observation,
             message.Request.RequestId.Value, observationId);
-    }, sourceRead: true, searchDetailEpoch:
+    }, sourceRead: true, origin: origin, searchDetailEpoch:
         ConversationSearchMessages.Any(record => ReferenceEquals(record, message)) ? conversationSearchEpoch : null);
     public bool CanCompose => CanReadConversation && access.CanControl && selected?.Authority.IsActive == true
         && !conversationHeld && !conversationSourceHeld;

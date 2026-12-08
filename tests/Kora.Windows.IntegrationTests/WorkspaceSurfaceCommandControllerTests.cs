@@ -19,6 +19,30 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class WorkspaceSurfaceCommandControllerTests
 {
     [WindowsFact]
+    public async Task AnswerContextRouteRefusesMissingSelectionAndPagesWithoutAnswers()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NavigationFixture();
+            await f.Native.InitializeAsync();
+            f.Bind();
+            await f.Run("show answer context");
+            f.Native.Main.ResponseBody.Should().Contain("Choose a conversation in Sessions");
+            SessionsWindow? workspace = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => workspace = view);
+            f.Sessions!.Open();
+            var model = (SessionsViewModel)workspace!.DataContext!;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions[0]);
+            model.ComposerBody = "unsent text is not an answer";
+            await model.ReadConversationAsync();
+            await f.Run("show answer context");
+            f.Native.Main.ResponseBody.Should().Contain("Choose a conversation in Sessions");
+            model.ComposerBody.Should().Be("unsent text is not an answer");
+        });
+    }
+
+    [WindowsFact]
     public async Task ExactRoutesUseExistingSingletonsAndKeepSharedDirtySelectionAndDoneAuthority()
     {
         await HeadlessSession.RunAsync(async () =>

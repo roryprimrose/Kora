@@ -36,4 +36,6 @@ public enum WorkspaceSurfaceTarget
     AuditHistory,
     /// <summary>Show the read-only contents of the most recent current item review; viewing is not approval.</summary>
     ReviewContents,
+    /// <summary>Inspect the context submitted for the latest genuine answer on the selected conversation page.</summary>
+    AnswerContext,
 }

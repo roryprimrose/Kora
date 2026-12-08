@@ -132,16 +132,20 @@ public sealed partial class ModelTurnHostTests
     [InlineData("cancelled", true)]
     [InlineData("expired", true)]
     [InlineData("retired", true)]
-    public async Task QueuedMemoryUseRevocationClearsReviewAndNeverRetainsOrExecutes(string fault, bool deviceProfile = false)
+    [InlineData("changed", false, RequestOrigin.ActivatedVoice)]
+    [InlineData("revoked", false, RequestOrigin.ActivatedVoice)]
+    [InlineData("expired", false, RequestOrigin.ActivatedVoice)]
+    public async Task QueuedMemoryUseRevocationClearsReviewAndNeverRetainsOrExecutes(string fault, bool deviceProfile = false,
+        RequestOrigin origin = RequestOrigin.LocalUi)
     {
-        using var f = new Fixture();
+        using var f = new Fixture(origin);
         var source = new ContextMemories(f, deviceProfile: deviceProfile);
         var time = new MemoryReviewTime();
         using var workflow = new SessionMemoryContext(source, f, time,
             deviceProfile ? MemoryScopeKind.DeviceProfile : MemoryScopeKind.Session);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var review = await workflow.ReviewAsync(new(f.Session, null), source.Selection, "question",
-            static () => true, cancellation.Token);
+            static () => true, cancellation.Token, origin);
         switch (fault)
         {
             case "changed": source.Snapshot = source.Snapshot with

@@ -122,7 +122,7 @@ public sealed class ArtifactDirectoryConfigurationService(
         McpCapabilitySelection proposed, string expectedFingerprint)
         => SetMcpCapabilities(serverId, included, proposed, expectedFingerprint, SecurityAuditInitiator.LocalUser);
 
-    private ArtifactDirectorySettings SetMcpCapabilities(string serverId, bool included,
+    public ArtifactDirectorySettings SetMcpCapabilities(string serverId, bool included,
         McpCapabilitySelection proposed, string expectedFingerprint, SecurityAuditInitiator initiator)
     {
         ArgumentNullException.ThrowIfNull(proposed);

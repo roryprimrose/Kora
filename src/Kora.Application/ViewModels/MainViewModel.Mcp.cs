@@ -14,6 +14,11 @@ public sealed partial class MainViewModel
     private async Task ExecuteMcpCommandAsync(McpCommand command, SecurityAuditInitiator initiator)
     {
         if (command.Error is not null) { ShowFailure("Clarify the MCP task.", command.Error); return; }
+        if (command.Include is not null || command.ConfirmCapabilities)
+        {
+            await ExecuteMcpCapabilityVoice(command, initiator);
+            return;
+        }
         if (!IsHostInputEligible || mcpCommands is null)
         {
             ShowFailure("MCP is unavailable.", "An exact foreground session, explicit server/account selection and native reviews are required. Nothing was submitted.");

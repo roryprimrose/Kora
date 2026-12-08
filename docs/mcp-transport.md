@@ -88,6 +88,12 @@ Category-wide actions apply to the entire category, including items hidden by a 
 Choose **Review changes**, inspect the server/category/item changes, then separately confirm Save. Closing or cancelling writes nothing. These device-local preferences do not change another application's MCP configuration.
 Excluded and unsupported items are not offered for use; enabled does not mean connected, authorized, automatically read or inserted into every model request ([manager](../src/Kora/McpCapabilityManagerEditorView.cs)).
 
+In the one open server editor, tool rows have separate visible numbers in inventory order. Say your configured assistant name followed by `mcp include 1,3` or `mcp exclude 2` to change only that draft. Unknown numbers or numbers hidden by the current filter refuse the entire edit ([numbered editor](../src/Kora/McpCapabilityManagerEditorView.cs)).
+
+After each numbered change, the assistant speaks only the server name, included/excluded tool counts and the consideration-only effect; it never speaks tool names or descriptions. Separately say the assistant name followed by `confirm mcp capabilities` to use the existing Confirm Save step. A changed draft needs a new numbered change and completed readback ([spoken review](../src/Kora.Application/ViewModels/MainViewModel.McpCapabilityVoice.cs)).
+
+If speech is forbidden or unavailable, or the owner, privacy, call policy or current review changes, use the editor's buttons or start a fresh review. Generic `yes` does not confirm. Spoken answers retain voice audit attribution, including an editor opened by a click; connections and approvals are unchanged ([save owner](../src/Kora.Application/Hosting/SessionConversationService.McpCapabilities.cs)).
+
 Capability changes retire pending source reviews, including disable/re-enable cycles. Missing effect mappings and unavailable account/runtime readiness remain unavailable regardless of checkbox state.
 Discovery is explicit, private and volatile; saved choices contain hashed item identities, not resource bodies or raw resource identifiers ([preference store](../src/Kora.Application/Configuration/LocalArtifactDirectoryPreferences.cs)).
 

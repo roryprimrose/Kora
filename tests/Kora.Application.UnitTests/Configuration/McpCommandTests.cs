@@ -19,7 +19,8 @@ public sealed class McpCommandTests
         command.Stop.Should().BeFalse();
         McpCommand.FixedPhrases.Should().Equal("use selected mcp tool", "invoke selected mcp tool", "stop mcp",
             "manage selected mcp capabilities", "read selected mcp resource", "read selected mcp resource template",
-            "preview selected mcp prompt", "use selected mcp resource", "use selected mcp resource template", "use selected mcp prompt");
+            "preview selected mcp prompt", "use selected mcp resource", "use selected mcp resource template", "use selected mcp prompt",
+            "mcp include", "mcp exclude", "confirm mcp capabilities");
     }
 
     [Theory]
@@ -84,5 +85,38 @@ public sealed class McpCommandTests
         command.Manage.Should().BeTrue();
         command.Body.Should().BeNull();
         McpCommand.Parse("manage selected mcp capabilities extra", "Kora").Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Nova, mcp include 2, 1,2", true, true)]
+    [InlineData("MCP EXCLUDE 2,1", false, false)]
+    public void NumberedCapabilityCommandsPreserveOnlyDistinctPositiveDisplayedNumbers(string input, bool include, bool activated)
+    {
+        var command = McpCommand.Parse(input, "Nova")!;
+        command.Include.Should().Be(include);
+        command.HasActivation.Should().Be(activated);
+        command.ToolNumbers.Should().Equal(2, 1);
+        command.Body.Should().BeNull();
+        command.Error.Should().BeNull();
+        McpCommand.Parse("Nova confirm mcp capabilities", "Nova")!.ConfirmCapabilities.Should().BeTrue();
+        McpCommand.Parse("confirm mcp capabilities extra", "Nova").Should().BeNull();
+        McpCommand.Parse("yes", "Nova").Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("mcp include")]
+    [InlineData("mcp includeX")]
+    [InlineData("mcp exclude 1,")]
+    [InlineData("mcp include 0")]
+    [InlineData("mcp include -1")]
+    [InlineData("mcp exclude 2147483648")]
+    [InlineData("mcp include search")]
+    [InlineData("mcp include 1 2")]
+    public void InvalidNumberListsNeverSelectToolsOrBecomeTasks(string text)
+    {
+        var command = McpCommand.Parse(text, "Nova")!;
+        command.Error.Should().NotBeNullOrEmpty();
+        command.ToolNumbers.Should().BeNull();
+        command.Body.Should().BeNull();
     }
 }

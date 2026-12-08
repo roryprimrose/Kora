@@ -4,6 +4,9 @@ using Avalonia.Threading;
 
 using Kora.Application.Configuration;
 using Kora.Application.Mcp;
+using Kora.Core.Auditing;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Core.Mcp;
 
 namespace Kora;
@@ -60,11 +63,14 @@ internal sealed partial class CustomizationWindowController
         { throw new InvalidOperationException("Select an exact admitted MCP capability row before managing its server."); }
         var revision = capabilityPresentationRevision;
         var sourceRevision = mcpConfiguration.CaptureCapabilityRevision(selected.ServerId);
+        var origin = HostActivity.RequireCurrent().Request.Origin;
         bool Current() => current() && revision == capabilityPresentationRevision;
         var change = await McpCapabilityManagerWindow.ShowAsync(window.Owner, main, displayed.View, Current, token,
             window.Search.Text, window.SelectedCapabilityCategory);
         RequireCurrent(Current, token);
         if (change is null) { return; }
+        if (change.Answer is { } answer && (!answer.Accepted || !answer.IsCurrent()))
+        { throw new InvalidOperationException("The MCP capability answer is no longer current. Nothing was saved."); }
         if (!string.Equals(sourceRevision, mcpConfiguration.CaptureCapabilityRevision(selected.ServerId), StringComparison.Ordinal))
         { throw new InvalidOperationException("MCP preferences changed during review. Refresh before another proposal."); }
         publishingCapabilities = true;
@@ -74,13 +80,15 @@ internal sealed partial class CustomizationWindowController
             {
                 if (!externalInventories.TryGetValue(selected.ServerId, out var inventory) || mcpConversation is null)
                 { throw new InvalidOperationException("External MCP metadata needs a fresh explicit Session discovery."); }
-                await mcpConversation.SaveMcpCapabilitiesAsync(inventory, change.Selection, change.ServerIncluded, Current, token);
+                await mcpConversation.SaveMcpCapabilitiesAsync(inventory, change.Selection, change.ServerIncluded, Current, token, change.Answer);
             }
             else
             {
                 RequireCurrent(Current, token);
                 mcpSettings.SetMcpCapabilities(selected.ServerId, change.ServerIncluded, change.Selection,
-                    displayed.View.Selection.Fingerprint(selected.ServerId));
+                    displayed.View.Selection.Fingerprint(selected.ServerId),
+                    (change.Answer?.CommitOrigin(origin) ?? origin) == RequestOrigin.ActivatedVoice
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
             }
         }
         finally { publishingCapabilities = false; }

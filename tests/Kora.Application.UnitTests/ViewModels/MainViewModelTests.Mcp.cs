@@ -1,10 +1,175 @@
 using AwesomeAssertions;
+using Kora.Application.Definitions;
+using Kora.Application.ViewModels;
+using Kora.Core.Communication;
 using Kora.Core.Hosting;
+using Kora.Core.Voice;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task McpNumberedDraftNeedsItsOwnReadbackThenAnExactSeparateConfirmation(bool voice)
+    {
+        var f = await ReplyHostAsync();
+        var edits = new List<bool>();
+        Func<bool>? readback = null;
+        IInstructionMutationReview.Answer? answer = null;
+        var target = new MainViewModel.McpCapabilityVoiceTarget(() => true,
+            (numbers, include) => { numbers.Should().Equal(2, 1); edits.Add(include); readback = null; },
+            () => "Server reference. 1 tools included and 1 excluded. Approvals and connections are unchanged.",
+            current => readback = current, () => readback?.Invoke() == true,
+            result => answer = result);
+        f.ViewModel.BindMcpCapabilityVoice(target);
+        try
+        {
+            async Task Run(string text)
+            {
+                if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + text, 1); }
+                else { await f.RunAsync(text); }
+            }
+            await Run("confirm mcp capabilities");
+            answer.Should().BeNull();
+            await Run("mcp exclude 2,1");
+            edits.Should().Equal(false);
+            answer.Should().BeNull();
+            f.TextToSpeech.SpokenText.Should().StartWith("Server reference.").And.Contain("Approvals and connections are unchanged.");
+            await Run("confirm mcp capabilities");
+            answer.Should().NotBeNull();
+            answer!.Accepted.Should().BeTrue();
+            answer.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            answer.IsCurrent().Should().BeTrue();
+            f.ViewModel.ReleaseMcpCapabilityVoice(target);
+            answer.IsCurrent().Should().BeTrue("the admitted answer must outlive the closed editor until the save");
+            await Run("confirm mcp capabilities");
+            f.ViewModel.Transcript.Should().Contain("weren't saved");
+        }
+        finally { f.ViewModel.ReleaseMcpCapabilityVoice(target); await f.ViewModel.DisposeAsync(); }
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("stale")]
+    [InlineData("speech")]
+    [InlineData("protected-call")]
+    [InlineData("no-name")]
+    [InlineData("late-stale")]
+    [InlineData("after-playback")]
+    [InlineData("exception")]
+    public async Task McpDraftRefusesUnavailableOrRetiredSpokenReviewWithoutConfirmation(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        var live = boundary is not "stale";
+        var edits = 0;
+        var readbacks = 0;
+        var target = new MainViewModel.McpCapabilityVoiceTarget(() => live,
+            (_, _) =>
+            {
+                if (boundary is "exception") { throw new InvalidOperationException("The selected number is hidden."); }
+                edits++;
+            }, () => "Server reference. One included, one excluded. Approvals are unchanged.",
+            _ => readbacks++, () => true, _ => throw new InvalidOperationException("No save is admitted."));
+        if (boundary is not "missing") { f.ViewModel.BindMcpCapabilityVoice(target); }
+        try
+        {
+            if (boundary is "speech") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+            if (boundary is "protected-call") { f.CallState.SetState(CallState.Active); }
+            if (boundary is "late-stale") { f.TextToSpeech.BeforeSpeak = () => live = false; }
+            if (boundary is "after-playback")
+            {
+                f.ViewModel.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName is nameof(MainViewModel.IsSpeaking) && !f.ViewModel.IsSpeaking) { live = false; }
+                };
+            }
+            await f.RaiseActivatedTranscriptAsync((boundary is "no-name" ? "" : "Kora, ") + "mcp include 1", 1);
+            readbacks.Should().Be(0);
+            edits.Should().Be(boundary is "late-stale" or "after-playback" ? 1 : 0);
+            f.ViewModel.Transcript.Should().Contain("weren't saved");
+        }
+
+        finally { f.ViewModel.ReleaseMcpCapabilityVoice(target); await f.ViewModel.DisposeAsync(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task McpConfirmationRevalidatesTheEditorAndDraftImmediatelyBeforeClosing(bool retireEditor)
+    {
+        var f = await ReplyHostAsync();
+        var live = true;
+        var checkedDraft = false;
+        var commits = 0;
+        var target = new MainViewModel.McpCapabilityVoiceTarget(() => live, (_, _) => { },
+            () => "Server reference. Tool choices only.", _ => { }, () =>
+            {
+                if (checkedDraft) { return false; }
+                checkedDraft = true;
+                if (retireEditor) { live = false; }
+                return true;
+            }, _ => commits++);
+        f.ViewModel.BindMcpCapabilityVoice(target);
+        try
+        {
+            await f.RaiseActivatedTranscriptAsync("Kora, confirm mcp capabilities", 1);
+            commits.Should().Be(0);
+            f.ViewModel.Transcript.Should().Contain("weren't saved");
+        }
+        finally { f.ViewModel.ReleaseMcpCapabilityVoice(target); await f.ViewModel.DisposeAsync(); }
+    }
+
+    [Theory]
+    [InlineData("draft")]
+    [InlineData("owner")]
+    [InlineData("name")]
+    [InlineData("speech")]
+    [InlineData("privacy")]
+    public async Task McpConfirmationCannotReuseReadbackAfterDraftOrChannelChanges(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        Func<bool>? readback = null;
+        var currentDraft = true;
+        var commits = 0;
+        var target = new MainViewModel.McpCapabilityVoiceTarget(() => true, (_, _) => { },
+            () => "Server reference. All tools excluded. Approvals are unchanged.",
+            current => readback = current, () => currentDraft && readback?.Invoke() == true, _ => commits++);
+        f.ViewModel.BindMcpCapabilityVoice(target);
+        try
+        {
+            await f.RaiseActivatedTranscriptAsync("Kora, mcp exclude 1", 1);
+            readback.Should().NotBeNull();
+            if (boundary is "draft") { currentDraft = false; }
+            if (boundary is "owner") { f.ViewModel.BindVoiceOwnershipGate(() => true); }
+            if (boundary is "name") { await f.ViewModel.SetAssistantNameAsync("Nova", Kora.Core.Auditing.SecurityAuditInitiator.LocalUser); }
+            if (boundary is "speech") { f.ViewModel.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+            if (boundary is "privacy") { f.Session.IsUnlocked = false; }
+            await f.RunAsync("confirm mcp capabilities");
+            commits.Should().Be(0);
+        }
+        finally { f.ViewModel.ReleaseMcpCapabilityVoice(target); await f.ViewModel.DisposeAsync(); }
+    }
+
+    [Fact]
+    public async Task McpOnlyOneEditorOwnsTheSpokenTargetAndRetiredBindingsCannotReleaseIt()
+    {
+        var f = await ReplyHostAsync();
+        var edits = 0;
+        var target = new MainViewModel.McpCapabilityVoiceTarget(() => true, (_, _) => edits++,
+            () => "Server reference. Approvals are unchanged.", _ => { }, () => false, _ => { });
+        var other = target with { IsCurrent = () => false };
+        f.ViewModel.BindMcpCapabilityVoice(target);
+        try
+        {
+            FluentActions.Invoking(() => f.ViewModel.BindMcpCapabilityVoice(other)).Should().Throw<InvalidOperationException>();
+            f.ViewModel.ReleaseMcpCapabilityVoice(other);
+            await f.RunAsync("mcp include 1");
+            edits.Should().Be(1);
+        }
+        finally { f.ViewModel.ReleaseMcpCapabilityVoice(target); await f.ViewModel.DisposeAsync(); }
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

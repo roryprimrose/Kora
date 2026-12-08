@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using AwesomeAssertions;
 
 using Kora.Application.Mcp;
+using Kora.Application.Hosting;
 using Kora.Core.Customizations;
 using Kora.Core.Hosting;
 using Kora.Core.Mcp;
@@ -20,6 +21,66 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class McpCapabilityManagerTests
 {
+    [Fact]
+    public Task NumberedVoiceChangesAreAtomicVisibleDraftsAndOnlyTheCurrentReadbackCanConfirm() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+                { SpeechOverride = speech };
+            await native.InitializeAsync();
+            native.Main.BindVoiceOwnershipGate(static () => true);
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => native.Main.SetVoiceConsentAsync(true));
+            var owner = new ResponseWindow(native.Main);
+            var inventory = McpCapabilityManagerView.FromInventory(Inventory());
+            inventory = inventory with
+            {
+                Items = inventory.Items.Add(new(McpCapabilityKind.Tool, "private-second", "PRIVATE TOOL NAME", """{"description":"PRIVATE DESCRIPTION"}""")),
+            };
+            try
+            {
+                owner.ShowSessions(expanded: true);
+                var pending = McpCapabilityManagerEditorView.ShowAsync(owner, native.Main, inventory,
+                    static () => true, TestContext.Current.CancellationToken);
+                var editor = owner.GetVisualDescendants().OfType<McpCapabilityManagerEditorView>().Single();
+                var checks = editor.GetLogicalDescendants().OfType<CheckBox>().Where(check =>
+                    check.Content is string text && text.StartsWith("Tool:", StringComparison.Ordinal)).ToArray();
+                editor.GetLogicalDescendants().OfType<TextBlock>().Where(block => block.Text is "1" or "2")
+                    .Select(block => block.Text).Should().Equal("1", "2");
+                await ExternalBrowserTests.SendBrowserVoice(native, "Kora, confirm mcp capabilities");
+                pending.IsCompleted.Should().BeFalse();
+                editor.FilterCapabilities("private-second", McpCapabilityCategory.Tools);
+                await ExternalBrowserTests.SendBrowserVoice(native, "Kora, mcp exclude 1,2");
+                checks.Should().OnlyContain(check => check.IsChecked == true, "one hidden row refuses the whole edit");
+                editor.ClearCapabilityFilter();
+                await ExternalBrowserTests.SendBrowserVoice(native, "Kora, mcp exclude 99");
+                checks.Should().OnlyContain(check => check.IsChecked == true);
+                await ExternalBrowserTests.SendBrowserVoice(native, "Kora, mcp exclude 1,2");
+                checks.Should().OnlyContain(check => check.IsChecked == false);
+                pending.IsCompleted.Should().BeFalse();
+                inventory.Selection.Categories.Should().BeEmpty();
+                speech.Text.Should().Contain("Reference server").And.Contain("0 tools included and 2 excluded")
+                    .And.Contain("approvals and connections are unchanged")
+                    .And.NotContain("PRIVATE").And.NotContain("Search").And.NotContain("private-second");
+                Click(editor, "Back to editing");
+                checks[0].IsChecked = true;
+                await ExternalBrowserTests.SendBrowserVoice(native, "Kora, confirm mcp capabilities");
+                pending.IsCompleted.Should().BeFalse();
+                await ExternalBrowserTests.SendBrowserVoice(native, "Kora, mcp include 2");
+                speech.Text.Should().Contain("2 tools included and 0 excluded");
+                await ExternalBrowserTests.SendBrowserVoice(native, "Kora, confirm mcp capabilities");
+                var change = await pending;
+                change.Should().NotBeNull();
+                change!.Selection.IsEnabled(inventory.ServerId, McpCapabilityKind.Tool, "search").Should().BeTrue();
+                change.Selection.IsEnabled(inventory.ServerId, McpCapabilityKind.Tool, "private-second").Should().BeTrue();
+                change.Answer!.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                change.Answer.IsCurrent().Should().BeTrue();
+                editor.Content.Should().BeNull();
+                inventory.Selection.Categories.Should().BeEmpty();
+            }
+            finally { owner.Close(); }
+        });
+
     [Theory]
     [InlineData("confirm")]
     [InlineData("hide")]

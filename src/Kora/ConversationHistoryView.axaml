@@ -14,6 +14,7 @@
       <ListBox.ItemTemplate>
         <DataTemplate>
           <StackPanel Spacing="4">
+            <TextBlock Text="{Binding Number, StringFormat='{}{0}. Whole message'}" FontWeight="Bold" />
             <TextBlock Text="{Binding Role}" FontWeight="Bold" />
             <TextBlock Text="{Binding Sequence, StringFormat='Earlier message {0}'}" />
             <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
@@ -21,9 +22,9 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </controls:ScrollableListBox>
-    <TextBox Grid.Row="2" Text="{Binding ComposerBody, Mode=TwoWay}" AcceptsReturn="True" MinHeight="60" MaxHeight="140"
+    <TextBox Grid.Row="2" Text="{Binding HistoryContextQuestion, Mode=TwoWay}" AcceptsReturn="True" MinHeight="60" MaxHeight="140"
         IsEnabled="{Binding CanSelectHistoryContext}" TextWrapping="Wrap"
-        AutomationProperties.Name="New original request in this conversation's unsent input; changing it invalidates review" />
+        AutomationProperties.Name="New follow-up question; changing it invalidates review" />
     <Button Grid.Row="3" x:Name="Review" Content="_Review complete selection and request" IsEnabled="{Binding CanReviewHistoryContext}" />
     <ScrollViewer Grid.Row="4">
       <controls:NamedTextBlock Text="{Binding HistoryContextReviewText}" TextWrapping="Wrap"

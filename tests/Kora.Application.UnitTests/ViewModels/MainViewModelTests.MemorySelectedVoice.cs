@@ -362,6 +362,8 @@ public sealed partial class MainViewModelTests
         var observed = false;
         void ChangeSelection()
         {
+            if (!f.Voice.StartedPhrases.SequenceEqual(["confirm memory choice", "cancel memory choice"], StringComparer.Ordinal))
+            { return; }
             observed = true;
             current = false;
             f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
@@ -374,6 +376,7 @@ public sealed partial class MainViewModelTests
         };
         if (boundary is "opening") { f.TextToSpeech.BeforeSpeak = () => f.Voice.AfterStart = ChangeSelection; }
         await f.RaiseActivatedTranscriptAsync("Kora, memory propose selected Decision \"private value\"", 1);
+        f.Voice.StartedPhrases.Should().Equal("confirm memory choice", "cancel memory choice");
         model.ResponseTitle.Should().Be("Memory choice not confirmed.");
         observed.Should().BeTrue();
         f.Voice.IsCaptureQuiescent.Should().BeTrue();

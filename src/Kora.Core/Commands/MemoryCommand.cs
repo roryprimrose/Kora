@@ -14,8 +14,11 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
     public int? RowNumber { get; init; }
     public bool ConfirmChoice { get; init; }
     public bool CancelChoice { get; init; }
+    public bool ProfileCopy { get; init; }
+    public bool CancelProfileCopy { get; init; }
+    public MemoryContentClass? CopyClassification { get; init; }
     public bool ActivationPrefixed { get; init; }
-    public bool IsSelectedChoice => UseSelectedTarget || RowNumber is not null || ConfirmChoice || CancelChoice;
+    public bool IsSelectedChoice => UseSelectedTarget || RowNumber is not null || ConfirmChoice || CancelChoice || ProfileCopy;
 
     public const int MaximumInputBytes = MemoryPolicy.MaximumCandidateUtf8Bytes + 512;
     public static IReadOnlyList<string> DiscoveryPhrases { get; } = ["memory help", "list memories"];
@@ -27,6 +30,8 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
         + " Selected conversation: memory list selected | memory propose selected <class> \"<value>\""
         + " | memory inspect/admit/disable/forget <number> | memory review <number> accept|reject"
         + " | memory edit <number> <class> \"<value>\" | confirm memory choice | cancel memory choice."
+        + " | memory keep <number> for device profile <class> | memory copy accept|admit|cancel."
+        + " Keep requires inspection of that exact numbered Session memory; each copy stage needs separate confirmation."
         + " Numbers refer only to the last unchanged selected-conversation list. Mutations need separate confirmation after content-free readback."
         + " Canonical nonempty D GUIDs and positive decimal revisions only. Double a quote inside the final quoted value."
         + " Session only; list is content-free. Inspect before review; review does not admit."
@@ -92,6 +97,29 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
         }
         if (words.Length < 3) { return Invalid(); }
         var verb = words[1].ToLowerInvariant();
+        if (verb is "copy" && words.Length == 3 && value is null)
+        {
+            return words[2].ToLowerInvariant() switch
+            {
+                "accept" => new(MemoryCommandOperation.Review, Accept: true) { ProfileCopy = true },
+                "admit" => new(MemoryCommandOperation.Admit) { ProfileCopy = true },
+                "cancel" => new(MemoryCommandOperation.Help) { ProfileCopy = true, CancelProfileCopy = true },
+                _ => Invalid(),
+            };
+        }
+        if (verb is "keep")
+        {
+            if (words.Length != 7 || value is not null
+                || !int.TryParse(words[2], NumberStyles.None, CultureInfo.InvariantCulture, out var copyNumber) || copyNumber <= 0
+                || !words[3].Equals("for", StringComparison.OrdinalIgnoreCase)
+                || !words[4].Equals("device", StringComparison.OrdinalIgnoreCase)
+                || !words[5].Equals("profile", StringComparison.OrdinalIgnoreCase))
+            { return Invalid(); }
+            var classification = CandidateFor(words[6], string.Empty).ContentClass;
+            return classification == MemoryContentClass.Unknown ? Invalid()
+                : new(MemoryCommandOperation.Propose)
+                { ProfileCopy = true, RowNumber = copyNumber, CopyClassification = classification };
+        }
         if (words[2].Equals("selected", StringComparison.OrdinalIgnoreCase))
         {
             if (verb is "list" && words.Length == 3 && value is null)

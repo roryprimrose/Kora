@@ -15,7 +15,8 @@ public sealed partial class MainViewModel
         IReadOnlyList<MemoryManagementService.SelectedVoiceRow> Rows, Func<bool> IsCurrent);
 
     private sealed record SelectedMemoryChoice(MemoryCommand Command, RequestOrigin Origin,
-        MemoryNumberedSnapshot? Snapshot, string Readback, Func<bool> IsCurrent, DateTimeOffset ExpiresUtc);
+        MemoryNumberedSnapshot? Snapshot, string Readback, Func<bool> IsCurrent, DateTimeOffset ExpiresUtc,
+        MemoryProfileCopyVoice? ProfileCopy);
 
     private MemoryNumberedSnapshot? memoryNumberedSnapshot;
     private SelectedMemoryChoice? selectedMemoryChoice;
@@ -27,6 +28,8 @@ public sealed partial class MainViewModel
         Interlocked.Increment(ref memorySelectedRevision);
         memoryNumberedSnapshot = null;
         selectedMemoryChoice = null;
+        ClearMemoryProfileCopy();
+        inspectedSelectedMemory = null;
     }
 
     private Func<bool> CaptureSelectedMemoryAdmission(MemoryCommand command, RequestOrigin origin)
@@ -72,6 +75,7 @@ public sealed partial class MainViewModel
             if (command.CancelChoice)
             {
                 selectedMemoryChoice = null;
+                ClearMemoryProfileCopy();
                 ShowInformation("Memory choice cancelled.", "No pending memory choice will run.");
                 return;
             }
@@ -83,6 +87,11 @@ public sealed partial class MainViewModel
                     || DateTimeOffset.UtcNow >= choice.ExpiresUtc)
                 { throw new InvalidOperationException("Request a fresh memory choice and complete its readback first."); }
                 bool Current() => admitted() && choice.IsCurrent() && DateTimeOffset.UtcNow < choice.ExpiresUtc;
+                if (choice.ProfileCopy is { } copy)
+                {
+                    await CompleteMemoryProfileCopyChoiceAsync(copy, choice.Command, origin, Current);
+                    return;
+                }
                 var result = await service.ExecuteAsync(choice.Command, origin, Current, CancellationToken.None,
                     exactSnapshot: choice.Snapshot?.Rows.Select(row => row.Summary).ToArray());
                 var present = admitted();
@@ -93,6 +102,12 @@ public sealed partial class MainViewModel
             }
 
             selectedMemoryChoice = null;
+            if (command.ProfileCopy)
+            {
+                await ExecuteMemoryProfileCopyChoiceAsync(command, origin, admitted);
+                return;
+            }
+            ClearMemoryProfileCopy();
             if (command.UseSelectedTarget)
             {
                 var selection = CaptureSessionSelectedTarget(admitted);
@@ -102,6 +117,7 @@ public sealed partial class MainViewModel
                 if (command.Operation == MemoryCommandOperation.List)
                 {
                     memoryNumberedSnapshot = null;
+                    inspectedSelectedMemory = null;
                     if (origin == RequestOrigin.ActivatedVoice)
                     { await SpeakExactQuestionAsync(selection.Readback, Current, CancellationToken.None); }
                     IReadOnlyList<MemoryManagementService.SelectedVoiceRow> rows = [];
@@ -151,6 +167,7 @@ public sealed partial class MainViewModel
                 var result = await service.ExecuteAsync(resolved, origin, SnapshotCurrent, CancellationToken.None,
                     exactSnapshot: snapshot.Rows.Select(item => item.Summary).ToArray());
                 if (!SnapshotCurrent()) { return; }
+                inspectedSelectedMemory = new(snapshot, number, result.Inspected!);
                 // Inspection stays in the original-user visual path, never in speech or model history.
                 ShowSelectedMemoryResult(result, text);
                 return;
@@ -173,9 +190,11 @@ public sealed partial class MainViewModel
     private async Task ReviewSelectedMemoryChoiceAsync(MemoryCommand exact, RequestOrigin origin,
         MemoryNumberedSnapshot? snapshot, string readback, Func<bool> current)
     {
-        var choice = new SelectedMemoryChoice(exact, origin, snapshot, readback, current, DateTimeOffset.UtcNow.AddMinutes(2));
+        var choice = new SelectedMemoryChoice(exact, origin, snapshot, readback, current, DateTimeOffset.UtcNow.AddMinutes(2),
+            exact.ProfileCopy ? memoryProfileCopyVoice : null);
         bool Current() => current() && DateTimeOffset.UtcNow < choice.ExpiresUtc;
-        var text = readback + " Nothing has changed yet. Separately say confirm memory choice or cancel memory choice within two minutes.";
+        var text = readback + " Nothing has changed yet. Separately say confirm memory choice or cancel memory choice"
+            + (exact.ProfileCopy ? " before the sixty-second copy review expires." : " within two minutes.");
         bool? reply = null;
         if (origin == RequestOrigin.ActivatedVoice)
         {
@@ -184,6 +203,7 @@ public sealed partial class MainViewModel
         }
         if (!Current()) { throw new OperationCanceledException("Memory choice changed during readback."); }
         selectedMemoryChoice = reply == false ? null : choice;
+        if (reply == false && exact.ProfileCopy) { ClearMemoryProfileCopy(); }
         Transcript = "Original-user memory choice; no model turn.";
         ShowInformation(reply == false ? "Memory choice cancelled." : "Memory choice ready.", text);
         if (reply == true)
@@ -192,6 +212,11 @@ public sealed partial class MainViewModel
             await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
             {
                 selectedMemoryChoice = null;
+                if (choice.ProfileCopy is { } copy)
+                {
+                    await CompleteMemoryProfileCopyChoiceAsync(copy, exact, RequestOrigin.ActivatedVoice, Current);
+                    return;
+                }
                 var result = await memoryCommands!.ExecuteAsync(exact, RequestOrigin.ActivatedVoice, Current,
                     CancellationToken.None, exactSnapshot: snapshot?.Rows.Select(row => row.Summary).ToArray());
                 var present = Current();

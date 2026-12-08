@@ -391,6 +391,8 @@ public sealed class AdaptiveSessionNameSearchTests
         internal async Task Initialize()
         {
             await Native.InitializeAsync();
+            Native.Main.HostedModelsEnabled = true;
+            await Native.Main.PreferenceUpdate;
             First = await Native.Sessions.CreateAsync(new("café 100%_"), RequestOrigin.LocalUi, Native.Token);
             Second = await Native.Sessions.CreateAsync(new("café 100%_"), RequestOrigin.LocalUi, Native.Token);
             await Native.Sessions.CreateAsync(new("unrelated"), RequestOrigin.LocalUi, Native.Token);

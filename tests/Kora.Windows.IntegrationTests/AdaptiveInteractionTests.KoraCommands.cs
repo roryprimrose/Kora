@@ -93,8 +93,15 @@ public sealed partial class AdaptiveInteractionTests
             f.Native.Main.HostedModelsEnabled.Should().BeFalse();
             await f.Run("show sessions");
             await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == f.Conversation.Authority));
-            f.Model.ComposerBody = text;
-            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            var view = f.Window!.SessionView;
+            view.FindControl<TextBox>("SessionComposer")!.Text = text;
+            // Settle the native edit before Submit captures revision-bound feedback.
+            Dispatcher.UIThread.RunJobs();
+            var submit = view.FindControl<Button>("SubmitMessage")!;
+            submit.IsEnabled.Should().BeTrue();
+            submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            Dispatcher.UIThread.RunJobs();
             f.Model.ComposerBody.Should().Be(text);
             f.Model.ConversationMessages.Should().BeEmpty();
             f.Model.KoraEntries.Should().BeEmpty();
@@ -103,6 +110,7 @@ public sealed partial class AdaptiveInteractionTests
                 + "Open Settings > Models to turn one on or check its setup. Your message is still here.");
             f.Model.ConversationStatusFeedback.Should().NotBeNull();
             var feedback = f.Model.ConversationStatusFeedback!;
+            feedback.IsCurrent.Should().BeTrue();
             var action = feedback.Actions.Should().ContainSingle().Subject;
             action.SettingsPath.Should().Be("settings.models");
             action.Label.Should().Be("Open Settings > Models");

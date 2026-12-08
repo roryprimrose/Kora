@@ -5,7 +5,7 @@ choose that material yourself. Reading a conversation never submits it.
 Settings-routed hosted Submit separately includes bounded eligible earlier
 messages; it never promotes this operation's LocalOnly evidence
 ([hosted contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).
-**AI answers are unavailable in this build** outside explicitly admitted evaluation.
+Answers use the on-device model selected in Settings when it is installed and running. Otherwise the conversation records why an answer is unavailable; an answer is not guaranteed. This operation does not start a runtime, download a model or switch to a hosted provider ([ordinary model admission](../Design/Acceptance_Criteria.md#ordinary-capability-admission---d13)).
 
 Choose [reply to one answer](#reply-deliberately-to-one-exact-assistant-answer),
 [review after a history suggestion](#answer-the-original-question-after-a-model-history-advisory),
@@ -131,6 +131,20 @@ The complete envelope admits at most **16 evidence items** and **32768 UTF-8
 bytes** across all sources together. Nothing is silently dropped or shortened.
 History keeps its original chronological USER/ASSISTANT order, followed by the
 instruction and explicitly selected memories.
+
+### Select and review by voice
+
+Select one Active conversation in **Sessions** and explicitly read its messages first. With your current activation name, say `context answer open` (for example, `Nova, context answer open`). The private window opens without taking focus. It refreshes that conversation's session-memory metadata list if needed; it does not read memory bodies until your review ([voice selection](../src/Kora/ReviewedContext/SessionsViewModel.MixedContextVoice.cs)).
+
+Choose the numbers printed on the displayed rows: `context history 1,3`, `context memories 2,4`, and `context instruction 1`. Each history or memory command replaces that subset; an absent number refuses rather than choosing another row. Say `context question <body>` to set the complete new question in this review only. This voice question never uses or changes your per-session composer ([command grammar](../src/Kora.Core/Commands/MixedContextVoiceCommand.cs)).
+
+Say `review context answer`. Inspect the complete sources and question on screen. The spoken readback gives only the conversation name, message/memory counts, instruction name, measured **32768-byte / 16-item** budget or **OVER BUDGET**, **LOCAL ONLY / NO TOOLS**, single use within the original two-minute deadline, and retention boundaries. It never speaks source bodies or your question ([readback](../src/Kora/ReviewedContext/SessionsViewModel.MixedContextVoice.cs)).
+
+Separately say `confirm context answer` or `cancel context answer`. With **Automatic voice replies** on, one consent- and privacy-gated reply window accepts those exact phrases after an in-budget readback; with it off, use your current activation name. Forbidden/unavailable speech refuses the voice route. A review made or replaced natively cannot be confirmed by voice: say `review context answer` again first ([voice admission](../src/Kora.Application/ViewModels/MainViewModel.MixedContextVoice.cs)).
+
+For **OVER BUDGET**, say `omit context item <n>` using a displayed optional contribution number. Required contributions refuse omission. Each omission produces a fresh complete review and content-free readback, without renewing the original deadline. Separately confirm only when the budget fits. Cancel, close, changed source/page/session, assistant-name change, privacy or ownership loss retires voice authority; unrelated input cannot reuse it ([source-bound window](../src/Kora/SessionsWindowController.MixedContextVoice.cs)).
+
+Selected source bodies are not copied into new history. Your new question and the answer follow this conversation's retention. An answer uses the currently selected on-device model if installed and running; otherwise an explicit unavailable outcome is recorded. No answer is promised, and no runtime is started, model downloaded or hosted fallback used ([reviewed submission](../src/Kora.Application/Hosting/SessionConversationService.cs)).
 
 ## Recover when the complete input is over budget
 

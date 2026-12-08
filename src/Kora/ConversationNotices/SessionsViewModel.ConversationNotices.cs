@@ -109,17 +109,32 @@ internal sealed partial class SessionsViewModel
         var notice = SelectedLocalEvent;
         var filter = eventFilterEpoch;
         var choice = eventChoiceEpoch;
+        LocalEventOperation? eventOperation = operation switch
+        {
+            NoticeVoiceCommand.Operation.ReviewSelectedEvent => LocalEventOperation.Review,
+            NoticeVoiceCommand.Operation.DismissSelectedEvent => LocalEventOperation.Dismiss,
+            NoticeVoiceCommand.Operation.DeferSelectedEvent => LocalEventOperation.Defer,
+            _ => null,
+        };
         bool Lifetime() => !closed && routineSurfaceOpen && surface == Volatile.Read(ref routineSurfaceRevision)
             && hostCurrent() && access.CanInspect && access.CanControl && access.ControlRevision == control
             && selectionEpoch == epoch && selected == target && eventChoiceEpoch == choice
             && (operation != NoticeVoiceCommand.Operation.ReadExactResult
-                || CanReadExactNoticeResult && notice == SelectedLocalEvent && filter == eventFilterEpoch);
+                || CanReadExactNoticeResult && notice == SelectedLocalEvent && filter == eventFilterEpoch)
+            && (eventOperation is null || CanControlLocalEvent && notice == SelectedLocalEvent
+                && notice?.Event.SessionId == target.Authority.SessionId && filter == eventFilterEpoch);
         bool Current() => Lifetime() && broker.RoutineQuiet == quiet
             && completion?.CompletionNoticeChoiceRevision == completionRevision;
         var effect = operation switch
         {
             NoticeVoiceCommand.Operation.ReadExactResult when CanReadExactNoticeResult =>
                 "Show the exact saved result of the selected completed notice. Neither notice nor answer content will be spoken. This does not run an action or make a model request.",
+            NoticeVoiceCommand.Operation.ReviewSelectedEvent when CanControlLocalEvent && notice is not null =>
+                SelectedEventReadback("Review", notice) + ". Show status on screen only; no question answer, action execution or model request. Neither notice nor answer content will be spoken.",
+            NoticeVoiceCommand.Operation.DismissSelectedEvent when CanControlLocalEvent && notice is not null =>
+                SelectedEventReadback("Dismiss", notice) + ". Reject only this exact notice revision; no question answer, work cancellation or model request.",
+            NoticeVoiceCommand.Operation.DeferSelectedEvent when CanControlLocalEvent && notice is not null =>
+                SelectedEventReadback("Defer 15 minutes", notice) + ". Capped at the original notice deadline; no question answer, work deadline extension or model request.",
             NoticeVoiceCommand.Operation.Quiet when CanChangeRoutineQuiet =>
                 "Quiet routine Work and Maintenance notices for this run, across sessions. Required questions, failures and work are unchanged; no backlog replay.",
             NoticeVoiceCommand.Operation.ClearQuiet when CanChangeRoutineQuiet =>
@@ -148,6 +163,20 @@ internal sealed partial class SessionsViewModel
                 {
                     await ReadExactNoticeResultCoreAsync(returnToOrigin, origin, () => Lifetime() && admitted());
                 }
+                else if (eventOperation is { } action)
+                {
+                    var result = await broker.ExecuteAsync(new(action, notice!.Event.Id, notice.Event.Revision),
+                        origin, () => Lifetime() && admitted(), lifetime.Token);
+                    if (!Lifetime() || !admitted())
+                    { throw new OperationCanceledException("The selected notice changed; no late result was presented."); }
+                    PresentLocalEventResult(action, result);
+                    status = action switch
+                    {
+                        LocalEventOperation.Dismiss => "Selected notice dismissal recorded. No question was answered or work cancelled.",
+                        LocalEventOperation.Defer => "Selected notice deferral recorded, capped at its original deadline. No question was answered or work deadline extended.",
+                        _ => "Selected notice reviewed on screen. No question was answered or action executed.",
+                    };
+                }
                 else if (operation is NoticeVoiceCommand.Operation.Quiet or NoticeVoiceCommand.Operation.ClearQuiet)
                 {
                     await broker.ChangeRoutineQuietAsync(target.Authority.SessionId,
@@ -172,6 +201,16 @@ internal sealed partial class SessionsViewModel
             finally { NotifyLocalEvents(); OnPropertyChanged(nameof(Status)); }
         });
     }
+
+    private static string SelectedEventReadback(string action, LocalEventView notice) =>
+        action + " the selected " + (notice.Event.Source switch
+        {
+            LocalEventSource.LocalVersionQueue => "queued work",
+            LocalEventSource.LocalVersionQuestion => "work question",
+            LocalEventSource.CachedMaintenance => "maintenance",
+            LocalEventSource.ConversationTask => "conversation task",
+            _ => "conversation question",
+        }) + " notice from " + LocalTimeDisplay.Format(notice.Event.ObservedAt);
 
     private LocalEvent? reviewedConversationNotice;
     private bool changingConversationNotice;

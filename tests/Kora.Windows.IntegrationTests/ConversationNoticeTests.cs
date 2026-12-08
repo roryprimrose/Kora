@@ -10,6 +10,7 @@ using Kora.Application.Diagnostics;
 using Kora.Application.Interaction;
 using Kora.Application.Maintenance;
 using Kora.Core.Auditing;
+using Kora.Core.Commands;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -27,6 +28,73 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class ConversationNoticeTests
 {
+    [WindowsFact]
+    public async Task SelectedConversationNoticeVoiceReviewDeferAndDismissPreserveQuestionAndAuditVoice()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var request = await f.Submit(null);
+            var question = await f.Clarify(request);
+            await using var broker = f.Broker();
+            var viewer = f.Viewer(broker);
+            await viewer.RefreshAsync();
+            await viewer.SelectAsync(viewer.Sessions.Single());
+            var window = new SessionsWindow(viewer);
+            window.Show();
+            try
+            {
+                await viewer.RefreshWorkAsync();
+                viewer.SelectLocalEvent(viewer.LocalEvents.Single());
+                var original = viewer.SelectedLocalEvent!.Event;
+                var selected = viewer.SelectedSessionRecord;
+                var tasks = f.Storage.Count("host_tasks");
+                var retention = await f.Storage.Store.ReadRetentionAsync(request.SessionId, f.Token);
+                var audits = f.Audits.Count;
+                foreach (var operation in new[] { NoticeVoiceCommand.Operation.ReviewSelectedEvent,
+                    NoticeVoiceCommand.Operation.DeferSelectedEvent, NoticeVoiceCommand.Operation.DismissSelectedEvent })
+                {
+                    var target = viewer.CaptureNoticeVoiceCommand(operation, () => true, () => true)!;
+                    target.Readback.Should().StartWith("Selected session:").And.Contain("conversation question")
+                        .And.NotContain("private question marker").And.NotContain("private original marker")
+                        .And.NotContain("private answer marker");
+                    target.IsCurrent().Should().BeTrue();
+                    using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                        HostActivityLayer.Application, HostOperation.Request);
+                    await target.ApplyAsync(RequestOrigin.ActivatedVoice, () => true);
+                    voice.Complete(HostOperationOutcome.Completed);
+                    viewer.SelectedLocalEvent!.Event.Id.Should().Be(original.Id);
+                    if (operation == NoticeVoiceCommand.Operation.ReviewSelectedEvent)
+                    {
+                        viewer.Detail.Should().Contain("Inspection only").And.NotContain("private question marker");
+                        f.Audits.Should().HaveCount(audits);
+                    }
+                    else
+                    {
+                        target.IsCurrent().Should().BeFalse("the original exact revision has been consumed");
+                        if (operation == NoticeVoiceCommand.Operation.DeferSelectedEvent)
+                        {
+                            target.Readback.Should().Contain("Defer 15 minutes").And.Contain("original notice deadline");
+                            viewer.SelectedLocalEvent.DeferredUntil.Should().Be(question.ExpiresAt);
+                        }
+                    }
+                }
+                viewer.SelectedLocalEvent!.Reason.Should().Be(LocalEventReason.Dismissed);
+                viewer.SelectedLocalEvent.Event.Revision.Should().Be(original.Revision + 2);
+                f.Audits.Skip(audits).Should().HaveCount(4)
+                    .And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+                f.Audits.Select(item => item.ActionId).Should().Contain("local-event.defer").And.Contain("local-event.dismiss");
+                viewer.SelectedSessionRecord.Should().Be(selected);
+                (await f.Storage.Store.ReadQuestionsAsync(request.SessionId, f.Token)).Single().Status.Should().Be(QuestionStatus.Pending);
+                f.Storage.Count("host_tasks").Should().Be(tasks);
+                (await f.Storage.Store.ReadRetentionAsync(request.SessionId, f.Token)).Should().Be(retention);
+                viewer.ConversationMessages.Should().BeEmpty();
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData("valid", true)]
     [InlineData("foreign", false)]
@@ -344,7 +412,12 @@ public sealed partial class ConversationNoticeTests
         public Task OpenAsync(ReleaseVersion version, CancellationToken token) => throw new InvalidOperationException("Notices cannot navigate.");
         public Task InvokeAsync(Func<Task> action) => action();
         public void Post(Action action) => action();
-        public void Write(SecurityAuditEvent entry) => HostActivity.RequireCurrent().CorrelationId.Should().Be(entry.CorrelationId);
+        internal List<SecurityAuditEvent> Audits { get; } = [];
+        public void Write(SecurityAuditEvent entry)
+        {
+            HostActivity.RequireCurrent().CorrelationId.Should().Be(entry.CorrelationId);
+            Audits.Add(entry);
+        }
         public void Dispose() { maintenance.Dispose(); Storage.Dispose(); }
     }
 }

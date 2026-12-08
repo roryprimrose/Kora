@@ -17,6 +17,46 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Theory]
+    [InlineData(RequestOrigin.LocalUi, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    public async Task MemoryMetadataListPreservesItsAdmittedOriginWithoutReadingBodies(RequestOrigin origin, bool deviceProfile)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await using var composition = new Composition(f, memoryContext: true);
+            var model = composition.Model;
+            await PrepareMemoryContext(model, deviceProfile);
+            Guid[] TaskIds()
+            {
+                using var connection = f.OpenRaw();
+                using var command = connection.CreateCommand();
+                command.CommandText = "SELECT task_id FROM host_tasks;";
+                using var rows = command.ExecuteReader();
+                var ids = new List<Guid>();
+                while (rows.Read()) { ids.Add(Guid.Parse(rows.GetString(0))); }
+                return ids.ToArray();
+            }
+            var tasksBefore = TaskIds().ToHashSet();
+            var before = composition.Audit.Events.Count;
+            composition.Audit.ExpectedOrigin = origin;
+            if (origin == RequestOrigin.LocalUi) { await model.ListMemoriesAsync(); }
+            else { await model.ListMemoriesAsync(origin); }
+            model.MemoryRecords.Should().ContainSingle();
+            var taskId = TaskIds().Where(id => !tasksBefore.Contains(id)).Should().ContainSingle().Which;
+            var task = await f.Tasks.ReadTaskAsync(new(taskId), f.Token);
+            task.Should().NotBeNull();
+            task!.Request.Origin.Should().Be(origin);
+            task.State.Should().Be(HostTaskState.Succeeded);
+            composition.Audit.Events.Skip(before).Should().BeEmpty("metadata listing does not admit a memory content use");
+            f.Count("conversation_messages").Should().Be(0);
+        });
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task NativeMemoryContextUsesCanonicalRetainedAnswerOnlyAfterCompleteReviewAndSeparateConsent(bool qualified)

@@ -10,14 +10,14 @@ internal sealed class InteractionTransaction(IHostInteractionStore store)
 {
     public async ValueTask<HostInteractionDecision> RunAsync(HostRequest request, string action,
         Func<HostInteractionSnapshot, (HostInteractionSnapshot Snapshot, HostInteractionDecision Decision)> transition,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, RequestOrigin? answerChannel = null)
     {
         if (HostActivity.RequireCurrent().Request != request)
         {
             throw new InvalidOperationException("The interaction requires its live owning host activity.");
         }
         var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
-            action, SecurityAuditOutcome.Requested, request.Origin switch
+            action, SecurityAuditOutcome.Requested, (answerChannel ?? request.Origin) switch
             {
                 RequestOrigin.LocalUi => SecurityAuditInitiator.TypedCommand,
                 RequestOrigin.ActivatedVoice => SecurityAuditInitiator.VoiceCommand,

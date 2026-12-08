@@ -30,6 +30,61 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class NativeQuestionWindowContractTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClipboardVoiceExplanationReturnsOnlyToTheSameCardAndRetiresEarlierApprovalTargets(bool changed)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            f.Proposal = new(f.Request, new(Guid.NewGuid()), new(1),
+                Kora.Application.Context.ClipboardPermissionSourceUsePolicy.CreateReadBinding(),
+                HostOperationEffect.BoundedRead, f.Time.Now.AddMinutes(5));
+            await f.PublishAsync();
+            var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request,
+                new("private clipboard request", QuestionKind.SingleChoice, [new("once", "Once")],
+                    purpose: "authorization", sourceId: "clipboard-read"), f.Token))).Question!;
+            var model = new NativeQuestionViewModel(question, f.Questions, f.Authorization,
+                new(f.Store, f.Time), static () => true, f.Time, NullLogger<NativeQuestionViewModel>.Instance,
+                explainClipboardRead: true);
+            var before = model.CaptureSpokenToolApproval(static () => true)!;
+            var result = await before.ExplainAsync!(RequestOrigin.ActivatedVoice, static () => true);
+            result.Outcome.Should().Be(HostInteractionOutcome.Presented);
+            model.HasPolicyExplanation.Should().BeTrue();
+            model.PolicyExplanationText.Should().Contain("No applicable exact grant").And.NotContain(question.Spec.Text);
+            SpokenApprovalReadback.ForPolicyExplanation(question, result.Explanation!).Text.Should().NotContain(question.Spec.Text);
+            before.IsCurrent().Should().BeFalse();
+            model.CaptureSpokenToolApproval(static () => true).Should().BeNull();
+            var explanation = model.CaptureSpokenToolApproval(static () => true, includePolicyExplanation: true)!;
+            (await explanation.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true)).Outcome.Should().Be(HostInteractionOutcome.Denied);
+            (await explanation.AnswerAsync(new(SpokenApprovalReply.Operation.Once),
+                RequestOrigin.ActivatedVoice, static () => true)).Outcome.Should().Be(HostInteractionOutcome.Denied);
+            if (changed)
+            {
+                f.Policy = f.Policy with { IsProtectedCall = true };
+                await f.PublishAsync();
+            }
+            var returned = await explanation.ReturnAsync!(RequestOrigin.ActivatedVoice, static () => true);
+            if (changed) { returned.Outcome.Should().Be(HostInteractionOutcome.Denied); }
+            else
+            {
+                returned.Outcome.Should().Be(HostInteractionOutcome.Presented);
+                model.HasPolicyExplanation.Should().BeFalse();
+                model.Question.Should().BeSameAs(question);
+                model.CanSubmit.Should().BeFalse();
+                (await before.AnswerAsync(new(SpokenApprovalReply.Operation.Once),
+                    RequestOrigin.ActivatedVoice, static () => true)).Outcome.Should().Be(HostInteractionOutcome.Denied);
+                model.CaptureSpokenToolApproval(static () => true).Should().NotBeNull();
+            }
+            f.Count("scoped_grants").Should().Be(0);
+            f.Count("session_admissions").Should().Be(0);
+            model.Completion.IsCompleted.Should().Be(changed);
+            model.Close("Test ended.");
+        });
+    }
+
+    [Theory]
     [InlineData("script", "answered")]
     [InlineData("program", "answered")]
     [InlineData("website", "answered")]

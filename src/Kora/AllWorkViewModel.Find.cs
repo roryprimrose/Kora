@@ -22,6 +22,14 @@ internal sealed partial class AllWorkViewModel
     public bool CanFindNavigate => canFindNavigate;
     internal long FindVersion => findVersion;
 
+    internal Func<bool> CaptureFindAdmission()
+    {
+        var source = find;
+        var admission = findAdmission;
+        return () => source is not null && ReferenceEquals(find, source)
+            && ReferenceEquals(findAdmission, admission) && admission?.Invoke() == true;
+    }
+
     private void AdmitFind()
     {
         if (selected is null || page is null || !CanEdit || pageControlRevision != access.ControlRevision) { return; }

@@ -19,6 +19,39 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class AdaptiveInteractionTests
 {
     [Fact]
+    public async Task AutomaticChatSelectionJoinsTheOpeningChatInsteadOfReenteringAfterItsListLoads()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var create = f.Sessions.CreateInteraction!;
+            Task? opening = null;
+            Task? joined = null;
+            f.Sessions.CreateInteraction = (model, owner) =>
+            {
+                var surface = create(model, owner);
+                model.PropertyChanged += (_, args) =>
+                {
+                    if (joined is not null || args.PropertyName is not nameof(model.CanRead)
+                        || !model.CanRead || !model.HasSessionListPage || model.SelectedSessionRecord is not null
+                        || surface.SessionView.AutomaticSelection.IsCompleted) { return; }
+                    opening = surface.SessionView.AutomaticSelection;
+                    joined = surface.SessionView.OpenMostRecentChat();
+                };
+                return surface;
+            };
+            await f.Run("show sessions");
+            joined.Should().NotBeNull("opening a chat loads its list before selecting the conversation");
+            joined.Should().BeSameAs(opening, "the current opening owns both list loading and chat selection");
+            await joined!;
+            f.Model.SelectedSessionRecord.Should().NotBeNull();
+            f.Model.CanCompose.Should().BeTrue();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
     public async Task ExpandedChatOpensTheMostRecentChatAndHidesTheTitleOfAnEmptyConversation()
     {
         await HeadlessSession.RunAsync(async () =>

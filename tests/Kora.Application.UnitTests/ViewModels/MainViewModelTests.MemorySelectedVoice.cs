@@ -348,8 +348,10 @@ public sealed partial class MainViewModelTests
         model.ResponseTitle.Should().NotBe("Memory command Succeeded.");
     }
 
-    [Fact]
-    public async Task AutomaticMemoryReplyRetiresChoiceWhenSelectionChangesDuringReplyCapture()
+    [Theory]
+    [InlineData("opening")]
+    [InlineData("acknowledged")]
+    public async Task AutomaticMemoryReplyRetiresChoiceWhenSelectionChangesDuringReplyCapture(string boundary)
     {
         var f = await AutomaticConfirmationHost();
         await using var model = f.ViewModel;
@@ -357,25 +359,46 @@ public sealed partial class MainViewModelTests
         await using var owned = service;
         var current = true;
         SelectMemoryConversation(f, store, () => current);
-        var opened = false;
-        f.TextToSpeech.BeforeSpeak = () =>
+        var observed = false;
+        void ChangeSelection()
         {
-            f.Voice.CompleteCapture();
-            f.Voice.AfterStart = () =>
-            {
-                if (f.Voice.StartedPhrases.SequenceEqual(["confirm memory choice", "cancel memory choice"], StringComparer.Ordinal))
-                {
-                    opened = true;
-                    current = false;
-                }
-                else { f.Voice.CompleteCapture(); }
-            };
+            if (!f.Voice.StartedPhrases.SequenceEqual(["confirm memory choice", "cancel memory choice"], StringComparer.Ordinal))
+            { return; }
+            observed = true;
+            current = false;
+            f.Voice.PublishCompletion(new(f.Voice.Generation, VoiceRecognitionCompletionReason.NoSpeechRecognized));
+        }
+        model.PropertyChanged += (_, args) =>
+        {
+            if (boundary is "acknowledged" && args.PropertyName is nameof(model.Transcript)
+                && model.Transcript.StartsWith("Speak exactly confirm memory choice", StringComparison.Ordinal))
+            { ChangeSelection(); }
         };
+        if (boundary is "opening") { f.TextToSpeech.BeforeSpeak = () => f.Voice.AfterStart = ChangeSelection; }
         await f.RaiseActivatedTranscriptAsync("Kora, memory propose selected Decision \"private value\"", 1);
-        opened.Should().BeTrue(model.Transcript);
         f.Voice.StartedPhrases.Should().Equal("confirm memory choice", "cancel memory choice");
         model.ResponseTitle.Should().Be("Memory choice not confirmed.");
+        observed.Should().BeTrue();
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
         (await ReadMemoryRows(service, store)).Memories.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SelectedMemoryCannotStartVoiceReadbackOverAnUnrelatedCapture()
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var (store, service) = BindMemories(f);
+        await using var owned = service;
+        SelectMemoryConversation(f, store);
+        await f.Voice.StartAsync(f.Voice.Microphones[0], ["unrelated capture"],
+            cancellationToken: TestContext.Current.CancellationToken);
+        await model.ExecuteMemoryCommandAsync(MemoryCommand.Parse("Kora, memory list selected", "Kora")!,
+            SecurityAuditInitiator.VoiceCommand);
+        model.ResponseTitle.Should().Be("Memory choice not confirmed.");
+        f.TextToSpeech.SpokenText.Should().BeNull();
+        store.Origins.Should().BeEmpty();
+        await f.Voice.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]

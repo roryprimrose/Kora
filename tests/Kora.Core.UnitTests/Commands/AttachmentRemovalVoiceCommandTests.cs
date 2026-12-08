@@ -8,6 +8,20 @@ public sealed class AttachmentRemovalVoiceCommandTests
     private const string Session = "00000000-0000-0000-0000-000000000001";
 
     [Theory]
+    [InlineData("Nova, attachment removal review selected", true)]
+    [InlineData("attachment removal REVIEW SELECTED.", true)]
+    [InlineData("attachment removal confirm selected", false)]
+    [InlineData("attachment removal cancel selected", false)]
+    [InlineData("attachment removal review selected all", false)]
+    public void OnlyTheSelectedReviewCanResolveAConversation(string text, bool selected)
+    {
+        var command = AttachmentRemovalVoiceCommand.Parse(text, "Nova")!;
+        command.UseSelectedTarget.Should().Be(selected);
+        command.SessionId.Should().BeEmpty();
+        command.Action.Should().Be(selected ? AttachmentRemovalVoiceCommand.Operation.Review : null);
+    }
+
+    [Theory]
     [InlineData("Kora, attachment removal review ", AttachmentRemovalVoiceCommand.Operation.Review)]
     [InlineData("Nova attachment removal confirm ", AttachmentRemovalVoiceCommand.Operation.Confirm)]
     [InlineData("attachment removal cancel ", AttachmentRemovalVoiceCommand.Operation.Cancel)]

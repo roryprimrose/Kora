@@ -7175,11 +7175,13 @@ public sealed partial class MainViewModelTests : IDisposable
                 ModelExecutionSettings.Default;
 
             public IOException? SaveFailure { get; set; }
+            public Action? BeforeSave { get; set; }
 
             public ModelExecutionSettings Load() => Settings;
 
             public void Save(ModelExecutionSettings settings)
             {
+                BeforeSave?.Invoke();
                 if (SaveFailure is not null)
                 {
                     throw SaveFailure;

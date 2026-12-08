@@ -1,5 +1,6 @@
 using Kora.Application.Hosting;
 using Kora.Core;
+using Kora.Core.Configuration;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 using Kora.Core.Voice;
@@ -13,6 +14,7 @@ public sealed partial class MainViewModel
 
     private sealed class ChatCommandCapture(bool releaseUnmatched, bool keptInChat)
     {
+        internal Func<bool> SourceCurrent { get; init; } = static () => true;
         internal bool ReleaseUnmatched { get; } = releaseUnmatched;
         internal bool KeptInChat { get; } = keptInChat;
         internal bool IsMessage { get; set; }
@@ -25,12 +27,32 @@ public sealed partial class MainViewModel
 
     public void BindChatReplyRecorder(IChatReplyRecorder? recorder) => chatReplyRecorder = recorder;
 
-    /// <summary>Chat text is a Kora command only when it starts with "/" or the current assistant name.</summary>
+    public ModelExecutionSettings ObserveChatModelExecution()
+    {
+        if (modelPreferenceWriteActive || modelPreferencesUnavailable)
+        { throw new InvalidOperationException("Model execution preferences are not confirmed."); }
+        return new(localModelsEnabled, hostedModelsEnabled);
+    }
+
+    /// <summary>Exact built-in phrases and bundled prompt selections also work without a prefix in typed chat.</summary>
     public bool IsChatCommand(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         var trimmed = text.TrimStart();
-        return trimmed.StartsWith('/') || commandRouter.IsActivationPrefixed(trimmed, AssistantName);
+        if (string.IsNullOrWhiteSpace(trimmed)) { return false; }
+        if (IsPrefixedChatCommand(trimmed)
+            || commandRouter.Match(trimmed, AssistantName).IsMatch) { return true; }
+        return artifactCommandRouter.Match(trimmed, AssistantName).Invocation is { Request.Length: 0 } invocation
+            && bundledPromptSources.Any(source => source.Matches(invocation.Artifact));
+    }
+
+    /// <summary>The unchanged explicit-command rule for dictated conversation input.</summary>
+    public bool IsPrefixedChatCommand(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var trimmed = text.TrimStart();
+        return !string.IsNullOrWhiteSpace(trimmed)
+            && (trimmed.StartsWith('/') || commandRouter.IsActivationPrefixed(trimmed, AssistantName));
     }
 
     /// <summary>Artifact slash-command suggestions for text being typed in a chat.</summary>
@@ -45,15 +67,26 @@ public sealed partial class MainViewModel
     /// Unrecognized assistant-name text is returned as an ordinary message for that chat, never routed elsewhere.
     /// Failures propagate to the chat; nothing is retained for them.
     /// </summary>
-    public async Task<ChatCommandResult> RunChatCommandAsync(string text)
+    public Task<ChatCommandResult> RunChatCommandAsync(string text) =>
+        RunChatCommandAsync(text, static () => true);
+
+    public async Task<ChatCommandResult> RunChatCommandAsync(string text, Func<bool> sourceCurrent)
     {
+        ArgumentNullException.ThrowIfNull(sourceCurrent);
         if (!IsChatCommand(text)) { return ChatCommandResult.NotACommand; }
+        if (!sourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
         if (!CanRunTypedText(text)) { throw new InvalidOperationException($"{AssistantName} is busy. The command was not run."); }
-        var capture = new ChatCommandCapture(releaseUnmatched: true, keptInChat: true);
+        var capture = new ChatCommandCapture(releaseUnmatched: true, keptInChat: true) { SourceCurrent = sourceCurrent };
         chatCommandCapture.Value = capture;
         try { await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => ExecuteTypedTextAsync(text)); }
         finally { chatCommandCapture.Value = null; }
         return capture.IsMessage ? ChatCommandResult.NotACommand : Reply(text, capture);
+    }
+
+    private void RequireCurrentChatCommand()
+    {
+        if (chatCommandCapture.Value?.SourceCurrent() == false)
+        { throw new OperationCanceledException("The original chat command was retired."); }
     }
 
     // A spoken command's reply is kept in the current chat; requests routed to a session are that session's own messages.

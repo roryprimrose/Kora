@@ -2,6 +2,8 @@ using AwesomeAssertions;
 
 using Kora.Application.UnitTests.Configuration;
 using Kora.Application.ViewModels;
+using Kora.Core.Artifacts;
+using Kora.Core.Commands;
 using Kora.Core.Conversation;
 
 namespace Kora.Application.UnitTests.ViewModels;
@@ -47,11 +49,156 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture();
         var title = fixture.ViewModel.ResponseTitle;
 
-        fixture.ViewModel.IsChatCommand("stop speaking").Should().BeFalse();
-        (await fixture.ViewModel.RunChatCommandAsync("stop speaking")).Should().BeSameAs(ChatCommandResult.NotACommand);
+        fixture.ViewModel.IsChatCommand("please stop speaking for a moment").Should().BeFalse();
+        (await fixture.ViewModel.RunChatCommandAsync("please stop speaking for a moment")).Should().BeSameAs(ChatCommandResult.NotACommand);
 
         fixture.TextToSpeech.StopCalls.Should().Be(0);
         fixture.ViewModel.ResponseTitle.Should().Be(title);
+    }
+
+    public static TheoryData<string, bool> UnprefixedBuiltInCommands
+    {
+        get
+        {
+            var data = new TheoryData<string, bool>();
+            foreach (var phrase in new BuiltInCommandCatalog().GetCommands().SelectMany(command => command.AllPhrases))
+            {
+                data.Add(phrase, false);
+                data.Add(phrase, true);
+            }
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(UnprefixedBuiltInCommands))]
+    public async Task Every_exact_builtin_phrase_uses_the_same_execution_and_audit_as_its_prefixed_route(string phrase, bool modelsEnabled)
+    {
+        var plain = new Fixture();
+        var prefixed = new Fixture();
+        await plain.RunAsync(modelsEnabled ? "enable hosted models" : "disable local models");
+        await prefixed.RunAsync(modelsEnabled ? "enable hosted models" : "disable local models");
+
+        var result = await plain.ViewModel.RunChatCommandAsync(phrase);
+        var expected = await prefixed.ViewModel.RunChatCommandAsync("Kora, " + phrase);
+
+        result.IsCommand.Should().BeTrue();
+        result.Retention.Should().Be(KoraEntryRetention.Content);
+        result.Title.Should().Be(expected.Title);
+        result.Body.Should().Be(expected.Body);
+        result.Outcome.Should().Be(expected.Outcome);
+        plain.Session.LockCalls.Should().Be(prefixed.Session.LockCalls);
+        plain.TextToSpeech.StopCalls.Should().Be(prefixed.TextToSpeech.StopCalls);
+        plain.ViewModel.LocalModelsEnabled.Should().Be(prefixed.ViewModel.LocalModelsEnabled);
+        plain.ViewModel.HostedModelsEnabled.Should().Be(prefixed.ViewModel.HostedModelsEnabled);
+        plain.WindowActions.Should().Equal(prefixed.WindowActions);
+        plain.Audit.Events.Select(item => (item.Category, item.ActionId, item.Outcome, item.Initiator))
+            .Should().Equal(prefixed.Audit.Events.Select(item => (item.Category, item.ActionId, item.Outcome, item.Initiator)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("stop speak")]
+    [InlineData("help me write a story")]
+    [InlineData("please lock the machine")]
+    [InlineData("enable local model")]
+    public async Task Near_misses_and_empty_input_never_execute_a_builtin(string text)
+    {
+        var f = new Fixture();
+        (await f.ViewModel.RunChatCommandAsync(text)).Should().BeSameAs(ChatCommandResult.NotACommand);
+        f.Session.LockCalls.Should().Be(0);
+        f.TextToSpeech.StopCalls.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Retired_chat_input_cannot_dispatch_a_command()
+    {
+        var f = new Fixture();
+        await FluentActions.Awaiting(() => f.ViewModel.RunChatCommandAsync("lock the machine", static () => false))
+            .Should().ThrowAsync<OperationCanceledException>();
+        await FluentActions.Awaiting(() => f.ViewModel.RunChatCommandAsync("help", null!))
+            .Should().ThrowAsync<ArgumentNullException>();
+        f.Session.LockCalls.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Unconfirmed_model_preferences_are_not_reported_as_models_turned_off()
+    {
+        var f = new Fixture();
+        f.ModelExecutionPreferences.BeforeSave = () =>
+            FluentActions.Invoking(() => f.ViewModel.ObserveChatModelExecution()).Should().Throw<InvalidOperationException>();
+        await f.RunAsync("disable local models");
+        f.ViewModel.ObserveChatModelExecution().LocalModelsEnabled.Should().BeFalse();
+        f.ModelExecutionPreferences.SaveFailure = new IOException("Synthetic preference failure");
+        await f.RunAsync("enable local models");
+        FluentActions.Invoking(() => f.ViewModel.ObserveChatModelExecution()).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void Dictated_chat_keeps_the_existing_prefix_rule()
+    {
+        var f = new Fixture();
+        f.ViewModel.IsPrefixedChatCommand("stop").Should().BeFalse();
+        f.ViewModel.IsPrefixedChatCommand("Kora, stop").Should().BeTrue();
+        f.ViewModel.IsPrefixedChatCommand("/lock").Should().BeTrue();
+        f.ViewModel.IsPrefixedChatCommand(" ").Should().BeFalse();
+        FluentActions.Invoking(() => f.ViewModel.IsPrefixedChatCommand(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public async Task Chat_source_is_revalidated_at_command_dispatch()
+    {
+        var f = new Fixture();
+        var observations = 0;
+        await FluentActions.Awaiting(() => f.ViewModel.RunChatCommandAsync("lock the machine", () => ++observations == 1))
+            .Should().ThrowAsync<OperationCanceledException>();
+        f.Session.LockCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("run Example", true)]
+    [InlineData("USE THE EXAMPLE PROMPT!", true)]
+    [InlineData("run Example with secret text", false)]
+    [InlineData("Example", false)]
+    [InlineData("run other", false)]
+    public async Task Only_registered_bundled_prompt_selection_opens_the_form_without_a_prefix(string text, bool opens)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var registered = new BundledPromptSource("kora.prompt.example", "Kora.Prompts.Example",
+            ArtifactFileDocument.Encode("---\nkora-format: 2\nname: Example\ndescription: Test\n---\nRewrite ${input:text}", false));
+        f.ArtifactCatalogue.Publish([registered.Definition]);
+        f.ViewModel.BindBundledPromptSources([registered]);
+        Kora.Application.Definitions.PromptParameterDraft? draft = null;
+        f.ViewModel.PromptPreparationRequested += proposed => { draft = proposed; return Task.CompletedTask; };
+
+        var result = await f.ViewModel.RunChatCommandAsync(text);
+
+        result.IsCommand.Should().Be(opens);
+        if (opens) { draft.Should().NotBeNull(); draft!.Source.Should().BeSameAs(registered.Definition); draft.Dispose(); }
+        else { draft.Should().BeNull(); }
+    }
+
+    [Fact]
+    public async Task An_owned_prompt_still_requires_a_prefix_and_a_bundled_selection_rechecks_its_source()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var source = ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
+            "---\nkora-format: 2\nname: example\ndescription: Test\n---\nRequest ${input:topic}", false),
+            ArtifactKind.Prompt, "kora-profile", "example").Definition;
+        f.ArtifactCatalogue.Publish([source]);
+        f.ViewModel.IsChatCommand("run example").Should().BeFalse();
+
+        var registered = new BundledPromptSource("kora.prompt.example", "Kora.Prompts.Example",
+            ArtifactFileDocument.Encode("---\nkora-format: 2\nname: Example\ndescription: Test\n---\nRewrite ${input:text}", false));
+        f.ArtifactCatalogue.Publish([registered.Definition]);
+        f.ViewModel.BindBundledPromptSources([registered]);
+        f.ViewModel.PromptPreparationRequested += _ => throw new InvalidOperationException("Retired input must not open a form.");
+        var observations = 0;
+        await FluentActions.Awaiting(() => f.ViewModel.RunChatCommandAsync("run example", () => ++observations == 1))
+            .Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]

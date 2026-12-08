@@ -17,12 +17,22 @@ microphone; it does not enable automatic listening or change your call settings.
 Consent, Windows microphone access, device readiness and lock/privacy checks
 still apply.
 
-In a session's message box, text that starts with `/` or your assistant name runs
-as a command and Kora's reply is kept in that session; other text is sent to the
-conversation. Words inside a message do not become commands.
-**AI answers are unavailable in this build**, even after model setup.
-Review and editor commands may open useful controls without enabling the
-model-dependent operation.
+In the Chat window's session message box, an exact built-in command runs even
+without `/` or your assistant name, with or without an AI model. For example,
+`help`, `stop`, `stop listening`, `open setup` and `lock the machine` run their
+existing commands. Commands with effects keep their existing reviews and
+confirmations; type ordinary messages carefully. `/` and assistant-name commands
+still work. Kora keeps command replies in that session.
+
+Only the complete phrase or alias matches; words inside a longer message do not
+become commands. Other text is sent to the session's model. If no model is on or
+available for that session, Kora keeps your unsent text and offers
+**Open Settings > Models** in the message. Settings opens in the Workbench.
+
+`run Rewrite for clarity` opens the built-in prompt's review form without an
+assistant-name prefix. Selection alone does not call a model: enter the text,
+preview the request, choose a session and confirm separately. Other prompts,
+skills, agents, instructions and MCP keep their existing prefix routes.
 
 **Find a task:** [open a window](#open-existing-workspace-surfaces),
 [conversation input](#unsent-conversation-input),

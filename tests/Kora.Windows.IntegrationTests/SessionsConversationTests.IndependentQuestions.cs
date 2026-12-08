@@ -423,7 +423,8 @@ public sealed partial class SessionsConversationTests
                             transport.NativeUsage.Sum(usage => usage.InputUtf8Bytes));
                     }
                 }
-                await model.SelectAsync(original);
+                // The first message named the unnamed original chat; select its current row by identity.
+                await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original.Authority.SessionId));
                 model.ComposerBody.Should().Be("new unsent text in the original conversation");
                 await model.ReadConversationAsync();
                 model.ConversationMessages.Should().ContainSingle().Which.Should().Be(retained);

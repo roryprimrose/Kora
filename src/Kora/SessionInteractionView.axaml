@@ -343,8 +343,8 @@
     <Grid x:Name="ConversationPane" MinWidth="320" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
       <Grid ColumnDefinitions="*,Auto">
         <Panel x:Name="ConversationHeadingHost">
-        <TextBlock Text="{Binding InteractionTarget}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-            VerticalAlignment="Center"
+        <TextBlock x:Name="ConversationHeading" Text="{Binding InteractionTarget}" FontSize="16" FontWeight="SemiBold"
+            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasConversationContent}"
             AutomationProperties.Name="Selected conversation; context is not a lock for general voice requests" />
         </Panel>
         <!-- The compact window has no session list, so its title switches sessions instead. -->
@@ -352,8 +352,8 @@
             ToolTip.Tip="Switch to another session or start a new one"
             AutomationProperties.Name="{Binding InteractionTarget, StringFormat='Current session: {0}. Choose to switch session or start a new one'}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <TextBlock Text="{Binding InteractionTarget}" FontSize="16" FontWeight="SemiBold"
-                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock x:Name="SessionSwitcherTitle" Text="{Binding InteractionTarget}" FontSize="16" FontWeight="SemiBold"
+                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasConversationContent}" />
             <Path Grid.Column="1" Data="M 3,6 L 8,11 L 13,6" VerticalAlignment="Center" />
           </Grid>
         </ToggleButton>

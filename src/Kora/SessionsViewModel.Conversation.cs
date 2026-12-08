@@ -306,6 +306,7 @@ internal sealed partial class SessionsViewModel
             NotifyConversation();
             return;
         }
+        await NameChatFromFirstMessageAsync();
         if (localHandoff is not null && CanSubmitConversation && selected is { } target)
         {
             ConversationProviderRoute route;
@@ -326,9 +327,12 @@ internal sealed partial class SessionsViewModel
         }
         await SubmitOrdinaryConversationAsync(localAnswer: false, resolved);
     }
-    public Task SubmitLocalAnswerAsync() => assistantReply
-        ? SubmitConversationCoreAsync(allowQuestion: false, localAnswer: true)
-        : SubmitOrdinaryConversationAsync(localAnswer: true, PromptSubmissionMode.Queue);
+    public async Task SubmitLocalAnswerAsync()
+    {
+        if (assistantReply) { await SubmitConversationCoreAsync(allowQuestion: false, localAnswer: true); return; }
+        await NameChatFromFirstMessageAsync();
+        await SubmitOrdinaryConversationAsync(localAnswer: true, PromptSubmissionMode.Queue);
+    }
 
     private Task SubmitConversationCoreAsync(bool allowQuestion, Uri? pageAddress = null,
         bool useMcp = false, string? mcpBody = null, RequestOrigin mcpOrigin = RequestOrigin.LocalUi,
@@ -571,7 +575,7 @@ internal sealed partial class SessionsViewModel
         ObserveScreenshots();
         NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
-            nameof(ConversationMessages), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
+            nameof(ConversationMessages), nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
             nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),

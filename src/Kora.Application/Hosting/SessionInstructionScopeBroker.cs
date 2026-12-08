@@ -36,6 +36,12 @@ public sealed class SessionInstructionScopeBroker : IDisposable
 
     public IReadOnlyList<ArtifactDefinition> Choices => sources.Choices;
 
+    /// <summary>Whether an instruction scope is installed for the session; its binding retires on any metadata change.</summary>
+    public bool Applies(HostId<SessionIdentity> session)
+    {
+        lock (gate) { return !disposed && bindings.ContainsKey(session); }
+    }
+
     public async Task<SessionInstructionScopeReview> ReviewAsync(SessionWorkspaceEntry target, ArtifactDefinition selected,
         Func<bool> hostEligible, Func<bool> reviewEligible, CancellationToken token,
         RequestOrigin origin = RequestOrigin.LocalUi)

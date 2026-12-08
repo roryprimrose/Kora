@@ -186,7 +186,7 @@ internal sealed class SessionRoutingView : UserControl, IDisposable
 
     private void SetOptions(IEnumerable<SessionRouteDescriptor> descriptors)
     {
-        var presentedNew = string.Equals(review.NewSessionName.Value, "New conversation", StringComparison.Ordinal)
+        var presentedNew = string.Equals(review.NewSessionName.Value, Kora.Core.Hosting.SessionName.NewConversationPlaceholder, StringComparison.Ordinal)
             ? "New conversation (fresh session)"
             : "New conversation named \"" + review.NewSessionName.Value + "\" (fresh session)";
         presented = descriptors.Select((item, index) => new Destination(

@@ -39,9 +39,13 @@ public sealed partial class ModelTurnHostTests
             var commands = conversation.CreateRequestCommands();
             var bare = scopes.ReviewBareRequest(target);
             bare().Should().BeTrue();
+            scopes.Applies(f.Session.SessionId).Should().BeFalse();
+            conversation.AppliesSessionInstructions(f.Session.SessionId).Should().BeFalse();
             var review = (await commands.ExecuteAsync(ExpiredReview(old), RequestOrigin.LocalUi, () => true, Token)).RequestReview!;
             await scopes.ConfirmAsync(await scopes.ReviewAsync(target, catalogue.Artifacts.Single(),
                 () => true, () => true, Token), () => true, Token);
+            scopes.Applies(f.Session.SessionId).Should().BeTrue();
+            conversation.AppliesSessionInstructions(f.Session.SessionId).Should().BeTrue();
             bare().Should().BeFalse();
             scopes.Invoking(value => value.ReviewBareRequest(target)).Should().Throw<InvalidOperationException>();
             await commands.Invoking(value => value.ExecuteAsync(FailedConfirm(review), RequestOrigin.LocalUi, () => true, Token))
@@ -49,6 +53,7 @@ public sealed partial class ModelTurnHostTests
             await commands.Invoking(value => value.ExecuteAsync(ExpiredReview(old), RequestOrigin.LocalUi, () => true, Token))
                 .Should().ThrowAsync<InvalidOperationException>();
             scopes.Stop(target, RequestOrigin.LocalUi, () => true);
+            scopes.Applies(f.Session.SessionId).Should().BeFalse();
             bare().Should().BeFalse();
             var fresh = scopes.ReviewBareRequest(target);
             fresh().Should().BeTrue();
@@ -56,6 +61,7 @@ public sealed partial class ModelTurnHostTests
             fresh().Should().BeFalse();
             var last = scopes.ReviewBareRequest(target);
             scopes.Dispose();
+            scopes.Applies(f.Session.SessionId).Should().BeFalse();
             last().Should().BeFalse();
             scopes.Invoking(value => value.ReviewBareRequest(target)).Should().Throw<ObjectDisposedException>();
             f.RetainCalls.Should().Be(0);

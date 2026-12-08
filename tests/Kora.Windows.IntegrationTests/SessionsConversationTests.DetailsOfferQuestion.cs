@@ -81,6 +81,7 @@ public sealed partial class SessionsConversationTests
             owner.BindDetailsOffers(offers, settings);
             var window = primary = responses.PrepareSessions(composition.Model, owner, static () => { });
             window.ShowSessions(expanded: true);
+            await window.SessionView.AutomaticSelection;
             await ActivateOriginalRequestWindow(window);
             try
             {

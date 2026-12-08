@@ -95,4 +95,14 @@ public sealed class SessionNameTests
         var derive = () => SessionName.Derive(null!);
         derive.Should().Throw<ArgumentNullException>();
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(SessionName.Default, true)]
+    [InlineData(SessionName.NewConversationPlaceholder, true)]
+    [InlineData("New chat", true)]
+    [InlineData("new session", false)]
+    [InlineData("Quick questions", false)]
+    public void OnlyUnnamedAndFreshSessionPlaceholdersAreReplaceable(string? name, bool placeholder) =>
+        SessionName.IsPlaceholder(name is null ? null : new SessionName(name)).Should().Be(placeholder);
 }

@@ -68,6 +68,8 @@ internal sealed partial class SessionsViewModel
             sessions = KeepOpenSession(page);
             Notify(conversation: false);
             activity.Complete(HostOperationOutcome.Completed);
+            // A reload after removal or a cleared search may leave sessions listed with none open.
+            _ = SelectChatWhenClearedAsync();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)

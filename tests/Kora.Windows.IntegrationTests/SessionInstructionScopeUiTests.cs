@@ -75,7 +75,10 @@ public sealed class SessionInstructionScopeUiTests
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await controller.Operation;
                     failures.Should().ContainSingle();
-                    window.Preview.Text.Should().StartWith("Unconfirmed:").And.NotContain(f.Source.Snapshot!.Document.Text);
+                    window.Preview.Text.Should().Be(action is "refresh"
+                        ? "Unconfirmed: The exact Active session selection changed. Close this scope view, select the intended Active session and reopen its instruction controls."
+                        : "The session instruction change could not be confirmed. Refresh the exact source and session to inspect it before a new review; no repeat or fallback is automatic.")
+                        .And.NotContain(f.Source.Snapshot!.Document.Text);
                 }
                 window.Confirm.IsEnabled.Should().BeFalse();
                 f.Commands.Pending.Should().BeNull();
@@ -138,7 +141,8 @@ public sealed class SessionInstructionScopeUiTests
                 await controller.Operation.Invoking(async task => await task).Should().ThrowAsync<InvalidOperationException>();
                 f.Commands.Pending.Should().BeNull();
                 window.Confirm.IsEnabled.Should().BeFalse();
-                window.Preview.Text.Should().StartWith("Unconfirmed:").And.NotContain(f.Source.Snapshot!.Document.Text);
+                window.Preview.Text.Should().Be("The session instruction change could not be confirmed. Refresh the exact source and session to inspect it before a new review; no repeat or fallback is automatic.")
+                    .And.NotContain(f.Source.Snapshot!.Document.Text);
                 f.Scopes.Status(original).Should().StartWith("No session instruction applies.");
                 f.Scopes.Status(other).Should().StartWith("No session instruction applies.");
                 f.Adapter.Contexts.Should().BeEmpty();
@@ -180,7 +184,8 @@ public sealed class SessionInstructionScopeUiTests
                 f.Source.Reads.Should().Be(0, "a stale selection must not read its same-name replacement");
                 f.Commands.Pending.Should().BeNull();
                 window.Confirm.IsEnabled.Should().BeFalse();
-                window.Preview.Text.Should().StartWith("Unconfirmed:").And.NotContain(replacement.Document.Text);
+                window.Preview.Text.Should().Be("The session instruction change could not be confirmed. Refresh the exact source and session to inspect it before a new review; no repeat or fallback is automatic.")
+                    .And.NotContain(replacement.Document.Text);
                 f.Storage.Count("conversation_messages").Should().Be(0);
                 f.Adapter.Contexts.Should().BeEmpty();
                 failures.Should().ContainSingle();
@@ -250,7 +255,8 @@ public sealed class SessionInstructionScopeUiTests
                 f.Source.Reads.Should().Be(expectedReads);
                 f.Commands.Pending.Should().BeNull();
                 window.Confirm.IsEnabled.Should().BeFalse();
-                window.Preview.Text.Should().StartWith("Unconfirmed:").And.NotContain("Use concise guidance.");
+                window.Preview.Text.Should().Be("The session instruction change could not be confirmed. Refresh the exact source and session to inspect it before a new review; no repeat or fallback is automatic.")
+                    .And.NotContain("Use concise guidance.");
                 f.Adapter.Contexts.Should().BeEmpty();
                 f.Storage.Count("conversation_messages").Should().Be(0);
                 f.Scopes.Status(f.Model.SelectedSessionRecord!).Should().StartWith("No session instruction applies.");
@@ -275,7 +281,7 @@ public sealed class SessionInstructionScopeUiTests
             selected = null;
             window.Refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.Confirm.IsEnabled.Should().BeFalse();
-            window.Preview.Text.Should().StartWith("Unconfirmed:");
+            window.Preview.Text.Should().Be("Unconfirmed: The exact Active session selection changed. Close this scope view, select the intended Active session and reopen its instruction controls.");
             failures.Should().ContainSingle().Which.Should().Contain("Active session");
             f.Commands.Pending.Should().BeNull();
             await controller.ShutdownAsync();

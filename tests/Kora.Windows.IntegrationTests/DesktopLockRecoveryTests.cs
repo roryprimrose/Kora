@@ -109,16 +109,15 @@ public sealed class DesktopLockRecoveryTests
             interaction.Should().NotBeSameAs(oldInteraction);
             var fresh = (SessionsViewModel)interaction!.SessionView.DataContext!;
             fresh.Should().NotBeSameAs(original);
-            fresh.SelectedSessionRecord.Should().BeNull();
-            fresh.ConversationMessages.Should().BeEmpty();
+            fresh.SelectedSessionRecord!.Authority.SessionId.Should().Be(target.Authority.SessionId,
+                "reopening Sessions opens the most recently active chat");
+            fresh.ConversationMessages.Should().Equal(page.Messages, "the reopened chat shows only its own fresh read");
             fresh.ComposerBody.Should().BeEmpty();
             oldInteraction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)
             {
                 Source = new Button { Name = "OpenConversationDetail", DataContext = source },
             });
             oldReader.FindControl<TextBox>("ContentReader")!.Text.Should().BeEmpty();
-            await fresh.SelectAsync(fresh.Sessions.Single(row => row.Authority.SessionId == target.Authority.SessionId));
-            fresh.ConversationMessages.Should().BeEmpty("selection cannot resurrect old private page content");
             await fresh.ReadConversationAsync();
             fresh.ConversationMessages.Should().Equal(page.Messages);
             await fresh.OpenConversationDetailAsync(fresh.ConversationMessages[0]);

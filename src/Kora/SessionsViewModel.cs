@@ -120,6 +120,7 @@ internal sealed partial class SessionsViewModel(
             if (selected is not null && !Sessions.Contains(selected)) { ClearSelection(); }
             OnPropertyChanged();
             Notify();
+            _ = SelectChatWhenClearedAsync();
         }
     }
     public IReadOnlyList<SessionWorkspaceEntry> Sessions => listSearchMode && listSearch is not null
@@ -881,6 +882,7 @@ internal sealed partial class SessionsViewModel(
             }
             if (closed && !busy && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         }
+        if (!passive && !dispatchControl && !routineNoticeControl) { await SelectChatWhenClearedAsync(); }
     }
 
     private void ClearSelection()

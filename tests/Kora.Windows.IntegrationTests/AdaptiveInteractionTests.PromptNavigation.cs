@@ -80,6 +80,11 @@ public sealed partial class AdaptiveInteractionTests
             using var f = new Fixture();
             await f.Initialize();
             await f.Run("show sessions");
+            // A name search without matches is the only presented state with no chat selected.
+            f.Model.SessionNameQuery = "No matching conversation";
+            await f.Model.SearchSessionNamesAsync();
+            f.Model.Sessions.Should().BeEmpty();
+            f.Model.SelectedSessionRecord.Should().BeNull();
             await f.Run("show me the conversation history for this session");
             f.Model.SelectedSessionRecord.Should().BeNull();
             f.Model.ConversationMessages.Should().BeEmpty();

@@ -27,5 +27,12 @@ public sealed class ReviewedContextGuideTests
         page.Markdown.Should().Contain("Context submitted for this answer").And.Contain("Unknown")
             .And.Contain("Complete original capture does not mean all current sources are retained or usable")
             .And.Contain("Unknown / not recorded").And.Contain("no instruction file, catalogue or body is read");
+        page.Markdown.Should().Contain("context answer open").And.Contain("context history 1,3")
+            .And.Contain("context memories 2,4").And.Contain("context instruction 1")
+            .And.Contain("context question <body>").And.Contain("review context answer")
+            .And.Contain("confirm context answer").And.Contain("cancel context answer")
+            .And.Contain("omit context item <n>").And.Contain("cannot be confirmed by voice")
+            .And.Contain("never speaks source bodies or your question")
+            .And.Contain("installed and running").And.NotContain("outside explicitly admitted evaluation");
     }
 }

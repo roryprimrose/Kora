@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using System.ComponentModel;
 
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
@@ -14,6 +15,8 @@ namespace Kora;
 internal sealed class ReviewedContextView : UserControl, IDisposable
 {
     private readonly SessionContextReviewPresentation presentation;
+    private readonly SessionsViewModel state;
+    private readonly PropertyChangedEventHandler synchronizeSelection;
     internal event EventHandler? CloseRequested;
     internal void Show() => presentation.Show();
     internal void Activate() => presentation.Show();
@@ -22,6 +25,7 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
 
     internal ReviewedContextView(SessionsViewModel model, Window owner)
     {
+        state = model;
         DataContext = model;
         presentation = new(this, owner, model, () => model.HasMixedContext,
             model.ClearMixedContext, "Review one mixed-context answer");
@@ -30,7 +34,8 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         {
             Name = "MixedHistory", MaxHeight = 140, SelectionMode = SelectionMode.Multiple,
             ItemTemplate = new FuncDataTemplate<SessionsViewModel.HistoryContextCandidate>((item, _) =>
-                new TextBlock { Text = item is null ? string.Empty : item.Role + "\n" + item.Body, TextWrapping = Avalonia.Media.TextWrapping.Wrap }),
+                new TextBlock { Text = item is null ? string.Empty : (model.MixedHistoryChoices.ToList().IndexOf(item) + 1)
+                    + ". " + item.Role + "\n" + item.Body, TextWrapping = Avalonia.Media.TextWrapping.Wrap }),
         };
         history.Bind(ItemsControl.ItemsSourceProperty, new Binding(nameof(model.MixedHistoryChoices)));
         Avalonia.Automation.AutomationProperties.SetName(history, "Explicit whole earlier USER or ASSISTANT messages");
@@ -42,7 +47,8 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         var instructions = new ComboBox
         {
             Name = "MixedInstruction", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            ItemTemplate = new FuncDataTemplate<ArtifactDefinition>((item, _) => new TextBlock { Text = item?.Name }),
+            ItemTemplate = new FuncDataTemplate<ArtifactDefinition>((item, _) => new TextBlock
+                { Text = item is null ? string.Empty : (model.MixedInstructionChoices.ToList().IndexOf(item) + 1) + ". " + item.Name }),
         };
         instructions.Bind(ItemsControl.ItemsSourceProperty, new Binding(nameof(model.MixedInstructionChoices)));
         Avalonia.Automation.AutomationProperties.SetName(instructions, "One exact enabled owned instruction");
@@ -51,7 +57,8 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         {
             Name = "MixedMemories", MaxHeight = 140, SelectionMode = SelectionMode.Multiple,
             ItemTemplate = new FuncDataTemplate<MemorySummary>((item, _) => new TextBlock
-                { Text = item is null ? string.Empty : "Session memory - " + LocalTimeDisplay.Format(item.CreatedAt) }),
+                { Text = item is null ? string.Empty : (model.MixedMemoryChoices.ToList().IndexOf(item) + 1)
+                    + ". Session memory - " + LocalTimeDisplay.Format(item.CreatedAt) }),
         };
         memories.Bind(ItemsControl.ItemsSourceProperty, new Binding(nameof(model.MixedMemoryChoices)));
         Avalonia.Automation.AutomationProperties.SetName(memories, "Explicit SESSION memory metadata subset; selection does not read content");
@@ -83,7 +90,8 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
                 omit.Bind(IsEnabledProperty, new Binding(nameof(model.CanEditMixedContext)));
                 omit.Command = new AsyncCommand(() => Operation = OmitAndSynchronizeAsync(item), model.ReportMixedContextFailure);
                 var row = new StackPanel { Spacing = 4 };
-                row.Children.Add(new TextBlock { Text = item.Label, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                row.Children.Add(new TextBlock { Text = (model.MixedContributions.ToList().IndexOf(item) + 1)
+                    + ". " + item.Label, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 row.Children.Add(omit);
                 return row;
             }),
@@ -93,15 +101,27 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         async Task OmitAndSynchronizeAsync(Kora.Application.Hosting.ReviewedContext.MixedContextContribution item)
         {
             await model.OmitMixedContributionAsync(item);
+            Synchronize();
+        }
+        void Synchronize()
+        {
             synchronizing = true;
             try
             {
                 var selectedHistory = history.SelectedItems ?? throw new InvalidOperationException("The whole-history selection is unavailable.");
                 var selectedMemories = memories.SelectedItems ?? throw new InvalidOperationException("The SESSION-memory selection is unavailable.");
-                foreach (var row in selectedHistory.OfType<SessionsViewModel.HistoryContextCandidate>().ToArray())
-                { if (!model.MixedSelectedHistory.Contains(row.Selection)) { selectedHistory.Remove(row); } }
-                foreach (var row in selectedMemories.OfType<MemorySummary>().ToArray())
-                { if (!model.MixedSelectedMemories.Contains(row)) { selectedMemories.Remove(row); } }
+                var historyRows = model.MixedHistoryChoices.Where(row => model.MixedSelectedHistory.Contains(row.Selection)).ToArray();
+                var memoryRows = model.MixedMemoryChoices.Where(row => model.MixedSelectedMemories.Contains(row)).ToArray();
+                if (!selectedHistory.Cast<SessionsViewModel.HistoryContextCandidate>().SequenceEqual(historyRows))
+                {
+                    selectedHistory.Clear();
+                    foreach (var row in historyRows) { selectedHistory.Add(row); }
+                }
+                if (!selectedMemories.Cast<MemorySummary>().SequenceEqual(memoryRows))
+                {
+                    selectedMemories.Clear();
+                    foreach (var row in memoryRows) { selectedMemories.Add(row); }
+                }
             }
             finally { synchronizing = false; }
         }
@@ -125,9 +145,19 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         close.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
         panel.Children.Add(close);
         presentation.Closed += (_, _) => DataContext = null;
+        synchronizeSelection = (_, args) =>
+        {
+            if (args.PropertyName is nameof(model.MixedHistoryChoices) or nameof(model.MixedMemoryChoices))
+            { Synchronize(); }
+        };
+        model.PropertyChanged += synchronizeSelection;
     }
 
-    public void Dispose() => presentation.Dispose();
+    public void Dispose()
+    {
+        state.PropertyChanged -= synchronizeSelection;
+        presentation.Dispose();
+    }
 
     private static TextBox ReadOnly(string property, string label)
     {

@@ -408,6 +408,8 @@ internal sealed partial class SessionsWindowController(
         main.BindEvidenceVoiceSelection(CaptureEvidenceConversation);
         main.BindAssistantReplyVoiceSelection(CaptureEvidenceConversation);
         main.AssistantReplyVoiceRequested += OnAssistantReplyVoiceAsync;
+        main.BindMixedContextVoiceSelection(CaptureMixedContextConversation);
+        main.MixedContextVoiceRequested += OnMixedContextVoiceAsync;
         BindMetadataAnswer();
         if (scopeCommands is not null && scopeBroker is not null)
         {
@@ -908,7 +910,7 @@ internal sealed partial class SessionsWindowController(
         { main.ReportUnavailable("Sessions can't open right now.", "Try again in a moment."); }
     }
     private void OnPrivacyClosure(object? sender, EventArgs args)
-    { RetireAssistantReplyVoice(); RetireMetadataAnswer(); RetireNamedConversation(); instructionScopes?.RevokeAll(); presentation?.Revoke(); }
+    { RetireMixedContextVoice(); RetireAssistantReplyVoice(); RetireMetadataAnswer(); RetireNamedConversation(); instructionScopes?.RevokeAll(); presentation?.Revoke(); }
 
     public void Dispose()
     {
@@ -919,6 +921,9 @@ internal sealed partial class SessionsWindowController(
         main.BindAssistantReplyVoiceSelection(null);
         main.AssistantReplyVoiceRequested -= OnAssistantReplyVoiceAsync;
         RetireAssistantReplyVoice();
+        main.BindMixedContextVoiceSelection(null);
+        main.MixedContextVoiceRequested -= OnMixedContextVoiceAsync;
+        RetireMixedContextVoice();
         RetirePickerOpeners?.Invoke();
         knowledgeSources?.Close();
         UnbindMetadataAnswer();

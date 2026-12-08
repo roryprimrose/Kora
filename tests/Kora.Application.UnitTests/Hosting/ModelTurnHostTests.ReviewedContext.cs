@@ -43,6 +43,9 @@ public sealed partial class ModelTurnHostTests
             .And.Contain(next.Body).And.Contain("reviewed memory value").And.Contain(broker.Choices.Single().Name)
             .And.Contain(body).And.Contain("/ 32768 UTF-8 bytes").And.Contain("6 / 16 evidence items");
         review.CanConfirm.Should().BeTrue();
+        review.Origin.Should().Be(origin);
+        review.Memory.Origin.Should().Be(origin);
+        review.Instruction.Origin.Should().Be(origin);
         f.RetainCalls.Should().Be(0);
         f.Adapter.Calls.Should().Be(0);
         var receipt = await workflow.ConfirmAsync(review, static () => true, Token);

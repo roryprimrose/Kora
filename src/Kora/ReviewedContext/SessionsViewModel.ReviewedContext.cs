@@ -3,6 +3,8 @@ using Avalonia.Threading;
 using Kora.Core.Artifacts;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 
 namespace Kora;
 
@@ -70,7 +72,7 @@ internal sealed partial class SessionsViewModel
         }
     }
 
-    internal void OpenMixedContext()
+    internal void OpenMixedContext(RequestOrigin origin = RequestOrigin.LocalUi)
     {
         if (!CanOpenMixedContext)
         { throw new InvalidOperationException("Select one Active private session with available source brokers."); }
@@ -78,7 +80,7 @@ internal sealed partial class SessionsViewModel
         mixedOpen = true;
         mixedControl = access.ControlRevision;
         mixedSelection = selectionEpoch;
-        mixedBody = composerBody;
+        mixedBody = origin == RequestOrigin.ActivatedVoice ? string.Empty : composerBody;
         mixedHistoryChoices = ConversationMessages.Where(message => message.Outcome is not null)
             .SelectMany(message => message.AssistantResponse is null
                 ? new[] { new HistoryContextCandidate(new(message, ConversationHistoryRole.User)) }
@@ -110,21 +112,26 @@ internal sealed partial class SessionsViewModel
         NotifyMixedContext();
     }
 
-    public Task ReviewMixedContextAsync() => RunConversationAsync(async (target, live) =>
+    public Task ReviewMixedContextAsync() => ReviewMixedContextAsync(HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi);
+
+    private Task ReviewMixedContextAsync(RequestOrigin origin, Func<bool>? admitted = null) => RunConversationAsync(async (target, live) =>
     {
         RetireMixedReview();
         var version = mixedRevision;
-        bool Original() => live() && MixedCurrent && mixedRevision == version;
+        bool Original() => live() && admitted?.Invoke() != false && MixedCurrent && mixedRevision == version;
         mixedReview = await (mixedWorkflow ?? throw new InvalidOperationException("Open a fresh mixed-context selection."))
             .ReviewAsync(target, mixedBody, mixedHistory,
                 mixedInstruction ?? throw new InvalidOperationException("Select one enabled owned instruction."),
-                mixedMemories, Original, lifetime.Token);
+                mixedMemories, Original, lifetime.Token, origin);
         mixedReview.Retired += () => Dispatcher.UIThread.Post(NotifyMixedContext);
         conversationStatus = $"Check everything {AssistantNameDisplay.Current.Name} will use and your message, then confirm to send or cancel. "
             + "Nothing has been sent yet.";
-    });
+    }, origin: origin);
 
-    public Task ConfirmMixedContextAsync() => RunConversationAsync(async (_, live) =>
+    public Task ConfirmMixedContextAsync() => ConfirmMixedContextAsync(
+        HostActivity.Current?.Request.Origin ?? mixedReview?.Origin ?? RequestOrigin.LocalUi);
+
+    private Task ConfirmMixedContextAsync(RequestOrigin origin, Action<ConversationSubmissionReceipt>? completed = null) => RunConversationAsync(async (_, live) =>
     {
         var review = mixedReview ?? throw new InvalidOperationException("Review the complete mixed context first.");
         var body = mixedBody;
@@ -134,7 +141,8 @@ internal sealed partial class SessionsViewModel
                 .ConfirmAsync(review, live, lifetime.Token);
             if (!live() || !MixedCurrent) { throw new OperationCanceledException("The original private selection changed."); }
             PublishConversationCompletion(receipt.Message);
-            if (string.Equals(composerBody, body, StringComparison.Ordinal))
+            completed?.Invoke(receipt);
+            if (origin != RequestOrigin.ActivatedVoice && string.Equals(composerBody, body, StringComparison.Ordinal))
             { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
             RememberUnsent();
             mixedBody = string.Empty;
@@ -146,9 +154,9 @@ internal sealed partial class SessionsViewModel
                 : string.Empty;
         }
         finally { RetireMixedReview(clearOutcome: false); }
-    }, submission: true);
+    }, submission: true, origin: origin);
 
-    internal Task OmitMixedContributionAsync(MixedContextContribution contribution) => RunConversationAsync(async (_, live) =>
+    internal Task OmitMixedContributionAsync(MixedContextContribution contribution, Func<bool>? admitted = null) => RunConversationAsync(async (_, live) =>
     {
         var review = mixedReview ?? throw new InvalidOperationException("Inspect the exact complete input before omitting a contribution.");
         var workflow = mixedWorkflow ?? throw new InvalidOperationException("The source workflow was closed.");
@@ -156,8 +164,9 @@ internal sealed partial class SessionsViewModel
         NotifyMixedContext();
         try
         {
-            var replacement = await workflow.RemoveWholeContributionAsync(review, contribution, live, lifetime.Token);
-            if (!live() || !MixedCurrent)
+            var replacement = await workflow.RemoveWholeContributionAsync(review, contribution,
+                () => live() && admitted?.Invoke() != false, lifetime.Token);
+            if (!live() || admitted?.Invoke() == false || !MixedCurrent)
             { replacement.Dispose(); throw new OperationCanceledException("The original private context selection changed."); }
             mixedReview = replacement;
             mixedHistory = replacement.History.ToArray();
@@ -171,7 +180,7 @@ internal sealed partial class SessionsViewModel
             review.Dispose();
             throw;
         }
-    });
+    }, origin: HostActivity.Current?.Request.Origin ?? mixedReview?.Origin ?? RequestOrigin.LocalUi);
 
     public void CancelMixedContext()
     {

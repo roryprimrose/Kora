@@ -255,6 +255,7 @@ internal sealed partial class SessionsViewModel
     }
 
     public Task ListMemoriesAsync() => RunMemoryAsync(MemoryCommandOperation.List);
+    internal Task ListMemoriesAsync(RequestOrigin origin) => RunMemoryAsync(MemoryCommandOperation.List, origin: origin);
     public Task ProposeMemoryAsync() => RunMemoryAsync(MemoryCommandOperation.Propose);
     public Task InspectMemoryAsync() => RunMemoryAsync(MemoryCommandOperation.Inspect);
     public Task ReviewMemoryAsync(bool accept) => RunMemoryAsync(MemoryCommandOperation.Review, accept);
@@ -278,7 +279,8 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(Status));
     }
 
-    private Task RunMemoryAsync(MemoryCommandOperation operation, bool accept = false) => RunAsync(async () =>
+    private Task RunMemoryAsync(MemoryCommandOperation operation, bool accept = false,
+        RequestOrigin origin = RequestOrigin.LocalUi) => RunAsync(async () =>
     {
         RetireMemoryBatch();
         var subject = RequireSelected().Authority.SessionId;
@@ -305,8 +307,8 @@ internal sealed partial class SessionsViewModel
             && deviceProfileMemory == profileScope && selectionEpoch == epoch
             && memoryEpoch == targetEpoch && selected?.Authority == authority;
         var result = await (profileScope
-            ? management.ExecuteDeviceProfileAsync(command, RequestOrigin.LocalUi, Eligible, lifetime.Token)
-            : management.ExecuteAsync(command, RequestOrigin.LocalUi, Eligible, lifetime.Token));
+            ? management.ExecuteDeviceProfileAsync(command, origin, Eligible, lifetime.Token)
+            : management.ExecuteAsync(command, origin, Eligible, lifetime.Token));
         if (closed || selectionEpoch != epoch || memoryEpoch != targetEpoch || selected?.Authority != authority
             || !access.CanControl || access.ControlRevision != control)
         {
@@ -353,7 +355,7 @@ internal sealed partial class SessionsViewModel
         }
         memoryDetail = Encoding.UTF8.GetString(MemoryCommandResult.Serialize(result));
         status = "Memory: " + result.Outcome + ". Check a memory before you save or use it.";
-    });
+    }, origin: origin);
 
     private void ClearMemories()
     {

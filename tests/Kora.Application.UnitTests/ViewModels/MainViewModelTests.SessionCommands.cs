@@ -184,7 +184,7 @@ public sealed partial class MainViewModelTests
         else if (scenario is "late-locked") { store.BeforeTaskRead = () => fixture.Session.IsUnlocked = false; }
         else { fixture.ViewModel.Dispose(); }
         await fixture.ViewModel.ExecuteSessionCommandAsync(new(SessionCommandOperation.TaskInspect, store.Session.Authority.SessionId.Value)
-            { TaskId = Guid.NewGuid() }, Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand);
+        { TaskId = Guid.NewGuid() }, Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand);
         fixture.ViewModel.ResponseBody.Should().NotContain("No task with that exact ID");
 
         if (scenario is "disposed") { fixture.HostStore.Records.Should().BeEmpty(); }
@@ -657,8 +657,202 @@ public sealed partial class MainViewModelTests
         fixture.HostStore.Records.Should().NotContain(record => record.State == HostTaskState.Succeeded);
     }
 
-    private sealed partial class SessionCommandStore(Fixture fixture) : ISessionWorkspaceStore, ISessionWorkspaceAccess
+    [Theory]
+    [InlineData(false, "done selected", true)]
+    [InlineData(true, "done selected", true)]
+    [InlineData(false, "resume selected", false)]
+    [InlineData(true, "resume selected", false)]
+    [InlineData(false, "rename selected \"New label\"", true)]
+    [InlineData(true, "rename selected \"New label\"", false)]
+    public async Task SelectedLifecycleRequiresSingleUseReadbackConfirmation(bool voice, string command, bool active)
     {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var store = BindSessions(f);
+        store.Session = store.Session with
+        {
+            Authority = store.Session.Authority with { IsActive = active },
+            Metadata = new(store.Session.Authority.SessionId, new(7), new("Chosen conversation")),
+        };
+        SelectWorkConversation(f, store);
+        async Task Run(string text, int generation)
+        {
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + text, generation); }
+            else { await f.RunAsync(text); }
+        }
+        await Run("session " + command, 1);
+        model.ResponseTitle.Should().Be("Review conversation lifecycle.", model.ResponseBody);
+        model.ResponseBody.Should().Contain("Chosen conversation").And.Contain("Current state: " + (active ? "Active" : "Done"));
+        store.Origins.Should().BeEmpty();
+        await Run("confirm session lifecycle", 2);
+        model.ResponseTitle.Should().Be("Session command committed.", model.ResponseBody);
+        store.Origins.Should().Equal(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        if (command.StartsWith("rename", StringComparison.Ordinal))
+        { store.Session.Metadata!.Name.Value.Should().Be("New label"); }
+        else { store.Session.Authority.IsActive.Should().Be(!active); }
+        await Run("confirm session lifecycle", 3);
+        model.ResponseTitle.Should().Be("Conversation command not confirmed.");
+    }
+
+    [Theory]
+    [InlineData("confirm session lifecycle", true)]
+    [InlineData("cancel session lifecycle", false)]
+    [InlineData("yes", false)]
+    public async Task SelectedLifecycleAutomaticReplyPreservesVoiceOriginAndExactChoice(string reply, bool commits)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var store = BindSessions(f);
+        SelectWorkConversation(f, store);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = reply;
+        await f.RaiseActivatedTranscriptAsync("Kora, session done selected", 1);
+        store.Session.Authority.IsActive.Should().Be(!commits, model.ResponseBody);
+        f.Voice.StartedPhrases.Should().Equal("confirm session lifecycle", "cancel session lifecycle");
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        if (commits) { store.Origins.Should().Equal(RequestOrigin.ActivatedVoice); }
+        else { store.Origins.Should().BeEmpty(); }
+    }
+
+    [Theory]
+    [InlineData("selection")]
+    [InlineData("generation")]
+    [InlineData("metadata")]
+    [InlineData("channel")]
+    [InlineData("cancel")]
+    [InlineData("intervening")]
+    [InlineData("exact-intervening")]
+    [InlineData("missing")]
+    public async Task SelectedLifecycleRefusesRetiredReviewWithoutMutation(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var store = BindSessions(f);
+        var current = true;
+        SelectWorkConversation(f, store, () => current);
+        if (boundary is not "missing") { await f.RaiseActivatedTranscriptAsync("Kora, session done selected", 1); }
+        if (boundary is "selection") { current = false; }
+        if (boundary is "generation")
+        { store.Session = store.Session with { Authority = store.Session.Authority with { Generation = new(2) } }; }
+        if (boundary is "metadata")
+        { store.Session = store.Session with { Metadata = new(store.Session.Authority.SessionId, new(1), new("Changed")) }; }
+        if (boundary is "intervening") { await f.RunAsync("session inspect selected"); }
+        if (boundary is "exact-intervening") { await f.RunAsync("session help"); }
+        store.Origins.Clear();
+        if (boundary is "channel") { await f.RunAsync("confirm session lifecycle"); }
+        else
+        {
+            await f.RaiseActivatedTranscriptAsync(boundary is "cancel"
+            ? "Kora, cancel session lifecycle" : "Kora, confirm session lifecycle", 2);
+        }
+        store.Session.Authority.IsActive.Should().BeTrue();
+        store.Origins.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SelectedStatusReadsBackTheNameAndObservesTheExactAuthority()
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var store = BindSessions(f);
+        SelectWorkConversation(f, store);
+        await f.RaiseActivatedTranscriptAsync("Kora, session status selected", 1);
+        model.ResponseTitle.Should().Be("Session command observed.", model.ResponseBody);
+        f.TextToSpeech.SpokenText.Should().Contain("Selected conversation:").And.Contain("Current state: Active");
+        store.Origins.Should().Equal(RequestOrigin.ActivatedVoice);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task SelectedHistoryNumbersAndPagesNeverSpeakRetainedContents(bool voice, bool search)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var store = BindSessions(f);
+        store.SeedHistory(30);
+        SelectWorkConversation(f, store);
+        var spoken = new List<string>();
+        f.TextToSpeech.BeforeSpeak = () => spoken.Add(f.TextToSpeech.SpokenText ?? "");
+        async Task Run(string text, int generation)
+        {
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + text, generation); }
+            else { await f.RunAsync(text); }
+        }
+        var command = search ? "session search selected \"private\"" : "session history selected";
+        await Run(command, 1);
+        model.ResponseBody.Should().Contain("private retained answer").And.Contain("A next page is available.");
+        await Run("session get 1", 2);
+        model.ResponseBody.Should().Contain("private retained answer 1");
+        await Run(command + " next", 3);
+        model.ResponseBody.Should().Contain("private retained answer 26").And.Contain("No next page.");
+        await Run("session get 1", 4);
+        model.ResponseBody.Should().Contain("private retained answer 26");
+        spoken.Should().OnlyContain(text => !text.Contains("private retained answer", StringComparison.Ordinal));
+        store.Origins.Should().BeEmpty();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("missing", "session get 1")]
+    [InlineData("missing", "session history selected next")]
+    [InlineData("missing", "session search selected \"private\" next")]
+    [InlineData("number", "session get 2")]
+    [InlineData("head", "session get 1")]
+    [InlineData("event", "session get 1")]
+    [InlineData("query", "session search selected \"other\" next")]
+    [InlineData("kind", "session search selected \"private\" next")]
+    [InlineData("end", "session history selected next")]
+    [InlineData("selection", "session get 1")]
+    [InlineData("exact", "session get 1")]
+    public async Task SelectedHistoryRefusesStaleOrUnboundNumbersAndContinuations(string boundary, string command)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var store = BindSessions(f);
+        store.SeedHistory(1);
+        var current = true;
+        SelectWorkConversation(f, store, () => current);
+        if (boundary is not "missing")
+        { await f.RunAsync(boundary is "query" ? "session search selected \"private\"" : "session history selected"); }
+        if (boundary is "head") { store.SeedHistory(2); }
+        if (boundary is "event") { store.HistoryEventMissing = true; }
+        if (boundary is "selection") { current = false; }
+        if (boundary is "exact") { await f.RunAsync("session history " + store.Session.Authority.SessionId.Value.ToString("D")); }
+        await f.RunAsync(command);
+        model.ResponseTitle.Should().Be("Conversation command not confirmed.", model.ResponseBody);
+        model.ResponseBody.Should().NotContain("private retained answer");
+    }
+
+    private sealed partial class SessionCommandStore(Fixture fixture) : ISessionWorkspaceStore, ISessionWorkspaceAccess, ISessionHistoryStore
+    {
+        internal List<SessionHistoryEvent> HistoryEvents { get; } = [];
+        internal bool HistoryEventMissing { get; set; }
+        internal void SeedHistory(int count)
+        {
+            HistoryEvents.Clear();
+            for (var index = 1; index <= count; index++)
+            {
+                HistoryEvents.Add(new(Guid.NewGuid(), Session.Authority.SessionId, index, Session.Authority.Generation,
+                    SessionHistoryKind.Answer, SessionHistoryAvailability.Available, null, null, null, 1,
+                    new string('A', 64), null, false, null, [], "private retained answer " + index, [],
+                    null, null, null, RequestOrigin.LocalUi));
+            }
+        }
+        public ValueTask<SessionHistoryPage> ReadHistoryAsync(HostId<SessionIdentity> session,
+            SessionHistoryCursor? cursor, int limit, CancellationToken cancellationToken)
+        {
+            var ceiling = cursor?.Snapshot ?? HistoryEvents.Count;
+            var page = HistoryEvents.Where(row => row.Sequence > (cursor?.After ?? 0) && row.Sequence <= ceiling).Take(limit).ToArray();
+            return ValueTask.FromResult(new SessionHistoryPage(session, Session.Authority.Generation, false, ceiling,
+                [.. page], page.LastOrDefault() is { } last && last.Sequence < ceiling
+                    ? new(session, Session.Authority.Generation, ceiling, last.Sequence) : null));
+        }
+        public ValueTask<SessionHistoryEvent?> ReadHistoryEventAsync(HostId<SessionIdentity> session,
+            Guid eventId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(HistoryEventMissing ? null : HistoryEvents.Single(row => row.Id == eventId) with
+            { Options = [.. HistoryEvents.Single(row => row.Id == eventId).Options] });
         public ValueTask<SessionDispositionPreview> PreviewDispositionAsync(HostId<SessionIdentity> session,
             HostRevision expectedGeneration, long expectedMetadataRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask<SessionDispositionReceipt> DisposeSessionAsync(HostRequest request, SessionDispositionPreview preview,

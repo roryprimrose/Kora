@@ -2,6 +2,8 @@ using System.Text.Json;
 
 using Kora.Application.Mcp;
 using Kora.Application.Scripts;
+using Kora.Application.Context;
+using Kora.Core.Authorization;
 using Kora.Core.Interaction;
 using Kora.Core.Network;
 using Kora.Core.Skills;
@@ -26,6 +28,22 @@ public sealed class SpokenApprovalReadback
     public string Text { get; }
 
     public bool Matches(HostQuestionRecord current) => HostAuthorizationService.MatchesReplyTarget(expectedQuestion, current);
+
+    public static SpokenApprovalReadback ForPolicyExplanation(HostQuestionRecord question, PendingOperationExplanation explanation)
+    {
+        if (!HostAuthorizationService.SupportsSpokenReply(question) || question.Spec.SourceId is not "clipboard-read"
+            || explanation.Question != question.Key || explanation.SessionGeneration != question.SessionGeneration
+            || explanation.QuestionExpiresAt != question.ExpiresAt || explanation.Proposal != question.Proposal
+            || explanation.Proposal.Binding != ClipboardPermissionSourceUsePolicy.CreateReadBinding())
+        { throw new InvalidOperationException("The policy explanation is not bound to the exact clipboard approval card."); }
+        var grant = explanation.ApplicableGrant is { } exact
+            ? "A matching exact " + exact.Scope + " grant was observed. It has not been reserved or consumed."
+            : "No applicable exact grant was observed. This read still needs Once, This session or Always approval.";
+        return new(question, "Explanation only. The built-in clipboard read shows plain text in a temporary native preview. "
+            + "Session permission level: " + explanation.SessionPolicy.DisplayName + ". " + grant
+            + " Exact clipboard-read permission is required independently of the session level. "
+            + "No clipboard content has been read. This explanation gives no permission to run the action or use the content in a model, speech or history.");
+    }
 
     public bool MatchesScript(HostQuestionRecord current, ScriptPermissionReview review) =>
         Matches(current) && current.Proposal == review.Proposal

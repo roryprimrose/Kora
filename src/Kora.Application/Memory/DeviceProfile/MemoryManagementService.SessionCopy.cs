@@ -1,4 +1,5 @@
 using Kora.Core.Commands;
+using Kora.Core.Hosting;
 using Kora.Core.Memory;
 using Kora.Core.Storage;
 
@@ -6,6 +7,11 @@ namespace Kora.Application.Memory;
 
 internal sealed partial class MemoryManagementService
 {
+    internal Task<MemoryCommandResult> RunSelectedSessionCopyInputAsync(SessionWorkspaceEntry target,
+        RequestOrigin origin, Func<bool> admitted, Func<Task<MemoryCommandResult>> operation, CancellationToken token) =>
+        sessions.ExecuteMemoryControlAsync(target.Authority.SessionId, origin, admitted,
+            async (_, _) => await operation().ConfigureAwait(false), token);
+
     internal async Task<SessionMemoryCopyReview> InspectSessionCopyAsync(SessionWorkspaceEntry target,
         MemoryRecord source, Func<bool> admitted, CancellationToken token)
     {

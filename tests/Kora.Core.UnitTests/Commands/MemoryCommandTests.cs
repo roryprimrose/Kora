@@ -12,6 +12,40 @@ public sealed class MemoryCommandTests
     private const string Target = Session + " " + Memory + " 4";
 
     [Theory]
+    [InlineData("ExplicitFact", MemoryContentClass.ExplicitFact)]
+    [InlineData("ResponsePreference", MemoryContentClass.ResponsePreference)]
+    [InlineData("WorkflowPreference", MemoryContentClass.WorkflowPreference)]
+    [InlineData("Decision", MemoryContentClass.Decision)]
+    public void KeepRequiresAnExplicitFreshClassificationWithoutCopyingAValue(string name, MemoryContentClass classification)
+    {
+        var command = MemoryCommand.Parse("Nova, memory keep 2 for device profile " + name, "Nova")!;
+        command.Operation.Should().Be(MemoryCommandOperation.Propose);
+        command.ProfileCopy.Should().BeTrue();
+        command.RowNumber.Should().Be(2);
+        command.CopyClassification.Should().Be(classification);
+        command.Candidate.Should().BeNull();
+        command.SessionId.Should().BeNull();
+        command.MemoryId.Should().BeNull();
+        command.IsSelectedChoice.Should().BeTrue();
+        command.ActivationPrefixed.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("accept", MemoryCommandOperation.Review)]
+    [InlineData("admit", MemoryCommandOperation.Admit)]
+    [InlineData("cancel", MemoryCommandOperation.Help)]
+    public void CopyStagesResolveOnlyTheOpenCopyReview(string action, MemoryCommandOperation operation)
+    {
+        var command = MemoryCommand.Parse("memory copy " + action, "Kora")!;
+        command.Operation.Should().Be(operation);
+        command.IsSelectedChoice.Should().BeTrue();
+        command.ProfileCopy.Should().BeTrue();
+        command.CancelProfileCopy.Should().Be(action is "cancel");
+        command.RowNumber.Should().BeNull();
+        command.CopyClassification.Should().BeNull();
+    }
+
+    [Theory]
     [InlineData("memory list selected", MemoryCommandOperation.List, null)]
     [InlineData("memory propose selected Decision \"private value\"", MemoryCommandOperation.Propose, null)]
     [InlineData("memory inspect 2", MemoryCommandOperation.Inspect, 2)]
@@ -77,6 +111,18 @@ public sealed class MemoryCommandTests
 
     [Theory]
     [InlineData("memory list")]
+    [InlineData("memory copy unknown")]
+    [InlineData("memory copy accept extra")]
+    [InlineData("memory copy accept \"value\"")]
+    [InlineData("memory keep 1 for device profile")]
+    [InlineData("memory keep 1 for device profile Decision \"value\"")]
+    [InlineData("memory keep x for device profile Decision")]
+    [InlineData("memory keep 0 for device profile Decision")]
+    [InlineData("memory keep -1 for device profile Decision")]
+    [InlineData("memory keep 1 into device profile Decision")]
+    [InlineData("memory keep 1 for session profile Decision")]
+    [InlineData("memory keep 1 for device source Decision")]
+    [InlineData("memory keep 1 for device profile Credential")]
     [InlineData("memory list 1")]
     [InlineData("memory inspect 0")]
     [InlineData("memory inspect -1")]

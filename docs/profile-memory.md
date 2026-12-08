@@ -58,7 +58,28 @@ Proposing, accepting, rejecting or admitting a copy retires open Session and Dev
 A new complete memory-use review and separate confirmation are required afterwards; inspecting the source alone does not change it or retire unrelated use consent ([shared boundary](../src/Kora.Application/Memory/ModelProposals/MemoryManagementService.ModelProposals.cs)).
 
 The original Session memory is unchanged. No grant, receipt, review or retention deadline is copied. Once independently admitted, the new Device-profile memory follows its own lifetime: forgetting the original or deleting its session does **not** delete the profile copy. Disable or forget the new record separately.
-Nothing automatically reads a model, recalls memory, sends content, starts speech or activates a tool. These copy controls require fresh native input; existing typed/activated Session commands and model Session proposals do not gain a copy/promotion command.
+Nothing automatically reads a model, recalls memory, sends content or activates a tool. Model Session proposals cannot copy or promote a memory.
+
+### Copy by typed command or activated voice
+
+The [selected-memory command route](../src/Kora.Application/ViewModels/MainViewModel.MemoryProfileCopyVoice.cs) uses the same source-bound sixty-second copy review:
+
+1. Select ONE Active conversation in Sessions. Request `memory list selected`, then `memory inspect <number>` for one enabled admitted Session memory. Inspection is private visual output; its value is never spoken.
+2. Request `memory keep <number> for device profile <class>`, explicitly choosing `ResponsePreference`, `WorkflowPreference`, `ExplicitFact` or `Decision`. It requires that exact row to have been inspected in the same unchanged list; no classification is inherited.
+3. Check the content-free readback: conversation name, row number, source classification and revision, fresh classification, NEW DeviceProfile scope and independent lifetime. Separately request `confirm memory choice` to propose the unadmitted copy.
+4. Request `memory copy accept`, check its readback, then separately `confirm memory choice`. Acceptance alone saves nothing.
+5. Request `memory copy admit`, check its readback, then separately `confirm memory choice`. Inspect the new device memory separately after admission.
+6. To retire pending copy work, request `memory copy cancel` or `cancel memory choice`. No automatic retry or rollback is claimed after an uncertain admission outcome; inspect device memories first.
+
+Prefix spoken commands with your configured assistant name, for example
+`Kora, memory copy accept`. Voice requires private speech output outside a
+protected call; forbidden readback refuses the route. Each voice stage retains
+its voice origin and needs a fresh confirmation. The single review expires
+sixty seconds after opening, not sixty seconds per stage. Changing the selected
+conversation, numbered list, source or private control retires pending work;
+start a fresh list and inspection
+([selected snapshot owner](../src/Kora.Application/ViewModels/MainViewModel.MemorySelectedVoice.cs),
+[copy review](../src/Kora.Application/Memory/DeviceProfile/SessionMemoryCopyReview.cs)).
 
 ## Explicitly use in a later conversation
 

@@ -425,6 +425,11 @@ scroll changes before asserting `InputHitTest` reachability. Dispatcher/layout
 completion alone does not establish that the compositor's hit-test scene is current.
 Keep the real pointer route and target-hit assertions intact.
 
+Prompt parameter fixtures join the controller's owned `ActiveOperation` after
+native clicks, then assert feedback and private-field state. Status text is not
+a completion signal: a changed feedback contract must fail an assertion rather
+than leave the fixture waiting for a notification that will never arrive.
+
 Native UX fixture shutdown must join its audited preference writer's physical
 work, including terminal audit, before evidence sinks close or its owned directory
 is deleted. Write outcomes remain on the individual write tasks; quiescence is

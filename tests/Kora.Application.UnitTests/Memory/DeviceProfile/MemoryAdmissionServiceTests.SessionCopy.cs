@@ -20,6 +20,38 @@ public sealed partial class MemoryAdmissionServiceTests
     [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task SelectedSessionCopyInputBindsTheExactSessionWithoutRelabellingTheInput(RequestOrigin origin)
+    {
+        using var f = new Fixture(durable: true);
+        await using var service = f.Management();
+        var source = await InspectCopySource(f, service);
+        SessionMemoryCopyReview? review = null;
+        using (f.Root(origin))
+        {
+            await service.RunSelectedSessionCopyInputAsync(new(f.Session, null), origin, () => true, async () =>
+            {
+                review = await service.InspectSessionCopyAsync(new(f.Session, null), source, () => true, Token);
+                return new("observed", "Inspected");
+            }, Token);
+        }
+        using (review!)
+        {
+            using (f.Root(origin))
+            {
+                await service.RunSelectedSessionCopyInputAsync(new(f.Session, null), origin, () => true, async () =>
+                {
+                    var result = await service.ProposeSessionCopyAsync(review!, MemoryContentClass.Decision, Token);
+                    result.Outcome.Should().Be(MemoryOutcome.Succeeded);
+                    result.Record!.Lineage.Request.Origin.Should().Be(origin);
+                    return new(result.Outcome.ToString(), result.Reason.ToString());
+                }, Token);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task SessionCopyCompletesFreshClassificationSeparateReviewAndAdmissionThenIndependentRestart(RequestOrigin origin)
     {
         using var f = new Fixture(durable: true);

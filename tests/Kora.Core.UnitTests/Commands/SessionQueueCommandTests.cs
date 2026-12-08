@@ -11,6 +11,42 @@ public sealed class SessionQueueCommandTests
     private const string Request = "33333333-3333-3333-3333-333333333333";
 
     [Theory]
+    [InlineData("queue list selected", SessionCommandOperation.QueueList, null)]
+    [InlineData("Nova, queue status 1", SessionCommandOperation.QueueStatus, 1)]
+    [InlineData("queue cancel 10", SessionCommandOperation.QueueCancel, 10)]
+    [InlineData("queue remove 2", SessionCommandOperation.QueueRemove, 2)]
+    public void NumberedQueueFormsRequireHostHeldIdentity(string text, SessionCommandOperation operation, int? number)
+    {
+        var command = SessionCommand.Parse(text, "Nova")!;
+        command.Operation.Should().Be(operation);
+        command.QueueNumber.Should().Be(number);
+        command.UseSelectedTarget.Should().Be(number is null);
+        command.SessionId.Should().BeNull();
+        command.TaskId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("confirm queue choice", true)]
+    [InlineData("Nova, cancel queue choice", false)]
+    public void QueueChoiceRequiresAnExactSeparateDecision(string text, bool decision) =>
+        SessionCommand.Parse(text, "Nova")!.QueueChoiceDecision.Should().Be(decision);
+
+    [Theory]
+    [InlineData("queue status 0")]
+    [InlineData("queue cancel 11")]
+    [InlineData("queue remove 01")]
+    [InlineData("queue status +1")]
+    [InlineData("queue status 9223372036854775808")]
+    [InlineData("queue list 1")]
+    [InlineData("queue status selected")]
+    [InlineData("queue cancel 1 confirm")]
+    [InlineData("queue remove 1 extra")]
+    [InlineData("confirm queue choice\n")]
+    [InlineData("cancel queue choice\t")]
+    public void MalformedNumberedQueueFormsRefuse(string text) =>
+        SessionCommand.Parse(text, "Nova")!.Operation.Should().Be(SessionCommandOperation.Invalid);
+
+    [Theory]
     [InlineData("queue help", SessionCommandOperation.Help)]
     [InlineData("queue list " + Session, SessionCommandOperation.QueueList)]
     [InlineData("queue status " + Session + " " + TaskId, SessionCommandOperation.QueueStatus)]

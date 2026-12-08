@@ -11,6 +11,10 @@ public sealed record SessionDispositionReviewCommand(Guid SessionId, long Genera
     public bool StopRunningWork { get; init; }
     public bool Confirm { get; init; }
     public bool ApplyRetention { get; init; }
+    public bool UseSelectedTarget { get; init; }
+    public const string SelectedSyntax = "review session disposition selected | confirm session disposition selected | "
+        + "review session stop-and-delete selected | confirm session stop-and-delete selected | "
+        + "review session retention-apply selected | confirm session retention-apply selected";
     public const string RetentionApplySyntax = "review session retention-apply <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string ConfirmRetentionApplySyntax = "confirm session retention-apply <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
     public const string ConfirmSyntax = "confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>";
@@ -41,10 +45,20 @@ public sealed record SessionDispositionReviewCommand(Guid SessionId, long Genera
 
         SessionDispositionReviewCommand Invalid() => new(Guid.Empty, 0, 0,
             (head.Length > 2 && head[2].Equals("retention-apply", StringComparison.OrdinalIgnoreCase)
-                ? RetentionApplySyntax + ". " + ConfirmRetentionApplySyntax : Syntax) + ". " + Boundary);
+                ? RetentionApplySyntax + ". " + ConfirmRetentionApplySyntax : Syntax) + ". " + SelectedSyntax + ". " + Boundary);
         if (Encoding.UTF8.GetByteCount(input) > SessionCommand.MaximumInputBytes || input.Any(char.IsControl))
         { return Invalid(); }
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 4 && words[3].Equals("selected", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(Guid.Empty, 0, 0)
+            {
+                UseSelectedTarget = true,
+                StopRunningWork = head[2].Equals("stop-and-delete", StringComparison.OrdinalIgnoreCase),
+                Confirm = head[0].Equals("confirm", StringComparison.OrdinalIgnoreCase),
+                ApplyRetention = head[2].Equals("retention-apply", StringComparison.OrdinalIgnoreCase),
+            };
+        }
         if (words.Length != 6 || !SessionCommand.ExactId(words[3], out var id)
             || !string.Equals(words[3], id.ToString("D"), StringComparison.Ordinal)
             || !long.TryParse(words[4], NumberStyles.None, CultureInfo.InvariantCulture, out var generation) || generation < 1

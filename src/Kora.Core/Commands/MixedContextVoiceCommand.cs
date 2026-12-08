@@ -9,7 +9,7 @@ public sealed record MixedContextVoiceCommand(MixedContextVoiceCommand.Operation
     IReadOnlyList<int> Positions, string? Body, bool IsActivated)
 {
     private static readonly string[] Reserved =
-        ["context answer", "review context answer", "confirm context answer", "cancel context answer"];
+        ["context answer", "context advisory", "review context answer", "confirm context answer", "cancel context answer"];
     /// <summary>An explicit operation on the displayed mixed-context selection.</summary>
     public enum OperationKind
     {
@@ -17,6 +17,8 @@ public sealed record MixedContextVoiceCommand(MixedContextVoiceCommand.Operation
         Invalid,
         /// <summary>Open the selected conversation's private selection.</summary>
         Open,
+        /// <summary>Open the latest retained advisory on the selected conversation's displayed page.</summary>
+        AdvisoryOpen,
         /// <summary>Select numbered whole history messages.</summary>
         History,
         /// <summary>Select numbered session memories.</summary>
@@ -45,6 +47,7 @@ public sealed record MixedContextVoiceCommand(MixedContextVoiceCommand.Operation
         var exact = text.ToLowerInvariant() switch
         {
             "context answer open" => OperationKind.Open,
+            "context advisory open" => OperationKind.AdvisoryOpen,
             "review context answer" => OperationKind.Review,
             "confirm context answer" => OperationKind.Confirm,
             "cancel context answer" => OperationKind.Cancel,

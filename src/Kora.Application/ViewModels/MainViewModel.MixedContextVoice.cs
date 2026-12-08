@@ -30,15 +30,17 @@ public sealed partial class MainViewModel
         private Action? cancel;
 
         internal MixedContextVoiceCapture(EvidenceConversationCapture conversation, Func<bool> authority,
-            long input, long surface)
+            long input, long surface, MixedOperation openingOperation)
         {
             Conversation = conversation;
             this.authority = authority;
             InputRevision = input;
             SurfaceRevision = surface;
+            OpeningOperation = openingOperation;
         }
 
         public EvidenceConversationCapture Conversation { get; }
+        public MixedOperation OpeningOperation { get; }
         public bool HasAuthority => authority();
         public bool IsAdmitted => HasAuthority && InputAdmission();
         public bool IsCurrent => IsAdmitted && current?.Invoke() == true;
@@ -64,7 +66,7 @@ public sealed partial class MainViewModel
     private async Task ExecuteMixedContextVoiceAsync(MixedContextVoiceCommand command)
     {
         const string refused = "Context answer was not confirmed. Select an Active conversation in Sessions and read it, "
-            + "then use the current activation name and context answer open. Choose the numbered sources and question, "
+            + "then use the current activation name and context answer open, or context advisory open for the latest displayed history advisory. Choose the numbered sources and question, "
             + "review context answer, then separately confirm context answer or cancel context answer. No answer claimed.";
         if (mixedContextVoiceBusy) { Transcript = refused; return; }
         mixedContextVoiceBusy = true;
@@ -103,10 +105,10 @@ public sealed partial class MainViewModel
             active = mixedContextVoice;
             mixedContextVoice = null;
             if (!CurrentInput() || !IsSpeechResponseEnabled || command.Operation == MixedOperation.Invalid) { return; }
-            if (command.Operation == MixedOperation.Open)
+            if (command.Operation is MixedOperation.Open or MixedOperation.AdvisoryOpen)
             {
                 await OnFileAnswerUiAsync(() => active?.Cancel());
-                active = new(selection!, Authority, input, surface) { InputAdmission = CurrentInput };
+                active = new(selection!, Authority, input, surface, command.Operation) { InputAdmission = CurrentInput };
                 var prepared = false;
                 await OnFileAnswerUiAsync(async () =>
                 {
@@ -118,8 +120,10 @@ public sealed partial class MainViewModel
                     activity.Complete(prepared ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
                 });
                 if (!prepared || !active.IsCurrent) { return; }
-                terminal = "Context selection opened. Choose displayed history, memory and instruction numbers, "
-                    + "set context question, then review context answer. Your unsent message is unchanged.";
+                terminal = command.Operation is MixedOperation.AdvisoryOpen
+                    ? "Advisory context selection opened. Choose displayed context history numbers, then review context answer. Your original question and unsent message are unchanged."
+                    : "Context selection opened. Choose displayed history, memory and instruction numbers, "
+                        + "set context question, then review context answer. Your unsent message is unchanged.";
                 keep = true;
                 return;
             }

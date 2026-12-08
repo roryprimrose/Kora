@@ -60,12 +60,22 @@ input, answer/page selection, channel authority, privacy, ownership or
 presentation invalidate stale use. Closing cancels consent without retracting
 an already retained request. Ignoring outstanding model/storage work remains
 owned until physically joined; late results cannot renew consent. There is no
-spoken ordinal shortcut, automatic speech, memory creation, source-body copy
+automatic source-body speech, memory creation, source-body copy
 into new history, raw-content diagnostics, tool use or hosted disclosure.
 Manual history follow-ups, exact-answer replies and per-session unsent input
 remain separate ([strict advisory](../src/Kora.Core/Conversation/ModelHistoryContextProposal.cs),
 [host binding](../src/Kora.Application/Hosting/SessionConversationService.ModelHistoryContext.cs),
 [native interaction](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml)).
+
+### Review advisory context by voice
+
+With the exact conversation selected and explicitly read in **Sessions**, say your configured activation name followed by `context advisory open`. This opens the latest retained HISTORYREVIEW advisory on that displayed page, not another conversation or an unobserved page. Nothing is selected or sent ([voice target](../src/Kora/ModelHistoryContext/SessionsViewModel.ModelHistoryContext.cs)).
+
+Say `context history 1,3` to select whole earlier messages by the numbers displayed in the advisory window, then `review context answer`. Kora speaks only the conversation name, selected-message count and the operation: resubmit the unchanged original question under its original channel, LOCAL ONLY and NO TOOLS, once within the original 60-second binding. An answer is not guaranteed ([readback](../src/Kora/ModelHistoryContext/SessionsViewModel.ModelHistoryContext.cs)).
+
+Separately say `confirm context answer` or `cancel context answer`. Generic “yes” does not confirm. The full sources and original question remain available on screen; their bodies are never spoken. Advisory mode cannot replace the original question or add memories or instructions. Reviewing again does not renew the binding, and changing the selection, private admission or review retires the spoken confirmation ([voice confirmation](../src/Kora.Application/ViewModels/MainViewModel.MixedContextVoice.cs)).
+
+The spoken route refuses when speech/privacy or protected-call policy forbids the required readback. Native controls remain available; a changed native review needs a fresh spoken review before voice confirmation. Your unrelated unsent message is unchanged ([voice admission](../src/Kora.Application/ViewModels/MainViewModel.MixedContextVoice.cs)).
 
 ## Keep your reading position when answers arrive
 

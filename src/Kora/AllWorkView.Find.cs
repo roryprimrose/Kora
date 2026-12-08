@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
+using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Core.Context;
 
 namespace Kora;
@@ -11,8 +13,58 @@ namespace Kora;
 internal sealed partial class AllWorkView
 {
     private bool renderingFind;
+    private MainViewModel? findVoiceHost;
+    private string? findVoiceSource;
+    private Action<SnapshotFindDirection, Func<bool>>? voiceFind;
     internal Func<bool>? FocusFindMatch { get; set; }
     internal Func<bool>? FocusFindQuery { get; set; }
+
+    internal void BindLiteralFindVoice(MainViewModel host)
+    {
+        findVoiceHost?.UnbindLiteralFindVoice(this);
+        findVoiceSource = null;
+        findVoiceHost = host;
+        RefreshFindVoice();
+    }
+
+    private void RefreshFindVoice()
+    {
+        if (findVoiceHost is not { } host) { return; }
+        var source = Model.CanFind ? Model.SelectedDetails : null;
+        if (ReferenceEquals(source, findVoiceSource)) { return; }
+        host.UnbindLiteralFindVoice(this);
+        findVoiceSource = source;
+        if (source is null) { return; }
+        var current = Model.CaptureFindAdmission();
+        host.BindLiteralFindVoice(this, new LiteralFindVoiceTarget(
+            () => !disposed && WorkMetadataPane.IsEffectivelyVisible && WorkMetadataPane.IsKeyboardFocusWithin
+                && TopLevel.GetTopLevel(this) is Window { IsActive: true } && current(),
+            (command, admitted) =>
+            {
+                if (!admitted()) { return Task.FromResult(false); }
+                var version = Model.FindVersion;
+                var focused = FocusFindQuery?.Invoke() ?? DetailsFindQuery.Focus();
+                if (!admitted()) { return Task.FromResult(false); }
+                if (!focused || !DetailsFindQuery.IsFocused)
+                {
+                    Model.ReportFindQueryFocusUnavailable(version);
+                    return Task.FromResult(false);
+                }
+                if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { Model.ClearFind(); }
+                else
+                {
+                    if (command.Action == LiteralFindVoiceCommand.Operation.First) { Model.EditFind(command.Literal!); }
+                    if (!admitted()) { return Task.FromResult(false); }
+                    voiceFind!(command.Action switch
+                    {
+                        LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                        LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                        _ => SnapshotFindDirection.Previous,
+                    }, admitted);
+                }
+                return Task.FromResult(admitted());
+            }));
+    }
 
     private void InitializeFind(AllWorkViewModel model)
     {
@@ -30,6 +82,10 @@ internal sealed partial class AllWorkView
         model.PropertyChanged += Changed;
         Disposed += (_, _) =>
         {
+            findVoiceHost?.UnbindLiteralFindVoice(this);
+            findVoiceHost = null;
+            findVoiceSource = null;
+            voiceFind = null;
             model.PropertyChanged -= Changed;
             FocusFindMatch = null;
             FocusFindQuery = null;
@@ -64,6 +120,7 @@ internal sealed partial class AllWorkView
         DetailsFindQuery.AddHandler(TextBox.CopyingToClipboardEvent, BlockFindTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
         DetailsFindQuery.AddHandler(TextBox.CuttingToClipboardEvent, BlockFindTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
         DetailsFindQuery.AddHandler(TextBox.PastingFromClipboardEvent, BlockFindTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
+        voiceFind = Find;
         RenderFind();
 
         bool InFind(object? source) => ReferenceEquals(source, DetailsFindQuery) || ReferenceEquals(source, DetailsFindMatch)
@@ -93,19 +150,20 @@ internal sealed partial class AllWorkView
                 DetailsFindMatch.IsVisible = model.FindMatch.Length != 0;
             }
             finally { renderingFind = false; }
+            RefreshFindVoice();
         }
 
-        void Find(SnapshotFindDirection direction)
+        void Find(SnapshotFindDirection direction, Func<bool>? admitted = null)
         {
-            if (!ValidateDisplayedFind()) { return; }
+            if (admitted?.Invoke() == false || !ValidateDisplayedFind()) { return; }
             var version = model.FindMetadata(direction);
-            if (!CurrentMatch(version)) { return; }
+            if (admitted?.Invoke() == false || !CurrentMatch(version)) { return; }
             UpdateLayout();
-            if (!CurrentMatch(version)) { return; }
+            if (admitted?.Invoke() == false || !CurrentMatch(version)) { return; }
             DetailsFindMatch.BringIntoView();
-            if (!CurrentMatch(version)) { return; }
+            if (admitted?.Invoke() == false || !CurrentMatch(version)) { return; }
             var focused = FocusFindMatch?.Invoke() ?? DetailsFindMatch.Focus();
-            if (!CurrentMatch(version)) { return; }
+            if (admitted?.Invoke() == false || !CurrentMatch(version)) { return; }
             if (!focused || !DetailsFindMatch.IsFocused) { model.ReportFindFocusUnavailable(version); }
         }
 

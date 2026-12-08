@@ -85,6 +85,9 @@ Order affects only the loaded page; Find searches only selected displayed metada
 Neither grants navigation or execution authority.
 Select an observed exact row before explicit navigation; source/private changes retire selection and late callbacks ([overview service](../src/Kora.Application/Hosting/SessionWorkspaceService.WorkOverview.cs), [Find](../src/Kora/AllWorkViewModel.Find.cs)).
 
+With focus in the details pane, say "**Kora, find text** _literal_", "**Kora, find next match**", "**Kora, find previous match**" or "**Kora, clear find**". Use your configured assistant name ([voice binding](../src/Kora/AllWorkView.Find.cs)).
+The readback describes the operation, never the query or matches; results remain on screen ([readback policy](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+
 ## Search the session list
 
 Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
@@ -298,6 +301,11 @@ restore Source order; existing lifetime and private-admission checks remain.
 Read a catalogue page and select a row. Use **Private one-line Find** in its details pane: **Find first** (Enter), **Find next** (F3), **Find previous** (Shift+F3). Only that frozen displayed text is searched: exact case/spaces, no overlap or wrap, explicit invalid input ([state](../src/Kora.Application/Presentation/AdmittedMetadataFindState.cs)).
 
 Status gives UTF-16 start/end-exclusive coordinates and a focusable inert exact match span. At a boundary the span hides; reverse using the last cursor without wrapping. **Clear Find**, or Escape here, clears query/match/status without closing or reading ([controls](../src/Kora/AttachmentCatalogueView.axaml), [gestures](../src/Kora/AttachmentCatalogueView.axaml.cs)).
+
+The same four spoken Find commands described under **All work** also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused ([catalogue binding](../src/Kora/AttachmentCatalogueView.axaml.cs)).
+They also work in the shared-skill inspector's focused identity Find pane, excluding skill bodies and uninspected files ([identity binding](../src/Kora/Controls/IdentityMetadataFindPane.axaml.cs)).
+
+Voice uses the existing speech/privacy, microphone-consent, ownership and protected-call checks. Its readback never speaks the literal or matches, and the typed voice audit contains no query/source content. Queries remain only in the current private Find state, not session history ([voice admission and audit](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 Find cannot change filters/selection, open/resume a session, read files/bodies/paths or copy/paste/export metadata. Hidden and tombstone-suppressed metadata are excluded. Selection/filter/page/refresh/operation/cancellation, privacy/control/source revocation and close erase old Find state; each row needs a new Find ([lifecycle](../src/Kora/AttachmentCatalogueViewModel.cs)).
 

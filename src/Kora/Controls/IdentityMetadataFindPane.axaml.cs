@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 
 using Kora.Application.Presentation;
+using Kora.Application.ViewModels;
 using Kora.Core.Context;
 
 namespace Kora.Controls;
@@ -13,6 +14,9 @@ public sealed partial class IdentityMetadataFindPane : UserControl, IDisposable
     private AdmittedMetadataFindState? state;
     private bool rendering;
     private bool disposed;
+    private MainViewModel? voiceHost;
+    private Func<bool>? voiceAdmission;
+    private Func<bool>? sourceCurrent;
 
     public IdentityMetadataFindPane()
     {
@@ -58,19 +62,61 @@ public sealed partial class IdentityMetadataFindPane : UserControl, IDisposable
     {
         Retire();
         if (disposed) { return; }
-        state = new(displayedIdentity, current);
+        sourceCurrent = current;
+        state = new(displayedIdentity, () => current() && voiceAdmission?.Invoke() != false);
+        BindFindVoiceTarget();
         Render();
+    }
+
+    internal void BindLiteralFindVoice(MainViewModel host)
+    {
+        voiceHost?.UnbindLiteralFindVoice(this);
+        voiceHost = host;
+        BindFindVoiceTarget();
+    }
+
+    private void BindFindVoiceTarget()
+    {
+        if (voiceHost is not { } host || state is not { } source || sourceCurrent is not { } current) { return; }
+        host.BindLiteralFindVoice(this, new LiteralFindVoiceTarget(
+            () => !disposed && ReferenceEquals(state, source) && IsEffectivelyVisible && IsKeyboardFocusWithin
+                && TopLevel.GetTopLevel(this) is Window { IsActive: true } && current(),
+            (command, admitted) =>
+            {
+                if (!admitted() || !Query.Focus() || !admitted()) { return Task.FromResult(false); }
+                voiceAdmission = admitted;
+                try
+                {
+                    if (command.Action == LiteralFindVoiceCommand.Operation.Clear) { Clear(); }
+                    else
+                    {
+                        if (command.Action == LiteralFindVoiceCommand.Operation.First) { Query.Text = command.Literal; }
+                        if (!admitted()) { return Task.FromResult(false); }
+                        Find(command.Action switch
+                        {
+                            LiteralFindVoiceCommand.Operation.First => SnapshotFindDirection.First,
+                            LiteralFindVoiceCommand.Operation.Next => SnapshotFindDirection.Next,
+                            _ => SnapshotFindDirection.Previous,
+                        });
+                    }
+                    return Task.FromResult(admitted());
+                }
+                finally { voiceAdmission = null; }
+            }));
     }
 
     public void Dispose()
     {
         disposed = true;
         Retire();
+        voiceHost = null;
         GC.SuppressFinalize(this);
     }
 
     internal void Retire()
     {
+        voiceHost?.UnbindLiteralFindVoice(this);
+        sourceCurrent = null;
         state?.Dispose();
         state = null;
         Render();
@@ -105,7 +151,13 @@ public sealed partial class IdentityMetadataFindPane : UserControl, IDisposable
         try
         {
             var available = state?.CheckAdmission() == true;
-            if (!available) { state?.Dispose(); state = null; }
+            if (!available)
+            {
+                voiceHost?.UnbindLiteralFindVoice(this);
+                state?.Dispose();
+                state = null;
+                sourceCurrent = null;
+            }
             // Focus must not remain on a retired private match or disabled query.
             var hasMatch = state?.Match is not null;
             if ((!available && Query.IsFocused) || (!hasMatch && Match.IsFocused))

@@ -1,3 +1,5 @@
+using System.Text;
+
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
@@ -8,9 +10,12 @@ using Avalonia.VisualTree;
 using AwesomeAssertions;
 
 using Kora.Core.Context;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.NativeUxFixture;
+using Kora.Application.Hosting;
+using Kora.Tools.Files;
 using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.IntegrationTests.Storage;
 
@@ -20,6 +25,83 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AttachmentCatalogueWindowTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ActivatedFindUsesOnlyTheFocusedCatalogueMetadataWithoutOpeningTheAttachment(bool hosted) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var speech = new ExternalBrowserTests.BrowserSpeech();
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true)
+            { SpeechOverride = speech };
+            await native.InitializeAsync();
+            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+            var target = native.LifecycleTarget!;
+            var request = new HostRequest(new(Guid.NewGuid()), target.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request))
+            {
+                await native.Interactions.RecordControlIntentAsync(request, native.Token);
+                byte[] bytes = Encoding.UTF8.GetBytes("private body excluded from metadata find");
+                await native.Interactions.Attach(request, target.Generation, new(
+                    new(Guid.NewGuid(), Guid.NewGuid(), request, new(@"C:\Synthetic\private.md", "exact", bytes.Length, DateTimeOffset.UnixEpoch)),
+                    bytes, DateTimeOffset.UnixEpoch), bytes, () => true, native.Token);
+            }
+            var inspector = new NoCapture();
+            var audit = new Audit();
+            using var preview = new LocalFilePreview(inspector, audit, TimeProvider.System, NullLogger<LocalFilePreview>.Instance);
+            await using var files = new SessionFileAttachmentService(native.Sessions, native.Access,
+                new LocalSessionFileAttach(inspector, audit, TimeProvider.System, NullLogger<LocalFilePreview>.Instance),
+                new LocalFileSearch(preview, new LocalFileLexicalRetrieval(), audit, TimeProvider.System, NullLogger<LocalFileSearch>.Instance),
+                TimeProvider.System, audit, NullLogger<SessionFileAttachmentService>.Instance);
+            using var attachments = new SessionAttachmentWindowController(native.Main.ReportHostInteractionFailure,
+                files, native.Sessions, native.Access, inspector);
+            using var controller = new AttachmentCatalogueWindowController(native.Main, native.Sessions, files,
+                attachments, native.Access, NullLogger<AttachmentCatalogueViewModel>.Instance, new(native.Sessions, files));
+            var shell = new Window { Width = 1000, Height = 1000 };
+            if (hosted) { controller.BindWorkbench(() => shell, view => { shell.Content = view; shell.Show(); }); }
+            controller.Open();
+            var view = controller.View!;
+            var model = (AttachmentCatalogueViewModel)view.DataContext!;
+            try
+            {
+                HeadlessSession.SetActivation(view.Owner, true);
+                await model.Refresh();
+                model.Select(model.Records.Single());
+                var row = model.SelectedRecord;
+                var details = model.SelectedDetails;
+                var query = view.FindControl<TextBox>("MetadataFindQuery")!;
+                query.Focus().Should().BeTrue();
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text Value");
+                var first = model.MetadataFindStatus;
+                view.FindControl<TextBlock>("MetadataFindSpan")!.IsFocused.Should().BeTrue();
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find next match");
+                model.MetadataFindStatus.Should().NotBe(first);
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find previous match");
+                model.MetadataFindStatus.Should().Be(first);
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "clear find");
+                query.Text.Should().BeEmpty();
+                view.FindControl<TextBox>("AttachmentMinimumBytes")!.Focus().Should().BeTrue();
+                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find text private-not-a-query");
+                native.Main.Transcript.Should().StartWith("Literal Find refused");
+                model.MetadataFindQuery.Should().BeEmpty();
+                model.SelectedRecord.Should().BeSameAs(row);
+                model.SelectedDetails.Should().BeSameAs(details);
+                model.Select(row);
+                query.Focus().Should().BeTrue();
+                await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text private body excluded");
+                model.MetadataFindStatus.Should().StartWith("No literal match");
+                speech.Text.Should().NotContain("Value").And.NotContain("private body");
+                model.Revoke();
+                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find next match");
+                native.Main.Transcript.Should().StartWith("Literal Find refused");
+                model.MetadataFindQuery.Should().BeEmpty();
+                inspector.Calls.Should().Be(0);
+                controller.Dispose();
+                view.IsNativePresented.Should().BeFalse();
+            }
+            finally { view.Close(); shell.Close(); }
+        });
+
     [WindowsFact]
     public async Task NativeMetadataFindIsExplicitReadFreeAccessibleAndDoesNotChangePrimarySelection()
     {

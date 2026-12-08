@@ -249,6 +249,9 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
 
     private IdentityMetadataFindPane IdentityFinder => this.FindControl<IdentityMetadataFindPane>("IdentityFind")!;
 
+    internal void BindLiteralFindVoice(Kora.Application.ViewModels.MainViewModel host) =>
+        IdentityFinder.BindLiteralFindVoice(host);
+
     private void Search()
     {
         if (closed) { return; }

@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 
 using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
+using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -165,18 +167,62 @@ internal sealed partial class AllWorkViewModel(
         NotifyFind();
     }
 
-    public Task RefreshAsync(bool next = false)
+    internal Func<bool> CaptureMetadataSearchVoiceAdmission()
     {
-        return RunAsync(async token =>
+        var source = page;
+        var row = selected;
+        var read = operation;
+        var revision = access.ControlRevision;
+        var sourceEpoch = epoch;
+        return () => !closed && access.CanInspect && revision == access.ControlRevision && sourceEpoch == epoch
+            && ReferenceEquals(page, source) && ReferenceEquals(selected, row) && ReferenceEquals(operation, read);
+    }
+
+    internal async Task<SessionMetadataSearchVoiceTarget.Outcome?> ApplyMetadataSearchVoiceAsync(
+        SessionMetadataSearchVoiceCommand.Operation action, RequestOrigin origin, Func<bool> admitted)
+    {
+        var current = HostActivity.RequireCurrent();
+        if (origin != RequestOrigin.ActivatedVoice || current.Request.Origin != origin)
+        { throw new InvalidOperationException("Metadata search requires the live original voice channel."); }
+        if (!admitted()) { return null; }
+        switch (action)
         {
+            case SessionMetadataSearchVoiceCommand.Operation.Cancel when CanCancel:
+                Cancel();
+                return new();
+            case SessionMetadataSearchVoiceCommand.Operation.Clear when CanEdit:
+                ClearQuery();
+                return new();
+            case SessionMetadataSearchVoiceCommand.Operation.Search when CanRead && CanSearch:
+            case SessionMetadataSearchVoiceCommand.Operation.Next when CanRead && CanNext:
+                return await RefreshAsync(action == SessionMetadataSearchVoiceCommand.Operation.Next, origin, admitted)
+                    ? new(page!.Records.Length) : null;
+            default:
+                return null;
+        }
+    }
+
+    public Task RefreshAsync(bool next = false) => RefreshAsync(next, RequestOrigin.LocalUi, null);
+
+    private async Task<bool> RefreshAsync(bool next, RequestOrigin origin, Func<bool>? admitted)
+    {
+        var published = false;
+        await RunAsync(async token =>
+        {
+            if (admitted?.Invoke() == false) { throw new OperationCanceledException("Metadata search admission changed."); }
             var cursor = next ? page?.Next ?? throw new InvalidOperationException("Refresh before Next.") : null;
             var query = queryText.Length == 0 ? null : new SessionListSearch(queryKind, filter, queryText);
             ClearPage();
             var revision = access.ControlRevision;
+            var searchEpoch = epoch;
             var result = await service.ReadWorkOverviewAsync(filter, needsAnswer, cursor, token, query, taskState: taskState);
             token.ThrowIfCancellationRequested();
+            if (admitted is not null && (!admitted() || revision != access.ControlRevision || searchEpoch != epoch))
+            { throw new OperationCanceledException("Metadata search admission changed."); }
             PublishPage(result, revision);
-        });
+            published = true;
+        }, origin, admitted);
+        return published && page is not null;
     }
 
     private void PublishPage(SessionWorkOverviewPage result, long revision)
@@ -209,7 +255,8 @@ internal sealed partial class AllWorkViewModel(
         status = "Fresh passive exact-session navigation. No resume, queue action, cancellation target, voice/question retarget or activity renewal.";
     });
 
-    private async Task RunAsync(Func<CancellationToken, Task> read)
+    private async Task RunAsync(Func<CancellationToken, Task> read,
+        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? admitted = null)
     {
         if (closed || busy) { return; }
         if (!access.CanInspect) { Close(); return; }
@@ -221,13 +268,19 @@ internal sealed partial class AllWorkViewModel(
         busy = true;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         operation = cancellation;
-        using var activity = HostActivity.BeginRoot(viewer, HostActivityLayer.Desktop, HostOperation.Request);
+        ActivityLink[]? links = origin == RequestOrigin.ActivatedVoice && HostActivity.Current?.Activity is { } parent
+            ? [new(parent.Context)] : null;
+        var request = origin == RequestOrigin.LocalUi ? viewer
+            : new HostRequest(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, origin);
+        using var activity = HostActivity.BeginRoot(request,
+            HostActivityLayer.Desktop, HostOperation.Request, links);
         Notify();
         try
         {
             await read(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
-            if (closed || !access.CanInspect || revision != access.ControlRevision || admittedEpoch != epoch)
+            if (closed || !access.CanInspect || revision != access.ControlRevision || admittedEpoch != epoch
+                || admitted?.Invoke() == false)
             {
                 throw new OperationCanceledException("Private overview admission/source changed.");
             }

@@ -3642,6 +3642,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 }
                 if (DetailCopyVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
+                    || SessionMetadataSearchVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || PickerOpenerCommand.Parse(commandRouter.Match(eventArgs.Transcript, AssistantName).NormalizedTranscript) is not null)
                 {
                     return HandleRecognizedVoiceTranscriptCoreAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
@@ -3738,6 +3739,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             && DetailCopyVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is { } detailCopy)
         {
             await ExecuteDetailCopyVoiceAsync(detailCopy, copyInput);
+            return;
+        }
+        if (SessionMetadataSearchVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is { } metadataSearch)
+        {
+            await ExecuteSessionMetadataSearchVoiceAsync(metadataSearch, SecurityAuditInitiator.VoiceCommand,
+                HasCurrentNameActivation(eventArgs.Transcript));
             return;
         }
         if (LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is { } literalFind)
@@ -3838,6 +3845,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (PickerOpenerCommand.Parse(commandRouter.Match(spokenText, AssistantName).NormalizedTranscript) is { } picker)
         {
             await ExecutePickerOpenerAsync(picker, initiator, HasCurrentNameActivation(spokenText));
+            return;
+        }
+        if (SessionMetadataSearchVoiceCommand.Parse(spokenText, AssistantName) is { } metadataSearch)
+        {
+            await ExecuteSessionMetadataSearchVoiceAsync(metadataSearch, initiator, HasCurrentNameActivation(spokenText));
             return;
         }
         if (LiteralFindVoiceCommand.Parse(spokenText, AssistantName) is { } literalFind)
@@ -5749,6 +5761,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(PromptFormVoiceCommand.FixedPhrases)
             .Concat(NoticeVoiceCommand.FixedPhrases)
             .Concat(LiteralFindVoiceCommand.FixedPhrases)
+            .Concat(SessionMetadataSearchVoiceCommand.FixedPhrases)
             .Concat(DetailCopyVoiceCommand.FixedPhrases)
             .Concat(ModelMemoryProposalVoiceCommand.FixedPhrases)
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)

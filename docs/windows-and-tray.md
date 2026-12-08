@@ -88,6 +88,12 @@ Select an observed exact row before explicit navigation; source/private changes 
 With focus in the details pane, say "**Kora, find text** _literal_", "**Kora, find next match**", "**Kora, find previous match**" or "**Kora, clear find**". Use your configured assistant name ([voice binding](../src/Kora/AllWorkView.Find.cs)).
 The readback describes the operation, never the query or matches; results remain on screen ([readback policy](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
+With one visible All work view focused in the active window, say "**Kora, search all work metadata**", "**Kora, next all work metadata search**", "**Kora, cancel all work metadata search**" or "**Kora, clear all work metadata search**". Use your configured assistant name. Search and Next use the visible query and filters, just like the native buttons ([grammar](../src/Kora.Core/Commands/SessionMetadataSearchVoiceCommand.cs), [native binding](../src/Kora/AllWorkView.MetadataSearchVoice.cs)).
+
+The spoken readback describes the operation and its selection-clearing effect, never query text, names or result content. Search and Next clear the current row selection; Clear clears the query, page and selection without reading. Cancel requests cancellation of the current read, not rollback or proof that it has finished. Nothing opens a conversation. A completed page's group count is spoken only while the result source remains current; result content stays on screen ([voice route](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadataSearchVoice.cs), [read lifecycle](../src/Kora/AllWorkViewModel.cs)).
+
+No focused current view, multiple focused targets, changed query/filter/source or lost focus refuses or retires the voice operation. Speech output/privacy must permit the readback; protected calls refuse. Native clicks are unchanged and remain available ([admission](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadataSearchVoice.cs)).
+
 ## Search the session list
 
 Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.

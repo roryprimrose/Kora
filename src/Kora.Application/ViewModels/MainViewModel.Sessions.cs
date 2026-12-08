@@ -76,13 +76,18 @@ public sealed partial class MainViewModel
     {
         if (disposed) { return; }
         if (command.UseSelectedTarget || command.TaskNumber is not null || command.TaskCancellationDecision is not null
-            || command.LifecycleDecision is not null || command.HistoryNumber is not null)
+            || command.LifecycleDecision is not null || command.HistoryNumber is not null
+            || command.QueueNumber is not null || command.QueueChoiceDecision is not null)
         {
             await ExecuteSelectedSessionWorkAsync(command, initiator, originalScopeEligibility, scopeActivationPrefixed);
             return;
         }
         if (selectedResult is null)
         {
+            numberedQueueChoice = null;
+            if (command.Operation is SessionCommandOperation.QueueList or SessionCommandOperation.QueueStatus
+                or SessionCommandOperation.QueueCancel or SessionCommandOperation.QueueRemove)
+            { selectedQueueSnapshot = null; }
             selectedLifecycleReview = null;
             if (command.Operation is SessionCommandOperation.History or SessionCommandOperation.HistorySearch
                 or SessionCommandOperation.HistoryGet)

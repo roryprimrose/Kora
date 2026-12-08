@@ -25,7 +25,7 @@ public sealed class SessionAttachmentCommandTests
     [InlineData("session attachment help extra")]
     [InlineData("session attachment help \"name\"")]
     [InlineData("session attachment inspect")]
-    [InlineData("session attachment inspect selected")]
+    [InlineData("session attachment inspect selected extra")]
     [InlineData("session attachment inspect \"Same name\"")]
     [InlineData("session attachment inspect C:\\private\\file.md")]
     [InlineData("session attachment inspect file:///C:/private/file.md")]

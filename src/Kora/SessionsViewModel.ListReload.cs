@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Avalonia.Threading;
 
 using Kora.Core.Authorization;
@@ -14,6 +16,7 @@ internal sealed partial class SessionsViewModel
 {
     private Guid? listPageAfter;
     private bool listReloadPending;
+    private ListReloadTrigger? pendingListReloadTrigger;
     private bool listReloading;
     private bool listChangesObserved;
 
@@ -34,11 +37,30 @@ internal sealed partial class SessionsViewModel
         service.SessionListChanged -= OnSessionListChanged;
     }
 
-    private void OnSessionListChanged(object? sender, EventArgs args) => Dispatcher.UIThread.Post(RequestListReload);
+    internal sealed record ListReloadTrigger(RequestOrigin Origin, ActivityLink[] Links)
+    {
+        internal static ListReloadTrigger Native { get; } = new(RequestOrigin.LocalUi, []);
 
-    internal void RequestListReload()
+        internal static ListReloadTrigger Capture(RequestOrigin? origin = null)
+        {
+            var current = HostActivity.Current;
+            return new(origin ?? current?.Request.Origin ?? RequestOrigin.LocalUi,
+                current?.Activity is { } activity ? [new(activity.Context)] : []);
+        }
+    }
+
+    private void OnSessionListChanged(object? sender, EventArgs args) =>
+        Dispatcher.UIThread.Post(() => RequestListReload(ListReloadTrigger.Native, hostChange: true));
+
+    internal void RequestListReload() => RequestListReload(ListReloadTrigger.Capture());
+
+    private void RequestListReload(ListReloadTrigger trigger, bool hostChange = false)
     {
         if (closed) { return; }
+        // A store notification cannot replace the operation that requested the pending reload.
+        var previous = pendingListReloadTrigger;
+        pendingListReloadTrigger = new(hostChange && previous is not null ? previous.Origin : trigger.Origin,
+            [.. (previous?.Links ?? []).Concat(trigger.Links).DistinctBy(link => link.Context).TakeLast(32)]);
         listReloadPending = true;
         Dispatcher.UIThread.Post(StartListReload);
     }
@@ -54,22 +76,30 @@ internal sealed partial class SessionsViewModel
     internal async Task ReloadListAsync()
     {
         if (!listReloadPending || listReloading || busy || closed || !access.CanInspect || listSearchMode) { return; }
+        var trigger = pendingListReloadTrigger ?? ListReloadTrigger.Native;
+        pendingListReloadTrigger = null;
         listReloadPending = false;
         listReloading = true;
         var source = sessions;
         // Posted reloads are their own operation, never a child of whichever write reported the change.
-        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, RequestOrigin.LocalUi),
-            HostActivityLayer.Desktop, HostOperation.Request);
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, trigger.Origin),
+            HostActivityLayer.Desktop, HostOperation.Request, trigger.Links);
         try
         {
             var page = await service.ReadListAsync(listPageAfter, 25, lifetime.Token);
             if (closed || !access.CanInspect || listSearchMode) { activity.Complete(HostOperationOutcome.Cancelled); return; }
-            if (busy || !ReferenceEquals(source, sessions)) { listReloadPending = true; activity.Complete(HostOperationOutcome.Cancelled); return; }
+            if (busy || !ReferenceEquals(source, sessions))
+            {
+                pendingListReloadTrigger ??= trigger;
+                listReloadPending = true;
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return;
+            }
             sessions = KeepOpenSession(page);
             Notify(conversation: false);
             activity.Complete(HostOperationOutcome.Completed);
             // A reload after removal or a cleared search may leave sessions listed with none open.
-            _ = SelectChatWhenClearedAsync();
+            _ = SelectChatWhenClearedAsync(trigger);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)

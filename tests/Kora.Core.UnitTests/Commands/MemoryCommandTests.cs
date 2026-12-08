@@ -12,6 +12,45 @@ public sealed class MemoryCommandTests
     private const string Target = Session + " " + Memory + " 4";
 
     [Theory]
+    [InlineData("Nova, memory answer 1,3 question Explain this decision.", true)]
+    [InlineData("memory answer 1,3 question Explain this decision.", false)]
+    public void MemoryAnswerKeepsOnlyNumberedSelectorsAndQuestion(string input, bool activated)
+    {
+        var command = MemoryCommand.Parse(input, "Nova")!;
+        command.IsSelectedChoice.Should().BeTrue();
+        command.AnswerRows.Should().Equal(1, 3);
+        command.Question.Should().Be("Explain this decision.");
+        command.ActivationPrefixed.Should().Be(activated);
+        command.SessionId.Should().BeNull();
+        command.MemoryId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("memory answer 1 question")]
+    [InlineData("memory answer 1 question ")]
+    [InlineData("memory answer  question body")]
+    [InlineData("memory answer 0 question body")]
+    [InlineData("memory answer -1 question body")]
+    [InlineData("memory answer +1 question body")]
+    [InlineData("memory answer 1,1 question body")]
+    [InlineData("memory answer 1, question body")]
+    [InlineData("memory answer 1, 2 question body")]
+    [InlineData("memory answer 9999999999999 question body")]
+    public void MemoryAnswerRejectsAmbiguousOrEmptySelection(string input) =>
+        MemoryCommand.Parse(input, "Kora")!.Operation.Should().Be(MemoryCommandOperation.Invalid);
+
+    [Fact]
+    public void MemoryAnswerRejectsOverLimitSelectionAndQuestionWithoutTruncating()
+    {
+        MemoryCommand.Parse("memory answer " + string.Join(",", Enumerable.Range(1, 17)) + " question body", "Kora")!
+            .Operation.Should().Be(MemoryCommandOperation.Invalid);
+        MemoryCommand.Parse("memory answer 1 question " + new string('x', 4097), "Kora")!
+            .Operation.Should().Be(MemoryCommandOperation.Invalid);
+        MemoryCommand.Parse("memory answer 1 question Explain \"quoted memory\".", "Kora")!.Question
+            .Should().Be("Explain \"quoted memory\".");
+    }
+
+    [Theory]
     [InlineData("ExplicitFact", MemoryContentClass.ExplicitFact)]
     [InlineData("ResponsePreference", MemoryContentClass.ResponsePreference)]
     [InlineData("WorkflowPreference", MemoryContentClass.WorkflowPreference)]

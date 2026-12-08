@@ -94,7 +94,7 @@ public sealed partial class PromptParameterWindowTests
             if (action is "focus") { HeadlessSession.SetActivation(native, false); }
             await Click(native.ReviewSubmit, controller);
             native.RetentionReview.Text.Should().Contain(exact).And.Contain(registered.Definition.Digest)
-                .And.Contain(target.Authority.SessionId.Value.ToString("D")).And.Contain("private readable SQLite");
+                .And.Contain(target.Authority.SessionId.Value.ToString("D")).And.Contain("private, readable SQLite");
             native.ConfirmSubmit.IsEnabled.Should().BeTrue();
             admission.Calls.Should().Be(0);
             switch (action)

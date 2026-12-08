@@ -10,6 +10,7 @@ public sealed class MixedContextVoiceCommandTests
     [Theory]
     [InlineData("context answer open", Operation.Open)]
     [InlineData("context advisory open", Operation.AdvisoryOpen)]
+    [InlineData("context follow-up open", Operation.FollowUpOpen)]
     [InlineData("context history 1, 3", Operation.History)]
     [InlineData("context memories 2,4", Operation.Memories)]
     [InlineData("context instruction 1", Operation.Instruction)]
@@ -37,6 +38,8 @@ public sealed class MixedContextVoiceCommandTests
     [InlineData("context answer open now")]
     [InlineData("context advisory")]
     [InlineData("context advisory open now")]
+    [InlineData("context follow-up")]
+    [InlineData("context follow-up open now")]
     [InlineData("review context answer ")]
     [InlineData("confirm context answer\n")]
     [InlineData("context history")]
@@ -80,7 +83,7 @@ public sealed class MixedContextVoiceCommandTests
         var catalogue = new BuiltInCommandCatalog();
         foreach (var phrase in catalogue.GetCommands().SelectMany(command => command.AllPhrases))
         { MixedContextVoiceCommand.Parse(phrase, "Kora").Should().BeNull(phrase); }
-        foreach (var phrase in new[] { "context answer open", "context advisory open", "context history 1", "context memories 1",
+        foreach (var phrase in new[] { "context answer open", "context advisory open", "context follow-up open", "context history 1", "context memories 1",
             "context instruction 1", "context question q", "review context answer", "omit context item 1",
             "confirm context answer", "cancel context answer" })
         {

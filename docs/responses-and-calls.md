@@ -307,6 +307,20 @@ Typing a command while a prompt review is open still closes that prompt on the f
 
 In Sessions, explicitly read the selected conversation, then choose **Review earlier messages for a follow-up**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review complete selection and request**. Read the complete review before separately confirming one local-only tool-free follow-up ([native workflow](../src/Kora/SessionsViewModel.HistoryContext.cs)).
 
+By voice, say the configured activation name followed by `context follow-up open`.
+The numbered earlier-message selection opens without taking focus. Use
+`context history 1,3` to select whole displayed messages, then `context question <new question>`
+and `review context answer`. The question is review-only: it neither reads nor changes
+your unsent composer text. Kora speaks only the conversation name, selected-message
+count, local-only/no-tools boundary, 60-second single-use limit and unavailable-answer
+warning, never message bodies or the question. Separately say exactly
+`confirm context answer` or `cancel context answer`; generic yes is not confirmation.
+Voice confirmation rechecks the exact selection, retained message revisions and current
+review and records ActivatedVoice; native clicks retain their existing channel.
+Memories, instructions and `omit context item` are not available in this mode.
+Speech/privacy or protected-call policy can refuse the voice route
+([voice follow-up](../src/Kora/SessionsViewModel.HistoryFollowUpVoice.cs)).
+
 Only selected messages from that exact conversation are admitted, in original order. Shared limits are 16 selected messages and 32,768 UTF-8 bytes for the complete model envelope, including policy, request and framing. Oversized selections fail explicitly; nothing is silently shortened or dropped. Prior text is inert evidence, not instructions, approval or hidden learning ([history policy](../src/Kora.Core/Conversation/ConversationHistoryContext.cs)).
 
 The review expires after 60 seconds. Editing the new request or selection, closing review, privacy/control loss, changed or deleted source, or a changed conversation invalidates the operation. Successful admitted local execution retains a genuine ASSISTANT answer separately; unavailable runtime returns an explicit HOST failure without a provider call. Unknown commits remain held for inspection, never automatic retry ([review and submission](../src/Kora.Application/Hosting/SessionConversationService.History.cs)).

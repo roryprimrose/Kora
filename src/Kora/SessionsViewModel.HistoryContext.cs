@@ -16,14 +16,15 @@ internal sealed partial class SessionsViewModel
 
     private bool HistoryContextCurrent => !closed && access.CanInspect && access.CanControl
         && access.ControlRevision == historyContextControl && selectionEpoch == historyContextSelectionEpoch
-        && modelHistorySource?.IsCurrent != false;
+        && modelHistorySource?.IsCurrent != false && historyFollowUpCurrent?.Invoke() != false;
     public IReadOnlyList<HistoryContextCandidate> HistoryContextCandidates =>
         HistoryContextCurrent && historyContextOpen ? historyContextCandidates : [];
     public string HistoryContextReviewText => historyContextReview?.Text ?? string.Empty;
     internal bool HasHistoryContext => historyContextOpen && HistoryContextCurrent;
     public bool CanOpenHistoryContext => CanCompose && ConversationMessages.Any(message => message.Outcome is not null);
     public bool CanSelectHistoryContext => CanCompose && historyContextOpen && HistoryContextCurrent;
-    public bool CanReviewHistoryContext => CanSelectHistoryContext && (modelHistorySource is not null || ComposerDirty)
+    public bool CanReviewHistoryContext => CanSelectHistoryContext
+        && (modelHistorySource is not null || (historyFollowUpOrigin is not null ? historyFollowUpQuestion.Length != 0 : ComposerDirty))
         && historyContextSelection.Length != 0;
     public bool CanConfirmHistoryContext => CanSelectHistoryContext && historyContextReview?.IsCurrent == true;
 
@@ -38,7 +39,8 @@ internal sealed partial class SessionsViewModel
             .SelectMany(message => message.AssistantResponse is null
                 ? new[] { new HistoryContextCandidate(new(message, ConversationHistoryRole.User)) }
                 : new[] { new HistoryContextCandidate(new(message, ConversationHistoryRole.User)),
-                    new HistoryContextCandidate(new(message, ConversationHistoryRole.Assistant)) }).ToArray();
+                    new HistoryContextCandidate(new(message, ConversationHistoryRole.Assistant)) })
+            .Select((candidate, index) => candidate with { Number = index + 1 }).ToArray();
         NotifyHistoryContext();
     }
 
@@ -60,27 +62,32 @@ internal sealed partial class SessionsViewModel
         RetireHistoryContextReview();
         var epoch = historyContextEpoch;
         var buffer = composerBufferRevision;
-        var body = composerBody;
+        var body = historyFollowUpOrigin is not null ? historyFollowUpQuestion : composerBody;
         var source = modelHistorySource;
-        bool Original() => live() && historyContextOpen && historyContextEpoch == epoch && composerBufferRevision == buffer;
+        var voice = historyFollowUpOrigin;
+        bool Original() => live() && historyContextOpen && HistoryContextCurrent && historyContextEpoch == epoch
+            && (voice is not null || composerBufferRevision == buffer);
         var review = source is null
-            ? await conversation!.ReviewHistoryAsync(target, body, historyContextSelection, Original, lifetime.Token)
+            ? await conversation!.ReviewHistoryAsync(target, body, historyContextSelection, Original, lifetime.Token,
+                voice ?? RequestOrigin.LocalUi)
             : await conversation!.ReviewModelHistoryContextAsync(source, historyContextSelection, Original, lifetime.Token);
         if (!Original()) { review.Dispose(); throw new OperationCanceledException("Original history selection or new request changed."); }
         historyContextReview = review;
         conversationStatus = "Check the earlier messages you chose and your new message below, then confirm to send. Nothing has been sent yet.";
-    }, origin: modelHistorySource?.Origin ?? RequestOrigin.LocalUi);
+    }, origin: modelHistorySource?.Origin ?? historyFollowUpOrigin ?? RequestOrigin.LocalUi);
 
     public Task ConfirmHistoryContextAsync() => RunConversationAsync(async (_, live) =>
     {
         var review = historyContextReview ?? throw new InvalidOperationException("Review the exact selected history and request first.");
         var body = composerBody;
         var modelAdvisory = modelHistorySource is not null;
+        var voiceFollowUp = historyFollowUpOrigin is not null;
         try
         {
-            var receipt = await conversation!.SubmitHistoryAsync(review, live, lifetime.Token);
+            bool Original() => live() && HistoryContextCurrent && ReferenceEquals(historyContextReview, review);
+            var receipt = await conversation!.SubmitHistoryAsync(review, Original, lifetime.Token);
             if (!live()) { throw new OperationCanceledException("Private conversation presentation changed."); }
-            if (!modelAdvisory && string.Equals(composerBody, body, StringComparison.Ordinal))
+            if (!modelAdvisory && !voiceFollowUp && string.Equals(composerBody, body, StringComparison.Ordinal))
             { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
@@ -89,7 +96,7 @@ internal sealed partial class SessionsViewModel
                 : string.Empty;
         }
         finally { ClearHistoryContext(); }
-    }, submission: true, origin: modelHistorySource?.Origin ?? RequestOrigin.LocalUi);
+    }, submission: true, origin: modelHistorySource?.Origin ?? historyFollowUpOrigin ?? RequestOrigin.LocalUi);
 
     internal void ClearHistoryContext()
     {
@@ -97,6 +104,9 @@ internal sealed partial class SessionsViewModel
         modelHistoryContextEpoch++;
         modelHistorySource?.Dispose();
         modelHistorySource = null;
+        historyFollowUpOrigin = null;
+        historyFollowUpQuestion = string.Empty;
+        historyFollowUpCurrent = null;
         historyContextOpen = false;
         historyContextSelection = [];
         historyContextCandidates = [];
@@ -121,12 +131,14 @@ internal sealed partial class SessionsViewModel
     {
         foreach (var name in new[] { nameof(HistoryContextCandidates), nameof(HistoryContextReviewText), nameof(CanOpenHistoryContext),
             nameof(CanSelectHistoryContext), nameof(CanReviewHistoryContext), nameof(CanConfirmHistoryContext),
-            nameof(CanOpenModelHistoryContext), nameof(ModelHistoryContextQuestion) })
+            nameof(CanOpenModelHistoryContext), nameof(ModelHistoryContextQuestion), nameof(HistoryContextQuestion),
+            nameof(HasHistoryFollowUpVoice) })
         { OnPropertyChanged(name); }
     }
 
     internal sealed record HistoryContextCandidate(ConversationHistorySelection Selection)
     {
+        public int Number { get; init; }
         public string Role => Selection.Role == ConversationHistoryRole.User ? "You" : $"{AssistantNameDisplay.Current.Name}";
         public long Sequence => Selection.Message.Sequence;
         public string Body => Selection.Role == ConversationHistoryRole.User

@@ -23,7 +23,7 @@ public sealed partial record SessionCommand(
         + "Voice requires the current assistant-name prefix. Opens only the exact retained historical source "
         + "in the private native inert viewer; no capture, replacement, removal, model use or speech.";
     public const string KnowledgeSourceSyntax =
-        "session source open <session-id>. Use a complete canonical lowercase D GUID for one Active conversation. "
+        "session source open <session-id>|selected. Use a complete canonical lowercase D GUID or select one Active conversation in Sessions. "
         + "Show Sessions first. Voice requires the current assistant-name prefix. "
         + "Opens only the conversation documentation source window; no linking, source reading or answer.";
     public const string Syntax =
@@ -36,7 +36,11 @@ public sealed partial record SessionCommand(
         + "session search <exact-id> [after <generation>:<snapshot>:<sequence>:<query-digest>] [limit <1-50>] \"<lexical query>\". "
         + "IDs use canonical D GUIDs; revisions use decimal integers. Names use NFC single-line Unicode, "
         + "at most 120 scalars/480 UTF-8 bytes. Inside quotes, double a quote to include it. "
-        + "No name, delete, general executor or approval targeting. Selected-conversation targeting is limited to the explicit selected disposition, stop-and-delete and retention-apply forms. " + AttachmentSyntax + " " + RequestSyntax + " " + RetentionSyntax
+        + "No name, delete, general executor or approval targeting. Explicit selected forms address one unchanged conversation in Sessions: "
+        + "session inspect selected [tasks|questions], session permission status|confirm|cancel selected, session permission review <level> selected, "
+        + "session dispatch status|pause|resume selected, session retention status|confirm|cancel selected, session retention review keep|ordinary selected, "
+        + "session request output selected <mode> -- <body>, and session source open selected. "
+        + "Selected disposition, stop-and-delete and retention-apply forms remain available. " + AttachmentSyntax + " " + RequestSyntax + " " + RetentionSyntax
         + " " + SessionDispositionReviewCommand.Syntax + ". " + SessionDispositionReviewCommand.Boundary
         + " " + SessionDispositionReviewCommand.StopAndDeleteSyntax + ". Separate exact confirmation required in the app or by policy-admitted voice."
         + " " + SessionDispositionReviewCommand.SelectedSyntax + ". Select one conversation in Sessions; names are labels, never selectors."
@@ -56,9 +60,14 @@ public sealed partial record SessionCommand(
     public Guid? QuestionId { get; init; }
     public long TaskRevision { get; init; }
     public long QuestionRevision { get; init; }
+    public bool UseSelectedTarget { get; init; }
+    public int? TaskNumber { get; init; }
+    public bool? TaskCancellationDecision { get; init; }
     public const string TaskSyntax =
         "task status <session-id> <task-id> | task inspect <session-id> <task-id> | "
         + "task cancel <session-id> <task-id> <task-revision> <generation> <question-id> <question-revision>. "
+        + "After session inspect selected: task status <number> | task inspect <number> | task cancel <number>. "
+        + "Numbered cancellation requires a separate confirm task cancel or cancel task cancel after readback. "
         + "Only an admitted current-run local-version wait is cancellable before dispatch; no worker termination or replay.";
 
     public static SessionCommand? Parse(string input, string assistantName)
@@ -85,6 +94,14 @@ public sealed partial record SessionCommand(
         if (ParseRequest(text, activationPrefixed) is { } request) { return request with { RequestActivationPrefixed = activationPrefixed }; }
         if (ParseInstructionScopes(text, input) is { } scope) { return scope; }
         text = text.TrimEnd();
+        if (text.Equals("confirm task cancel", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("cancel task cancel", StringComparison.OrdinalIgnoreCase))
+        {
+            return Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)
+                ? new(SessionCommandOperation.Invalid, Error: TaskSyntax)
+                : new(SessionCommandOperation.TaskCancel)
+                { TaskCancellationDecision = text.StartsWith("confirm", StringComparison.OrdinalIgnoreCase) };
+        }
         if (text.Equals("queue", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("queue ", StringComparison.OrdinalIgnoreCase))
         {
@@ -110,6 +127,19 @@ public sealed partial record SessionCommand(
             if (tokens.Length == 2 && tokens[1].Equals("help", StringComparison.OrdinalIgnoreCase))
             {
                 return new(SessionCommandOperation.Help);
+            }
+            if (tokens.Length == 3 && Revision(tokens[2], true, out var number)
+                && number <= DefaultPageSize && string.Equals(tokens[2], number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+            {
+                var numbered = tokens[1].ToLowerInvariant() switch
+                {
+                    "status" => SessionCommandOperation.TaskStatus,
+                    "inspect" => SessionCommandOperation.TaskInspect,
+                    "cancel" => SessionCommandOperation.TaskCancel,
+                    _ => SessionCommandOperation.Invalid,
+                };
+                return numbered == SessionCommandOperation.Invalid ? Invalid(TaskSyntax)
+                    : new(numbered) { TaskNumber = (int)number };
             }
             if (tokens.Length >= 4 && ExactId(tokens[2], out var session) && ExactId(tokens[3], out var task))
             {
@@ -175,6 +205,9 @@ public sealed partial record SessionCommand(
         if (operation is "source")
         {
             if (words.Length == 4 && words[2].Equals("open", StringComparison.OrdinalIgnoreCase)
+                && words[3].Equals("selected", StringComparison.OrdinalIgnoreCase) && name is null)
+            { return new(SessionCommandOperation.KnowledgeSourceOpen) { UseSelectedTarget = true }; }
+            if (words.Length == 4 && words[2].Equals("open", StringComparison.OrdinalIgnoreCase)
                 && name is null && ExactId(words[3], out var sourceSession)
                 && string.Equals(words[3], sourceSession.ToString("D"), StringComparison.Ordinal))
             { return new(SessionCommandOperation.KnowledgeSourceOpen, sourceSession); }
@@ -184,6 +217,14 @@ public sealed partial record SessionCommand(
         if (operation is "help" && words.Length == 2 && name is null) { return new(SessionCommandOperation.Help); }
         if (operation is "create" && words.Length == 2 && name is not null) { return new(SessionCommandOperation.Create, Name: name); }
         if (operation is "list" && name is null) { return Page(new(SessionCommandOperation.List), words, 2); }
+        if (operation is "inspect" && name is null && words.Length is 3 or 4
+            && words[2].Equals("selected", StringComparison.OrdinalIgnoreCase))
+        {
+            if (words.Length == 4 && words[3].ToLowerInvariant() is not ("tasks" or "questions"))
+            { return Invalid("Choose tasks or questions for the selected conversation."); }
+            return new(SessionCommandOperation.Inspect)
+            { UseSelectedTarget = true, PageKind = words.Length == 4 ? words[3].ToLowerInvariant() : "tasks" };
+        }
         if (words.Length < 3 || !ExactId(words[2], out var id)) { return Invalid("An exact nonempty session ID is required."); }
         if (operation is "status" && words.Length == 3 && name is null) { return new(SessionCommandOperation.Status, id); }
         if (operation is "get" && words.Length == 4 && name is null && ExactId(words[3], out var eventId))

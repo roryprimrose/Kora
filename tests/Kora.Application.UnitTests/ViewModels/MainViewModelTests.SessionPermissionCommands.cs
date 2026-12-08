@@ -14,6 +14,154 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task ExpectedPermissionCannotConfirmAReviewOfADifferentPolicyObservation()
+    {
+        var fixture = await ReplyHostAsync();
+        await using var model = fixture.ViewModel;
+        var store = new SessionCommandStore(fixture);
+        var workspace = new SessionWorkspaceService(store, new(fixture.HostStore), store,
+            NullLogger<SessionWorkspaceService>.Instance);
+        var service = new SessionPermissionCommandService(workspace, store, TimeProvider.System);
+        var policy = SessionPermissionPolicy.Default(store.Session.Authority);
+        await service.ExecuteAsync(new(Kora.Core.Commands.SessionCommandOperation.PermissionReview, policy.SessionId.Value)
+        { PermissionLevel = SessionPermissionLevel.ApproveAll }, RequestOrigin.ActivatedVoice, static () => true,
+            TestContext.Current.CancellationToken, expectedPolicy: policy);
+        await FluentActions.Awaiting(() => service.ExecuteAsync(
+            new(Kora.Core.Commands.SessionCommandOperation.PermissionConfirm, policy.SessionId.Value),
+            RequestOrigin.ActivatedVoice, static () => true, TestContext.Current.CancellationToken,
+            expectedPolicy: policy with { Revision = new(policy.Revision.Value + 1) }))
+            .Should().ThrowAsync<InvalidOperationException>();
+        store.PermissionPolicy.Should().BeNull();
+        fixture.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task GuidPermissionReviewKeepsExistingImmediateApproveAllBehavior(bool voice, bool cancel)
+    {
+        var fixture = await ReplyHostAsync();
+        await using var model = fixture.ViewModel;
+        var store = BindPermissionCommands(fixture);
+        var request = new HostRequest(new(Guid.NewGuid()), store.Session.Authority.SessionId,
+            new(Guid.NewGuid()), RequestOrigin.LocalUi);
+        await store.SetSessionPermissionAsync(request, SessionPermissionPolicy.Default(store.Session.Authority),
+            SessionPermissionLevel.ApproveAll, static () => true, TestContext.Current.CancellationToken);
+        var command = "session permission review " + store.Session.Authority.SessionId.Value.ToString("D") + " model-review";
+        if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + command, 1); }
+        else { await fixture.RunAsync(command); }
+        model.ResponseTitle.Should().Be("Session command committed.", model.ResponseBody);
+        store.PermissionPolicy!.Level.Should().Be(SessionPermissionLevel.ModelReview);
+        fixture.HostStore.Records.Should().HaveCount(2).And.OnlyContain(record =>
+            record.Request.Origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
+        if (cancel)
+        {
+            await fixture.RaiseActivatedTranscriptAsync("Kora, session permission cancel "
+                + store.Session.Authority.SessionId.Value.ToString("D"), 2);
+            store.PermissionPolicy.Level.Should().Be(SessionPermissionLevel.ModelReview);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "approve-all", SessionPermissionLevel.ApproveAll, false)]
+    [InlineData(true, "approve-all", SessionPermissionLevel.ApproveAll, false)]
+    [InlineData(true, "model-review", SessionPermissionLevel.ModelReview, false)]
+    [InlineData(true, "review-all", SessionPermissionLevel.ReviewAll, true)]
+    public async Task SelectedPermissionCommandsPreserveExactReviewedTargetAndOriginalChannel(
+        bool voice, string level, SessionPermissionLevel desired, bool alreadyApproveAll)
+    {
+        var fixture = await ReplyHostAsync();
+        await using var model = fixture.ViewModel;
+        var store = BindPermissionCommands(fixture);
+        SelectWorkConversation(fixture, store);
+        if (alreadyApproveAll)
+        {
+            var request = new HostRequest(new(Guid.NewGuid()), store.Session.Authority.SessionId,
+                new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            await store.SetSessionPermissionAsync(request, SessionPermissionPolicy.Default(store.Session.Authority),
+                SessionPermissionLevel.ApproveAll, static () => true, TestContext.Current.CancellationToken);
+        }
+        async Task Run(string text)
+        {
+            if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, session permission " + text, 1); }
+            else { await fixture.RunAsync("session permission " + text); }
+        }
+        await Run("status selected");
+        model.ResponseTitle.Should().Be("Session command observed.", model.ResponseBody);
+        await Run("review " + level + " selected");
+        if (!alreadyApproveAll)
+        {
+            model.ResponseTitle.Should().Be("Session command review.", model.ResponseBody);
+            store.PermissionPolicy.Should().BeNull();
+            await Run("confirm selected");
+        }
+        model.ResponseTitle.Should().Be("Session command committed.", model.ResponseBody);
+        store.PermissionPolicy!.Level.Should().Be(desired);
+        fixture.HostStore.Records.Should().HaveCount(2).And.OnlyContain(record =>
+            record.Request.SessionId == store.Session.Authority.SessionId
+            && record.Request.Origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("selection")]
+    [InlineData("guid-review")]
+    [InlineData("channel")]
+    public async Task SelectedPermissionConfirmationCannotAdoptAnotherReviewOrSelection(string boundary)
+    {
+        var fixture = await ReplyHostAsync();
+        await using var model = fixture.ViewModel;
+        var store = BindPermissionCommands(fixture);
+        var current = true;
+        SelectWorkConversation(fixture, store, () => current);
+        await fixture.RaiseActivatedTranscriptAsync("Kora, session permission review approve-all selected", 1);
+        model.ResponseTitle.Should().Be("Session command review.", model.ResponseBody);
+        if (boundary is "cancel")
+        { await fixture.RaiseActivatedTranscriptAsync("Kora, session permission cancel selected", 2); }
+        if (boundary is "selection") { current = false; }
+        if (boundary is "guid-review")
+        {
+            await fixture.RaiseActivatedTranscriptAsync("Kora, session permission review "
+                + store.Session.Authority.SessionId.Value.ToString("D") + " model-review", 2);
+        }
+        if (boundary is "channel") { await fixture.RunAsync("session permission confirm selected"); }
+        else { await fixture.RaiseActivatedTranscriptAsync("Kora, session permission confirm selected", 3); }
+        store.PermissionPolicy.Should().BeNull();
+        fixture.HostStore.Records.Should().BeEmpty();
+        model.ResponseTitle.Should().Be("Conversation command not confirmed.");
+    }
+
+    [Fact]
+    public async Task SelectedPermissionReviewRefusesPolicyChangedDuringSpokenReadback()
+    {
+        var fixture = await ReplyHostAsync();
+        await using var model = fixture.ViewModel;
+        var store = BindPermissionCommands(fixture);
+        SelectWorkConversation(fixture, store);
+        fixture.TextToSpeech.BeforeSpeak = () =>
+        {
+            fixture.TextToSpeech.BeforeSpeak = null;
+            var request = new HostRequest(new(Guid.NewGuid()), store.Session.Authority.SessionId,
+                new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            var changed = store.SetSessionPermissionAsync(request, SessionPermissionPolicy.Default(store.Session.Authority),
+                SessionPermissionLevel.ApproveAll, static () => true, TestContext.Current.CancellationToken);
+            changed.IsCompletedSuccessfully.Should().BeTrue();
+        };
+
+        await fixture.RaiseActivatedTranscriptAsync("Kora, session permission review model-review selected", 1);
+
+        store.PermissionPolicy!.Level.Should().Be(SessionPermissionLevel.ApproveAll,
+            "a policy change during readback must not turn a selected review into an unspoken immediate commit");
+        model.ResponseTitle.Should().Be("Session command not confirmed.");
+        fixture.HostStore.Records.Should().BeEmpty();
+        fixture.Audit.Events.Where(item => string.Equals(item.ActionId, "session.permission.selected", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+        fixture.Audit.Events.Should().Contain(item => string.Equals(item.ActionId, "session.permission.selected", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Failed);
+    }
+
     [Theory]
     [InlineData(false, "review-all", SessionPermissionLevel.ReviewAll)]
     [InlineData(false, "model-review", SessionPermissionLevel.ModelReview)]

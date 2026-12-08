@@ -287,6 +287,28 @@ session commands without changing their targets; resolve them explicitly first.
 
 **Exact task controls** use the same typed/activated-voice grammar and limits:
 
+Select one conversation in Sessions, then type or say
+`Kora, session inspect selected`, optionally followed by `tasks` or `questions`.
+This creates a private numbered task snapshot for that exact selection. Use
+`task status <number>` or `task inspect <number>` from that inspection; use the
+current assistant-name prefix for voice. Kora reads the conversation name,
+task number, kind and state, not the question body or private task contents.
+Missing selection, changed metadata, task/question revisions or retired
+authority requires a fresh inspection; numbers are not global task identities
+([selected task owner](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
+`task cancel <number>` only reviews cancellation. It reads back that cancelling
+stops the waiting task and its pending question, then requires a separate exact
+`confirm task cancel` or `cancel task cancel` within two minutes. With automatic
+voice replies enabled, use that exact phrase in the normal reply window;
+otherwise include the current assistant-name prefix for a new voice command.
+Generic yes, a changed selection/task or a different channel cannot confirm.
+Private speech is mandatory for voice; protected calls additionally require
+spoken-approval permission. The existing waiting-task restrictions below still
+apply. The GUID cancellation form remains immediate, without this new numbered
+confirmation step
+([numbered review and commit](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+
 - `task help` - Syntax and availability
 - `task status <session-id> <task-id>` - Exact durable state/revision, session generation, source/current-run and pending/terminal question distinctions
 - `task inspect <session-id> <task-id>` - The same complete bounded authoritative record, not inferred progress or remaining steps

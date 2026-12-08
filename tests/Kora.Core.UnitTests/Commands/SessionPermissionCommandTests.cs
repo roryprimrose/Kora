@@ -70,7 +70,6 @@ public sealed class SessionPermissionCommandTests
     [InlineData("session permission review " + Id)]
     [InlineData("session permission review " + Id + " 2")]
     [InlineData("session permission review " + Id + " always")]
-    [InlineData("session permission confirm selected")]
     [InlineData("session permission status 12345678-ABCD-1234-1234-123456789012")]
     [InlineData("session permission status 00000000-0000-0000-0000-000000000000")]
     [InlineData("session permission status " + Id + " approve-all")]
@@ -93,5 +92,23 @@ public sealed class SessionPermissionCommandTests
         SessionCommand.Parse(exact, "Kora")!.Operation.Should().Be(SessionCommandOperation.PermissionStatus);
         SessionCommand.Parse(exact + " ", "Kora")!.Operation.Should().Be(SessionCommandOperation.Invalid);
         SessionCommand.Syntax.Should().Contain(SessionCommand.PermissionSyntax);
+    }
+
+    [Theory]
+    [InlineData("status selected", SessionCommandOperation.PermissionStatus, null)]
+    [InlineData("confirm selected", SessionCommandOperation.PermissionConfirm, null)]
+    [InlineData("cancel selected", SessionCommandOperation.PermissionCancel, null)]
+    [InlineData("review review-all selected", SessionCommandOperation.PermissionReview, SessionPermissionLevel.ReviewAll)]
+    [InlineData("review model-review selected", SessionCommandOperation.PermissionReview, SessionPermissionLevel.ModelReview)]
+    [InlineData("review approve-all selected", SessionCommandOperation.PermissionReview, SessionPermissionLevel.ApproveAll)]
+    public void SelectedPermissionFormsReserveOneHostSelectedConversation(
+        string suffix, SessionCommandOperation operation, SessionPermissionLevel? level)
+    {
+        var command = SessionCommand.Parse("Kora, session permission " + suffix, "Kora")!;
+        command.Operation.Should().Be(operation);
+        command.PermissionLevel.Should().Be(level);
+        command.UseSelectedTarget.Should().BeTrue();
+        command.PermissionDefault.Should().BeFalse();
+        command.SessionId.Should().BeNull();
     }
 }

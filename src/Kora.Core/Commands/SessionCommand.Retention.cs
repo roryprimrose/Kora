@@ -10,6 +10,7 @@ public sealed partial record SessionCommand
     public const string RetentionSyntax =
         "session retention status <session-id> | session retention review <session-id> keep|ordinary | "
         + "session retention confirm <session-id> <review-id> | session retention cancel <session-id> <review-id> | "
+        + "session retention status|confirm|cancel selected | session retention review keep|ordinary selected | "
         + "session retention preview archive <days> delete <days> | "
         + "session retention policy review archive <days> delete <days> | session retention policy review default | "
         + "session retention policy confirm | session retention policy cancel. "
@@ -75,6 +76,24 @@ public sealed partial record SessionCommand
         }
         try
         {
+            if (parts[^1].Equals("selected", StringComparison.OrdinalIgnoreCase))
+            {
+                if (parts.Length == 4)
+                {
+                    return parts[2].ToLowerInvariant() switch
+                    {
+                        "status" => new(SessionCommandOperation.RetentionStatus) { UseSelectedTarget = true },
+                        "confirm" => new(SessionCommandOperation.RetentionConfirm) { UseSelectedTarget = true },
+                        "cancel" => new(SessionCommandOperation.RetentionCancel) { UseSelectedTarget = true },
+                        _ => Invalid(),
+                    };
+                }
+                return parts.Length == 5 && parts[2].Equals("review", StringComparison.OrdinalIgnoreCase)
+                    && parts[3].ToLowerInvariant() is "keep" or "ordinary"
+                    ? new(SessionCommandOperation.RetentionReview)
+                    { UseSelectedTarget = true, KeepRetention = parts[3].Equals("keep", StringComparison.OrdinalIgnoreCase) }
+                    : Invalid();
+            }
             var session = OptionalCanonicalGuid.Parse(parts[3]);
             if (parts.Length == 4 && parts[2].Equals("status", StringComparison.OrdinalIgnoreCase))
             { return new(SessionCommandOperation.RetentionStatus, session); }

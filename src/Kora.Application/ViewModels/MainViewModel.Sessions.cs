@@ -28,6 +28,7 @@ public sealed partial class MainViewModel
 
     public void RevokeSessionPresentation(HostId<SessionIdentity> session)
     {
+        RetireSelectedSessionWork();
         Interlocked.Increment(ref knowledgeAnswerRevision);
         OnPropertyChanged(nameof(KnowledgeSourceAnswerRevision));
         if (!sessionPresentationSources.Contains(session.Value)) { return; }
@@ -39,6 +40,7 @@ public sealed partial class MainViewModel
     public void BindSessionCommands(SessionWorkspaceService service, SessionRequestCommandService? requests = null,
         ConversationSearchCommandService? searches = null, SessionPermissionCommandService? permissions = null)
     {
+        RetireSelectedSessionWork();
         RetireRemainingWorkBinding();
         conversationSearchCommands?.Retire();
         sessionRequests?.Retire();
@@ -56,6 +58,7 @@ public sealed partial class MainViewModel
 
     private void OnSessionRequestPrivacyClosure(object? sender, EventArgs args)
     {
+        RetireSelectedSessionWork();
         retireSessionInstructionScopes?.Invoke();
         RetireSessionCommandReviews();
         if (SessionCommand.Parse(CommandText, AssistantName) is { } command
@@ -68,9 +71,21 @@ public sealed partial class MainViewModel
         Func<bool>? originalScopeEligibility = null, bool scopeActivationPrefixed = false,
         long? originalScopeNameRevision = null, ForegroundConversationTarget? foregroundTarget = null,
         Func<bool>? permissionReviewSource = null, Func<string, SessionRoutingVoiceRequest>? createVoiceRequest = null,
-        SessionPermissionPolicy? readbackPermission = null, Func<bool>? readbackVoiceAdmission = null)
+        SessionPermissionPolicy? readbackPermission = null, Func<bool>? readbackVoiceAdmission = null,
+        Action<SessionCommandResult>? selectedResult = null, SessionPermissionPolicy? selectedPermissionPolicy = null)
     {
         if (disposed) { return; }
+        if (command.UseSelectedTarget || command.TaskNumber is not null || command.TaskCancellationDecision is not null)
+        {
+            await ExecuteSelectedSessionWorkAsync(command, initiator, originalScopeEligibility, scopeActivationPrefixed);
+            return;
+        }
+        if (selectedResult is null)
+        {
+            if (command.IsPermissionCommand) { selectedPermissionReview = null; }
+            if (command.IsRetentionCommand) { selectedRetentionReview = null; }
+            if (command.Operation == SessionCommandOperation.Inspect) { selectedWorkSnapshot = null; }
+        }
         if (command.Operation == SessionCommandOperation.Metrics
             || string.Equals(command.Error, SessionCommand.MetricsSyntax, StringComparison.Ordinal))
         {
@@ -84,6 +99,7 @@ public sealed partial class MainViewModel
         }
         if (command.Operation == SessionCommandOperation.Invalid)
         {
+            RetireSelectedSessionWork();
             RetireSessionCommandReviews();
             ShowInformation("Session command not accepted.", command.Error!);
             return;
@@ -277,7 +293,7 @@ public sealed partial class MainViewModel
                         CancellationToken.None)
                 : command.IsPermissionCommand
                 ? await (sessionPermissionCommands ?? throw new InvalidOperationException("The exact-session permission command service is unavailable."))
-                    .ExecuteAsync(command, origin, Eligible, CancellationToken.None, PermissionReviewSource)
+                    .ExecuteAsync(command, origin, Eligible, CancellationToken.None, PermissionReviewSource, selectedPermissionPolicy)
                 : command.IsRetentionCommand
                 ? await ExecuteSessionRetentionCommandAsync(command, origin, Eligible, CancellationToken.None)
                 : requestCommand || command.IsConversationDispatch
@@ -286,6 +302,7 @@ public sealed partial class MainViewModel
                         readbackPermission: readbackPermission)
                 : await sessionCommands.ExecuteCommandAsync(command, origin, Eligible, CancellationToken.None);
             if (!Eligible()) { return; }
+            selectedResult?.Invoke(result);
             if (result.RequestReview is { Origin: RequestOrigin.ActivatedVoice, TaskResponseMode: null } spokenReview
                 && createVoiceRequest is not null)
             {
@@ -375,6 +392,16 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
+            if (selectedPermissionPolicy is not null)
+            {
+                using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()),
+                    selectedPermissionPolicy.SessionId, new(Guid.NewGuid()), origin),
+                    HostActivityLayer.Application, HostOperation.Policy);
+                var audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation,
+                    "session.permission.selected", initiator, selectedPermissionPolicy.SessionId.Value.ToString("D"));
+                await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "readback-policy-not-confirmed");
+                activity.Complete(HostOperationOutcome.Failed);
+            }
             if (command.Operation == SessionCommandOperation.RetentionPreview)
             {
                 if (!disposed && IsHostInputEligible)

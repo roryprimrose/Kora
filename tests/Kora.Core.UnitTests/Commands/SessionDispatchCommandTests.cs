@@ -22,7 +22,6 @@ public sealed class SessionDispatchCommandTests
 
     [Theory]
     [InlineData("session dispatch")]
-    [InlineData("session dispatch pause selected")]
     [InlineData("session dispatch pause 00000000-0000-0000-0000-000000000000")]
     [InlineData("session dispatch pause " + Id + " extra")]
     [InlineData("session dispatch reorder " + Id)]
@@ -39,4 +38,16 @@ public sealed class SessionDispatchCommandTests
     public void OversizedDispatchControlIsRejected() =>
         SessionCommand.Parse("session dispatch pause " + new string('x', 1024), "Nova")!.Operation
             .Should().Be(SessionCommandOperation.Invalid);
+
+    [Theory]
+    [InlineData("status", SessionCommandOperation.ConversationDispatchStatus)]
+    [InlineData("pause", SessionCommandOperation.ConversationDispatchPause)]
+    [InlineData("resume", SessionCommandOperation.ConversationDispatchResume)]
+    public void SelectedDispatchDefersExactTargetToTheHost(string operation, SessionCommandOperation expected)
+    {
+        var command = SessionCommand.Parse("Nova, session dispatch " + operation + " selected", "Nova")!;
+        command.Operation.Should().Be(expected);
+        command.UseSelectedTarget.Should().BeTrue();
+        command.SessionId.Should().BeNull();
+    }
 }

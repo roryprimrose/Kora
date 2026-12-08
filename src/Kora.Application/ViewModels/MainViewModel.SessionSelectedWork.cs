@@ -18,6 +18,12 @@ public sealed partial class MainViewModel
     private sealed record SelectedWorkSnapshot(SessionSelectedTarget Selection,
         IReadOnlyList<HostTaskObservation> Tasks, Func<bool> IsCurrent);
 
+    private sealed record SelectedQueueSnapshot(SessionSelectedTarget Selection, SessionWorkSnapshot Work,
+        IReadOnlyList<SessionQueueEntry> Entries, Func<bool> IsCurrent);
+
+    private sealed record NumberedQueueChoice(SelectedQueueSnapshot Snapshot, int Number,
+        SessionCommandOperation Operation, RequestOrigin Origin, Func<bool> IsCurrent, DateTimeOffset ExpiresUtc);
+
     private sealed record SelectedWorkReview(SessionSelectedTarget Selection, RequestOrigin Origin,
         string Readback, Func<bool> IsCurrent, Guid? RetentionId = null, SessionPermissionPolicy? PermissionPolicy = null);
 
@@ -37,6 +43,8 @@ public sealed partial class MainViewModel
     private SelectedWorkReview? selectedPermissionReview;
     private SelectedWorkReview? selectedRetentionReview;
     private NumberedTaskCancellation? numberedTaskCancellation;
+    private SelectedQueueSnapshot? selectedQueueSnapshot;
+    private NumberedQueueChoice? numberedQueueChoice;
     private long selectedWorkRevision;
     private bool selectedWorkBusy;
 
@@ -49,6 +57,8 @@ public sealed partial class MainViewModel
         numberedTaskCancellation = null;
         selectedLifecycleReview = null;
         selectedHistorySnapshot = null;
+        selectedQueueSnapshot = null;
+        numberedQueueChoice = null;
     }
 
     private Func<bool> CaptureSelectedWorkAdmission(RequestOrigin origin, bool activationPrefixed)
@@ -57,6 +67,7 @@ public sealed partial class MainViewModel
         var permission = sessionPermissionCommands;
         var requests = sessionRequests;
         var retention = sessionRetentionCommands;
+        var attachments = attachmentCommands;
         var revision = Volatile.Read(ref selectedWorkRevision);
         var privacy = privacyObservation.Current.TopologyRevision;
         var recovery = Volatile.Read(ref voiceRecoveryRevision);
@@ -66,6 +77,7 @@ public sealed partial class MainViewModel
         return () => !disposed && service is not null && ReferenceEquals(service, sessionCommands)
             && ReferenceEquals(permission, sessionPermissionCommands) && ReferenceEquals(requests, sessionRequests)
             && ReferenceEquals(retention, sessionRetentionCommands) && revision == Volatile.Read(ref selectedWorkRevision)
+            && ReferenceEquals(attachments, attachmentCommands)
             && IsHostInputEligible && CanRevealPrivatePresentation && !IsResponseInteractionPending
             && composerDictation?.IsActive != true && promptInputVoice?.IsActive != true
             && questionVoiceReplies?.IsActive != true && activeCustomizationVoice is null
@@ -97,6 +109,13 @@ public sealed partial class MainViewModel
             if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
                 || originalInput?.Invoke() != true || !admitted())
             { throw new InvalidOperationException("The selected command requires current private original-user input."); }
+            if (command.Operation == SessionCommandOperation.QueueList || command.QueueNumber is not null
+                || command.QueueChoiceDecision is not null)
+            {
+                await ExecuteSelectedQueueAsync(command, origin, admitted);
+                return;
+            }
+            numberedQueueChoice = null;
             if (command.LifecycleDecision is not null || command.HistoryNumber is not null
                 || command.Operation is SessionCommandOperation.Status or SessionCommandOperation.Done
                     or SessionCommandOperation.Resume or SessionCommandOperation.Rename
@@ -328,6 +347,7 @@ public sealed partial class MainViewModel
             SessionCommandOperation.ConversationDispatchPause => " Pause future requests in this conversation. Already running work continues.",
             SessionCommandOperation.ConversationDispatchResume => " Resume future requests in this conversation. Other safety holds and permissions still apply.",
             SessionCommandOperation.ConversationDispatchStatus => " Check whether future requests in this conversation are paused. Nothing changes.",
+            SessionCommandOperation.AttachmentInspect => " Open the retained historical attachment in the private viewer. Its contents will not be spoken. No original file is read or changed.",
             SessionCommandOperation.RequestReview => " Review a new request with this task's response output set to "
                 + command.RequestTaskResponseMode + ". The full message is shown privately. Confirm the request separately; nothing is sent now.",
             SessionCommandOperation.RetentionReview => command.KeepRetention
@@ -399,6 +419,151 @@ public sealed partial class MainViewModel
         var actual = await sessionCommands!.ReadExactMetadataAsync(selection.Target.Authority.SessionId, CancellationToken.None);
         if (actual != selection.Target || !current())
         { throw new InvalidOperationException("The selected conversation or metadata changed. Inspect it again."); }
+    }
+
+    private async Task ExecuteSelectedQueueAsync(SessionCommand command, RequestOrigin origin, Func<bool> admitted)
+    {
+        if (command.QueueChoiceDecision is { } confirm)
+        {
+            var pending = numberedQueueChoice;
+            numberedQueueChoice = null;
+            if (!confirm)
+            {
+                ShowInformation("Queue choice discarded.", "No pending queue entry was changed by this choice.");
+                return;
+            }
+            if (pending is null || pending.Origin != origin)
+            { throw new InvalidOperationException("Review a numbered queue choice first."); }
+            await CommitNumberedQueueChoiceAsync(pending, admitted);
+            return;
+        }
+        numberedQueueChoice = null;
+        if (command.QueueNumber is { } number)
+        {
+            var snapshot = selectedQueueSnapshot
+                ?? throw new InvalidOperationException("List the selected conversation's pending queue before choosing a number.");
+            bool Current() => admitted() && snapshot.IsCurrent() && ReferenceEquals(snapshot, selectedQueueSnapshot);
+            var entry = await ResolveNumberedQueueAsync(snapshot, number, Current);
+            var text = snapshot.Selection.Readback + " Queue item " + number.ToString(CultureInfo.InvariantCulture)
+                + ". State: " + entry.State + ".";
+            if (command.Operation == SessionCommandOperation.QueueStatus)
+            {
+                if (origin == RequestOrigin.ActivatedVoice)
+                { await SpeakExactQuestionAsync(text + " Show its status privately. Queue contents will not be spoken.", Current, CancellationToken.None); }
+                await ResolveNumberedQueueAsync(snapshot, number, Current);
+                var result = await sessionCommands!.ExecuteCommandAsync(ExactQueueCommand(snapshot, entry, command.Operation),
+                    origin, Current, CancellationToken.None);
+                await ResolveNumberedQueueAsync(snapshot, number, Current);
+                PresentSelectedQueue(snapshot, result);
+                return;
+            }
+            text += command.Operation == SessionCommandOperation.QueueCancel
+                ? " Cancel only this pending entry, retaining its cancellation history."
+                : " Remove only this pending entry from the queue, retaining its history.";
+            text += " No running work is terminated. Dependents are not cancelled; an unsatisfied prerequisite still blocks them."
+                + " No dispatch, deadline renewal or history deletion."
+                + " Separately say confirm queue choice or cancel queue choice within two minutes.";
+            var review = new NumberedQueueChoice(snapshot, number, command.Operation, origin, Current, DateTimeOffset.UtcNow.AddMinutes(2));
+            numberedQueueChoice = review;
+            bool ReviewCurrent() => Current() && DateTimeOffset.UtcNow < review.ExpiresUtc;
+            bool? reply = null;
+            if (origin == RequestOrigin.ActivatedVoice)
+            {
+                reply = await SpeakExactQuestionAsync(text, ReviewCurrent,
+                    new("confirm queue choice", "cancel queue choice"), CancellationToken.None);
+            }
+            await ResolveNumberedQueueAsync(snapshot, number, ReviewCurrent);
+            if (reply == false || origin == RequestOrigin.ActivatedVoice && AreConversationalRepliesEnabled && reply is null)
+            {
+                numberedQueueChoice = null;
+                ShowInformation("Queue choice not confirmed.", "No pending queue entry was changed by this choice.");
+                return;
+            }
+            if (reply == true)
+            {
+                numberedQueueChoice = null;
+                await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
+                    () => CommitNumberedQueueChoiceAsync(review, admitted));
+                return;
+            }
+            ShowInformation("Review queue choice.", text);
+            return;
+        }
+        selectedQueueSnapshot = null;
+        var selection = CaptureSessionSelectedTarget(admitted);
+        bool SelectedCurrent() => admitted() && selection.IsCurrent();
+        await RequireSelectedWorkTargetAsync(selection, SelectedCurrent);
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            await SpeakExactQuestionAsync(selection.Readback
+                + " Show a numbered pending-queue snapshot privately. Queue contents and request text will not be spoken.",
+                SelectedCurrent, CancellationToken.None);
+        }
+        await RequireSelectedWorkTargetAsync(selection, SelectedCurrent);
+        var listed = await sessionCommands!.ExecuteCommandAsync(
+            new(SessionCommandOperation.QueueList, selection.Target.Authority.SessionId.Value),
+            origin, SelectedCurrent, CancellationToken.None);
+        var work = listed.Work!;
+        if (work.Session != selection.Target)
+        { throw new InvalidOperationException("The selected conversation changed during queue observation."); }
+        var observed = new SelectedQueueSnapshot(selection, work, PendingQueueEntries(work.Queue), SelectedCurrent);
+        await RequireSelectedQueueSnapshotAsync(observed, SelectedCurrent);
+        selectedQueueSnapshot = observed;
+        PresentSelectedQueue(observed, listed);
+    }
+
+    private static SessionQueueEntry[] PendingQueueEntries(SessionQueueSnapshot queue) =>
+        queue.Entries.Where(entry => entry.State is SessionQueueState.Pending or SessionQueueState.Expired).ToArray();
+
+    private async Task RequireSelectedQueueSnapshotAsync(SelectedQueueSnapshot snapshot, Func<bool> current)
+    {
+        await RequireSelectedWorkTargetAsync(snapshot.Selection, current);
+        var actual = await sessionCommands!.ReadWorkAsync(snapshot.Selection.Target.Authority.SessionId, CancellationToken.None);
+        if (!current() || actual.Session != snapshot.Work.Session || actual.AuthorityRevision != snapshot.Work.AuthorityRevision
+            || actual.Queue.Generation != snapshot.Work.Queue.Generation || actual.Queue.Revision != snapshot.Work.Queue.Revision
+            || actual.Queue.DispatchControl != snapshot.Work.Queue.DispatchControl
+            || !PendingQueueEntries(actual.Queue).SequenceEqual(snapshot.Entries))
+        { throw new InvalidOperationException("The pending queue or private control changed. List the selected queue again."); }
+    }
+
+    private async Task<SessionQueueEntry> ResolveNumberedQueueAsync(SelectedQueueSnapshot snapshot, int number, Func<bool> current)
+    {
+        if (!ReferenceEquals(snapshot, selectedQueueSnapshot) || !snapshot.IsCurrent()
+            || number < 1 || number > snapshot.Entries.Count)
+        { throw new InvalidOperationException("Choose a number from the unchanged selected queue snapshot."); }
+        await RequireSelectedQueueSnapshotAsync(snapshot, current);
+        return snapshot.Entries[number - 1];
+    }
+
+    private static SessionCommand ExactQueueCommand(SelectedQueueSnapshot snapshot, SessionQueueEntry entry,
+        SessionCommandOperation operation) => new(operation, snapshot.Work.Queue.SessionId.Value, snapshot.Work.Queue.Generation.Value)
+        { QueueRevision = snapshot.Work.Queue.Revision, TaskId = entry.Request.TaskId.Value, TaskRevision = entry.Revision.Value };
+
+    private async Task CommitNumberedQueueChoiceAsync(NumberedQueueChoice review, Func<bool> admitted)
+    {
+        bool Current() => admitted() && review.IsCurrent() && DateTimeOffset.UtcNow < review.ExpiresUtc;
+        var entry = await ResolveNumberedQueueAsync(review.Snapshot, review.Number, Current);
+        var result = await sessionCommands!.ExecuteCommandAsync(ExactQueueCommand(review.Snapshot, entry, review.Operation),
+            review.Origin, Current, CancellationToken.None);
+        selectedQueueSnapshot = null;
+        forceVisualResponse = true;
+        Transcript = "The queue choice result is shown only in the private response.";
+        ShowInformation("Queue choice " + result.Outcome + ".", Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+        sessionPresentationSources.Add(review.Snapshot.Work.Queue.SessionId.Value);
+    }
+
+    private void PresentSelectedQueue(SelectedQueueSnapshot snapshot, SessionCommandResult result)
+    {
+        forceVisualResponse = true;
+        Transcript = "The selected pending queue is shown only in the private response.";
+        ShowInformation("Selected conversation queue.", snapshot.Selection.Readback
+            + (snapshot.Entries.Count == 0 ? "\nNo pending entries." : "\n" + string.Join("\n",
+                snapshot.Entries.Select((entry, index) => (index + 1).ToString(CultureInfo.InvariantCulture)
+                    + ": " + entry.Request.TaskId.Value.ToString("D") + " | " + entry.State
+                    + " | revision " + entry.Revision.Value.ToString(CultureInfo.InvariantCulture))))
+            + "\nUse queue status, queue cancel or queue remove with one number from this unchanged snapshot."
+            + "\n" + Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+        sessionPresentationSources.Add(snapshot.Work.Queue.SessionId.Value);
     }
 
     private async Task CaptureNumberedTasksAsync(SessionSelectedTarget selection, RequestOrigin origin,

@@ -6,13 +6,19 @@ using Avalonia.VisualTree;
 using AwesomeAssertions;
 
 using Kora.Core.Conversation;
+using Kora.Application.Presentation;
+using Kora.Application.Hosting;
+using Kora.Core.Hosting;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
-    [Fact]
-    public async Task KoraCommandTypedInAChatKeepsKorasReplyInThatChatWithoutAModelTurn()
+    [Theory]
+    [InlineData("Kora, what version are you running")]
+    [InlineData("what version are you running")]
+    [InlineData("  WHAT version are you running?! ")]
+    public async Task KoraCommandTypedInAChatKeepsKorasReplyInThatChatWithoutAModelTurn(string command)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -21,7 +27,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == f.Conversation.Authority));
             var view = f.Window!.SessionView;
-            f.Model.ComposerBody = "Kora, what version are you running";
+            f.Model.ComposerBody = command;
 
             view.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await view.Operation;
@@ -29,7 +35,7 @@ public sealed partial class AdaptiveInteractionTests
 
             var entry = f.Model.KoraEntries.Should().ContainSingle().Subject;
             entry.Request.SessionId.Should().Be(f.Conversation.Authority.SessionId);
-            entry.Command.Should().Be("Kora, what version are you running");
+            entry.Command.Should().Be(command);
             entry.Retention.Should().Be(KoraEntryRetention.Content);
             entry.Title.Should().Be(f.Native.Main.ResponseTitle);
             f.Model.ConversationMessages.Should().BeEmpty("a Kora command is not a model message");
@@ -48,6 +54,88 @@ public sealed partial class AdaptiveInteractionTests
             await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority.SessionId == f.Conversation.Authority.SessionId));
             f.Model.KoraEntries.Should().ContainSingle().Which.Should().Be(entry);
         });
+    }
+
+    [Theory]
+    [InlineData("help me write a story")]
+    [InlineData("what version are you")]
+    public async Task A_partial_or_extended_phrase_is_an_ordinary_model_message(string text)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            f.Admission.AllowUnavailable = true;
+            await f.Run("show sessions");
+            await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == f.Conversation.Authority));
+            f.Model.ComposerBody = text;
+            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            f.Model.KoraEntries.Should().BeEmpty();
+            f.Admission.Calls.Should().BeGreaterThan(0);
+            await f.Model.ReadConversationAsync();
+            f.Model.ConversationMessages.Should().ContainSingle().Which.Body.Should().Be(text);
+        });
+    }
+
+    [Theory]
+    [InlineData("please answer this", "edit")]
+    [InlineData("Kora, please answer this", "session")]
+    [InlineData("stop now", "privacy")]
+    public async Task Models_off_keep_unmatched_text_and_offer_only_current_guarded_settings_navigation(string text, string retirement)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("disable local models");
+            await f.Run("disable hosted models");
+            f.Native.Main.LocalModelsEnabled.Should().BeFalse();
+            f.Native.Main.HostedModelsEnabled.Should().BeFalse();
+            await f.Run("show sessions");
+            await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == f.Conversation.Authority));
+            f.Model.ComposerBody = text;
+            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            f.Model.ComposerBody.Should().Be(text);
+            f.Model.ConversationMessages.Should().BeEmpty();
+            f.Model.KoraEntries.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(0);
+            f.Model.ConversationStatus.Should().Be("No AI model is on or available for this session, so I couldn't answer your message. "
+                + "Open Settings > Models to turn one on or check its setup. Your message is still here.");
+            f.Model.ConversationStatusFeedback.Should().NotBeNull();
+            var feedback = f.Model.ConversationStatusFeedback!;
+            var action = feedback.Actions.Should().ContainSingle().Subject;
+            action.SettingsPath.Should().Be("settings.models");
+            action.Label.Should().Be("Open Settings > Models");
+            var navigation = new ChatModelRecoveryNavigation();
+            f.Native.Main.BindSettingsSectionNavigation(navigation);
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => feedback.ExecuteAsync(f.Native.Main, action));
+            navigation.Filters.Should().Equal("settings.models");
+            if (retirement is "edit") { f.Model.ComposerBody = "new text"; }
+            else if (retirement is "session")
+            { await f.Model.OpenAsync(f.Model.Sessions.First(row => row.Authority.IsActive && row.Authority != f.Conversation.Authority)); }
+            else
+            {
+                f.Native.Main.CloseForObservedPrivacyEvent("Synthetic feedback privacy closure", hidePresentation: true);
+                await f.Native.Main.PrivacyClosureTask;
+            }
+            feedback.IsCurrent.Should().BeFalse();
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => feedback.ExecuteAsync(f.Native.Main, action));
+            navigation.Filters.Should().ContainSingle("a retired link cannot navigate").Which.Should().Be("settings.models");
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    private sealed class ChatModelRecoveryNavigation : ISettingsSectionNavigation
+    {
+        internal List<string> Filters { get; } = [];
+        public Func<bool> CaptureLifetime() => static () => true;
+        public void Navigate(SettingsSection section, Func<bool> admitted) =>
+            throw new InvalidOperationException("The recovery link must use the existing Settings filter route.");
+        public void ShowFilter(string query, Func<bool> admitted)
+        {
+            admitted().Should().BeTrue();
+            Filters.Add(query);
+        }
     }
 
     [Fact]

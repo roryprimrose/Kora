@@ -4710,6 +4710,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 ShowInformation("Definition revision is stale or unavailable.", "The definition changed or could not be read. Reload it and review the current version before starting a new request.");
                 return;
             }
+            RequireCurrentChatCommand();
             await PreparePrompt(artifactMatch.Invocation, spokenText, initiator, promptEligibility!);
             return;
         }
@@ -5082,6 +5083,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         SecurityAuditInitiator initiator = SecurityAuditInitiator.System,
         Func<bool>? sourceCurrent = null)
     {
+        RequireCurrentChatCommand();
         if (!IsHostInputEligible)
         {
             ApplicationLog.Information(logger, "Denied command dispatch outside the eligible host generation");

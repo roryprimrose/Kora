@@ -839,11 +839,24 @@ selected session's chat.
 | W6 | **Approved:** the chat microphone is push-to-talk only, shown only while wake-word listening is off for any reason. The primary chat no longer offers literal dictation. An unassigned global push-to-talk hotkey is simply disabled. |
 | W7 | **Approved:** the chat shows the complete assistant answer (rendered Markdown), not only its brief; **Full answer** still opens the interactive detail view. |
 | W8 | **Approved:** **+** starts a new chat in place by committing one empty Active session named "New chat" and opening it; the separate New request window remains for its other routes. |
-| W9 | **Approved, chat and voice replies implemented; model context deferred:** Kora's replies to commands become entries in the session conversation, not temporary notes. A typed command starts with `/` or the assistant name; voice commands are matched by Kora to tools, prompts, skills, agents or MCP. Replies to commands not typed in a chat go to the current chat. Commands typed in a chat and spoken commands keep [Kora's reply in the chat](Security_Data_Flows.md#kora-chat-entries-w9-storage-foundation). Offering Kora entries as labelled KORA history context (excluding diagnostic, audit and permission-grant replies) is **deferred**: only Help and Version replies would qualify, and the safety requirements recorded there outweigh that value. Kora entries are never model context until a reply type worth sharing exists. |
+| W9 | **Approved, chat and voice replies implemented; model context deferred:** Kora's replies to commands become entries in the session conversation, not temporary notes. In typed chat, exact built-in command phrases and aliases run with or without a prefix, whether or not a model is available; `/` and assistant-name commands remain supported. Exact registered bundled prompt selections open their review form only. Other artifacts keep their prefix requirement. Voice is unchanged. Replies to commands not typed in a chat go to the current chat. Commands typed in a chat and spoken commands keep [Kora's reply in the chat](Security_Data_Flows.md#kora-chat-entries-w9-storage-foundation). Offering Kora entries as labelled KORA history context (excluding diagnostic, audit and permission-grant replies) is **deferred**: only Help and Version replies would qualify, and the safety requirements recorded there outweigh that value. Kora entries are never model context until a reply type worth sharing exists. |
 | W10 | **Approved, implemented:** Kora messages that are not a reply to a command (for example failures, readiness or background status) appear on a dismissible status line above the chat's message box and are not kept in the conversation. The status line keeps its offers and task controls (actions, web results, read proposal, details, cancel and stop speaking). It follows the existing **Always show** setting and response timeout; dismissing hides only the current message. |
 
 These are accepted product decisions. All of W1–W10 are implemented except the
 deferred W9 model-context offer.
+
+On 2026-12-08, the product owner approved exact unprefixed built-in command
+matching in the Chat window's session message box, including commands with
+side effects: "Typed text that exactly matches a built-in command always runs
+it, with or without an AI model." The reason was: "Assistant name is not
+required for typed prompts. That makes no sense as they are obviously
+interacting with Kora." This supersedes W9's typed-prefix-only rule, not voice
+activation, command reviews, confirmations, audit or model admission. No fuzzy,
+partial or substring matching is added. Unmatched text remains an ordinary
+model request; when no model is on or available for that session, keep the
+unsent text and offer the guarded **Open Settings > Models** link. Registered
+bundled prompt selection opens the existing private form only; source checks,
+literal input, preview, exact session choice and separate submission remain.
 
 ### Session title and selection - 2026-12-06
 

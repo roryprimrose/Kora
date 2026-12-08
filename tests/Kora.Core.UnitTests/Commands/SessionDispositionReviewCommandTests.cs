@@ -10,6 +10,26 @@ public sealed class SessionDispositionReviewCommandTests
     private const string Valid = "review session disposition " + Id + " 1 0";
 
     [Theory]
+    [InlineData("review session disposition selected", false, false, false)]
+    [InlineData("confirm session disposition selected", true, false, false)]
+    [InlineData("review session stop-and-delete selected", false, true, false)]
+    [InlineData("confirm session stop-and-delete selected", true, true, false)]
+    [InlineData("review session retention-apply selected", false, false, true)]
+    [InlineData("Nova, CONFIRM SESSION RETENTION-APPLY SELECTED", true, false, true)]
+    public void SelectedFormsDeferIdentityResolutionWithoutAcceptingNamesOrRevisions(
+        string input, bool confirm, bool stop, bool retention)
+    {
+        SessionDispositionReviewCommand.Parse(input, "Nova").Should().Be(
+            new SessionDispositionReviewCommand(Guid.Empty, 0, 0)
+            {
+                UseSelectedTarget = true, Confirm = confirm, StopRunningWork = stop, ApplyRetention = retention,
+            });
+        SessionDispositionReviewCommand.Parse(input + " 1 0", "Nova")!.Error.Should().NotBeNull();
+        SessionDispositionReviewCommand.Parse(input.Replace("selected", "\"a name\"", StringComparison.OrdinalIgnoreCase), "Nova")!
+            .Error.Should().NotBeNull();
+    }
+
+    [Theory]
     [InlineData("review", false)]
     [InlineData("confirm", true)]
     public void RetentionApplyBindsExactIdentityWithoutClaimingHoldOrDisposition(string verb, bool confirm)

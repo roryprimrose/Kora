@@ -15,6 +15,133 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MixedContextVoiceControllerUsesNumberedPrivateSourcesAndOnlyConfirmsItsSpokenReview(bool replaceNatively)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var storage = new InteractionStorageFixture();
+            await storage.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(storage);
+            var source = new NativeInstructionSource();
+            var revisions = new InstructionRevisionCatalogue(storage.Paths);
+            var snapshot = source.Snapshot!;
+            var catalogue = new ArtifactCatalogue(revisions.Reconcile(
+                [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
+            Kora.Application.Hosting.ScopedInstructionUseBroker? broker = null;
+            var adapter = new MemoryAnswerAdapter();
+            await using var composed = new Composition(storage, adapter: adapter, memoryContext: true,
+                instructionFactory: access => broker = new(catalogue, revisions, source, storage.Store, access, storage.Time));
+            await PrepareMemoryContext(composed.Model);
+            composed.Model.ComposerBody = "EARLIER_PRIVATE_BODY";
+            await composed.Model.SubmitConversationAsync();
+            using var native = new Kora.NativeUxFixture.NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
+            var speech = new SkillReadSpeech();
+            native.SpeechOverride = speech;
+            await native.InitializeAsync();
+            var main = native.Main;
+            main.BindVoiceOwnershipGate(static () => true);
+            main.BindClipboardOwnershipGate(static () => true);
+            await main.SetVoiceConsentAsync(true);
+            await main.BeginPushToTalkAsync();
+            await main.EndPushToTalkAsync();
+            var preferences = new Kora.Application.Configuration.LocalConversationalReplyPreferences(native);
+            preferences.BeginWrite();
+            preferences.Save(false);
+            preferences.ConfirmWrite();
+            await using var admission = new Kora.Application.Voice.AudioControlAdmission(native.Interactions,
+                native.Interactions, new(native.Tasks));
+            var configuration = new Kora.Application.Configuration.ConversationalReplyConfigurationService(
+                preferences, admission, native.Audit);
+            configuration.Observe();
+            typeof(Kora.Application.ViewModels.MainViewModel).GetField("conversationalReplies",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(main, configuration);
+            using var responses = new ResponseWindowController(main,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ResponseWindowController>.Instance);
+            using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
+                composed.Access, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance,
+                memories: composed.Memories, conversation: composed.Conversation, instructionUse: broker);
+            ResponseWindow? surface = null;
+            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner, controller.Open);
+            controller.Bind();
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)surface!.SessionView.DataContext!;
+            await model.SelectAsync(model.Sessions.Single());
+            await model.ReadConversationAsync();
+            const string question = "PRIVATE_NEW_QUESTION";
+            model.ComposerBody = question;
+            Window? window = null;
+            using var observation = Window.WindowOpenedEvent.AddClassHandler<Window>((opened, _) =>
+            {
+                if (string.Equals(opened.Title, "Review one mixed-context answer", StringComparison.Ordinal)) { window = opened; }
+            });
+            async Task Say(string command, string expected)
+            {
+                var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (string.Equals(args.PropertyName, nameof(main.Transcript), StringComparison.Ordinal)
+                        && main.Transcript.StartsWith(expected, StringComparison.Ordinal))
+                    { completed.TrySetResult(); }
+                }
+                main.PropertyChanged += Changed;
+                try
+                {
+                    await main.BeginPushToTalkAsync();
+                    await main.EndPushToTalkAsync();
+                    native.Voice.PublishTranscript(main.AssistantName + ", " + command);
+                    try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(20), storage.Token); }
+                    catch (TimeoutException exception)
+                    { throw new InvalidOperationException("Voice context step failed: " + command.Split(' ')[0] + " / " + main.Transcript + " / " + model.ConversationStatus, exception); }
+                }
+                finally { main.PropertyChanged -= Changed; }
+            }
+            composed.Audit.ExpectedOrigin = Kora.Core.Hosting.RequestOrigin.ActivatedVoice;
+            await Say("context answer open", "Context selection opened.");
+            window.Should().NotBeNull();
+            window!.ShowActivated.Should().BeFalse();
+            await model.RefreshWorkAsync();
+            window.IsVisible.Should().BeTrue("equal background work metadata does not change the selected conversation");
+            model.MixedBody.Should().BeEmpty("opening by voice must not copy the composer");
+            var view = (ReviewedContextView)window.Content!;
+            await Say("context history 1", "Whole history messages selected.");
+            view.FindControl<ListBox>("MixedHistory")!.SelectedItems!.Count.Should().Be(1);
+            await Say("context memories 1", "Session memories selected");
+            await Say("context instruction 1", "One instruction selected.");
+            await Say("context question " + question, "Question set");
+            await Say("review context answer", "Readback complete.");
+            model.CanConfirmMixedContext.Should().BeTrue(model.ConversationStatus);
+            speech.Texts.Should().ContainSingle().Which.Should().Contain("32768").And.Contain("16 evidence items")
+                .And.Contain("LOCAL ONLY, NO TOOLS").And.Contain("two-minute")
+                .And.Contain("not copied into new history").And.Contain("retention")
+                .And.Contain("installed and running").And.Contain("not guaranteed")
+                .And.NotContain("EARLIER_PRIVATE_BODY").And.NotContain(question)
+                .And.NotContain(snapshot.Document.Text).And.NotContain("private reviewed session decision");
+            if (replaceNatively)
+            {
+                composed.Audit.ExpectedOrigin = Kora.Core.Hosting.RequestOrigin.LocalUi;
+                await model.ReviewMixedContextAsync();
+                composed.Audit.ExpectedOrigin = Kora.Core.Hosting.RequestOrigin.ActivatedVoice;
+            }
+            await Say("confirm context answer", replaceNatively ? "Context answer was not confirmed." : main.AssistantName + " answered.");
+            window.IsVisible.Should().BeFalse();
+            model.ComposerBody.Should().Be(question, "voice confirmation never clears an equal native composer");
+            composed.Audit.ExpectedOrigin = Kora.Core.Hosting.RequestOrigin.LocalUi;
+            await model.ReadConversationAsync();
+            model.ConversationMessages.Should().HaveCount(replaceNatively ? 1 : 2);
+            if (!replaceNatively)
+            {
+                var retained = model.ConversationMessages.MaxBy(message => message.Sequence)!;
+                retained.Body.Should().Be(question);
+                retained.Request.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+                using var wire = JsonDocument.Parse(adapter.Wire!);
+                wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);
+            }
+        });
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task MixedContextNativeControlsReviewCompleteSourcesAndSubmitOnlyAfterSeparateConfirmation(bool qualified)

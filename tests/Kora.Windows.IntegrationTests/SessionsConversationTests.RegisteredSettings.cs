@@ -54,6 +54,8 @@ public sealed partial class SessionsConversationTests
             Directory.CreateDirectory(parent);
             using var native = new NativeUxFixtureSession(parent);
             await native.InitializeAsync(null, ordinaryDeadlineConfiguration: deadline);
+            native.Main.HostedModelsEnabled = true;
+            await native.Main.PreferenceUpdate;
             using var controller = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, conversation: composed.Conversation);
             Window? window = null;

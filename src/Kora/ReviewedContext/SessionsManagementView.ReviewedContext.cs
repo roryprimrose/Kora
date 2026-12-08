@@ -6,6 +6,14 @@ internal sealed partial class SessionsManagementView
     private ReviewedContextView? mixedContextView;
     internal Task MixedContextOperation { get; private set; } = Task.CompletedTask;
 
+    internal void CloseMixedContextPresentation()
+    {
+        mixedContextView?.Dispose();
+        mixedContextView = null;
+        mixedContextWindow?.Close();
+        mixedContextWindow = null;
+    }
+
     private void BindMixedContext(SessionsViewModel model)
     {
         OpenMixedContext.Click += (_, _) =>

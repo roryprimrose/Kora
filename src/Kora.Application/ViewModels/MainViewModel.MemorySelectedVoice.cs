@@ -5,6 +5,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
+using Kora.Core.Voice;
 
 namespace Kora.Application.ViewModels;
 
@@ -40,6 +41,7 @@ public sealed partial class MainViewModel
         var owner = auditImpactOwnerRevision();
         var service = memoryCommands;
         var revision = Volatile.Read(ref memorySelectedRevision);
+        // Listening for the owned confirmation does not revoke the memory source's speech permission.
         return () => !disposed && ReferenceEquals(service, memoryCommands)
             && revision == Volatile.Read(ref memorySelectedRevision)
             && IsHostInputEligible && CanRevealPrivatePresentation && !IsProtectedCall
@@ -50,7 +52,8 @@ public sealed partial class MainViewModel
             && assistantNameConfiguration.Get().Revision == name && auditImpactOwnerRevision() == owner
             && (origin == RequestOrigin.LocalUi || origin == RequestOrigin.ActivatedVoice
                 && command.ActivationPrefixed && IsVoiceEnabled && HasVoiceConsent
-                && CallObservation.AllowActivation && voiceOwnershipEligible() && IsSpeechResponseEnabled);
+                && CallObservation.AllowActivation && voiceOwnershipEligible() && IsPrivateSpeechPresentationEligible && IsSpeechOutputAvailable
+                && EffectiveResponseMode != ResponseOutputMode.VisualOnly && !IsCallVisualOverrideActive);
     }
 
     private async Task ExecuteSelectedMemoryChoiceAsync(MemoryCommand command, SecurityAuditInitiator initiator)
@@ -67,7 +70,7 @@ public sealed partial class MainViewModel
             var service = memoryCommands!;
             var origin = OriginalOrigin(initiator);
             var admitted = CaptureSelectedMemoryAdmission(command, origin);
-            if (!admitted())
+            if (!admitted() || origin == RequestOrigin.ActivatedVoice && !IsSpeechResponseEnabled)
             { throw new InvalidOperationException("Memory choices require current private original-user admission."); }
             if (command.CancelChoice)
             {

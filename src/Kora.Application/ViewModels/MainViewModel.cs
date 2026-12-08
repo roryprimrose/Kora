@@ -1554,12 +1554,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         && !IsCallVisualOverrideActive;
 
     private bool IsMandatorySpeechResponseEligible =>
-        !conversationSearchPresentation
-        && IsCallMutationHostEligible && !IsPrivacyPresentationHeld && sessionController.IsCurrentSessionUnlocked()
-        && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked
+        IsPrivateSpeechPresentationEligible
         && (!voiceRecognition.IsListening || IsExactRetainedPlaybackWakeCapture
             || spokenSendReadback && sessionRoutingVoiceReply is not null && sessionRoutingVoiceRequest is { IsLive: true })
         && IsSpeechOutputAvailable;
+
+    private bool IsPrivateSpeechPresentationEligible =>
+        !conversationSearchPresentation
+        && IsCallMutationHostEligible && !IsPrivacyPresentationHeld && sessionController.IsCurrentSessionUnlocked()
+        && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked;
 
     public CallState CurrentCallState
     {

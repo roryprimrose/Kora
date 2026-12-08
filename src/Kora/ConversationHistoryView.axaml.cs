@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using System.ComponentModel;
 
 namespace Kora;
 
@@ -9,6 +10,7 @@ internal sealed partial class ConversationHistoryView : UserControl, IDisposable
     internal Task Operation { get; private set; } = Task.CompletedTask;
     private readonly SessionsViewModel model;
     private readonly SessionContextReviewPresentation presentation;
+    private readonly PropertyChangedEventHandler synchronizeSelection;
     internal event EventHandler? CloseRequested;
     internal void Show() => presentation.Show();
     internal void Activate() => presentation.Show();
@@ -23,8 +25,26 @@ internal sealed partial class ConversationHistoryView : UserControl, IDisposable
         presentation = new(this, owner, model, () => model.HasHistoryContext,
             model.ClearHistoryContext, "Review earlier conversation messages");
         SizeChanged += (_, _) => ReviewLayout.Height = Math.Max(500, Bounds.Height - 24);
-        Sources.SelectionChanged += (_, _) => model.SelectHistoryContext(
-            Sources.SelectedItems?.OfType<SessionsViewModel.HistoryContextCandidate>() ?? []);
+        var synchronizing = false;
+        Sources.SelectionChanged += (_, _) =>
+        {
+            if (!synchronizing) { model.SelectHistoryContext(Sources.SelectedItems?.OfType<SessionsViewModel.HistoryContextCandidate>() ?? []); }
+        };
+        synchronizeSelection = (_, args) =>
+        {
+            if (!string.Equals(args.PropertyName, nameof(model.HistoryContextCandidates), StringComparison.Ordinal)) { return; }
+            synchronizing = true;
+            try
+            {
+                var selected = Sources.SelectedItems ?? throw new InvalidOperationException("The whole-history selection is unavailable.");
+                var rows = model.HistoryContextCandidates.Where(model.IsModelHistoryContextSelected).ToArray();
+                if (selected.Cast<SessionsViewModel.HistoryContextCandidate>().SequenceEqual(rows)) { return; }
+                selected.Clear();
+                foreach (var row in rows) { selected.Add(row); }
+            }
+            finally { synchronizing = false; }
+        };
+        model.PropertyChanged += synchronizeSelection;
         Review.Click += async (_, _) => await (Operation = model.ReviewHistoryContextAsync());
         Confirm.Click += async (_, _) => await (Operation = model.ConfirmHistoryContextAsync());
         CloseView.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
@@ -44,6 +64,7 @@ internal sealed partial class ConversationHistoryView : UserControl, IDisposable
 
     public void Dispose()
     {
+        model.PropertyChanged -= synchronizeSelection;
         presentation.Dispose();
         model.ClearHistoryContext();
         DataContext = null;

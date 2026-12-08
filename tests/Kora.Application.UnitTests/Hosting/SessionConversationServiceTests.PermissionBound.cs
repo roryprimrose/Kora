@@ -39,6 +39,7 @@ public sealed class SessionConversationServiceTests : IDisposable
     {
         var f = new PermissionFixture();
         await using var conversation = f.Conversation();
+        conversation.AppliesSessionInstructions(f.Entry.Authority.SessionId).Should().BeFalse("no instruction scope is composed");
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
             HostActivityLayer.Application, HostOperation.Request);
         f.Drift = boundary is "drift";

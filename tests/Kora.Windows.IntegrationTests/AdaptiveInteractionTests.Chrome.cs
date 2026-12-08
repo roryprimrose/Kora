@@ -264,6 +264,8 @@ public sealed partial class AdaptiveInteractionTests
             await f.Initialize();
             await f.Run("show sessions");
             var window = f.Window!;
+            var chat = f.Model.SelectedSessionRecord;
+            chat.Should().NotBeNull("showing Sessions opens the most recently active chat");
             var captured = f.Sessions.CaptureSessionSelection(1, static () => true);
             window.Width = 640;
             window.UpdateLayout();
@@ -281,7 +283,7 @@ public sealed partial class AdaptiveInteractionTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             await captured();
-            f.Model.SelectedSessionRecord.Should().BeNull();
+            f.Model.SelectedSessionRecord.Should().Be(chat, "a retired ordinal never replaces the open chat");
             f.Model.ConversationMessages.Should().BeEmpty();
             f.Admission.Calls.Should().Be(0);
         });

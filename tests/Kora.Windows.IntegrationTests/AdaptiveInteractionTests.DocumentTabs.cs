@@ -174,6 +174,9 @@ public sealed partial class AdaptiveInteractionTests
             await f.Initialize();
             await f.Run("show sessions");
             var window = f.Window!;
+            var chat = f.Model.SelectedSessionRecord;
+            chat.Should().NotBeNull("showing Sessions opens the most recently active chat");
+            var messages = f.Model.ConversationMessages.ToArray();
             var page = f.Native.Documents.GetStartPage();
             var extraWindows = 0;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<DetailWindow>((_, _) => extraWindows++);
@@ -194,8 +197,8 @@ public sealed partial class AdaptiveInteractionTests
             window.UpdateLayout();
             DocumentReader(view).Should().NotBeSameAs(original);
             view.FindControl<TextBlock>("DetailsHeading")!.Text.Should().Be("Embedded Kora guidance");
-            f.Model.SelectedSessionRecord.Should().BeNull();
-            f.Model.ConversationMessages.Should().BeEmpty();
+            f.Model.SelectedSessionRecord.Should().Be(chat, "guidance never retargets the open chat");
+            f.Model.ConversationMessages.Should().Equal(messages);
             f.Admission.Calls.Should().Be(0);
             extraWindows.Should().Be(0);
         });

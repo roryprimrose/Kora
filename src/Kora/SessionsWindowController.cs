@@ -110,6 +110,10 @@ internal sealed partial class SessionsWindowController(
             interactionListInitialized = true;
         }
         surface.ShowSessions(expanded);
+        // Join the automatic chat selection the shown workbench started, so later commands act on its result.
+#pragma warning disable VSTHRD003 // Joins only the selection this show started on its owned workbench.
+        await surface.SessionView.AutomaticSelection;
+#pragma warning restore VSTHRD003
         if (!Live())
         {
             owner.Revoke();

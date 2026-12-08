@@ -48,6 +48,9 @@ public sealed partial class SessionConversationService(
     public Task<ConversationDraftSnapshot> ReadDraftAsync(HostId<SessionIdentity> session, CancellationToken token) =>
         workspace.ReadConversationDraftAsync(session, token);
 
+    /// <summary>Whether session instructions apply; their exact binding retires on any metadata change of that session.</summary>
+    public bool AppliesSessionInstructions(HostId<SessionIdentity> session) => sessionInstructionScopes?.Applies(session) == true;
+
     public Task<ConversationPage> ReadPageAsync(HostId<SessionIdentity> session, ConversationCursor? cursor,
         int limit, CancellationToken token) => workspace.ReadConversationPageAsync(session, cursor, limit, token);
 

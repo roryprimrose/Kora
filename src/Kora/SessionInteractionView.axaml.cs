@@ -24,6 +24,7 @@ internal sealed partial class SessionInteractionView : UserControl
     internal Task CancellationOperation { get; private set; } = Task.CompletedTask;
     private SessionDetailView? activeDetails;
     private SessionsViewModel? observedModel;
+    private object? automaticSelectionSource;
     private readonly ReplyPresentationFence replyPresentation;
     private readonly ConversationViewport conversationReader;
     private Guid? selectedSession;
@@ -223,7 +224,11 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private void ObserveModel()
     {
-        if (observedModel is not null) { observedModel.PropertyChanged -= OnModelChanged; }
+        if (observedModel is not null)
+        {
+            observedModel.PropertyChanged -= OnModelChanged;
+            observedModel.ReleaseAutomaticChatSelection(ReselectWhenClearedAsync);
+        }
         HideDetails();
         observedModel = DataContext as SessionsViewModel;
         ClearDocumentTabs();
@@ -231,6 +236,9 @@ internal sealed partial class SessionInteractionView : UserControl
         selectedSession = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (observedModel is not null) { observedModel.PropertyChanged += OnModelChanged; }
     }
+
+    /// <summary>Makes this view the chat workbench that keeps a chat open while its model presents a list.</summary>
+    internal void KeepChatSelected() => observedModel?.BindAutomaticChatSelection(ReselectWhenClearedAsync);
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -547,9 +555,26 @@ internal sealed partial class SessionInteractionView : UserControl
     private Task Run(Func<SessionsViewModel, Task> operation) =>
         Operation = DataContext is SessionsViewModel model ? operation(model) : Task.CompletedTask;
 
-    // The compact window is the current chat: with nothing selected it opens the most recently active chat.
-    internal Task OpenMostRecentChat() =>
-        DataContext is SessionsViewModel { SelectedSessionRecord: null } ? Run(model => model.OpenMostRecentChatAsync()) : Task.CompletedTask;
+    // The chat always shows a session when the presented list has one: the most recently active chat.
+    // Compact keeps the Active-only current chat; expanded falls back to the most recent presented row.
+    internal Task AutomaticSelection { get; private set; } = Task.CompletedTask;
+
+    internal Task OpenMostRecentChat()
+    {
+        if (DataContext is not SessionsViewModel { SelectedSessionRecord: null } model) { return Task.CompletedTask; }
+        automaticSelectionSource = model.AutomaticSelectionSource;
+        var anyLifecycle = !compactPresentation;
+        return AutomaticSelection = Run(current => current.OpenMostRecentChatAsync(anyLifecycle));
+    }
+
+    private Task ReselectWhenClearedAsync()
+    {
+        // Once per presented list: a refused or empty attempt is not retried until the list itself changes.
+        if (!IsEffectivelyVisible || observedModel is not { SelectedSessionRecord: null, CanRead: true } model
+            || model.AutomaticSelectionSource is not { } source
+            || Equals(source, automaticSelectionSource)) { return Task.CompletedTask; }
+        return OpenMostRecentChat();
+    }
 
     private void OnComposerCommandClicked(object? sender, RoutedEventArgs args)
     {

@@ -40,6 +40,7 @@ public sealed partial class ResponseWindow
     {
         SessionWorkspace.DataContext = model;
         BindSessionQuestions(model);
+        SessionWorkspace.KeepChatSelected();
         KoraActivityHolder.Children.Remove(KoraActivity);
         KoraActivityHolder.IsVisible = false;
         SessionWorkspace.FindControl<ContentControl>("KoraActivityHost")!.Content = KoraActivity;
@@ -156,7 +157,7 @@ public sealed partial class ResponseWindow
         UpdateActivityNavigation();
         FlushPlacement();
         RestartResponseTimeout();
-        if (!expanded) { _ = SessionWorkspace.OpenMostRecentChat(); }
+        if (!expanded || SessionWorkspace.IsVisible) { _ = SessionWorkspace.OpenMostRecentChat(); }
     }
 
     private void KeepOnScreen()

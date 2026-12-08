@@ -2,12 +2,21 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 using Kora.Core.Conversation;
+using Kora.Application.ViewModels;
 
 namespace Kora;
 
 internal sealed partial class SessionsPresentationOwner
 {
     internal Task ModelMemoryOperation { get; private set; } = Task.CompletedTask;
+
+    private Task<bool> OnModelMemoryProposalVoiceAsync(MainViewModel.ModelMemoryProposalVoiceCapture capture)
+    {
+        if (revoked || !surfaces.Any(surface => surface.IsVisible)
+            || !ReferenceEquals(model.SelectedSessionRecord, capture.Conversation.Target) || !capture.IsAdmitted)
+        { return Task.FromResult(false); }
+        return model.BindModelMemoryProposalVoiceAsync(capture);
+    }
 
     private void OnModelMemoryProposal(object? sender, RoutedEventArgs args)
     {

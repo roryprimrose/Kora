@@ -697,3 +697,11 @@ The retained turn uses the shared execution/cancellation lifecycle; an accepted 
 
 Ordinary conversation Send remains no-memory. This route does not recall/rank memory automatically, combine other context, promote scopes, invoke tools or transmit to hosted providers.
 Selected source bodies are volatile input, not copied into saved conversation history; retained requests and answers follow normal conversation retention ([default and explicit admission](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+
+### By voice
+
+Select one conversation in Sessions, then say **Kora, memory list selected**. Use only its current numbered Session memories: **Kora, memory answer 1,3 question Explain these decisions**. Choose one to sixteen enabled, admitted memories; device-profile memories are not included ([numbered selection](../src/Kora.Application/ViewModels/MainViewModel.MemoryContextVoice.cs)).
+
+The readback names the conversation, chosen numbers and classifications, Session scope, **LOCAL ONLY, NO TOOLS**, single use within two minutes, history/retention handling and that an answer is not guaranteed. Neither memory values nor your question are spoken. Separately say **confirm memory choice** or **cancel memory choice** ([voice review](../src/Kora.Application/ViewModels/MainViewModel.MemorySelectedVoice.cs)).
+
+Private speech and current voice consent are required outside protected calls. Changed selection, numbering, memory revisions or review authority refuses confirmation; request a fresh list and review instead. Your unsent composer text is unchanged. Read the actual answer or unavailable outcome in the original conversation ([voice submission](../src/Kora/SessionsViewModel.MemoryContextVoice.cs)).

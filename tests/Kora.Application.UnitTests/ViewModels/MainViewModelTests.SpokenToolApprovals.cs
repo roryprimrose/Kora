@@ -3,6 +3,8 @@ using Kora.Application.UnitTests.Interaction;
 using Kora.Application.ViewModels;
 using Kora.Application.Interaction;
 using Kora.Core.Commands;
+using Kora.Core.Authorization;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using SpokenToolApprovalTarget = Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget;
@@ -11,6 +13,111 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("accepted")]
+    [InlineData("typed")]
+    [InlineData("typed-target")]
+    [InlineData("typed-admission")]
+    [InlineData("privacy")]
+    [InlineData("stale-playback")]
+    [InlineData("missing-callback")]
+    [InlineData("no-target")]
+    [InlineData("several-targets")]
+    [InlineData("denied")]
+    [InlineData("missing-explanation")]
+    [InlineData("foreign")]
+    [InlineData("withdrawn")]
+    [InlineData("admission")]
+    [InlineData("not-shown")]
+    public async Task ClipboardWhyAndReturnNeverAnswerAndRequireOneCurrentPolicyPermittedTarget(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        host.ChangeProposal(Kora.Application.Context.ClipboardPermissionSourceUsePolicy.CreateReadBinding());
+        host.Store.Change(s => s with { Permission = SessionPermissionPolicy.Default(s.Session) });
+        var question = (await host.RunAsync(() => host.Authorization.RequestGrantAsync(host.Request,
+            new("private payload", QuestionKind.SingleChoice, [new("once", "Once")],
+                purpose: "authorization", sourceId: "clipboard-read"), CancellationToken.None))).Question!;
+        PendingOperationExplanation? shown = null;
+        var current = true;
+        var invoked = 0;
+        SpokenToolApprovalTarget Capture()
+        {
+            var expected = shown;
+            var target = ApprovalTarget(host, question, () => current && ReferenceEquals(shown, expected));
+            async Task<HostInteractionDecision> Observe(bool returning, RequestOrigin channel, Func<bool> admitted)
+            {
+                invoked++;
+                channel.Should().Be(boundary.StartsWith("typed", StringComparison.Ordinal) ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice);
+                var result = await host.RunAsync(() => host.Authorization.ExplainPendingClipboardReadAsync(
+                    question, returning ? shown : null, CancellationToken.None, channel, admitted));
+                if (boundary is "withdrawn") { current = false; }
+                if (boundary is "admission") { f.ViewModel.BindSpokenToolApprovals(static () => []); }
+                if (boundary is "denied") { return new(HostInteractionOutcome.Denied, "synthetic-refusal"); }
+                if (boundary is "missing-explanation") { return result with { Explanation = null }; }
+                if (boundary is not "not-shown") { shown = returning ? null : result.Explanation; }
+                return result;
+            }
+            return target with
+            {
+                Question = boundary is "foreign" && invoked > 0 ? question with { Key = question.Key.Next() } : question,
+                ExplainAsync = boundary is "missing-callback" ? null : (channel, admitted) => Observe(false, channel, admitted),
+                ReturnAsync = (channel, admitted) => Observe(true, channel, admitted),
+                PolicyExplanation = shown,
+            };
+        }
+        f.ViewModel.BindSpokenToolApprovals(() => Enumerable.Range(0,
+            boundary is "no-target" ? 0 : boundary is "several-targets" ? 2 : 1).Select(_ => Capture()).ToArray());
+        if (boundary is "privacy") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (boundary is "stale-playback") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (!string.Equals(args.PropertyName, nameof(f.ViewModel.Transcript), StringComparison.Ordinal)
+                || !f.ViewModel.Transcript.StartsWith("Explanation only.", StringComparison.Ordinal)) { return; }
+            if (boundary is "typed-target") { current = false; }
+            if (boundary is "typed-admission") { f.ViewModel.BindSpokenToolApprovals(static () => []); }
+        };
+        if (boundary.StartsWith("typed", StringComparison.Ordinal)) { await f.RunAsync("Kora, why is this allowed"); }
+        else { await f.RaiseActivatedTranscriptAsync("Kora, why does it need approval", 1); }
+        if (boundary is "accepted" or "typed")
+        {
+            f.ViewModel.Transcript.Should().Contain("No applicable exact grant");
+            if (boundary is "typed")
+            { await f.RunAsync("Kora, return to same approval"); f.TextToSpeech.SpokenText.Should().BeNull(); }
+            else
+            {
+                f.TextToSpeech.SpokenText.Should().NotContain("private payload");
+                await f.RaiseActivatedTranscriptAsync("Kora, return to same approval", 2);
+            }
+            shown.Should().BeNull();
+            f.ViewModel.Transcript.Should().Contain("approval readback again");
+            invoked.Should().Be(2);
+        }
+        else { f.ViewModel.Transcript.Should().Contain("refused"); }
+        host.Store.Snapshot.Questions.Should().ContainSingle().Which.Should().BeSameAs(question);
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        host.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.ClipboardReader.Calls.Should().Be(0);
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task ApprovalCannotBeAnsweredWhileItsExplanationIsShown()
+    {
+        var f = await ReplyHostAsync();
+        using var host = new InteractionFixture();
+        var question = (await host.RunAsync(() => host.Authorization.PresentAsync(host.Request, CancellationToken.None))).Question!;
+        f.ViewModel.BindSpokenToolApprovals(() => [ApprovalTarget(host, question) with
+        {
+            PolicyExplanation = new(question.Key, question.SessionGeneration, question.ExpiresAt, question.Proposal!,
+                SessionPermissionPolicy.Default(host.Store.Snapshot.Session), host.Store.Snapshot.Policy, null),
+        }]);
+        await f.RaiseActivatedTranscriptAsync("Kora, approve once", 1);
+        host.Store.Snapshot.Grants.Should().BeEmpty();
+        f.ViewModel.Transcript.Should().Contain("refused");
+        f.ViewModel.Dispose();
+    }
+
     [Theory]
     [InlineData("launch", "Kora, approve once", "accepted")]
     [InlineData("cleanup", "Kora, approve once", "accepted")]

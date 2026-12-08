@@ -55,7 +55,7 @@ internal sealed partial class NativeQuestionHost : IDisposable
         var privacy = privateRevision();
         var target = model.CaptureSpokenToolApproval(() => !disposed && ReferenceEquals(current, model)
             && currentAdmission?.Invoke() == true && canInteract()
-            && ownership == admissionRevision() && privacy == privateRevision());
+            && ownership == admissionRevision() && privacy == privateRevision(), includePolicyExplanation: true);
         return target is null ? [] : [target];
     }
     private volatile bool disposed;

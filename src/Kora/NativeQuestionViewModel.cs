@@ -279,7 +279,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                     + grant + "\nExact clipboard-read permission is still required independently of the session level. "
                     + "This explanation does not permit model use, writing, speech or history, and gives no permission to execute. No clipboard content has been read.\n"
                     + "Returning to the same approval checks these facts again. Approval and execution still perform their usual fresh checks. "
-                    + "Native controls only; no spoken approval or sensitive disclosure is added.";
+                    + "No sensitive content is disclosed by this explanation.";
             }
         }
     }
@@ -498,11 +498,13 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         });
     }
 
-    internal Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget? CaptureSpokenToolApproval(Func<bool> ownsTarget)
+    internal Kora.Application.ViewModels.MainViewModel.SpokenToolApprovalTarget? CaptureSpokenToolApproval(Func<bool> ownsTarget,
+        bool includePolicyExplanation = false)
     {
         var expected = Question;
         var presentation = presentationRevision;
         var draft = draftRevision;
+        var explanation = policyExplanation;
         bool Current(bool duringCommit = false)
         {
             if (!canInteract() || !CanUseSelectedQuestion() || !ownsTarget()) { return false; }
@@ -510,17 +512,24 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
             {
                 return !closed && !cleared && (duringCommit || !busy) && ReferenceEquals(question, expected)
                     && presentation == presentationRevision && draft == draftRevision
+                    && ReferenceEquals(policyExplanation, explanation)
                     && expected.Status == QuestionStatus.Pending
                     && HostInteractionLifetime.Remaining(expected.ExpiresAt, time.GetUtcNow()) != TimeSpan.Zero;
             }
         }
         if (!HostAuthorizationService.SupportsSpokenReply(expected) || !Current()
+            || explanation is not null && !includePolicyExplanation
             || SpokenApprovalReadback.IsRequired(expected) && spokenApprovalReadback is null)
         { return null; }
         return new(expected, () => Current(), async (channel, admitted) =>
         {
             using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
                 HostOperation.Presentation, links);
+            if (HasPolicyExplanation)
+            {
+                activity.Complete(HostOperationOutcome.Failed);
+                return new(HostInteractionOutcome.Denied, "return-to-approval-before-review");
+            }
             var result = await authorization.ReviewReplyAsync(expected, channel,
                 () => Current() && admitted(), CancellationToken.None);
             activity.Complete(result.Outcome == HostInteractionOutcome.Presented
@@ -529,7 +538,11 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
         }, async (reply, channel, admitted) =>
         {
             var operation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!Current() || !admitted() || reply.Decision is null)
+            if (!Current() || !admitted() || HasPolicyExplanation
+                || reply.Decision is not (Kora.Core.Commands.SpokenApprovalReply.Operation.Once
+                    or Kora.Core.Commands.SpokenApprovalReply.Operation.Session
+                    or Kora.Core.Commands.SpokenApprovalReply.Operation.Always
+                    or Kora.Core.Commands.SpokenApprovalReply.Operation.Deny))
             { return new(HostInteractionOutcome.Denied, "exact-approval-reply-unavailable"); }
             using var activity = HostActivity.BeginRoot(expected.Key.Request, HostActivityLayer.Desktop,
                 HostOperation.Presentation, links);
@@ -595,7 +608,12 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                 try { Notify(); }
                 finally { operation.TrySetResult(); }
             }
-        }, spokenApprovalReadback);
+        }, spokenApprovalReadback,
+        explainClipboardRead && explanation is null
+            ? (channel, admitted) => ObservePolicyAsync(false, channel, () => Current(duringCommit: true) && admitted()) : null,
+        explainClipboardRead && explanation is not null
+            ? (channel, admitted) => ObservePolicyAsync(true, channel, () => Current(duringCommit: true) && admitted()) : null,
+        explanation);
     }
 
     internal void AcceptCommittedCancellation(HostTaskObservation observation)
@@ -634,19 +652,30 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     internal Task ExplainPolicyAsync()
     {
         if (!explainClipboardRead) { return Task.CompletedTask; }
-        var expected = Question;
-        return DecideAsync(expected.Key,
-            () => authorization.ExplainPendingClipboardReadAsync(expected, null, CancellationToken.None), explaining: true);
+        return ObservePolicyAsync(false, RequestOrigin.LocalUi, static () => true);
     }
 
     internal Task ReturnToApprovalAsync()
     {
+        if (!HasPolicyExplanation) { return Task.CompletedTask; }
+        return ObservePolicyAsync(true, RequestOrigin.LocalUi, static () => true);
+    }
+
+    private async Task<HostInteractionDecision> ObservePolicyAsync(bool returning, RequestOrigin channel, Func<bool> admitted)
+    {
         var expected = Question;
         PendingOperationExplanation? previous;
         lock (stateGate) { previous = policyExplanation; }
-        if (previous is null) { return Task.CompletedTask; }
-        return DecideAsync(expected.Key,
-            () => authorization.ExplainPendingClipboardReadAsync(expected, previous, CancellationToken.None), returning: true);
+        if (!explainClipboardRead || !admitted() || returning != (previous is not null))
+        { return new(HostInteractionOutcome.Denied, "exact-policy-explanation-unavailable"); }
+        HostInteractionDecision? result = null;
+        await DecideAsync(expected.Key, async () =>
+        {
+            result = await authorization.ExplainPendingClipboardReadAsync(expected, previous,
+                CancellationToken.None, channel, admitted);
+            return result;
+        }, explaining: !returning, returning: returning);
+        return result ?? new(HostInteractionOutcome.Denied, "exact-policy-explanation-unavailable");
     }
 
     internal void ReportOutcome(string message, QuestionAnswer? expectedAnswer = null)
@@ -720,6 +749,7 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
                         if (observed.Question != target || observed.Proposal != question.Proposal)
                         { throw new InvalidDataException("The policy observation changed the original operation."); }
                         policyExplanation = returning ? null : observed;
+                        presentationRevision++;
                         status = returning ? "Same pending approval revalidated. No approval or grant use occurred."
                             : "Policy snapshot read. Return to this same approval or explicitly cancel; nothing has run.";
                     }

@@ -10,13 +10,16 @@ public sealed partial class HostAuthorizationService
 {
     /// <summary>Observes the original clipboard-read permission card without changing its authority.</summary>
     public ValueTask<HostInteractionDecision> ExplainPendingClipboardReadAsync(
-        HostQuestionRecord expected, PendingOperationExplanation? previous, CancellationToken token) =>
+        HostQuestionRecord expected, PendingOperationExplanation? previous, CancellationToken token,
+        RequestOrigin? answerChannel = null, Func<bool>? admitted = null) =>
         transaction.RunAsync(expected.Key.Request, "approval.explain-pending-clipboard-read", snapshot =>
         {
             var request = expected.Key.Request;
             var index = InteractionTransaction.FindQuestion(snapshot, expected.Key);
             if (index < 0 || !Eligible(snapshot, request) || snapshot.Permission is not { } policy
                 || !ClipboardCommand.IsDeliberateOrigin(request.Origin)
+                || answerChannel is { } channel && !snapshot.Policy.AllowsApprovalChannel(channel)
+                || admitted?.Invoke() == false
                 || snapshot.Admissions.Any(item => item.Proposal == snapshot.Proposal))
             {
                 return InteractionTransaction.Reject(snapshot, "cannot-establish-current-pending-clipboard-read");
@@ -49,5 +52,5 @@ public sealed partial class HostAuthorizationService
             return (snapshot, new HostInteractionDecision(HostInteractionOutcome.Presented,
                 explanation.ApplicableGrant is null ? "clipboard-read-exact-grant-required" : "clipboard-read-exact-grant-observed",
                 Explanation: explanation));
-        }, token);
+        }, token, answerChannel);
 }

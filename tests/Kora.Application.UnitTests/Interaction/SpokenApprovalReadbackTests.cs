@@ -23,6 +23,84 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed class SpokenApprovalReadbackTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PolicyExplanationSpeaksOnlyTheDisplayedReasonAndNeverPayloadOrGrantIdentity(bool grant)
+    {
+        using var f = new InteractionFixture();
+        f.ChangeProposal(Kora.Application.Context.ClipboardPermissionSourceUsePolicy.CreateReadBinding());
+        var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request,
+            new("private request C:\\Secret", QuestionKind.SingleChoice, [new("once", "Once")],
+                purpose: "authorization", sourceId: "clipboard-read"), CancellationToken.None))).Question!;
+        var explanation = new PendingOperationExplanation(question.Key, question.SessionGeneration,
+            question.ExpiresAt, question.Proposal!, Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(f.Store.Snapshot.Session),
+            f.Store.Snapshot.Policy, grant ? new(new(Guid.NewGuid()), new(1), question.Proposal!,
+                OperationGrantScope.Session, question.SessionGeneration, RequestOrigin.LocalUi, f.Time.Now) : null);
+        var readback = SpokenApprovalReadback.ForPolicyExplanation(question, explanation);
+        readback.Text.Should().Contain("temporary native preview").And.Contain("Review all")
+            .And.NotContain(question.Spec.Text).And.NotContain(question.Key.QuestionId.Value.ToString());
+        if (explanation.ApplicableGrant is { } exact)
+        { readback.Text.Should().Contain("Session grant").And.NotContain(exact.Id.Value.ToString()); }
+        else { readback.Text.Should().Contain("No applicable exact grant"); }
+        readback.Matches(question).Should().BeTrue();
+        Action stale = () => SpokenApprovalReadback.ForPolicyExplanation(question with { Key = question.Key.Next() }, explanation);
+        stale.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task OrdinaryApprovalReadbacksRemainByteIdentical()
+    {
+        using var f = new InteractionFixture();
+        var question = (await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None))).Question!;
+        SpokenApprovalReadback.ReplyWindowText(question, null).Should().Be(
+            question.Spec.Text + " Operation: " + question.Proposal!.Binding.ActionId
+            + ". Say approve once, approve for session, approve always, deny. One reply only.");
+        var page = await PresentPage(f);
+        SpokenApprovalReadback.ForWebPage(page, PageAddress).Text.Should().Be(
+            page.Spec.Text + "\nExact URL: " + PageAddress.AbsoluteUri + "\nHost: " + PageAddress.IdnHost);
+    }
+
+    [Theory]
+    [InlineData("unsupported")]
+    [InlineData("source")]
+    [InlineData("generation")]
+    [InlineData("expiry")]
+    [InlineData("proposal")]
+    [InlineData("binding")]
+    public async Task PolicyExplanationRefusesForeignOrChangedEvidence(string change)
+    {
+        using var f = new InteractionFixture();
+        f.ChangeProposal(Kora.Application.Context.ClipboardPermissionSourceUsePolicy.CreateReadBinding());
+        var question = (await f.RunAsync(() => f.Authorization.RequestGrantAsync(f.Request,
+            new("Private", QuestionKind.SingleChoice, [new("once", "Once")],
+                purpose: "authorization", sourceId: "clipboard-read"), CancellationToken.None))).Question!;
+        var explanation = new PendingOperationExplanation(question.Key, question.SessionGeneration,
+            question.ExpiresAt, question.Proposal!, Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(f.Store.Snapshot.Session),
+            f.Store.Snapshot.Policy, null);
+        switch (change)
+        {
+            case "unsupported": question = question with { Proposal = null }; break;
+            case "source":
+                question = question with { Spec = new("Private", QuestionKind.SingleChoice, [new("once", "Once")],
+                    purpose: "authorization", sourceId: "host-operation") };
+                break;
+            case "generation": explanation = explanation with { SessionGeneration = new(99) }; break;
+            case "expiry": explanation = explanation with { QuestionExpiresAt = explanation.QuestionExpiresAt.AddMinutes(1) }; break;
+            case "proposal":
+                f.ChangeProposal(revision: new(99));
+                explanation = explanation with { Proposal = f.Store.Snapshot.Proposal! };
+                break;
+            default:
+                f.ChangeProposal(InteractionFixture.Binding());
+                question = question with { Proposal = f.Store.Snapshot.Proposal };
+                explanation = explanation with { Proposal = question.Proposal! };
+                break;
+        }
+        Action read = () => SpokenApprovalReadback.ForPolicyExplanation(question, explanation);
+        read.Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
     [InlineData("script-review", "effect")]
     [InlineData("script-review", "partition")]
     [InlineData("script-review", "action")]

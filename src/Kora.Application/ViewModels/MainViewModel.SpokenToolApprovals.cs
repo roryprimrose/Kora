@@ -1,6 +1,7 @@
 using Kora.Application.Diagnostics;
 using Kora.Application.Interaction;
 using Kora.Core.Auditing;
+using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
@@ -14,7 +15,10 @@ public sealed partial class MainViewModel
         Func<bool> IsCurrent,
         Func<RequestOrigin, Func<bool>, Task<HostInteractionDecision>> ReviewAsync,
         Func<SpokenApprovalReply, RequestOrigin, Func<bool>, Task<HostInteractionDecision>> AnswerAsync,
-        SpokenApprovalReadback? Readback = null);
+        SpokenApprovalReadback? Readback = null,
+        Func<RequestOrigin, Func<bool>, Task<HostInteractionDecision>>? ExplainAsync = null,
+        Func<RequestOrigin, Func<bool>, Task<HostInteractionDecision>>? ReturnAsync = null,
+        PendingOperationExplanation? PolicyExplanation = null);
 
     private Func<IReadOnlyList<SpokenToolApprovalTarget>>? spokenToolApprovals;
     private long spokenToolApprovalBinding;
@@ -36,6 +40,7 @@ public sealed partial class MainViewModel
         var binding = Interlocked.Read(ref spokenToolApprovalBinding);
         var ownerRevision = auditImpactOwnerRevision();
         var capture = spokenToolApprovals;
+        var explaining = reply.Decision is SpokenApprovalReply.Operation.Explain or SpokenApprovalReply.Operation.Return;
         bool Admitted() => !disposed && CanRevealPrivatePresentation && IsHostInputEligible
             && !IsResponseInteractionPending && composerDictation?.IsActive != true && promptInputVoice?.IsActive != true
             && questionVoiceReplies?.IsActive != true && activeCustomizationVoice is null
@@ -50,6 +55,7 @@ public sealed partial class MainViewModel
             || initiator is not (SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
             || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || origin == RequestOrigin.ActivatedVoice && !HasCurrentNameActivation(input)
+            || explaining && !HasCurrentNameActivation(input)
             || !Admitted())
         { Transcript = unavailable; return; }
 
@@ -61,6 +67,29 @@ public sealed partial class MainViewModel
                 .ToArray() ?? [];
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
+            if (explaining)
+            {
+                var observe = reply.Decision == SpokenApprovalReply.Operation.Return ? target.ReturnAsync : target.ExplainAsync;
+                if (observe is null) { Transcript = unavailable; return; }
+                var observation = await observe(origin, Admitted);
+                var current = capture!.Invoke().Where(candidate => candidate.IsCurrent()).ToArray();
+                if (!Admitted() || observation.Outcome != HostInteractionOutcome.Presented
+                    || observation.Explanation is not { } explanation || current.Length != 1
+                    || !ReferenceEquals(current[0].Question, target.Question)
+                    || (reply.Decision == SpokenApprovalReply.Operation.Explain
+                        ? current[0].PolicyExplanation != explanation : current[0].PolicyExplanation is not null))
+                { Transcript = unavailable; return; }
+                target = current[0];
+                var text = reply.Decision == SpokenApprovalReply.Operation.Explain
+                    ? SpokenApprovalReadback.ForPolicyExplanation(target.Question, explanation).Text
+                    : "Returned to the same approval. Ask for the approval readback again before approving.";
+                Transcript = text;
+                if (origin == RequestOrigin.ActivatedVoice)
+                { await SpeakExactQuestionAsync(text, () => Admitted() && target.IsCurrent(), CancellationToken.None); }
+                if (!Admitted() || !target.IsCurrent()) { Transcript = unavailable; }
+                return;
+            }
+            if (target.PolicyExplanation is not null) { Transcript = unavailable; return; }
             var choice = reply.Decision switch
             {
                 SpokenApprovalReply.Operation.Once => "once",

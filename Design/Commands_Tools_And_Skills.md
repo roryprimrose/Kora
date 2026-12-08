@@ -28,6 +28,28 @@ narratives here.
 
 ## Delivered Artifact Invocation
 
+In the Chat window's session message box, an exact built-in command phrase or
+alias runs through the ordinary typed-command owner without requiring `/` or
+the assistant name, regardless of model availability. Matching uses the existing
+normalization and complete phrase, never a partial sentence or substring. This
+includes stop/cancellation, listening, setup, model switches, application
+lifecycle and power commands; their existing reviews, confirmations, audit and
+host admission remain authoritative. Prefix routes and voice behavior are
+unchanged ([W9 decision](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+
+Exact `run`/`use` selections of a registered bundled prompt also work without
+the name, with no inline request. They only open the existing private parameter
+form; source validation, literal input, preview, exact Active session and
+separate submission remain mandatory. Owned/shared prompts, skills, agents,
+instructions and MCP retain their existing explicit prefix routes.
+
+Unmatched typed text goes through ordinary session model admission. If the
+session has no enabled or available model, Kora keeps the unsent text and offers
+**Open Settings > Models** through the guarded `OpenSettings` response action
+with path `settings.models`. Unknown or held private/model state fails closed;
+presentation does not grant model execution or choose another provider. Settings
+remain in the Workbench.
+
 For explicitly selected reviewed owned v3 guidance, missing required literal values are collected through [source-bound private questions](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.InputQuestions.cs) before the existing complete invocation preview.
 Original-channel replies are data only; source selection, target selection, enablement and final native confirmation remain separate.
 Both direct ID/version and readable-name consumers use the same canonical binding/expansion and local execution path ([complete user operation](../docs/owned-skill-authoring.md#required-literal-guidance-inputs)). No tool parameters, parser aliases, provider fallback or new runtime are introduced.

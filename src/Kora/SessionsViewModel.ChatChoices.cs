@@ -11,7 +11,6 @@ internal sealed partial class SessionsViewModel
 {
     private string chatModelLabel = "Model";
     private string chatModelDescription = "Model for this session";
-    private bool chatModelReady;
     private long chatModelEpoch = -1;
     private string chatModelSearch = string.Empty;
     private string? chatModelStatus;
@@ -248,13 +247,27 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(ChatModelGroups));
     }
 
-    /// <summary>Refuses a model-bound send whose chat model is known to be unavailable, after one fresh check.</summary>
-    private async Task<string?> ChatModelRefusalAsync()
+    private const string NoChatModelMessage = "No AI model is on or available for this session, so I couldn't answer your message. "
+        + "Open Settings > Models to turn one on or check its setup. Your message is still here.";
+
+    /// <summary>Observes the existing exact-session selection without issuing a turn or substituting a model.</summary>
+    private async Task<string?> ChatModelRefusalAsync(Func<bool> current)
     {
-        if (chatModelEpoch != selectionEpoch || chatModelReady) { return null; }
-        await LoadChatModelAsync();
-        return chatModelEpoch != selectionEpoch || chatModelReady ? null
-            : "Not sent. " + chatModelDescription + " Your message was kept.";
+        if (SettingsFeedbackModel?.ObserveChatModelExecution() is { LocalModelsEnabled: false, HostedModelsEnabled: false })
+        { return NoChatModelMessage; }
+        if (providers is null) { return null; }
+        var target = RequireSelected().Authority;
+        var draft = await providers.Inspect(target.SessionId, RequestOrigin.LocalUi, current, lifetime.Token);
+        try
+        {
+            if (!current() || draft.Saved.Session != target || draft.Saved.Held)
+            { throw new InvalidOperationException("The original session model observation is unavailable."); }
+            var execution = SettingsFeedbackModel?.ObserveChatModelExecution();
+            var enabled = execution is null || (draft.EffectiveService == ProviderService.Local
+                ? execution.LocalModelsEnabled : execution.HostedModelsEnabled);
+            return enabled && draft.Availability == ProviderSelectionAvailability.Available ? null : NoChatModelMessage;
+        }
+        finally { providers.Discard(draft); }
     }
 
     public Task ApplyPermissionAsync(SessionPermissionLevel level)
@@ -271,7 +284,6 @@ internal sealed partial class SessionsViewModel
         if (providerDraft is not { } draft || providerEpoch != selectionEpoch) { return; }
         chatModelLabel = ChatModelPicker.ChipLabel(draft);
         chatModelDescription = ModelSelectionText.ChatModel(draft);
-        chatModelReady = !draft.Saved.Held && draft.Availability == ProviderSelectionAvailability.Available;
         chatModelEpoch = selectionEpoch;
         OnPropertyChanged(nameof(ModelChipLabel));
         OnPropertyChanged(nameof(ModelChipDescription));

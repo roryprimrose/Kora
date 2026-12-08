@@ -108,9 +108,11 @@ internal sealed partial class SessionsViewModel
         var target = selected;
         var epoch = selectionEpoch;
         var control = access.ControlRevision;
+        var buffer = composerBufferRevision;
         return () => !closed && access.CanInspect && access.CanControl && target is not null
             && ReferenceEquals(selected, target) && target.Authority.IsActive && epoch == selectionEpoch
-            && control == access.ControlRevision && !conversationSourceHeld && !conversationBusy;
+            && control == access.ControlRevision && buffer == composerBufferRevision
+            && !conversationSourceHeld && !conversationBusy;
     }
 
     private void SetConversationSettingsFeedback(string text, string path, string label, Func<bool> source)
@@ -299,13 +301,34 @@ internal sealed partial class SessionsViewModel
             NotifyConversation();
             return;
         }
-        if (IsComposerChatCommand) { await SubmitChatCommandAsync(resolved); return; }
-        if (await ChatModelRefusalAsync() is { } refusal)
+        if (IsComposerChatCommand && (!voice || SettingsFeedbackModel?.IsPrefixedChatCommand(composerBody) != false))
+        { await SubmitChatCommandAsync(resolved); return; }
+        await SubmitModelConversationAsync(resolved, feedbackSource);
+    }
+
+    private async Task SubmitModelConversationAsync(PromptSubmissionMode resolved, Func<bool> feedbackSource)
+    {
+        try
         {
-            conversationStatus = refusal;
-            NotifyConversation();
+            if (await ChatModelRefusalAsync(feedbackSource) is { } refusal)
+            {
+                if (!feedbackSource()) { return; }
+                SetConversationSettingsFeedback(refusal, "settings.models", "Open Settings > Models", feedbackSource);
+                NotifyConversation();
+                return;
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Failure(logger, exception.GetType().Name);
+            if (feedbackSource())
+            {
+                conversationStatus = "Your model settings couldn't be checked. Nothing was sent. Open this session's model picker to check its current choice. Your message is still here.";
+                NotifyConversation();
+            }
             return;
         }
+        if (!feedbackSource()) { return; }
         await NameChatFromFirstMessageAsync();
         if (localHandoff is not null && CanSubmitConversation && selected is { } target)
         {
@@ -319,6 +342,7 @@ internal sealed partial class SessionsViewModel
                 NotifyConversation();
                 return;
             }
+            if (!feedbackSource()) { return; }
             if (route == ConversationProviderRoute.LocalFirst)
             {
                 await SubmitConversationCoreAsync(allowQuestion: false, localFirst: true);

@@ -687,7 +687,8 @@ internal sealed partial class SessionsWindowController(
         if (main.PinnedModels is { } pinned) { model.BindPinnedModels(pinned); }
         model.BindDictation(main.ComposerDictation);
         model.BindPromptSubmissionDefaults(() => main.PromptSubmissionDefaults);
-        model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions, main);
+        model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions, main,
+            main.RunChatCommandAsync);
         model.BindDetailsFeedback(() => details?.OpenFailureFeedback);
         main.BindChatReplyRecorder(model);
         model.McpCapabilityObserved = inventory => McpCapabilityObserved?.Invoke(inventory);

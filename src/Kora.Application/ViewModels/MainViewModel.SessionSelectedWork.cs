@@ -9,6 +9,7 @@ using Kora.Core.Commands;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Storage;
 
 namespace Kora.Application.ViewModels;
 
@@ -23,6 +24,15 @@ public sealed partial class MainViewModel
     private sealed record NumberedTaskCancellation(SelectedWorkSnapshot Snapshot, int Number,
         RequestOrigin Origin, string Readback, Func<bool> IsCurrent, DateTimeOffset ExpiresUtc);
 
+    private sealed record SelectedLifecycleReview(SessionSelectedTarget Selection, SessionCommand Command,
+        RequestOrigin Origin, Func<bool> IsCurrent, DateTimeOffset ExpiresUtc);
+
+    private sealed record SelectedHistorySnapshot(SessionSelectedTarget Selection, SessionCommand Command,
+        IReadOnlyList<SessionHistoryEvent> Events, long Ceiling, SessionHistoryCursor? Next,
+        SessionHistorySearchCursor? SearchNext, Func<bool> IsCurrent);
+
+    private SelectedLifecycleReview? selectedLifecycleReview;
+    private SelectedHistorySnapshot? selectedHistorySnapshot;
     private SelectedWorkSnapshot? selectedWorkSnapshot;
     private SelectedWorkReview? selectedPermissionReview;
     private SelectedWorkReview? selectedRetentionReview;
@@ -37,6 +47,8 @@ public sealed partial class MainViewModel
         selectedPermissionReview = null;
         selectedRetentionReview = null;
         numberedTaskCancellation = null;
+        selectedLifecycleReview = null;
+        selectedHistorySnapshot = null;
     }
 
     private Func<bool> CaptureSelectedWorkAdmission(RequestOrigin origin, bool activationPrefixed)
@@ -62,7 +74,8 @@ public sealed partial class MainViewModel
             && auditImpactOwnerRevision() == owner
             && (origin == RequestOrigin.LocalUi || origin == RequestOrigin.ActivatedVoice
                 && activationPrefixed && IsVoiceEnabled && HasVoiceConsent && CallObservation.AllowActivation
-                && voiceOwnershipEligible() && IsSpeechResponseEnabled
+                && voiceOwnershipEligible() && IsPrivateSpeechPresentationEligible && IsSpeechOutputAvailable
+                && EffectiveResponseMode != Kora.Core.Voice.ResponseOutputMode.VisualOnly && !IsCallVisualOverrideActive
                 && (!IsProtectedCall || CallObservation.Settings.AllowSpokenApprovalsDuringCalls));
     }
 
@@ -84,6 +97,15 @@ public sealed partial class MainViewModel
             if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
                 || originalInput?.Invoke() != true || !admitted())
             { throw new InvalidOperationException("The selected command requires current private original-user input."); }
+            if (command.LifecycleDecision is not null || command.HistoryNumber is not null
+                || command.Operation is SessionCommandOperation.Status or SessionCommandOperation.Done
+                    or SessionCommandOperation.Resume or SessionCommandOperation.Rename
+                    or SessionCommandOperation.History or SessionCommandOperation.HistoryGet or SessionCommandOperation.HistorySearch)
+            {
+                await ExecuteSelectedLifecycleAsync(command, origin, initiator, admitted);
+                return;
+            }
+            selectedLifecycleReview = null;
             if (command.TaskCancellationDecision is { } confirm)
             {
                 var pending = numberedTaskCancellation;
@@ -107,83 +129,7 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            var selection = CaptureSessionSelectedTarget(admitted);
-            bool Current() => admitted() && selection.IsCurrent();
-            var target = selection.Target;
-            var exact = command with
-            {
-                UseSelectedTarget = false, SessionId = target.Authority.SessionId.Value,
-                Generation = target.Authority.Generation.Value, MetadataRevision = target.Metadata?.Revision.Value ?? 0,
-            };
-            var text = selection.Readback + (command.Operation switch
-            {
-                SessionCommandOperation.ConversationDispatchPause => " Pause future requests in this conversation. Already running work continues.",
-                SessionCommandOperation.ConversationDispatchResume => " Resume future requests in this conversation. Other safety holds and permissions still apply.",
-                SessionCommandOperation.ConversationDispatchStatus => " Check whether future requests in this conversation are paused. Nothing changes.",
-                SessionCommandOperation.RequestReview => " Review a new request with this task's response output set to "
-                    + command.RequestTaskResponseMode + ". The full message is shown privately. Confirm the request separately; nothing is sent now.",
-                SessionCommandOperation.RetentionReview => command.KeepRetention
-                    ? " Review keeping this conversation from automatic archiving and deletion. Confirm separately."
-                    : " Review ordinary retention. Already-due archiving or deletion may occur soon. Confirm separately.",
-                _ => "",
-            });
-            SessionPermissionPolicy? permissionPolicy = null;
-            if (command.IsPermissionCommand)
-            {
-                if (command.Operation is SessionCommandOperation.PermissionConfirm or SessionCommandOperation.PermissionCancel)
-                {
-                    var review = selectedPermissionReview;
-                    selectedPermissionReview = null;
-                    if (review is null || review.Origin != origin || !review.IsCurrent()
-                        || review.Selection.Target != target)
-                    { throw new InvalidOperationException("Review this selected conversation's permission level first."); }
-                    var current = admitted;
-                    admitted = () => current() && review.IsCurrent();
-                    text = review.Readback;
-                    permissionPolicy = review.PermissionPolicy;
-                }
-                else
-                {
-                    selectedPermissionReview = null;
-                    var policy = await sessionCommands!.ReadSessionPermissionAsync(target.Authority.SessionId, CancellationToken.None);
-                    policy.Validate(target.Authority);
-                    permissionPolicy = policy;
-                    text += " Permission level: " + policy.DisplayName + ".";
-                    if (command.PermissionLevel is { } desired)
-                    {
-                        text += " Change to " + (policy with { Level = desired }).DisplayName + ". "
-                            + (desired == SessionPermissionLevel.ApproveAll ? SessionPermissionPolicy.ApproveAllWarning
-                                : desired == SessionPermissionLevel.ModelReview
-                                    ? "An unavailable or uncertain independent reviewer requires your approval."
-                                    : "Otherwise-ungranted actions require your approval.")
-                            + " No grants, execution or provider permissions are created.";
-                    }
-                }
-            }
-            if (command.Operation is SessionCommandOperation.RetentionConfirm or SessionCommandOperation.RetentionCancel)
-            {
-                var review = selectedRetentionReview;
-                selectedRetentionReview = null;
-                if (review is null || review.Origin != origin || !review.IsCurrent() || review.Selection.Target != target)
-                { throw new InvalidOperationException("Review this selected conversation's retention first."); }
-                var current = admitted;
-                admitted = () => current() && review.IsCurrent();
-                exact = exact with { RetentionReviewId = review.RetentionId };
-            }
-            if (origin == RequestOrigin.ActivatedVoice)
-            { await SpeakExactQuestionAsync(text, Current, CancellationToken.None); }
-            await RequireSelectedWorkTargetAsync(selection, Current);
-            SessionCommandResult? result = null;
-            await ExecuteSessionCommandAsync(exact, initiator, Current, activationPrefixed,
-                assistantNameConfiguration.Get().Revision, permissionReviewSource: Current,
-                selectedResult: observed => result = observed, selectedPermissionPolicy: permissionPolicy);
-            if (result is null || !Current()) { return; }
-            if (command.Operation == SessionCommandOperation.PermissionReview && result.Outcome is "review")
-            { selectedPermissionReview = new(selection, origin, text, Current, PermissionPolicy: permissionPolicy); }
-            if (command.Operation == SessionCommandOperation.RetentionReview && result.RetentionReview is { } retention)
-            { selectedRetentionReview = new(selection, origin, text, Current, retention.Id); }
-            if (command.Operation == SessionCommandOperation.Inspect)
-            { await CaptureNumberedTasksAsync(selection, origin, Current, result); }
+            await ExecuteSelectedWorkOperationAsync(command, origin, initiator, admitted, activationPrefixed);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
@@ -192,13 +138,261 @@ public sealed partial class MainViewModel
             ApplicationLog.Error(logger, exception, "Running a selected conversation command");
             if (disposed || !IsHostInputEligible) { return; }
             ShowFailure("Conversation command not confirmed.",
-                $"{AssistantName} couldn't confirm the selected conversation or task. Choose one conversation in Sessions and request session inspect selected again."
+                $"{AssistantName} couldn't confirm the selected conversation or task. Choose one conversation in Sessions and request a fresh selected command."
                 + " For voice, restore private speech and any required spoken-approval permission during calls."
                 + " No automatic retry or rollback is claimed.");
         }
         finally { selectedWorkBusy = false; }
     }
 
+    private async Task ExecuteSelectedLifecycleAsync(SessionCommand command, RequestOrigin origin,
+                SecurityAuditInitiator initiator, Func<bool> admitted)
+    {
+        if (command.LifecycleDecision is { } confirm)
+        {
+            var pending = selectedLifecycleReview;
+            selectedLifecycleReview = null;
+            if (!confirm)
+            {
+                ShowInformation("Conversation lifecycle review discarded.", "No lifecycle change was confirmed by this choice.");
+                return;
+            }
+            if (pending is null || pending.Origin != origin)
+            { throw new InvalidOperationException("Review this conversation's lifecycle first."); }
+            await CommitSelectedLifecycleAsync(pending, initiator, admitted);
+            return;
+        }
+        selectedLifecycleReview = null;
+        if (command.HistoryNumber is { } number)
+        {
+            var snapshot = selectedHistorySnapshot
+                ?? throw new InvalidOperationException("Read selected conversation history before choosing a number.");
+            bool CurrentSnapshot() => admitted() && snapshot.IsCurrent() && ReferenceEquals(snapshot, selectedHistorySnapshot);
+            await RequireSelectedHistorySnapshotAsync(snapshot, CurrentSnapshot);
+            if (number < 1 || number > snapshot.Events.Count)
+            { throw new InvalidOperationException("Choose a number from the current history page."); }
+            var expected = snapshot.Events[number - 1];
+            var actual = await sessionCommands!.ReadHistoryEventAsync(snapshot.Selection.Target.Authority.SessionId,
+                expected.Id, CancellationToken.None);
+            if (!SessionCommandResult.Serialize(new("observed", SessionHistoryPage.Scope) { HistoryEvent = actual }).AsSpan()
+                .SequenceEqual(SessionCommandResult.Serialize(new("observed", SessionHistoryPage.Scope) { HistoryEvent = expected })))
+            { throw new InvalidOperationException("The retained history event changed."); }
+            if (origin == RequestOrigin.ActivatedVoice)
+            {
+                await SpeakExactQuestionAsync(snapshot.Selection.Readback + " Show the numbered history event privately. Its contents will not be spoken.",
+                CurrentSnapshot, CancellationToken.None);
+            }
+            await RequireSelectedHistorySnapshotAsync(snapshot, CurrentSnapshot);
+            PresentSelectedHistory(snapshot, new("observed", SessionHistoryPage.Scope) { HistoryEvent = actual });
+            return;
+        }
+        var selection = CaptureSessionSelectedTarget(admitted);
+        bool Current() => admitted() && selection.IsCurrent();
+        await RequireSelectedWorkTargetAsync(selection, Current);
+        var target = selection.Target;
+        var exact = command with
+        {
+            UseSelectedTarget = false,
+            SessionId = target.Authority.SessionId.Value,
+            Generation = target.Authority.Generation.Value,
+            MetadataRevision = target.Metadata?.Revision.Value ?? 0,
+        };
+        if (command.Operation is SessionCommandOperation.History or SessionCommandOperation.HistorySearch)
+        {
+            await ReadSelectedHistoryAsync(selection, exact, origin, Current);
+            return;
+        }
+        var lifecycleState = target.Authority.IsActive ? "Active" : "Done";
+        var readback = selection.Readback + " Current state: " + lifecycleState + ".";
+        if (command.Operation == SessionCommandOperation.Status)
+        {
+            if (origin == RequestOrigin.ActivatedVoice)
+            { await SpeakExactQuestionAsync(readback + " Observe conversation status. Nothing changes.", Current, CancellationToken.None); }
+            await RequireSelectedWorkTargetAsync(selection, Current);
+            await ExecuteSessionCommandAsync(exact, initiator, Current, scopeActivationPrefixed: true,
+                selectedResult: static _ => { });
+            return;
+        }
+        readback += command.Operation == SessionCommandOperation.Rename
+            ? " Rename this conversation to " + command.Name!.Value + ". Only the label changes; generation and approvals are unchanged."
+            : (command.Operation == SessionCommandOperation.Done ? " Mark this idle conversation Done." : " Resume this conversation as Active.")
+                + " Invalidate scoped grants and memory bindings. No tasks or approvals are replayed."
+                + " Live or uncertain work and pending questions still block the change.";
+        readback += " Separately say confirm session lifecycle or cancel session lifecycle within two minutes.";
+        var review = new SelectedLifecycleReview(selection, exact, origin, Current, DateTimeOffset.UtcNow.AddMinutes(2));
+        selectedLifecycleReview = review;
+        bool ReviewCurrent() => Current() && DateTimeOffset.UtcNow < review.ExpiresUtc;
+        bool? reply = null;
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            reply = await SpeakExactQuestionAsync(readback, ReviewCurrent,
+                new("confirm session lifecycle", "cancel session lifecycle"), CancellationToken.None);
+        }
+        await RequireSelectedWorkTargetAsync(selection, ReviewCurrent);
+        if (reply == false || origin == RequestOrigin.ActivatedVoice && AreConversationalRepliesEnabled && reply is null)
+        {
+            selectedLifecycleReview = null;
+            ShowInformation("Conversation lifecycle not confirmed.", "No lifecycle change was confirmed by this choice.");
+            return;
+        }
+        if (reply == true)
+        {
+            selectedLifecycleReview = null;
+            await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice,
+                () => CommitSelectedLifecycleAsync(review, SecurityAuditInitiator.VoiceCommand, admitted));
+            return;
+        }
+        ShowInformation("Review conversation lifecycle.", readback);
+    }
+
+    private async Task CommitSelectedLifecycleAsync(SelectedLifecycleReview review,
+        SecurityAuditInitiator initiator, Func<bool> admitted)
+    {
+        bool Current() => admitted() && review.IsCurrent() && DateTimeOffset.UtcNow < review.ExpiresUtc;
+        await RequireSelectedWorkTargetAsync(review.Selection, Current);
+        await ExecuteSessionCommandAsync(review.Command, initiator, Current, scopeActivationPrefixed: true,
+            selectedResult: static _ => { });
+        selectedHistorySnapshot = null;
+    }
+
+    private async Task RequireSelectedHistorySnapshotAsync(SelectedHistorySnapshot snapshot, Func<bool> current)
+    {
+        await RequireSelectedWorkTargetAsync(snapshot.Selection, current);
+        var head = await sessionCommands!.ReadHistoryAsync(snapshot.Selection.Target.Authority.SessionId,
+            null, 1, CancellationToken.None);
+        if (head.Generation != snapshot.Selection.Target.Authority.Generation || head.Snapshot != snapshot.Ceiling
+            || !current())
+        { throw new InvalidOperationException("The history snapshot changed. Read selected history again."); }
+    }
+
+    private async Task ReadSelectedHistoryAsync(SessionSelectedTarget selection, SessionCommand command,
+        RequestOrigin origin, Func<bool> current)
+    {
+        if (command.NextSelectedPage)
+        {
+            var previous = selectedHistorySnapshot
+                ?? throw new InvalidOperationException("Read a selected history page before requesting next.");
+            if (previous.Selection.Target != selection.Target || previous.Command.Operation != command.Operation
+                || !string.Equals(previous.Command.HistoryQuery, command.HistoryQuery, StringComparison.Ordinal))
+            { throw new InvalidOperationException("The continuation belongs to another selected history query."); }
+            await RequireSelectedHistorySnapshotAsync(previous, () => current() && previous.IsCurrent());
+            if (command.Operation == SessionCommandOperation.History ? previous.Next is null : previous.SearchNext is null)
+            { throw new InvalidOperationException("There is no next page in this snapshot."); }
+            command = command with { HistoryCursor = previous.Next, HistorySearchCursor = previous.SearchNext };
+        }
+        selectedHistorySnapshot = null;
+        if (origin == RequestOrigin.ActivatedVoice)
+        {
+            await SpeakExactQuestionAsync(selection.Readback + " Show conversation history privately. History and search contents will not be spoken.",
+            current, CancellationToken.None);
+        }
+        await RequireSelectedWorkTargetAsync(selection, current);
+        var result = await sessionCommands!.ExecuteCommandAsync(command, origin, current, CancellationToken.None);
+        await RequireSelectedWorkTargetAsync(selection, current);
+        var search = result.HistorySearch;
+        var snapshot = result.History is { } history
+            ? new SelectedHistorySnapshot(selection, command, history.Records, history.Snapshot, history.Next, null, current)
+            : new SelectedHistorySnapshot(selection, command, search!.Records, search.Snapshot, null, search.Next, current);
+        await RequireSelectedHistorySnapshotAsync(snapshot, current);
+        selectedHistorySnapshot = snapshot;
+        PresentSelectedHistory(snapshot, result);
+    }
+
+    private void PresentSelectedHistory(SelectedHistorySnapshot snapshot, SessionCommandResult result)
+    {
+        forceVisualResponse = true;
+        Transcript = "Conversation history is shown only in the private response.";
+        ShowInformation("Selected conversation history.", snapshot.Selection.Readback
+            + "\n" + string.Join("\n", snapshot.Events.Select((row, index) =>
+                (index + 1).ToString(CultureInfo.InvariantCulture) + ": " + row.Id.ToString("D")))
+            + "\nUse session get <number> from this unchanged page. "
+            + (snapshot.Next is not null || snapshot.SearchNext is not null ? "A next page is available." : "No next page.")
+            + "\n" + Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+    }
+
+    private async Task ExecuteSelectedWorkOperationAsync(SessionCommand command, RequestOrigin origin,
+        SecurityAuditInitiator initiator, Func<bool> admitted, bool activationPrefixed)
+    {
+        var selection = CaptureSessionSelectedTarget(admitted);
+        bool Current() => admitted() && selection.IsCurrent();
+        var target = selection.Target;
+        var exact = command with
+        {
+            UseSelectedTarget = false,
+            SessionId = target.Authority.SessionId.Value,
+            Generation = target.Authority.Generation.Value,
+            MetadataRevision = target.Metadata?.Revision.Value ?? 0,
+        };
+        var text = selection.Readback + (command.Operation switch
+        {
+            SessionCommandOperation.ConversationDispatchPause => " Pause future requests in this conversation. Already running work continues.",
+            SessionCommandOperation.ConversationDispatchResume => " Resume future requests in this conversation. Other safety holds and permissions still apply.",
+            SessionCommandOperation.ConversationDispatchStatus => " Check whether future requests in this conversation are paused. Nothing changes.",
+            SessionCommandOperation.RequestReview => " Review a new request with this task's response output set to "
+                + command.RequestTaskResponseMode + ". The full message is shown privately. Confirm the request separately; nothing is sent now.",
+            SessionCommandOperation.RetentionReview => command.KeepRetention
+                ? " Review keeping this conversation from automatic archiving and deletion. Confirm separately."
+                : " Review ordinary retention. Already-due archiving or deletion may occur soon. Confirm separately.",
+            _ => "",
+        });
+        SessionPermissionPolicy? permissionPolicy = null;
+        if (command.IsPermissionCommand)
+        {
+            if (command.Operation is SessionCommandOperation.PermissionConfirm or SessionCommandOperation.PermissionCancel)
+            {
+                var review = selectedPermissionReview;
+                selectedPermissionReview = null;
+                if (review is null || review.Origin != origin || !review.IsCurrent()
+                    || review.Selection.Target != target)
+                { throw new InvalidOperationException("Review this selected conversation's permission level first."); }
+                var current = admitted;
+                admitted = () => current() && review.IsCurrent();
+                text = review.Readback;
+                permissionPolicy = review.PermissionPolicy;
+            }
+            else
+            {
+                selectedPermissionReview = null;
+                var policy = await sessionCommands!.ReadSessionPermissionAsync(target.Authority.SessionId, CancellationToken.None);
+                policy.Validate(target.Authority);
+                permissionPolicy = policy;
+                text += " Permission level: " + policy.DisplayName + ".";
+                if (command.PermissionLevel is { } desired)
+                {
+                    text += " Change to " + (policy with { Level = desired }).DisplayName + ". "
+                        + (desired == SessionPermissionLevel.ApproveAll ? SessionPermissionPolicy.ApproveAllWarning
+                            : desired == SessionPermissionLevel.ModelReview
+                                ? "An unavailable or uncertain independent reviewer requires your approval."
+                                : "Otherwise-ungranted actions require your approval.")
+                        + " No grants, execution or provider permissions are created.";
+                }
+            }
+        }
+        if (command.Operation is SessionCommandOperation.RetentionConfirm or SessionCommandOperation.RetentionCancel)
+        {
+            var review = selectedRetentionReview;
+            selectedRetentionReview = null;
+            if (review is null || review.Origin != origin || !review.IsCurrent() || review.Selection.Target != target)
+            { throw new InvalidOperationException("Review this selected conversation's retention first."); }
+            var current = admitted;
+            admitted = () => current() && review.IsCurrent();
+            exact = exact with { RetentionReviewId = review.RetentionId };
+        }
+        if (origin == RequestOrigin.ActivatedVoice)
+        { await SpeakExactQuestionAsync(text, Current, CancellationToken.None); }
+        await RequireSelectedWorkTargetAsync(selection, Current);
+        SessionCommandResult? result = null;
+        await ExecuteSessionCommandAsync(exact, initiator, Current, activationPrefixed,
+            assistantNameConfiguration.Get().Revision, permissionReviewSource: Current,
+            selectedResult: observed => result = observed, selectedPermissionPolicy: permissionPolicy);
+        if (result is null || !Current()) { return; }
+        if (command.Operation == SessionCommandOperation.PermissionReview && result.Outcome is "review")
+        { selectedPermissionReview = new(selection, origin, text, Current, PermissionPolicy: permissionPolicy); }
+        if (command.Operation == SessionCommandOperation.RetentionReview && result.RetentionReview is { } retention)
+        { selectedRetentionReview = new(selection, origin, text, Current, retention.Id); }
+        if (command.Operation == SessionCommandOperation.Inspect)
+        { await CaptureNumberedTasksAsync(selection, origin, Current, result); }
+    }
     private async Task RequireSelectedWorkTargetAsync(SessionSelectedTarget selection, Func<bool> current)
     {
         if (!current()) { throw new OperationCanceledException("Selected conversation admission changed."); }
@@ -308,8 +502,10 @@ public sealed partial class MainViewModel
         var row = resolved.Row;
         var exact = resolved.Command with
         {
-            Operation = SessionCommandOperation.TaskCancel, TaskRevision = row.Task.Revision.Value,
-            Generation = row.Generation.Value, QuestionId = row.Question!.Key.QuestionId.Value,
+            Operation = SessionCommandOperation.TaskCancel,
+            TaskRevision = row.Task.Revision.Value,
+            Generation = row.Generation.Value,
+            QuestionId = row.Question!.Key.QuestionId.Value,
             QuestionRevision = row.Question.Key.Revision.Value,
         };
         await ExecuteSessionCommandAsync(exact, initiator, current, scopeActivationPrefixed: true,

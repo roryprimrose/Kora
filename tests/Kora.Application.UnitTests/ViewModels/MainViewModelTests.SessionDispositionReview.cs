@@ -6,6 +6,7 @@ using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
+using Kora.Core.Storage;
 using Kora.Core.Voice;
 using Kora.Application.Configuration;
 using Kora.Application.ViewModels;
@@ -20,6 +21,158 @@ public sealed partial class MainViewModelTests
     private static readonly SessionDispositionReviewCommand DispositionTarget = new(
         Guid.Parse("12345678-1234-1234-abcd-123456789012"), 7, 3);
     private const string DispositionInput = "review session disposition 12345678-1234-1234-abcd-123456789012 7 3";
+
+    private static SessionWorkspaceEntry SelectedDispositionRow(bool unnamed = false) => new(
+        new(new(DispositionTarget.SessionId), new(DispositionTarget.Generation), true),
+        unnamed ? null : new(new(DispositionTarget.SessionId), new(DispositionTarget.MetadataRevision), new("Project conversation")));
+
+    [Fact]
+    public async Task SelectedConfirmationReportsCompletedDeletionWhenItsCommittedEffectRetiresTheRow()
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var current = true;
+        model.BindEvidenceVoiceSelection(() => new(SelectedDispositionRow(), () => current));
+        model.BindSessionDispositionReview(new DispositionPresenter
+        {
+            Decision = new("Complete inventory and scope.", static () => true, (_, admitted, _) =>
+            {
+                admitted().Should().BeTrue();
+                current = false;
+                return Task.FromResult(true);
+            }),
+        });
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm session disposition selected", 1);
+        model.ResponseTitle.Should().Be("Session disposition confirmed.");
+    }
+
+    [Theory]
+    [InlineData("disposition", true)]
+    [InlineData("stop-and-delete", true)]
+    [InlineData("retention-apply", true)]
+    [InlineData("disposition", false)]
+    public async Task SelectedReviewReadsNameBeforeOpeningExactPreviewAndSeparateConfirmationKeepsChannel(string operation, bool voice)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var target = SelectedDispositionRow();
+        model.BindEvidenceVoiceSelection(() => new(target, static () => true));
+        var executed = 0;
+        var presenter = new DispositionPresenter
+        {
+            BeforeReturn = () =>
+            {
+                if (voice) { f.TextToSpeech.SpokenText.Should().Be("Selected conversation: Project conversation."); }
+                return Task.CompletedTask;
+            },
+            Decision = new("Complete inventory and scope.", static () => true, (origin, admitted, _) =>
+            {
+                origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                admitted().Should().BeTrue();
+                executed++;
+                return Task.FromResult(true);
+            }),
+        };
+        model.BindSessionDispositionReview(presenter);
+        async Task Run(string verb, int generation)
+        {
+            var input = verb + " session " + operation + " selected";
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + input, generation); }
+            else { await f.RunAsync(input); }
+        }
+        await Run("review", 1);
+        var expected = DispositionTarget with
+        {
+            StopRunningWork = operation is "stop-and-delete", ApplyRetention = operation is "retention-apply",
+        };
+        presenter.Commands.Concat(presenter.RetentionCommands).Should().Equal(expected);
+        presenter.Origins.Should().Equal(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        executed.Should().Be(0);
+        await Run("confirm", 2);
+        presenter.ConfirmationCommands.Should().Equal(expected with { Confirm = true });
+        executed.Should().Be(1);
+        if (voice) { f.TextToSpeech.SpokenText.Should().Be("Complete inventory and scope."); }
+        else { f.TextToSpeech.SpokenText.Should().BeNull(); }
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("unbound")]
+    [InlineData("missing")]
+    [InlineData("stale")]
+    [InlineData("speech")]
+    [InlineData("changed-during-speech")]
+    [InlineData("rebound-during-speech")]
+    public async Task SelectedReviewRefusesMissingStaleOrUnspokenTargetWithoutOpeningPreview(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var current = boundary is not "stale";
+        if (boundary is not "unbound")
+        {
+            model.BindEvidenceVoiceSelection(() => boundary is "missing" ? null : new(SelectedDispositionRow(), () => current));
+        }
+        if (boundary is "speech") { model.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "changed-during-speech") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        if (boundary is "rebound-during-speech") { f.TextToSpeech.BeforeSpeak = () => model.BindEvidenceVoiceSelection(null); }
+        var presenter = new DispositionPresenter();
+        model.BindSessionDispositionReview(presenter);
+        await f.RaiseActivatedTranscriptAsync("Kora, review session disposition selected", 1);
+        presenter.Commands.Should().BeEmpty();
+        presenter.ConfirmationCommands.Should().BeEmpty();
+        model.ResponseTitle.Should().NotBe("Session disposition preview opened.");
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("disposition")]
+    [InlineData("stop-and-delete")]
+    [InlineData("retention-apply")]
+    public async Task SelectedConfirmationNeverSubstitutesAnotherTargetForOpenPreview(string operation)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        model.BindEvidenceVoiceSelection(() => new(SelectedDispositionRow(unnamed: true), static () => true));
+        var presenter = new DispositionPresenter();
+        model.BindSessionDispositionReview(presenter);
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm session " + operation + " selected", 1);
+        presenter.ConfirmationCommands.Should().Equal(DispositionTarget with
+        {
+            MetadataRevision = 0, Confirm = true, StopRunningWork = operation is "stop-and-delete",
+            ApplyRetention = operation is "retention-apply",
+        });
+        model.ResponseTitle.Should().EndWith("review unavailable.");
+        presenter.Commands.Should().BeEmpty();
+        presenter.RetentionCommands.Should().BeEmpty();
+        f.TextToSpeech.SpokenText.Should().Be("Selected conversation: Unnamed conversation.");
+    }
+
+    [Theory]
+    [InlineData("disposition")]
+    [InlineData("stop-and-delete")]
+    [InlineData("retention-apply")]
+    public async Task AutomaticSelectedReplyUsesSelectedPhraseAndRevalidatesItsCapture(string operation)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var executed = false;
+        model.BindEvidenceVoiceSelection(() => new(SelectedDispositionRow(), static () => true));
+        var presenter = new DispositionPresenter
+        {
+            Decision = new("Complete inventory and scope.", static () => true, (origin, admitted, _) =>
+            {
+                origin.Should().Be(RequestOrigin.ActivatedVoice);
+                admitted().Should().BeTrue();
+                executed = true;
+                return Task.FromResult(true);
+            }),
+        };
+        model.BindSessionDispositionReview(presenter);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = "confirm session " + operation + " selected";
+        await f.RaiseActivatedTranscriptAsync("Kora, review session " + operation + " selected", 1);
+        executed.Should().BeTrue();
+        f.Voice.StartCalls.Should().Be(2);
+    }
 
     [Theory]
     [InlineData(false)]
@@ -382,14 +535,23 @@ public sealed partial class MainViewModelTests
         internal List<SessionDispositionReviewCommand> Commands { get; } = [];
         internal List<SessionDispositionReviewCommand> RetentionCommands { get; } = [];
         internal List<RequestOrigin> Origins { get; } = [];
+        internal List<SessionDispositionReviewCommand> ConfirmationCommands { get; } = [];
         internal bool Displayed { get; init; } = true;
         internal bool LastAdmission { get; private set; }
         internal Exception? Failure { get; init; }
         internal Func<Task>? BeforeReturn { get; set; }
         internal SessionReviewDecision? Decision { get; set; }
-        public SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command) => Decision;
+        public SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command)
+        {
+            ConfirmationCommands.Add(command);
+            return Decision;
+        }
         public SessionReviewDecision? CaptureAnswerReview(AnswerReviewVoiceCommand command) => Decision;
-        public SessionReviewDecision? CaptureRetentionApplyConfirmation(SessionDispositionReviewCommand command) => Decision;
+        public SessionReviewDecision? CaptureRetentionApplyConfirmation(SessionDispositionReviewCommand command)
+        {
+            ConfirmationCommands.Add(command);
+            return Decision;
+        }
         public Task<bool> ReviewRetentionApplyAsync(SessionDispositionReviewCommand command, RequestOrigin origin,
             Func<bool> admitted, CancellationToken token)
         {

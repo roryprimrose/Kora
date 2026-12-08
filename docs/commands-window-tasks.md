@@ -121,7 +121,10 @@ history. No typed/voice `session delete` or model deletion tool is admitted.
 
 ### Review one exact session's logical disposition
 
-`review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` opens the existing private native review for that exact observed identity and revisions. Typed input or voice activated with the **current** assistant name may launch it; names, selected rows and the current question are never selectors ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
+`review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` opens the existing private native review for that exact observed identity and revisions. Typed input or voice activated with the **current** assistant name may launch it ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
+
+Alternatively, select one conversation in Sessions and say `Kora, review session disposition selected`, using your current assistant name. Kora reads the selected conversation's name before opening its exact preview. No selection, changed selection, closed window or replaced Sessions model refuses the route; names and the current question are never selectors ([selected target](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedTarget.cs)).
+Use `confirm session disposition selected` separately for the same open review, with the current assistant name outside an automatic reply window. Both commands also accept original typed input. Changing the selection never substitutes a different target into the open confirmation ([routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
 
 The complete native preview displays the exact ID, label, generation, metadata revision, inventory counts and the existing logical scope, retained tombstone/provenance and exclusions. Opening the preview speaks no private inventory and sends nothing to a model ([shared preview](../src/Kora/SessionsViewModel.cs), [routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
 
@@ -130,6 +133,7 @@ Review removes nothing. Separately choose **Confirm logical disposition**, or us
 Stale generations/revisions, lost private/native ownership, busy or unbound presentation, cancellation and replaced previews require a fresh review. Review navigation preserves unsent input; the command never saves, submits or discards it ([native launch](../src/Kora/SessionsWindowController.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.DispositionReview.cs)).
 
 For the combined running-work operation, original typed or current-name activated voice can open `review session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` for the already selected exact conversation.
+The equivalent `review session stop-and-delete selected` and separate `confirm session stop-and-delete selected` use the same bound Sessions selection and name readback; GUID forms remain available ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
 Separately use **Confirm stop and delete**, or `confirm session stop-and-delete <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching that open review. Voice confirmation reads the conversation, full inventory, logical scope and exact unsent input before stopping anything, under the same speech/privacy and protected-call fences. Independent explicit Stop remains separate ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native route](../src/Kora/SessionsViewModel.StopAndDelete.cs)).
 
 The compound review shows the readable target, exact unsent/pending input and retained-data impact.

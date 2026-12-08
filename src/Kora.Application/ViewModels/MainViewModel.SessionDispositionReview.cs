@@ -44,18 +44,41 @@ public sealed partial class MainViewModel
         try
         {
             var displayed = false;
+            var useSelectedTarget = command.UseSelectedTarget;
+            var inputCurrent = eligible;
             await uiDispatcher.InvokeAsync(async () =>
             {
                 if (!eligible()) { throw new OperationCanceledException("Disposition review admission changed."); }
+                if (useSelectedTarget)
+                {
+                    var selection = CaptureSessionSelectedTarget(retainedAdmission);
+                    var inputAdmission = eligible;
+                    eligible = () => inputAdmission() && selection.IsCurrent();
+                    retainedAdmission = selection.IsCurrent;
+                    var target = selection.Target;
+                    command = command with
+                    {
+                        SessionId = target.Authority.SessionId.Value,
+                        Generation = target.Authority.Generation.Value,
+                        MetadataRevision = target.Metadata?.Revision.Value ?? 0,
+                        UseSelectedTarget = false,
+                    };
+                    if (origin == RequestOrigin.ActivatedVoice)
+                    {
+                        await SpeakExactQuestionAsync(selection.Readback, eligible, CancellationToken.None);
+                    }
+                    if (!eligible()) { throw new OperationCanceledException("The selected conversation changed during readback."); }
+                }
                 displayed = command.Confirm
                     ? await ExecuteSessionReviewDecisionAsync(command.ApplyRetention
                         ? presenter.CaptureRetentionApplyConfirmation(command)
                         : presenter.CaptureDispositionConfirmation(command), origin, eligible)
                     : command.ApplyRetention
                         ? await presenter.ReviewRetentionApplyAsync(command, origin, retainedAdmission, CancellationToken.None)
-                        : await presenter.ReviewDispositionAsync(command, origin, eligible, CancellationToken.None);
+                        : await presenter.ReviewDispositionAsync(command, origin,
+                            command.StopRunningWork ? retainedAdmission : eligible, CancellationToken.None);
             });
-            if (!eligible()) { return; }
+            if (!eligible() && !(command.Confirm && displayed && inputCurrent())) { return; }
             if (command.Confirm)
             {
                 ShowInformation(operation + (displayed ? " confirmed." : " unconfirmed."),
@@ -73,9 +96,9 @@ public sealed partial class MainViewModel
                     if (decision is null || !decision.IsCurrent()) { return; }
                     var target = (command.ApplyRetention ? "session retention-apply "
                         : command.StopRunningWork ? "session stop-and-delete " : "session disposition ")
-                        + command.SessionId.ToString("D") + " "
+                        + (useSelectedTarget ? "selected" : command.SessionId.ToString("D") + " "
                         + command.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
-                        + command.MetadataRevision.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        + command.MetadataRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
                     var reply = await SpeakExactQuestionAsync(decision.Readback,
                         () => eligible() && decision.IsCurrent(),
                         new("confirm " + target, "cancel " + target), CancellationToken.None);

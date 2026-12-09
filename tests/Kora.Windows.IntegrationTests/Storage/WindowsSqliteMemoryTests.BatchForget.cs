@@ -11,8 +11,10 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed partial class WindowsSqliteMemoryTests
 {
-    [WindowsFact]
-    public async Task ReviewedSelectedForgetReopensOnlyContentFreeNonReusableTombstonesAndPreservesUnselectedMemory()
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task ReviewedSelectedForgetReopensOnlyContentFreeNonReusableTombstonesAndPreservesUnselectedMemory(RequestOrigin origin)
     {
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
@@ -35,12 +37,12 @@ public sealed partial class WindowsSqliteMemoryTests
         {
             using var workflow = new MemoryBatchWorkflow(management);
             var list = await management.ExecuteAsync(new(MemoryCommandOperation.List, fixture.Request.SessionId.Value),
-                RequestOrigin.LocalUi, () => true, fixture.Token);
+                origin, () => true, fixture.Token);
             var selected = list.Memories.Where(row => row.Id == first.Id.Value || row.Id == second.Id.Value).ToArray();
-            var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, fixture.Request.SessionId, selected,
+            var review = await workflow.ReviewAsync(origin, MemoryBatchOperation.Forget, fixture.Request.SessionId, selected,
                 () => true, fixture.Token);
             review.Records.Should().HaveCount(2);
-            var result = await workflow.ConfirmAsync(review, () => true, fixture.Token);
+            var result = await workflow.ConfirmAsync(origin, review, () => true, fixture.Token);
             result.Items.Should().OnlyContain(item => item.State == MemoryBatchState.Succeeded
                 && item.ActionResult!.Record!.Candidate == null && item.ActionResult.Record.Receipt == null);
             review.Records.Should().BeEmpty();
@@ -88,11 +90,11 @@ public sealed partial class WindowsSqliteMemoryTests
             using var workflow = new MemoryBatchWorkflow(management);
             var list = await management.ExecuteAsync(new(MemoryCommandOperation.List, fixture.Request.SessionId.Value),
                 RequestOrigin.LocalUi, () => true, fixture.Token);
-            var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, fixture.Request.SessionId, list.Memories,
+            var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, fixture.Request.SessionId, list.Memories,
                 () => true, fixture.Token);
             if (commitFailure) { checkpoint.Commit = (_, _) => throw new IOException("required commit unavailable"); }
             else { checkpoint.Audit = (_, _) => throw new IOException("required audit unavailable"); }
-            var result = await workflow.ConfirmAsync(review, () => true, fixture.Token);
+            var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, fixture.Token);
             result.Items.Single().State.Should().Be(MemoryBatchState.Unavailable);
             result.Items.Single().ActionResult.Should().BeNull();
             review.Records.Should().BeEmpty();

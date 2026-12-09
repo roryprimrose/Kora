@@ -3,6 +3,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Memory;
 using Kora.Core.Auditing;
 using Kora.Core.Commands;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
 using Kora.Core.Voice;
@@ -16,10 +17,14 @@ public sealed partial class MainViewModel
 
     private sealed record SelectedMemoryChoice(MemoryCommand Command, RequestOrigin Origin,
         MemoryNumberedSnapshot? Snapshot, string Readback, Func<bool> IsCurrent, DateTimeOffset ExpiresUtc,
-        MemoryProfileCopyVoice? ProfileCopy, MemoryContextVoiceCapture? Context = null);
+        MemoryProfileCopyVoice? ProfileCopy, MemoryContextVoiceCapture? Context = null,
+        MemoryBatchVoiceChoice? Batch = null);
+
+    private sealed record MemoryBatchVoiceChoice(MemoryBatchWorkflow Workflow, MemoryBatchReview Review, Guid DecisionId);
 
     private MemoryNumberedSnapshot? memoryNumberedSnapshot;
     private SelectedMemoryChoice? selectedMemoryChoice;
+    private MemoryBatchWorkflow? selectedMemoryBatch;
     private bool memorySelectedBusy;
     private long memorySelectedRevision;
 
@@ -28,6 +33,8 @@ public sealed partial class MainViewModel
         Interlocked.Increment(ref memorySelectedRevision);
         memoryNumberedSnapshot = null;
         selectedMemoryChoice = null;
+        selectedMemoryBatch?.Dispose();
+        selectedMemoryBatch = null;
         ClearMemoryContextVoice();
         ClearMemoryProfileCopy();
         inspectedSelectedMemory = null;
@@ -76,6 +83,13 @@ public sealed partial class MainViewModel
             { throw new InvalidOperationException("Memory choices require current private original-user admission."); }
             if (command.CancelChoice)
             {
+                if (selectedMemoryChoice is { Batch: { } batch } pending)
+                {
+                    DecisionAnswer.Capture(batch.DecisionId, batch.Review.Session, pending.Snapshot!.ControlRevision,
+                        pending.Origin, false);
+                    batch.Workflow.Dispose();
+                    selectedMemoryBatch = null;
+                }
                 selectedMemoryChoice = null;
                 ClearMemoryContextVoice();
                 ClearMemoryProfileCopy();
@@ -86,10 +100,15 @@ public sealed partial class MainViewModel
             {
                 var choice = selectedMemoryChoice;
                 selectedMemoryChoice = null;
-                if (choice is null || choice.Origin != origin || !choice.IsCurrent()
+                if (choice is null || choice.Batch is null && choice.Origin != origin || !choice.IsCurrent()
                     || DateTimeOffset.UtcNow >= choice.ExpiresUtc)
                 { throw new InvalidOperationException("Request a fresh memory choice and complete its readback first."); }
                 bool Current() => admitted() && choice.IsCurrent() && DateTimeOffset.UtcNow < choice.ExpiresUtc;
+                if (choice.Batch is not null)
+                {
+                    await CompleteSelectedMemoryBatchAsync(choice, Current);
+                    return;
+                }
                 if (choice.Context is { } context)
                 {
                     await CompleteMemoryContextVoiceAsync(context, Current);
@@ -110,6 +129,8 @@ public sealed partial class MainViewModel
             }
 
             selectedMemoryChoice = null;
+            selectedMemoryBatch?.Dispose();
+            selectedMemoryBatch = null;
             ClearMemoryContextVoice();
             if (command.Question is not null)
             {
@@ -155,6 +176,27 @@ public sealed partial class MainViewModel
             }
 
             var snapshot = memoryNumberedSnapshot;
+            if (command.BatchRows.Count > 0)
+            {
+                if (snapshot is null || !snapshot.IsCurrent() || service.ControlRevision != snapshot.ControlRevision
+                    || command.BatchRows.Any(selectedNumber => selectedNumber < 1 || selectedNumber > snapshot.Rows.Count))
+                { throw new InvalidOperationException("The memory numbers have no current selected-conversation list."); }
+                bool BatchCurrent() => admitted() && ReferenceEquals(snapshot, memoryNumberedSnapshot)
+                    && snapshot.IsCurrent() && service.ControlRevision == snapshot.ControlRevision;
+                await service.ExecuteAsync(new(MemoryCommandOperation.List, snapshot.Selection.Target.Authority.SessionId.Value),
+                    origin, BatchCurrent, CancellationToken.None, exactSnapshot: snapshot.Rows.Select(item => item.Summary).ToArray());
+                var workflow = selectedMemoryBatch = new(service);
+                var operation = command.Operation == MemoryCommandOperation.Disable ? MemoryBatchOperation.Disable : MemoryBatchOperation.Forget;
+                var review = await workflow.ReviewAsync(origin, operation, snapshot.Selection.Target.Authority.SessionId,
+                    command.BatchRows.Select(selectedNumber => snapshot.Rows[selectedNumber - 1].Summary).ToArray(), BatchCurrent, CancellationToken.None);
+                var readback = snapshot.Selection.Readback + " " + operation + " "
+                    + command.BatchRows.Count.ToString(CultureInfo.InvariantCulture) + " selected Session memories."
+                    + " Applied in the requested order; stops at the first failure. Earlier changes stay applied. "
+                    + MemoryBatchPolicy.Disclosure(operation);
+                await ReviewSelectedMemoryChoiceAsync(command, origin, snapshot, readback, BatchCurrent,
+                    batch: new(workflow, review, Guid.NewGuid()));
+                return;
+            }
             var number = command.RowNumber!.Value;
             if (snapshot is null || !snapshot.IsCurrent() || service.ControlRevision != snapshot.ControlRevision
                 || number < 1 || number > snapshot.Rows.Count)
@@ -202,10 +244,11 @@ public sealed partial class MainViewModel
     }
 
     private async Task ReviewSelectedMemoryChoiceAsync(MemoryCommand exact, RequestOrigin origin,
-        MemoryNumberedSnapshot? snapshot, string readback, Func<bool> current, MemoryContextVoiceCapture? context = null)
+        MemoryNumberedSnapshot? snapshot, string readback, Func<bool> current, MemoryContextVoiceCapture? context = null,
+        MemoryBatchVoiceChoice? batch = null)
     {
         var choice = new SelectedMemoryChoice(exact, origin, snapshot, readback, current, DateTimeOffset.UtcNow.AddMinutes(2),
-            exact.ProfileCopy ? memoryProfileCopyVoice : null, context);
+            exact.ProfileCopy ? memoryProfileCopyVoice : null, context, batch);
         bool Current() => current() && DateTimeOffset.UtcNow < choice.ExpiresUtc;
         var text = readback + " Nothing has changed yet. Separately say confirm memory choice or cancel memory choice"
             + (exact.ProfileCopy ? " before the sixty-second copy review expires." : " within two minutes.");
@@ -217,6 +260,12 @@ public sealed partial class MainViewModel
         }
         if (!Current()) { throw new OperationCanceledException("Memory choice changed during readback."); }
         selectedMemoryChoice = reply == false ? null : choice;
+        if (reply == false && batch is not null)
+        {
+            DecisionAnswer.Capture(batch.DecisionId, batch.Review.Session, snapshot!.ControlRevision, origin, false);
+            batch.Workflow.Dispose();
+            selectedMemoryBatch = null;
+        }
         if (reply == false && exact.ProfileCopy) { ClearMemoryProfileCopy(); }
         if (reply == false && context is not null) { ClearMemoryContextVoice(); }
         Transcript = "Original-user memory choice; no model turn.";
@@ -227,6 +276,11 @@ public sealed partial class MainViewModel
             await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
             {
                 selectedMemoryChoice = null;
+                if (batch is not null)
+                {
+                    await CompleteSelectedMemoryBatchAsync(choice, Current);
+                    return;
+                }
                 if (context is not null)
                 {
                     await CompleteMemoryContextVoiceAsync(context, Current);
@@ -243,6 +297,36 @@ public sealed partial class MainViewModel
                 ClearSelectedMemoryChoice();
                 if (present) { ShowSelectedMemoryResult(result, readback); }
             });
+        }
+    }
+
+    private async Task CompleteSelectedMemoryBatchAsync(SelectedMemoryChoice choice, Func<bool> current)
+    {
+        var batch = choice.Batch!;
+        var snapshot = choice.Snapshot!;
+        var answer = DecisionAnswer.Capture(batch.DecisionId, batch.Review.Session, snapshot.ControlRevision, choice.Origin, true);
+        using var commit = HostActivity.BeginRoot(
+            new(new(Guid.NewGuid()), answer.SessionId, new(Guid.NewGuid()), answer.AnswerChannel),
+            HostActivityLayer.Application, HostOperation.Request, answer.Causes);
+        try
+        {
+            await memoryCommands!.ExecuteAsync(new(MemoryCommandOperation.List, answer.SessionId.Value), answer.AnswerChannel,
+                current, CancellationToken.None, exactSnapshot: snapshot.Rows.Select(row => row.Summary).ToArray());
+            var outcome = await batch.Workflow.ConfirmAsync(answer.AnswerChannel, batch.Review, current, CancellationToken.None);
+            commit.Complete(outcome.StoppedBy is null ? HostOperationOutcome.Completed : HostOperationOutcome.Unknown);
+            var present = current();
+            ClearSelectedMemoryChoice();
+            if (!present) { return; }
+            Transcript = "Original-user memory management; no model turn.";
+            ShowInformation("Memory sequence " + (outcome.StoppedBy is null ? "completed." : "stopped."),
+                choice.Readback + "\n" + string.Join("\n", outcome.Items.Select((item, index) =>
+                    "Selected item " + (index + 1).ToString(CultureInfo.InvariantCulture) + ": " + item.State + "."))
+                + (outcome.StoppedBy is { } stopped ? "\nSequence stopped: " + stopped + "." : ""));
+        }
+        catch (Exception exception)
+        {
+            commit.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            throw;
         }
     }
 

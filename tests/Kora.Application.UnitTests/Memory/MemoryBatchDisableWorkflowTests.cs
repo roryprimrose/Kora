@@ -1,6 +1,8 @@
-﻿using AwesomeAssertions;
+﻿using System.Diagnostics;
+using AwesomeAssertions;
 using Kora.Application.Memory;
 using Kora.Core.Commands;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
 using MemoryBatchDisableWorkflow = Kora.Application.Memory.MemoryBatchWorkflow;
@@ -10,9 +12,63 @@ using IMemoryBatchDisableActions = Kora.Application.Memory.IMemoryBatchActions;
 
 namespace Kora.Application.UnitTests.Memory;
 
-public sealed class MemoryBatchDisableWorkflowTests
+[Collection("Host tracing")]
+public sealed class MemoryBatchDisableWorkflowTests : IDisposable
 {
+    private readonly ActivityListener listener = new()
+    {
+        ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+        Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+    };
+
+    public MemoryBatchDisableWorkflowTests() => ActivitySource.AddActivityListener(listener);
+    public void Dispose() => listener.Dispose();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task SequentialFailuresPreserveTheTruthfulChannelForEveryInspectedAndAttemptedItem(RequestOrigin origin)
+    {
+        var actions = new Actions { FailAt = 1, Failure = new(MemoryOutcome.Denied, MemoryReason.AuthorityClosed) };
+        using var root = HostActivity.BeginRoot(HostRequest.Create(origin), HostActivityLayer.Application, HostOperation.Request);
+        using var workflow = new MemoryBatchDisableWorkflow(actions);
+        var selection = actions.Selection.Reverse().ToArray();
+        var review = await workflow.ReviewAsync(origin, actions.Session, selection, () => true, Token);
+        var outcome = await workflow.ConfirmAsync(origin, review, () => true, Token);
+        outcome.Items.Select(item => item.Id).Should().Equal(selection.Select(row => row.Id));
+        outcome.Items.Select(item => item.State).Should().Equal(MemoryBatchDisableState.Succeeded,
+            MemoryBatchDisableState.Unavailable, MemoryBatchDisableState.NotAttempted);
+        actions.InspectionOrigins.Should().HaveCount(6).And.OnlyContain(value => value == origin);
+        actions.ApplyOrigins.Should().Equal(origin, origin);
+        actions.Disabled.Should().Equal(selection[0].Id);
+    }
+
+    [Theory]
+    [InlineData("host")]
+    [InlineData("undefined")]
+    [InlineData("mismatch")]
+    [InlineData("invocation")]
+    [InlineData("stopped")]
+    public async Task NonUserOrRelabelledAuthorityCannotInspectOrConfirmASequence(string fault)
+    {
+        var actions = new Actions();
+        using var workflow = new MemoryBatchDisableWorkflow(actions);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
+        var origin = fault is "host" ? RequestOrigin.HostSystem : fault is "undefined" ? (RequestOrigin)99 : RequestOrigin.LocalUi;
+        var request = new HostRequest(new(Guid.NewGuid()), actions.Session, new(Guid.NewGuid()),
+            fault is "mismatch" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi,
+            fault is "invocation" ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        if (fault is "stopped") { root.Activity!.Stop(); }
+        var inspectCount = actions.Inspections.Count;
+        var confirm = () => workflow.ConfirmAsync(origin, review, () => true, Token);
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        var anotherReview = () => workflow.ReviewAsync(origin, actions.Session, actions.Selection, () => true, Token);
+        await anotherReview.Should().ThrowAsync<InvalidOperationException>();
+        actions.Inspections.Should().HaveCount(inspectCount);
+        actions.Disabled.Should().BeEmpty();
+    }
 
     [Fact]
     public async Task ReviewShowsEveryExactRecordThenConfirmationDisablesOnlyTheSelectedSubsetOnce()
@@ -20,11 +76,11 @@ public sealed class MemoryBatchDisableWorkflowTests
         var actions = new Actions();
         using var workflow = new MemoryBatchDisableWorkflow(actions);
         var selection = actions.Selection.Take(2).Reverse().ToArray();
-        var review = await workflow.ReviewAsync(actions.Session, selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, selection, () => true, Token);
         review.Records.Select(record => record.Id.Value).Should().Equal(selection.Select(row => row.Id));
         review.Records.Should().OnlyContain(record => record.Candidate != null);
         actions.Disabled.Should().BeEmpty();
-        var outcome = await workflow.ConfirmAsync(review, () => true, Token);
+        var outcome = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         outcome.Items.Select(item => item.Id).Should().Equal(selection.Select(row => row.Id));
         outcome.Items.Should().OnlyContain(item => item.State == MemoryBatchDisableState.Succeeded);
         outcome.StoppedBy.Should().BeNull();
@@ -32,7 +88,7 @@ public sealed class MemoryBatchDisableWorkflowTests
         actions.Disabled.Should().Equal(selection.Select(row => row.Id));
         actions.Inspections.Should().HaveCount(4);
         actions.Rows.Values.Count(record => record.Retention == MemoryRetentionState.Enabled).Should().Be(1);
-        var retry = () => workflow.ConfirmAsync(review, () => true, Token);
+        var retry = () => workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         await retry.Should().ThrowAsync<InvalidOperationException>();
         actions.Disabled.Should().HaveCount(2);
         MemoryBatchDisableOutcome.Disclosure.Should().Contain("not atomic-all").And.Contain("cannot be rolled back");
@@ -66,7 +122,7 @@ public sealed class MemoryBatchDisableWorkflowTests
             "capacity" => Enumerable.Repeat(row, MemoryPolicy.MaximumEntries + 1).ToArray(),
             _ => throw new InvalidOperationException(),
         };
-        var act = () => workflow.ReviewAsync(actions.Session, selection, () => true, Token);
+        var act = () => workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, selection, () => true, Token);
         await act.Should().ThrowAsync<InvalidDataException>();
         actions.Inspections.Should().BeEmpty();
         actions.Disabled.Should().BeEmpty();
@@ -101,7 +157,7 @@ public sealed class MemoryBatchDisableWorkflowTests
             _ => throw new InvalidOperationException(),
         };
         using var workflow = new MemoryBatchDisableWorkflow(actions);
-        var act = () => workflow.ReviewAsync(actions.Session, selection, () => true, Token);
+        var act = () => workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, selection, () => true, Token);
         await act.Should().ThrowAsync<InvalidDataException>();
         actions.Disabled.Should().BeEmpty();
     }
@@ -113,14 +169,14 @@ public sealed class MemoryBatchDisableWorkflowTests
     {
         var actions = new Actions();
         using var workflow = new MemoryBatchDisableWorkflow(actions);
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
         var row = review.Records[1];
         actions.Rows[row.Id.Value] = row with
         {
             Revision = sameRevision ? row.Revision : new(row.Revision.Value + 1),
             Candidate = new(MemoryContentClass.Decision, "changed after review"),
         };
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items.Select(item => item.State).Should().Equal(MemoryBatchDisableState.NotAttempted,
             MemoryBatchDisableState.Conflict, MemoryBatchDisableState.NotAttempted);
         actions.Disabled.Should().BeEmpty();
@@ -138,8 +194,8 @@ public sealed class MemoryBatchDisableWorkflowTests
     {
         var actions = new Actions { Failure = new(outcome, MemoryReason.StateMismatch), FailAt = 1 };
         using var workflow = new MemoryBatchDisableWorkflow(actions);
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => true, Token);
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items.Select(item => item.State.ToString()).Should().Equal("Succeeded", expected, "NotAttempted");
         actions.Attempts.Should().Be(2);
         actions.Disabled.Should().ContainSingle();
@@ -159,14 +215,14 @@ public sealed class MemoryBatchDisableWorkflowTests
     {
         var actions = new Actions();
         using var workflow = new MemoryBatchDisableWorkflow(actions);
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
         if (fault is "read") { actions.OnInspect = () => throw new IOException("read unavailable"); }
         else
         {
             actions.FailAt = 1;
             actions.Fault = fault;
         }
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         var index = fault is "read" ? 0 : 1;
         result.Items[index].State.Should().Be(MemoryBatchDisableState.Unavailable);
         result.Items.Skip(index + 1).Should().OnlyContain(item => item.State == MemoryBatchDisableState.NotAttempted);
@@ -188,7 +244,7 @@ public sealed class MemoryBatchDisableWorkflowTests
         using var workflow = new MemoryBatchDisableWorkflow(actions);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var admitted = true;
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => admitted, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => admitted, Token);
         if (fault is "cancel-before") { await cancellation.CancelAsync(); }
         else
         {
@@ -204,7 +260,7 @@ public sealed class MemoryBatchDisableWorkflowTests
                 }
             };
         }
-        var result = await workflow.ConfirmAsync(review, () => true, cancellation.Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, cancellation.Token);
         if (fault is "cancel-before")
         {
             result.Items.Select(item => item.State).Should().Equal(MemoryBatchDisableState.Cancelled,
@@ -231,14 +287,14 @@ public sealed class MemoryBatchDisableWorkflowTests
         var actions = new Actions();
         using var workflow = new MemoryBatchDisableWorkflow(actions);
         using var other = new MemoryBatchDisableWorkflow(actions);
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
         switch (fault)
         {
             case "retire": workflow.Retire(); break;
-            case "reselect": await workflow.ReviewAsync(actions.Session, actions.Selection.Take(1).ToArray(), () => true, Token); break;
+            case "reselect": await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection.Take(1).ToArray(), () => true, Token); break;
             case "dispose": workflow.Dispose(); break;
         }
-        var act = () => (fault is "other-owner" ? other : workflow).ConfirmAsync(review, () => true, Token);
+        var act = () => (fault is "other-owner" ? other : workflow).ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         await act.Should().ThrowAsync<InvalidOperationException>();
         actions.Disabled.Should().BeEmpty();
     }
@@ -249,9 +305,9 @@ public sealed class MemoryBatchDisableWorkflowTests
         var actions = new Actions();
         using var workflow = new MemoryBatchDisableWorkflow(actions);
         var admitted = true;
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => admitted, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => admitted, Token);
         admitted = false;
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items[0].State.Should().Be(MemoryBatchDisableState.Unavailable);
         result.StoppedBy.Should().Be(MemoryBatchDisableState.Unavailable);
         actions.Disabled.Should().BeEmpty();
@@ -263,9 +319,9 @@ public sealed class MemoryBatchDisableWorkflowTests
         var actions = new Actions();
         using var workflow = new MemoryBatchDisableWorkflow(actions);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => true, cancellation.Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, cancellation.Token);
         await cancellation.CancelAsync();
-        var outcome = await workflow.ConfirmAsync(review, () => true, Token);
+        var outcome = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         outcome.Items[0].State.Should().Be(MemoryBatchDisableState.Unavailable);
         actions.Disabled.Should().BeEmpty();
     }
@@ -291,7 +347,7 @@ public sealed class MemoryBatchDisableWorkflowTests
                 case "cancel": cancellation.Cancel(); break;
             }
         };
-        var act = () => workflow.ReviewAsync(actions.Session, actions.Selection, () => admitted, cancellation.Token);
+        var act = () => workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => admitted, cancellation.Token);
         if (fault is "cancel") { await act.Should().ThrowAsync<OperationCanceledException>(); }
         else { await act.Should().ThrowAsync<InvalidOperationException>(); }
         actions.Inspections.Should().ContainSingle();
@@ -308,7 +364,7 @@ public sealed class MemoryBatchDisableWorkflowTests
         if (exhausted) { actions.Rows[row.Id.Value] = row with { Revision = new(long.MaxValue) }; }
         else { actions.ReturnNull = true; }
         using var workflow = new MemoryBatchDisableWorkflow(actions);
-        var act = () => workflow.ReviewAsync(actions.Session, actions.Selection, () => true, Token);
+        var act = () => workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
         await act.Should().ThrowAsync<InvalidDataException>();
         actions.Disabled.Should().BeEmpty();
     }
@@ -318,7 +374,7 @@ public sealed class MemoryBatchDisableWorkflowTests
     {
         var actions = new Actions();
         using var workflow = new MemoryBatchDisableWorkflow(actions);
-        var review = await workflow.ReviewAsync(actions.Session, actions.Selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         actions.PendingDisable = () =>
@@ -326,10 +382,10 @@ public sealed class MemoryBatchDisableWorkflowTests
             entered.SetResult();
             return released.Task;
         };
-        var applying = workflow.ConfirmAsync(review, () => true, Token);
+        var applying = workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         await entered.Task.WaitAsync(Token);
-        var anotherReview = () => workflow.ReviewAsync(actions.Session, actions.Selection, () => true, Token);
-        var anotherConfirm = () => workflow.ConfirmAsync(review, () => true, Token);
+        var anotherReview = () => workflow.ReviewAsync(RequestOrigin.LocalUi, actions.Session, actions.Selection, () => true, Token);
+        var anotherConfirm = () => workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         try
         {
             await anotherReview.Should().ThrowAsync<InvalidOperationException>();
@@ -350,6 +406,8 @@ public sealed class MemoryBatchDisableWorkflowTests
         internal HostId<SessionIdentity> Session { get; } = new(Guid.NewGuid());
         internal Dictionary<Guid, MemoryRecord> Rows { get; } = [];
         internal List<Guid> Inspections { get; } = [];
+        internal List<RequestOrigin> InspectionOrigins { get; } = [];
+        internal List<RequestOrigin> ApplyOrigins { get; } = [];
         internal List<Guid> Disabled { get; } = [];
         internal int Attempts { get; private set; }
         internal int FailAt { get; set; } = -1;
@@ -379,9 +437,10 @@ public sealed class MemoryBatchDisableWorkflowTests
             }
         }
 
-        public Task<MemoryRecord> InspectAsync(HostId<SessionIdentity> session, MemorySummary selection,
+        public Task<MemoryRecord> InspectAsync(RequestOrigin origin, HostId<SessionIdentity> session, MemorySummary selection,
             Func<bool> admitted, CancellationToken token)
         {
+            InspectionOrigins.Add(origin);
             session.Should().Be(Session);
             token.ThrowIfCancellationRequested();
             admitted().Should().BeTrue();
@@ -390,9 +449,10 @@ public sealed class MemoryBatchDisableWorkflowTests
             return Task.FromResult(ReturnNull ? null! : Rows[selection.Id]);
         }
 
-        public async Task ApplyAsync(MemoryBatchOperation operation, HostId<SessionIdentity> session, MemoryRecord record, Func<bool> admitted,
+        public async Task ApplyAsync(RequestOrigin origin, MemoryBatchOperation operation, HostId<SessionIdentity> session, MemoryRecord record, Func<bool> admitted,
             Action<MemoryResult> completed, CancellationToken token)
         {
+            ApplyOrigins.Add(origin);
             operation.Should().Be(Operation);
             session.Should().Be(Session);
             token.ThrowIfCancellationRequested();

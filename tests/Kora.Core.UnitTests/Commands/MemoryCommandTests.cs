@@ -12,6 +12,40 @@ public sealed class MemoryCommandTests
     private const string Target = Session + " " + Memory + " 4";
 
     [Theory]
+    [InlineData("Nova, memory disable 3,1", MemoryCommandOperation.Disable)]
+    [InlineData("memory forget 3,1", MemoryCommandOperation.Forget)]
+    public void BatchSelectorsPreserveTheExplicitOrderWithoutResolvingAuthority(string text, MemoryCommandOperation operation)
+    {
+        var command = MemoryCommand.Parse(text, "Nova")!;
+        command.Operation.Should().Be(operation);
+        command.BatchRows.Should().Equal(3, 1);
+        command.IsSelectedChoice.Should().BeTrue();
+        command.RowNumber.Should().BeNull();
+        command.SessionId.Should().BeNull();
+        command.MemoryId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("memory disable 1,1")]
+    [InlineData("memory forget 0,1")]
+    [InlineData("memory disable -1,2")]
+    [InlineData("memory forget +1,2")]
+    [InlineData("memory disable 1,")]
+    [InlineData("memory forget ,1")]
+    [InlineData("memory disable 1, 2")]
+    [InlineData("memory forget 999999999999,2")]
+    [InlineData("memory disable 1,2 extra")]
+    [InlineData("memory forget 1,2 \"value\"")]
+    [InlineData("memory admit 1,2")]
+    public void BatchSelectorsRejectAmbiguousSelections(string input) =>
+        MemoryCommand.Parse(input, "Kora")!.Operation.Should().Be(MemoryCommandOperation.Invalid);
+
+    [Fact]
+    public void BatchSelectorsRejectMoreThanTheMemoryIdentityLimit() =>
+        MemoryCommand.Parse("memory disable " + string.Join(",", Enumerable.Range(1, MemoryPolicy.MaximumEntries + 1)), "Kora")!
+            .Operation.Should().Be(MemoryCommandOperation.Invalid);
+
+    [Theory]
     [InlineData("Nova, memory answer 1,3 question Explain this decision.", true)]
     [InlineData("memory answer 1,3 question Explain this decision.", false)]
     public void MemoryAnswerKeepsOnlyNumberedSelectorsAndQuestion(string input, bool activated)

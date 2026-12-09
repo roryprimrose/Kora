@@ -91,15 +91,18 @@ public sealed partial class MainViewModel
             var resultSource = completed ? target.CaptureAdmission() : null;
             await CompleteAuditAsync(audit, completed ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Denied);
             auditConfirmed = true;
-            if (!completed) { return; }
+            if (result is null) { return; }
             Transcript = $"The {displayName} command ran, but its source changed. Check {displayName} for the current state.";
-            if (!Focused() || !resultSource!()) { return; }
+            // List Cancel/Clear can reload their own page; their count-free completion carries no page content.
+            var listReset = !allWork && result.Count is null
+                && action is SessionMetadataSearchVoiceCommand.Operation.Cancel or SessionMetadataSearchVoiceCommand.Operation.Clear;
+            if (!Focused() || !listReset && !resultSource!()) { return; }
             var summary = (allWork ? "All work metadata command completed." : $"{displayName} command completed.")
-                + (result!.Count is { } count ? (allWork ? " This page: " : " Sessions on this page: ")
+                + (result.Count is { } count ? (allWork ? " This page: " : " Sessions on this page: ")
                     + count.ToString(CultureInfo.InvariantCulture) + (allWork ? " groups." : ".") : string.Empty)
                 + " Query text, names and result content remain on screen.";
             if (result.Count is not null)
-            { await SpeakExactQuestionAsync(summary, () => Focused() && resultSource(), CancellationToken.None); }
+            { await SpeakExactQuestionAsync(summary, () => Focused() && resultSource!(), CancellationToken.None); }
             Transcript = summary;
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException

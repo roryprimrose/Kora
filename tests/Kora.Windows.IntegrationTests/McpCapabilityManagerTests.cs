@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Diagnostics;
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -151,6 +152,7 @@ public sealed class McpCapabilityManagerTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
+            using var listener = Listen();
             var owner = new Window();
             owner.Show();
             try
@@ -195,6 +197,7 @@ public sealed class McpCapabilityManagerTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
+            using var listener = Listen();
             var owner = new Window();
             owner.Show();
             try
@@ -266,6 +269,17 @@ public sealed class McpCapabilityManagerTests
 
     private static void Click(Control dialog, string text) => dialog.GetLogicalDescendants().OfType<Button>()
         .Single(button => Equals(button.Content, text)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static ActivityListener Listen()
+    {
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = static source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
+    }
 
     private static McpCapabilityInventory Inventory()
     {

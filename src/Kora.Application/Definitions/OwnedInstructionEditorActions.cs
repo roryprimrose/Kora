@@ -69,6 +69,7 @@ public sealed partial class OwnedInstructionEditorActions(
             { return new InstructionWriteResult(false, false, false, expected); }
             admitted.ThrowIfCancellationRequested();
             await admission.Publish(request, session, current, static () => true, admitted, answer).ConfigureAwait(false);
+            using var commit = answer?.BeginCommit();
             var audit = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                 replacement is null ? Kind == ArtifactKind.Instruction ? "definition.instruction.delete" : "definition.prompt.delete"
                     : Kind == ArtifactKind.Instruction ? "definition.instruction.save" : "definition.prompt.save",
@@ -91,6 +92,7 @@ public sealed partial class OwnedInstructionEditorActions(
                 if (result.Conflict) { HoldRevision(name); }
                 auditLog.Write(audit.WithOutcome(result.Conflict ? SecurityAuditOutcome.Failed : SecurityAuditOutcome.Succeeded,
                     result.Conflict ? "base-conflict" : null));
+                commit?.Complete(result.Conflict ? Kora.Core.Diagnostics.HostOperationOutcome.Failed : Kora.Core.Diagnostics.HostOperationOutcome.Completed);
                 return result;
             }
             catch (Exception exception)
@@ -98,6 +100,8 @@ public sealed partial class OwnedInstructionEditorActions(
                 catalogue.Update(items => items.Select(item => Matches(item, name)
                     ? item with { IsUseEnabled = false } : item).ToArray());
                 var observed = publicationObserved || exception is InstructionPublicationUnconfirmedException;
+                commit?.Complete(observed ? Kora.Core.Diagnostics.HostOperationOutcome.Unknown
+                    : exception is OperationCanceledException ? Kora.Core.Diagnostics.HostOperationOutcome.Cancelled : Kora.Core.Diagnostics.HostOperationOutcome.Failed);
                 auditLog.Write(audit.WithOutcome(observed ? SecurityAuditOutcome.Unknown
                     : exception is OperationCanceledException ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed,
                     observed ? "publication-observed-unconfirmed" : "publication-not-confirmed"));

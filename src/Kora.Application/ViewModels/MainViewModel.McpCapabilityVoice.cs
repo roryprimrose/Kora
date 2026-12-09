@@ -11,7 +11,10 @@ public sealed partial class MainViewModel
     public sealed record McpCapabilityVoiceTarget(Func<bool> IsCurrent,
         Action<IReadOnlyList<int>, bool> Edit, Func<string> Readback,
         Action<Func<bool>> ReadbackCompleted, Func<bool> CanConfirm,
-        Action<IInstructionMutationReview.Answer> Confirm);
+        Action<IInstructionMutationReview.Answer> Confirm)
+    {
+        public Func<IInstructionMutationReview.Review>? ReviewBinding { get; init; }
+    }
 
     private McpCapabilityVoiceTarget? mcpCapabilityVoiceTarget;
     private bool mcpCapabilityVoiceBusy;
@@ -68,7 +71,8 @@ public sealed partial class MainViewModel
             {
                 if (!target!.CanConfirm()) { Transcript = refused; return; }
                 // The answer outlives the editor, but never its admitted input or channel.
-                var answer = IInstructionMutationReview.Answer.Capture(true, () => channel()
+                var review = target.ReviewBinding?.Invoke() ?? new IInstructionMutationReview.Review();
+                var answer = review.Capture(true, () => channel()
                     && (origin != RequestOrigin.ActivatedVoice || generation == voiceRecognition.Generation));
                 if (!Current() || !target.CanConfirm()) { Transcript = refused; return; }
                 target.Confirm(answer);

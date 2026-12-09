@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 
+using Kora.Application.Hosting;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 
@@ -7,6 +8,24 @@ namespace Kora;
 
 internal sealed partial class SessionsWindowController
 {
+    public ISessionQueueCancellationReviewPresenter.QueueCancellationDecision? CaptureQueueCancellationDecision(RequestOrigin origin)
+    {
+        var state = model;
+        var owner = ManagementOwner;
+        var epoch = Volatile.Read(ref dispositionOwnerEpoch);
+        if (state is null || owner is null || !state.CanConfirmPendingCancellation) { return null; }
+        var decision = state.CaptureQueueCancellationDecision(origin);
+        if (decision is null) { return null; }
+        bool Current() => !disposed && ReferenceEquals(model, state) && ReferenceEquals(ManagementOwner, owner)
+            && Volatile.Read(ref dispositionOwnerOpen) == 1 && Volatile.Read(ref dispositionOwnerEpoch) == epoch
+            && main.CanRevealPrivatePresentation && decision.IsCurrent();
+        return decision with
+        {
+            IsCurrent = Current,
+            Execute = (confirm, origin, admitted, token) => decision.Execute(confirm, origin, () => admitted() && Current(), token),
+        };
+    }
+
     public async Task<bool> PrepareQueueCancellationAsync(SessionQueueCancellationReviewCommand command, RequestOrigin origin,
         Func<bool> admitted, CancellationToken token)
     {

@@ -13,6 +13,37 @@ public sealed class SessionQueueCancellationReviewCommandTests
     private const string TaskId = "bcdef012-3456-7890-abcd-012345678901";
     private const string Prefix = "session queue cancellation review ";
 
+    [Theory]
+    [InlineData("selected 2,1")]
+    [InlineData("selected 0")]
+    [InlineData("selected 11")]
+    [InlineData("selected 01")]
+    [InlineData("selected 1,1")]
+    [InlineData("selected 1,")]
+    [InlineData("selected one")]
+    public void SelectedSubsetUsesOnlyUniqueCanonicalBoundedNumbers(string tail)
+    {
+        var command = SessionQueueCancellationReviewCommand.Parse(Prefix + tail, "Kora")!;
+        if (tail is "selected 2,1")
+        {
+            command.Error.Should().BeNull();
+            command.SelectedNumbers.Should().Equal(2, 1);
+            command.TaskIds.Should().BeEmpty();
+        }
+        else { command.Error.Should().NotBeNull(); }
+    }
+
+    [Theory]
+    [InlineData("confirm", true)]
+    [InlineData("discard", false)]
+    public void DecisionAddressesOnlyCurrentNativeReview(string text, bool confirm)
+    {
+        var command = SessionQueueCancellationReviewCommand.Parse("Nova, session queue cancellation " + text, "Nova")!;
+        command.Error.Should().BeNull();
+        command.Confirm.Should().Be(confirm);
+        command.SessionId.Should().BeEmpty();
+    }
+
     [Fact]
     public void EveryBoundedSubsetAndInputOrderIsPreservedForLaterAuthoritativeResolution()
     {

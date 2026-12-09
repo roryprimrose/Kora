@@ -439,7 +439,8 @@ internal sealed partial class SessionsViewModel
     private async Task RunConversationAsync(Func<Kora.Core.Storage.SessionWorkspaceEntry, Func<bool>, Task> operation,
         bool submission = false, bool sourceRead = false, long? searchDetailEpoch = null,
         RequestOrigin origin = RequestOrigin.LocalUi, bool replyOperation = false, bool requireOriginalInput = false,
-        Kora.Application.Presentation.DetailsOfferRequest? detailsOffer = null)
+        Kora.Application.Presentation.DetailsOfferRequest? detailsOffer = null,
+        IEnumerable<System.Diagnostics.ActivityLink>? activityLinks = null)
     {
         if (!CanReadConversation) { return; }
         if (replyOperation || requireOriginalInput)
@@ -465,7 +466,7 @@ internal sealed partial class SessionsViewModel
             new(Guid.NewGuid()), origin) : detailsOffer.PresentationRequest
                 ?? throw new InvalidOperationException("The exact Details offer has no admitted presentation control.");
         using var activity = HostActivity.BeginRoot(presentationRequest, HostActivityLayer.Desktop, HostOperation.Request,
-            detailsOffer?.Causes);
+            activityLinks ?? detailsOffer?.Causes);
         try
         {
             if (submission && assistantReply && !replyOperation)

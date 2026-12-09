@@ -7,6 +7,18 @@ namespace Kora.Application.Tools;
 public sealed record CustomizationDiscoveryCommand(string Request)
 {
     public const string Phrase = "discover customizations";
+    private const string DiscoveryPrefix = "discovery ";
+    private static readonly (string Phrase, string Action)[] Actions =
+    [
+        ("refresh sources", "Sources"), ("skill mode", "SkillMode"), ("agent mode", "AgentMode"),
+        ("targets", "Targets"), ("next targets", "NextTargets"), ("review", "Review"),
+        ("confirm", "Confirm"), ("read skill", "ReadSkillByVoice"), ("enable skill", "EnableSkill"),
+        ("review invocation", "PrepareSkill"), ("confirm invocation", "InvokeSkill"), ("close", "Close"),
+    ];
+
+    public static IReadOnlyList<string> FixedPhrases { get; } =
+        Array.AsReadOnly(new[] { Phrase }.Concat(Actions.Select(action => DiscoveryPrefix + action.Phrase)).ToArray());
+
     public string Action { get; init; } = "Open";
     public ImmutableArray<int> Choices { get; init; } = [];
 
@@ -15,25 +27,11 @@ public sealed record CustomizationDiscoveryCommand(string Request)
         if (string.IsNullOrWhiteSpace(input)) { return null; }
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input, assistantName);
         if (string.Equals(text, Phrase, StringComparison.OrdinalIgnoreCase)) { return new(string.Empty); }
-        if (text.StartsWith("discovery ", StringComparison.OrdinalIgnoreCase))
+        if (text.StartsWith(DiscoveryPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            var action = text["discovery ".Length..];
-            var fixedAction = action.ToLowerInvariant() switch
-            {
-                "refresh sources" => "Sources",
-                "skill mode" => "SkillMode",
-                "agent mode" => "AgentMode",
-                "targets" => "Targets",
-                "next targets" => "NextTargets",
-                "review" => "Review",
-                "confirm" => "Confirm",
-                "read skill" => "ReadSkillByVoice",
-                "enable skill" => "EnableSkill",
-                "review invocation" => "PrepareSkill",
-                "confirm invocation" => "InvokeSkill",
-                "close" => "Close",
-                _ => null,
-            };
+            var action = text[DiscoveryPrefix.Length..];
+            var normalized = action.ToLowerInvariant();
+            var fixedAction = Actions.FirstOrDefault(item => string.Equals(item.Phrase, normalized, StringComparison.Ordinal)).Action;
             if (fixedAction is not null) { return new(string.Empty) { Action = fixedAction }; }
             var choose = action.StartsWith("choose ", StringComparison.OrdinalIgnoreCase);
             var target = action.StartsWith("target ", StringComparison.OrdinalIgnoreCase);

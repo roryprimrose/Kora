@@ -292,8 +292,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         VoiceCaptureTimingConfigurationService? voiceCaptureTimingConfiguration = null,
         DetailPresentationConfigurationService? detailPresentationConfiguration = null,
         QuietHoursConfigurationService? quietHoursConfiguration = null,
-        MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null)
+        MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null,
+        Kora.Application.Catalogues.NaturalLanguageActionMapper? naturalLanguageActions = null)
     {
+        this.naturalLanguageActions = naturalLanguageActions;
         this.commandCatalog = commandCatalog;
         this.commandRouter = commandRouter;
         this.artifactCatalogue = artifactCatalogue;
@@ -3723,6 +3725,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         Interlocked.CompareExchange(ref pushToTalkCall, null, manualInput.PushToTalkCall);
         ApplicationLog.VoiceDispatchGate(logger, eventArgs.Generation, "Admitted");
+        var interpretedReply = ArtifactCommandRouter.RemoveActivationPrefix(eventArgs.Transcript, AssistantName).Trim();
+        if (!InterpretationReplies.Contains(interpretedReply, StringComparer.OrdinalIgnoreCase)) { interpretedRequest = null; }
         IsListening = voiceRecognition.IsListening;
         if (IsSpeechInterruptionCommand(eventArgs.Transcript)
             && (speechInput?.Playback is not null || retainedAnswerSpeech is not null))
@@ -3856,6 +3860,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
+        if (await TryHandleInterpretationReplyAsync(spokenText, initiator)) { return; }
         if (DetailCopyVoiceCommand.Parse(spokenText, AssistantName) is { } detailCopy)
         {
             await ExecuteDetailCopyVoiceAsync(detailCopy, CaptureDetailCopyVoiceInput(spokenText, initiator));
@@ -4684,7 +4689,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             return;
         }
         await RunTranscriptOperationAsync(origin,
-            () => RouteTranscriptAsync(spokenText, confidence, initiator, speechRevision, editorTarget, manualInput));
+            () => RouteTranscriptAsync(spokenText, confidence, initiator, speechRevision, editorTarget, manualInput, foregroundTarget));
     }
 
     private void BeginTranscriptPresentation(string spokenText, float confidence, SecurityAuditInitiator initiator)
@@ -4703,7 +4708,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         float confidence,
         SecurityAuditInitiator initiator,
         long speechRevision, Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
-        ManualCallInput? originalInput = null)
+        ManualCallInput? originalInput = null, ForegroundConversationTarget? foregroundTarget = null)
     {
         if (await TryRouteStopAllWorkAsync(spokenText, confidence, initiator, originalInput)) { return; }
         if (InputDeviceCommand.Parse(spokenText, AssistantName) is { } inputCommand)
@@ -4786,6 +4791,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         if (!match.IsMatch || match.Command is null)
         {
+            if (await TryInterpretVoiceAsync(spokenText, initiator, originalInput, foregroundTarget)) { return; }
             // A chat sends unrecognized "Kora, ..." text to its own session instead of routing it elsewhere.
             if (ReleaseChatCommandAsMessage()) { return; }
             if (await TryRouteSessionRequestAsync(spokenText, initiator, originalInput)) { return; }
@@ -5796,6 +5802,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(DetailCopyVoiceCommand.FixedPhrases)
             .Concat(ModelMemoryProposalVoiceCommand.FixedPhrases)
             .Concat(ProviderHandoffVoiceCommand.FixedPhrases)
+            .Concat(InterpretationReplies)
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(ExceptionReportVoiceCommand.FixedPhrases)

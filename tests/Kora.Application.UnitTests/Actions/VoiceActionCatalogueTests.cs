@@ -24,6 +24,32 @@ namespace Kora.Application.UnitTests.Catalogues;
 
 public sealed class VoiceActionCatalogueTests
 {
+    [Fact]
+    public void Mapping_projection_excludes_authority_and_only_renders_complete_existing_review_aliases()
+    {
+        var aliases = VoiceActionCatalogue.MappingAliases;
+        aliases.Should().NotBeEmpty().And.OnlyHaveUniqueItems();
+        aliases.Should().Contain(new VoiceActionCatalogue.MappingAlias("presentation.find", "find next match"));
+        aliases.Should().NotContain(item => item.Alias.Contains("confirm", StringComparison.OrdinalIgnoreCase)
+            || item.Alias.Contains("cancel", StringComparison.OrdinalIgnoreCase)
+            || item.ActionId.StartsWith("approvals.", StringComparison.Ordinal)
+            || item.ActionId.StartsWith("decisions.", StringComparison.Ordinal)
+            || item.ActionId.StartsWith("questions.", StringComparison.Ordinal)
+            || item.ActionId.StartsWith("providers.", StringComparison.Ordinal)
+            || item.ActionId.StartsWith("session_metadata.", StringComparison.Ordinal));
+        foreach (var alias in aliases)
+        {
+            VoiceActionCatalogue.Descriptors.Single(item => string.Equals(item.Id, alias.ActionId, StringComparison.Ordinal))
+                .Aliases.Should().Contain(alias.Alias);
+            VoiceActionCatalogue.IsMappingAlias(alias.ActionId, alias.Alias).Should().BeTrue();
+        }
+        VoiceActionCatalogue.IsMappingAlias("presentation.find", "find text").Should().BeFalse();
+        VoiceActionCatalogue.IsMappingAlias("presentation.find", "not a find command").Should().BeFalse();
+        VoiceActionCatalogue.IsMappingAlias("settings.propose_change", "confirm response mode change").Should().BeFalse();
+        VoiceActionCatalogue.IsMappingAlias("decisions.answer", "approve once").Should().BeFalse();
+        VoiceActionCatalogue.IsMappingAlias("unknown", "find next match").Should().BeFalse();
+    }
+
     private static readonly IReadOnlyDictionary<string, Func<string, bool>> Parsers =
         new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal)
         {

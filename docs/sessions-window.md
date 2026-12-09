@@ -461,10 +461,12 @@ Kora reads only committed **AuthorityAudit** records for that exact original ses
 
 **Next request-audit snapshot page** continues the same bounded signed snapshot; it does not refresh or widen the query.
 Missing records or terminal evidence do not prove that work is running, succeeded or had an effect. The page labels its availability and whether more bounded evidence remains.
-This native-only inspection retains the existing local-UI evidence admission, not a new voice or model route ([shared reader](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs)).
+With a conversation selected and a page explicitly read, say `<assistant>, read request audit` for the latest original request on that page. Say `<assistant>, next request audit page` to continue its selected signed snapshot. No selection, unread/empty pages, changed pages or stale messages refuse the route ([voice selection](../src/Kora/SessionsViewModel.RequestEvidence.cs)).
+
+Voice reads retain `ActivatedVoice` origin and a causal link; clicks retain `LocalUi`. Neither admits model access. The spoken result uses the configured assistant name, record count and page availability, with Details on screen; audit content, message text and identities are never spoken ([voice readback](../src/Kora.Application/ViewModels/MainViewModel.EvidenceAnswerVoice.cs)).
 
 The original retained message is revalidated before and after the read and during passive page revalidation. Message/source, selection, private-control or native-presenter retirement blocks late publication and old Next controls ([source fences](../src/Kora/SessionsViewModel.RequestEvidence.cs)).
-Reading leaves unsent input, session lifecycle, meaningful activity, grants and independent audit retention unchanged; no clipboard, export, speech or context-use authority is added ([page validation](../src/Kora/SessionsViewModel.Details.cs)).
+Reading leaves unsent input, session lifecycle, meaningful activity, grants and independent audit retention unchanged; no clipboard, export, audit-content speech or context-use authority is added ([page validation](../src/Kora/SessionsViewModel.Details.cs)).
 
 ## Workspace surface navigation
 

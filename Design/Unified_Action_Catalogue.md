@@ -88,6 +88,10 @@ Use the [typed audit contract](Session_Permission_Levels.md#L217) and [tracing r
 
 ## Proposed caller-lane security
 
+**D35 q3 implementation:** the [host allowlist mechanism](../src/Kora.Application/Actions/ModelRequestAllowlist.cs) now gates bound built-in MCP tools by current tool enablement and the [closed workflow-request admission rule](../src/Kora.Core/Actions/ActionModelAdmission.cs). It grants no answer, approval, commit or model descriptor lane.
+Production bindings remain empty: `presentation.navigate` is pending, and `settings.propose_change` names a different review from provider suggestions ([inventory](../src/Kora.Application/Actions/VoiceActionCatalogue.cs), [provider proposal contract](../src/Kora.Core/Tools/ProviderSettingsTools.cs)). A correct provider-settings suggestion workflow descriptor is required before that binding can be added.
+The [private server](../src/Kora.Application/Mcp/KoraMcpServer.cs) rechecks bound tools at invocation and discovery; unbound tools retain their existing behavior. This slice adds no natural-language mapping, tool or descriptor route.
+
 The [Host-Only Operations: Never Model Tools](Internal_Model_Tools.md#host-only-operations-never-model-tools) exclusion remains normative. "Every UI action is catalogued" means a host can enumerate its user routes and restrictions; it does **not** mean every descriptor is sent to models.
 
 | User-lane-only operation or restriction | Model may request, but cannot complete |

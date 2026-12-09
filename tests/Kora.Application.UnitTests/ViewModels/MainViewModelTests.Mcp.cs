@@ -18,11 +18,18 @@ public sealed partial class MainViewModelTests
         var edits = new List<bool>();
         Func<bool>? readback = null;
         IInstructionMutationReview.Answer? answer = null;
+        IInstructionMutationReview.Review? binding = null;
+        var reviewOrigin = voice ? RequestOrigin.LocalUi : RequestOrigin.ActivatedVoice;
+        await Kora.Application.Hosting.HostRequestRunner.RunAsync(reviewOrigin, () =>
+        {
+            binding = new();
+            return Task.CompletedTask;
+        });
         var target = new MainViewModel.McpCapabilityVoiceTarget(() => true,
             (numbers, include) => { numbers.Should().Equal(2, 1); edits.Add(include); readback = null; },
             () => "Server reference. 1 tools included and 1 excluded. Approvals and connections are unchanged.",
             current => readback = current, () => readback?.Invoke() == true,
-            result => answer = result);
+            result => answer = result) { ReviewBinding = () => binding! };
         f.ViewModel.BindMcpCapabilityVoice(target);
         try
         {
@@ -41,6 +48,8 @@ public sealed partial class MainViewModelTests
             answer.Should().NotBeNull();
             answer!.Accepted.Should().BeTrue();
             answer.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            answer.Decision.ReviewOrigin.Should().Be(reviewOrigin);
+            answer.Decision.DecisionId.Should().Be(binding!.Id);
             answer.IsCurrent().Should().BeTrue();
             f.ViewModel.ReleaseMcpCapabilityVoice(target);
             answer.IsCurrent().Should().BeTrue("the admitted answer must outlive the closed editor until the save");

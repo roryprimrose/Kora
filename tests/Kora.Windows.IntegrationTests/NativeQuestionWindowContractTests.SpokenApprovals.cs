@@ -430,7 +430,12 @@ public sealed partial class NativeQuestionWindowContractTests
             var target = model.CaptureSpokenToolApproval(static () => true)!;
             target.Readback!.Text.Should().Contain("Capability: Prompt Reference prompt").And.NotContain("private-argument-value");
             if (stage == McpReviewStage.ResultContinuation)
-            { target.Readback.Text.Should().Contain("complete private content").And.Contain("Resource: data://item").And.Contain("Template role: user"); }
+            {
+                target.Readback.Text.Should().NotContain("complete private content").And.NotContain("data://item")
+                    .And.NotContain("Template role: user").And.Contain("Result size:").And.Contain("Text blocks:")
+                    .And.Contain("Once only. The complete result is shown on screen and will not be spoken.");
+                review.NativeText.Should().Contain("complete private content").And.Contain("data://item");
+            }
             (await target.ReviewAsync(RequestOrigin.ActivatedVoice, static () => true))
                 .Outcome.Should().Be(HostInteractionOutcome.Presented);
             var result = await target.AnswerAsync(new(decision), RequestOrigin.ActivatedVoice, static () => true);

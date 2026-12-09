@@ -117,7 +117,11 @@ public sealed partial class ModelTurnHostTests
             {
                 broker.Disposed.Should().BeTrue();
                 model.Requests.Should().BeEmpty();
-                readback.Text.Should().Contain(content.Document.Display);
+                readback.Text.Should().NotContain(content.Document.Display)
+                    .And.NotContain("observed reference").And.NotContain("data://item/reference")
+                    .And.Contain("Result size:").And.Contain("Text blocks:")
+                    .And.Contain("Once only. The complete result is shown on screen and will not be spoken.");
+                review.NativeText.Should().Contain(content.Document.Json);
             }
             var result = deny == review.Stage
                 ? await authorization.CancelReplyAsync(question, RequestOrigin.ActivatedVoice, admitted, token)

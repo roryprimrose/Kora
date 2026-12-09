@@ -17,14 +17,16 @@ public sealed class ModelHandoffReviewSession : IAsyncDisposable
     private Task? operation;
     private bool closed;
     private bool busy;
+    private readonly RequestOrigin openingChannel;
 
     internal ModelHandoffReviewSession(ModelProviderHandoffWorkflow workflow, ModelHandoffOffer offer,
-        Func<HostActivity> continuation, Func<bool> eligible)
+        Func<HostActivity> continuation, Func<bool> eligible, RequestOrigin openingChannel)
     {
         this.workflow = workflow;
         this.offer = offer;
         this.continuation = continuation;
         this.eligible = eligible;
+        this.openingChannel = openingChannel;
     }
 
     public ModelHandoffOffer? Offer { get { lock (gate) { return offer; } } }
@@ -47,9 +49,13 @@ public sealed class ModelHandoffReviewSession : IAsyncDisposable
     }
 
     public Task Remove(ModelHandoffOffer target, IReadOnlyCollection<HostId<EvidenceIdentity>> ids, CancellationToken token)
+        => Remove(target, ids, RequestOrigin.LocalUi, token);
+
+    public Task Remove(ModelHandoffOffer target, IReadOnlyCollection<HostId<EvidenceIdentity>> ids,
+        RequestOrigin channel, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return Run((exact, admitted) => workflow.RemoveAsync(exact, ids, admitted), inspecting: false,
+        return Run((exact, admitted) => workflow.RemoveAsync(exact, ids, channel, admitted), inspecting: false,
             markReviewed: false, dismissing: false, target, requireReview: false, token);
     }
 
@@ -59,7 +65,7 @@ public sealed class ModelHandoffReviewSession : IAsyncDisposable
         {
             // Display closure may request cancellation, never bypass admission for an affirmative answer.
             await Run((exact, admitted) => workflow.ReviewAsync(exact, exact.Policy, exact.Context,
-                ModelHandoffDecision.Cancel, RequestOrigin.LocalUi, admitted), inspecting: false,
+                ModelHandoffDecision.Cancel, openingChannel, admitted), inspecting: false,
                 markReviewed: false, dismissing: true, target: null, requireReview: false, token).ConfigureAwait(false);
         }
         finally { Revoke(); }

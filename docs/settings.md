@@ -720,7 +720,9 @@ Later edits affect future admitted provider-neutral turns only. Existing LocalOn
 
 **Review pending exact provider handoff** opens local volatile original-user review of actual audited host-issued offers, never sample/model-supplied envelopes. Production has no qualified offers and reports unavailable. Choose an offer, then **Read complete exact envelope** before explicitly approving context only, declining, cancelling or removing evidence.
 
-Removal requires fresh review; close/expiry/privacy/ownership changes never approve. Complete context, evidence lineage/classification, identities/revisions, reason and destination are inert and bounded. No copy/export, content persistence/logging, speech, grant, provider enablement, network send or execution is added.
+Removal requires fresh review; close/expiry/privacy/ownership changes never approve. Complete context, evidence lineage/classification, identities/revisions, reason and destination are inert and bounded. No copy/export, content persistence/logging, grant or provider enablement is added ([handoff review](../src/Kora.Application/Dependencies/ModelHandoffReviewSession.cs)).
+
+With the original conversation selected, **Kora, review provider handoff** opens the same review without taking focus and speaks only destination/provider/model/account, evidence count/kinds and reason, never evidence content. Separately **confirm provider handoff** or **decline provider handoff**; **remove handoff evidence 1,3** requires a fresh review. Protected calls and unavailable private speech refuse the voice route ([full interaction](commands-records-and-devices.md#native-exact-handoff-review)).
 
 ## Approvals
 

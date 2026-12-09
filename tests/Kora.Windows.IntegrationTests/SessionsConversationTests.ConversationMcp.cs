@@ -131,7 +131,13 @@ public sealed partial class SessionsConversationTests
                                         if (review.Arguments is not null) { target.Readback.Text.Should().NotContain(review.Arguments); }
                                         if (review.Continuation is { } continuation)
                                         {
-                                            target.Readback.Text.Should().Contain(continuation.Result.Text);
+                                            target.Readback.Text.Should().Contain("Result size: 12 characters, 1 line")
+                                                .And.Contain("Structured data: 0 results.")
+                                                .And.Contain("Destination: continue with that selected provider.")
+                                                .And.Contain("Once only. The complete result is shown on screen and will not be spoken.")
+                                                .And.NotContain(continuation.Result.Text);
+                                            if (continuation.Result.StructuredJson is { } json)
+                                            { target.Readback.Text.Should().NotContain(json); }
                                             target.Question.Spec.Options.Select(option => option.Id).Should().Equal("once");
                                         }
                                         if (spoken)

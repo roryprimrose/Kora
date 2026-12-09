@@ -21,6 +21,95 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 public sealed partial class CustomizationWindowTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public Task NativeClickAnswersOnlyCurrentVoicePreparedDecisionWithoutRelabellingTheReview(bool comparison, bool stale) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var f = new NativeUxFixtureSession(parent, syntheticVoice: true);
+            await f.InitializeAsync();
+            var window = new CustomizationWindow(_ => { }, f.Main);
+            window.Show();
+            await ActivateEditor(window);
+            try
+            {
+                await HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.ActivatedVoice, async () =>
+                {
+                    var current = true;
+                    var decision = new CustomizationView.SpokenDecision(f.Main, "Save this instruction.", () => current);
+                    Window? dialog = null;
+                    using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((view, _) => dialog = view);
+                    Task answer = comparison
+                        ? window.View.Choose("Save instruction", "Review changes", "old", "new", ["Save", "Cancel"], f.Token, decision)
+                        : window.View.Review("Save instruction", "Review changes", decision, f.Token, "Save", "Cancel");
+                    dialog.Should().NotBeNull();
+                    current = !stale;
+                    dialog!.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Save"))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (stale)
+                    {
+                        Func<Task> finish = async () => await answer.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                        await finish.Should().ThrowAsync<InvalidOperationException>();
+                        decision.Answer.Should().BeNull();
+                        return;
+                    }
+                    await answer.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                    decision.Answer.Should().NotBeNull();
+                    decision.Answer!.Accepted.Should().BeTrue();
+                    decision.Answer.Decision.ReviewOrigin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+                    decision.Answer.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.LocalUi);
+                    decision.Review.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
+                    decision.Answer.Decision.DecisionId.Should().Be(decision.Review.Id);
+                    decision.Answer.Decision.Causes.Should().ContainSingle();
+                });
+            }
+            finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task NativeMcpSaveCapturesItsReviewAndRefusesChangedDraftWithoutEscapingTheClick(bool stale) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var f = new NativeUxFixtureSession(parent);
+            await f.InitializeAsync();
+            var owner = new ResponseWindow(f.Main);
+            try
+            {
+                owner.ShowSessions(expanded: true);
+                var inventory = new McpCapabilityManagerView("reference", "Reference server", [],
+                    Kora.Core.Mcp.McpCapabilitySelection.Default, new(true, true, true), true);
+                var pending = McpCapabilityManagerEditorView.ShowAsync(owner, f.Main, inventory, static () => true, f.Token);
+                var editor = owner.GetVisualDescendants().OfType<McpCapabilityManagerEditorView>().Single();
+                void Click(string caption) => editor.GetVisualDescendants().OfType<Button>()
+                    .Single(button => Equals(button.Content, caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Click("Review changes");
+                if (stale) { editor.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = false; }
+                Click("Confirm Save of these preferences");
+                if (stale)
+                { await FluentActions.Awaiting(() => pending).Should().ThrowAsync<InvalidOperationException>(); }
+                else
+                {
+                    var change = await pending;
+                    change!.Answer!.Accepted.Should().BeTrue();
+                    change.Answer.Origin.Should().Be(Kora.Core.Hosting.RequestOrigin.LocalUi);
+                    change.Answer.Decision.ReviewOrigin.Should().Be(Kora.Core.Hosting.RequestOrigin.LocalUi);
+                    change.Answer.Decision.Causes.Should().ContainSingle();
+                    change.Answer.IsCurrent().Should().BeTrue("the answer outlives the closed native editor until the save");
+                }
+                editor.Content.Should().BeNull();
+            }
+            finally { owner.Close(); }
+        });
+
+    [Theory]
     [InlineData("refine")]
     [InlineData("discuss")]
     [InlineData("cancel")]

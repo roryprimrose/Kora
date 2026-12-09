@@ -563,8 +563,7 @@ internal sealed partial class CustomizationWindowController(
         if (selected.Kind == CustomizationKind.McpServer
             && !await ConsentMcpRead(selected, current, answer => readAnswer = answer, token))
         { source = null; ShowDraft(); return; }
-        using var readContext = readAnswer?.Origin == RequestOrigin.ActivatedVoice
-            && HostActivity.RequireCurrent().Request.Origin != RequestOrigin.ActivatedVoice ? readAnswer.ContinueRead() : null;
+        using var readContext = readAnswer?.ContinueRead();
         if (readAnswer is not null) { current = () => originalCurrent() && readAnswer.IsCurrent(); }
         var snapshot = selected.Scope == CustomizationScope.BuiltIn ? bundled[selected.Id]
             : await ReadSelected(selected, recovery, current, token);
@@ -1122,7 +1121,14 @@ internal sealed partial class CustomizationWindowController(
         if (window is null) { return true; }
         if (!await ReleaseBodyDictation()) { return false; }
         if (busy) { if (selectedCancellation is not null) { StopSelected(); } window.CancelReview(); return false; }
-        try { return await LeaveDraft(Eligible, lifetime!.Token); }
+        try
+        {
+            using var activity = HostActivity.BeginOperation(Kora.Core.Diagnostics.HostActivityLayer.Desktop,
+                Kora.Core.Diagnostics.HostOperation.Request, HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi);
+            var ready = await LeaveDraft(Eligible, lifetime!.Token);
+            activity.Complete(ready ? Kora.Core.Diagnostics.HostOperationOutcome.Completed : Kora.Core.Diagnostics.HostOperationOutcome.Cancelled);
+            return ready;
+        }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or OperationCanceledException)
         {
             if (exception is not OperationCanceledException) { CustomizationFailed(logger, exception.GetType().Name); }

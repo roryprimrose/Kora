@@ -42,10 +42,15 @@ public sealed partial class InstructionEditorTests : IDisposable
                 using var continuation = answer.ContinueRead();
                 HostActivity.RequireCurrent().Request.Should().BeSameAs(original);
             }
-            else { ((Action)(() => answer.ContinueRead())).Should().Throw<InvalidOperationException>(); }
+            else
+            {
+                ((Action)(() => answer.ContinueRead())).Should().Throw<InvalidOperationException>();
+                ((Action)(() => answer.BeginCommit())).Should().Throw<InvalidOperationException>();
+            }
             current = false;
             answer.IsCurrent().Should().BeFalse();
             ((Action)(() => answer.ContinueRead())).Should().Throw<InvalidOperationException>();
+            ((Action)(() => answer.BeginCommit())).Should().Throw<InvalidOperationException>();
             ((Action)(() => IInstructionMutationReview.Answer.Capture(true, () => current)))
                 .Should().Throw<InvalidOperationException>();
         });
@@ -55,6 +60,10 @@ public sealed partial class InstructionEditorTests : IDisposable
                 .Should().Throw<InvalidOperationException>();
             return Task.CompletedTask;
         });
+        var invoked = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()),
+            RequestOrigin.LocalUi, new(Guid.NewGuid()));
+        using var model = HostActivity.BeginRoot(invoked, HostActivityLayer.Application, HostOperation.Request);
+        FluentActions.Invoking(() => new IInstructionMutationReview.Review()).Should().Throw<InvalidOperationException>();
     }
 
     private sealed class BooleanReview(bool accepted) : IInstructionMutationReview
@@ -84,11 +93,16 @@ public sealed partial class InstructionEditorTests : IDisposable
         var source = f.Files.Current!;
         var proposed = f.Actions.PrepareSave(source.Name, source, Snapshot("Changed").Document.Text);
         HostRequest? original = null;
+        IInstructionMutationReview.Review? review = null;
+        ActivityContext cause = default;
         f.Audit.BeforeWrite = entry =>
         {
             if (entry.Outcome == SecurityAuditOutcome.Requested)
             {
                 HostActivity.RequireCurrent().Request.Should().BeSameAs(original);
+                Activity.Current!.GetTagItem("kora.decision.review_origin").Should().Be(start.ToString());
+                Activity.Current.GetTagItem("kora.decision.answer_channel").Should().Be(reply.ToString());
+                Activity.Current.Links.Should().Contain(link => link.Context == cause);
                 if (revoke) { live = false; }
             }
         };
@@ -99,10 +113,15 @@ public sealed partial class InstructionEditorTests : IDisposable
                 f.Eligible, CancellationToken.None, async _ =>
                 {
                     original = HostActivity.RequireCurrent().Request;
+                    review = new();
                     IInstructionMutationReview.Answer? answer = null;
                     await HostRequestRunner.RunAsync(reply, () =>
                     {
-                        answer = IInstructionMutationReview.Answer.Capture(true, () => live);
+                        cause = HostActivity.RequireCurrent().Activity!.Context;
+                        answer = review.Capture(true, () => live);
+                        answer.Decision.ReviewOrigin.Should().Be(start);
+                        answer.Decision.AnswerChannel.Should().Be(reply);
+                        answer.Decision.DecisionId.Should().Be(review.Id);
                         return Task.CompletedTask;
                     });
                     HostActivity.RequireCurrent().Request.Should().BeSameAs(original);
@@ -114,7 +133,7 @@ public sealed partial class InstructionEditorTests : IDisposable
         else { await operation(); }
         f.Files.Writes.Should().Be(revoke ? 0 : 1);
         f.Audit.Events.Should().OnlyContain(entry => entry.Initiator ==
-            (start == RequestOrigin.ActivatedVoice || reply == RequestOrigin.ActivatedVoice
+            (reply == RequestOrigin.ActivatedVoice
                 ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
         if (revoke) { f.Audit.Events.Should().NotContain(entry => entry.Outcome == SecurityAuditOutcome.Succeeded); }
     }

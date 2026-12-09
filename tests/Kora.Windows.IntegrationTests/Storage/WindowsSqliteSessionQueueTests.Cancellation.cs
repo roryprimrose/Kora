@@ -44,6 +44,7 @@ public sealed partial class WindowsSqliteSessionQueueTests
         committed.Queue.DispatchControl.Should().Be(ordered.DispatchControl);
         committed.Queue.Orders.Single().Tasks.Should().Equal(fourth.Request.TaskId, dependent.Request.TaskId);
         committed.QueueCancelReceipt!.Entries.Should().Equal(first, second);
+        committed.QueueCancelReceipt.ReviewOrigin.Should().Be(RequestOrigin.ActivatedVoice);
         var after = QueueBytes(f);
         after.Where(bytes => bytes.StartsWith(fourth.Request.TaskId.Value.ToString("D"), StringComparison.Ordinal)
             || bytes.StartsWith(dependent.Request.TaskId.Value.ToString("D"), StringComparison.Ordinal)
@@ -65,6 +66,7 @@ public sealed partial class WindowsSqliteSessionQueueTests
                 SELECT COUNT(*) FROM security_audit_events
                 WHERE json_extract(envelope,'$.Audit.ActionId')='queue.cancel-selected'
                     AND json_array_length(envelope,'$.QueueCancelReceipt.Entries')=2
+                    AND json_extract(envelope,'$.QueueCancelReceipt.ReviewOrigin')=1
                     AND json_array_length(envelope,'$.Changes')=6
                     AND json_extract(envelope,'$.RequestedAudit.Outcome')=0
                     AND json_extract(envelope,'$.Audit.Outcome')=1
@@ -73,6 +75,7 @@ public sealed partial class WindowsSqliteSessionQueueTests
                 """;
             ((long)audit.ExecuteScalar()!).Should().Be(1);
         }
+
         var dispatch = await queue.ExecuteCommandAsync(new(SessionCommandOperation.QueueDispatch, session.Value, 1)
             { QueueRevision = committed.Queue.Revision }, RequestOrigin.LocalUi, () => true, f.Token);
         dispatch.QueueDispatch!.Select(receipt => receipt.Entry.Request.TaskId).Should().Equal(fourth.Request.TaskId, otherEntry.Request.TaskId);
@@ -88,6 +91,36 @@ public sealed partial class WindowsSqliteSessionQueueTests
         (await f.Store.ReadWorkAsync(session, 1, new(), f.Token)).QueueRecords
             .Single(row => row.Entry.Request.TaskId == dependent.Request.TaskId).Eligibility.Should().Be(SessionQueueEligibility.InterruptedNoReplay);
         (await f.Store.ReadQueueEntryAsync(session, first.Request.TaskId, f.Token))!.State.Should().Be(SessionQueueState.Cancelled);
+    }
+
+    [WindowsFact]
+    public async Task LegacyCancellationReceiptWithoutOriginRemainsUnknownAndReadable()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var entry = await EnqueueAsync(f, f.Request.SessionId);
+        await using var queue = PauseQueue(f, new(), new NeverAction());
+        var snapshot = await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token);
+        var review = (await queue.ExecuteCommandAsync(CancellationCommand(snapshot, [entry]),
+            RequestOrigin.LocalUi, () => true, f.Token)).QueueCancelReview!;
+        await queue.ExecuteCommandAsync(ConfirmCancellation(review), RequestOrigin.ActivatedVoice, () => true, f.Token);
+        using (var raw = f.OpenRaw())
+        using (var command = raw.CreateCommand())
+        {
+            command.CommandText = "SELECT json_extract(envelope,'$.QueueCancelReceipt') FROM security_audit_events WHERE json_extract(envelope,'$.Audit.ActionId')='queue.cancel-selected';";
+            var json = System.Text.Json.Nodes.JsonNode.Parse((string)command.ExecuteScalar()!)!;
+            json.AsObject().Remove(nameof(SessionQueueCancelReceipt.ReviewOrigin)).Should().BeTrue();
+            var legacy = System.Text.Json.JsonSerializer.Deserialize<SessionQueueCancelReceipt>(json.ToJsonString())!;
+            legacy.Validate();
+            legacy.ReviewOrigin.Should().BeNull();
+            legacy.Entries.Should().Equal(entry);
+            System.Text.Json.JsonSerializer.Serialize(legacy).Should().NotContain("\"ReviewOrigin\"");
+        }
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.ReadQueueEntryAsync(f.Request.SessionId, entry.Request.TaskId, f.Token))!.State
+            .Should().Be(SessionQueueState.Cancelled);
     }
 
     [Theory]

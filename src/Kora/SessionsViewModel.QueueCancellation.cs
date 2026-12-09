@@ -1,8 +1,10 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 
 using Kora.Application.Presentation;
 using Kora.Core.Commands;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -12,7 +14,6 @@ internal sealed partial class SessionsViewModel
 {
     private ImmutableArray<SessionQueueSelection> pendingCancellationSelection = [];
     private SessionQueueCancelReview? queueCancelReview;
-    private RequestOrigin queueCancellationReviewOrigin;
     private long pendingCancellationEpoch;
     private long cancellationSessionEpoch;
     private Func<bool> queueCancellationAdmission = static () => true;
@@ -90,7 +91,6 @@ internal sealed partial class SessionsViewModel
             () => CancellationEligible(snapshot, sessionEpoch, subsetEpoch), token);
         if (!CancellationEligible(snapshot, sessionEpoch, subsetEpoch)) { throw new OperationCanceledException("Pending selection changed during review."); }
         queueCancelReview = result.QueueCancelReview ?? throw new InvalidDataException("Complete selected cancellation review is missing.");
-        queueCancellationReviewOrigin = origin;
         cancellationSessionEpoch = sessionEpoch;
         status = "Nothing has been cancelled yet. Check the messages, then confirm or cancel.";
         NotifyPendingCancellation();
@@ -105,6 +105,7 @@ internal sealed partial class SessionsViewModel
         var sessionEpoch = selectionEpoch;
         var subsetEpoch = pendingCancellationEpoch;
         var completed = false;
+        ActivityLink[] links = HostActivity.Current?.Activity is { } cause ? [new(cause.Context)] : [];
         await RunAsync(async () =>
         {
             if (!canConfirm || review is null || !admitted()) { throw new InvalidOperationException("Refresh and review the exact complete pending subset first."); }
@@ -124,7 +125,7 @@ internal sealed partial class SessionsViewModel
             status = result.Message;
             completed = true;
             NotifyPendingCancellation();
-        }, dispatchControl: true, origin: origin);
+        }, activitySession: review?.Queue.SessionId, dispatchControl: true, origin: origin, activityLinks: links);
         return completed;
     }
 
@@ -135,6 +136,7 @@ internal sealed partial class SessionsViewModel
         var review = queueCancelReview;
         var epoch = selectionEpoch;
         var completed = false;
+        ActivityLink[] links = HostActivity.Current?.Activity is { } cause ? [new(cause.Context)] : [];
         await RunAsync(async () =>
         {
             if (review is null) { return; }
@@ -151,7 +153,7 @@ internal sealed partial class SessionsViewModel
                 completed = true;
                 NotifyPendingCancellation();
             }
-        }, dispatchControl: true, origin: origin);
+        }, activitySession: review?.Queue.SessionId, dispatchControl: true, origin: origin, activityLinks: links);
         return completed;
     }
 

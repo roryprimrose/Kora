@@ -85,8 +85,10 @@ public sealed partial class SessionQueueService : IAsyncDisposable
         var inspect = command.Operation is SessionCommandOperation.QueueList or SessionCommandOperation.QueueStatus or SessionCommandOperation.QueuePauseStatus;
         bool Eligible() => !disposed && !lifetime.IsCancellationRequested && admission()
             && access.ControlRevision == revision && (inspect ? access.CanInspect : access.CanControl);
+        var answer = command.Operation is SessionCommandOperation.QueueCancelSelectedConfirm or SessionCommandOperation.QueueCancelSelectedDiscard
+            ? CaptureCancellationAnswer(session, origin, command.Operation == SessionCommandOperation.QueueCancelSelectedConfirm) : null;
         var request = new HostRequest(new(Guid.NewGuid()), session, new(Guid.NewGuid()), origin);
-        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request, answer?.Causes);
         SessionQueueSnapshot? changedControl = null;
         var controlDelivered = false;
         try
@@ -133,7 +135,7 @@ public sealed partial class SessionQueueService : IAsyncDisposable
             }
             if (command.Operation == SessionCommandOperation.QueueCancelSelectedDiscard)
             {
-                DiscardCancellationReview(command, session, revision, origin);
+                DiscardCancellationReview(command, session, revision, answer!);
                 root.Complete(HostOperationOutcome.Completed);
                 return new("cancelled-review", "No pending mutation or receipt write. Selection drafts, original deadlines and queue order remain unchanged.");
             }
@@ -166,7 +168,7 @@ public sealed partial class SessionQueueService : IAsyncDisposable
             var moveReview = command.Operation == SessionCommandOperation.QueueMoveConfirm
                 ? ConsumeMoveReview(command, session, revision, origin) : null;
             var cancelReview = command.Operation == SessionCommandOperation.QueueCancelSelectedConfirm
-                ? ConsumeCancellationReview(command, session, revision, origin) : null;
+                ? ConsumeCancellationReview(command, session, revision, answer!) : null;
             var requeueProposal = command.Operation == SessionCommandOperation.QueueRequeueExpiredConfirm
                 ? ConsumeRequeueReview(command, session, origin) : ((SessionQueueRequeueReview Review, Func<bool> Eligible)?)null;
             var requeueReview = requeueProposal?.Review;

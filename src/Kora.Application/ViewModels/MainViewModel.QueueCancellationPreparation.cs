@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
                     queueCancellationVoiceReadback = null;
                     activity.Complete(HostOperationOutcome.Cancelled);
                     ShowInformation("Queue cancellation not confirmed.",
-                        "Use the native confirm or discard button for a review prepared by clicking. To answer by voice, prepare a fresh review by voice first. No review was replaced or cancellation requested.");
+                        "No single current queue cancellation review is available. Open Sessions and review the exact conversation and pending subset. No review was replaced or cancellation requested.");
                     return;
                 }
                 await AnswerQueueCancellationReviewAsync(decision, origin, Eligible, confirm);
@@ -138,13 +138,22 @@ public sealed partial class MainViewModel
         {
             queueCancellationVoiceReadback = null;
             var choice = reply ?? confirm!.Value;
-            var completed = false;
-            await HostRequestRunner.RunAsync(origin, async () =>
+            var answer = DecisionAnswer.Capture(decision.ReviewId, decision.SessionId, decision.Revision, decision.ReviewOrigin, choice);
+            using var commit = HostActivity.BeginRoot(
+                new(new(Guid.NewGuid()), answer.SessionId, new(Guid.NewGuid()), answer.AnswerChannel),
+                HostActivityLayer.Application, HostOperation.Request, answer.Causes);
+            try
             {
-                completed = await decision.Execute(choice, origin, Current, CancellationToken.None);
-            });
-            ShowInformation(completed ? choice ? "Queue cancellation confirmed." : "Queue cancellation review discarded."
-                : "Queue cancellation unconfirmed.", "Check the selected conversation in Sessions for the result. No automatic retry or rollback is claimed.");
+                var completed = await decision.Execute(answer.Accepted, answer.AnswerChannel, Current, CancellationToken.None);
+                commit.Complete(completed ? HostOperationOutcome.Completed : HostOperationOutcome.Unknown);
+                ShowInformation(completed ? choice ? "Queue cancellation confirmed." : "Queue cancellation review discarded."
+                    : "Queue cancellation unconfirmed.", "Check the reviewed conversation in Sessions for the result. No automatic retry or rollback is claimed.");
+            }
+            catch (Exception exception)
+            {
+                commit.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+                throw;
+            }
         }
         else
         {

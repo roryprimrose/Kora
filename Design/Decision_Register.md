@@ -611,6 +611,18 @@ Claude stored-key sign-in ([account owner](../src/Kora.Windows/Dependencies/Clau
 
 ## MCP continuation, skill and Always spoken approvals - 2026-11-29 (D8)
 
+**D35 q4 update - 2026-12-09:** D16-style content-free interpretation supersedes the
+verbatim result playback below for D8a/D8e tool and resource/template/prompt continuations.
+Speak server, tool or capability, text character/line counts and shape counts
+(structured data with its character/line counts, or blocks/resource identities/template roles),
+local or named-provider destination, and Once-only scope. State that the complete
+result is shown on screen and will not be spoken; never speak result text, JSON
+keys/values, paths or identifiers. Exact-card binding, expiry, separate approve
+phrase, Once/Deny choices, speech/privacy and protected-call gates are unchanged.
+All other readbacks are unchanged
+([implementation](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs),
+[regressions](../tests/Kora.Application.UnitTests/Interaction/SpokenApprovalReadbackTests.cs)).
+
 For the approved primarily voice-controlled interaction, the product owner admitted
 the following bounded extension to [D7](#webmcp-spoken-approvals---2026-11-28).
 **D8 supersedes D7's "Always stays click-only" restriction**, including screen/inventory

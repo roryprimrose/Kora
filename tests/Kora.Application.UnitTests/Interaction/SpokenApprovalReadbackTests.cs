@@ -37,6 +37,12 @@ public sealed class SpokenApprovalReadbackTests
             f.Store.Snapshot.Policy, grant ? new(new(Guid.NewGuid()), new(1), question.Proposal!,
                 OperationGrantScope.Session, question.SessionGeneration, RequestOrigin.LocalUi, f.Time.Now) : null);
         var readback = SpokenApprovalReadback.ForPolicyExplanation(question, explanation);
+        readback.Text.Should().Be("Explanation only. The built-in clipboard read shows plain text in a temporary native preview. "
+            + "Session permission level: Review all. "
+            + (grant ? "A matching exact Session grant was observed. It has not been reserved or consumed."
+                : "No applicable exact grant was observed. This read still needs Once, This session or Always approval.")
+            + " Exact clipboard-read permission is required independently of the session level. "
+            + "No clipboard content has been read. This explanation gives no permission to run the action or use the content in a model, speech or history.");
         readback.Text.Should().Contain("temporary native preview").And.Contain("Review all")
             .And.NotContain(question.Spec.Text).And.NotContain(question.Key.QuestionId.Value.ToString());
         if (explanation.ApplicableGrant is { } exact)
@@ -162,6 +168,12 @@ public sealed class SpokenApprovalReadbackTests
         var question = (await fixture.RunAsync(() =>
             fixture.Authorization.RequestScriptPermissionAsync(review, CancellationToken.None))).Question!;
         var readback = SpokenApprovalReadback.ForScript(question, review);
+        if (kind is "none")
+        {
+            readback.Text.Should().Be("I found no program or website requests in this script."
+                + " Scripts cannot use files or folders directly. I cannot tell everything this script will do from these checks."
+                + " Anything it works out while running is checked when used. The full script is on screen in Review exact record.");
+        }
         var speech = SpokenApprovalReadback.ReplyWindowText(question, readback);
         speech.Should().NotContain(source).And.NotContain(@"C:\Private").And.NotContain("Untrusted model purpose")
             .And.NotContain(identity.ContentDigest).And.Contain("Review exact record")
@@ -293,6 +305,12 @@ public sealed class SpokenApprovalReadbackTests
         var question = await PresentBundled(f);
         var script = BundledScript();
         var readback = SpokenApprovalReadback.ForBundledScript(question, script);
+        readback.Text.Should().Be(question.Spec.Text + "\nPackage: Fixed test package"
+            + "\nPackage identity: test.fixed version 1\nFixed action: Lock (session.lock)"
+            + "\nEntry: entry.ps1\nHelper load order: helper.ps1\nManifest and declared file identities:\n"
+            + string.Join("\n", script.Package.Files.Select(file => file.Name + " [" + file.ResourceId + "] SHA-256: " + file.Digest))
+            + "\nContained runtime SHA-256: " + question.Proposal!.Binding.ImplementationDigest
+            + "\nInteractive identity SHA-256: " + question.Proposal.Binding.IdentityDigest);
         readback.Text.Should().Contain(question.Spec.Text).And.Contain("Package: Fixed test package")
             .And.Contain("Package identity: test.fixed version 1").And.Contain("Fixed action: Lock (session.lock)")
             .And.Contain("Entry: entry.ps1").And.Contain("Helper load order: helper.ps1");
@@ -399,6 +417,14 @@ public sealed class SpokenApprovalReadbackTests
         var review = ProcessReview(action, source);
         var question = await PresentMcp(f, review);
         var readback = SpokenApprovalReadback.ForMcpProcess(question, review)!;
+        readback.Text.Should().Be(question.Spec.Text
+            + "\nServer: " + (source ? "reference" : "local stdio server")
+            + "\nProcess action: " + action + "\nExecutable: " + review.Identity.Stdio!.Executable
+            + "\nHeld installed binary/directory identity: held-binary-and-directory"
+            + "\nWorking directory: " + review.Identity.Stdio.WorkingDirectory
+            + "\nLiteral argument count (values shown on screen): 2"
+            + "\nEnvironment values are shown on screen only." + review.ProcessConsentText
+            + "\nThis installed process is not contained. Launch authority does not classify its tools or authorize hosted-model disclosure.");
         SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
         readback.Text.Should().Contain(question.Spec.Text).And.Contain("Process action: " + action)
             .And.Contain("Server: " + (source ? "reference" : "local stdio server"))
@@ -500,6 +526,9 @@ public sealed class SpokenApprovalReadbackTests
         var question = await PresentMcp(f, review);
         SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
         var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)!;
+        readback.Text.Should().Be(question.Spec.Text
+            + "\nServer: " + (source ? "reference" : review.Identity.NativeDestination)
+            + "\nDestination: " + review.Identity.NativeDestination + "\nTool: search");
         readback.Text.Should().Contain(question.Spec.Text).And.Contain("Tool: search")
             .And.Contain("Server: " + (source ? "reference" : review.Identity.NativeDestination))
             .And.Contain("Destination: " + review.Identity.NativeDestination)
@@ -560,6 +589,12 @@ public sealed class SpokenApprovalReadbackTests
         var question = await PresentMcp(f, review);
         var readback = SpokenApprovalReadback.ForMcpToolCall(question, review)!;
         SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
+        readback.Text.Should().Be(question.Spec.Text + "\nServer: reference"
+            + "\nDestination: " + review.Identity.NativeDestination + "\nAccount or local profile: Synthetic account"
+            + (stage == McpReviewStage.Connection
+                ? "\nConnection and bounded discovery only; no tool invocation is approved."
+                : "\nTool: search\nSchema SHA-256: " + Hash(review.InputSchema!)
+                    + "\nTool selection only; no tool invocation is approved."));
         readback.Text.Should().Contain("Server: reference").And.Contain("Destination: " + review.Identity.NativeDestination)
             .And.Contain("Account or local profile: Synthetic account").And.Contain("no tool invocation is approved.");
         if (stage == McpReviewStage.ToolSelection)
@@ -596,6 +631,7 @@ public sealed class SpokenApprovalReadbackTests
         HostAuthorizationService.SupportsSpokenReply(question).Should().BeTrue();
         SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
         var readback = SpokenApprovalReadback.ForScreenTool(question);
+        readback.Text.Should().Be(question.Spec.Text + "\nTool: " + ScreenTools.Capture + "\nDestination: Claude");
         readback.Text.Should().Contain(question.Spec.Text).And.Contain("Tool: " + ScreenTools.Capture)
             .And.Contain("Destination: Claude");
         readback.Matches(question).Should().BeTrue();
@@ -679,6 +715,14 @@ public sealed class SpokenApprovalReadbackTests
         if (provider) { review = ForSelectedProvider(f, review); }
         var question = await PresentMcp(f, review);
         var readback = SpokenApprovalReadback.ForMcpCapability(question, review)!;
+        readback.Text.Should().Be(question.Spec.Text
+            + "\nServer: " + (source ? "reference" : review.Identity.NativeDestination)
+            + "\nDestination: " + review.Identity.NativeDestination
+            + "\nCapability: " + kind + " Reference capability"
+            + (stage == McpReviewStage.ToolSelection
+                ? "\nCapability selection only; no invocation is approved."
+                : "\nArgument names (values shown on screen): " + (kind == McpCapabilityKind.Resource ? "(none)" : "query"))
+            + (provider ? "\nResult-use provider: Claude" : string.Empty));
         readback.Text.Should().Contain("Server: " + (source ? "reference" : review.Identity.NativeDestination))
             .And.Contain("Capability: " + kind + " Reference capability")
             .And.NotContain("private-native-argument").And.NotContain(review.InputSchema!);
@@ -701,7 +745,7 @@ public sealed class SpokenApprovalReadbackTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task ContentContinuationReadbackPinsCompleteBlocksRolesResourcesAndDestination(bool provider, bool noSource)
+    public async Task ContentContinuationReadbackDescribesShapeWithoutBlocksRolesOrResourceIdentities(bool provider, bool noSource)
     {
         using var f = new InteractionFixture();
         var review = CapabilityReview(stage: McpReviewStage.ResultContinuation);
@@ -710,8 +754,16 @@ public sealed class SpokenApprovalReadbackTests
         var question = await PresentMcp(f, review);
         var readback = SpokenApprovalReadback.ForResultContinuation(question, review)!;
         readback.Text.Should().Contain("Capability: Prompt Reference capability")
-            .And.Contain(review.ContentContinuation!.Document.Display)
-            .And.NotContain("private-native-argument");
+            .And.Contain("Result size: 55 characters, 2 lines")
+            .And.Contain("Text blocks: 2. Resource identities: 1. Template roles: 2.")
+            .And.Contain("Once only. The complete result is shown on screen and will not be spoken.")
+            .And.NotContain(review.ContentContinuation!.Document.Display)
+            .And.NotContain("first complete private block").And.NotContain("last complete private block")
+            .And.NotContain("data://item").And.NotContain("assistant").And.NotContain("user")
+            .And.NotContain("reference-id").And.NotContain("private-native-argument");
+        review.NativeText.Should().Contain(review.ContentContinuation.Document.Json);
+        SpokenApprovalReadback.ReplyWindowText(question, readback).Should().Be(
+            readback.Text + " Say approve once, deny. One reply only.");
         if (provider) { readback.Text.Should().Contain("Result-use provider: Claude"); }
         readback.Matches(question with { Key = question.Key.Next() }).Should().BeFalse();
         var altered = review with { ContentContinuation = review.ContentContinuation with
@@ -815,7 +867,7 @@ public sealed class SpokenApprovalReadbackTests
         if (continuation)
         {
             question.Spec.SourceId.Should().Be("mcp-selected-provider-result-continuation");
-            readback.Text.Should().Contain(review.Continuation!.Result.Text).And.Contain(review.Continuation.Result.StructuredJson!);
+            readback.Text.Should().NotContain(review.Continuation!.Result.Text).And.NotContain(review.Continuation.Result.StructuredJson!);
         }
         var changed = review with { Conversation = review.Conversation! with
             { Execution = review.Conversation.Execution with { Selection = ModelProviderSelection.OllamaCandidate with
@@ -846,7 +898,7 @@ public sealed class SpokenApprovalReadbackTests
     [InlineData(true)]
     [InlineData(false)]
     [InlineData(true, false)]
-    public async Task ContinuationReadbackBindsAndSpeaksTheCompleteActualResult(bool structured, bool source = true)
+    public async Task ContinuationReadbackBindsWithoutSpeakingResultTextOrStructuredKeysAndValues(bool structured, bool source = true)
     {
         using var f = new InteractionFixture();
         var review = Continuation(structured);
@@ -854,9 +906,15 @@ public sealed class SpokenApprovalReadbackTests
         var question = await PresentMcp(f, review);
         SpokenApprovalReadback.IsRequired(question).Should().BeTrue();
         var readback = SpokenApprovalReadback.ForResultContinuation(question, review)!;
-        readback.Text.Should().Contain("Server: " + (source ? "reference" : review.Identity.NativeDestination)).And.Contain("Tool: search")
-            .And.Contain(review.Continuation!.Result.Text)
-            .And.Contain(review.Continuation.Result.StructuredJson ?? "(none)").And.NotContain(review.Arguments!);
+        readback.Text.Should().Contain("Server: " + (source ? "reference" : "HTTPS server")).And.Contain("Tool: search")
+            .And.Contain("Result size: 23 characters, 1 line")
+            .And.Contain(structured ? "Structured data: 1 result, 12 characters, 1 line." : "Structured data: 0 results.")
+            .And.Contain("Destination: continue locally.")
+            .And.Contain("Once only. The complete result is shown on screen and will not be spoken.")
+            .And.NotContain(review.Continuation!.Result.Text).And.NotContain("value").And.NotContain("42")
+            .And.NotContain(review.Arguments!).And.NotContain(review.Identity.NativeDestination);
+        review.NativeText.Should().Contain(review.Continuation.Result.Text)
+            .And.Contain(review.Continuation.Result.StructuredJson ?? "(none)");
         readback.Matches(question).Should().BeTrue();
         var result = await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["perpetual"]),
             RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None));
@@ -864,6 +922,45 @@ public sealed class SpokenApprovalReadbackTests
         f.Store.Snapshot.Grants.Should().BeEmpty();
         (await f.RunAsync(() => f.Authorization.ApproveAsync(question, new(["once"]),
             RequestOrigin.ActivatedVoice, static () => true, CancellationToken.None))).Grant!.Scope.Should().Be(OperationGrantScope.Once);
+    }
+
+    [Theory]
+    [InlineData("", null, 0, 0)]
+    [InlineData("a\r\nb\rc\n", "{}", 7, 4)]
+    [InlineData("private-result", "", 14, 1)]
+    [InlineData("x", "1", 1, 1)]
+    public async Task ContinuationReadbackCountsEmptyAndMultilineResultsWithoutSpeakingThem(
+        string text, string? json, int characters, int lines)
+    {
+        using var f = new InteractionFixture();
+        var review = Continuation();
+        review = review with { Continuation = review.Continuation! with
+            { Result = review.Continuation.Result with { Text = text, StructuredJson = json } },
+            Identity = Mcp(true).Identity, Source = null };
+        var question = await PresentMcp(f, review);
+        var readback = SpokenApprovalReadback.ForResultContinuation(question, review)!;
+        readback.Text.Should().Contain($"Result size: {characters} {(characters == 1 ? "character" : "characters")}, {lines} {(lines == 1 ? "line" : "lines")}")
+            .And.Contain("Server: local stdio server").And.NotContain(@"C:\Installed").And.NotContain(@"C:\Workspace");
+        if (json is null) { readback.Text.Should().Contain("Structured data: 0 results."); }
+        else
+        {
+            readback.Text.Should().Contain($"Structured data: 1 result, {json.Length} {(json.Length == 1 ? "character" : "characters")}, "
+                + (json.Length == 0 ? "0 lines." : "1 line."));
+        }
+    }
+
+    [Fact]
+    public async Task ContentContinuationReadbackCountsOnlyContentAndPresenceNotIdentityValues()
+    {
+        using var f = new InteractionFixture();
+        var review = CapabilityReview(McpCapabilityKind.Resource, McpReviewStage.ResultContinuation);
+        review = review with { ContentContinuation = review.ContentContinuation! with
+            { Document = new([new("", null, null, null), new("a\nb", "data://private-id", "private/type", null)]) } };
+        var question = await PresentMcp(f, review);
+        var speech = SpokenApprovalReadback.ReplyWindowText(question, SpokenApprovalReadback.ForResultContinuation(question, review));
+        speech.Should().Contain("Result size: 3 characters, 2 lines")
+            .And.Contain("Text blocks: 2. Resource identities: 1. Template roles: 0.")
+            .And.NotContain("data://private-id").And.NotContain("private/type").And.NotContain("a\nb");
     }
 
     [Theory]

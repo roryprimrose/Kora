@@ -6,6 +6,19 @@ namespace Kora.Core.Commands;
 
 public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Operation, string? Question, bool IsActivated)
 {
+    private const string QuestionPrefix = "evidence question";
+    private const string SearchPhrase = "search evidence log";
+    private const string NextPhrase = "next evidence page";
+    private const string AuditPhrase = "read request audit";
+    private const string AuditNextPhrase = "next request audit page";
+    private const string ConfirmPhrase = "confirm evidence answer";
+    private const string CancelPhrase = "cancel evidence answer";
+    private static readonly string[] Reserved =
+        ["search evidence", "next evidence", AuditPhrase, "next request audit", QuestionPrefix, ConfirmPhrase, CancelPhrase];
+
+    public static IReadOnlyList<string> FixedPhrases { get; } = Array.AsReadOnly(
+        new[] { SearchPhrase, NextPhrase, AuditPhrase, AuditNextPhrase, ConfirmPhrase, CancelPhrase, QuestionPrefix });
+
     public enum OperationKind { Invalid, Search, Next, Question, Confirm, Cancel, RequestAudit, RequestAuditNext }
     public override string ToString() => nameof(EvidenceVoiceCommand);
 
@@ -14,15 +27,15 @@ public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Ope
         if (string.IsNullOrWhiteSpace(input)) { return null; }
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input, assistantName);
         var activated = !string.Equals(text, input, StringComparison.Ordinal);
-        const string prefix = "evidence question";
+        const string prefix = QuestionPrefix;
         var operation = text.ToLowerInvariant() switch
         {
-            "search evidence log" => OperationKind.Search,
-            "next evidence page" => OperationKind.Next,
-            "read request audit" => OperationKind.RequestAudit,
-            "next request audit page" => OperationKind.RequestAuditNext,
-            "confirm evidence answer" => OperationKind.Confirm,
-            "cancel evidence answer" => OperationKind.Cancel,
+            SearchPhrase => OperationKind.Search,
+            NextPhrase => OperationKind.Next,
+            AuditPhrase => OperationKind.RequestAudit,
+            AuditNextPhrase => OperationKind.RequestAuditNext,
+            ConfirmPhrase => OperationKind.Confirm,
+            CancelPhrase => OperationKind.Cancel,
             _ => OperationKind.Invalid,
         };
         string? question = null;
@@ -37,8 +50,7 @@ public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Ope
             catch (InvalidDataException) { return new(OperationKind.Invalid, null, activated); }
         }
         if (operation == OperationKind.Invalid
-            && !new[] { "search evidence", "next evidence", "read request audit", "next request audit", prefix, "confirm evidence answer", "cancel evidence answer" }
-                .Any(reserved => text.StartsWith(reserved, StringComparison.OrdinalIgnoreCase)))
+            && !Reserved.Any(reserved => text.StartsWith(reserved, StringComparison.OrdinalIgnoreCase)))
         { return null; }
         return new(input.Any(char.IsControl) ? OperationKind.Invalid : operation,
             operation == OperationKind.Question ? question : null, activated);

@@ -21,6 +21,7 @@ public sealed class MixedContextVoiceCommandTests
     [InlineData("cancel context answer", Operation.Cancel)]
     public void ExactGrammarPreservesQuestionAndNumberedSelections(string phrase, Operation operation)
     {
+        MixedContextVoiceCommand.FixedPhrases.Should().Contain(alias => phrase.StartsWith(alias, StringComparison.Ordinal));
         var parsed = MixedContextVoiceCommand.Parse("Nova, " + phrase, "Nova")!;
         parsed.Operation.Should().Be(operation);
         parsed.IsActivated.Should().BeTrue();

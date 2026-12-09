@@ -25,6 +25,7 @@ public sealed class AssistantReplyVoiceCommandTests
     [InlineData("cancel answer reply", ReplyOperation.Cancel)]
     public void ExactPhrasesPreserveLiteralBodyAndCurrentName(string phrase, ReplyOperation operation)
     {
+        AssistantReplyVoiceCommand.FixedPhrases.Should().Contain(alias => phrase.StartsWith(alias, StringComparison.Ordinal));
         var command = AssistantReplyVoiceCommand.Parse("Nova, " + phrase, "Nova")!;
         command.Operation.Should().Be(operation);
         command.IsActivated.Should().BeTrue();

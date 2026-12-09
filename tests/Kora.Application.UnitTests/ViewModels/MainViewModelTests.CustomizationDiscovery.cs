@@ -105,6 +105,8 @@ public sealed partial class MainViewModelTests
     [InlineData("yes", "Invalid")]
     public void DiscoveryWindowGrammarAcceptsOnlyExactBoundedOperations(string phrase, string action)
     {
+        if (action is not ("Choose" or "Target" or "Invalid"))
+        { CustomizationDiscoveryCommand.FixedPhrases.Should().Contain("discovery " + phrase); }
         var command = CustomizationDiscoveryCommand.Parse("Nova, discovery " + phrase, "Nova");
         command.Should().NotBeNull();
         command!.Action.Should().Be(action);

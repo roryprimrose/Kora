@@ -1,6 +1,6 @@
 # Unified Action Catalogue (PROPOSED)
 
-**Status: PROPOSED for user review, not accepted or implemented.** [D-015](Decision_Register.md#d-015-unified-action-catalogue-proposed) records this proposal. All catalogue IDs, schemas, risk classes and migration steps below are proposed; linked source and merged PRs describe the baseline, not proof of catalogue delivery.
+**Status: the broader migration remains PROPOSED.** [D-015](Decision_Register.md#d-015-unified-action-catalogue-proposed) records this proposal. The bounded D35/D39 implementation described below does not establish delivery or acceptance of the remaining catalogue schemas, risk classes or migration steps.
 
 ## Outcome and boundary
 
@@ -29,11 +29,47 @@ These fields refine the [shared descriptor contract](Internal_Model_Tools.md#L48
 ### Mapping language to requests, not authority
 
 1. A native control would submit typed arguments directly. Existing exact phrases would use deterministic parsing first; neither inference nor paraphrasing is needed for an unambiguous fixed command.
-2. Natural-language voice/text would use a separately admitted, bounded local interpretation step only when needed. Supply only eligible descriptors and permitted target references; validate its structured proposal exactly. Unavailable inference means exact commands/native controls remain available, not an automatic remote fallback.
+2. Natural-language activated voice uses a separately admitted, bounded interpretation by the foreground session's current model after deterministic commands decline the input. Supply only eligible descriptors; validate its structured proposal exactly. Typed input is unchanged. Unavailable inference keeps the existing message path, never an automatic provider substitution.
 3. A model result/tool call would also map to a typed proposal, never a trusted user answer. Tool results, quoted text and history cannot introduce original-user intent. Do not execute arbitrary prose extracted from an answer as a command.
 4. Ambiguous action or target would return a host clarification. Do not fuzzy-dispatch unknown IDs or silently choose the nearest session/item.
 
-The current [command router](../src/Kora.Application/ViewModels/MainViewModel.cs#L4739) normalizes/matches input beside capability-specific parsers. Proposed migration changes their output to catalogue requests, not to another text prompt re-entering the router. Speech capture, activation and transcript admission stay outside action dispatch.
+The current [command router](../src/Kora.Application/ViewModels/MainViewModel.cs) normalizes/matches input beside capability-specific parsers. The bounded implementation re-renders one validated canonical alias through those existing handlers. A later shared typed pipeline remains proposed. Speech capture, activation and transcript admission stay outside action dispatch.
+
+### Implemented bounded D35/D39 interpretation
+
+[NaturalLanguageActionMapper](../src/Kora.Application/Actions/NaturalLanguageActionMapper.cs)
+issues one tools-off turn for every unmatched activated-voice utterance with a
+current foreground conversation. It uses that session's current admitted model,
+including the existing hosted transmission/source-current gates where applicable;
+it never substitutes a provider or routes to a background session. The transcript
+is unchanged user-request data, not policy or tool instructions.
+
+The [strict proposal parser](../src/Kora.Core/Actions/NaturalLanguageActionProposal.cs)
+accepts only the bounded unique-field `match`, `action`, `alias`, `confidence`
+protocol. Clear proposals require confidence at least `0.9`, exact membership in
+the [closed mapping projection](../src/Kora.Application/Actions/VoiceActionCatalogue.cs)
+and a successful parse to the declared action family. The current projection
+contains fixed Find controls and settings-review requests, not argument templates,
+decision/approval/question/customization answers, metadata confirmations, provider
+handoff, confirmation aliases or host-only operations.
+
+The [voice interaction](../src/Kora.Application/ViewModels/MainViewModel.NaturalLanguageActions.cs)
+requires content-free spoken readback through existing output/privacy policy,
+then exact `confirm interpreted request` or `cancel interpreted request`.
+Confirmation is single-use, expires after one minute and rechecks the exact
+foreground/source/owner and model profile before dispatch. The existing parser,
+handler and any separate action confirmation remain authoritative. Manual replies
+require current voice activation; the existing optional automatic reply window
+accepts only its two exact phrases.
+
+`none` and model unavailability preserve the existing fallthrough unchanged.
+Ambiguous, malformed, unknown or low-confidence proposals ask for clarification
+without action dispatch or message submission. Required readback failure refuses
+the interpreted action. Mapping and confirmation audit events use the typed
+`VoiceCommand` initiator without transcript/model output; generic model machinery
+retains its existing audit initiator. The dispatched action links to the mapping
+activity. A successful interpretation/confirmation receipt means that boundary
+completed, not that the separately governed action succeeded.
 
 [Kora.Tools](../src/Kora.Tools/README.md#L9) remains the home for portable action implementations, one typed action per class with cohesive shared brokers. Core would own portable schemas/rules, Application the pipeline/workflow state, Windows the OS seams, and desktop composition/presentation.
 Tools must not reference Application or Avalonia to manipulate a window; injected Core ports bridge those operations ([layer rule](Commands_Tools_And_Skills.md#L464)).

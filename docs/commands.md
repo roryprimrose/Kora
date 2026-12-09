@@ -4,6 +4,28 @@ Type a command without the assistant name. For voice, hold **Push to talk** and
 use your configured name, for example **Kora, open settings**. Phrases below are
 exact: a similar sentence may not match.
 
+With a foreground conversation selected, every activated-voice utterance that
+does not match an existing command first gets one tools-off interpretation by
+that session's current admitted model. Typed messages are unchanged. Kora does
+not switch models or route this interpretation to another conversation.
+
+An interpretation can currently propose only complete existing Find-control
+aliases or settings-review requests. Kora speaks the action alias, not your
+request text, then waits for **Kora, confirm interpreted request** or
+**Kora, cancel interpreted request** (use your configured assistant name).
+With **Automatic voice replies** enabled, the one reply window accepts exactly
+**confirm interpreted request** or **cancel interpreted request**.
+Confirmation runs the existing command; any separate review or confirmation
+that command requires still applies. Interpretation cannot answer questions,
+approve actions, confirm changes, disclose metadata or change providers.
+
+Ambiguous, low-confidence or malformed interpretations ask you to clarify
+without sending the message or running an action. A `none` result or an
+unavailable model keeps the ordinary message path unchanged. Required spoken
+readback must be available; otherwise no interpreted action runs. A changed
+target, model, privacy/ownership state, intervening input or expired readback
+requires a fresh request.
+
 If a previous voice input is still closing, Push to talk waits for its cleanup.
 Releasing before that completes cancels this gesture without opening the
 microphone later. Press again after cleanup to start a new command; listening

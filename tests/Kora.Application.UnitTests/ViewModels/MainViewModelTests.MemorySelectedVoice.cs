@@ -14,6 +14,175 @@ public sealed partial class MainViewModelTests
 {
     private const string PrivateMemoryValue = "PRIVATE_MEMORY_VALUE_NEVER_SPEAK";
 
+    [Theory]
+    [InlineData("disable", true, true)]
+    [InlineData("forget", true, true)]
+    [InlineData("disable", true, false)]
+    [InlineData("forget", false, true)]
+    [InlineData("forget", false, false)]
+    public async Task SelectedMemoryBatchRequiresReadbackThenAcceptsEitherOriginalUserAnswerChannel(
+        string operation, bool voiceReview, bool voiceAnswer)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var (store, service) = BindMemories(f);
+        await using var owned = service;
+        for (var index = 0; index < 3; index++) { await AdmitAnswerMemory(service, store); }
+        var rows = (await ReadMemoryRows(service, store)).Memories;
+        SelectMemoryConversation(f, store);
+        store.Origins.Clear();
+        var generation = 0;
+        async Task Input(string text, bool voice)
+        {
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + text, ++generation); }
+            else { await f.RunAsync(text); }
+        }
+        await Input("memory list selected", voiceReview);
+        await Input("memory " + operation + " 3,1", voiceReview);
+        model.ResponseTitle.Should().Be("Memory choice ready.", model.ResponseBody);
+        model.ResponseBody.Should().Contain("2 selected Session memories").And.Contain("stops at the first failure")
+            .And.Contain("Earlier changes stay applied").And.NotContain(PrivateMemoryValue);
+        if (voiceReview)
+        {
+            f.TextToSpeech.SpokenText.Should().Contain("2 selected Session memories").And.Contain("not atomic-all")
+                .And.NotContain(PrivateMemoryValue);
+        }
+        f.Audit.Events.Should().NotContain(item => item.ActionId == "memory." + operation);
+        var expected = operation is "disable" ? MemoryRetentionState.Disabled : MemoryRetentionState.Forgotten;
+        store.Origins.Clear();
+        await Input("confirm memory choice", voiceAnswer);
+        model.ResponseTitle.Should().Be("Memory sequence completed.", model.ResponseBody);
+        model.ResponseBody.Should().Contain("Selected item 1: Succeeded").And.Contain("Selected item 2: Succeeded")
+            .And.NotContain(PrivateMemoryValue);
+        store.Origins.Should().NotBeEmpty().And.OnlyContain(origin => origin ==
+            (voiceAnswer ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
+        var after = (await ReadMemoryRows(service, store)).Memories;
+        after.Single(row => row.Id == rows[2].Id).Retention.Should().Be(expected);
+        after.Single(row => row.Id == rows[0].Id).Retention.Should().Be(expected);
+        after.Single(row => row.Id == rows[1].Id).Retention.Should().Be(MemoryRetentionState.Enabled);
+        var audits = f.Audit.Events.Where(item => string.Equals(item.ActionId, "memory." + operation, StringComparison.Ordinal)).ToArray();
+        audits.Count(item => item.Outcome == SecurityAuditOutcome.Succeeded).Should().Be(2);
+        audits.Should().OnlyContain(item => item.Initiator ==
+            (voiceAnswer ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.System));
+        await Input("confirm memory choice", voiceAnswer);
+        model.ResponseTitle.Should().Be("Memory choice not confirmed.");
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("replace")]
+    [InlineData("selection")]
+    [InlineData("row")]
+    [InlineData("out-of-range")]
+    [InlineData("no-list")]
+    [InlineData("speech")]
+    [InlineData("call")]
+    [InlineData("during-readback")]
+    [InlineData("cancel-preflight")]
+    public async Task SelectedMemoryBatchNeverMutatesAfterRevokedOrChangedReview(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var (store, service) = BindMemories(f);
+        await using var owned = service;
+        await AdmitAnswerMemory(service, store);
+        await AdmitAnswerMemory(service, store);
+        var current = true;
+        SelectMemoryConversation(f, store, () => current);
+        if (boundary is not "no-list") { await f.RaiseActivatedTranscriptAsync("Kora, memory list selected", 1); }
+        if (boundary is "during-readback") { f.TextToSpeech.BeforeSpeak = () => current = false; }
+        await f.RaiseActivatedTranscriptAsync("Kora, memory disable " + (boundary is "out-of-range" ? "1,3" : "2,1"), 2);
+        if (boundary is "cancel") { await f.RunAsync("cancel memory choice"); }
+        if (boundary is "replace") { await f.RunAsync("memory list selected"); }
+        if (boundary is "selection") { current = false; }
+        if (boundary is "speech") { model.DefaultResponseMode = ResponseOutputMode.VisualOnly; }
+        if (boundary is "call") { f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; }
+        if (boundary is "row")
+        {
+            var row = (await ReadMemoryRows(service, store)).Memories[1];
+            await service.ExecuteAsync(new(MemoryCommandOperation.Disable, store.Session.Authority.SessionId.Value, row.Id, row.Revision),
+                RequestOrigin.LocalUi, static () => true, TestContext.Current.CancellationToken);
+        }
+        var mutations = f.Audit.Events.Count(item => item.ActionId is "memory.disable");
+        if (boundary is "cancel-preflight") { store.BeforeMemoryRead = () => throw new OperationCanceledException(); }
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm memory choice", 3);
+        model.ResponseTitle.Should().Be("Memory choice not confirmed.", model.ResponseBody);
+        f.Audit.Events.Count(item => item.ActionId is "memory.disable").Should().Be(mutations);
+        f.TextToSpeech.SpokenText.Should().NotContain(PrivateMemoryValue);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedMemoryBatchKeepsEarlierChangesAndSuppressesLatePresentation(bool retire)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var (store, service) = BindMemories(f);
+        await using var owned = service;
+        for (var index = 0; index < 3; index++) { await AdmitAnswerMemory(service, store); }
+        var rows = (await ReadMemoryRows(service, store)).Memories;
+        var current = true;
+        SelectMemoryConversation(f, store, () => current);
+        await f.RaiseActivatedTranscriptAsync("Kora, memory list selected", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, memory disable 3,1,2", 2);
+        model.ResponseTitle.Should().Be("Memory choice ready.", model.ResponseBody);
+        store.BeforeMemoryRead = () =>
+        {
+            if (!store.MemoryRows.Any(row => row.Retention == MemoryRetentionState.Disabled)) { return; }
+            if (retire) { current = false; }
+            else { throw new IOException("Synthetic read failure after first committed batch item."); }
+        };
+        await f.RaiseActivatedTranscriptAsync("Kora, confirm memory choice", 3);
+        if (retire)
+        {
+            model.ResponseTitle.Should().Be("Memory choice ready.");
+            model.ResponseBody.Should().NotContain("Selected item 1: Succeeded");
+        }
+        else
+        {
+            model.ResponseTitle.Should().Be("Memory sequence stopped.", model.ResponseBody);
+            model.ResponseBody.Should().Contain("Selected item 1: Succeeded")
+                .And.Contain("Selected item 2: Unavailable").And.Contain("Selected item 3: NotAttempted")
+                .And.Contain("Sequence stopped: Unavailable").And.NotContain(PrivateMemoryValue);
+        }
+        store.BeforeMemoryRead = null;
+        var after = (await ReadMemoryRows(service, store)).Memories;
+        after.Single(row => row.Id == rows[2].Id).Retention.Should().Be(MemoryRetentionState.Disabled);
+        after.Where(row => row.Id != rows[2].Id).Should().OnlyContain(row => row.Retention == MemoryRetentionState.Enabled);
+        f.Audit.Events.Count(item => item.ActionId is "memory.disable"
+            && item.Outcome == SecurityAuditOutcome.Succeeded).Should().Be(1);
+        f.Audit.Events.Where(item => item.ActionId is "memory.disable").Should()
+            .OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+    }
+
+    [Theory]
+    [InlineData("confirm memory choice", true)]
+    [InlineData("cancel memory choice", false)]
+    [InlineData("yes", false)]
+    public async Task AutomaticMemoryBatchReplyRequiresTheExactSeparateVoiceChoice(string reply, bool applied)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        var (store, service) = BindMemories(f);
+        await using var owned = service;
+        await AdmitAnswerMemory(service, store);
+        await AdmitAnswerMemory(service, store);
+        SelectMemoryConversation(f, store);
+        await f.RaiseActivatedTranscriptAsync("Kora, memory list selected", 1);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = reply;
+        await f.RaiseActivatedTranscriptAsync("Kora, memory forget 2,1", 2);
+        var rows = (await ReadMemoryRows(service, store)).Memories;
+        rows.Should().OnlyContain(row => row.Retention ==
+            (applied ? MemoryRetentionState.Forgotten : MemoryRetentionState.Enabled));
+        f.Voice.StartedPhrases.Should().Equal("confirm memory choice", "cancel memory choice");
+        f.Voice.IsCaptureQuiescent.Should().BeTrue();
+        f.TextToSpeech.SpokenText.Should().NotContain(PrivateMemoryValue);
+        var audits = f.Audit.Events.Where(item => item.ActionId is "memory.forget").ToArray();
+        audits.Count(item => item.Outcome == SecurityAuditOutcome.Succeeded).Should().Be(applied ? 2 : 0);
+        audits.Should().OnlyContain(item => item.Initiator == SecurityAuditInitiator.VoiceCommand);
+    }
+
     private static void SelectMemoryConversation(Fixture fixture, SessionCommandStore store, Func<bool>? current = null)
     {
         var target = store.Session with

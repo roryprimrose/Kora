@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Kora.Core.Commands;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
 
@@ -26,15 +27,16 @@ internal sealed class MemoryBatchWorkflow(IMemoryBatchActions actions) : IDispos
         }
     }
 
-    internal Task<MemoryBatchReview> ReviewAsync(HostId<SessionIdentity> session,
+    internal Task<MemoryBatchReview> ReviewAsync(RequestOrigin origin, HostId<SessionIdentity> session,
         IReadOnlyList<MemorySummary> selected, Func<bool> admitted, CancellationToken token) =>
-        ReviewAsync(MemoryBatchOperation.Disable, session, selected, admitted, token);
+        ReviewAsync(origin, MemoryBatchOperation.Disable, session, selected, admitted, token);
 
-    internal async Task<MemoryBatchReview> ReviewAsync(MemoryBatchOperation operation, HostId<SessionIdentity> session,
+    internal async Task<MemoryBatchReview> ReviewAsync(RequestOrigin origin, MemoryBatchOperation operation, HostId<SessionIdentity> session,
         IReadOnlyList<MemorySummary> selected, Func<bool> admitted, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(selected);
         ArgumentNullException.ThrowIfNull(admitted);
+        RequireOriginalUser(origin);
         session.Validate();
         long epoch;
         lock (stateGate)
@@ -60,7 +62,7 @@ internal sealed class MemoryBatchWorkflow(IMemoryBatchActions actions) : IDispos
         foreach (var row in selection)
         {
             RequireEligible(Eligible, token);
-            var record = await actions.InspectAsync(session, row, Eligible, token).ConfigureAwait(false);
+            var record = await actions.InspectAsync(origin, session, row, Eligible, token).ConfigureAwait(false);
             MemoryBatchPolicy.ValidateRecord(operation, session, row, record);
             records.Add(record);
         }
@@ -75,11 +77,12 @@ internal sealed class MemoryBatchWorkflow(IMemoryBatchActions actions) : IDispos
         return review;
     }
 
-    internal async Task<MemoryBatchOutcome> ConfirmAsync(MemoryBatchReview review,
+    internal async Task<MemoryBatchOutcome> ConfirmAsync(RequestOrigin origin, MemoryBatchReview review,
         Func<bool> admitted, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(review);
         ArgumentNullException.ThrowIfNull(admitted);
+        RequireOriginalUser(origin);
         long epoch;
         Func<bool> originalAdmission;
         ImmutableArray<MemoryRecord> records;
@@ -115,7 +118,7 @@ internal sealed class MemoryBatchWorkflow(IMemoryBatchActions actions) : IDispos
             foreach (var record in records)
             {
                 RequireEligible(Eligible, token);
-                var observed = await actions.InspectAsync(review.Session, MemoryBatchPolicy.Summary(record), Eligible, token)
+                var observed = await actions.InspectAsync(origin, review.Session, MemoryBatchPolicy.Summary(record), Eligible, token)
                     .ConfigureAwait(false);
                 if (observed != record)
                 {
@@ -131,7 +134,7 @@ internal sealed class MemoryBatchWorkflow(IMemoryBatchActions actions) : IDispos
                 attempted = false;
                 RequireEligible(Eligible, token);
                 attempted = true;
-                await actions.ApplyAsync(review.Operation, review.Session, record, Eligible, result => completed = result, token)
+                await actions.ApplyAsync(origin, review.Operation, review.Session, record, Eligible, result => completed = result, token)
                     .ConfigureAwait(false);
                 outcomes[index] = Item(review.Operation, record, completed);
                 if (outcomes[index].State != MemoryBatchState.Succeeded)
@@ -165,6 +168,17 @@ internal sealed class MemoryBatchWorkflow(IMemoryBatchActions actions) : IDispos
             outcomes[index] = completed is null
                 ? outcomes[index] with { State = failure }
                 : Item(review.Operation, records[index], completed);
+        }
+    }
+
+    private static void RequireOriginalUser(RequestOrigin origin)
+    {
+        var host = HostActivity.Current;
+        if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || HostActivity.HasScope && host is null
+            || host is not null && (host.Request.Origin != origin || host.Request.InvocationId is not null))
+        {
+            throw new InvalidOperationException("Memory sequences require current original-user input with its truthful channel.");
         }
     }
 

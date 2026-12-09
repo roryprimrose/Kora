@@ -64,7 +64,8 @@ internal sealed partial class MemoryAdmissionService(
         var continuation = HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Policy);
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
             "memory." + operation.ToString().ToLowerInvariant(), SecurityAuditOutcome.Requested,
-            SecurityAuditInitiator.System, id?.Value.ToString("D") ?? request.RequestId.Value.ToString("D"));
+            request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.System,
+            id?.Value.ToString("D") ?? request.RequestId.Value.ToString("D"));
         try
         {
             audit.Write(requested);

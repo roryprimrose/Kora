@@ -13,7 +13,7 @@ public sealed class MemoryBatchForgetWorkflowTests
     private static Actions Create() => new() { Operation = MemoryBatchOperation.Forget };
     private static Task<MemoryBatchReview> Review(MemoryBatchWorkflow workflow, Actions actions,
         Func<bool>? admitted = null, CancellationToken token = default) =>
-        workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, actions.Selection.Take(2).ToArray(),
+        workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, actions.Selection.Take(2).ToArray(),
             admitted ?? (() => true), token);
 
     [Fact]
@@ -24,11 +24,11 @@ public sealed class MemoryBatchForgetWorkflowTests
         actions.Rows[second.Id.Value] = second with { Retention = MemoryRetentionState.Disabled };
         using var workflow = new MemoryBatchWorkflow(actions);
         var selection = actions.Selection.Take(2).Reverse().ToArray();
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, selection, () => true, Token);
         review.Operation.Should().Be(MemoryBatchOperation.Forget);
         review.Records.Select(row => row.Id.Value).Should().Equal(selection.Select(row => row.Id));
         actions.Disabled.Should().BeEmpty();
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.StoppedBy.Should().BeNull();
         result.Items.Should().OnlyContain(item => item.State == MemoryBatchState.Succeeded
             && item.ActionResult!.Record!.Retention == MemoryRetentionState.Forgotten
@@ -38,7 +38,7 @@ public sealed class MemoryBatchForgetWorkflowTests
         actions.Rows.Should().HaveCount(3);
         actions.Rows.Values.Count(row => row.Candidate != null).Should().Be(1);
         review.Records.Should().BeEmpty();
-        var repeat = () => workflow.ConfirmAsync(review, () => true, Token);
+        var repeat = () => workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         await repeat.Should().ThrowAsync<InvalidOperationException>();
         MemoryBatchPolicy.Disclosure(MemoryBatchOperation.Forget).Should().Contain("Irreversible")
             .And.Contain("not atomic-all").And.Contain("non-reusable").And.Contain("physical or forensic")
@@ -80,7 +80,7 @@ public sealed class MemoryBatchForgetWorkflowTests
             _ => throw new InvalidOperationException(),
         };
         using var workflow = new MemoryBatchWorkflow(actions);
-        var act = () => workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, selected, () => true, Token);
+        var act = () => workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, selected, () => true, Token);
         await act.Should().ThrowAsync<InvalidDataException>();
         actions.Inspections.Should().BeEmpty();
         actions.Disabled.Should().BeEmpty();
@@ -118,7 +118,7 @@ public sealed class MemoryBatchForgetWorkflowTests
         };
         actions.ReturnNull = fault is "null";
         using var workflow = new MemoryBatchWorkflow(actions);
-        var act = () => workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, selection, () => true, Token);
+        var act = () => workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, selection, () => true, Token);
         await act.Should().ThrowAsync<InvalidDataException>();
         actions.Attempts.Should().Be(0);
     }
@@ -146,7 +146,7 @@ public sealed class MemoryBatchForgetWorkflowTests
             "forgotten" => row with { Candidate = null, Receipt = null, Retention = MemoryRetentionState.Forgotten },
             _ => throw new InvalidOperationException(),
         };
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items.Select(item => item.State).Should().Equal(MemoryBatchState.NotAttempted, MemoryBatchState.Conflict);
         result.StoppedBy.Should().Be(MemoryBatchState.Conflict);
         actions.Attempts.Should().Be(0);
@@ -169,8 +169,8 @@ public sealed class MemoryBatchForgetWorkflowTests
         actions.Failure = new(failure, MemoryReason.StateMismatch, old,
             new(old.Id, old.Revision, old.Scope, old.Lineage, old.Candidate!, old.Receipt!, old.Lineage.Request));
         using var workflow = new MemoryBatchWorkflow(actions);
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, actions.Selection, () => true, Token);
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, actions.Selection, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items.Select(item => item.State.ToString()).Should().Equal("Succeeded", expected, "NotAttempted");
         result.Items[1].ActionResult!.Record.Should().BeNull();
         result.Items[1].ActionResult!.Use.Should().BeNull();
@@ -191,10 +191,10 @@ public sealed class MemoryBatchForgetWorkflowTests
     {
         var actions = Create();
         using var workflow = new MemoryBatchWorkflow(actions);
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, actions.Selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, actions.Selection, () => true, Token);
         if (fault is "read") { actions.OnInspect = () => throw new IOException("unavailable"); }
         else { actions.FailAt = 1; actions.Fault = fault; }
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         var index = fault is "read" ? 0 : 1;
         result.Items[index].State.Should().Be(MemoryBatchState.Unavailable);
         result.Items.Skip(index + 1).Should().OnlyContain(item => item.State == MemoryBatchState.NotAttempted);
@@ -218,7 +218,7 @@ public sealed class MemoryBatchForgetWorkflowTests
         using var workflow = new MemoryBatchWorkflow(actions);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var admitted = true;
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, actions.Selection,
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, actions.Selection,
             () => admitted, Token);
         if (fault is "cancel-before") { await cancellation.CancelAsync(); }
         else
@@ -235,7 +235,7 @@ public sealed class MemoryBatchForgetWorkflowTests
                 }
             };
         }
-        var result = await workflow.ConfirmAsync(review, () => true, cancellation.Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, cancellation.Token);
         result.Items[0].State.Should().Be(fault is "cancel-before" ? MemoryBatchState.Cancelled : MemoryBatchState.Succeeded);
         actions.Attempts.Should().Be(fault is "cancel-before" ? 0 : 1);
         result.Items[2].State.Should().Be(MemoryBatchState.NotAttempted);
@@ -265,7 +265,7 @@ public sealed class MemoryBatchForgetWorkflowTests
         }
         review.Records.Should().BeEmpty();
         actions.Attempts.Should().Be(0);
-        var act = () => workflow.ConfirmAsync(review, () => true, Token);
+        var act = () => workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
 
@@ -275,10 +275,10 @@ public sealed class MemoryBatchForgetWorkflowTests
         var actions = Create();
         using var workflow = new MemoryBatchWorkflow(actions);
         var review = await Review(workflow, actions, token: Token);
-        var invalid = () => workflow.ReviewAsync((MemoryBatchOperation)99, actions.Session, actions.Selection, () => true, Token);
+        var invalid = () => workflow.ReviewAsync(RequestOrigin.LocalUi, (MemoryBatchOperation)99, actions.Session, actions.Selection, () => true, Token);
         await invalid.Should().ThrowAsync<InvalidDataException>();
         review.Records.Should().BeEmpty();
-        var repeat = () => workflow.ConfirmAsync(review, () => true, Token);
+        var repeat = () => workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         await repeat.Should().ThrowAsync<InvalidOperationException>();
         actions.Attempts.Should().Be(0);
         var expected = () => MemoryBatchPolicy.Expected((MemoryBatchOperation)99, actions.Rows.Values.First());
@@ -317,7 +317,7 @@ public sealed class MemoryBatchForgetWorkflowTests
     {
         var actions = Create();
         using var workflow = new MemoryBatchWorkflow(actions);
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, actions.Session, actions.Selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, actions.Session, actions.Selection, () => true, Token);
         var later = review.Records[1];
         actions.PendingDisable = () =>
         {
@@ -330,7 +330,7 @@ public sealed class MemoryBatchForgetWorkflowTests
             }
             return Task.CompletedTask;
         };
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items.Select(item => item.State).Should().Equal(
             MemoryBatchState.Succeeded, MemoryBatchState.Conflict, MemoryBatchState.NotAttempted);
         actions.Rows[later.Id.Value].Retention.Should().Be(MemoryRetentionState.Enabled);
@@ -350,12 +350,12 @@ public sealed class MemoryBatchForgetWorkflowTests
             entered.SetResult();
             return released.Task;
         };
-        var applying = workflow.ConfirmAsync(review, () => true, Token);
+        var applying = workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         await entered.Task.WaitAsync(Token);
         try
         {
             var anotherReview = () => Review(workflow, actions, token: Token);
-            var anotherConfirm = () => workflow.ConfirmAsync(review, () => true, Token);
+            var anotherConfirm = () => workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
             await anotherReview.Should().ThrowAsync<InvalidOperationException>();
             await anotherConfirm.Should().ThrowAsync<InvalidOperationException>();
         }

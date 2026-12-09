@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Kora.Application.Memory;
 using Kora.Core.Auditing;
 using Kora.Core.Commands;
+using Kora.Core.Hosting;
 using Kora.Core.Memory;
 
 namespace Kora.Application.UnitTests.Memory;
@@ -27,8 +28,10 @@ public sealed partial class MemoryAdmissionServiceTests
         }
     }
 
-    [Fact]
-    public async Task SelectedForgetUsesSeparateAuditedExactSessionActionsAndLeavesUnselectedContentUntouched()
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task SelectedForgetUsesSeparateAuditedExactSessionActionsAndLeavesUnselectedContentUntouched(RequestOrigin origin)
     {
         using var fixture = new Fixture(durable: true);
         Guid first;
@@ -45,8 +48,8 @@ public sealed partial class MemoryAdmissionServiceTests
         using var workflow = new MemoryBatchWorkflow(service);
         var selection = (await Run(service, fixture, MemoryCommandOperation.List)).Memories
             .Where(row => row.Id == first || row.Id == secondId).ToArray();
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, fixture.Session.SessionId, selection, () => true, Token);
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var review = await workflow.ReviewAsync(origin, MemoryBatchOperation.Forget, fixture.Session.SessionId, selection, () => true, Token);
+        var result = await workflow.ConfirmAsync(origin, review, () => true, Token);
         result.Items.Should().OnlyContain(item => item.State == MemoryBatchState.Succeeded
             && item.ActionResult!.Record!.Candidate == null && item.ActionResult.Record.Receipt == null);
         fixture.Stored.Should().HaveCount(3);
@@ -57,6 +60,9 @@ public sealed partial class MemoryAdmissionServiceTests
             .Should().Be(2);
         fixture.ControlIntents.Should().OnlyContain(intent => intent.Request.SessionId == fixture.Session.SessionId);
         fixture.ControlIntents.Select(intent => intent.Request.RequestId).Should().OnlyHaveUniqueItems();
+        fixture.ControlIntents.Skip(1).Should().OnlyContain(intent => intent.Request.Origin == origin);
+        fixture.Audits.Where(audit => audit.ActionId is "memory.forget").Should().OnlyContain(audit =>
+            audit.Initiator == (origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.System));
         fixture.LogRequests.Should().OnlyContain(request => request.SessionId == fixture.Session.SessionId);
         fixture.Messages.Should().NotContain(message => message.Contains(Candidate.Value!, StringComparison.Ordinal));
         review.Records.Should().BeEmpty();
@@ -85,7 +91,7 @@ public sealed partial class MemoryAdmissionServiceTests
         using var workflow = new MemoryBatchWorkflow(service);
         var selection = (await Run(service, fixture, MemoryCommandOperation.List)).Memories;
         var control = fixture.ControlRevision;
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, fixture.Session.SessionId, selection,
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, fixture.Session.SessionId, selection,
             () => fixture.ControlRevision == control, Token);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         fixture.OnAfterStoreCommit = () =>
@@ -107,7 +113,7 @@ public sealed partial class MemoryAdmissionServiceTests
                 case "host": fixture.Current = false; break;
             }
         };
-        var result = await workflow.ConfirmAsync(review, () => fixture.ControlRevision == control, cancellation.Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => fixture.ControlRevision == control, cancellation.Token);
         fixture.Stored.Values.Count(row => row.Retention == MemoryRetentionState.Forgotten).Should().Be(1);
         result.Items[0].State.Should().Be(fault is "unknown" ? MemoryBatchState.Unavailable : MemoryBatchState.Succeeded);
         result.Items[2].State.Should().Be(MemoryBatchState.NotAttempted);
@@ -131,7 +137,7 @@ public sealed partial class MemoryAdmissionServiceTests
         await using var service = fixture.Management();
         var actions = (IMemoryBatchActions)service;
         var selection = (await Run(service, fixture, MemoryCommandOperation.List)).Memories.Single();
-        await actions.InspectAsync(fixture.Session.SessionId, selection, () => true, Token);
+        await actions.InspectAsync(RequestOrigin.LocalUi, fixture.Session.SessionId, selection, () => true, Token);
         var transactions = 0;
         fixture.OnStoreTransition = () =>
         {
@@ -147,7 +153,7 @@ public sealed partial class MemoryAdmissionServiceTests
             };
         };
         MemoryResult? result = null;
-        await actions.ApplyAsync(MemoryBatchOperation.Forget, fixture.Session.SessionId, record, () => true,
+        await actions.ApplyAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, fixture.Session.SessionId, record, () => true,
             value => result = value, Token);
         result!.Outcome.Should().Be(MemoryOutcome.RevisionConflict);
         fixture.Stored.Values.Should().NotContain(row => row.Retention == MemoryRetentionState.Forgotten);
@@ -165,14 +171,14 @@ public sealed partial class MemoryAdmissionServiceTests
         await using var service = fixture.Management();
         using var workflow = new MemoryBatchWorkflow(service);
         var selection = (await Run(service, fixture, MemoryCommandOperation.List)).Memories;
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, fixture.Session.SessionId, selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, fixture.Session.SessionId, selection, () => true, Token);
         if (generationOnly)
         {
             fixture.Session = fixture.Session with { Generation = new(2) };
             fixture.Boundary = fixture.Boundary! with { Generation = new(2) };
         }
         else { fixture.SwitchSession(); }
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items.Should().NotContain(item => item.State == MemoryBatchState.Succeeded);
         fixture.Stored.Values.Should().NotContain(row => row.Retention == MemoryRetentionState.Forgotten);
     }
@@ -189,9 +195,9 @@ public sealed partial class MemoryAdmissionServiceTests
         await using var service = fixture.Management();
         using var workflow = new MemoryBatchWorkflow(service);
         var selection = (await Run(service, fixture, MemoryCommandOperation.List)).Memories;
-        var review = await workflow.ReviewAsync(MemoryBatchOperation.Forget, fixture.Session.SessionId, selection, () => true, Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, MemoryBatchOperation.Forget, fixture.Session.SessionId, selection, () => true, Token);
         fixture.Stored.Remove(new(selection[1].Id));
-        var result = await workflow.ConfirmAsync(review, () => true, Token);
+        var result = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => true, Token);
         result.Items.Select(item => item.State).Should().Equal(MemoryBatchState.NotAttempted, MemoryBatchState.Conflict);
         fixture.Stored.Values.Should().OnlyContain(row => row.Retention == MemoryRetentionState.Enabled);
         fixture.Audits.Should().NotContain(audit => audit.ActionId == "memory.forget");

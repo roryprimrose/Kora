@@ -1,10 +1,32 @@
 using System.Xml.Linq;
 using AwesomeAssertions;
+using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace Kora.Windows.IntegrationTests;
 
+[Collection(nameof(HeadlessUiTestGroup))]
 public sealed class NativeHandoffUiContractTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExactReviewPresentationPreservesExplicitActivationChoice(bool activate)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var window = new Window();
+            using var panel = new PrivateReviewView(window, new TextBlock { Text = "Exact review" }, static () => true);
+            panel.Show("Provider handoff review", activate);
+            Dispatcher.UIThread.RunJobs();
+            window.ShowActivated.Should().Be(activate);
+            window.IsVisible.Should().BeTrue();
+            panel.IsPresented.Should().BeTrue();
+            panel.Dispose();
+            window.IsVisible.Should().BeFalse();
+        });
+    }
+
     [Fact]
     public void NativeReviewHasNoDefaultApprovalOrActiveContentAndIsComposedFromTheActualWorkflow()
     {

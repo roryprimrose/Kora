@@ -4113,6 +4113,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteAssistantReplyVoiceAsync(assistantReplyVoiceCommand);
             return;
         }
+        if (ProviderHandoffVoiceCommand.Parse(spokenText, AssistantName) is { } providerHandoff)
+        {
+            await ExecuteProviderHandoffVoice(providerHandoff);
+            return;
+        }
         if (ModelMemoryProposalVoiceCommand.Parse(spokenText, AssistantName) is { } memorySuggestion)
         {
             await ExecuteModelMemoryProposalVoiceAsync(memorySuggestion);
@@ -5790,6 +5795,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(SessionMetadataSearchVoiceCommand.FixedPhrases)
             .Concat(DetailCopyVoiceCommand.FixedPhrases)
             .Concat(ModelMemoryProposalVoiceCommand.FixedPhrases)
+            .Concat(ProviderHandoffVoiceCommand.FixedPhrases)
             .Concat(AnswerReviewVoiceCommand.FixedPhrases)
             .Concat(ExternalBrowserVoiceCommand.FixedPhrases)
             .Concat(ExceptionReportVoiceCommand.FixedPhrases)

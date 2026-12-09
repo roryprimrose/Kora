@@ -59,10 +59,11 @@ when any session is added, renamed, finished, resumed or removed, including by
 voice or another window, and the open session stays in it. Background progress
 does not rearrange this page. A session that accepts messages is always open:
 showing Sessions, refreshing or changing the filter opens the most recently used
-Active session on the page. When there is none, Kora starts a "New session".
-With the Done filter, the most recently used Done session opens instead. Name
-search results are never chosen for you
-([selection](../src/Kora/SessionsViewModel.RecentChat.cs)).
+Active session on the page. When there is none, Kora starts a "New session",
+even with the Done filter. Only the expanded list can fall back to opening the
+most recently used Done session, if no new session was started. Name search
+results are never chosen for you
+([selection](../src/Kora/SessionsViewModel.RecentChat.cs#L43)).
 After a voice-triggered refresh or recovery, the same automatic open or new
 session is recorded as voice, linked to the triggering operation, with a
 content-free status. Native clicks and background list changes remain local UI.

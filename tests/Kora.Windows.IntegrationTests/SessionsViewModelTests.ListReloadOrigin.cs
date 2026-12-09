@@ -11,6 +11,7 @@ using Kora.Application.Dependencies;
 using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Core.Auditing;
+using Kora.Core.Commands;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -24,6 +25,58 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsViewModelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task NativeCancellationOfVoiceSearchOwnsRecoveryAndLinksBothCommands(bool clear) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var store = new HeldStore();
+            var access = new WindowsSqliteSessionWorkspaceTests.Access { CanControl = false };
+            var service = new SessionWorkspaceService(store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
+            var model = ReloadOriginModel(f, service, access);
+            var roots = new List<Activity>();
+            using var listener = ReloadOriginListener(roots);
+            using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Application, HostOperation.Request);
+            try
+            {
+                model.ListQuery = "needle";
+                var read = model.ApplyListSearchVoiceAsync(SessionMetadataSearchVoiceCommand.Operation.Search,
+                    false, RequestOrigin.ActivatedVoice, static () => true);
+                store.Reads.Should().Be(1);
+                var search = roots.Last();
+                if (clear) { model.ClearListSearch(); }
+                else { model.CancelListSearch(); }
+                var cancel = roots.Last();
+                cancel.GetTagItem("kora.origin").Should().Be(nameof(RequestOrigin.LocalUi));
+                read.IsCompleted.Should().BeFalse();
+                store.Completion.TrySetResult(new([], null));
+                (await read).Should().BeNull();
+                await model.ReloadListAsync();
+                model.CanCancelListSearch.Should().BeFalse();
+                model.SelectedSessionRecord.Should().BeNull();
+                var reload = roots.Last();
+                reload.Should().NotBeSameAs(cancel);
+                reload.ParentId.Should().BeNull();
+                reload.GetTagItem("kora.origin").Should().Be(nameof(RequestOrigin.LocalUi));
+                reload.Links.Should().Contain(link => link.Context == cancel.Context);
+                reload.Links.Should().Contain(link => link.Context == search.Context);
+                search.GetTagItem("kora.origin").Should().Be(nameof(RequestOrigin.ActivatedVoice));
+                search.GetTagItem("kora.outcome").Should().Be(nameof(HostOperationOutcome.Cancelled));
+                store.ControlCalls.Should().Be(0);
+                voice.Complete(HostOperationOutcome.Completed);
+            }
+            finally
+            {
+                store.Completion.TrySetResult(new([], null));
+                model.Close();
+                await model.JoinStoreWorkAsync();
+            }
+        });
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -281,7 +334,7 @@ public sealed partial class SessionsViewModelTests
         var run = typeof(SessionsViewModel).GetMethod("RunAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Func<Task> fail = () => cancelled ? Task.FromCanceled(new CancellationToken(true))
             : Task.FromException(new IOException("Deterministic recovery failure."));
-        return (Task)run.Invoke(model, [fail, false, null, false, dispatchControl, RequestOrigin.ActivatedVoice, null])!;
+        return (Task)run.Invoke(model, [fail, false, null, false, dispatchControl, RequestOrigin.ActivatedVoice, null, null])!;
     }
 
     private sealed class ReloadOriginNoAdmission : IModelTurnAdmission

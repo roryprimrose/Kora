@@ -28,7 +28,8 @@ public sealed class SessionQueueCancellationTests
         SessionQueueCancellation.Select(expired, selection).Should().Equal(entries, "expiry observations never renew the original pending row");
         SessionQueueCancellation.Select(snapshot with { Entries = [.. entries.Reverse()] }, Selection(entries.Reverse()))
             .Should().Equal(entries.Reverse());
-        var review = new SessionQueueCancelReview(Guid.NewGuid(), snapshot, [.. entries], 1, Now);
+        var review = new SessionQueueCancelReview(Guid.NewGuid(), snapshot, [.. entries], 1, Now)
+            { ReviewOrigin = RequestOrigin.ActivatedVoice };
         var receipt = SessionQueueCancelReceipt.FromReview(review);
         receipt.Validate();
         receipt.Entries.Should().Equal(entries);
@@ -38,6 +39,7 @@ public sealed class SessionQueueCancellationTests
         receipt.ControlRevision.Should().Be(0);
         receipt.AdmissionRevision.Should().Be(1);
         receipt.ObservedAt.Should().Be(Now);
+        receipt.ReviewOrigin.Should().Be(RequestOrigin.ActivatedVoice);
     }
 
     [Fact]
@@ -93,11 +95,13 @@ public sealed class SessionQueueCancellationTests
     {
         var first = Entry(1);
         var second = Entry(2);
-        var receipt = SessionQueueCancelReceipt.FromReview(new(Guid.NewGuid(), Snapshot([first, second]), [first, second], 1, Now));
+        var receipt = SessionQueueCancelReceipt.FromReview(new(Guid.NewGuid(), Snapshot([first, second]), [first, second], 1, Now)
+            { ReviewOrigin = RequestOrigin.LocalUi });
         foreach (var invalid in new[]
         {
             receipt with { ReviewId = Guid.Empty }, receipt with { QueueRevision = -1 }, receipt with { RunId = Guid.Empty },
             receipt with { ControlRevision = -1 }, receipt with { AdmissionRevision = -1 },
+            receipt with { ReviewOrigin = RequestOrigin.HostSystem }, receipt with { ReviewOrigin = (RequestOrigin)99 },
             receipt with { ObservedAt = Now.ToOffset(TimeSpan.FromHours(1)) },
             receipt with { Entries = default }, receipt with { Entries = [] }, receipt with { Entries = [null!] },
             receipt with { Entries = [first with { Request = null! }] },

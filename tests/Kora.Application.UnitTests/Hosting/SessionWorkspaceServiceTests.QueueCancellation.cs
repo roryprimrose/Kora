@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using Kora.Core.Commands;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -11,7 +12,10 @@ public sealed partial class SessionWorkspaceServiceTests
     [Theory]
     [InlineData(RequestOrigin.LocalUi, 1)]
     [InlineData(RequestOrigin.ActivatedVoice, 10)]
-    public async Task SelectedPendingReviewAndDiscardWriteNothingThenExactConfirmationUsesOneSharedAtomicControl(RequestOrigin origin, int count)
+    [InlineData(RequestOrigin.LocalUi, 2, RequestOrigin.ActivatedVoice)]
+    [InlineData(RequestOrigin.ActivatedVoice, 2, RequestOrigin.LocalUi)]
+    public async Task SelectedPendingReviewAndDiscardWriteNothingThenExactConfirmationUsesOneSharedAtomicControl(
+        RequestOrigin origin, int count, RequestOrigin? answerChannel = null)
     {
         using var f = new Fixture();
         await using var queue = f.QueueService();
@@ -25,22 +29,24 @@ public sealed partial class SessionWorkspaceServiceTests
         var command = CancelSelection(snapshot, snapshot.Entries);
         var writes = f.TaskWrites.Count;
         var review = (await workspace.ExecuteCommandAsync(command, origin, () => true, f.Token)).QueueCancelReview!;
+        var channel = answerChannel ?? origin;
         f.TaskWrites.Should().HaveCount(writes);
         f.QueueRows.Should().Equal(snapshot.Entries);
         var discarded = await workspace.ExecuteCommandAsync(new(SessionCommandOperation.QueueCancelSelectedDiscard, snapshot.SessionId.Value)
-            { QueueCancelReviewId = review.Id }, origin, () => true, f.Token);
+            { QueueCancelReviewId = review.Id }, channel, () => true, f.Token);
         discarded.Outcome.Should().Be("cancelled-review");
         f.TaskWrites.Should().HaveCount(writes);
         var retired = () => queue.ExecuteCommandAsync(ConfirmCancellation(review), origin, () => true, f.Token);
         await retired.Should().ThrowAsync<InvalidOperationException>();
         review = (await queue.ExecuteCommandAsync(command, origin, () => true, f.Token)).QueueCancelReview!;
-        var result = await workspace.ExecuteCommandAsync(ConfirmCancellation(review), origin, () => true, f.Token);
+        var result = await workspace.ExecuteCommandAsync(ConfirmCancellation(review), channel, () => true, f.Token);
         result.Outcome.Should().Be("committed");
         result.QueueCancelReceipt!.Entries.Should().Equal(snapshot.Entries);
+        result.QueueCancelReceipt.ReviewOrigin.Should().Be(origin);
         result.Queue!.DispatchControl.Should().Be(snapshot.DispatchControl);
         f.QueueRows.Should().OnlyContain(entry => entry.State == SessionQueueState.Cancelled);
         f.QueueActions.Should().Be(0);
-        f.TaskWrites.Skip(writes).Should().HaveCount(2).And.OnlyContain(task => task.Request.Origin == origin);
+        f.TaskWrites.Skip(writes).Should().HaveCount(2).And.OnlyContain(task => task.Request.Origin == channel);
         var replay = () => queue.ExecuteCommandAsync(ConfirmCancellation(review), origin, () => true, f.Token);
         await replay.Should().ThrowAsync<InvalidOperationException>();
     }
@@ -53,7 +59,7 @@ public sealed partial class SessionWorkspaceServiceTests
         await AddMovePair(f, queue);
         var snapshot = await f.ReadQueueAsync(f.Request.SessionId, f.Token);
         var command = CancelSelection(snapshot, snapshot.Entries);
-        foreach (var boundary in new[] { "review", "missing-review", "epoch", "generation", "queue", "run", "missing-run", "pause", "origin", "selection", "member", "empty" })
+        foreach (var boundary in new[] { "review", "missing-review", "epoch", "generation", "queue", "run", "missing-run", "pause", "selection", "member", "empty" })
         {
             var review = (await queue.ExecuteCommandAsync(command, RequestOrigin.LocalUi, () => true, f.Token)).QueueCancelReview!;
             var exact = ConfirmCancellation(review);
@@ -72,8 +78,7 @@ public sealed partial class SessionWorkspaceServiceTests
                 _ => exact,
             };
             if (boundary is "epoch") { f.AdvanceRevision(); }
-            var confirm = () => queue.ExecuteCommandAsync(invalid,
-                boundary is "origin" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi, () => true, f.Token);
+            var confirm = () => queue.ExecuteCommandAsync(invalid, RequestOrigin.LocalUi, () => true, f.Token);
             await confirm.Should().ThrowAsync<InvalidOperationException>();
             f.QueueRows.Should().Equal(snapshot.Entries);
             var replay = () => queue.ExecuteCommandAsync(exact, RequestOrigin.LocalUi, () => true, f.Token);
@@ -115,18 +120,42 @@ public sealed partial class SessionWorkspaceServiceTests
         f.QueueReadProjection = null;
         var writes = f.TaskWrites.Count;
         var normal = (await queue.ExecuteCommandAsync(exact, RequestOrigin.LocalUi, () => true, f.Token)).QueueCancelReview!;
-        foreach (var changed in new[] { "id", "origin", "epoch" })
+        foreach (var changed in new[] { "id", "epoch" })
         {
             if (changed is "epoch") { f.AdvanceRevision(); }
             var discard = () => queue.ExecuteCommandAsync(new(SessionCommandOperation.QueueCancelSelectedDiscard, snapshot.SessionId.Value)
                 { QueueCancelReviewId = changed is "id" ? Guid.NewGuid() : normal.Id },
-                changed is "origin" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi, () => true, f.Token);
+                RequestOrigin.LocalUi, () => true, f.Token);
             await discard.Should().ThrowAsync<InvalidOperationException>();
         }
+
         f.TaskWrites.Should().HaveCount(writes);
         var missing = () => queue.ExecuteCommandAsync(new(SessionCommandOperation.QueueCancelSelectedDiscard, snapshot.SessionId.Value),
             RequestOrigin.LocalUi, () => true, f.Token);
         await missing.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.HostSystem, false)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.ActivatedVoice, false)]
+    public async Task AnswerCannotLaunderSystemModelInvocationOrDifferentInputChannel(RequestOrigin caller, bool invoked)
+    {
+        using var f = new Fixture();
+        await using var queue = f.QueueService();
+        await AddMovePair(f, queue);
+        var snapshot = await f.ReadQueueAsync(f.Request.SessionId, f.Token);
+        var review = (await queue.ExecuteCommandAsync(CancelSelection(snapshot, snapshot.Entries),
+            RequestOrigin.LocalUi, () => true, f.Token)).QueueCancelReview!;
+        var writes = f.TaskWrites.Count;
+        using var input = HostActivity.BeginRoot(new(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId,
+            caller, invoked ? new(Guid.NewGuid()) : null),
+            HostActivityLayer.Application, HostOperation.Request);
+        var confirm = () => queue.ExecuteCommandAsync(ConfirmCancellation(review), RequestOrigin.LocalUi, () => true, f.Token);
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        f.QueueRows.Should().Equal(snapshot.Entries);
+        f.TaskWrites.Should().HaveCount(writes);
     }
 
     [Fact]

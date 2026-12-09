@@ -27,6 +27,7 @@ public sealed class AgentProfileAuthoringCommandTests
     [InlineData("agent author overwrite original", AgentProfileAuthoringAction.OverwriteOriginal, "")]
     public void TypedAndCurrentNameActivationShareTypedAuthoringPayload(string text, AgentProfileAuthoringAction action, string argument)
     {
+        if (argument.Length == 0) { AgentProfileAuthoringCommand.FixedPhrases.Should().Contain(text); }
         foreach (var prefix in new[] { "", "Kora, " })
         {
             var command = AgentRunCommand.Parse(prefix + text, "Kora");

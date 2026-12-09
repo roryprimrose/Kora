@@ -8,8 +8,25 @@ namespace Kora.Core.Commands;
 public sealed record MixedContextVoiceCommand(MixedContextVoiceCommand.OperationKind Operation,
     IReadOnlyList<int> Positions, string? Body, bool IsActivated)
 {
+    private const string OpenPhrase = "context answer open";
+    private const string AdvisoryPhrase = "context advisory open";
+    private const string FollowUpPhrase = "context follow-up open";
+    private const string ReviewPhrase = "review context answer";
+    private const string ConfirmPhrase = "confirm context answer";
+    private const string CancelPhrase = "cancel context answer";
     private static readonly string[] Reserved =
-        ["context answer", "context advisory", "context follow-up", "review context answer", "confirm context answer", "cancel context answer"];
+        ["context answer", "context advisory", "context follow-up", ReviewPhrase, ConfirmPhrase, CancelPhrase];
+    private static readonly (string Text, OperationKind Operation)[] Prefixes =
+    [
+        ("context history", OperationKind.History), ("context memories", OperationKind.Memories),
+        ("context instruction", OperationKind.Instruction), ("context question", OperationKind.Question),
+        ("omit context item", OperationKind.Omit),
+    ];
+
+    public static IReadOnlyList<string> FixedPhrases { get; } = Array.AsReadOnly(
+        new[] { OpenPhrase, AdvisoryPhrase, FollowUpPhrase, ReviewPhrase, ConfirmPhrase, CancelPhrase }
+            .Concat(Prefixes.Select(item => item.Text)).ToArray());
+
     /// <summary>An explicit operation on the displayed mixed-context selection.</summary>
     public enum OperationKind
     {
@@ -48,21 +65,15 @@ public sealed record MixedContextVoiceCommand(MixedContextVoiceCommand.Operation
         var activated = !string.Equals(text, input, StringComparison.Ordinal);
         var exact = text.ToLowerInvariant() switch
         {
-            "context answer open" => OperationKind.Open,
-            "context advisory open" => OperationKind.AdvisoryOpen,
-            "context follow-up open" => OperationKind.FollowUpOpen,
-            "review context answer" => OperationKind.Review,
-            "confirm context answer" => OperationKind.Confirm,
-            "cancel context answer" => OperationKind.Cancel,
+            OpenPhrase => OperationKind.Open,
+            AdvisoryPhrase => OperationKind.AdvisoryOpen,
+            FollowUpPhrase => OperationKind.FollowUpOpen,
+            ReviewPhrase => OperationKind.Review,
+            ConfirmPhrase => OperationKind.Confirm,
+            CancelPhrase => OperationKind.Cancel,
             _ => OperationKind.Invalid,
         };
-        var prefixes = new (string Text, OperationKind Operation)[]
-        {
-            ("context history", OperationKind.History), ("context memories", OperationKind.Memories),
-            ("context instruction", OperationKind.Instruction), ("context question", OperationKind.Question),
-            ("omit context item", OperationKind.Omit),
-        };
-        var prefix = prefixes.FirstOrDefault(item => text.StartsWith(item.Text, StringComparison.OrdinalIgnoreCase));
+        var prefix = Prefixes.FirstOrDefault(item => text.StartsWith(item.Text, StringComparison.OrdinalIgnoreCase));
         if (exact == OperationKind.Invalid && prefix.Text is null
             && !Reserved.Any(value => text.StartsWith(value, StringComparison.OrdinalIgnoreCase)))
         { return null; }

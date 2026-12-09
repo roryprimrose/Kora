@@ -27,6 +27,7 @@ public sealed class AttachmentRemovalVoiceCommandTests
     [InlineData("attachment removal cancel ", AttachmentRemovalVoiceCommand.Operation.Cancel)]
     public void ExactSingleSessionParses(string prefix, AttachmentRemovalVoiceCommand.Operation operation)
     {
+        AttachmentRemovalVoiceCommand.FixedPhrases.Should().Contain(alias => prefix.Contains(alias, StringComparison.Ordinal));
         var parsed = AttachmentRemovalVoiceCommand.Parse(prefix + Session + ".", "Nova")!;
         parsed.Action.Should().Be(operation);
         parsed.SessionId.Should().Be(Guid.Parse(Session));

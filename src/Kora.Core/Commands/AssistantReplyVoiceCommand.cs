@@ -5,6 +5,13 @@ namespace Kora.Core.Commands;
 
 public sealed record AssistantReplyVoiceCommand(AssistantReplyVoiceCommand.OperationKind Operation, string? Body, bool IsActivated)
 {
+    private const string ReplyPrefix = "reply to latest answer";
+    private const string ConfirmPhrase = "confirm answer reply";
+    private const string CancelPhrase = "cancel answer reply";
+
+    public static IReadOnlyList<string> FixedPhrases { get; } =
+        Array.AsReadOnly(new[] { ReplyPrefix, ConfirmPhrase, CancelPhrase });
+
     /// <summary>The exact answer-reply operation requested by the user.</summary>
     public enum OperationKind
     {
@@ -25,11 +32,11 @@ public sealed record AssistantReplyVoiceCommand(AssistantReplyVoiceCommand.Opera
         if (string.IsNullOrWhiteSpace(input)) { return null; }
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input, assistantName);
         var activated = !string.Equals(text, input, StringComparison.Ordinal);
-        const string prefix = "reply to latest answer";
+        const string prefix = ReplyPrefix;
         var operation = text.ToLowerInvariant() switch
         {
-            "confirm answer reply" => OperationKind.Confirm,
-            "cancel answer reply" => OperationKind.Cancel,
+            ConfirmPhrase => OperationKind.Confirm,
+            CancelPhrase => OperationKind.Cancel,
             _ => OperationKind.Invalid,
         };
         if (text.StartsWith(prefix + " ", StringComparison.OrdinalIgnoreCase))
@@ -44,8 +51,7 @@ public sealed record AssistantReplyVoiceCommand(AssistantReplyVoiceCommand.Opera
             catch (InvalidDataException) { return new(OperationKind.Invalid, null, activated); }
         }
         if (operation == OperationKind.Invalid
-            && !new[] { prefix, "confirm answer reply", "cancel answer reply" }
-                .Any(reserved => text.StartsWith(reserved, StringComparison.OrdinalIgnoreCase)))
+            && !FixedPhrases.Any(reserved => text.StartsWith(reserved, StringComparison.OrdinalIgnoreCase)))
         { return null; }
         return new(input.Any(char.IsControl) ? OperationKind.Invalid : operation, null, activated);
     }

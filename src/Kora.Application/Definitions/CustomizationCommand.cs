@@ -12,53 +12,73 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
     private static readonly string[] EditorReferences =
         ["this editor", "this artifact", "this instruction", "this skill", "this agent", "this MCP server", "this prompt"];
 
+    public static IReadOnlyList<string> DecisionPhrases { get; } = Array.AsReadOnly(new[]
+    {
+        "Read this exact source", "Authorize this exact hosted copy",
+        "Retain and submit this one request", "Cancel selected hosted request",
+        "Continue deletion", "Delete exact owned file", "Continue to separate save confirmation",
+        "Save disabled and excluded", "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review",
+        "Discard", "Cancel", "Save my changes", "Discard my changes", "Continue", "Confirm save", "Confirm delete",
+        "Rename", "Finish rename", "Update from saved file", "Read exact shared skill", "Show selected HTTPS entry",
+        "Keep draft", "Rebase complete draft", "Discard and reload",
+        "Interpret editor intent", "Send for local authoring", "Use proposed draft",
+    });
+
+    private static readonly (string Phrase, string Operation)[] InstructionRoutes =
+    [
+        ("register this instruction original", "RegisterInstructionOriginal"),
+        ("withdraw this instruction registration", "WithdrawInstructionOriginal"),
+        ("save this instruction original", "SaveInstructionOriginal"),
+    ];
+    private static readonly (string Singular, string Plural, CustomizationKind Kind)[] Kinds =
+    [
+        ("skill", "skills", CustomizationKind.Skill), ("instruction", "instructions", CustomizationKind.Instruction),
+        ("agent", "agents", CustomizationKind.Agent), ("MCP server", "MCP servers", CustomizationKind.McpServer),
+        ("prompt", "prompts", CustomizationKind.Prompt),
+    ];
+    private const string SaveMcp = "save this MCP server";
+    private const string SaveAdaptation = "save skill adaptation";
+    private const string DeleteSelected = "delete selected owned definition";
+    private static readonly string[] ListPhrases = ["customizations", "show customizations", "open customizations"];
+
+    public static IReadOnlyList<string> FixedPhrases { get; } = Array.AsReadOnly(
+        InstructionRoutes.Select(route => route.Phrase)
+            .Concat([SaveMcp, SaveAdaptation, DeleteSelected])
+            .Concat(ListPhrases)
+            .Concat(Kinds.SelectMany(kind => new[] { "show " + kind.Plural, "show my " + kind.Plural }
+                .Concat(CreatePrefixes(kind.Singular)))).ToArray());
+
+    private static string[] CreatePrefixes(string singular) =>
+        ["add a " + singular, "add an " + singular, "create a " + singular, "create an " + singular];
+
     public static bool ReferencesEditor(string input) =>
         EditorReferences.Any(phrase => input.Contains(phrase, StringComparison.OrdinalIgnoreCase));
 
     public static CustomizationCommand? Parse(string input, string assistantName)
     {
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input.Trim(), assistantName);
-        foreach (var choice in new[] { "Read this exact source", "Authorize this exact hosted copy",
-            "Retain and submit this one request", "Cancel selected hosted request",
-            "Continue deletion", "Delete exact owned file", "Continue to separate save confirmation",
-            "Save disabled and excluded", "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review",
-            "Discard", "Cancel", "Save my changes", "Discard my changes", "Continue", "Confirm save", "Confirm delete",
-            "Rename", "Finish rename", "Update from saved file", "Read exact shared skill", "Show selected HTTPS entry",
-            "Keep draft", "Rebase complete draft", "Discard and reload",
-            "Interpret editor intent", "Send for local authoring", "Use proposed draft" })
+        foreach (var choice in DecisionPhrases)
         {
             if (text.Equals(choice, StringComparison.OrdinalIgnoreCase))
             { return new("HostedDecision", Text: choice) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         }
-        foreach (var (phrase, operation) in new[]
-        {
-            ("register this instruction original", "RegisterInstructionOriginal"),
-            ("withdraw this instruction registration", "WithdrawInstructionOriginal"),
-            ("save this instruction original", "SaveInstructionOriginal"),
-        })
+        foreach (var (phrase, operation) in InstructionRoutes)
         {
             if (text.Equals(phrase, StringComparison.OrdinalIgnoreCase))
             { return new(operation, CustomizationKind.Instruction) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         }
-        if (text.Equals("save this MCP server", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals(SaveMcp, StringComparison.OrdinalIgnoreCase))
         { return new("SaveMcpServer", CustomizationKind.McpServer) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
         const string adaptation = "create kora adaptation ";
         if (text.StartsWith(adaptation, StringComparison.OrdinalIgnoreCase) && text.Length > adaptation.Length)
         { return new("Adapt", CustomizationKind.Skill, text[adaptation.Length..].Trim()); }
-        if (text.Equals("save skill adaptation", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals(SaveAdaptation, StringComparison.OrdinalIgnoreCase))
         { return new("SaveAdaptation", CustomizationKind.Skill) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
-        if (text.Equals("delete selected owned definition", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals(DeleteSelected, StringComparison.OrdinalIgnoreCase))
         { return new("Delete") { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
-        if (text.Equals("customizations", StringComparison.OrdinalIgnoreCase)
-            || text.Equals("show customizations", StringComparison.OrdinalIgnoreCase)
-            || text.Equals("open customizations", StringComparison.OrdinalIgnoreCase))
+        if (ListPhrases.Contains(text, StringComparer.OrdinalIgnoreCase))
         { return new("List"); }
-        foreach (var (singular, plural, kind) in new[]
-        {
-            ("skill", "skills", CustomizationKind.Skill), ("instruction", "instructions", CustomizationKind.Instruction),
-            ("agent", "agents", CustomizationKind.Agent), ("MCP server", "MCP servers", CustomizationKind.McpServer),
-            ("prompt", "prompts", CustomizationKind.Prompt),
-        })
+        foreach (var (singular, plural, kind) in Kinds)
         {
             if (text.Equals("show " + plural, StringComparison.OrdinalIgnoreCase)
                 || text.Equals("show my " + plural, StringComparison.OrdinalIgnoreCase))
@@ -73,7 +93,7 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
                     { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }
             }
 
-            foreach (var prefix in new[] { "add a " + singular, "add an " + singular, "create a " + singular, "create an " + singular })
+            foreach (var prefix in CreatePrefixes(singular))
             {
                 if (text.Equals(prefix, StringComparison.OrdinalIgnoreCase))
                 { return new("Create", kind) { HasActivation = !string.Equals(text, input.Trim(), StringComparison.Ordinal) }; }

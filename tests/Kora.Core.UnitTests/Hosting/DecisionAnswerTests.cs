@@ -11,6 +11,45 @@ namespace Kora.Core.UnitTests.Hosting;
 public sealed class DecisionAnswerTests
 {
     [Theory]
+    [InlineData(RequestOrigin.LocalUi, RequestOrigin.ActivatedVoice)]
+    [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.LocalUi)]
+    public void CaptureHostKeepsReviewOriginAndAnswerCauseWithoutASession(RequestOrigin reviewOrigin, RequestOrigin channel)
+    {
+        using var listener = Listen();
+        using var host = HostActivity.BeginRoot(HostRequest.Create(channel), HostActivityLayer.Core, HostOperation.Request);
+        var id = Guid.NewGuid();
+        var answer = DecisionAnswer.CaptureHost(id, 3, reviewOrigin, true);
+        answer.SessionScope.Should().BeNull();
+        FluentActions.Invoking(() => { _ = answer.SessionId; }).Should().Throw<InvalidOperationException>();
+        answer.DecisionId.Should().Be(id);
+        answer.DecisionRevision.Should().Be(3);
+        answer.ReviewOrigin.Should().Be(reviewOrigin);
+        answer.AnswerChannel.Should().Be(channel);
+        answer.Causes.Should().ContainSingle().Which.Context.Should().Be(host.Activity!.Context);
+    }
+
+    [Theory]
+    [InlineData("id")]
+    [InlineData("revision")]
+    [InlineData("origin")]
+    [InlineData("missing-origin")]
+    [InlineData("host")]
+    [InlineData("invocation")]
+    public void CaptureHostRejectsInvalidBindingAndNonUserCallers(string boundary)
+    {
+        using var listener = Listen();
+        var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()),
+            boundary is "host" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi,
+            boundary is "invocation" ? new(Guid.NewGuid()) : null);
+        using var host = HostActivity.BeginRoot(request, HostActivityLayer.Core, HostOperation.Request);
+        var capture = () => DecisionAnswer.CaptureHost(boundary is "id" ? Guid.Empty : Guid.NewGuid(),
+            boundary is "revision" ? -1 : 0,
+            boundary is "missing-origin" ? null : boundary is "origin" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi, true);
+        if (boundary is "id" or "revision") { capture.Should().Throw<ArgumentException>(); }
+        else { capture.Should().Throw<InvalidOperationException>(); }
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.LocalUi, RequestOrigin.ActivatedVoice, true)]
     [InlineData(RequestOrigin.ActivatedVoice, RequestOrigin.LocalUi, false)]
     public void CaptureBindsCrossChannelAnswerToTheReviewedSessionAndCause(

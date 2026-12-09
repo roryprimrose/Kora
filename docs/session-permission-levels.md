@@ -184,16 +184,21 @@ MCP resource, resource-template and prompt approval cards accept the same replie
 and only the durations offered on screen. Kora names the server, capability kind
 and name, and argument names with **values shown on screen**; argument values are
 never spoken. Selection approval does not approve an invocation. A separate content
-continuation accepts **approve once** or **deny** only after Kora reads the complete
-content, including resource identities and template roles, and names the selected
-provider where applicable. If speech/privacy policy forbids complete playback, use
-the clickable card. Denial does not undo the external read. Inventory item selection
+continuation accepts **approve once** or **deny** only after a content-free readback:
+server, capability kind/name, text character/line counts, block count and counts of
+resource identities and template roles, plus the local or named-provider destination.
+Complete content stays on screen; text, resource identities and role values are not
+spoken. If speech/privacy policy forbids the readback, use the clickable card.
+Denial does not undo the external read. Inventory item selection
 and argument entry remain separate interactions
 ([capability readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).
 
 Skill MCP tool-call readback also names the skill. Tool-result continuation cards
-accept **approve once** or **deny**, not Always: Kora must speak the server,
-tool and complete actual result under the same speech/privacy policy first.
+accept **approve once** or **deny**, not Always: Kora first names the server, tool,
+text character/line counts, structured-data presence and character/line counts,
+and local or named-provider destination. Result text and JSON keys/values are
+shown on the exact card, never spoken; the readback explicitly says it is Once-only
+and that the complete result is on screen, through the same speech/privacy policy.
 If playback is forbidden or incomplete, use the clickable card. Denying
 continuation does not undo the already completed external read
 ([continuation contract](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).

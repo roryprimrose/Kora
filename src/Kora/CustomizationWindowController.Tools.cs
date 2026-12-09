@@ -85,10 +85,12 @@ internal sealed partial class CustomizationWindowController
             else
             {
                 RequireCurrent(Current, token);
+                using var commit = change.Answer?.BeginCommit();
                 mcpSettings.SetMcpCapabilities(selected.ServerId, change.ServerIncluded, change.Selection,
                     displayed.View.Selection.Fingerprint(selected.ServerId),
                     (change.Answer?.CommitOrigin(origin) ?? origin) == RequestOrigin.ActivatedVoice
                         ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
+                commit?.Complete(HostOperationOutcome.Completed);
             }
         }
         finally { publishingCapabilities = false; }

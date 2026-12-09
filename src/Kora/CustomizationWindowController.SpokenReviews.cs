@@ -57,8 +57,9 @@ internal sealed partial class CustomizationWindowController
             + " file; " + bytes.ToString(CultureInfo.InvariantCulture) + " bytes. " + effect);
         readback += " Review the full source on screen. Say " + main.AssistantName + ", " + choice
             + ", or " + main.AssistantName + ", Cancel customization review.";
-        var answer = await window!.ReviewSpoken(title, text, readback, choice, main, current, token);
-        writeAnswer = InstructionMutationAnswer.Capture(string.Equals(answer, choice, StringComparison.Ordinal), current);
+        var spoken = new CustomizationView.SpokenDecision(main, readback, current);
+        var answer = await window!.ReviewSpoken(title, text, readback, choice, main, current, token, spoken);
+        writeAnswer = spoken.Answer ?? spoken.Review.Capture(string.Equals(answer, choice, StringComparison.Ordinal), current);
         return answer;
     }
 

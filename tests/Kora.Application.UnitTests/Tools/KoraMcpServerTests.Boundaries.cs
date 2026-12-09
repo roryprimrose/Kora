@@ -2,6 +2,9 @@
 using System.Text.Json;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
+using Kora.Application.Catalogues;
+using Kora.Application.Mcp;
+using Kora.Core.Actions;
 using Kora.Core.Configuration;
 using Kora.Core.Dependencies;
 using Kora.Core.Mcp;
@@ -11,6 +14,92 @@ namespace Kora.Application.UnitTests.Tools;
 
 public sealed partial class KoraMcpServerTests
 {
+    [Theory]
+    [InlineData("questions.answer")]
+    [InlineData("pending")]
+    [InlineData("missing")]
+    public async Task Changed_bound_descriptor_is_denied_at_sync_async_and_discovery_boundaries(string replacement)
+    {
+        using var fixture = new Fixture();
+        using var root = Root();
+        var descriptor = new ActionDescriptor("presentation.find", ActionDescriptor.Target.FocusedSurface,
+            ActionLanes.UserClick, ActionRiskClass.NavigationOrStop, "host", "parser", []);
+        ActionDescriptor? current = descriptor;
+        var allowlist = new ModelRequestAllowlist(
+            [new(ReadOnlyCapabilityCatalog.Version, descriptor.Id)], _ => current);
+        var server = new KoraMcpServer(fixture.Registry, fixture.Preferences, modelRequests: allowlist);
+        var caller = fixture.Registry.Admit(CapabilityLane.Execution);
+        var calls = 0;
+        ValueTask<CapabilityReply> Invoke(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            calls++;
+            return ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Succeeded, "observed"));
+        }
+        (await server.InvokeAsync(ModelToolMode.ReadOnly, ReadOnlyCapabilityCatalog.Version, "{}", Invoke, Token))
+            .Outcome.Should().Be(CapabilityOutcome.Succeeded);
+        current = replacement switch
+        {
+            "pending" => descriptor with { PendingReason = "unresolved" },
+            "missing" => null,
+            _ => new(replacement, ActionDescriptor.Target.PendingDecision, ActionLanes.UserClick,
+                ActionRiskClass.IndependentMandatoryWorkflow, "host", "parser", []),
+        };
+        fixture.Preferences.IsToolEnabled(KoraMcpCatalog.ServerId, ReadOnlyCapabilityCatalog.Version).Should().BeTrue();
+        allowlist.Admitted(fixture.Preferences).Should().BeEmpty();
+        (await server.InvokeAsync(ModelToolMode.ReadOnly, ReadOnlyCapabilityCatalog.Version, "{}", Invoke, Token))
+            .Reason.Should().Be("model-action-request-not-admitted");
+        calls.Should().Be(1);
+        var request = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            jsonrpc = "2.0", id = 3, method = "tools/call",
+            @params = new { name = ReadOnlyCapabilityCatalog.Version, arguments = new { } },
+        });
+        using var reply = JsonDocument.Parse(server.HandleRequest(caller, request, Token));
+        reply.RootElement.GetProperty("result").GetProperty("isError").GetBoolean().Should().BeTrue();
+        using var discovery = JsonDocument.Parse(server.HandleRequest(caller, Discovery, Token));
+        discovery.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("name").GetString()).Should().NotContain(ReadOnlyCapabilityCatalog.Version);
+        fixture.Info.Reads.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Bound_workflow_admission_is_rechecked_after_async_completion()
+    {
+        using var fixture = new Fixture();
+        using var root = Root();
+        ActionDescriptor? current = new("presentation.find", ActionDescriptor.Target.FocusedSurface,
+            ActionLanes.UserClick, ActionRiskClass.NavigationOrStop, "host", "parser", []);
+        var allowlist = new ModelRequestAllowlist([new(ReadOnlyCapabilityCatalog.Version, current.Id)], _ => current);
+        var server = new KoraMcpServer(fixture.Registry, fixture.Preferences, modelRequests: allowlist);
+        var reply = await server.InvokeAsync(ModelToolMode.ReadOnly, ReadOnlyCapabilityCatalog.Version, "{}",
+            _ =>
+            {
+                current = null;
+                return ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Succeeded, "obsolete"));
+            }, Token);
+        reply.Reason.Should().Be("mcp-capability-admission-changed");
+    }
+
+    [Fact]
+    public async Task Empty_production_bindings_preserve_current_discovery_and_dispatch()
+    {
+        using var fixture = new Fixture();
+        using var root = Root();
+        var caller = fixture.Registry.Admit(CapabilityLane.Execution);
+        ModelRequestAllowlist.Default.Admitted(fixture.Preferences).Should().BeEmpty();
+        using var discovery = JsonDocument.Parse(fixture.Server.HandleRequest(caller, Discovery, Token));
+        discovery.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("name").GetString()).Should()
+            .Equal(ReadOnlyCapabilityCatalog.Descriptors.Concat(MaintenanceTools.Descriptors).Select(tool => tool.Id));
+        using var reply = Call(fixture, caller, ReadOnlyCapabilityCatalog.Version, "{}");
+        reply.RootElement.GetProperty("result").GetProperty("isError").GetBoolean().Should().BeFalse();
+        (await fixture.Server.InvokeAsync(ModelToolMode.ReadOnly, ReadOnlyCapabilityCatalog.Version, "{}",
+            _ => ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Succeeded, "unchanged")), Token))
+            .Reason.Should().Be("unchanged");
+        fixture.Info.Reads.Should().Be(1);
+    }
+
     [Theory]
     [InlineData(ModelToolMode.HostedClarification)]
     [InlineData(ModelToolMode.LocalWebPage)]

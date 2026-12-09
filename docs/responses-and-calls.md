@@ -679,12 +679,16 @@ Spoken **approve always** requires the separate default-Off **Allow spoken Alway
 approvals during calls** as well as ordinary spoken approvals during protection.
 It only selects an Always choice already offered on the exact pending card.
 Skill MCP invocation cards name the skill in their readback; tool-result
-continuations speak the complete actual result and remain Once-only.
-Selected-provider MCP continuation also names its destination provider. Governed
+continuations give a content-free interpretation and remain Once-only. Kora names
+the server, tool or capability, text character/line counts and result shape
+(structured-data presence/size or block, resource-identity and template-role counts),
+and the local or named-provider destination. The complete result stays on the exact
+card and is not spoken, including result text, JSON keys/values, paths and identifiers.
+The readback explicitly states Once-only and on-screen review. Governed
 Submit metadata consent names the exact session whose metadata will be read and
 accepts only scopes offered by that card
 ([governed consent](../Design/Decision_Register.md#mcp-continuation-skill-and-always-spoken-approvals---2026-11-29-d8)).
-If the existing speech/privacy policy forbids complete playback, use the native
+If the existing speech/privacy policy forbids the required readback, use the native
 card instead. Decline cannot undo an external read that has already completed
 ([approval controls](session-permission-levels.md#spoken-approvals-during-calls),
 [readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs)).

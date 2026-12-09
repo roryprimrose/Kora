@@ -157,14 +157,39 @@ public sealed class SpokenApprovalReadback
                 ? "mcp-local-result-continuation" : "mcp-selected-provider-result-continuation", StringComparison.Ordinal)
             || !review.IsBoundTo(question.Proposal!))
         { throw new InvalidOperationException("The spoken MCP result is not bound to the exact continuation card."); }
-        return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName ?? review.Identity.NativeDestination)
-            + (review.ContentContinuation is { } content
-                ? "\nCapability: " + content.Capability.Kind + " " + content.Capability.Name
-                    + "\nComplete actual content, resource identities and template roles:\n" + content.Document.Display
-                : "\nTool: " + review.ToolName
-                    + "\nComplete actual result text:\n" + review.Continuation!.Result.Text
-                    + "\nComplete structured result:\n" + (review.Continuation.Result.StructuredJson ?? "(none)"))
-            + (review.Conversation is { } conversation ? "\nResult-use provider: " + conversation.Execution.Selection.Provider : string.Empty));
+        var shape = review.ContentContinuation is { } content
+            ? "\nCapability: " + content.Capability.Kind + " " + content.Capability.Name
+                + "\nResult size: " + CountText(content.Document.Blocks.Sum(block => block.Text.Length),
+                    content.Document.Blocks.Sum(block => CountLines(block.Text)))
+                + "\nText blocks: " + Count(content.Document.Blocks.Length)
+                + ". Resource identities: " + Count(content.Document.Blocks.Count(block => block.Uri is not null))
+                + ". Template roles: " + Count(content.Document.Blocks.Count(block => block.Role is not null)) + "."
+            : "\nTool: " + review.ToolName
+                + "\nResult size: " + CountText(review.Continuation!.Result.Text.Length, CountLines(review.Continuation.Result.Text))
+                + (review.Continuation.Result.StructuredJson is { } json
+                    ? "\nStructured data: 1 result, " + CountText(json.Length, CountLines(json)) + "."
+                    : "\nStructured data: 0 results.");
+        return new(question, question.Spec.Text + "\nServer: " + (review.Source?.ServerName
+                ?? (review.Identity.Stdio is null ? "HTTPS server" : "local stdio server"))
+            + shape
+            + (review.Conversation is { } conversation
+                ? "\nResult-use provider: " + conversation.Execution.Selection.Provider
+                    + ". Destination: continue with that selected provider."
+                : "\nDestination: continue locally.")
+            + "\nOnce only. The complete result is shown on screen and will not be spoken.");
+    }
+
+    private static string Count(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string CountText(int characters, int lines) =>
+        Count(characters) + (characters == 1 ? " character, " : " characters, ") + Count(lines) + (lines == 1 ? " line" : " lines");
+
+    private static int CountLines(string text)
+    {
+        if (text.Length == 0) { return 0; }
+        var count = 0;
+        foreach (var line in text.AsSpan().EnumerateLines()) { count++; }
+        return count;
     }
 
     public static SpokenApprovalReadback? ForMcpCapability(HostQuestionRecord question, McpReview review)

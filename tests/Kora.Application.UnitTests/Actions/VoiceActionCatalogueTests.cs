@@ -34,6 +34,7 @@ public sealed class VoiceActionCatalogueTests
             [nameof(GrantVoiceCommand)] = text => GrantVoiceCommand.Parse(text, "Kora") is not null,
             [nameof(AnswerReviewVoiceCommand)] = text => AnswerReviewVoiceCommand.Parse(text, "Kora") is not null,
             [nameof(ModelMemoryProposalVoiceCommand)] = text => ModelMemoryProposalVoiceCommand.Parse(text, "Kora") is not null,
+            [nameof(ProviderHandoffVoiceCommand)] = text => ProviderHandoffVoiceCommand.Parse(text, "Kora") is not null,
             [nameof(SessionMetadataSearchVoiceCommand)] = text => SessionMetadataSearchVoiceCommand.Parse(text, "Kora") is not null,
             [nameof(WorkspaceSurfaceCommand)] = text => WorkspaceSurfaceCommand.Parse(text, "Kora") is not null,
             [nameof(ClipboardQuestionVoiceCommand)] = text => ClipboardQuestionVoiceCommand.Parse(text, "Kora") is not null,
@@ -123,6 +124,7 @@ public sealed class VoiceActionCatalogueTests
             SpokenApprovalReply.FixedPhrases, SpokenApprovalReply.ExplanationPhrases,
             QuestionVoiceCommand.FixedPhrases, PromptFormVoiceCommand.FixedPhrases, NoticeVoiceCommand.FixedPhrases,
             GrantVoiceCommand.FixedPhrases, AnswerReviewVoiceCommand.FixedPhrases, ModelMemoryProposalVoiceCommand.FixedPhrases,
+            ProviderHandoffVoiceCommand.FixedPhrases,
             SessionMetadataSearchVoiceCommand.FixedPhrases, WorkspaceSurfaceCommand.FixedPhrases,
             ClipboardQuestionVoiceCommand.FixedPhrases, LiteralFindVoiceCommand.FixedPhrases, DetailCopyVoiceCommand.FixedPhrases,
             PickerOpenerCommand.FixedPhrases, LocalFileCommand.FixedPhrases, MicrophoneVoiceCommand.FixedPhrases,
@@ -160,7 +162,7 @@ public sealed class VoiceActionCatalogueTests
     private static readonly string[] StableIds =
     [
             "decisions.answer", "approvals.explain", "questions.control", "prompts.review_submit", "notices.manage",
-            "approvals.revoke", "answers.mark_reviewed", "memory.review_proposal", "work_metadata.search", "session_lists.search",
+            "approvals.revoke", "answers.mark_reviewed", "memory.review_proposal", "providers.review_handoff", "work_metadata.search", "session_lists.search",
             "presentation.navigate", "clipboard.review_question", "presentation.find", "clipboard.review_copy", "pickers.open",
             "files.review", "microphone.select", "maintenance.review", "browser.review_open", "attachments.search",
             "speech_components.review_change", "settings.undo", "settings.propose_change", "calls.review_setting",

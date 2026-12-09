@@ -67,7 +67,8 @@ public sealed partial class ModelProviderHandoffWorkflow(
     public async Task<ModelHandoffResult> ReviewAsync(ModelHandoffOffer offer, ModelProviderPolicy policy,
         ModelContextEnvelope context, ModelHandoffDecision decision, RequestOrigin channel, CancellationToken token)
     {
-        var result = await ExecuteAsync(() => ReviewCoreAsync(offer, policy, context, decision, channel, token), token).ConfigureAwait(false);
+        var result = await ExecuteAsync(() => ReviewCoreAsync(offer, policy, context, decision, channel, token), token,
+            channel == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.System).ConfigureAwait(false);
         if (offer.Operation is { } operation)
         {
             operation.Decision.TrySetResult(result);
@@ -86,6 +87,8 @@ public sealed partial class ModelProviderHandoffWorkflow(
             return new(ModelHandoffOutcome.Stale, ModelTurnReason.HandoffReviewStale);
         }
         if (channel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || channel == RequestOrigin.ActivatedVoice
+                && (context.Request.InvocationId is not null || HostActivity.RequireCurrent().Request.InvocationId is not null)
             || !Enum.IsDefined(decision) || decision == ModelHandoffDecision.Unknown)
         {
             return new(ModelHandoffOutcome.Denied, ModelTurnReason.OriginalUserRequired);
@@ -97,7 +100,9 @@ public sealed partial class ModelProviderHandoffWorkflow(
             return new(ModelHandoffOutcome.Stale, ModelTurnReason.HandoffReviewStale);
         }
         var answered = decision == ModelHandoffDecision.Cancel
-            ? await questions.CancelAsync(offer.Question.Key, token).ConfigureAwait(false)
+            ? channel == RequestOrigin.ActivatedVoice
+                ? await questions.CancelAsync(offer.Question, channel, static () => true, token).ConfigureAwait(false)
+                : await questions.CancelAsync(offer.Question.Key, token).ConfigureAwait(false)
             : await questions.SubmitAsync(offer.Question.Key,
                 new([decision == ModelHandoffDecision.Approve ? "approve" : "decline"]), channel, token).ConfigureAwait(false);
         if (answered.Outcome is not (HostInteractionOutcome.Answered or HostInteractionOutcome.Cancelled))
@@ -117,8 +122,16 @@ public sealed partial class ModelProviderHandoffWorkflow(
     /// <summary>Removal retires the old offer and creates a new exact envelope requiring fresh review.</summary>
     public Task<ModelHandoffResult> RemoveAsync(ModelHandoffOffer offer,
         IReadOnlyCollection<HostId<EvidenceIdentity>> remove, CancellationToken token) =>
+        RemoveAsync(offer, remove, RequestOrigin.LocalUi, token);
+
+    public Task<ModelHandoffResult> RemoveAsync(ModelHandoffOffer offer,
+        IReadOnlyCollection<HostId<EvidenceIdentity>> remove, RequestOrigin channel, CancellationToken token) =>
         ExecuteAsync(async () =>
         {
+            if (channel is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || channel == RequestOrigin.ActivatedVoice
+                    && (offer.Context.Request.InvocationId is not null || HostActivity.RequireCurrent().Request.InvocationId is not null))
+            { return new(ModelHandoffOutcome.Denied, ModelTurnReason.OriginalUserRequired); }
             if (remove.Count == 0 || remove.Distinct().Count() != remove.Count
                 || remove.Any(id => !offer.Context.Evidence.Any(item => item.Id == id)))
             {
@@ -130,7 +143,9 @@ public sealed partial class ModelProviderHandoffWorkflow(
             {
                 return new(ModelHandoffOutcome.Stale, ModelTurnReason.HandoffReviewStale);
             }
-            var cancelled = await questions.CancelAsync(offer.Question.Key, token).ConfigureAwait(false);
+            var cancelled = channel == RequestOrigin.ActivatedVoice
+                ? await questions.CancelAsync(offer.Question, channel, static () => true, token).ConfigureAwait(false)
+                : await questions.CancelAsync(offer.Question.Key, token).ConfigureAwait(false);
             if (cancelled.Outcome != HostInteractionOutcome.Cancelled) { return FromQuestion(cancelled); }
             var original = offer.Context;
             var reduced = new ModelContextEnvelope(original.Request, original.SystemPolicy, original.UserRequest,
@@ -145,9 +160,10 @@ public sealed partial class ModelProviderHandoffWorkflow(
             }
             return replacement.Outcome == ModelHandoffOutcome.Offered
                 ? replacement with { Outcome = ModelHandoffOutcome.Removed } : replacement;
-        }, token);
+        }, token, channel == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.System);
 
-    private async Task<ModelHandoffResult> ExecuteAsync(Func<Task<ModelHandoffResult>> operation, CancellationToken token)
+    private async Task<ModelHandoffResult> ExecuteAsync(Func<Task<ModelHandoffResult>> operation, CancellationToken token,
+        SecurityAuditInitiator initiator = SecurityAuditInitiator.System)
     {
         var current = HostActivity.Current;
         if (current is null || current.Activity!.IsStopped || current.Outcome != HostOperationOutcome.Unknown)
@@ -156,7 +172,7 @@ public sealed partial class ModelProviderHandoffWorkflow(
         }
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Policy);
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
-            "model.handoff", SecurityAuditOutcome.Requested, SecurityAuditInitiator.System,
+            "model.handoff", SecurityAuditOutcome.Requested, initiator,
             current.Request.TaskId.Value.ToString("D"));
         ModelHandoffOffer? produced = null;
         try

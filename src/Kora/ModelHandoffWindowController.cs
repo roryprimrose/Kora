@@ -7,6 +7,7 @@ using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Commands;
 using Microsoft.Extensions.Logging;
 
 namespace Kora;
@@ -40,15 +41,18 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
         this.source = source;
         this.logger = logger;
         main.HandoffReviewRequested += OnRequested;
+        main.ProviderHandoffVoiceRequested += OnVoiceRequested;
         main.PrivacyClosureRequested += OnPrivacyClosed;
         timer.Tick += OnTick;
         main.BindHandoffReviewQuiescence(() => Volatile.Read(ref operations) == 0);
     }
 
-    private void OnRequested(object? sender, EventArgs args)
+    private void OnRequested(object? sender, EventArgs args) => Open(activate: true);
+
+    private void Open(bool activate)
     {
         if (disposed || !main.CanRevealPrivatePresentation) { return; }
-        if (window is not null) { presentation?.Activate(); return; }
+        if (window is not null) { if (activate) { presentation?.Activate(); } return; }
         if (Volatile.Read(ref operations) != 0)
         { main.ReportHostInteractionFailure("The previous model handoff is still finishing. Wait for it to finish, then try again."); return; }
         var hostEligible = main.CaptureHandoffPresentationEligibility();
@@ -69,9 +73,78 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
         Bind("Remove", Remove);
         opened.FindControl<ComboBox>("Offers")!.SelectionChanged += (_, _) => UpdateButtons();
         SetStatus("Inspecting current host-issued offers. No handoff approval or hosted transmission is implied.");
-        panel.Show("Exact local provider handoff review");
+        panel.Show("Exact local provider handoff review", activate);
         timer.Start();
-        new AsyncCommand(() => Operation = Run(ReadPending), exception => ReportFailure(opened, exception)).Execute(null);
+        if (!activate) { return; }
+        new AsyncCommand(() => Operation = Run(() => ReadPending(RequestOrigin.LocalUi)),
+            exception => ReportFailure(opened, exception)).Execute(null);
+    }
+
+    private async Task<bool> OnVoiceRequested(MainViewModel.ProviderHandoffVoiceCapture capture)
+    {
+        if (!capture.HasAuthority || disposed || busy) { return false; }
+        Open(activate: false);
+        var reading = Run(() => ReadPending(RequestOrigin.ActivatedVoice));
+        Operation = reading;
+        await reading;
+        if (!capture.HasAuthority || window is null || !eligible()) { return false; }
+        var choices = window.FindControl<ComboBox>("Offers")!;
+        if (review is null)
+        {
+            var matches = choices.Items.OfType<OfferChoice>()
+                .Where(choice => choice.Offer.Context.Request.SessionId == capture.Session).ToArray();
+            if (matches.Length != 1) { return false; }
+            choices.SelectedItem = matches[0];
+            review = source.Open(matches[0].Offer, RequestOrigin.ActivatedVoice, eligible);
+        }
+        if (review?.Offer is not { } target || target.Context.Request.SessionId != capture.Session) { return false; }
+        var exact = review;
+        var voiceOffer = target;
+        return capture.TryBind(() => ReferenceEquals(review, exact) && exact.CanReview
+            && ReferenceEquals(exact.Offer, voiceOffer) && eligible(), async command =>
+        {
+            MainViewModel.ProviderHandoffVoiceResult result = new("Provider handoff was not confirmed. Review its original conversation.");
+            await Run(async () =>
+            {
+                if (!capture.IsCurrent) { return; }
+                switch (command.Operation)
+                {
+                    case ProviderHandoffVoiceCommand.OperationKind.Review:
+                        await exact.Refresh(lifetime!.Token);
+                        break;
+                    case ProviderHandoffVoiceCommand.OperationKind.Remove:
+                        if (!exact.HasReviewed || command.Evidence.Count == 0
+                            || command.Evidence.Any(number => number > voiceOffer.Context.Evidence.Length))
+                        { result = new("Evidence removal refused. Use numbers from the current handoff review."); return; }
+                        await exact.Remove(voiceOffer,
+                            command.Evidence.Select(number => voiceOffer.Context.Evidence[number - 1].Id).ToArray(),
+                            RequestOrigin.ActivatedVoice, lifetime!.Token);
+                        if (exact.Offer is { } reduced) { voiceOffer = reduced; }
+                        break;
+                    case ProviderHandoffVoiceCommand.OperationKind.Confirm:
+                    case ProviderHandoffVoiceCommand.OperationKind.Decline:
+                        await exact.Decide(voiceOffer,
+                            command.Operation == ProviderHandoffVoiceCommand.OperationKind.Confirm
+                                ? ModelHandoffDecision.Approve : ModelHandoffDecision.Decline,
+                            RequestOrigin.ActivatedVoice, lifetime!.Token);
+                        break;
+                }
+                Present();
+                if (exact.Offer is { } offered)
+                {
+                    result = new("Exact handoff review updated.", ModelHandoffPresentation.Readback(offered)
+                        + (command.Operation == ProviderHandoffVoiceCommand.OperationKind.Remove
+                            ? " The previous review is retired. Say review provider handoff before confirming."
+                            : " Say confirm provider handoff or decline provider handoff."));
+                }
+                else
+                {
+                    result = new($"Provider handoff review outcome: {exact.Outcome}. "
+                        + "Inspect the original conversation for its result; no provider or privacy setting changed.");
+                }
+            });
+            return result;
+        }, exact.Revoke);
     }
 
     private void Bind(string name, Func<Task> action)
@@ -101,10 +174,10 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
         }
     }
 
-    private async Task ReadPending()
+    private async Task ReadPending(RequestOrigin channel)
     {
         var opened = window;
-        var pending = await source.ReadPending(RequestOrigin.LocalUi, eligible, lifetime!.Token);
+        var pending = await source.ReadPending(channel, eligible, lifetime!.Token);
         if (!ReferenceEquals(window, opened) || !eligible()) { return; }
         opened!.FindControl<ComboBox>("Offers")!.ItemsSource = pending.Select(offer => new OfferChoice(offer)).ToArray();
         SetStatus(pending.Count == 0 ? "Unavailable: no pending qualified host-issued offer. " + ModelHandoffPresentation.GateDisclosure
@@ -169,10 +242,12 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
             + (offer.HostedProfile is { } profile ? $"Exact configured account/profile: {profile}\n" : string.Empty)
             + $"Created {LocalTimeDisplay.Format(offer.Context.CreatedAt)}; expires {LocalTimeDisplay.Format(offer.Context.ExpiresAt)}; complete serialized UTF-8 bytes {offer.Context.Serialize().Length}/{ModelContextEnvelope.MaximumInputUtf8Bytes}; evidence {offer.Context.Evidence.Length}/{ModelContextEnvelope.MaximumEvidenceItems}";
         window.FindControl<TextBlock>("Preview")!.Text = state.Preview;
+        var number = 0;
         foreach (var item in offer.Context.Evidence)
         {
-            var control = new CheckBox { Content = $"Remove evidence {item.Id.Value:D}; revision {item.Revision.Value}; {item.Disclosure}", IsChecked = false };
-            AutomationProperties.SetName(control, $"Remove exact evidence {item.Id.Value:D}");
+            number++;
+            var control = new CheckBox { Content = $"Evidence {number}: remove evidence {item.Id.Value:D}; revision {item.Revision.Value}; {item.Disclosure}", IsChecked = false };
+            AutomationProperties.SetName(control, $"Evidence {number}: remove exact evidence {item.Id.Value:D}");
             evidence.Add((item.Id, control));
             window.FindControl<StackPanel>("Evidence")!.Children.Add(control);
         }
@@ -284,6 +359,7 @@ internal sealed partial class ModelHandoffWindowController : IDisposable
         if (disposed) { return; }
         disposed = true;
         main.HandoffReviewRequested -= OnRequested;
+        main.ProviderHandoffVoiceRequested -= OnVoiceRequested;
         main.PrivacyClosureRequested -= OnPrivacyClosed;
         timer.Tick -= OnTick;
         OnPrivacyClosed(this, EventArgs.Empty);

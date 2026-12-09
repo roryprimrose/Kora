@@ -9,6 +9,24 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed class HostQuestionServiceTests
 {
     [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand)]
+    [InlineData(RequestOrigin.LocalUi, Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand)]
+    public async Task HandoffAnswerAuditUsesAnswerChannelWithoutRelabellingOriginalRequest(
+        RequestOrigin channel, Kora.Core.Auditing.SecurityAuditInitiator initiator)
+    {
+        using var f = new InteractionFixture();
+        var question = await f.QuestionAsync(new("Exact provider handoff", QuestionKind.SingleChoice,
+            [new("approve", "Approve"), new("decline", "Decline")], purpose: "provider-handoff", sourceId: "host"));
+        var result = await f.RunAsync(() => f.Questions.SubmitAsync(question.Key, new(["approve"]), channel, CancellationToken.None));
+        result.Outcome.Should().Be(HostInteractionOutcome.Answered);
+        result.Question!.Key.Request.Should().BeSameAs(question.Key.Request);
+        result.Question.Key.Request.Origin.Should().Be(RequestOrigin.LocalUi);
+        result.Question.AnswerChannel.Should().Be(channel);
+        f.Store.Commits.Last().Audit.Initiator.Should().Be(initiator);
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.ActivatedVoice)]
     [InlineData(RequestOrigin.LocalUi)]
     public async Task ExactCancellationPreservesOriginalRequestAndRecordsReplyChannel(RequestOrigin channel)
@@ -23,6 +41,8 @@ public sealed class HostQuestionServiceTests
         result.Question.AnswerChannel.Should().Be(channel);
         f.Store.Commits.Last().Audit.ActionId.Should().Be("question.cancel-reply");
         f.Store.Commits.Last().Audit.Outcome.Should().Be(Kora.Core.Auditing.SecurityAuditOutcome.Cancelled);
+        f.Store.Commits.Last().Audit.Initiator.Should().Be(channel == RequestOrigin.ActivatedVoice
+            ? Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand : Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand);
         f.Store.Snapshot.Grants.Should().BeEmpty();
     }
 

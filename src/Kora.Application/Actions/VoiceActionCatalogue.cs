@@ -43,6 +43,9 @@ public static class VoiceActionCatalogue
             ViewModel, nameof(AnswerReviewVoiceCommand), AnswerReviewVoiceCommand.FixedPhrases),
         Describe("memory.review_proposal", Target.NumberedSnapshot | Target.PendingDecision, Risk.IndependentMandatoryWorkflow,
             ViewModel, nameof(ModelMemoryProposalVoiceCommand), ModelMemoryProposalVoiceCommand.FixedPhrases),
+        Describe("providers.review_handoff", Target.SelectedSession | Target.NumberedSnapshot | Target.PendingDecision,
+            Risk.DestructiveOrAuthorityChange, ViewModel, nameof(ProviderHandoffVoiceCommand),
+            ProviderHandoffVoiceCommand.FixedPhrases, ProviderHandoffVoiceCommand.RemovalSyntax),
         Describe("work_metadata.search", Target.FocusedSurface, Risk.NavigationOrStop,
             ViewModel, nameof(SessionMetadataSearchVoiceCommand),
             SessionMetadataSearchVoiceCommand.FixedPhrases.Where(phrase =>

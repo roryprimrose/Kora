@@ -162,7 +162,13 @@ Select an exact offer and choose **Read complete exact envelope**. The inert com
 
 **Approve this exact context only**, **Decline**, **Cancel** and **Remove selected evidence** use the existing workflow. Removal retires the old question/offer and requires a fresh complete read; there is no affirmative preselection or inherited approval. Closing/expiry/cancellation/privacy loss never approves.
 
-Review is local and volatile, with no content logging/persistence, copy/export or speech. Typed outcomes state that runtime/account/final-request-egress gates are unavailable and nothing was sent or executed. No provider, adapter, account, send, fallback, retry or grant is enabled. LocalOnly defaults and per-turn choices are unchanged.
+Review is local and volatile, with no content logging/persistence or copy/export. Context approval does not grant runtime, account or final-request egress authority; LocalOnly defaults and provider choices are unchanged ([handoff presentation](../src/Kora.Application/Dependencies/ModelHandoffPresentation.cs)).
+
+For the selected original conversation, say **Kora, review provider handoff** (using your configured name). The existing review opens without taking focus; the spoken readback gives only provider, model, account/profile, evidence count and kinds, and the reason. Evidence content is never spoken ([voice workflow](../src/Kora.Application/ViewModels/MainViewModel.ProviderHandoffVoice.cs)).
+
+Separately say **Kora, confirm provider handoff** or **Kora, decline provider handoff**. Generic yes and Approve all cannot replace this decision. Say **Kora, remove handoff evidence 1,3** to remove numbered items from the current snapshot; the replacement offer requires a fresh **review provider handoff** before confirmation ([review controller](../src/Kora/ModelHandoffWindowController.cs)).
+
+Voice refuses protected calls, model invocations, ambiguous or background-session offers, unavailable private speech and stale reviews. It never signs in, switches provider or relaxes privacy/egress. Native controls keep their existing behavior ([voice admission](../src/Kora.Application/ViewModels/MainViewModel.ProviderHandoffVoice.cs)).
 
 ## Trusted local events
 

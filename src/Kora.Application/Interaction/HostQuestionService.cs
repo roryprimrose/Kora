@@ -16,7 +16,7 @@ public sealed class HostQuestionService(IHostInteractionStore store, TimeProvide
             question.Proposal is null && question.SessionGeneration == generation && isPresented()
                 ? (snapshot, new(HostInteractionOutcome.Presented, "exact-voice-question-reviewed", question))
                 : InteractionTransaction.Reject(snapshot, "voice-question-unavailable"),
-            cancellationToken, retireReply: false);
+            cancellationToken, retireReply: false, answerChannel: RequestOrigin.ActivatedVoice);
 
     public ValueTask<HostInteractionDecision> SubmitReplyAsync(HostQuestionKey key, HostRevision generation,
         QuestionAnswer answer, Func<bool> isPresented, CancellationToken cancellationToken) =>
@@ -24,14 +24,15 @@ public sealed class HostQuestionService(IHostInteractionStore store, TimeProvide
             question.SessionGeneration == generation && isPresented()
                 ? Answer(snapshot, question, answer, RequestOrigin.ActivatedVoice, submitting: true)
                 : InteractionTransaction.Reject(snapshot, "voice-question-unavailable"),
-            cancellationToken, retireReply: false);
+            cancellationToken, retireReply: false, answerChannel: RequestOrigin.ActivatedVoice);
 
     public ValueTask<HostInteractionDecision> SubmitNativeReplyAsync(HostQuestionKey key, HostRevision generation,
         QuestionAnswer answer, Func<bool> isPresented, CancellationToken cancellationToken) =>
         UpdateAsync(key, "question.submit", (snapshot, question) =>
             question.SessionGeneration == generation && isPresented()
                 ? Answer(snapshot, question, answer, RequestOrigin.LocalUi, submitting: true)
-                : InteractionTransaction.Reject(snapshot, "native-question-unavailable"), cancellationToken);
+                : InteractionTransaction.Reject(snapshot, "native-question-unavailable"), cancellationToken,
+            answerChannel: RequestOrigin.LocalUi);
 
     public ValueTask<HostInteractionDecision> CreateAsync(HostRequest request, QuestionSpec spec,
         DateTimeOffset expiresAt, CancellationToken cancellationToken)
@@ -91,12 +92,13 @@ public sealed class HostQuestionService(IHostInteractionStore store, TimeProvide
                     Key = question.Key.Next(), Status = QuestionStatus.Cancelled, AnswerChannel = channel,
                 }, HostInteractionOutcome.Cancelled, "exact-question-cancelled")
                 : InteractionTransaction.Reject(snapshot, "exact-question-cancellation-unavailable"),
-            cancellationToken);
+            cancellationToken, answerChannel: channel);
 
     private ValueTask<HostInteractionDecision> AnswerAsync(HostQuestionKey key, QuestionAnswer answer,
         RequestOrigin channel, bool submitting, CancellationToken cancellationToken) =>
         UpdateAsync(key, submitting ? "question.submit" : "question.draft",
-            (snapshot, question) => Answer(snapshot, question, answer, channel, submitting), cancellationToken);
+            (snapshot, question) => Answer(snapshot, question, answer, channel, submitting), cancellationToken,
+            answerChannel: channel);
 
     private static (HostInteractionSnapshot, HostInteractionDecision) Answer(HostInteractionSnapshot snapshot,
         HostQuestionRecord question, QuestionAnswer answer, RequestOrigin channel, bool submitting)
@@ -130,10 +132,10 @@ public sealed class HostQuestionService(IHostInteractionStore store, TimeProvide
 
     private ValueTask<HostInteractionDecision> UpdateAsync(HostQuestionKey key, string action,
         Func<HostInteractionSnapshot, HostQuestionRecord, (HostInteractionSnapshot, HostInteractionDecision)> update,
-        CancellationToken cancellationToken, bool retireReply = true)
+        CancellationToken cancellationToken, bool retireReply = true, RequestOrigin? answerChannel = null)
     {
         if (retireReply) { ReplyTargetChanging?.Invoke(key); }
-        return transaction.RunAsync(key.Request, action, snapshot => Update(snapshot, key, update), cancellationToken);
+        return transaction.RunAsync(key.Request, action, snapshot => Update(snapshot, key, update), cancellationToken, answerChannel);
     }
 
     private (HostInteractionSnapshot, HostInteractionDecision) Update(HostInteractionSnapshot snapshot, HostQuestionKey key,

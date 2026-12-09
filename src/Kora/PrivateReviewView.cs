@@ -22,23 +22,24 @@ internal sealed class PrivateReviewView : UserControl, IDisposable
         owner.Closed += OnOwnerClosed;
     }
 
-    internal void Show(string title)
+    internal void Show(string title, bool activate = true)
     {
         ObjectDisposedException.ThrowIf(closed, this);
         if (!admitted()) { throw new InvalidOperationException("The original private review admission expired."); }
         if (Owner is ResponseWindow primary)
         {
-            primary.ShowSessions(expanded: true, preservePresentation: true);
-            primary.ShowNativeReview(this, title, this, admitted, shown => { if (!shown) { Dispose(); } });
+            primary.ShowSessions(expanded: true, activate: activate, preservePresentation: true);
+            primary.ShowNativeReview(this, title, this, admitted, shown => { if (!shown) { Dispose(); } }, activate);
         }
         else
         {
             Owner.Title = title;
             Owner.Content = this;
+            Owner.ShowActivated = activate;
             Owner.Show();
         }
         presentation.Refresh();
-        Owner.Activate();
+        if (activate) { Owner.Activate(); }
     }
 
     internal void Activate() => Owner.Activate();

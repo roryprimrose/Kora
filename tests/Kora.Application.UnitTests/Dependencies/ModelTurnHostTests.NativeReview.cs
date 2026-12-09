@@ -13,6 +13,145 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Fact]
+    public async Task ActivatedVoiceConsumesExactOfferAndKeepsAnswerAttributionAfterRemoval()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var evidence = new HostId<EvidenceIdentity>(Guid.NewGuid());
+        var context = new ModelContextEnvelope(f.Request, "system", "PRIVATE_REQUEST",
+            [new(evidence, f.Request, new(1), "PRIVATE_EVIDENCE", ModelEvidenceDisclosure.HostedEligible)],
+            f.Time.Now, f.Time.Now.AddMinutes(1));
+        var offer = await Offer(f, await Configure(f), context);
+        var source = new ModelHandoffPresentation(f.Workflow);
+        (await source.ReadPending(RequestOrigin.ActivatedVoice, static () => true, Token)).Should().ContainSingle();
+        await using var review = source.Open(offer, RequestOrigin.ActivatedVoice, static () => true)!;
+        await review.Decide(offer, ModelHandoffDecision.Approve, RequestOrigin.ActivatedVoice, Token);
+        f.Questions.Snapshot.Questions.Single().Status.Should().Be(QuestionStatus.Pending);
+        await review.Refresh(Token);
+        await review.Remove(offer, [evidence], RequestOrigin.ActivatedVoice, Token);
+        var reduced = review.Offer!;
+        review.HasReviewed.Should().BeFalse();
+        await review.Decide(reduced, ModelHandoffDecision.Approve, RequestOrigin.ActivatedVoice, Token);
+        review.Offer.Should().BeSameAs(reduced);
+        await review.Refresh(Token);
+        await review.Decide(reduced, ModelHandoffDecision.Approve, RequestOrigin.ActivatedVoice, Token);
+        review.Outcome.Should().Be(ModelHandoffOutcome.Approved);
+        f.Questions.Snapshot.Questions.Last().AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        f.Questions.Snapshot.Questions.Last().Key.Request.Should().BeSameAs(f.Request);
+        f.Adapter.Calls.Should().Be(0);
+        f.Questions.Snapshot.Grants.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ModelInvocationCannotOpenOriginalUserHandoffPresentation()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var offer = await Offer(f, await Configure(f));
+        var source = new ModelHandoffPresentation(f.Workflow);
+        var invocation = new HostRequest(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId,
+            f.Request.Origin, new(Guid.NewGuid()));
+        f.ExpectedAuditRequest = invocation;
+        using var model = HostActivity.BeginRoot(invocation,
+            HostActivityLayer.Application, HostOperation.Request);
+        (await source.ReadPending(RequestOrigin.ActivatedVoice, static () => true, Token)).Should().BeEmpty();
+        source.Open(offer, RequestOrigin.ActivatedVoice, static () => true).Should().BeNull();
+        (await f.Workflow.ReviewAsync(offer, offer.Policy, offer.Context, ModelHandoffDecision.Approve,
+            RequestOrigin.ActivatedVoice, Token)).Reason.Should().Be(ModelTurnReason.OriginalUserRequired);
+        var context = new ModelContextEnvelope(invocation, "system", "private", [], f.Time.Now, f.Time.Now.AddMinutes(1));
+        var modelOffer = new ModelHandoffOffer(f.PolicyHost, offer.Policy, context, ModelHandoffReason.LocalUnavailable,
+            offer.Question, offer.Generation, offer.TaskRevision, offer.ControlRevision);
+        source.Open(modelOffer, RequestOrigin.ActivatedVoice, static () => true).Should().BeNull();
+        (await f.Workflow.ReviewAsync(modelOffer, modelOffer.Policy, context, ModelHandoffDecision.Approve,
+            RequestOrigin.ActivatedVoice, Token)).Reason.Should().Be(ModelTurnReason.OriginalUserRequired);
+        (await f.Workflow.RemoveAsync(offer, [], RequestOrigin.ActivatedVoice, Token))
+            .Reason.Should().Be(ModelTurnReason.OriginalUserRequired);
+        (await f.Workflow.RemoveAsync(modelOffer, [], RequestOrigin.ActivatedVoice, Token))
+            .Reason.Should().Be(ModelTurnReason.OriginalUserRequired);
+        f.Questions.Snapshot.Questions.Single().Status.Should().Be(QuestionStatus.Pending);
+    }
+
+    [Fact]
+    public async Task VoiceCancellationKeepsTheOriginalQuestionAndVoiceAnswerAuditChannel()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var offer = await Offer(f, await Configure(f));
+        var source = new ModelHandoffPresentation(f.Workflow);
+        await using var review = source.Open(offer, RequestOrigin.ActivatedVoice, static () => true)!;
+        await review.Refresh(Token);
+        await review.Dismiss(Token);
+        review.Outcome.Should().Be(ModelHandoffOutcome.Cancelled);
+        f.Questions.Snapshot.Questions.Single().Status.Should().Be(QuestionStatus.Cancelled);
+        f.Questions.Snapshot.Questions.Single().AnswerChannel.Should().Be(RequestOrigin.ActivatedVoice);
+        f.Questions.Snapshot.Questions.Single().Key.Request.Should().BeSameAs(f.Request);
+    }
+
+    [Fact]
+    public async Task VoiceCannotConsumeAnInvocationBoundOfferButNativeReviewIsUnchanged()
+    {
+        using var f = new Fixture();
+        ModelProviderPolicy policy;
+        using (var root = f.Root()) { policy = await Configure(f); }
+        f.Request = new(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, RequestOrigin.LocalUi, new(Guid.NewGuid()));
+        f.Task = f.Task! with { Task = new(f.Request, new(1), HostTaskState.IntentRecorded) };
+        f.Questions.Change(snapshot => snapshot with { Intent = f.Task.Task });
+        ModelHandoffOffer offer;
+        using (var root = f.Root())
+        {
+            var result = await f.Workflow.OfferAsync(policy, f.Context(), ModelHandoffReason.UserRequestedHosted, Token);
+            result.Outcome.Should().Be(ModelHandoffOutcome.Offered, "the native offer remains admissible: {0}", result.Reason);
+            offer = result.Offer!;
+        }
+        var source = new ModelHandoffPresentation(f.Workflow);
+        (await source.ReadPending(RequestOrigin.ActivatedVoice, static () => true, Token)).Should().BeEmpty();
+        source.Open(offer, RequestOrigin.ActivatedVoice, static () => true).Should().BeNull();
+        (await source.ReadPending(RequestOrigin.LocalUi, static () => true, Token)).Should().ContainSingle();
+        await using var native = source.Open(offer, RequestOrigin.LocalUi, static () => true)!;
+        await native.Refresh(Token);
+        await native.Decide(offer, ModelHandoffDecision.Decline, RequestOrigin.LocalUi, Token);
+        native.Outcome.Should().Be(ModelHandoffOutcome.Declined);
+    }
+
+    [Fact]
+    public async Task VerifiedVoiceReadbackContainsOnlyDestinationAndEvidenceMetadata()
+    {
+        using var f = new Fixture();
+        var (_, workflow, operation, _, presented) = f.VerifiedOperation();
+        var running = operation.RunAsync(new(f.Session, null), "PRIVATE_ORIGINAL", static () => true, Token);
+        await presented.Task.WaitAsync(Token);
+        var source = new ModelHandoffPresentation(workflow);
+        var original = (await source.ReadPending(RequestOrigin.ActivatedVoice, static () => true, Token)).Single();
+        var evidence = new ModelContextEvidence(new(Guid.NewGuid()), original.Context.Request, new(1),
+            "PRIVATE_EVIDENCE", ModelEvidenceDisclosure.HostedEligible);
+        var context = new ModelContextEnvelope(original.Context.Request, "PRIVATE_SYSTEM", "PRIVATE_ORIGINAL",
+            [evidence], original.Context.CreatedAt, original.Context.ExpiresAt);
+        foreach (var reason in Enum.GetValues<ModelHandoffReason>().Where(reason => reason != ModelHandoffReason.Unknown))
+        {
+            var offer = new ModelHandoffOffer(f.PolicyHost, original.Policy, context, reason, original.Question,
+                original.Generation, original.TaskRevision, original.ControlRevision) { Target = original.Target };
+            var readback = ModelHandoffPresentation.Readback(offer);
+            readback.Should().Contain("Copilot").And.Contain(original.HostedProfile!.Model.Value)
+                .And.Contain(original.HostedProfile.Account.Value).And.Contain("Evidence count 1")
+                .And.Contain("context evidence").And.Contain("Reason:");
+            readback.Should().NotContain("PRIVATE_").And.NotContain(offer.Id.ToString("D"))
+                .And.NotContain(evidence.Id.Value.ToString("D"));
+        }
+        var missing = new ModelHandoffOffer(f.PolicyHost, original.Policy, context, ModelHandoffReason.LocalUnavailable,
+            original.Question, original.Generation, original.TaskRevision, original.ControlRevision);
+        var unavailable = () => ModelHandoffPresentation.Readback(missing);
+        unavailable.Should().Throw<InvalidOperationException>();
+        var unknown = new ModelHandoffOffer(f.PolicyHost, original.Policy, context, ModelHandoffReason.Unknown,
+            original.Question, original.Generation, original.TaskRevision, original.ControlRevision) { Target = original.Target };
+        var unknownReason = () => ModelHandoffPresentation.Readback(unknown);
+        unknownReason.Should().Throw<InvalidOperationException>();
+        await using var review = source.Open(original, RequestOrigin.ActivatedVoice, static () => true)!;
+        await review.Refresh(Token);
+        await review.Decide(original, ModelHandoffDecision.Decline, RequestOrigin.ActivatedVoice, Token);
+        (await running).Message.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+    }
+
     [Theory]
     [InlineData(RequestOrigin.LocalUi, true)]
     [InlineData(RequestOrigin.HostSystem, true)]

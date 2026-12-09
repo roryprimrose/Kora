@@ -143,7 +143,12 @@ public sealed partial class ModelTurnHostTests
                 readback.Text.Should().Contain("Result-use provider: " + review.Conversation!.Execution.Selection.Provider)
                     .And.Contain("Server: reference").And.Contain("Tool: search").And.NotContain(review.Arguments!);
                 if (review.Continuation is { } continuation)
-                { readback.Text.Should().Contain(continuation.Result.Text).And.Contain(continuation.Result.StructuredJson!); }
+                {
+                    readback.Text.Should().NotContain(continuation.Result.Text).And.NotContain(continuation.Result.StructuredJson!)
+                        .And.Contain("Result size:").And.Contain("Structured data:")
+                        .And.Contain("Once only. The complete result is shown on screen and will not be spoken.");
+                    review.NativeText.Should().Contain(continuation.Result.Text).And.Contain(continuation.Result.StructuredJson!);
+                }
             }
             return presented;
         });

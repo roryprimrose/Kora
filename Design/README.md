@@ -37,7 +37,7 @@ Start with these documents, then follow the topic you need:
 
 | Topic | Contract and supporting documents |
 |---|---|
-| Commands, actions and definitions | [Interaction and implementation rules](Commands_Tools_And_Skills.md); [canonical tool catalogue](Internal_Model_Tools.md); [invocation contract and reference navigation](Tool_And_Skill_Reference.md) |
+| Commands, actions and definitions | [Interaction and implementation rules](Commands_Tools_And_Skills.md); [canonical tool catalogue](Internal_Model_Tools.md); [unified action catalogue (PROPOSED)](Unified_Action_Catalogue.md); [invocation contract and reference navigation](Tool_And_Skill_Reference.md) |
 | Extension boundaries | [Extensibility](Extensibility.md); contributor [extension guide](../EXTENDING-KORA.md) |
 | Bundled skills and execution identity | [Built-in skills](Built_In_Skills.md) |
 | Definition sources and authoring | [Definition management](Definition_Management.md) owns UI/voice editing and external reload for skills, prompts, instructions, and agent profiles in Kora-owned/profile files; [skill storage](Skill_Storage.md) and [voice/text skill and instruction authoring](Skill_Authoring.md) supply skill-specific and single-file editing contracts |

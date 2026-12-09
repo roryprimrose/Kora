@@ -5,6 +5,14 @@ conversation, send messages, review results and manage submitted work. For
 the tray, presence, themes and other windows, see
 [Windows, tray, and appearance](windows-and-tray.md).
 
+## Disable or forget selected session memories by voice
+
+Select one conversation in Sessions, then say `Kora, memory list selected` using the current assistant name. Say `Kora, memory disable 3,1` or `Kora, memory forget 3,1` to choose that exact numbered subset in that order. Numbers refer only to the last unchanged list; they never select all memories ([command grammar](../src/Kora.Core/Commands/MemoryCommand.cs)).
+
+Kora reads back the conversation, action and count without speaking memory values. The actions run sequentially, stop at the first failure and leave earlier changes applied. Forget removes application content irreversibly; it does not promise physical erasure. Separately say `Kora, confirm memory choice` within two minutes, or `Kora, cancel memory choice`. Either original typed input or activated voice can answer a batch review ([review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.MemorySelectedVoice.cs)).
+
+Voice requires private speech output outside a protected call. Changing the conversation, memory list, privacy or control admission retires the review. The result reports each selected item's outcome; an uncertain result needs inspection, not an automatic retry. Native **Confirm sequential** controls retain the same stop-on-first-failure behavior ([shared workflow](../src/Kora.Application/Memory/MemoryBatchWorkflow.cs), [native controls](../src/Kora/SessionsViewModel.MemoryBatch.cs)).
+
 ## Optional local model answer about remaining work
 
 In the full or compact conversation, expand **Optional local model answer about this conversation's remaining work**. Enable the optional operation for this private view; it starts off in each new view. The selected conversation is the source. Enter your question and choose a different existing Active idle answer conversation ([native controls](../src/Kora/ManagementAnswerPanel.axaml)).

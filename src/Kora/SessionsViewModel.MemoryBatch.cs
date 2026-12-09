@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using Kora.Application.Memory;
 using Kora.Core.Commands;
+using Kora.Core.Hosting;
 using Kora.Core.Memory;
 
 namespace Kora;
@@ -83,7 +84,7 @@ internal sealed partial class SessionsViewModel
             && memoryBatchEpoch == epoch && access.ControlRevision == control;
         var workflow = memoryBatchWorkflow ??= new(memories
             ?? throw new InvalidOperationException("Memory management is unavailable."));
-        var review = await workflow.ReviewAsync(operation, authority.SessionId, selection, Eligible, lifetime.Token);
+        var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, operation, authority.SessionId, selection, Eligible, lifetime.Token);
         if (!Eligible()) { throw new OperationCanceledException("The selected memory subset changed."); }
         var text = new StringBuilder()
             .AppendLine(System.Globalization.CultureInfo.InvariantCulture,
@@ -125,7 +126,7 @@ internal sealed partial class SessionsViewModel
         NotifyMemoryBatch();
         try
         {
-            var outcome = await workflow.ConfirmAsync(review, () => !closed && MemorySourceCurrent
+            var outcome = await workflow.ConfirmAsync(RequestOrigin.LocalUi, review, () => !closed && MemorySourceCurrent
                 && selected?.Authority == authority && access.ControlRevision == control
                 && memoryBatchEpoch == epoch, cancellation.Token);
             if (closed || !MemorySourceCurrent || selected?.Authority != authority || access.ControlRevision != control

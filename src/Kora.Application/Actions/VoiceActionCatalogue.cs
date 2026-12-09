@@ -25,6 +25,28 @@ public static class VoiceActionCatalogue
     private const string ViewModel = "Kora.Application.ViewModels.MainViewModel";
     private const string Sessions = "Kora.SessionsWindowController";
 
+    public sealed record MappingAlias(string ActionId, string Alias);
+
+    /// <summary>Closed, non-decision aliases only. Inventory membership is not model eligibility.</summary>
+    public static IReadOnlyList<MappingAlias> MappingAliases => Descriptors
+        .Where(ActionModelAdmission.CanRequest)
+        .SelectMany(descriptor => descriptor.Aliases
+            .Where(alias => IsMappingAlias(descriptor.Id, alias))
+            .Select(alias => new MappingAlias(descriptor.Id, alias)))
+        .ToArray();
+
+    public static bool IsMappingAlias(string actionId, string alias) => actionId switch
+    {
+        "presentation.find" => LiteralFindVoiceCommand.Parse(alias, "Kora")?.Action is not null,
+        "settings.propose_change" => RegisteredSettingSuggestionCommand.Parse(alias, "Kora")
+                == RegisteredSettingSuggestionOperation.Review
+            || RegisteredSettingSuggestionCommand.ParseResponseTimeout(alias, "Kora")
+                == RegisteredSettingSuggestionOperation.Review
+            || RegisteredSettingSuggestionCommand.ParseSetting(alias, "Kora")?.Operation
+                == RegisteredSettingSuggestionOperation.Review,
+        _ => false,
+    };
+
     public static IReadOnlyList<ActionDescriptor> Descriptors { get; } = Array.AsReadOnly(new[]
     {
         Describe("decisions.answer", Target.PendingDecision, Risk.IndependentMandatoryWorkflow,

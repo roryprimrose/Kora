@@ -6531,7 +6531,8 @@ public sealed partial class MainViewModelTests : IDisposable
             bool enableCaptureTiming = false,
             DetailPresentationConfigurationService? detailPresentationConfiguration = null,
             QuietHoursConfigurationService? quietHoursConfiguration = null,
-            MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null)
+            MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null,
+            Kora.Application.Catalogues.NaturalLanguageActionMapper? naturalLanguageActions = null)
         {
             Catalog = new BuiltInCommandCatalog();
             CaptionPreferences.LoadFailure = captionReadFailure;
@@ -6737,6 +6738,7 @@ public sealed partial class MainViewModelTests : IDisposable
                 conversationExecution: ConversationExecutionConfiguration,
                 logonStartupConfiguration: logonStartupConfiguration,
                 startupPresentationConfiguration: startupPresentationConfiguration,
+                naturalLanguageActions: naturalLanguageActions,
                 foregroundPtt: foregroundPtt,
                 voiceCaptureTimingConfiguration: CaptureTimingConfiguration,
                 detailPresentationConfiguration: detailPresentationConfiguration,

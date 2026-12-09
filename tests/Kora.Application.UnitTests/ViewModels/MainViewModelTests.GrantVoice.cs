@@ -9,6 +9,103 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GrantBatchVoiceAutomaticReplyAnswersNativePreviewThroughItsExactChoice(bool cancel)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        await grants.State.RefreshAsync(TestContext.Current.CancellationToken);
+        grants.State.SetBatchSelection([grants.Preview]);
+        await grants.State.PreviewBatchAsync(TestContext.Current.CancellationToken);
+        model.BindGrantVoiceTarget(() => grants.State);
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript =
+            cancel ? "grant batch revocation cancel" : "grant batch revocation confirm";
+        await f.RaiseActivatedTranscriptAsync("Kora, grant batch revocation confirm", 1);
+        grants.Store.Revokes.Should().Be(cancel ? 0 : 1, model.Transcript);
+        f.Voice.StartedPhrases.Should().Equal("grant batch revocation confirm", "grant batch revocation cancel");
+    }
+
+    [Theory]
+    [InlineData("no-target")]
+    [InlineData("cancel-empty")]
+    [InlineData("late-preview")]
+    [InlineData("late-playback")]
+    public async Task GrantBatchVoiceWithholdsReviewAndMutationWhenTargetRetires(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        await grants.State.RefreshAsync(TestContext.Current.CancellationToken);
+        grants.State.SetBatchSelection([grants.Preview]);
+        model.BindGrantVoiceTarget(boundary is "no-target" ? null : () => grants.State);
+        if (boundary is "late-preview") { grants.Store.BeforePreview = () => grants.State.ScopeFilter = "Once"; }
+        if (boundary is "late-playback")
+        {
+            model.PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName, nameof(model.IsSpeaking), StringComparison.Ordinal) && !model.IsSpeaking)
+                { grants.State.SetBatchSelection([]); }
+            };
+        }
+        await f.RaiseActivatedTranscriptAsync("Kora, grant batch revocation " + (boundary is "cancel-empty" ? "cancel" : "review"), 1);
+        grants.Store.Revokes.Should().Be(0);
+        grants.State.CanRevokeBatch.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GrantBatchVoiceReadsFrozenContentFreeSelectionThenConfirmsOrCancels(bool cancel)
+    {
+        var f = await ReplyHostAsync();
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        try
+        {
+            await grants.State.RefreshAsync(TestContext.Current.CancellationToken);
+            grants.State.SetBatchSelection([grants.Preview]);
+            f.ViewModel.BindGrantVoiceTarget(() => grants.State);
+            await f.RaiseActivatedTranscriptAsync("Kora, grant batch revocation review", 1);
+            f.TextToSpeech.SpokenText.Should().Contain("1 permission grants").And.Contain("Perpetual: 1")
+                .And.Contain("BoundedRead").And.NotContain(grants.Preview.Grant.Id.Value.ToString("D"));
+            grants.Store.Revokes.Should().Be(0);
+            await f.RaiseActivatedTranscriptAsync("Kora, grant batch revocation " + (cancel ? "cancel" : "confirm"), 1);
+            grants.Store.Revokes.Should().Be(cancel ? 0 : 1, f.ViewModel.Transcript);
+            if (!cancel) { grants.Store.RevokeRequest!.Origin.Should().Be(RequestOrigin.ActivatedVoice); }
+        }
+        finally { await f.ViewModel.DisposeAsync(); }
+    }
+
+    [Theory]
+    [InlineData("selection")]
+    [InlineData("call")]
+    [InlineData("playback")]
+    [InlineData("typed")]
+    [InlineData("closed")]
+    public async Task GrantBatchVoiceRefusesChangedSelectionOrUnavailablePrivateSpeech(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        try
+        {
+            await grants.State.RefreshAsync(TestContext.Current.CancellationToken);
+            grants.State.SetBatchSelection([grants.Preview]);
+            f.ViewModel.BindGrantVoiceTarget(() => grants.State);
+            if (boundary is "playback") { f.TextToSpeech.SpeakException = new IOException("Synthetic speech failure"); }
+            if (boundary is "typed") { await f.RunAsync("grant batch revocation review"); }
+            else { await f.RaiseActivatedTranscriptAsync("Kora, grant batch revocation review", 1); }
+            if (boundary is "selection") { grants.State.SetBatchSelection([]); }
+            if (boundary is "closed") { f.ViewModel.BindGrantVoiceTarget(() => null); }
+            if (boundary is "call")
+            { await f.ViewModel.SetManualCallAsync(true, RequestOrigin.LocalUi, f.ViewModel.CallPolicyRevision, TestContext.Current.CancellationToken); }
+            if (boundary is not "typed") { await f.RaiseActivatedTranscriptAsync("Kora, grant batch revocation confirm", 1); }
+            grants.Store.Revokes.Should().Be(0);
+        }
+        finally { await f.ViewModel.DisposeAsync(); }
+    }
+
     [Fact]
     public async Task GrantHistoryVoiceReadsFirstAndNextPagesWithoutRevokeOrIdentifierSpeech()
     {

@@ -216,11 +216,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
     {
         preview.Validate();
         RequireLive(request);
-        if (request.Origin != RequestOrigin.LocalUi || !Same(requested.ActionId, "approval.revoke-exact-batch")
+        if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || request.InvocationId is not null || !Same(requested.ActionId, "approval.revoke-exact-batch")
             || requested.Outcome != SecurityAuditOutcome.Requested || requested.ApprovalId is not null
-            || requested.Initiator != SecurityAuditInitiator.LocalUser)
+            || requested.Initiator != (request.Origin == RequestOrigin.ActivatedVoice
+                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser))
         {
-            throw new InvalidOperationException("Exact batch revocation requires its original native control intent and typed audit.");
+            throw new InvalidOperationException("Exact batch revocation requires its original user control intent and typed audit.");
         }
         return new(Task.Run(() => tasks.WithCommittedIntent(request, (connection, intent) =>
         {

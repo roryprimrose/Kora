@@ -13,6 +13,7 @@ public sealed partial class MainViewModel
     private Func<ExactGrantsViewModel?>? grantVoiceTarget;
     private long grantVoiceBinding;
     private ExactGrantInspection? grantVoicePreview;
+    private ExactGrantBatch? grantBatchVoicePreview;
     private ExactGrantsViewModel? grantVoiceOwner;
     private Func<bool>? grantVoiceEligible;
     private bool grantVoicePending;
@@ -48,13 +49,19 @@ public sealed partial class MainViewModel
 
     private async Task ExecuteGrantVoiceCommandAsync(GrantVoiceCommand command, string input, SecurityAuditInitiator initiator)
     {
-        const string refused = "Grant revocation refused. Inspect exactly one active grant in the open private permission view, review, then separately confirm. Batch revocation stays native.";
+        const string refused = "Grant revocation refused. Inspect exactly one active grant in the open private permission view, review, then separately confirm. For a selected batch, use grant batch revocation review.";
         const string historyRefused = "Grant history could not be read by voice. Open Permission grants and inspect one exact grant, then say grant history read when speech is permitted.";
         var history = command.Action is GrantVoiceCommand.Operation.HistoryRead or GrantVoiceCommand.Operation.HistoryNext;
         var eligible = CaptureExactVoiceControlEligibility(input, initiator);
         var binding = Interlocked.Read(ref grantVoiceBinding);
         if (grantVoicePending || command.Action is null || !eligible())
         { ClearGrantVoiceReview(); Transcript = history ? historyRefused : refused; return; }
+        if (command.Action is GrantVoiceCommand.Operation.BatchReview or GrantVoiceCommand.Operation.BatchConfirm
+            or GrantVoiceCommand.Operation.BatchCancel)
+        {
+            await ExecuteGrantBatchVoiceAsync(command, eligible, binding);
+            return;
+        }
         grantVoicePending = true;
         bool? reply = null;
         try
@@ -124,8 +131,71 @@ public sealed partial class MainViewModel
 
     private void ClearGrantVoiceReview()
     {
+        grantVoiceOwner?.RetireBatchVoiceReview();
         grantVoicePreview = null;
+        grantBatchVoicePreview = null;
         grantVoiceOwner = null;
         grantVoiceEligible = null;
+    }
+
+    private async Task ExecuteGrantBatchVoiceAsync(GrantVoiceCommand command, Func<bool> eligible, long binding)
+    {
+        const string refused = "Batch revocation refused. Select exact grants in the open private permission view, review the complete frozen selection, then separately confirm.";
+        grantVoicePending = true;
+        bool? reply = null;
+        try
+        {
+            var capture = grantVoiceTarget;
+            var target = capture?.Invoke();
+            if (target is null) { ClearGrantVoiceReview(); Transcript = refused; return; }
+            if (command.Action == GrantVoiceCommand.Operation.BatchCancel)
+            {
+                var cancelled = target.CaptureBatchVoicePreview();
+                if (cancelled is null) { ClearGrantVoiceReview(); Transcript = refused; return; }
+                await target.AnswerBatchVoiceAsync(cancelled, false, eligible, CancellationToken.None);
+                ClearGrantVoiceReview();
+                Transcript = target.Message;
+                return;
+            }
+            if (command.Action == GrantVoiceCommand.Operation.BatchConfirm && grantBatchVoicePreview is { } reviewed)
+            {
+                var current = grantVoiceEligible;
+                if (!ReferenceEquals(target, grantVoiceOwner) || current is null || !current()
+                    || !target.IsBatchVoicePreviewCurrent(reviewed))
+                { ClearGrantVoiceReview(); Transcript = refused; return; }
+                await target.AnswerBatchVoiceAsync(reviewed, true, () => eligible() && current(), CancellationToken.None);
+                ClearGrantVoiceReview();
+                Transcript = target.Message;
+                return;
+            }
+            ClearGrantVoiceReview();
+            if (target.CaptureBatchVoicePreview() is null) { await target.PreviewBatchAsync(); }
+            var preview = target.CaptureBatchVoicePreview();
+            if (preview is null) { Transcript = refused; return; }
+            bool Current() => eligible() && binding == Interlocked.Read(ref grantVoiceBinding)
+                && ReferenceEquals(capture!(), target) && target.IsBatchVoicePreviewCurrent(preview);
+            reply = await SpeakExactQuestionAsync(target.BatchVoiceReadback(preview), Current,
+                new("grant batch revocation confirm", "grant batch revocation cancel"), CancellationToken.None);
+            if (!Current()) { Transcript = refused; return; }
+            target.CompleteBatchVoiceReview(preview, Current);
+            grantBatchVoicePreview = preview;
+            grantVoiceOwner = target;
+            grantVoiceEligible = Current;
+            Transcript = "Complete batch readback finished. Separately say grant batch revocation confirm or grant batch revocation cancel.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            ClearGrantVoiceReview();
+            ApplicationLog.Error(logger, exception, "Reviewing or revoking an exact grant batch by voice");
+            Transcript = "Batch revocation unconfirmed. Inspect current authority; no success, rollback or automatic retry is claimed.";
+        }
+        finally { grantVoicePending = false; }
+        if (reply is { } confirm)
+        {
+            await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, () => ExecuteGrantVoiceCommandAsync(
+                new(confirm ? GrantVoiceCommand.Operation.BatchConfirm : GrantVoiceCommand.Operation.BatchCancel),
+                AssistantName + ", grant batch revocation " + (confirm ? "confirm" : "cancel"), SecurityAuditInitiator.VoiceCommand));
+        }
     }
 }

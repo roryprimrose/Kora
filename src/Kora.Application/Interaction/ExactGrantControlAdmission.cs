@@ -24,7 +24,25 @@ public sealed class ExactGrantControlAdmission(ISessionWorkspaceStore workspace,
         {
             throw new InvalidOperationException("Start a fresh native exact-batch confirmation, not an ambient request.");
         }
-        return RunCommittedAsync(RequestOrigin.LocalUi, eligible, async (request, session, currentEligible, admittedToken) =>
+        return RevokeBatchCoreAsync(preview, RequestOrigin.LocalUi, eligible, authorizeAutomatic, token);
+    }
+
+    public Task<ExactGrantBatchDecision> RevokeBatchAnswerAsync(ExactGrantBatch preview, DecisionAnswer answer,
+        Func<bool> eligible, CancellationToken token, Func<CancellationToken, Task>? authorizeAutomatic = null)
+    {
+        preview.Validate();
+        var input = HostActivity.RequireCurrent();
+        if (input.Request.Origin != answer.AnswerChannel || input.Request.InvocationId is not null
+            || input.Activity!.IsStopped || input.Outcome != HostOperationOutcome.Unknown
+            || !answer.Accepted || answer.SessionScope is not null || answer.DecisionId != preview.PreviewId)
+        { throw new InvalidOperationException("Batch control requires the current original user's exact host decision answer."); }
+        return RevokeBatchCoreAsync(preview, answer.AnswerChannel,
+            () => !input.Activity.IsStopped && input.Outcome == HostOperationOutcome.Unknown && eligible(), authorizeAutomatic, token);
+    }
+
+    private Task<ExactGrantBatchDecision> RevokeBatchCoreAsync(ExactGrantBatch preview, RequestOrigin origin,
+        Func<bool> eligible, Func<CancellationToken, Task>? authorizeAutomatic, CancellationToken token) =>
+        RunCommittedAsync(origin, eligible, async (request, session, currentEligible, admittedToken) =>
         {
             try
             {
@@ -64,8 +82,6 @@ public sealed class ExactGrantControlAdmission(ISessionWorkspaceStore workspace,
             catch (IOException) { HoldEvidenceUnavailable(); throw; }
             catch (InvalidDataException) { HoldEvidenceUnavailable(); throw; }
         }, result => result.Outcome == HostInteractionOutcome.Revoked ? HostTaskState.Succeeded : HostTaskState.Failed, token);
-    }
-
     public Task<HostInteractionDecision> RevokeAsync(ExactGrantInspection preview,
         Func<bool> eligible, CancellationToken token, Func<CancellationToken, Task>? authorizeAutomatic = null)
     {

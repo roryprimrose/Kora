@@ -6,11 +6,11 @@ namespace Kora.Application.Memory;
 
 internal sealed partial class MemoryManagementService
 {
-    async Task<MemoryRecord> IMemoryBatchActions.InspectAsync(HostId<SessionIdentity> session,
+    async Task<MemoryRecord> IMemoryBatchActions.InspectAsync(RequestOrigin origin, HostId<SessionIdentity> session,
         MemorySummary selection, Func<bool> admitted, CancellationToken token)
     {
         var result = await ExecuteAsync(new(MemoryCommandOperation.Inspect, session.Value, selection.Id,
-            selection.Revision, false, null), RequestOrigin.LocalUi, admitted, token).ConfigureAwait(false);
+            selection.Revision, false, null), origin, admitted, token).ConfigureAwait(false);
         if (result.Outcome is "RevisionConflict" or "NotFound")
         {
             throw new MemoryBatchConflictException();
@@ -19,13 +19,13 @@ internal sealed partial class MemoryManagementService
         return result.Inspected!;
     }
 
-    async Task IMemoryBatchActions.ApplyAsync(MemoryBatchOperation operation, HostId<SessionIdentity> session, MemoryRecord record,
+    async Task IMemoryBatchActions.ApplyAsync(RequestOrigin origin, MemoryBatchOperation operation, HostId<SessionIdentity> session, MemoryRecord record,
         Func<bool> admitted, Action<MemoryResult> completed, CancellationToken token)
     {
         MemoryBatchPolicy.ValidateOperation(operation);
         var command = operation == MemoryBatchOperation.Disable ? MemoryCommandOperation.Disable : MemoryCommandOperation.Forget;
         await ExecuteAsync(new(command, session.Value, record.Id.Value,
-            record.Revision.Value, false, null), RequestOrigin.LocalUi, admitted, token, record, completed)
+            record.Revision.Value, false, null), origin, admitted, token, record, completed)
             .ConfigureAwait(false);
     }
 }

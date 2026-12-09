@@ -14,6 +14,7 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
 {
     public bool UseSelectedTarget { get; init; }
     public int? RowNumber { get; init; }
+    public IReadOnlyList<int> BatchRows { get; init; } = [];
     public bool ConfirmChoice { get; init; }
     public bool CancelChoice { get; init; }
     public bool ProfileCopy { get; init; }
@@ -22,7 +23,8 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
     public bool ActivationPrefixed { get; init; }
     public IReadOnlyList<int> AnswerRows { get; init; } = [];
     public string? Question { get; init; }
-    public bool IsSelectedChoice => UseSelectedTarget || RowNumber is not null || ConfirmChoice || CancelChoice || ProfileCopy || Question is not null;
+    public bool IsSelectedChoice => UseSelectedTarget || RowNumber is not null || BatchRows.Count > 0
+        || ConfirmChoice || CancelChoice || ProfileCopy || Question is not null;
 
     public const int MaximumInputBytes = ConversationText.MaximumUtf8Bytes + 512;
     public static IReadOnlyList<string> DiscoveryPhrases { get; } = ["memory help", "list memories"];
@@ -33,6 +35,7 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
         + " | memory edit/set <session-id> <memory-id> <revision> ExplicitFact|ResponsePreference|WorkflowPreference|Decision \"<exact value>\"."
         + " Selected conversation: memory list selected | memory propose selected <class> \"<value>\""
         + " | memory inspect/admit/disable/forget <number> | memory review <number> accept|reject"
+        + " | memory disable/forget <number>,<number>... (sequential; stops at first failure; earlier changes stay applied)"
         + " | memory edit <number> <class> \"<value>\" | confirm memory choice | cancel memory choice."
         + " | memory keep <number> for device profile <class> | memory copy accept|admit|cancel."
         + " | memory answer <number,...> question <body> (activated voice only; Session memories, local-only tool-free answer)."
@@ -121,6 +124,22 @@ public sealed record MemoryCommand(MemoryCommandOperation Operation, Guid? Sessi
         }
         if (words.Length < 3) { return Invalid(); }
         var verb = words[1].ToLowerInvariant();
+        if (verb is "disable" or "forget" && words[2].Contains(',', StringComparison.Ordinal))
+        {
+            if (words.Length != 3 || value is not null) { return Invalid(); }
+            var selectors = words[2].Split(',');
+            if (selectors.Length > MemoryPolicy.MaximumEntries) { return Invalid(); }
+            var rows = new List<int>(selectors.Length);
+            foreach (var selector in selectors)
+            {
+                if (!int.TryParse(selector, NumberStyles.None, CultureInfo.InvariantCulture, out var row)
+                    || row <= 0 || rows.Contains(row))
+                { return Invalid(); }
+                rows.Add(row);
+            }
+            return new(verb is "disable" ? MemoryCommandOperation.Disable : MemoryCommandOperation.Forget)
+            { BatchRows = rows.ToArray() };
+        }
         if (verb is "copy" && words.Length == 3 && value is null)
         {
             return words[2].ToLowerInvariant() switch

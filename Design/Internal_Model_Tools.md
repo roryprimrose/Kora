@@ -406,6 +406,8 @@ reports PowerShell 7 as ready; ordinary Copilot stays tool-free
 
 ## Availability and Caller Lanes
 
+The [unified action catalogue proposal](Unified_Action_Catalogue.md) explores shared user-click/voice/text/model routing; it is not accepted and does not widen these caller lanes or host-only exclusions.
+
 - **Current enabled:** verified local Ollama bootstrap accepts a bounded JSON proposal, not an SDK tool-call loop. The separate native tool-message candidate remains unavailable without exact qualification and a host-owned endpoint binding.
 - **Proposed A:** required host tools for Slice A, including revised A3/A4 sessions and interaction.
 - **Proposed B/C:** connector/skill discovery in B and declarative authoring in C.

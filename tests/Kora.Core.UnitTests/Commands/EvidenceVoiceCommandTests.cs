@@ -16,6 +16,7 @@ public sealed class EvidenceVoiceCommandTests
     [InlineData("evidence question  PrIvAtE question?  ", EvidenceVoiceOperation.Question)]
     public void CurrentNameAndLiteralArePreserved(string phrase, EvidenceVoiceOperation operation)
     {
+        EvidenceVoiceCommand.FixedPhrases.Should().Contain(alias => phrase.StartsWith(alias, StringComparison.Ordinal));
         var command = EvidenceVoiceCommand.Parse("Nova, " + phrase, "Nova")!;
         command.Operation.Should().Be(operation);
         command.IsActivated.Should().BeTrue();

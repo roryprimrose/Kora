@@ -62,12 +62,15 @@ public sealed class CustomizationTests
         CustomizationCommand.Parse(choice + " now", "Nova").Should().BeNull();
         var phrases = typeof(Kora.Core.Commands.SessionCommand).Assembly.GetTypes()
             .Concat(typeof(CustomizationCommand).Assembly.GetTypes())
+            .Where(type => type != typeof(CustomizationCommand))
             .SelectMany(type => InventoryProperties.Select(name =>
                 type.GetProperty(name, System.Reflection.BindingFlags.Public
                     | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)))
             .Where(property => property is not null && typeof(IEnumerable<string>).IsAssignableFrom(property.PropertyType))
             .SelectMany(property => (IEnumerable<string>)property!.GetValue(null)!).ToArray();
         phrases.Should().NotContain(phrase => string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
+        CustomizationCommand.FixedPhrases.Concat(CustomizationCommand.DecisionPhrases)
+            .Should().Contain(phrase => string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
         Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse("Nova, " + choice, "Nova").Should().BeNull();
         Kora.Application.Skills.SkillReviewCommand.Parse("Nova, " + choice, "Nova").Should().BeNull();
         foreach (var phrase in Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.DiscoveryPhrases
@@ -84,6 +87,25 @@ public sealed class CustomizationTests
         }
         Kora.Application.Skills.NamedSkillCommand.FixedPhrases.Should().OnlyContain(phrase =>
             !string.Equals(phrase, choice, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Exposed_customization_commands_and_contextual_choices_preserve_their_distinct_parse_outcomes()
+    {
+        foreach (var phrase in CustomizationCommand.FixedPhrases)
+        {
+            var command = CustomizationCommand.Parse("Nova, " + phrase, "Nova")!;
+            command.Operation.Should().NotBe("HostedDecision", phrase);
+            command.HasActivation.Should().Be(!string.Equals(command.Operation, "List", StringComparison.Ordinal), phrase);
+            command.IsCurrent().Should().BeFalse(phrase);
+        }
+        foreach (var phrase in CustomizationCommand.DecisionPhrases)
+        {
+            var command = CustomizationCommand.Parse("Nova, " + phrase.ToUpperInvariant(), "Nova")!;
+            command.Operation.Should().Be("HostedDecision", phrase);
+            command.Text.Should().Be(phrase);
+            command.IsCurrent().Should().BeFalse();
+        }
     }
 
     [Fact]

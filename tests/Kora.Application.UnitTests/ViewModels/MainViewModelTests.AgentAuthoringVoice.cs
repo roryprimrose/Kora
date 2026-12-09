@@ -283,6 +283,7 @@ public sealed partial class MainViewModelTests
         var inventory = new[] { typeof(MainViewModelTests).Assembly, typeof(AgentProfileAuthoringCommand).Assembly,
             typeof(Kora.Core.Commands.SessionCommand).Assembly, typeof(Kora.Tools.Files.LocalFilePreview).Assembly }
             .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type != typeof(AgentProfileAuthoringCommand))
             .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
             .Where(property => property.Name is "FixedPhrases" or "DiscoveryPhrases")
             .SelectMany(property => property.GetValue(null) as IEnumerable<string> ?? []);

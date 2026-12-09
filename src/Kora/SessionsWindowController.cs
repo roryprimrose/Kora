@@ -406,6 +406,7 @@ internal sealed partial class SessionsWindowController(
     internal void Bind()
     {
         main.BindEvidenceVoiceSelection(CaptureEvidenceConversation);
+        main.RequestAuditVoiceRequested += OnRequestAuditVoiceAsync;
         main.BindAssistantReplyVoiceSelection(CaptureEvidenceConversation);
         main.AssistantReplyVoiceRequested += OnAssistantReplyVoiceAsync;
         main.MemoryContextVoiceRequested += OnMemoryContextVoiceAsync;
@@ -921,6 +922,7 @@ internal sealed partial class SessionsWindowController(
         disposed = true;
         AssistantNameDisplay.Current.PropertyChanged -= OnAssistantNameFeedbackChanged;
         main.BindEvidenceVoiceSelection(null);
+        main.RequestAuditVoiceRequested -= OnRequestAuditVoiceAsync;
         main.BindAssistantReplyVoiceSelection(null);
         main.AssistantReplyVoiceRequested -= OnAssistantReplyVoiceAsync;
         main.MemoryContextVoiceRequested -= OnMemoryContextVoiceAsync;

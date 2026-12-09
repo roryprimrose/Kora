@@ -250,6 +250,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                 { throw new InstructionOriginalConflictException(); }
                 return live;
             }
+            using var commit = answer?.BeginCommit();
             var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ResourceWrite,
                 "definition.source.save", SecurityAuditOutcome.Requested,
                 (answer?.CommitOrigin(request.Origin) ?? request.Origin) == RequestOrigin.ActivatedVoice
@@ -292,10 +293,13 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                 }
                 else { await admission.Publish(request, session, WriteCurrent, static () => true, admitted, answer).ConfigureAwait(false); }
                 audit.Write(entry.WithOutcome(SecurityAuditOutcome.Succeeded));
+                commit?.Complete(Kora.Core.Diagnostics.HostOperationOutcome.Completed);
                 return saved;
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
+                commit?.Complete(attempted ? Kora.Core.Diagnostics.HostOperationOutcome.Unknown
+                    : exception is OperationCanceledException ? Kora.Core.Diagnostics.HostOperationOutcome.Cancelled : Kora.Core.Diagnostics.HostOperationOutcome.Failed);
                 audit.Write(entry.WithOutcome(exception is InstructionOriginalConflictException ? SecurityAuditOutcome.Failed
                     : attempted ? SecurityAuditOutcome.Unknown
                     : exception is OperationCanceledException ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed,

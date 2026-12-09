@@ -38,7 +38,12 @@ internal sealed partial class CustomizationView
         {
             var answer = index;
             var button = new Button { Content = choices[index] };
-            button.Click += (_, _) => { completion.TrySetResult(answer); dialog.Close(); };
+            button.Click += (_, _) =>
+            {
+                try { decision?.CaptureNative(choices[answer], answer != choices.Length - 1); }
+                catch (InvalidOperationException exception) { completion.TrySetException(exception); dialog.Close(); return; }
+                completion.TrySetResult(answer); dialog.Close();
+            };
             buttons.Children.Add(button);
         }
         DockPanel.SetDock(buttons, Dock.Bottom);

@@ -60,11 +60,13 @@ public sealed partial class SessionConversationService
         token.ThrowIfCancellationRequested();
         if (!Current() || access.ControlRevision != inventory.Control)
         { throw new InvalidOperationException("MCP preference approval was retired before publication."); }
+        using var commit = answer?.BeginCommit();
         mcpSettings.SetMcpCapabilities(inventory.ServerId, serverIncluded, selection,
             inventory.Selection.Fingerprint(inventory.ServerId),
             (answer?.CommitOrigin(inventory.Request.Origin) ?? inventory.Request.Origin) == RequestOrigin.ActivatedVoice
                 ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
         mcpConfiguration!.NotifyChanged();
+        commit?.Complete(Kora.Core.Diagnostics.HostOperationOutcome.Completed);
     }
 
     private async Task ValidateMcpInventoryAsync(McpCapabilityInventory inventory, Func<bool> admitted, CancellationToken token)

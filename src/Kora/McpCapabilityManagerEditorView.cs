@@ -8,8 +8,11 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 
 using Kora.Application.Mcp;
+using Kora.Application.Definitions;
 using Kora.Application.ViewModels;
 using Kora.Core.Mcp;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 
 namespace Kora;
 
@@ -34,6 +37,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
     private long draftRevision;
     private long readbackRevision = -1;
     private Func<bool>? readbackCurrent;
+    private IInstructionMutationReview.Review? reviewBinding;
 
     internal McpCapabilityManagerEditorView(Window owner, McpCapabilityManagerView inventory, Func<bool> admitted)
     {
@@ -57,7 +61,13 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         foreach (var category in Enum.GetValues<McpCapabilityCategory>()) { AddCategory(category); }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var prepare = new Button { Content = "Review changes" };
-        prepare.Click += (_, _) => ReviewChanges();
+        prepare.Click += (_, _) =>
+        {
+            using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Desktop, HostOperation.Presentation);
+            ReviewChanges();
+            input.Complete(HostOperationOutcome.Completed);
+        };
         var cancel = new Button { Content = "Cancel" };
         cancel.Click += (_, _) => Close();
         actions.Children.Add(prepare);
@@ -183,6 +193,9 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
 
     private void ReviewChanges()
     {
+        reviewBinding = new();
+        var binding = reviewBinding;
+        var revision = draftRevision;
         var text = "Server: " + inventory.ServerName + "\nServer enabled: " + inventory.ServerIncluded + " -> " + (server.IsChecked == true)
             + "\n\nCategory defaults and prior item exceptions:\n";
         foreach (var category in Enum.GetValues<McpCapabilityCategory>())
@@ -211,7 +224,23 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
             MinHeight = 350,
         });
         var confirm = new Button { Content = "Confirm Save of these preferences" };
-        confirm.Click += (_, _) => Close(new McpCapabilityChange(server.IsChecked == true, selection));
+        confirm.Click += (_, _) =>
+        {
+            using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Desktop, HostOperation.Presentation);
+            try
+            {
+                var answer = binding.Capture(true, () => revision == draftRevision);
+                Close(new McpCapabilityChange(server.IsChecked == true, selection) { Answer = answer });
+                input.Complete(HostOperationOutcome.Completed);
+            }
+            catch (InvalidOperationException exception)
+            {
+                completion.TrySetException(exception);
+                Close();
+                input.Complete(HostOperationOutcome.Failed);
+            }
+        };
         var back = new Button { Content = "Back to editing" };
         back.Click += (_, _) => { review.IsVisible = false; editor.IsVisible = true; };
         var cancel = new Button { Content = "Cancel without saving" };
@@ -260,7 +289,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
                 || !answer.Accepted || !answer.IsCurrent())
             { throw new InvalidOperationException("The MCP draft changed after readback. Review the current draft again."); }
             Close(new(server.IsChecked == true, selection) { Answer = answer });
-        });
+        }) { ReviewBinding = () => reviewBinding ?? throw new InvalidOperationException("Review the current MCP draft first.") };
     }
 
     private void OnOwnerClosed(object? sender, EventArgs args) => Close();

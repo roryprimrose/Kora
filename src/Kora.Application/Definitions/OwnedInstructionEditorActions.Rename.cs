@@ -70,6 +70,7 @@ public sealed partial class OwnedInstructionEditorActions
             if (!ReferenceEquals(review.Candidates, catalogue.Candidates))
             { throw new InvalidOperationException("Rename reference/catalogue consequences changed during confirmation."); }
             await admission.Publish(request, session, current, static () => true, admitted, answer).ConfigureAwait(false);
+            using var commit = answer?.BeginCommit();
             var proposal = review.Proposal;
             var audit = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                 Kind == ArtifactKind.Prompt
@@ -106,6 +107,7 @@ public sealed partial class OwnedInstructionEditorActions
                     return true;
                 }, admitted, answer).ConfigureAwait(false);
                 auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded, "exact-rename-readback-reconciled"));
+                commit?.Complete(Kora.Core.Diagnostics.HostOperationOutcome.Completed);
                 return saved;
             }
             catch (Exception exception)
@@ -113,6 +115,8 @@ public sealed partial class OwnedInstructionEditorActions
                 catalogue.Update(items => items.Select(item => Matches(item, proposal.Source.Name) || Matches(item, proposal.DestinationName)
                     ? item with { IsUseEnabled = false } : item).ToArray());
                 var uncertain = published || exception is InstructionRenameUnconfirmedException;
+                commit?.Complete(uncertain ? Kora.Core.Diagnostics.HostOperationOutcome.Unknown
+                    : exception is OperationCanceledException ? Kora.Core.Diagnostics.HostOperationOutcome.Cancelled : Kora.Core.Diagnostics.HostOperationOutcome.Failed);
                 auditLog.Write(audit.WithOutcome(uncertain ? SecurityAuditOutcome.Unknown
                     : exception is OperationCanceledException ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Failed,
                     uncertain ? "rename-recovery-required" : "rename-not-confirmed"));

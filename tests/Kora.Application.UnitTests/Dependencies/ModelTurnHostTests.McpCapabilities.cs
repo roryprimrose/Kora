@@ -42,10 +42,13 @@ public sealed partial class ModelTurnHostTests
         var inventory = await service.DiscoverMcpCapabilitiesAsync(new(f.Session, null), source.ServerId,
             source.Account, approvals.Present, static () => true, Token, original);
         IInstructionMutationReview.Answer? answer = null;
+        var binding = new IInstructionMutationReview.Review();
         if (answered is { } channel)
         {
             using var response = HostActivity.BeginRoot(HostRequest.Create(channel), HostActivityLayer.Desktop, HostOperation.Request);
-            answer = IInstructionMutationReview.Answer.Capture(true, static () => true);
+            answer = binding.Capture(true, static () => true);
+            answer.Decision.ReviewOrigin.Should().Be(original);
+            answer.Decision.AnswerChannel.Should().Be(channel);
         }
         await service.SaveMcpCapabilitiesAsync(inventory,
             inventory.Selection.SetCategory(source.ServerId, McpCapabilityCategory.Tools, false),
@@ -53,7 +56,7 @@ public sealed partial class ModelTurnHostTests
         source.Settings.McpCapabilities.IsEnabled(source.ServerId, McpCapabilityKind.Tool, "private-tool").Should().BeFalse();
         f.CancelAudit.Events.Where(entry => string.Equals(entry.ActionId, "configuration.artifact-sources", StringComparison.Ordinal))
             .Should().HaveCount(2).And.OnlyContain(entry => entry.Initiator ==
-                (original == RequestOrigin.ActivatedVoice || answered == RequestOrigin.ActivatedVoice
+                ((answered ?? original) == RequestOrigin.ActivatedVoice
                     ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser));
     }
 

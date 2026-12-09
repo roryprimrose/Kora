@@ -1,4 +1,5 @@
 using Kora.Core.Commands;
+using Kora.Core.Auditing;
 using Kora.Core.Context.EvidenceAnswers;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -14,6 +15,7 @@ public sealed partial class MainViewModel
     private bool evidenceVoiceBusy;
     private Func<EvidenceConversationCapture?>? evidenceVoiceSelection;
     public event Func<EvidenceVoiceCapture, Task<bool>>? EvidenceVoiceRequested;
+    public event Func<EvidenceVoiceCapture, Task<bool>>? RequestAuditVoiceRequested;
 
     public sealed record EvidenceConversationCapture(SessionWorkspaceEntry Target, Func<bool> IsCurrent);
 
@@ -76,10 +78,15 @@ public sealed partial class MainViewModel
 
     private async Task ExecuteEvidenceVoiceAsync(EvidenceVoiceCommand command)
     {
+        var requestAudit = command.Operation is EvidenceVoiceOperation.RequestAudit or EvidenceVoiceOperation.RequestAuditNext;
         const string refused = "Evidence voice operation unavailable or not confirmed. "
             + "Choose a conversation in Sessions, use the current activation name, review its exact page on screen, "
             + "and separately confirm or cancel. No answer claimed.";
-        Transcript = refused;
+        var refusal = requestAudit
+            ? $"{AssistantName} couldn't read that request audit. Choose a conversation in Sessions and read a page with a request, "
+                + $"then say {AssistantName}, read request audit. To continue, keep that page and its audit selected."
+            : refused;
+        Transcript = refusal;
         var origin = HostActivity.RequireCurrent().Request.Origin;
         var call = CallPolicyRevision;
         var voice = Volatile.Read(ref voiceRecoveryRevision);
@@ -156,10 +163,12 @@ public sealed partial class MainViewModel
                 await OnFileAnswerUiAsync(async () =>
                 {
                     using var activity = HostActivity.BeginRoot(capture.Request, HostActivityLayer.Application, HostOperation.Request);
-                    var handler = EvidenceVoiceRequested;
+                    var handler = requestAudit ? RequestAuditVoiceRequested : EvidenceVoiceRequested;
                     if (handler is not null)
                     {
-                        prepared = command.Operation is EvidenceVoiceOperation.Search or EvidenceVoiceOperation.Next
+                        prepared = requestAudit
+                            ? await ReadRequestAuditByVoiceAsync(capture, handler, CurrentInput)
+                            : command.Operation is EvidenceVoiceOperation.Search or EvidenceVoiceOperation.Next
                             ? await ShowSessionLogsByVoiceAsync(capture.Conversation.Target, CurrentInput,
                                 () => handler(capture), CancellationToken.None)
                             : await handler(capture);
@@ -167,6 +176,16 @@ public sealed partial class MainViewModel
                     activity.Complete(prepared ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
                 });
                 if (!prepared || !CurrentInput() || !capture.IsCurrent) { return; }
+                if (requestAudit)
+                {
+                    var summary = $"{AssistantName} read committed request-audit records for the latest request on this page: {capture.RecordCount} records. "
+                        + "Details are shown on screen. "
+                        + (capture.HasMore ? "More pages available. " : "No more pages in this snapshot. ")
+                        + "Audit content will not be spoken.";
+                    await SpeakExactQuestionAsync(summary, () => CurrentInput() && capture.IsCurrent, CancellationToken.None);
+                    terminal = summary;
+                    return;
+                }
                 if (command.Operation is EvidenceVoiceOperation.Search or EvidenceVoiceOperation.Next)
                 {
                     var summary = $"Evidence log: {capture.RecordCount} records. "
@@ -242,8 +261,25 @@ public sealed partial class MainViewModel
                 evidenceVoiceActive = null;
                 evidenceVoiceBusy = false;
             }
-            if (failed) { ReportHostInteractionFailure(refused); }
+            if (failed) { ReportHostInteractionFailure(refusal); }
             else { Transcript = terminal ?? Transcript; }
         }
+    }
+
+    private async Task<bool> ReadRequestAuditByVoiceAsync(EvidenceVoiceCapture capture,
+        Func<EvidenceVoiceCapture, Task<bool>> handler, Func<bool> admitted)
+    {
+        var audit = await StartAuditAsync(SecurityAuditCategory.ProtectedOperation, "session.request-audit.read",
+            SecurityAuditInitiator.VoiceCommand, capture.Conversation.Target.Authority.SessionId.Value.ToString("D"));
+        var outcome = SecurityAuditOutcome.Failed;
+        try
+        {
+            if (!admitted()) { throw new OperationCanceledException("The selected request-audit input changed."); }
+            var shown = await handler(capture);
+            outcome = shown && admitted() && capture.IsCurrent ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Cancelled;
+            return outcome == SecurityAuditOutcome.Succeeded;
+        }
+        catch (OperationCanceledException) { outcome = SecurityAuditOutcome.Cancelled; throw; }
+        finally { await CompleteAuditAsync(audit, outcome); }
     }
 }

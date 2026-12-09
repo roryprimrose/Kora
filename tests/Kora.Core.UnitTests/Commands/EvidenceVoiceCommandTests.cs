@@ -9,6 +9,8 @@ public sealed class EvidenceVoiceCommandTests
     [Theory]
     [InlineData("search evidence log", EvidenceVoiceOperation.Search)]
     [InlineData("next evidence page", EvidenceVoiceOperation.Next)]
+    [InlineData("read request audit", EvidenceVoiceOperation.RequestAudit)]
+    [InlineData("next request audit page", EvidenceVoiceOperation.RequestAuditNext)]
     [InlineData("confirm evidence answer", EvidenceVoiceOperation.Confirm)]
     [InlineData("cancel evidence answer", EvidenceVoiceOperation.Cancel)]
     [InlineData("evidence question  PrIvAtE question?  ", EvidenceVoiceOperation.Question)]
@@ -31,6 +33,10 @@ public sealed class EvidenceVoiceCommandTests
     [InlineData("confirm evidence answer now")]
     [InlineData("next evidence page ")]
     [InlineData("search evidence")]
+    [InlineData("read request audit now")]
+    [InlineData("next request audit")]
+    [InlineData("next request audit page ")]
+    [InlineData("read request audit\n")]
     public void ReservedMalformedInputNeverFallsThrough(string phrase) =>
         EvidenceVoiceCommand.Parse("Nova, " + phrase, "Nova")!.Operation.Should().Be(EvidenceVoiceOperation.Invalid);
 

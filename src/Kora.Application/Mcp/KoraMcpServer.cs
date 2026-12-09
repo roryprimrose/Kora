@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using System.Text.Json;
 using Kora.Application.Configuration;
+using Kora.Application.Catalogues;
 using Kora.Application.Tools;
 using Kora.Core.Dependencies;
 using Kora.Core.Mcp;
@@ -11,8 +12,10 @@ namespace Kora.Application.Mcp;
 
 /// <summary>Private MCP projection of admitted host observations; never a network listener.</summary>
 public sealed partial class KoraMcpServer(ReadOnlyCapabilityRegistry registry, McpCapabilityPreferences preferences,
-    IApplicationMaintenanceMcp? maintenance = null)
+    IApplicationMaintenanceMcp? maintenance = null, ModelRequestAllowlist? modelRequests = null)
 {
+    private readonly ModelRequestAllowlist requestAllowlist = modelRequests ?? ModelRequestAllowlist.Default;
+
     public void HandleInitialized(CapabilityCaller caller, ReadOnlySpan<byte> notification, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(caller);
@@ -37,10 +40,13 @@ public sealed partial class KoraMcpServer(ReadOnlyCapabilityRegistry registry, M
         { return new(CapabilityOutcome.Denied, "model-tools-not-permitted"); }
         if (!preferences.IsToolEnabled(KoraMcpCatalog.ServerId, id))
         { return new(CapabilityOutcome.Denied, "mcp-capability-disabled"); }
+        if (!requestAllowlist.AllowsTool(id, preferences))
+        { return new(CapabilityOutcome.Denied, "model-action-request-not-admitted"); }
         var revision = preferences.Revision;
         var reply = await invoke(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        return string.Equals(preferences.Revision, revision, StringComparison.Ordinal) ? reply
+        return string.Equals(preferences.Revision, revision, StringComparison.Ordinal)
+            && requestAllowlist.AllowsTool(id, preferences) ? reply
             : new(CapabilityOutcome.Denied, "mcp-capability-admission-changed");
     }
 
@@ -94,7 +100,8 @@ public sealed partial class KoraMcpServer(ReadOnlyCapabilityRegistry registry, M
                     { throw new InvalidDataException("Private Kora discovery does not accept additional fields."); }
                     writer.WriteStartArray("tools");
                     foreach (var descriptor in ReadOnlyCapabilityCatalog.Descriptors.Concat(MaintenanceTools.Descriptors).Where(item =>
-                        preferences.IsToolEnabled(KoraMcpCatalog.ServerId, item.Id)))
+                        preferences.IsToolEnabled(KoraMcpCatalog.ServerId, item.Id)
+                        && requestAllowlist.AllowsTool(item.Id, preferences)))
                     {
                         writer.WriteStartObject();
                         writer.WriteString("name", descriptor.Id);
@@ -112,7 +119,9 @@ public sealed partial class KoraMcpServer(ReadOnlyCapabilityRegistry registry, M
                         || !parameters.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
                         || !parameters.TryGetProperty("arguments", out var arguments))
                     { throw new InvalidDataException("A private Kora call requires one exact name and argument object."); }
-                    var reply = registry.Invoke(caller, name.GetString()!, arguments.GetRawText(), token);
+                    var reply = requestAllowlist.AllowsTool(name.GetString()!, preferences)
+                        ? registry.Invoke(caller, name.GetString()!, arguments.GetRawText(), token)
+                        : new CapabilityReply(CapabilityOutcome.Denied, "model-action-request-not-admitted");
                     writer.WriteBoolean("isError", reply.Outcome != CapabilityOutcome.Succeeded);
                     writer.WriteStartArray("content");
                     writer.WriteStartObject();

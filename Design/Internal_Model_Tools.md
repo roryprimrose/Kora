@@ -406,6 +406,11 @@ reports PowerShell 7 as ready; ordinary Copilot stays tool-free
 
 ## Availability and Caller Lanes
 
+The [model workflow-request allowlist](../src/Kora.Application/Actions/ModelRequestAllowlist.cs) binds existing `builtin.kora` tools to exact user-workflow descriptors, not model execution lanes. A binding requires a known, non-pending requestable descriptor and current shared MCP tool enablement; dispatch and discovery recheck admission. Disabling the tool withdraws its binding.
+
+The production list is currently empty: `settings.view` has only a pending `presentation.navigate` candidate, while `providers.propose_settings` uses the provider suggestion review rather than `settings.propose_change`'s registered-setting review ([inventory](../src/Kora.Application/Actions/VoiceActionCatalogue.cs), [provider contract](../src/Kora.Core/Tools/ProviderSettingsTools.cs)).
+Before binding provider proposals, add a correct descriptor for the provider-settings suggestion workflow. No current tool behavior changes and no descriptor gains a model lane. The [closed host admission rule](../src/Kora.Core/Actions/ActionModelAdmission.cs) refuses unknown actions and host-only answers, grants, consent, capture, destructive commits, maintenance and other operations excluded [below](#host-only-operations-never-model-tools).
+
 The [unified action catalogue proposal](Unified_Action_Catalogue.md) explores shared user-click/voice/text/model routing; it is not accepted and does not widen these caller lanes or host-only exclusions.
 
 - **Current enabled:** verified local Ollama bootstrap accepts a bounded JSON proposal, not an SDK tool-call loop. The separate native tool-message candidate remains unavailable without exact qualification and a host-owned endpoint binding.

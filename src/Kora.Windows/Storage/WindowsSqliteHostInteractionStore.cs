@@ -970,7 +970,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                     || !Guid.TryParseExact(change.Id, "D", out var id) || id == Guid.Empty || !Same(change.Id, id.ToString("D")))
                 || audit.RequestedGrants.Select(change => change.Id).Distinct(StringComparer.Ordinal).Count() != audit.RequestedGrants.Length
                 || audit.Outcome is not (HostInteractionOutcome.Revoked or HostInteractionOutcome.Conflict)
-                || audit.Audit.Initiator != SecurityAuditInitiator.LocalUser
+                || audit.Request.InvocationId is not null
+                || audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser)
                 || audit.Outcome == HostInteractionOutcome.Revoked && audit.Audit.Outcome != SecurityAuditOutcome.Succeeded
                 || audit.Outcome == HostInteractionOutcome.Conflict && audit.Audit.Outcome != SecurityAuditOutcome.Denied
                 || audit.Outcome == HostInteractionOutcome.Conflict && audit.Changes.Length != 0
@@ -1005,7 +1008,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || !(Same(requested.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || nativeEntryControl || detailsControl)
             || !queueControl && !conversationControl && !permissionControl && !automaticControl && !detailsControl && !nativeEntryControl
                 && audit.Request.Origin != RequestOrigin.LocalUi
-                && !(Same(requested.ActionId, "approval.revoke-exact")
+                && !((Same(requested.ActionId, "approval.revoke-exact") || batch)
                     && audit.Request.Origin == RequestOrigin.ActivatedVoice && audit.Request.InvocationId is null
                     && audit.Audit.Initiator == SecurityAuditInitiator.VoiceCommand)))
         {

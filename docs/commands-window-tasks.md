@@ -37,10 +37,17 @@ record, or **Kora, grant revocation cancel** to discard the spoken review
 Complete permitted speech playback is required. A changed selection, record,
 control generation, privacy or owner retires confirmation. Protected calls
 require the existing spoken-approval setting. The typed audit retains the voice
-channel; revocation denies future consumes, not already-running effects. Batch
-revocation remains a separately reviewed native operation
+channel; revocation denies future consumes, not already-running effects
 ([voice admission](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs),
 [authoritative store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrants.cs)).
+
+**Revoke a selected exact grant batch by voice**
+
+In **Permission grants**, select the exact rows to revoke. Say **Kora, grant batch revocation review**. Kora previews the complete frozen selection and speaks its count, scope counts and action kinds, never grant identifiers, paths, servers or resources. Separately say **Kora, grant batch revocation confirm**, or **Kora, grant batch revocation cancel** ([batch review](../src/Kora.Application/Interaction/ExactGrantsViewModel.cs)).
+
+Voice may review a natively previewed batch; a click may confirm a voice-reviewed batch. A voice confirm without a completed spoken review first reads the batch back and still requires a separate confirm. The answer's channel is recorded; model and invoked input cannot answer ([decision admission](../src/Kora.Application/Interaction/ExactGrantControlAdmission.cs)).
+
+Complete permitted playback, unchanged selection and current privacy, ownership and call admission remain required. The reviewed-or-Approve-all rule and its automatic-control audit remain in force. A changed record rejects the entire transaction: none of the batch is revoked. One batch decision audit retains every grant outcome; running effects are not stopped or rolled back ([voice policy](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs), [atomic store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrants.cs)).
 
 **Read the inspected grant's history by voice**
 

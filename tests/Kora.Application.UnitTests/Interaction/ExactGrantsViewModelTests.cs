@@ -20,6 +20,193 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed partial class ExactGrantsViewModelTests
 {
     [Theory]
+    [InlineData("origin")]
+    [InlineData("invocation")]
+    [InlineData("completed")]
+    [InlineData("stopped")]
+    [InlineData("declined")]
+    [InlineData("session")]
+    [InlineData("identity")]
+    public async Task BatchAnswerAdmissionRefusesForeignOrRetiredHostDecision(string boundary)
+    {
+        await using var f = new Fixture();
+        var exact = new ExactGrantBatch(Guid.NewGuid(), [f.Preview]);
+        var request = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        if (boundary is "invocation") { request = new(request.RequestId, request.SessionId, request.TaskId, request.Origin, new(Guid.NewGuid())); }
+        DecisionAnswer answer;
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
+        {
+            answer = boundary is "session" ? DecisionAnswer.Capture(exact.PreviewId, new(Guid.NewGuid()), 0, RequestOrigin.LocalUi, true)
+                : DecisionAnswer.CaptureHost(boundary is "identity" ? Guid.NewGuid() : exact.PreviewId, 0,
+                    RequestOrigin.LocalUi, boundary is not "declined");
+        }
+        using var input = HostActivity.BeginRoot(boundary is "origin" ? HostRequest.Create(RequestOrigin.LocalUi) : request,
+            HostActivityLayer.Application, HostOperation.Request);
+        if (boundary is "completed") { input.Complete(HostOperationOutcome.Completed); }
+        if (boundary is "stopped") { input.Activity!.Stop(); }
+        var act = () => f.Control.RevokeBatchAnswerAsync(exact, answer, static () => true, f.Token);
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task StoppingInputCannotAuthorizeBatchFromItsLifecycleCallback()
+    {
+        await using var f = new Fixture();
+        var exact = new ExactGrantBatch(Guid.NewGuid(), [f.Preview]);
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        var answer = DecisionAnswer.CaptureHost(exact.PreviewId, 0, RequestOrigin.LocalUi, true);
+        var checkedCallback = false;
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = static source => source.Name is "Kora.Application",
+            ActivityStopped = activity =>
+            {
+                if (!ReferenceEquals(activity, input.Activity)) { return; }
+                checkedCallback = true;
+                var commit = () => { _ = f.Control.RevokeBatchAnswerAsync(exact, answer, static () => true, f.Token); };
+                commit.Should().Throw<InvalidOperationException>();
+            },
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        input.Activity!.Stop();
+        checkedCallback.Should().BeTrue();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task FreshNativeBatchAdmissionStillCommitsWithoutAmbientIntent()
+    {
+        await using var f = new Fixture();
+        var exact = new ExactGrantBatch(Guid.NewGuid(), [f.Preview]);
+        await f.Control.RevokeBatchAsync(exact, static () => true, f.Token);
+        f.Store.Revokes.Should().Be(1);
+        f.Store.Audit!.Initiator.Should().Be(SecurityAuditInitiator.LocalUser);
+    }
+
+    [Theory]
+    [InlineData("stale")]
+    [InlineData("ineligible")]
+    [InlineData("busy")]
+    public async Task BatchVoiceReviewCannotPresentOrAuthorizeAfterAdmissionLoss(string boundary)
+    {
+        await using var f = new Fixture();
+        f.State.CaptureBatchVoicePreview().Should().BeNull();
+        await f.State.RefreshAsync(f.Token);
+        f.State.SetBatchSelection([f.Preview]);
+        await f.State.PreviewBatchAsync(f.Token);
+        var exact = f.State.CaptureBatchVoicePreview()!;
+        void Check()
+        {
+            var complete = () => f.State.CompleteBatchVoiceReview(exact, () => boundary is not "ineligible");
+            complete.Should().Throw<InvalidOperationException>();
+            var answer = () => { _ = f.State.AnswerBatchVoiceAsync(exact, true, () => boundary is not "ineligible", f.Token); };
+            answer.Should().Throw<InvalidOperationException>();
+        }
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        if (boundary is "stale")
+        {
+            f.State.SetBatchSelection([]);
+            var read = () => f.State.BatchVoiceReadback(exact);
+            read.Should().Throw<InvalidOperationException>();
+            Check();
+        }
+        else if (boundary is "busy")
+        {
+            f.Store.BeforePreview = () => { f.State.CaptureBatchVoicePreview().Should().BeNull(); Check(); };
+            await f.State.PreviewBatchAsync(f.Token);
+        }
+        else { Check(); }
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task VoiceBatchAnswerCannotRelabelNativeInputAndNativeAnswerKeepsItsChannel()
+    {
+        await using var f = new Fixture();
+        await f.State.RefreshAsync(f.Token);
+        f.State.SetBatchSelection([f.Preview]);
+        await f.State.PreviewBatchAsync(f.Token);
+        var exact = f.State.CaptureBatchVoicePreview()!;
+        f.State.CompleteBatchVoiceReview(exact, static () => true);
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        var voice = () => { _ = f.State.AnswerBatchVoiceAsync(exact, true, static () => true, f.Token); };
+        voice.Should().Throw<InvalidOperationException>();
+        await f.State.RevokeBatchAsync(f.Token);
+        f.Store.Audit!.Initiator.Should().Be(SecurityAuditInitiator.LocalUser);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task BatchVoiceReadbackBindsCompleteSelectionAndSymmetricAnswerChannel(bool voicePreview, bool voiceAnswer)
+    {
+        await using var f = new Fixture();
+        var second = f.Preview with { Grant = f.Preview.Grant with { Id = new(Guid.NewGuid()), Scope = OperationGrantScope.Session } };
+        f.Store.Additional = [second];
+        await f.State.RefreshAsync(f.Token);
+        f.State.SetBatchSelection([f.Preview, second]);
+        using (HostActivity.BeginRoot(HostRequest.Create(voicePreview ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        { await f.State.PreviewBatchAsync(f.Token); }
+        var exact = f.State.CaptureBatchVoicePreview()!;
+        f.State.BatchVoiceReadback(exact).Should().Contain("2 permission grants").And.Contain("Session: 1")
+            .And.Contain("Perpetual: 1").And.Contain("BoundedRead").And.Contain("not stopped or rolled back")
+            .And.NotContain(f.Preview.Grant.Id.Value.ToString("D")).And.NotContain(second.Grant.Id.Value.ToString("D"))
+            .And.NotContain("bounded.read").And.NotContain("store");
+        f.State.CompleteBatchVoiceReview(exact, static () => true);
+        f.State.BatchReviewed.Should().BeFalse();
+        f.State.CanRevokeBatch.Should().BeTrue();
+        if (voiceAnswer)
+        {
+            using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                HostActivityLayer.Application, HostOperation.Request);
+            await f.State.AnswerBatchVoiceAsync(exact, true, static () => true, f.Token);
+        }
+        else { await f.State.RevokeBatchAsync(f.Token); }
+        f.Store.Revokes.Should().Be(1);
+        f.Store.Audit!.Initiator.Should().Be(voiceAnswer ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
+        f.Store.RevokeRequest!.Origin.Should().Be(voiceAnswer ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        f.Store.Current!.Grant.Status.Should().Be(OperationGrantStatus.Revoked);
+        f.Store.Additional[0].Grant.Status.Should().Be(OperationGrantStatus.Revoked);
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("selection")]
+    [InlineData("policy")]
+    [InlineData("review")]
+    [InlineData("conflict")]
+    public async Task BatchVoiceNeverRevokesUnreviewedRetiredOrRejectedSelection(string boundary)
+    {
+        await using var f = new Fixture();
+        await f.State.RefreshAsync(f.Token);
+        f.State.SetBatchSelection([f.Preview]);
+        await f.State.PreviewBatchAsync(f.Token);
+        var exact = f.State.CaptureBatchVoicePreview()!;
+        if (boundary is not "review") { f.State.CompleteBatchVoiceReview(exact, static () => true); }
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        if (boundary is "selection") { f.State.SetBatchSelection([]); }
+        if (boundary is "policy")
+        {
+            f.Access.ControlRevision++;
+            f.State.CaptureBatchVoicePreview().Should().BeNull();
+        }
+        if (boundary is "conflict") { f.Store.Conflict = true; }
+        var answer = () => f.State.AnswerBatchVoiceAsync(exact, boundary is not "cancel", static () => true, f.Token);
+        if (boundary is "cancel" or "conflict") { await answer(); }
+        else { await answer.Should().ThrowAsync<InvalidOperationException>(); }
+        f.Store.Revokes.Should().Be(0);
+        f.Store.Current!.Grant.Should().Be(f.Preview.Grant);
+    }
+
+    [Theory]
     [InlineData(OperationGrantScope.Once)]
     [InlineData(OperationGrantScope.Session)]
     [InlineData(OperationGrantScope.Perpetual)]

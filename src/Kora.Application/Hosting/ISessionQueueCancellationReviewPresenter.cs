@@ -12,5 +12,10 @@ public interface ISessionQueueCancellationReviewPresenter
 
     /// <summary>A frozen native review; readback alone never authorizes cancellation.</summary>
     public sealed record QueueCancellationDecision(Guid ReviewId, string Readback, Func<bool> IsCurrent,
-        Func<bool, RequestOrigin, Func<bool>, CancellationToken, Task<bool>> Execute);
+        Func<bool, RequestOrigin, Func<bool>, CancellationToken, Task<bool>> Execute)
+    {
+        public required HostId<SessionIdentity> SessionId { get; init; }
+        public required RequestOrigin? ReviewOrigin { get; init; }
+        public required long Revision { get; init; }
+    }
 }

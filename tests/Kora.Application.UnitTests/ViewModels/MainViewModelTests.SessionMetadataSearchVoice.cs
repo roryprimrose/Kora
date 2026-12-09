@@ -52,14 +52,21 @@ public sealed partial class MainViewModelTests
     [InlineData("output")]
     [InlineData("call")]
     [InlineData("terminal-audit")]
+    [InlineData("terminal-source")]
+    [InlineData("terminal-focus")]
     [InlineData("result-speech")]
     public async Task SessionListVoicePreservesRefusalAndUncertainCompletionBoundaries(string boundary)
     {
         var f = await ReplyHostAsync();
         await using var main = f.ViewModel;
         var current = true;
+        var source = 0;
         var calls = 0;
-        var target = new SessionMetadataSearchVoiceTarget(() => current, () => () => current, (_, _, _) =>
+        var target = new SessionMetadataSearchVoiceTarget(() => current, () =>
+        {
+            var captured = source;
+            return () => captured == source;
+        }, (_, _, _) =>
         {
             calls++;
             return Task.FromResult<SessionMetadataSearchVoiceTarget.Outcome?>(new(3));
@@ -79,10 +86,20 @@ public sealed partial class MainViewModelTests
         {
             if (boundary is "terminal-audit" && item.ActionId is "session.metadata.search"
                 && item.Outcome == SecurityAuditOutcome.Succeeded) { throw new IOException("PRIVATE_QUERY"); }
+            if (item.ActionId is "session.metadata.search" && item.Outcome == SecurityAuditOutcome.Succeeded)
+            {
+                if (boundary is "terminal-source") { source++; }
+                if (boundary is "terminal-focus") { current = false; }
+            }
         };
         await f.RaiseActivatedTranscriptAsync("Kora, " + (boundary is "wrong-surface" ? "search all work metadata" : "search session list"), 1);
-        calls.Should().Be(boundary is "terminal-audit" or "result-speech" ? 1 : 0);
+        calls.Should().Be(boundary is "terminal-audit" or "terminal-source" or "terminal-focus" or "result-speech" ? 1 : 0);
         main.Transcript.Should().NotContain("PRIVATE_QUERY").And.NotContain("completed.");
+        if (boundary is "terminal-source" or "terminal-focus")
+        {
+            main.Transcript.Should().Contain("ran, but its source changed").And.NotContain("Sessions on this page:");
+            f.TextToSpeech.SpokenText.Should().NotContain("Sessions on this page:");
+        }
         if (boundary is "unavailable") { main.Transcript.Should().Contain("Use Cancel on screen"); }
         if (boundary is "terminal-audit") { main.Transcript.Should().Contain("couldn't confirm its audit"); }
         if (boundary is "result-speech") { main.Transcript.Should().Contain("couldn't finish its spoken"); }
@@ -90,6 +107,59 @@ public sealed partial class MainViewModelTests
         f.TextToSpeech.BeforeSpeak = null;
         current = true;
         await f.RaiseActivatedTranscriptAsync("Kora, search session list", 2);
+    }
+
+    [Theory]
+    [InlineData("clear session list search", null, false, true)]
+    [InlineData("clear session list search", null, true, false)]
+    [InlineData("cancel session list search", null, false, true)]
+    [InlineData("cancel session list search", null, true, false)]
+    [InlineData("search session list", null, false, false)]
+    [InlineData("next session list search", null, false, false)]
+    [InlineData("clear session list search", 3, false, false)]
+    public async Task SessionListVoiceCountFreeResetAllowsReloadButOtherCompletionsRequireCurrentSources(
+        string phrase, int? count, bool loseFocus, bool completes)
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var focused = true;
+        var source = 0;
+        var calls = 0;
+        main.BindSessionMetadataSearchVoice(this, new SessionMetadataSearchVoiceTarget(() => focused, () =>
+        {
+            var captured = source;
+            return () => captured == source;
+        }, (_, origin, admitted) =>
+        {
+            origin.Should().Be(RequestOrigin.ActivatedVoice);
+            admitted().Should().BeTrue();
+            calls++;
+            return Task.FromResult<SessionMetadataSearchVoiceTarget.Outcome?>(new(count));
+        }, SessionMetadataSearchVoiceCommand.Surface.SessionList, "sessions-list", "Sessions list",
+            _ => "Use the visible list search."));
+        f.Audit.BeforeWrite = item =>
+        {
+            if (item.ActionId is "session.metadata.search" && item.Outcome == SecurityAuditOutcome.Succeeded)
+            {
+                source++;
+                focused = !loseFocus;
+            }
+        };
+
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+
+        calls.Should().Be(1);
+        f.Audit.Events.Where(item => item.ActionId is "session.metadata.search").Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        if (!completes)
+        {
+            main.Transcript.Should().Be("The Sessions list command ran, but its source changed. Check Sessions list for the current state.");
+        }
+        else
+        {
+            main.Transcript.Should().Be("Sessions list command completed. Query text, names and result content remain on screen.");
+        }
+        f.TextToSpeech.SpokenText.Should().Be("Use the visible list search. Query text, names and result content will not be spoken.");
     }
 
     [Theory]

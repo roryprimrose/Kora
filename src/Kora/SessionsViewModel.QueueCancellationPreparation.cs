@@ -11,7 +11,7 @@ internal sealed partial class SessionsViewModel
 {
     internal ISessionQueueCancellationReviewPresenter.QueueCancellationDecision? CaptureQueueCancellationDecision(RequestOrigin origin)
     {
-        if (!CanConfirmPendingCancellation || queueCancellationReviewOrigin != origin) { return null; }
+        if (!CanConfirmPendingCancellation || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)) { return null; }
         var review = queueCancelReview!;
         var epoch = selectionEpoch;
         var subset = pendingCancellationEpoch;
@@ -28,9 +28,13 @@ internal sealed partial class SessionsViewModel
                 token.ThrowIfCancellationRequested();
                 if (decisionOrigin != origin || !admitted() || !Current())
                 { throw new OperationCanceledException("The native cancellation review changed."); }
-                return confirm ? await ConfirmPendingCancellationAsync(decisionOrigin, admitted)
-                    : await DiscardPendingCancellationAsync(decisionOrigin, admitted);
-            });
+                using var input = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Presentation, decisionOrigin);
+                var answer = DecisionAnswer.Capture(review.Id, review.Queue.SessionId, review.Queue.Revision, review.ReviewOrigin, confirm);
+                if (answer.AnswerChannel != decisionOrigin)
+                { throw new InvalidOperationException("The answer channel must match the original user input."); }
+                return answer.Accepted ? await ConfirmPendingCancellationAsync(answer.AnswerChannel, admitted)
+                    : await DiscardPendingCancellationAsync(answer.AnswerChannel, admitted);
+            }) { SessionId = review.Queue.SessionId, ReviewOrigin = review.ReviewOrigin, Revision = review.Queue.Revision };
     }
 
     internal Func<bool> CaptureQueueCancellationInputEligibility(bool requireIdle = true)

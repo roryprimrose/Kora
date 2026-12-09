@@ -46,8 +46,15 @@ public sealed class SessionQueueCancellationPreparationControllerTests
             var model = (SessionsViewModel)window.DataContext!;
             model.SelectedSessionRecord!.Authority.SessionId.Should().Be(session.SessionId);
             model.CanConfirmPendingCancellation.Should().BeTrue(model.Status);
-            controller.CaptureQueueCancellationDecision(RequestOrigin.ActivatedVoice).Should().BeNull();
-            controller.CaptureQueueCancellationDecision(RequestOrigin.LocalUi)!.IsCurrent().Should().BeTrue();
+            var voice = controller.CaptureQueueCancellationDecision(RequestOrigin.ActivatedVoice);
+            var native = controller.CaptureQueueCancellationDecision(RequestOrigin.LocalUi)!;
+            voice.Should().NotBeNull();
+            voice!.ReviewId.Should().Be(native.ReviewId);
+            voice.SessionId.Should().Be(session.SessionId);
+            voice.Revision.Should().Be(native.Revision);
+            voice.ReviewOrigin.Should().Be(RequestOrigin.LocalUi);
+            voice.IsCurrent().Should().BeTrue();
+            native.IsCurrent().Should().BeTrue();
             model.PendingCancellationStatus.Should().Contain("subset: 2");
             f.Main.ResponseTitle.Should().Be("Queue cancellation review prepared.");
             f.Main.ResponseBody.Should().NotContain(session.SessionId.Value.ToString("D"));
@@ -56,6 +63,7 @@ public sealed class SessionQueueCancellationPreparationControllerTests
             controller.OpenCompact();
             window.Close();
             model.CanConfirmPendingCancellation.Should().BeFalse("the original native review owner closed even if Compact survives");
+            voice.IsCurrent().Should().BeFalse();
             controller.Dispose();
             var unavailable = () => controller.PrepareQueueCancellationAsync(
                 new(session.SessionId.Value, [original.Entries[0].Request.TaskId.Value]),

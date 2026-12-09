@@ -22,7 +22,10 @@ public sealed partial class SessionsConversationTests
     [InlineData(RequestOrigin.ActivatedVoice, true)]
     [InlineData(RequestOrigin.ActivatedVoice, false)]
     [InlineData(RequestOrigin.LocalUi, true)]
-    public async Task PreparedCancellationKeepsItsChannelThroughNativeReviewAndDecision(RequestOrigin origin, bool confirm)
+    [InlineData(RequestOrigin.ActivatedVoice, true, RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.LocalUi, true, RequestOrigin.ActivatedVoice)]
+    public async Task PreparedCancellationKeepsItsChannelThroughNativeReviewAndDecision(
+        RequestOrigin origin, bool confirm, RequestOrigin? answerChannel = null)
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -41,15 +44,19 @@ public sealed partial class SessionsConversationTests
         };
         ActivitySource.AddActivityListener(listener);
         (await h.Model.PrepareQueueCancellationAsync(prepared, () => true, f.Token)).Should().BeTrue();
-        var decision = h.Model.CaptureQueueCancellationDecision(origin)!;
+        var channel = answerChannel ?? origin;
+        var decision = h.Model.CaptureQueueCancellationDecision(channel)!;
+        decision.SessionId.Should().Be(f.Request.SessionId);
+        decision.ReviewOrigin.Should().Be(origin);
         decision.Readback.Should().Contain("Test conversation").And.Contain("2 waiting messages")
             .And.Contain("Nothing has been cancelled yet").And.Contain("dependents stay blocked");
         foreach (var entry in original)
         { decision.Readback.Should().NotContain(entry.Request.TaskId.Value.ToString("D")); }
         roots.Should().NotBeEmpty().And.OnlyContain(activity => Equals(activity.GetTagItem("kora.origin"), origin.ToString()));
         roots.Clear();
-        (await decision.Execute(confirm, origin, () => true, f.Token)).Should().BeTrue(h.Model.Status);
-        roots.Should().NotBeEmpty().And.OnlyContain(activity => Equals(activity.GetTagItem("kora.origin"), origin.ToString()));
+        (await decision.Execute(confirm, channel, () => true, f.Token)).Should().BeTrue(h.Model.Status);
+        roots.Should().NotBeEmpty().And.OnlyContain(activity => Equals(activity.GetTagItem("kora.origin"), channel.ToString()));
+        roots.Should().Contain(activity => activity.Links.Any());
         decision.IsCurrent().Should().BeFalse();
         var stored = await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token);
         if (confirm)
@@ -61,15 +68,16 @@ public sealed partial class SessionsConversationTests
             var envelope = (string)audit.ExecuteScalar()!;
             using var json = System.Text.Json.JsonDocument.Parse(envelope);
             json.RootElement.GetProperty("Audit").GetProperty("Initiator").GetInt32()
-                .Should().Be((int)(origin == RequestOrigin.ActivatedVoice
+                .Should().Be((int)(channel == RequestOrigin.ActivatedVoice
                     ? Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand : Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand));
+            json.RootElement.GetProperty("QueueCancelReceipt").GetProperty("ReviewOrigin").GetInt32().Should().Be((int)origin);
         }
         else { stored.Entries.Should().Equal(original); }
         h.Action.Reads.Should().Be(0);
     }
 
     [Fact]
-    public async Task ClickPreparedCancellationRefusesVoiceWithoutConsumingOrChangingTheNativeReview()
+    public async Task ClickPreparedCancellationAcceptsVoiceWithoutReplacingTheNativeReview()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -79,11 +87,14 @@ public sealed partial class SessionsConversationTests
         var original = h.Model.QueueRecords.ToArray();
         (await h.Model.PrepareQueueCancellationAsync(await h.PrepareAsync(original), () => true, f.Token)).Should().BeTrue();
         var native = h.Model.CaptureQueueCancellationDecision(RequestOrigin.LocalUi)!;
-        h.Model.CaptureQueueCancellationDecision(RequestOrigin.ActivatedVoice).Should().BeNull();
+        var voice = h.Model.CaptureQueueCancellationDecision(RequestOrigin.ActivatedVoice);
+        voice.Should().NotBeNull();
+        voice!.ReviewId.Should().Be(native.ReviewId);
         h.Model.CanConfirmPendingCancellation.Should().BeTrue();
         native.IsCurrent().Should().BeTrue();
         (await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token)).Entries.Should().Equal(original);
-        (await native.Execute(false, RequestOrigin.LocalUi, () => true, f.Token)).Should().BeTrue();
+        (await voice.Execute(true, RequestOrigin.ActivatedVoice, () => true, f.Token)).Should().BeTrue();
+        (await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token)).Entries.Should().BeEmpty();
     }
 
     [Fact]

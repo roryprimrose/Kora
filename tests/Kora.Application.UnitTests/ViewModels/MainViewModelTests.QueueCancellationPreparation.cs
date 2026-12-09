@@ -137,20 +137,24 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SpokenDecisionRefusesClickPreparedReviewWithoutReplacingIt(bool confirm)
+    public async Task SpokenDecisionAnswersClickPreparedBackgroundSessionWithoutReplacingIt(bool confirm)
     {
         var f = await ReplyHostAsync();
         await using var model = f.ViewModel;
         var presenter = new QueuePreparationPresenter();
         var review = presenter.ReviewId;
         model.BindQueueCancellationReview(presenter);
-        await f.RaiseActivatedTranscriptAsync("Kora, session queue cancellation " + (confirm ? "confirm" : "discard"), 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, session queue cancellation confirm", 1);
         presenter.Decisions.Should().BeEmpty();
         presenter.Commands.Should().BeEmpty();
         presenter.ReviewId.Should().Be(review);
         presenter.Current.Should().BeTrue();
-        model.ResponseBody.Should().Contain("native confirm or discard button").And.Contain("prepare a fresh review by voice");
-        f.TextToSpeech.SpeakCalls.Should().Be(0);
+        f.TextToSpeech.SpokenText.Should().Contain("Conversation: Trip. Cancel 2 waiting messages")
+            .And.NotContain(presenter.SessionId.Value.ToString("D"));
+        await f.RaiseActivatedTranscriptAsync("Kora, session queue cancellation " + (confirm ? "confirm" : "discard"), 2);
+        presenter.Decisions.Should().Equal((confirm, RequestOrigin.ActivatedVoice));
+        presenter.AnswerSessions.Should().Equal(presenter.SessionId);
+        presenter.ReviewOrigin.Should().Be(RequestOrigin.LocalUi);
     }
 
     [Theory]
@@ -160,7 +164,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         await using var model = f.ViewModel;
-        var presenter = new QueuePreparationPresenter();
+        var presenter = new QueuePreparationPresenter { ReviewOrigin = RequestOrigin.ActivatedVoice };
         model.BindQueueCancellationReview(presenter);
         await f.RunAsync("session queue cancellation " + (confirm ? "confirm" : "discard"));
         presenter.Decisions.Should().Equal((confirm, RequestOrigin.LocalUi));
@@ -182,6 +186,34 @@ public sealed partial class MainViewModelTests
         model.ResponseTitle.Should().Be("Queue cancellation awaiting confirmation.");
         await f.RaiseActivatedTranscriptAsync("Kora, session queue cancellation confirm", 3);
         presenter.Decisions.Should().Equal((true, RequestOrigin.ActivatedVoice));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QueueAnswerFailureRecordsTruthfulTerminalOutcomeWithoutClaimingCancellation(bool cancelled)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        var presenter = new QueuePreparationPresenter
+        {
+            AnswerFailure = cancelled ? new OperationCanceledException("private") : new IOException("private"),
+        };
+        var stopped = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = stopped.Add,
+        };
+        ActivitySource.AddActivityListener(listener);
+        model.BindQueueCancellationReview(presenter);
+        await f.RunAsync("session queue cancellation confirm");
+        presenter.Decisions.Should().BeEmpty();
+        model.ResponseTitle.Should().Be("Queue cancellation preparation unavailable.");
+        stopped.Should().Contain(activity => Equals(activity.GetTagItem("kora.session.id"), presenter.SessionId.Value)
+            && Equals(activity.GetTagItem("kora.outcome"),
+                (cancelled ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed).ToString()));
     }
 
     [Fact]
@@ -403,18 +435,23 @@ public sealed partial class MainViewModelTests
         internal bool Current { get; set; } = true;
         internal bool MissingDecision { get; set; }
         internal bool Completed { get; init; } = true;
+        internal Exception? AnswerFailure { get; init; }
         internal RequestOrigin ReviewOrigin { get; set; } = RequestOrigin.LocalUi;
+        internal HostId<SessionIdentity> SessionId { get; } = new(Guid.NewGuid());
+        internal List<HostId<SessionIdentity>> AnswerSessions { get; } = [];
         internal List<(bool Confirm, RequestOrigin Origin)> Decisions { get; } = [];
         public ISessionQueueCancellationReviewPresenter.QueueCancellationDecision? CaptureQueueCancellationDecision(RequestOrigin origin) =>
-            MissingDecision || ReviewOrigin != origin ? null : new(ReviewId,
+            MissingDecision ? null : new(ReviewId,
                 "Conversation: Trip. Cancel 2 waiting messages? Nothing has been cancelled yet. Message text will not be spoken.",
                 () => Current, (confirm, origin, admitted, token) =>
                 {
                     if (!admitted()) { throw new OperationCanceledException(); }
+                    if (AnswerFailure is { } failure) { throw failure; }
+                    AnswerSessions.Add(HostActivity.RequireCurrent().Request.SessionId);
                     Decisions.Add((confirm, origin));
                     Current = false;
                     return Task.FromResult(Completed);
-                });
+                }) { SessionId = SessionId, ReviewOrigin = ReviewOrigin, Revision = 1 };
         internal List<SessionQueueCancellationReviewCommand> Commands { get; } = [];
         internal List<RequestOrigin> Origins { get; } = [];
         internal bool Displayed { get; init; } = true;

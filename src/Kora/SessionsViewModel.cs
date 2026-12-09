@@ -742,7 +742,7 @@ internal sealed partial class SessionsViewModel(
     private async Task RunAsync(Func<Task> operation, bool passive = false,
         HostId<SessionIdentity>? activitySession = null, bool routineNoticeControl = false,
         bool dispatchControl = false, RequestOrigin origin = RequestOrigin.LocalUi,
-        IEnumerable<ActivityLink>? activityLinks = null)
+        IEnumerable<ActivityLink>? activityLinks = null, Func<ListReloadTrigger?>? recoveryTrigger = null)
     {
         if (busy && !(passive && conversationBusy) || closed || passive && (refreshingWork || passiveObservationHeld)
             || routineNoticeControl && changingRoutineQuiet || dispatchControl && changingQueueControl) { return; }
@@ -751,6 +751,13 @@ internal sealed partial class SessionsViewModel(
         var clearedPresentation = false;
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), activitySession ?? viewer.SessionId,
             viewer.TaskId, origin), HostActivityLayer.Desktop, HostOperation.Request, activityLinks);
+        ListReloadTrigger RecoveryTrigger()
+        {
+            var original = ListReloadTrigger.Capture(origin);
+            return recoveryTrigger?.Invoke() is { } trigger
+                ? new(trigger.Origin, [.. trigger.Links.Concat(original.Links).DistinctBy(link => link.Context)])
+                : original;
+        }
         if (dispatchControl) { changingQueueControl = true; NotifyQueue(); }
         else if (routineNoticeControl) { changingRoutineQuiet = true; NotifyLocalEvents(); }
         else if (passive)
@@ -795,7 +802,7 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                RequestListReload(ListReloadTrigger.Capture(origin));
+                RequestListReload(RecoveryTrigger());
                 status = $"That stopped before it finished, and {AssistantNameDisplay.Current.Name} isn't sure whether anything changed. Check the session before trying again.";
             }
             else { status = "That stopped because you chose a different session. Try again if you still need it."; }
@@ -830,7 +837,7 @@ internal sealed partial class SessionsViewModel(
                 conversationSourceHeld = true;
                 ClearSelection();
                 clearedPresentation = true;
-                RequestListReload(ListReloadTrigger.Capture(origin));
+                RequestListReload(RecoveryTrigger());
                 status = "Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.";
             }
             Failure(logger, exception.GetType().Name);
@@ -884,7 +891,7 @@ internal sealed partial class SessionsViewModel(
             if (closed && !busy && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         }
         if (!passive && !dispatchControl && !routineNoticeControl)
-        { await SelectChatWhenClearedAsync(ListReloadTrigger.Capture(origin)); }
+        { await SelectChatWhenClearedAsync(RecoveryTrigger()); }
     }
 
     private void ClearSelection()

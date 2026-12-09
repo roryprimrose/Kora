@@ -20,6 +20,7 @@ internal sealed partial class SessionsViewModel
     private bool listSearching;
     private long listSearchEpoch;
     private RequestOrigin? listSearchOrigin;
+    private ListReloadTrigger? listSearchRecoveryTrigger;
 
     public IReadOnlyList<SessionListSearchKind> ListSearchKinds { get; } = Enum.GetValues<SessionListSearchKind>();
     public IReadOnlyList<SessionNameAvailability> ListNameAvailabilities { get; } = Enum.GetValues<SessionNameAvailability>();
@@ -75,11 +76,33 @@ internal sealed partial class SessionsViewModel
         : $"{AssistantNameDisplay.Current.Name} can't search for that. Enter a session name on one line (up to 120 characters) without spaces at the start or end. "
             + "To browse all sessions, leave the search box empty. To find a session by its ID, paste the full ID.";
 
-    public void CancelListSearch() => listSearchCancellation?.Cancel();
+    public void CancelListSearch()
+    {
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        CancelListSearch(ListReloadTrigger.Capture(RequestOrigin.LocalUi));
+        activity.Complete(HostOperationOutcome.Completed);
+    }
+
+    private void CancelListSearch(ListReloadTrigger trigger)
+    {
+        if (listSearchCancellation is null) { return; }
+        listSearchRecoveryTrigger = trigger;
+        listSearchCancellation.Cancel();
+    }
 
     public void ClearListSearch()
     {
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        ClearListSearch(ListReloadTrigger.Capture(RequestOrigin.LocalUi));
+        activity.Complete(HostOperationOutcome.Completed);
+    }
+
+    private void ClearListSearch(ListReloadTrigger trigger)
+    {
         if (!CanEditListSearch) { return; }
+        if (listSearchCancellation is not null) { listSearchRecoveryTrigger = trigger; }
         InvalidateListSearch();
         listQuery = string.Empty;
         listNameAvailability = SessionNameAvailability.Any;
@@ -96,13 +119,16 @@ internal sealed partial class SessionsViewModel
         if (!CanRead || refreshingWork) { return; }
         listSearching = true;
         listSearchOrigin = origin;
+        listSearchRecoveryTrigger = null;
         try
         {
-            await RunAsync(() => ReadListSearchAsync(next, admitted), origin: origin, activityLinks: links);
+            await RunAsync(() => ReadListSearchAsync(next, admitted), origin: origin, activityLinks: links,
+                recoveryTrigger: () => listSearchRecoveryTrigger);
         }
         finally
         {
             listSearchOrigin = null;
+            listSearchRecoveryTrigger = null;
             listSearching = false;
             NotifyListSearch();
         }
@@ -195,9 +221,6 @@ internal sealed partial class SessionsViewModel
 
         internal string? ListSearchVoiceUnavailableReason(SessionMetadataSearchVoiceCommand.Operation action, bool names)
         {
-            if (action is SessionMetadataSearchVoiceCommand.Operation.Cancel or SessionMetadataSearchVoiceCommand.Operation.Clear
-                && listSearching && listSearchOrigin != RequestOrigin.ActivatedVoice)
-            { return "This search was started on screen. Use Cancel on screen before starting a voice search."; }
             return action switch
             {
                 SessionMetadataSearchVoiceCommand.Operation.Search when (names ? CanSearchSessionNames : CanSearchList) => null,
@@ -216,10 +239,14 @@ internal sealed partial class SessionsViewModel
                 + "Matching rows are shown and none is opened. An open conversation that isn't in the results is closed; its unsent text is kept. "
                 + "If the search can't finish, the list may reload. The usual automatic selection may then open a conversation or start a new one.",
             SessionMetadataSearchVoiceCommand.Operation.Cancel =>
-                "Cancel the running session list search. Its results are discarded. The list may reload, "
+                (listSearching && listSearchOrigin == RequestOrigin.LocalUi
+                    ? "Cancel the session list search started on screen." : "Cancel the running session list search.")
+                + " Its results are discarded. The list may reload, "
                 + "and the usual automatic selection may open a conversation or start a new one.",
-            _ => "Clear the session list search."
-                + (listSearchMode ? " Close the search results and reload the list. The usual automatic selection may then open a conversation or start a new one."
+            _ => (listSearching && listSearchOrigin == RequestOrigin.LocalUi
+                    ? "Clear the session list search started on screen." : "Clear the session list search.")
+                + (listSearching ? " Cancel the running search and discard its results. The list may reload, and the usual automatic selection may open a conversation or start a new one."
+                    : listSearchMode ? " Close the search results and reload the list. The usual automatic selection may then open a conversation or start a new one."
                     : string.Empty),
         };
 
@@ -236,10 +263,10 @@ internal sealed partial class SessionsViewModel
             switch (action)
             {
                 case SessionMetadataSearchVoiceCommand.Operation.Cancel:
-                    CancelListSearch();
+                    CancelListSearch(ListReloadTrigger.Capture(origin));
                     break;
                 case SessionMetadataSearchVoiceCommand.Operation.Clear:
-                    ClearListSearch();
+                    ClearListSearch(ListReloadTrigger.Capture(origin));
                     break;
                 default:
                     if (names) { PrepareSessionNameSearch(); }

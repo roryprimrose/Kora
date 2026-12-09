@@ -42,6 +42,9 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     private ExactGrantBatch? batchPreview;
     private bool batchReviewed;
     private long batchControlRevision;
+    private RequestOrigin batchReviewOrigin;
+    private Func<bool>? batchVoiceReviewCurrent;
+    private bool HasBatchReview => BatchReviewed || batchVoiceReviewCurrent?.Invoke() == true;
     private readonly SessionWorkspaceService? permissionWorkspace;
     private SessionPermissionPolicy? automaticPermission;
     private bool HasAutomaticPermission => automaticPermission is { } policy
@@ -92,7 +95,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     public AsyncCommand PreviewBatchCommand { get; }
     public AsyncCommand RevokeBatchCommand { get; }
     public bool BatchReviewed { get => batchReviewed; set { SetProperty(ref batchReviewed, value); NotifyCommands(); } }
-    public bool CanRevokeBatch => !disposed && !Busy && (BatchReviewed || HasAutomaticPermission) && batchPreview is not null
+    public bool CanRevokeBatch => !disposed && !Busy && (HasBatchReview || HasAutomaticPermission) && batchPreview is not null
         && access.CanControl && nativeAdmission() && batchControlRevision == access.ControlRevision;
     public string BatchInspection => batchPreview is null ? "Select explicit exact IDs in this page (Ctrl/Shift), then preview the complete batch."
         : "Batch preview ID: " + batchPreview.PreviewId.ToString("D") + "; selected records: "
@@ -122,6 +125,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     private void ClearBatch()
     {
         batchPreview = null;
+        batchVoiceReviewCurrent = null;
         BatchReviewed = false;
         OnPropertyChanged(nameof(BatchInspection));
     }
@@ -146,6 +150,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             }
             batchPreview = current;
             batchControlRevision = revision;
+            batchReviewOrigin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
             Message = "Review EVERY selected exact ID/revision/scope/action/status, then separately confirm this complete batch. Denies future consumes; does not cancel or roll back running work.";
             OnPropertyChanged(nameof(BatchInspection));
         }
@@ -159,16 +164,74 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     public async Task RevokeBatchAsync(CancellationToken token = default)
     {
         if (!CanRevokeBatch) { throw new InvalidOperationException("A current complete exact batch and separate explicit confirmation are required."); }
+        using var input = HostActivity.Current is null ? HostActivity.BeginRoot(
+            HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request) : null;
+        var answer = DecisionAnswer.CaptureHost(batchPreview!.PreviewId, selectionVersion, batchReviewOrigin, true);
+        await RevokeBatchAnsweredAsync(answer, static () => true, token);
+    }
+
+    public ExactGrantBatch? CaptureBatchVoicePreview() =>
+        !Busy && batchPreview is { } exact && IsBatchVoicePreviewCurrent(exact) ? exact : null;
+
+    public bool IsBatchVoicePreviewCurrent(ExactGrantBatch exact) =>
+        !disposed && nativeAdmission() && access.CanInspect && access.CanControl
+        && batchControlRevision == access.ControlRevision && ReferenceEquals(batchPreview, exact)
+        && batchSelection.SequenceEqual(exact.Records);
+
+    public string BatchVoiceReadback(ExactGrantBatch exact)
+    {
+        if (!IsBatchVoicePreviewCurrent(exact))
+        { throw new InvalidOperationException("The complete selected batch must still be current."); }
+        var scopes = string.Join(", ", Enum.GetValues<OperationGrantScope>().Select(scope =>
+            scope + ": " + exact.Records.Count(item => item.Grant.Scope == scope).ToString(CultureInfo.InvariantCulture)));
+        var kinds = string.Join(", ", exact.Records.Select(item => item.Grant.ApprovedProposal.Effect).Distinct().Order());
+        return "Revoke the frozen selection of " + exact.Records.Length.ToString(CultureInfo.InvariantCulture)
+            + " permission grants. Scopes: " + scopes + ". Action kinds: " + kinds
+            + ". Future uses will be denied for the entire batch; running effects are not stopped or rolled back."
+            + " Separately say grant batch revocation confirm, or grant batch revocation cancel.";
+    }
+
+    public void CompleteBatchVoiceReview(ExactGrantBatch exact, Func<bool> current)
+    {
+        if (Busy || !IsBatchVoicePreviewCurrent(exact) || !current())
+        { throw new InvalidOperationException("The complete spoken batch review changed."); }
+        batchVoiceReviewCurrent = current;
+        NotifyCommands();
+    }
+
+    public void RetireBatchVoiceReview()
+    {
+        batchVoiceReviewCurrent = null;
+        NotifyCommands();
+    }
+
+    public Task AnswerBatchVoiceAsync(ExactGrantBatch exact, bool accepted, Func<bool> eligible, CancellationToken token)
+    {
+        if (Busy || !IsBatchVoicePreviewCurrent(exact) || !eligible()
+            || HostActivity.RequireCurrent().Request.Origin != RequestOrigin.ActivatedVoice)
+        { throw new InvalidOperationException("The exact spoken batch decision changed."); }
+        var answer = DecisionAnswer.CaptureHost(exact.PreviewId, selectionVersion, batchReviewOrigin, accepted);
+        if (accepted) { return RevokeBatchAnsweredAsync(answer, eligible, token); }
+        ClearBatch();
+        Message = "Batch revocation review cancelled. No authority changed.";
+        return Task.CompletedTask;
+    }
+
+    private async Task RevokeBatchAnsweredAsync(DecisionAnswer answer, Func<bool> eligible, CancellationToken token)
+    {
+        if (!CanRevokeBatch || answer.DecisionId != batchPreview!.PreviewId || answer.DecisionRevision != selectionVersion)
+        { throw new InvalidOperationException("A current reviewed complete batch and exact answer are required."); }
         using var linked = Begin(token);
         var exact = batchPreview!;
         var revision = batchControlRevision;
         var version = selectionVersion;
         var filters = filterVersion;
         bool Admitted() => !disposed && nativeAdmission() && access.CanControl && access.ControlRevision == revision
-            && selectionVersion == version && ReferenceEquals(batchPreview, exact) && (BatchReviewed || HasAutomaticPermission);
+            && selectionVersion == version && ReferenceEquals(batchPreview, exact) && eligible()
+            && (HasBatchReview || HasAutomaticPermission);
         try
         {
-            var result = await control.RevokeBatchAsync(exact, Admitted, linked.Token,
+            var result = await control.RevokeBatchAnswerAsync(exact, answer, Admitted, linked.Token,
                 HasAutomaticPermission ? check => AuditAutomaticControlAsync("grant.revoke-batch", exact, Admitted, check) : null);
             RequireCurrent(revision, version, controlRequired: true, linked.Token);
             ClearBatch();

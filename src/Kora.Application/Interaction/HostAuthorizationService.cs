@@ -23,13 +23,15 @@ public sealed partial class HostAuthorizationService(
         ExactGrantBatch preview, Func<bool> admitted, CancellationToken cancellationToken)
     {
         preview.Validate();
-        if (store is not IExactGrantStore exact || request.Origin != RequestOrigin.LocalUi
+        if (store is not IExactGrantStore exact || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || request.InvocationId is not null
             || !ReferenceEquals(HostActivity.RequireCurrent().Request, request))
         {
-            throw new InvalidOperationException("Exact batch revocation requires fresh original native user intent.");
+            throw new InvalidOperationException("Exact batch revocation requires fresh original user intent.");
         }
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
-            "approval.revoke-exact-batch", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser,
+            "approval.revoke-exact-batch", SecurityAuditOutcome.Requested,
+            request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
             request.TaskId.Value.ToString("D"));
         using var activity = HostActivity.BeginAudit(request, requested);
         try

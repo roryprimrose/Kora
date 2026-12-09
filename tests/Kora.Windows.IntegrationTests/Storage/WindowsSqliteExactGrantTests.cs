@@ -112,24 +112,75 @@ public sealed class WindowsSqliteExactGrantTests
         count.Should().Be(2);
     }
 
-    [WindowsFact]
-    public async Task StoreStillRefusesVoiceBatchAndOtherOriginsWithoutAuthorityChanges()
+    [Theory]
+    [InlineData(RequestOrigin.HostSystem, false)]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    public async Task StoreRefusesNonUserBatchAnswersWithoutAuthorityChanges(RequestOrigin origin, bool invocation)
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         var grant = await f.GrantAsync("perpetual");
         var preview = (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!;
         var batch = new ExactGrantBatch(Guid.NewGuid(), [preview]);
-        f.Request = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        f.Request = HostRequest.Create(origin);
+        if (invocation) { f.Request = new(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, origin, new(Guid.NewGuid())); }
         var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
             "approval.revoke-exact-batch", SecurityAuditOutcome.Requested, SecurityAuditInitiator.VoiceCommand,
             f.Request.TaskId.Value.ToString("D"));
         var voiceBatch = () => f.RunAsync(() => f.Store.RevokeExactGrantBatchAsync(f.Request, new(1), batch, audit, static () => true, f.Token));
         await voiceBatch.Should().ThrowAsync<InvalidOperationException>();
-        f.Request = HostRequest.Create(RequestOrigin.HostSystem);
-        var other = () => f.RunAsync(() => f.Authorization.RevokeExactAsync(f.Request, new(1), preview, static () => true, f.Token));
+        var other = () => f.RunAsync(() => f.Authorization.RevokeExactBatchAsync(f.Request, new(1), batch, static () => true, f.Token));
         await other.Should().ThrowAsync<InvalidOperationException>();
         (await f.Store.InspectExactGrantAsync(grant.Id, f.Token))!.Grant.Should().Be(grant);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceBatchCommitsAllOrRejectsAllWithTruthfulAuditAndPerGrantReceipts(bool stale)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var first = await f.GrantAsync("perpetual");
+        f.Request = InteractionStorageFixture.NewRequest(f.Request.SessionId);
+        await f.AdmitAsync(newSession: false);
+        var second = await f.GrantAsync("session");
+        var one = (await f.Store.InspectExactGrantAsync(first.Id, f.Token))!;
+        var two = (await f.Store.InspectExactGrantAsync(second.Id, f.Token))!;
+        var batch = await f.Store.PreviewExactGrantBatchAsync(new(Guid.NewGuid(), [one, two]), f.Token);
+        if (stale) { await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, second.Id, second.Revision, f.Token)); }
+        await using var control = Control(f);
+        ExactGrantBatchDecision result;
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
+        {
+            var answer = DecisionAnswer.CaptureHost(batch.PreviewId, 0, RequestOrigin.LocalUi, true);
+            result = await control.RevokeBatchAnswerAsync(batch, answer, static () => true, f.Token);
+        }
+        result.Outcome.Should().Be(stale ? HostInteractionOutcome.Conflict : HostInteractionOutcome.Revoked);
+        result.RevokedGrants.Should().HaveCount(stale ? 0 : 2);
+        (await f.Store.InspectExactGrantAsync(first.Id, f.Token))!.Grant.Should().Be(stale ? first : first.Revoke("explicit-user-revocation"));
+        (await f.Store.InspectExactGrantAsync(second.Id, f.Token))!.Grant.Status.Should()
+            .Be(stale ? OperationGrantStatus.Active : OperationGrantStatus.Revoked);
+        using (var raw = f.OpenRaw())
+        using (var query = raw.CreateCommand())
+        {
+            query.CommandText = "SELECT envelope FROM security_audit_events WHERE json_extract(envelope,'$.Audit.ActionId')='approval.revoke-exact-batch';";
+            using var rows = query.ExecuteReader();
+            rows.Read().Should().BeTrue();
+            using var json = JsonDocument.Parse(rows.GetString(0));
+            var root = json.RootElement;
+            root.GetProperty("Request").GetProperty("Origin").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+            root.GetProperty("Audit").GetProperty("Initiator").GetInt32().Should().Be((int)SecurityAuditInitiator.VoiceCommand);
+            root.GetProperty("RequestedAudit").GetProperty("Initiator").GetInt32().Should().Be((int)SecurityAuditInitiator.VoiceCommand);
+            root.GetProperty("RequestedGrants").GetArrayLength().Should().Be(2);
+            root.GetProperty("Changes").GetArrayLength().Should().Be(stale ? 0 : 2);
+            rows.Read().Should().BeFalse();
+        }
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.InspectExactGrantAsync(first.Id, f.Token))!.Grant.Status.Should()
+            .Be(stale ? OperationGrantStatus.Active : OperationGrantStatus.Revoked);
     }
 
     [Theory]

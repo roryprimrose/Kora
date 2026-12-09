@@ -11,6 +11,10 @@ Disabling a server preserves its category/item choices, including after restart.
 exceptions. Enabling consideration is not execution, consent or approval
 ([shared policy](../src/Kora.Core/Mcp/McpCapabilitySelection.cs), [host adapter](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)).
 
+For catalogue-bound model workflow requests, disabling the built-in tool also withdraws the binding.
+These requests cannot answer, approve or commit on your behalf. The [host allowlist](../src/Kora.Application/Actions/ModelRequestAllowlist.cs) currently has zero production bindings, so existing tool behavior is unchanged.
+Provider-setting proposals need a matching workflow descriptor before binding; settings navigation's candidate descriptor is still pending ([catalogue status](../Design/Unified_Action_Catalogue.md#proposed-caller-lane-security)).
+
 The metadata inventory includes the original observations, reviewed settings/session/customization discovery, the scoped webpage
 tool, the permission-gated [screen and system inventory tools](screen-capture.md) and conversational `ask_user`. It does not create one tool per setting or enable an unavailable model. Source-bound entries
 are labelled as requiring their existing review; `ask_user` cannot confirm a protected operation

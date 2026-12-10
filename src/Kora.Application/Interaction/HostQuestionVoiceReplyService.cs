@@ -98,6 +98,19 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         Action<HostInteractionDecision> accepted, bool afterPlayback, CancellationToken cancellationToken) =>
         OpenCoreAsync(question, isExactVisiblePresenter, accepted, afterPlayback, conversational: false, cancellationToken);
 
+    public Task OpenBackgroundAsync(HostQuestionRecord question, Func<bool> isCurrent,
+        Func<Func<bool>, Task<HostInteractionDecision>> review,
+        Func<DecisionAnswer, QuestionAnswer, Func<bool>, Task<HostInteractionDecision>> submit,
+        Action<HostInteractionDecision> accepted, CancellationToken cancellationToken)
+    {
+        var user = HostActivity.RequireCurrent().Request;
+        if (user.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || user.InvocationId is not null
+            || question.Proposal is not null || question.Spec.Kind == QuestionKind.Form)
+        { throw new InvalidOperationException("Only original user input may open one exact background ordinary reply."); }
+        return OpenCoreAsync(question, isCurrent, accepted, afterPlayback: false, conversational: false,
+            cancellationToken, background: new(user.Origin, review, submit));
+    }
+
     public Task OpenFieldAsync(HostQuestionRecord question, string fieldId, Func<bool> isExactVisiblePresenter,
         Action<QuestionFieldAnswer> edited, CancellationToken cancellationToken)
     {
@@ -111,7 +124,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
     private async Task OpenCoreAsync(HostQuestionRecord question, Func<bool> isExactVisiblePresenter,
         Action<HostInteractionDecision> accepted, bool afterPlayback, bool conversational, CancellationToken cancellationToken,
         QuestionField? field = null, Action<QuestionFieldAnswer>? edited = null,
-        ViewModels.MainViewModel.SpokenToolApprovalTarget? approval = null)
+        ViewModels.MainViewModel.SpokenToolApprovalTarget? approval = null, BackgroundReply? background = null)
     {
         if (question.Spec.Kind == QuestionKind.Form && field is null)
         {
@@ -137,6 +150,7 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
                 denied = true;
             }
             opened = new(question, admission, isExactVisiblePresenter, accepted, field, edited, approval, cancellationToken);
+            opened.Background = background;
             if (!denied)
             {
                 turn = opened;
@@ -154,7 +168,9 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
         opened.Cancellation.Token.Register(() => Retire(opened, "Reply cancelled. Microphone closed; on-screen question remains answerable."));
         try
         {
-            var reviewed = approval is null
+            var reviewed = background is not null
+                ? await background.Review(() => Eligible(opened))
+                : approval is null
                 ? await questions.ReviewReplyAsync(question.Key, question.SessionGeneration,
                     () => Eligible(opened), opened.Cancellation.Token)
                 : await approval.ReviewAsync(RequestOrigin.ActivatedVoice, () => Eligible(opened));
@@ -432,7 +448,11 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
 
     private async Task DeliverAsync(Turn current, string transcript)
     {
-        using var activity = BeginQuestionActivity(current.Question.Key.Request, HostOperation.Request, current);
+        using var activity = current.Background is null
+            ? BeginQuestionActivity(current.Question.Key.Request, HostOperation.Request, current)
+            : HostActivity.BeginRoot(new(new(Guid.NewGuid()), current.Question.Key.Request.SessionId,
+                new(Guid.NewGuid()), RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request,
+                [new ActivityLink(current.PresentationContext!.Value)]);
         var outcome = HostOperationOutcome.Completed;
         try
         {
@@ -492,8 +512,12 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
                     Retire(current, "Field edited locally. Review all fields and explicitly Submit; nothing was saved or submitted.");
                     return;
                 }
-                var decision = await questions.SubmitReplyAsync(current.Question.Key, current.Question.SessionGeneration,
-                    answer, () => Eligible(current), current.Cancellation.Token);
+                var decision = current.Background is { } background
+                    ? await background.Submit(DecisionAnswer.Capture(current.Question.Key.QuestionId.Value,
+                        current.Question.Key.Request.SessionId, current.Question.Key.Revision.Value, background.ReviewOrigin, true),
+                        answer, () => Eligible(current))
+                    : await questions.SubmitReplyAsync(current.Question.Key, current.Question.SessionGeneration,
+                        answer, () => Eligible(current), current.Cancellation.Token);
                 if (decision.Outcome != HostInteractionOutcome.Answered)
                 {
                     outcome = HostOperationOutcome.Failed;
@@ -586,12 +610,17 @@ public sealed partial class HostQuestionVoiceReplyService : IAsyncDisposable
 #pragma warning restore VSTHRD003
     }
 
+    private sealed record BackgroundReply(RequestOrigin ReviewOrigin,
+        Func<Func<bool>, Task<HostInteractionDecision>> Review,
+        Func<DecisionAnswer, QuestionAnswer, Func<bool>, Task<HostInteractionDecision>> Submit);
+
     private sealed class Turn(HostQuestionRecord question, QuestionVoiceAdmission admission,
         Func<bool> presented, Action<HostInteractionDecision> accepted,
         QuestionField? field, Action<QuestionFieldAnswer>? edited,
         ViewModels.MainViewModel.SpokenToolApprovalTarget? approval, CancellationToken cancellation)
     {
         public HostQuestionRecord Question { get; set; } = question;
+        public BackgroundReply? Background { get; set; }
         public ActivityContext? PresentationContext { get; set; }
         public QuestionVoiceAdmission Admission { get; } = admission;
         public Func<bool> Presented { get; } = presented;

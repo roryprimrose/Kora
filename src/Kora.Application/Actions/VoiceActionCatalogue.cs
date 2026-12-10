@@ -51,6 +51,9 @@ public static class VoiceActionCatalogue
     {
         Describe("decisions.answer", Target.PendingDecision, Risk.IndependentMandatoryWorkflow,
             ViewModel, nameof(SpokenApprovalReply), SpokenApprovalReply.FixedPhrases),
+        Describe("decisions.choose_waiting", Target.NumberedSnapshot | Target.PendingDecision, Risk.IndependentMandatoryWorkflow,
+            ViewModel, nameof(WaitingDecisionVoiceCommand), WaitingDecisionVoiceCommand.FixedPhrases,
+            WaitingDecisionVoiceCommand.SelectionSyntax),
         Describe("approvals.explain", Target.PendingDecision, Risk.IndependentMandatoryWorkflow,
             ViewModel, nameof(SpokenApprovalReply), SpokenApprovalReply.ExplanationPhrases),
         Describe("questions.control", Target.FocusedSurface | Target.PendingDecision, Risk.IndependentMandatoryWorkflow,

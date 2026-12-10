@@ -77,7 +77,8 @@ internal sealed partial class NativeQuestionHost : IDisposable
         this.logger = logger;
         var gated = new NativeInteractionStore(store, () => !disposed && canInteract()
             && (currentAdmission?.Invoke() ?? true), () => skillInputQuestions,
-            request => captureSessionInput?.Invoke(request));
+            request => captureSessionInput?.Invoke(request),
+            request => captureBackgroundAnswer?.Invoke(request));
         questions = new(gated, time);
         authorization = new(gated, time);
         reviews = new(gated, time);

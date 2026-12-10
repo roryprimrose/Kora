@@ -4011,6 +4011,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             await ExecuteFileAccessReplyAsync(fileAccessReply, spokenText, initiator);
             return;
         }
+        if (WaitingDecisionVoiceCommand.Parse(spokenText, AssistantName) is { } waitingDecision)
+        {
+            await ExecuteWaitingDecisionAsync(waitingDecision, spokenText, initiator);
+            return;
+        }
         if (SpokenApprovalReply.Parse(spokenText, AssistantName) is { } approvalReply)
         {
             await ExecuteSpokenToolApprovalAsync(approvalReply, spokenText, initiator);
@@ -5792,6 +5797,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(QuietHoursCommand.FixedPhrases)
             .Concat(ForegroundPttCommand.FixedPhrases)
             .Concat(SpokenApprovalReply.FixedPhrases)
+            .Concat(WaitingDecisionVoiceCommand.FixedPhrases)
             .Concat(QuestionVoiceCommand.FixedPhrases)
             .Concat(GrantVoiceCommand.FixedPhrases)
             .Concat(ClipboardQuestionVoiceCommand.FixedPhrases)

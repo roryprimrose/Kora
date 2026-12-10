@@ -7,6 +7,7 @@ using Kora.Core.Authorization;
 using Kora.Core.Authorization.FileAccess;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Auditing;
 
 using static Kora.Application.UnitTests.Interaction.FileAccess.FileAccessHarness;
 
@@ -14,6 +15,234 @@ namespace Kora.Application.UnitTests.Interaction;
 
 public sealed partial class ExactGrantsViewModelTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FileRemovalReviewHasSymmetricAnswerChannelsAndOneAtomicSelection(bool voiceReview, bool voiceAnswer)
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var first = files.Seed(Folder(@"C:\Private"));
+        var second = files.Seed(Folder(@"C:\Data"), FileAccessRuleEffect.Never, access: FileAccessKind.Delete);
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
+        await model.RefreshAsync(f.Token);
+        model.SetPermissionSelection(model.PermissionRows.Where(row => row.Grant is FileAccessPermissionGrant));
+        ExactGrantsViewModel.FileAccessRemovalReview review;
+        using (HostActivity.BeginRoot(HostRequest.Create(voiceReview ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            review = model.PreviewFileAccessRemoval(true);
+            if (voiceReview) { model.CompleteFileAccessVoiceReview(review, () => true); }
+        }
+        model.FileAccessRemovalInspection.Should().Contain("2 file-access rules").And.Contain("Delete, Never, Subtree")
+            .And.NotContain(@"C:\").And.NotContain(files.Script.SkillId);
+        using (HostActivity.BeginRoot(HostRequest.Create(voiceAnswer ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        { await model.AnswerFileAccessRemovalAsync(true, () => true, f.Token); }
+        files.Store.Audits.Should().ContainSingle().Which.Request.Origin.Should()
+            .Be(voiceAnswer ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        files.Store.Audits[0].Commit.Initiator.Should()
+            .Be(voiceAnswer ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
+        files.Store.Rules[first.Id].IsActive.Should().BeFalse();
+        files.Store.Rules[second.Id].IsActive.Should().BeFalse();
+        files.Store.Transactions.Should().Be(1);
+        model.CanConfirmFileAccessRemoval.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("selection")]
+    [InlineData("filter")]
+    [InlineData("group")]
+    [InlineData("authority")]
+    [InlineData("cancel")]
+    [InlineData("disposed")]
+    [InlineData("stale-store")]
+    public async Task FileRemovalRejectsRetiredReviewsOrAnEntireStaleSelection(string boundary)
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var rule = files.Seed(Folder(@"C:\Private"));
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
+        await model.RefreshAsync(f.Token);
+        model.SelectedPermission = model.PermissionRows.Single(row => row.Grant is FileAccessPermissionGrant);
+        var review = model.PreviewFileAccessRemoval(false);
+        switch (boundary)
+        {
+            case "selection": model.SelectedPermission = null; break;
+            case "filter": model.ScopeFilter = "Once"; break;
+            case "group": model.Grouping = "Artefact type"; break;
+            case "authority": f.Access.CanControl = false; model.SynchronizeAuthority(); break;
+            case "cancel": await model.AnswerFileAccessRemovalAsync(false, () => true, f.Token); break;
+            case "disposed": model.Dispose(); break;
+            case "stale-store": files.Store.Rules[rule.Id] = rule.RecordUse(files.Clock.Now); break;
+        }
+        if (boundary is "stale-store")
+        {
+            await model.AnswerFileAccessRemovalAsync(true, () => true, f.Token);
+            model.Message.Should().Contain("NONE removed");
+        }
+        else
+        {
+            model.IsFileAccessRemovalCurrent(review).Should().BeFalse();
+            await ((Func<Task>)(() => model.AnswerFileAccessRemovalAsync(true, () => true, f.Token)))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        files.Store.Rules[rule.Id].IsActive.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("multiple-single")]
+    [InlineData("native")]
+    [InlineData("inspect")]
+    [InlineData("control")]
+    [InlineData("origin")]
+    [InlineData("invocation")]
+    [InlineData("stale-readback")]
+    [InlineData("stale-speech")]
+    [InlineData("eligible")]
+    [InlineData("voice-unreviewed")]
+    [InlineData("revision")]
+    [InlineData("commit-retired")]
+    [InlineData("busy")]
+    [InlineData("limit")]
+    public async Task FileRemovalRefusesIncompleteOrRetiredUserReviewWithoutMutation(string boundary)
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var first = files.Seed(Folder(@"C:\Private"));
+        files.Seed(Folder(@"C:\Other"));
+        if (boundary is "limit")
+        { for (var index = 0; index < 48; index++) { files.Seed(Folder(@"C:\Other\item" + index)); } }
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
+        model.CanReviewFileAccessRemoval.Should().BeFalse();
+        await model.RefreshAsync(f.Token);
+        var rows = model.PermissionRows.Where(row => row.Grant is FileAccessPermissionGrant).ToArray();
+        model.SetPermissionSelection(rows);
+        if (boundary is "empty") { model.SetPermissionSelection([]); }
+        if (boundary is "native") { f.Eligible = false; }
+        if (boundary is "inspect") { f.Access.CanInspect = false; }
+        if (boundary is "control") { f.Access.CanControl = false; }
+        if (boundary is "limit") { model.SetPermissionSelection(model.PermissionRows); }
+        var origin = boundary is "origin" ? RequestOrigin.HostSystem
+            : boundary is "voice-unreviewed" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+        using var input = HostActivity.BeginRoot(boundary is "invocation" ? files.Run : HostRequest.Create(origin),
+            HostActivityLayer.Application, HostOperation.Request);
+        if (boundary is "empty" or "multiple-single" or "native" or "inspect" or "control" or "origin" or "invocation" or "limit")
+        {
+            ((Action)(() => model.PreviewFileAccessRemoval(boundary is not "multiple-single"))).Should().Throw<InvalidOperationException>();
+            return;
+        }
+        var review = model.PreviewFileAccessRemoval(true);
+        model.CaptureFileAccessRemoval(false).Should().BeNull();
+        if (boundary is "stale-readback" or "stale-speech") { model.SetPermissionSelection([]); }
+        if (boundary is "revision") { f.Access.ControlRevision++; model.SynchronizeAuthority(); }
+        if (boundary is "stale-readback")
+        { ((Action)(() => model.FileAccessRemovalReadback(review))).Should().Throw<InvalidOperationException>(); }
+        else if (boundary is "stale-speech")
+        { ((Action)(() => model.CompleteFileAccessVoiceReview(review, () => true))).Should().Throw<InvalidOperationException>(); }
+        else if (boundary is "busy" or "commit-retired")
+        {
+            files.Store.BeforeTransition = _ =>
+            {
+                if (boundary is "commit-retired") { f.Access.CanControl = false; }
+                else
+                {
+                    model.CaptureFileAccessRemoval(true).Should().BeNull();
+                    ((Action)(() => model.PreviewFileAccessRemoval(true))).Should().Throw<InvalidOperationException>();
+                    ((Action)(() => model.CompleteFileAccessVoiceReview(review, () => true))).Should().Throw<InvalidOperationException>();
+                    f.Access.CanControl = false;
+                }
+            };
+            await ((Func<Task>)(() => model.AnswerFileAccessRemovalAsync(true, () => true, f.Token)))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        else
+        {
+            await ((Func<Task>)(() => model.AnswerFileAccessRemovalAsync(true, () => boundary is not "eligible", f.Token)))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        files.Store.Rules[first.Id].IsActive.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("channel")]
+    [InlineData("invocation")]
+    [InlineData("stopped")]
+    [InlineData("completed")]
+    [InlineData("declined")]
+    [InlineData("session")]
+    [InlineData("decision")]
+    [InlineData("review-revision")]
+    public async Task FileRemovalAdmissionRejectsForeignOrNonCurrentDecisionAnswers(string boundary)
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var rule = files.Seed(Folder(@"C:\Data"));
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        Kora.Core.Hosting.DecisionAnswer answer;
+        var decisionId = Guid.NewGuid();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request))
+        {
+            answer = boundary is "session"
+                ? DecisionAnswer.Capture(decisionId, files.Run.SessionId, 0, RequestOrigin.LocalUi, true)
+                : DecisionAnswer.CaptureHost(decisionId, 0, RequestOrigin.LocalUi, boundary is not "declined");
+        }
+        using var input = HostActivity.BeginRoot(boundary is "invocation" ? files.Run
+            : HostRequest.Create(boundary is "channel" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        if (boundary is "stopped") { await Task.Run(() => input.Activity!.Stop(), f.Token); }
+        if (boundary is "completed") { input.Complete(HostOperationOutcome.Completed); }
+        await ((Func<Task>)(() => control.RevokeAnswerAsync(boundary is "decision" ? Guid.NewGuid() : decisionId,
+            boundary is "review-revision" ? 1 : 0, [rule], answer, () => true, f.Token)))
+            .Should().ThrowAsync<InvalidOperationException>();
+        files.Store.Audits.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task NativeFileRemovalCommandsPreviewCancelAndConfirmTheExactSelection()
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var rule = files.Seed(Folder(@"C:\Data"));
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
+        model.PreviewFileAccessRemovalCommand.CanExecute(null).Should().BeFalse();
+        model.ConfirmFileAccessRemovalCommand.CanExecute(null).Should().BeFalse();
+        model.CancelFileAccessRemovalCommand.CanExecute(null).Should().BeFalse();
+        model.FileAccessRemovalInspection.Should().StartWith("Select only");
+        await model.RefreshAsync(f.Token);
+        model.SelectedPermission = model.PermissionRows.Single(row => row.Grant is FileAccessPermissionGrant);
+        await model.PreviewFileAccessRemovalCommand.ExecuteAsync();
+        model.SynchronizeAuthority();
+        var review = model.CaptureFileAccessRemoval(true)!;
+        f.State.IsFileAccessRemovalCurrent(review).Should().BeFalse();
+        f.Access.CanInspect = false;
+        model.FileAccessRemovalInspection.Should().StartWith("Select only");
+        model.CanConfirmFileAccessRemoval.Should().BeFalse();
+        model.CaptureFileAccessRemoval(true).Should().BeNull();
+        f.Access.CanInspect = true;
+        model.CancelFileAccessRemovalCommand.CanExecute(null).Should().BeTrue();
+        await model.CancelFileAccessRemovalCommand.ExecuteAsync();
+        files.Store.Audits.Should().BeEmpty();
+        await model.PreviewFileAccessRemovalCommand.ExecuteAsync();
+        await model.ConfirmFileAccessRemovalCommand.ExecuteAsync();
+        files.Store.Rules[rule.Id].IsActive.Should().BeFalse();
+    }
+
     [Fact]
     public async Task InventoryListsFileAccessRulesAsTypedRowsAndDisclosesAFurtherPage()
     {

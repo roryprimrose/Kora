@@ -16,6 +16,50 @@ namespace Kora.Application.UnitTests.Interaction.FileAccess;
 [Collection("Host tracing")]
 public sealed class ScriptFileAccessServiceTests
 {
+    [Theory]
+    [InlineData("success")]
+    [InlineData("changed")]
+    [InlineData("ended")]
+    [InlineData("admission")]
+    public async Task RemovalBatchIsOneTruthfullyAttributedAtomicDecision(string boundary)
+    {
+        using var f = new FileAccessHarness();
+        var first = f.Seed(Folder(@"C:\Data"));
+        var second = f.Seed(Folder(@"C:\Private"), FileAccessRuleEffect.Never);
+        var control = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        if (boundary is "changed") { f.Store.Rules[second.Id] = second.Narrow(Folder(@"C:\Private\child")); }
+        if (boundary is "ended") { f.Store.Rules[second.Id] = second.End(FileAccessRule.RemovedReason); }
+        var remove = () => In(control, () => f.Service.RevokeRulesAsync(control, [first, second],
+            () => boundary is not "admission", TestContext.Current.CancellationToken));
+        if (boundary is "admission") { await remove.Should().ThrowAsync<InvalidOperationException>(); }
+        else
+        {
+            var result = await remove();
+            result.Outcome.Should().Be(boundary is "success" ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Denied);
+            result.Rules.Should().HaveCount(boundary is "success" ? 2 : 0);
+            result.ReviewedRules.Should().Equal(first, second);
+            f.Store.Audits.Should().ContainSingle().Which.Commit.Initiator.Should().Be(SecurityAuditInitiator.VoiceCommand);
+        }
+        f.Store.Transactions.Should().Be(1);
+        f.Store.Rules[first.Id].Should().Be(boundary is "success" ? first.End(FileAccessRule.RemovedReason) : first);
+        f.Broker.Opened.Should().BeEmpty();
+        f.Prompt.Cards.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RemovalBatchRefusesNonUserAndInvocationInputsBeforeTheStore()
+    {
+        using var f = new FileAccessHarness();
+        var rule = f.Seed(Folder(@"C:\Data"));
+        foreach (var request in new[] { HostRequest.Create(RequestOrigin.HostSystem), f.Run })
+        {
+            var remove = () => In(request, () => f.Service.RevokeRulesAsync(request, [rule], () => true,
+                TestContext.Current.CancellationToken));
+            await remove.Should().ThrowAsync<InvalidOperationException>();
+        }
+        f.Store.Transactions.Should().Be(0);
+    }
+
     [Fact]
     public void RegistrationRequiresAnExactInvocationAndQualifiedContainment()
     {

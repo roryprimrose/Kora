@@ -702,7 +702,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         HostRevision? requestedGrantRevision = null, DateTimeOffset? admissionTime = null,
         AuthorityChange[]? requestedGrants = null, SessionQueueMoveReceipt? queueMoveReceipt = null,
         SessionQueueCancelReceipt? queueCancelReceipt = null, SessionQueueRequeueReceipt? queueRequeueReceipt = null,
-        SessionPermissionPolicy? permissionPolicy = null)
+        SessionPermissionPolicy? permissionPolicy = null, AuthorityChange[]? fileAccessRequestedRules = null)
     {
         if (sessionPermissionDefault is { } readDefault && session.IsActive
             && ReadSession(connection, session.SessionId) is null && changes?.Any(change => Same(change.Kind, "session")) == true)
@@ -755,7 +755,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             decision?.Question?.DetailsOffer is null ? null : decision.Question.AnswerChannel,
             (Same(audit.ActionId, "approval.confirm") || Same(audit.ActionId, "approval.cancel-reply"))
                 && decision?.Question is { Proposal: not null, Status: QuestionStatus.Answered or QuestionStatus.Cancelled } approval
-                ? approval.AnswerChannel : null);
+                ? approval.AnswerChannel : null, fileAccessRequestedRules);
         var json = HostInteractionCodec.Encode(envelope);
         var hash = Hash(sequence, previousHash, json);
         checkpoint?.BeforeAudit(connection, transaction);
@@ -1355,7 +1355,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SessionPermissionPolicy? PermissionPolicy = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Kora.Core.Presentation.DetailsOfferBinding? DetailsOffer = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RequestOrigin? DetailsAnswerChannel = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RequestOrigin? ApprovalAnswerChannel = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RequestOrigin? ApprovalAnswerChannel = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthorityChange[]? FileAccessRequestedRules = null);
 
     private sealed record AuthorityChange(string Kind, string Id, long Revision, string Digest);
 

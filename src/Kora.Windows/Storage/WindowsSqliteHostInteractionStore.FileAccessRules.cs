@@ -17,7 +17,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IFileAccessRuleS
     private static readonly string[] FileAccessActions =
     [
         "file-access.decide", "file-access.use", "file-access.deny", "file-access.automatic", "file-access.release-run",
-        "file-access.content-revoke", "file-access.revoke", "file-access.narrow",
+        "file-access.content-revoke", "file-access.revoke", "file-access.narrow", "file-access.revoke-batch",
     ];
 
     // Additive: every existing row, audit hash and Perpetual grant is kept byte-for-byte.
@@ -71,7 +71,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : IFileAccessRuleS
                         commit.ActionId, commit.Outcome, commit.Initiator, Id(request.TaskId), reasonCode: commit.ReasonCode);
                     var payloads = commit.Rules.Select(rule => (Rule: rule, Payload: HostInteractionCodec.Encode(rule))).ToArray();
                     var sequence = AppendAudit(connection, transaction, intent, session, audit,
-                        changes: [.. payloads.Select(item => FileAccessChange(item.Rule, item.Payload))]);
+                        changes: [.. payloads.Select(item => FileAccessChange(item.Rule, item.Payload))],
+                        fileAccessRequestedRules: commit.ReviewedRules.IsDefault ? null
+                            : [.. commit.ReviewedRules.Select(rule => FileAccessChange(rule, HostInteractionCodec.Encode(rule)))]);
                     foreach (var (rule, payload) in payloads) { WriteFileAccessRule(connection, transaction, rule, payload, sequence); }
                     Commit(transaction, request, cancellationToken, admitted);
                     storage.Complete(HostOperationOutcome.Completed);
@@ -134,6 +136,16 @@ public sealed partial class WindowsSqliteHostInteractionStore : IFileAccessRuleS
                 WHERE active=1 AND rule_id=$id;
                 """;
             command.Parameters.AddWithValue("$id", Id(id));
+        }
+        else if (!selector.RuleIds.IsEmpty)
+        {
+            var parameters = selector.RuleIds.Select((_, index) => "$rule" + index).ToArray();
+            command.CommandText = """
+                SELECT rule_id,source_partition,skill_id,revision,active,payload,audit_sequence FROM file_access_rules
+                WHERE active=1 AND rule_id IN (
+                """ + string.Join(",", parameters) + ") ORDER BY rule_id;";
+            for (var index = 0; index < parameters.Length; index++)
+            { command.Parameters.AddWithValue(parameters[index], Id(selector.RuleIds[index])); }
         }
         else
         {
@@ -202,7 +214,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IFileAccessRuleS
         var ruleChanges = audit.Changes.Count(change => Same(change.Kind, FileAccessRuleKind));
         if (!fileAccess)
         {
-            if (ruleChanges != 0) { throw new InvalidDataException("Only file-access audits may change file-access rules."); }
+            if (ruleChanges != 0 || audit.FileAccessRequestedRules is not null)
+            { throw new InvalidDataException("Only file-access audits may change file-access rules."); }
             return;
         }
         if (!FileAccessActions.Contains(audit.Audit.ActionId, StringComparer.Ordinal)
@@ -212,5 +225,23 @@ public sealed partial class WindowsSqliteHostInteractionStore : IFileAccessRuleS
             || audit.RequestedAudit is not null || audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null
             || audit.Outcome is not null || audit.QuestionId is not null || audit.ApprovalId is not null)
         { throw new InvalidDataException("A file-access audit is malformed or claims unrelated authority."); }
+        var batch = Same(audit.Audit.ActionId, "file-access.revoke-batch");
+        if (batch != (audit.FileAccessRequestedRules is not null)
+            || batch && (audit.Request.InvocationId is not null
+                || audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.ActivatedVoice
+                    ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser)
+                || audit.FileAccessRequestedRules!.Length is < 1 or > FileAccessRulePage.MaximumRules
+                || audit.FileAccessRequestedRules.Any(change => !IsValidAuthorityChange(change) || !Same(change.Kind, FileAccessRuleKind))
+                || audit.FileAccessRequestedRules.Select(change => change.Id).Distinct(StringComparer.Ordinal).Count()
+                    != audit.FileAccessRequestedRules.Length
+                || audit.Audit.Outcome == SecurityAuditOutcome.Denied
+                    && (ruleChanges != 0 || !Same(audit.Audit.ReasonCode, "file-access-preview-changed"))
+                || audit.Audit.Outcome == SecurityAuditOutcome.Succeeded
+                    && (!Same(audit.Audit.ReasonCode, FileAccessRule.RemovedReason) || ruleChanges != audit.FileAccessRequestedRules.Length
+                        || audit.FileAccessRequestedRules.Any(before => !audit.Changes.Any(after => Same(before.Id, after.Id)
+                            && before.Revision < long.MaxValue && after.Revision == before.Revision + 1)))
+                || audit.Audit.Outcome == SecurityAuditOutcome.Failed))
+        { throw new InvalidDataException("File-access batch audit does not certify the complete original-user selection."); }
     }
 }

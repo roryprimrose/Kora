@@ -4,11 +4,126 @@ using Kora.Core.Commands;
 using Kora.Core.Context;
 using Kora.Core.Hosting;
 using Kora.Application.Configuration;
+using Kora.Application.Interaction;
+using Kora.Application.Interaction.FileAccess;
+using Kora.Application.UnitTests.Interaction.FileAccess;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FileRemovalAutomaticReplyAnswersTheExactNativeReviewChoice(bool batch, bool cancel)
+    {
+        var f = await AutomaticConfirmationHost();
+        await using var model = f.ViewModel;
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        using var files = new FileAccessHarness();
+        var rule = files.Seed(FileAccessHarness.Folder(@"C:\Private"));
+        await using var control = new FileAccessControlAdmission(grants.Intents, grants.Store, new(grants.Intents), files.Service);
+        using var target = new ExactGrantsViewModel(grants.Store, grants.Control, grants.Access, () => grants.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(grants.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
+        await target.RefreshAsync(TestContext.Current.CancellationToken);
+        target.SelectedPermission = target.PermissionRows.Single(row => row.Grant is FileAccessPermissionGrant);
+        target.PreviewFileAccessRemoval(batch);
+        model.BindGrantVoiceTarget(() => target);
+        var prefix = "file access rule " + (batch ? "batch " : "") + "removal ";
+        f.TextToSpeech.BeforeSpeak = () => f.Voice.EarlyTranscript = prefix + (cancel ? "cancel" : "confirm");
+        await f.RaiseActivatedTranscriptAsync("Kora, " + prefix + "confirm", 1);
+        files.Store.Rules[rule.Id].IsActive.Should().Be(cancel, model.Transcript);
+        f.Voice.StartedPhrases.Should().Equal(prefix + "confirm", prefix + "cancel");
+    }
+
+    [Theory]
+    [InlineData("no-target")]
+    [InlineData("cancel-empty")]
+    [InlineData("batch-mismatch")]
+    [InlineData("selection")]
+    [InlineData("authority")]
+    [InlineData("different-target")]
+    [InlineData("late-playback")]
+    [InlineData("binding")]
+    [InlineData("playback")]
+    [InlineData("typed")]
+    [InlineData("call")]
+    public async Task FileRemovalVoiceRefusesRetiredIncompleteOrUnavailableReviews(string boundary)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        using var files = new FileAccessHarness();
+        var rule = files.Seed(FileAccessHarness.Folder(@"C:\Private"));
+        await using var control = new FileAccessControlAdmission(grants.Intents, grants.Store, new(grants.Intents), files.Service);
+        using var target = new ExactGrantsViewModel(grants.Store, grants.Control, grants.Access, () => grants.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(grants.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
+        await target.RefreshAsync(TestContext.Current.CancellationToken);
+        target.SelectedPermission = target.PermissionRows.Single(row => row.Grant is FileAccessPermissionGrant);
+        var otherTarget = false;
+        model.BindGrantVoiceTarget(boundary is "no-target" ? null : () => otherTarget ? grants.State : target);
+        if (boundary is "binding") { f.TextToSpeech.BeforeSpeak = () => model.BindGrantVoiceTarget(null); }
+        if (boundary is "playback") { f.TextToSpeech.SpeakException = new IOException("Synthetic playback failure"); }
+        if (boundary is "late-playback")
+        {
+            model.PropertyChanged += (_, args) =>
+            {
+                if (string.Equals(args.PropertyName, nameof(model.IsSpeaking), StringComparison.Ordinal) && !model.IsSpeaking)
+                { target.SetPermissionSelection([]); }
+            };
+        }
+        if (boundary is "typed") { await f.RunAsync("file access rule removal review"); }
+        else
+        {
+            await f.RaiseActivatedTranscriptAsync("Kora, file access rule removal "
+                + (boundary is "cancel-empty" ? "cancel" : "review"), 1);
+        }
+        if (boundary is "selection") { target.SetPermissionSelection([]); }
+        if (boundary is "authority") { grants.Access.ControlRevision++; }
+        if (boundary is "different-target") { otherTarget = true; }
+        if (boundary is "call")
+        { await model.SetManualCallAsync(true, RequestOrigin.LocalUi, model.CallPolicyRevision, TestContext.Current.CancellationToken); }
+        if (boundary is "batch-mismatch")
+        { await f.RaiseActivatedTranscriptAsync("Kora, file access rule batch removal cancel", 1); }
+        else if (boundary is "selection" or "authority" or "different-target" or "call")
+        { await f.RaiseActivatedTranscriptAsync("Kora, file access rule removal confirm", 1); }
+        files.Store.Rules[rule.Id].IsActive.Should().BeTrue(model.Transcript);
+        files.Store.Audits.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FileAccessRemovalVoiceReadsOnlyKindsEffectsAndCoverageThenAnswersExactly(bool batch, bool cancel)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        await using var grants = new ExactGrantsViewModelTests.Fixture();
+        using var files = new FileAccessHarness();
+        var rule = files.Seed(FileAccessHarness.Folder(@"C:\Private"));
+        await using var control = new FileAccessControlAdmission(grants.Intents, grants.Store, new(grants.Intents), files.Service);
+        using var target = new ExactGrantsViewModel(grants.Store, grants.Control, grants.Access, () => grants.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(grants.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
+        await target.RefreshAsync(TestContext.Current.CancellationToken);
+        target.SelectedPermission = target.PermissionRows.Single(row => row.Grant is FileAccessPermissionGrant);
+        model.BindGrantVoiceTarget(() => target);
+        var prefix = "Kora, file access rule " + (batch ? "batch " : "") + "removal ";
+        await f.RaiseActivatedTranscriptAsync(prefix + "review", 1);
+        f.TextToSpeech.SpokenText.Should().Contain("1 file-access rules").And.Contain("Read, Allow, Subtree")
+            .And.NotContain(@"C:\Private").And.NotContain(files.Script.SkillId);
+        files.Store.Audits.Should().BeEmpty();
+        await f.RaiseActivatedTranscriptAsync(prefix + (cancel ? "cancel" : "confirm"), 1);
+        files.Store.Rules[rule.Id].IsActive.Should().Be(cancel, model.Transcript);
+        if (!cancel) { files.Store.Audits.Single().Request.Origin.Should().Be(RequestOrigin.ActivatedVoice); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

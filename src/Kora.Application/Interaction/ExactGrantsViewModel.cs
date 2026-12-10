@@ -124,6 +124,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
 
     private void ClearBatch()
     {
+        RetireFileAccessRemovalReview();
         batchPreview = null;
         batchVoiceReviewCurrent = null;
         BatchReviewed = false;
@@ -485,6 +486,8 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
 
     public void SynchronizeAuthority()
     {
+        if (fileAccessReview is { } fileReview && !IsFileAccessRemovalCurrent(fileReview))
+        { RetireFileAccessRemovalReview(); }
         if (inspectedHistoryTarget is not null && (!nativeAdmission() || !access.CanInspect
             || historyControlRevision != access.ControlRevision))
         {
@@ -513,6 +516,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
 
     private void NotifyCommands()
     {
+        NotifyFileAccessRemoval();
         RefreshCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
         InspectCommand.NotifyCanExecuteChanged();

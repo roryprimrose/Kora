@@ -45,6 +45,20 @@ channel; revocation denies future consumes, not already-running effects
 
 In **Permission grants**, select the exact rows to revoke. Say **Kora, grant batch revocation review**. Kora previews the complete frozen selection and speaks its count, scope counts and action kinds, never grant identifiers, paths, servers or resources. Separately say **Kora, grant batch revocation confirm**, or **Kora, grant batch revocation cancel** ([batch review](../src/Kora.Application/Interaction/ExactGrantsViewModel.cs)).
 
+**Remove script file-access rules**
+
+This workflow is implemented but unavailable until contained scripts can create
+real rules. Select one file-access row in the open private Permissions view and say
+**Kora, file access rule removal review**. For several selected file-access rows,
+say **Kora, file access rule batch removal review**. Kora reads the complete frozen
+numbered set's count, access kinds, effects and coverage, never paths or script
+names. Separately say the same command with **confirm** or **cancel** instead of
+**review**. Any changed or ended member refuses the entire removal with none removed.
+The separate file-access review/confirm/cancel buttons use the same workflow;
+either user channel can answer the other channel's review, with permitted spoken
+readback before a voice confirmation. Mixed grant types are refused. Existing
+single-rule Remove and Narrow controls are unchanged.
+
 Voice may review a natively previewed batch; a click may confirm a voice-reviewed batch. A voice confirm without a completed spoken review first reads the batch back and still requires a separate confirm. The answer's channel is recorded; model and invoked input cannot answer ([decision admission](../src/Kora.Application/Interaction/ExactGrantControlAdmission.cs)).
 
 Complete permitted playback, unchanged selection and current privacy, ownership and call admission remain required. The reviewed-or-Approve-all rule and its automatic-control audit remain in force. A changed record rejects the entire transaction: none of the batch is revoked. One batch decision audit retains every grant outcome; running effects are not stopped or rolled back ([voice policy](../src/Kora.Application/ViewModels/MainViewModel.GrantVoice.cs), [atomic store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrants.cs)).

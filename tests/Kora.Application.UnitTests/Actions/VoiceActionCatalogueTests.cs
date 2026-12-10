@@ -188,7 +188,7 @@ public sealed class VoiceActionCatalogueTests
     private static readonly string[] StableIds =
     [
             "decisions.answer", "approvals.explain", "questions.control", "prompts.review_submit", "notices.manage",
-            "approvals.revoke", "answers.mark_reviewed", "memory.review_proposal", "providers.review_handoff", "work_metadata.search", "session_lists.search",
+            "approvals.revoke", "file_access.review_remove", "answers.mark_reviewed", "memory.review_proposal", "providers.review_handoff", "work_metadata.search", "session_lists.search",
             "presentation.navigate", "clipboard.review_question", "presentation.find", "clipboard.review_copy", "pickers.open",
             "files.review", "microphone.select", "maintenance.review", "browser.review_open", "attachments.search",
             "speech_components.review_change", "settings.undo", "settings.propose_change", "calls.review_setting",
@@ -208,7 +208,13 @@ public sealed class VoiceActionCatalogueTests
         descriptors.Select(item => item.Id).Should().OnlyHaveUniqueItems();
         foreach (var descriptor in descriptors)
         {
-            descriptor.CallerLanes.Should().Be(ActionLanes.UserVoice | ActionLanes.UserText);
+            descriptor.CallerLanes.Should().Be(ActionLanes.UserVoice |
+                (descriptor.Id is "file_access.review_remove" ? ActionLanes.UserClick : ActionLanes.UserText));
+            if (descriptor.Id is "file_access.review_remove")
+            {
+                ActionModelAdmission.CanRequest(descriptor).Should().BeFalse();
+                VoiceActionCatalogue.MappingAliases.Should().NotContain(alias => alias.ActionId == descriptor.Id);
+            }
             descriptor.CallerLanes.HasFlag(ActionLanes.Model).Should().BeFalse(descriptor.Id);
             descriptor.TargetKind.Should().NotBe(ActionTargetKind.None);
             Enum.IsDefined(descriptor.RiskClass).Should().BeTrue(descriptor.Id);

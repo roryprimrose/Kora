@@ -1,6 +1,13 @@
+using System.Collections.Immutable;
+using System.Globalization;
+
 using Kora.Application.Infrastructure;
 using Kora.Application.Interaction.FileAccess;
+using Kora.Core.Auditing;
 using Kora.Core.Authorization.FileAccess;
+using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
+using Kora.Core.Storage;
 
 namespace Kora.Application.Interaction;
 
@@ -9,6 +16,132 @@ public sealed partial class ExactGrantsViewModel
     private readonly FileAccessManagement? fileAccess;
     private AsyncCommand? revokeFileAccessRule;
     private AsyncCommand? narrowFileAccessRule;
+    private AsyncCommand? previewFileAccessRemoval;
+    private AsyncCommand? confirmFileAccessRemoval;
+    private AsyncCommand? cancelFileAccessRemoval;
+    private ImmutableArray<FileAccessRule> fileAccessSelection = [];
+    private FileAccessRemovalReview? fileAccessReview;
+    private Func<bool>? fileAccessVoiceCurrent;
+
+    public sealed record FileAccessRemovalReview(Guid Id, long SelectionVersion, long ControlRevision,
+        RequestOrigin Origin, ImmutableArray<FileAccessRule> Rules, bool Batch);
+
+    public AsyncCommand PreviewFileAccessRemovalCommand => previewFileAccessRemoval ??= new(
+        () => { PreviewFileAccessRemoval(true); return Task.CompletedTask; }, ReportFailure,
+        () => CanReviewFileAccessRemoval);
+    public AsyncCommand ConfirmFileAccessRemovalCommand => confirmFileAccessRemoval ??= new(
+        () => AnswerFileAccessRemovalAsync(true, static () => true), ReportFailure,
+        () => CanConfirmFileAccessRemoval);
+    public AsyncCommand CancelFileAccessRemovalCommand => cancelFileAccessRemoval ??= new(
+        () => AnswerFileAccessRemovalAsync(false, static () => true), ReportFailure,
+        () => !Busy && fileAccessReview is not null);
+    public bool CanReviewFileAccessRemoval => !disposed && !Busy && fileAccess is not null && nativeAdmission()
+        && access.CanInspect && access.CanControl && !fileAccessSelection.IsEmpty;
+    public bool CanConfirmFileAccessRemoval => fileAccessReview is { } review && !Busy
+        && IsFileAccessRemovalCurrent(review) && (review.Origin == RequestOrigin.LocalUi || fileAccessVoiceCurrent?.Invoke() == true);
+    public string FileAccessRemovalInspection => fileAccessReview is { } review && IsFileAccessRemovalCurrent(review)
+        ? FileAccessRemovalReadback(review) : "Select only file-access rows, then review the frozen selection before a separate confirmation.";
+
+    private void SetFileAccessSelection(IEnumerable<PermissionGrantRow> rows)
+    {
+        var exact = rows.ToImmutableArray();
+        fileAccessSelection = exact.Length <= FileAccessRulePage.MaximumRules
+            && exact.All(row => row.Grant is FileAccessPermissionGrant)
+            ? exact.Select(row => ((FileAccessPermissionGrant)row.Grant).Rule).ToImmutableArray() : [];
+        RetireFileAccessRemovalReview();
+    }
+
+    public FileAccessRemovalReview PreviewFileAccessRemoval(bool batch)
+    {
+        if (!CanReviewFileAccessRemoval || !batch && fileAccessSelection.Length != 1)
+        { throw new InvalidOperationException("Select only current file-access rules for this bounded removal review."); }
+        var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
+        if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || HostActivity.Current?.Request.InvocationId is not null)
+        { throw new InvalidOperationException("Only original-user input may prepare a file-access removal."); }
+        fileAccessReview = new(Guid.NewGuid(), selectionVersion, access.ControlRevision, origin, fileAccessSelection, batch);
+        fileAccessVoiceCurrent = null;
+        NotifyFileAccessRemoval();
+        return fileAccessReview;
+    }
+
+    public FileAccessRemovalReview? CaptureFileAccessRemoval(bool batch) =>
+        !Busy && fileAccessReview is { } review && review.Batch == batch && IsFileAccessRemovalCurrent(review) ? review : null;
+
+    public bool IsFileAccessRemovalCurrent(FileAccessRemovalReview review) =>
+        !disposed && nativeAdmission() && access.CanInspect && access.CanControl && fileAccess is not null
+        && ReferenceEquals(fileAccessReview, review) && review.SelectionVersion == selectionVersion
+        && review.ControlRevision == access.ControlRevision && fileAccessSelection.SequenceEqual(review.Rules);
+
+    public string FileAccessRemovalReadback(FileAccessRemovalReview review)
+    {
+        if (!IsFileAccessRemovalCurrent(review)) { throw new InvalidOperationException("The file-access removal selection changed."); }
+        var details = string.Join("; ", review.Rules.Select((rule, index) =>
+            (index + 1).ToString(CultureInfo.InvariantCulture) + ": " + rule.Access + ", " + rule.Effect + ", " + rule.Scope.Coverage));
+        return "Remove the frozen selection of " + review.Rules.Length.ToString(CultureInfo.InvariantCulture)
+            + " file-access rules. Access, effect and coverage: " + details
+            + ". All selected rules end together or none change. New handles are refused; already opened handles stay usable until closed."
+            + " Separately say file access rule " + (review.Batch ? "batch " : "") + "removal confirm or file access rule "
+            + (review.Batch ? "batch " : "") + "removal cancel.";
+    }
+
+    public void CompleteFileAccessVoiceReview(FileAccessRemovalReview review, Func<bool> current)
+    {
+        if (Busy || !IsFileAccessRemovalCurrent(review) || !current())
+        { throw new InvalidOperationException("The spoken file-access removal review changed."); }
+        fileAccessVoiceCurrent = current;
+        NotifyFileAccessRemoval();
+    }
+
+    public void RetireFileAccessRemovalReview()
+    {
+        fileAccessReview = null;
+        fileAccessVoiceCurrent = null;
+        NotifyFileAccessRemoval();
+    }
+
+    private void NotifyFileAccessRemoval()
+    {
+        OnPropertyChanged(nameof(FileAccessRemovalInspection));
+        OnPropertyChanged(nameof(CanReviewFileAccessRemoval));
+        OnPropertyChanged(nameof(CanConfirmFileAccessRemoval));
+        previewFileAccessRemoval?.NotifyCanExecuteChanged();
+        confirmFileAccessRemoval?.NotifyCanExecuteChanged();
+        cancelFileAccessRemoval?.NotifyCanExecuteChanged();
+    }
+
+    public async Task AnswerFileAccessRemovalAsync(bool accepted, Func<bool> eligible, CancellationToken token = default)
+    {
+        var review = fileAccessReview;
+        if (review is null || Busy || !IsFileAccessRemovalCurrent(review) || !eligible()
+            || accepted && !CanConfirmFileAccessRemoval)
+        { throw new InvalidOperationException("A current complete file-access review and separate answer are required."); }
+        using var input = HostActivity.Current is null ? HostActivity.BeginRoot(
+            HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request) : null;
+        var answer = DecisionAnswer.CaptureHost(review.Id, review.SelectionVersion, review.Origin, accepted);
+        if (!accepted)
+        {
+            RetireFileAccessRemovalReview();
+            Message = "File-access removal cancelled. No rules changed.";
+            return;
+        }
+        using (var linked = Begin(token))
+        {
+            bool Admitted() => !linked.IsCancellationRequested && IsFileAccessRemovalCurrent(review) && eligible()
+                && (review.Origin == RequestOrigin.LocalUi || fileAccessVoiceCurrent?.Invoke() == true);
+            try
+            {
+                var result = await fileAccess!.Control.RevokeAnswerAsync(review.Id, review.SelectionVersion,
+                    review.Rules, answer, Admitted, linked.Token);
+                RequireCurrent(review.ControlRevision, review.SelectionVersion, true, linked.Token);
+                RetireFileAccessRemovalReview();
+                Message = result.Outcome == SecurityAuditOutcome.Succeeded
+                    ? "Entire file-access selection removed. New handles are refused; already opened handles stay usable until closed. Refresh current authority."
+                    : "File-access selection changed or ended. NONE removed by this decision. Refresh and review a new selection.";
+            }
+            finally { EndOperation(); }
+        }
+    }
 
     public AsyncCommand RevokeFileAccessRuleCommand => revokeFileAccessRule ??= new(() => RevokeFileAccessRuleAsync(),
         ReportFailure, () => CanChangeFileAccessRule);

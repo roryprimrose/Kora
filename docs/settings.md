@@ -789,6 +789,22 @@ Select one row, then:
 
 Removing or narrowing stops new file handles. A file or folder a script has already opened stays usable until the script closes it or its run ends. Only the first 50 file-access rules are listed, and Kora says so when more exist. File-access rows cannot join exact-grant revocation batches.
 
+The removal workflow is implemented but remains unavailable until contained scripts
+can create real rules. In the open private Permissions view, select only file-access
+rows and choose **Review selected file-access rules**, or say **Kora, file access
+rule batch removal review**. The frozen numbered review contains only the count,
+access kinds, effects and exact-item/folder coverage, never paths or script names.
+Separately choose **Confirm file-access removal** or say **Kora, file access rule
+batch removal confirm**; **Cancel file-access removal** or **Kora, file access rule
+batch removal cancel** discards the review. Either user channel may answer a review
+prepared through the other channel. A spoken answer first requires a complete
+permitted readback and a separate exact confirmation. If any selected rule changed
+or ended, none are removed. A single selected rule also supports **Kora, file access
+rule removal review**, followed separately by **confirm** or **cancel** in that same
+command family. Voice requires original-user activation, private presentation and
+permitted speech/call policy. Models and script invocations cannot use this route.
+The existing single-rule **Remove** and **Narrow** controls are unchanged.
+
 ## Exact operation grants
 
 Within **Permission grants**, exact operation records retain their existing bounded inspection, history and explicit revocation controls ([native window](../src/Kora/ExactGrantsWindow.axaml)).

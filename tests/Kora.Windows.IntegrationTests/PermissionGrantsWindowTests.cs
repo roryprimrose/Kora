@@ -13,9 +13,13 @@ using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.Interaction;
+using Kora.Application.Interaction.FileAccess;
 using Kora.Controls;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
+using Kora.Core.Authorization.FileAccess;
+using Kora.Core.Hosting;
+using Kora.Core.Diagnostics;
 using Kora.Core.Network;
 using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.IntegrationTests.Storage;
@@ -27,6 +31,86 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class PermissionGrantsWindowTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FileRuleButtonsShareTheFrozenReviewWithTheOtherUserChannel(bool voiceReview)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var rule = new FileAccessRule(new(Guid.NewGuid()), new(1), FileAccessRuleEffect.Allow,
+                OperationGrantScope.Perpetual, new("user.scripts", "private-script", new string('a', 64)), FileAccessKind.Read,
+                new(new(Guid.Parse("11111111-1111-1111-1111-111111111111"), FileAccessPath.Parse(@"C:\Private")), FileAccessCoverage.Subtree),
+                f.Request.SessionId, new(1), null, RequestOrigin.LocalUi, f.Time.Now);
+            await f.RunAsync(() => f.Store.TransactAsync(f.Request, FileAccessRuleSelector.ForRule(rule.Id), _ =>
+                new([rule], FileAccessAuditAction.Decide, SecurityAuditOutcome.Succeeded, "user-always"),
+                () => true, f.Token));
+            using var service = new ScriptFileAccessService(f.Store, new NoFileBroker(), new NoFilePicker(), new NoFilePrompt(),
+                f.Time, () => false, NullLogger<ScriptFileAccessService>.Instance);
+            await using var exact = new ExactGrantControlAdmission(f.Store, f.Store, new(f.Tasks), f.Authorization);
+            await using var files = new FileAccessControlAdmission(f.Store, f.Store, new(f.Tasks), service);
+            using var model = new ExactGrantsViewModel(f.Store, exact, new WindowsSqliteSessionWorkspaceTests.Access(),
+                () => true, NullLogger<ExactGrantsViewModel>.Instance, new(f.Store, fileAccess: f.Store),
+                fileAccess: new(files, new NoFileBroker(), new NoFilePicker()));
+            var window = new ExactGrantsWindow(model);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync(f.Token);
+                var list = window.FindControl<ScrollableListBox>("PermissionInventory")!;
+                list.SelectedIndex = 0;
+                Button ButtonFor(AsyncCommand command) => window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => ReferenceEquals(button.Command, command));
+                if (voiceReview)
+                {
+                    using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                        HostActivityLayer.Application, HostOperation.Request);
+                    var review = model.PreviewFileAccessRemoval(true);
+                    model.CompleteFileAccessVoiceReview(review, () => true);
+                }
+                else { await ((AsyncCommand)ButtonFor(model.PreviewFileAccessRemovalCommand).Command!).ExecuteAsync(); }
+                window.UpdateLayout();
+                var readback = window.GetVisualDescendants().OfType<TextBlock>().Single(text =>
+                    string.Equals(AutomationProperties.GetName(text), "Complete content-free file-access removal review", StringComparison.Ordinal));
+                readback.Text.Should().Contain("1 file-access rules").And.NotContain(@"C:\Private").And.NotContain("private-script");
+                if (voiceReview) { await ((AsyncCommand)ButtonFor(model.ConfirmFileAccessRemovalCommand).Command!).ExecuteAsync(); }
+                else
+                {
+                    using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+                        HostActivityLayer.Application, HostOperation.Request);
+                    await model.AnswerFileAccessRemovalAsync(true, () => true, f.Token);
+                }
+                model.Message.Should().Contain("Entire file-access selection removed");
+                (await f.Store.ReadActivePageAsync(null, f.Token)).Rules.Should().BeEmpty();
+                model.CanConfirmFileAccessRemoval.Should().BeFalse();
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private sealed class NoFileBroker : IFileAccessBroker
+    {
+        public ValueTask<FileAccessResolution> ResolveAsync(string path, FileAccessTargetKind kind, FileAccessKind access,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("No file I/O is admitted.");
+        public ValueTask<FileAccessLocation?> NearestExistingFolderAsync(FileAccessLocation location, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("No file I/O is admitted.");
+        public ValueTask<IFileAccessHandle> OpenAsync(FileAccessLocation target, FileAccessTargetKind kind, FileAccessKind access,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("No file I/O is admitted.");
+        public FileAccessLocations ReadLocations() => throw new InvalidOperationException("No file I/O is admitted.");
+    }
+    private sealed class NoFilePicker : IFileAccessFolderPicker
+    {
+        public Task<string?> PickFolderAsync(FileAccessLocation start, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("No picker is admitted.");
+    }
+    private sealed class NoFilePrompt : IFileAccessPrompt
+    {
+        public Task PresentAsync(FileAccessCardViewModel card, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("No script prompt is admitted.");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

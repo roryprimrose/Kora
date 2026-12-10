@@ -14,6 +14,12 @@ public sealed class GrantVoiceCommandTests
     [InlineData("Kora, grant batch revocation review", GrantVoiceCommand.Operation.BatchReview)]
     [InlineData("Nova grant batch revocation confirm.", GrantVoiceCommand.Operation.BatchConfirm)]
     [InlineData(" grant batch revocation cancel! ", GrantVoiceCommand.Operation.BatchCancel)]
+    [InlineData("Kora, file access rule removal review", GrantVoiceCommand.Operation.FileReview)]
+    [InlineData("Nova file access rule removal confirm.", GrantVoiceCommand.Operation.FileConfirm)]
+    [InlineData(" file access rule removal cancel! ", GrantVoiceCommand.Operation.FileCancel)]
+    [InlineData("Kora, file access rule batch removal review", GrantVoiceCommand.Operation.FileBatchReview)]
+    [InlineData("Nova file access rule batch removal confirm.", GrantVoiceCommand.Operation.FileBatchConfirm)]
+    [InlineData(" file access rule batch removal cancel! ", GrantVoiceCommand.Operation.FileBatchCancel)]
     public void ExactGrantPhrasesParseWithoutModelChangePrefixes(string text, GrantVoiceCommand.Operation operation) =>
         GrantVoiceCommand.Parse(text, "Nova")!.Action.Should().Be(operation);
 
@@ -37,6 +43,9 @@ public sealed class GrantVoiceCommandTests
     [InlineData("grant batch revocation")]
     [InlineData("grant batch revocation confirm all")]
     [InlineData("grant batch revocation review\t")]
+    [InlineData("file access rule removal confirm all")]
+    [InlineData("file access rule batch removal confirm all")]
+    [InlineData("file access rule removal review\t")]
     public void MalformedFamilyIsReservedButCannotConfirm(string text) =>
         GrantVoiceCommand.Parse(text, "Kora")!.Action.Should().BeNull();
 

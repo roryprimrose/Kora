@@ -33,6 +33,32 @@ reply target, submit unsent conversation text, run or resume tasks, grant
 permissions, call a model or renew session activity. Answer a question only in
 its separately admitted question interaction.
 
+## Answer a decision waiting in another conversation
+
+Say or type **Kora, waiting decisions** to hear a frozen numbered list containing
+only conversation names and decision kinds. **Kora, choose waiting decision 2**
+chooses that exact item for two minutes and reads it back; choosing answers nothing.
+
+When no foreground card matches, an exact approval phrase (**approve once**,
+**approve for session**, **approve always** where offered, or **deny**) or ordinary
+question phrase (**answer question**, **hear then answer**, or **cancel question**)
+can address a waiting decision in another Active conversation. With one eligible
+decision of the matching kind, no numbered choice is needed. With several, Kora
+refuses and gives the list instead of guessing.
+
+Every background reply first speaks the conversation name, the complete existing
+decision readback and the requested choice. It then rechecks and commits only
+that unchanged decision, without changing your selected conversation. **Answer
+question** opens the one-question voice reply; opening it does not submit an
+answer. Unavailable speech output, expiry or changed permission, privacy,
+ownership or question state refuses the operation.
+
+Foreground cards still take precedence. Forms and clipboard-read cards are
+excluded, and automatic reply windows remain foreground-only. Click controls
+still require opening the conversation. **In Budget review, approve once** remains
+a reviewed message request, not a decision answer. No model can choose or answer
+a waiting decision.
+
 ## Why a pending clipboard read needs approval
 
 On the current native clipboard-read permission card, choose **Why is this allowed / why does it need approval?**.

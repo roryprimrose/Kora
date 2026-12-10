@@ -54,6 +54,7 @@ public sealed class VoiceActionCatalogueTests
         new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal)
         {
             [nameof(SpokenApprovalReply)] = text => SpokenApprovalReply.Parse(text, "Kora") is not null,
+            [nameof(WaitingDecisionVoiceCommand)] = text => WaitingDecisionVoiceCommand.Parse(text, "Kora") is not null,
             [nameof(QuestionVoiceCommand)] = text => QuestionVoiceCommand.Parse(text, "Kora") is not null,
             [nameof(PromptFormVoiceCommand)] = text => PromptFormVoiceCommand.Parse(text, "Kora") is not null,
             [nameof(NoticeVoiceCommand)] = text => NoticeVoiceCommand.Parse(text, "Kora") is not null,
@@ -148,6 +149,7 @@ public sealed class VoiceActionCatalogueTests
         IEnumerable<string>[] sources =
         [
             SpokenApprovalReply.FixedPhrases, SpokenApprovalReply.ExplanationPhrases,
+            WaitingDecisionVoiceCommand.FixedPhrases,
             QuestionVoiceCommand.FixedPhrases, PromptFormVoiceCommand.FixedPhrases, NoticeVoiceCommand.FixedPhrases,
             GrantVoiceCommand.FixedPhrases, AnswerReviewVoiceCommand.FixedPhrases, ModelMemoryProposalVoiceCommand.FixedPhrases,
             ProviderHandoffVoiceCommand.FixedPhrases,
@@ -187,7 +189,7 @@ public sealed class VoiceActionCatalogueTests
 
     private static readonly string[] StableIds =
     [
-            "decisions.answer", "approvals.explain", "questions.control", "prompts.review_submit", "notices.manage",
+            "decisions.answer", "decisions.choose_waiting", "approvals.explain", "questions.control", "prompts.review_submit", "notices.manage",
             "approvals.revoke", "file_access.review_remove", "answers.mark_reviewed", "memory.review_proposal", "providers.review_handoff", "work_metadata.search", "session_lists.search",
             "presentation.navigate", "clipboard.review_question", "presentation.find", "clipboard.review_copy", "pickers.open",
             "files.review", "microphone.select", "maintenance.review", "browser.review_open", "attachments.search",

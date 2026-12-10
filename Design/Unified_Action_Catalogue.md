@@ -76,6 +76,17 @@ Tools must not reference Application or Avalonia to manipulate a window; injecte
 
 ## Proposed central host pipeline
 
+BG-1 exact user replies may resolve an approval or ordinary question in another
+Active session only when no foreground target matches. `waiting decisions`
+captures a two-minute, content-free numbered snapshot; `choose waiting decision
+<number>` selects and reads back without answering. A single eligible decision
+of the matching kind needs no selection. Each actual reply speaks the session
+prefix and full existing decision readback before exact currentness rechecks and
+a single-use, key/revision/channel-bound commit admission. Selection and native
+click rules are unchanged; forms, clipboard-read and automatic background reply
+windows are excluded. This user-only descriptor is not in the model mapping
+projection. See [the interaction](../docs/waiting-questions.md#answer-a-decision-waiting-in-another-conversation).
+
 Implement the following **once**, with typed policy supplied by each action; do not replace domain/store validation with a generic success wrapper.
 
 1. **Admit caller and intent.** Capture host-resolved original-user/model lineage and causal context. Enforce descriptor lanes, unlocked/private/owned instance, microphone consent where applicable and current channel policy before reading sources or invoking an interpreter.

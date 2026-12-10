@@ -65,6 +65,8 @@ public sealed partial class MainViewModel
             var targets = capture?.Invoke()
                 .Where(target => target.IsCurrent() && HostAuthorizationService.SupportsSpokenReply(target.Question))
                 .ToArray() ?? [];
+            if (targets.Length == 0 && !explaining && backgroundDecisions is not null)
+            { await ExecuteBackgroundDecisionAsync(reply, null, null, input, initiator); return; }
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
             if (explaining)

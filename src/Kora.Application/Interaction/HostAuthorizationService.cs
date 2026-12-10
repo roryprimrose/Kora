@@ -315,21 +315,30 @@ public sealed partial class HostAuthorizationService(
             cancellationToken);
 
     public ValueTask<HostInteractionDecision> ApproveAsync(HostQuestionRecord expected, QuestionAnswer answer,
-        RequestOrigin channel, Func<bool> admitted, CancellationToken cancellationToken) =>
+        RequestOrigin channel, Func<bool> admitted, CancellationToken cancellationToken, DecisionAnswer? backgroundAnswer = null) =>
         transaction.RunAsync(expected.Key.Request, "approval.confirm", snapshot =>
-            channel == RequestOrigin.ActivatedVoice && answer.Choices is not (["once"] or ["session"] or ["perpetual"])
+            !MatchesBackgroundAnswer(expected, channel, backgroundAnswer)
+                ? InteractionTransaction.Reject(snapshot, "exact-background-answer-unavailable")
+                : channel == RequestOrigin.ActivatedVoice && answer.Choices is not (["once"] or ["session"] or ["perpetual"])
                 ? InteractionTransaction.Reject(snapshot, "native-approval-required")
                 : Reply(snapshot, expected, channel, admitted, () => Approve(snapshot, expected.Key, answer, channel)),
-            cancellationToken);
+            cancellationToken, answerChannel: backgroundAnswer?.AnswerChannel);
 
     public ValueTask<HostInteractionDecision> CancelReplyAsync(HostQuestionRecord expected,
-        RequestOrigin channel, Func<bool> admitted, CancellationToken cancellationToken) =>
+        RequestOrigin channel, Func<bool> admitted, CancellationToken cancellationToken, DecisionAnswer? backgroundAnswer = null) =>
         transaction.RunAsync(expected.Key.Request, "approval.cancel-reply", snapshot =>
-            Reply(snapshot, expected, channel, admitted, () =>
+            !MatchesBackgroundAnswer(expected, channel, backgroundAnswer)
+                ? InteractionTransaction.Reject(snapshot, "exact-background-answer-unavailable")
+                : Reply(snapshot, expected, channel, admitted, () =>
                 HostQuestionService.Replace(snapshot, expected with
                 {
                     Key = expected.Key.Next(), Status = QuestionStatus.Cancelled, AnswerChannel = channel,
-                }, HostInteractionOutcome.Cancelled, "exact-approval-denied")), cancellationToken);
+                }, HostInteractionOutcome.Cancelled, "exact-approval-denied")), cancellationToken, answerChannel: backgroundAnswer?.AnswerChannel);
+
+    private static bool MatchesBackgroundAnswer(HostQuestionRecord expected, RequestOrigin channel, DecisionAnswer? answer) =>
+        answer is null || answer.DecisionId == expected.Key.QuestionId.Value
+            && answer.SessionScope == expected.Key.Request.SessionId && answer.DecisionRevision == expected.Key.Revision.Value
+            && answer.AnswerChannel == channel;
 
     private (HostInteractionSnapshot, HostInteractionDecision) Reply(HostInteractionSnapshot snapshot,
         HostQuestionRecord expected, RequestOrigin channel, Func<bool> admitted,

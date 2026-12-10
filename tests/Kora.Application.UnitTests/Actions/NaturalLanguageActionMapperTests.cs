@@ -61,6 +61,7 @@ public sealed class NaturalLanguageActionMapperTests : IDisposable
     [InlineData("clear", "presentation.find", "find next match", 0.89, "Ambiguous")]
     [InlineData("clear", "presentation.find", "find next match", 0.9, "Clear")]
     [InlineData("clear", "decisions.answer", "approve once", 1, "Ambiguous")]
+    [InlineData("clear", "decisions.choose_waiting", "waiting decisions", 1, "Ambiguous")]
     [InlineData("clear", "settings.propose_change", "confirm response mode change", 1, "Ambiguous")]
     [InlineData("clear", "presentation.find", "Find next match", 1, "Ambiguous")]
     [InlineData("clear", "presentation.find", "find text private", 1, "Ambiguous")]

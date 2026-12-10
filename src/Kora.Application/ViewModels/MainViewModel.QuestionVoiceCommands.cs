@@ -57,6 +57,8 @@ public sealed partial class MainViewModel
         try
         {
             var targets = capture?.Invoke().Where(target => target.IsCurrent() && target.Question.Proposal is null).ToArray() ?? [];
+            if (targets.Length == 0 && command.Action != QuestionVoiceCommand.Operation.SubmitAnswer && backgroundDecisions is not null)
+            { await ExecuteBackgroundDecisionAsync(null, command, null, input, initiator); return; }
             if (targets.Length != 1) { Transcript = unavailable; return; }
             var target = targets[0];
             var submit = command.Action == QuestionVoiceCommand.Operation.SubmitAnswer;

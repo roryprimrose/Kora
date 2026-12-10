@@ -167,6 +167,7 @@ public sealed partial class App : Avalonia.Application
         var fileAccess = Services.GetRequiredService<Kora.Application.Interaction.FileAccess.ScriptFileAccessService>();
         viewModel.BindFileAccessCards(() => fileAccess.CurrentCard);
             viewModel.BindQuestionVoiceCommands(nativeQuestions.CaptureQuestionVoiceCommands);
+            viewModel.BindBackgroundDecisions(nativeQuestions.CaptureBackgroundDecisions, Services.GetRequiredService<TimeProvider>());
             viewModel.BindTurnCheckIns(Kora.Application.ViewModels.MainViewModel.TurnCheckInPort.For(
                 Services.GetRequiredService<Kora.Application.Hosting.SessionConversationService>()));
             viewModel.BindDetailsOfferPriority(() => !nativeQuestions.IsWaiting);

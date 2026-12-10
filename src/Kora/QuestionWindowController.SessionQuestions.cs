@@ -24,7 +24,7 @@ internal sealed partial class QuestionWindowController
     {
         sessionWorkbench = workbench;
         host.BindSessionInput(request => host.HasSession(request.SessionId)
-            ? workbench.CaptureSessionQuestionInput(request) : null);
+            ? workbench.CaptureSessionQuestionInput(request) : null, workbench.CaptureBackgroundAnswer);
     }
 
     private async Task<T> PresentSessionQuestionAsync<T>(ResponseWindow workbench, HostRequest request,
@@ -49,6 +49,8 @@ internal sealed partial class QuestionWindowController
                 { throw new InvalidOperationException("The original session question owner changed before presentation."); }
                 owned.Model = model;
                 model.BindSelectedQuestion(() => workbench.CaptureSessionQuestionInput(model.Key.Request));
+                model.BindBackgroundAnswers(() => workbench.CaptureBackgroundQuestion(model.Question),
+                    owned.Host.ReviewBackgroundQuestionAsync);
                 owned.View = new(model, renderer, workbench, logger, passivePresentation: true);
                 workbench.ShowSessionQuestion(owned.View);
                 return Task.CompletedTask;

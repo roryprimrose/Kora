@@ -72,6 +72,15 @@ call/name changes, expiry and cancellation still retire the operation.
 
 ## Answer or cancel the current question
 
+For a decision waiting in another Active conversation, use **Kora, waiting
+decisions** and, when needed, **Kora, choose waiting decision 2**. Exact approval
+or ordinary-question replies can then answer that conversation without changing
+selection, after its name and full decision readback. A single eligible background
+decision needs no numbered selection; foreground cards win and ambiguity refuses.
+Typed background commands also require name activation and complete spoken
+readback. Forms, clipboard-read and automatic background reply windows are
+excluded. See [waiting decisions](waiting-questions.md#answer-a-decision-waiting-in-another-conversation).
+
 Say **Kora, answer question** or **Kora, hear then answer** (using your configured name) to hear the single current visible ordinary question and open its existing one-question voice reply. Say **Kora, cancel question** to hear and cancel that exact question. Missing, competing, hidden or changed targets refuse without choosing another question ([command route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
 
 Listening consent and readiness, privacy, speech-output policy and protected-call restrictions still apply. If exact readback is forbidden or cannot complete, the spoken operation is refused; native controls remain available. Approval cards keep their separate approval commands; cancellation does not submit form edits ([native target](../src/Kora/NativeQuestionViewModel.cs)).

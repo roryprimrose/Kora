@@ -1,6 +1,7 @@
 # Unified Action Catalogue (PROPOSED)
 
 **Status: the broader migration remains PROPOSED.** [D-015](Decision_Register.md#d-015-unified-action-catalogue-proposed) records this proposal. The bounded D35/D39 implementation described below does not establish delivery or acceptance of the remaining catalogue schemas, risk classes or migration steps.
+The [delivered slices](#delivered-bounded-slices), [recorded answers](#open-questions-for-the-user) and [remaining follow-ups](#remaining-follow-ups) show where this proposal now stands.
 
 ## Outcome and boundary
 
@@ -275,6 +276,26 @@ Existing owner boundaries: [memory snapshot/confirmation](../src/Kora.Applicatio
 The queue compares preparation and answer origins in [consume/discard](../src/Kora.Application/Hosting/SessionQueueService.Cancellation.cs#L38). List search carries a [search origin](../src/Kora/SessionsViewModel.ListSearch.cs#L93) separately from [reload causes](../src/Kora/SessionsViewModel.ListReload.cs#L40).
 Proposed shared answers/causes must preserve these owners' revision, privacy, audit and cancellation checks.
 
+### Delivered bounded slices
+
+Each placement above has since been delivered as a bounded slice over existing owners, not through a shared generic pipeline. Native controls keep their existing behavior unless a row says otherwise.
+
+| Item | Delivered | Implemented semantics |
+|---|---|---|
+| Shared answer channel and queue cross-channel decision | [#1254](https://github.com/roryprimrose/Kora/pull/1254) | Immutable review origin with a separately admitted answer channel. Voice and click may answer each other's original-user decisions; the answer is attributed to the channel that answered. |
+| Click-started list cancel/clear | [#1256](https://github.com/roryprimrose/Kora/pull/1256) | Voice may cancel or clear a click-started search; the recovery is recorded under the voice command and linked to the original search. |
+| Descriptors and aliases (migration step 1) | [#1257](https://github.com/roryprimrose/Kora/pull/1257) | Inert user-only descriptors; every existing exact phrase is kept as an alias. |
+| Customization decisions | [#1258](https://github.com/roryprimrose/Kora/pull/1258) | Customization answers use the shared answer channel. |
+| Model request allowlist | [#1259](https://github.com/roryprimrose/Kora/pull/1259) | Built-in MCP tool enablement governs model workflow requests. There are no production bindings yet. |
+| Content-free continuation readbacks | [#1260](https://github.com/roryprimrose/Kora/pull/1260), [#1265](https://github.com/roryprimrose/Kora/pull/1265) | Verbatim result readbacks are replaced by content-free size, destination and consequence readbacks. |
+| Provider handoff | [#1261](https://github.com/roryprimrose/Kora/pull/1261) | Content-free review, numbered evidence removal that requires a fresh review, and separate exact confirm or decline. Refused during protected calls; no implicit provider switch, sign-in or egress change. |
+| Memory batch | [#1262](https://github.com/roryprimrose/Kora/pull/1262) | Frozen numbered selection applied **sequentially**, stopping at the first failure; earlier items stay applied. This is the native behavior, and the voice readback discloses it. Memory is the one exception to all-or-nothing batches. |
+| Grant batch revoke | [#1263](https://github.com/roryprimrose/Kora/pull/1263) | Frozen set revoked all-or-nothing. The store and audit validator admit the truthful voice origin. |
+| Natural-language mapping | [#1264](https://github.com/roryprimrose/Kora/pull/1264) | See [the bounded interpretation](#implemented-bounded-d35d39-interpretation). |
+| File-access-rule revoke | [#1266](https://github.com/roryprimrose/Kora/pull/1266) | Single removal and frozen batch removal, all-or-nothing in one store transition, then a separate exact confirm. It cannot be used until a file-access rule can be created ([settings](../docs/settings.md#script-file-access-rules)). |
+| Background-session answers | [#1267](https://github.com/roryprimrose/Kora/pull/1267) | See [the central pipeline](#proposed-central-host-pipeline). Exact replies only, through voice and typed input. Clicking still requires opening the conversation. |
+
+
 ## Proposed migration and coexistence
 
 1. **Inventory first.** For each real UI action record current owning handler, exact phrases, target contract, allowed lanes, channel exceptions and availability. Reuse IDs already present in the [model catalogue](Internal_Model_Tools.md#proposed-tool-catalogue); reconcile an existing ID rather than introducing a synonymous handler.
@@ -291,13 +312,45 @@ This draft runs no implementation tests and claims no new guard.
 
 ## Open questions for the user
 
+The user answered these questions on 2026-12-09. Each answer is recorded under its question; later decisions are dated.
+
 1. **Model mapping:** approve local tools-disabled interpretation for non-fixed user phrases, with an explicit unavailable result and deterministic alternatives when inference cannot run? Which existing admitted local provider/profile should own this, without reviving the retired fallback reasoner?
+
+   **Recorded answer (2026-12-09):** use the session's *current* model, whatever provider or profile it uses, not a local-only model. Its output is only a proposed catalogued action that still passes the host lanes, readback, confirmation and audit. Mapping runs on every unmatched activated-voice chat utterance (2026-12-09), accepting one extra tools-off model turn each time.
+
 2. **Risk and confirmation:** preserve each action's current mandatory versus discretionary decision exactly for initial migration? Any proposed new Approve-all skip or mandatory confirmation requires an explicit per-action decision, not a risk-label shortcut.
+
+   **Recorded answer:** preserve each action's current mandatory or discretionary confirmation exactly. Changing one needs a per-action decision.
+
 3. **Model requests for user-only work:** which safe workflow-open requests should be exposed to models, and which actions should be completely absent even as proposals? Recommend explicit per-entry allowlisting, never a generic "request any UI action".
+
+   **Recorded answer:** allow model requests per action, governed by which tools are enabled on Kora's built-in MCP server. Host-only operations stay absent regardless.
+
 4. **Readback reconciliation:** should D16 interpretation replace any still-verbatim D8 continuation readbacks? Recommend preserving those exact contracts until separately approved; model summaries cannot prove the exact disclosed payload.
+
+   **Recorded answer:** replace the remaining verbatim continuation readbacks with content-free interpretive readbacks.
+
 5. **Batch semantics:** all-or-nothing or explicit per-item outcomes for memory/grant batches, and which memory operations may be grouped? Recommend frozen sets and no hidden partial success.
+
+   **Recorded answer:** frozen selections, all-or-nothing. Exception (2026-12-09): memory batches keep the existing sequential, stop-at-first-failure behavior for both native and voice, and the readback discloses it.
+
 6. **Compatibility:** retain all existing exact phrases as descriptor-backed aliases initially? Recommend no phrase removal in this design; decide retirement after per-tool parity and user review.
+
+   **Recorded answer:** keep every existing exact phrase as a descriptor-backed alias; remove none until per-tool parity is proven.
+
 7. **First implementation slice:** shared origin/answer/target pipeline plus queue cross-channel decisions, before further voice coverage? This proposal does not authorize that implementation or any provider/hardware trial.
+
+   **Recorded answer:** the shared origin/answer-channel/target pipeline plus queue cross-channel decisions came first. Later decisions (2026-12-09 and 2026-12-10): answer channels are symmetric (voice may answer a click-prepared decision and the reverse), and an answer routes to the decision's own session even when another session is in the foreground. That routing covers voice and typed input only for now, with a one-step exact reply after an unambiguous target.
+
+## Remaining follow-ups
+
+These need a new user request or decision before planning; none is in progress.
+
+- **Waiting-decisions click panel.** Clicking a decision waiting in another conversation still requires opening that conversation. A non-focus-stealing panel for those decisions was deferred to a later slice.
+- **Model request bindings.** The [allowlist](#proposed-caller-lane-security) has no production bindings. `presentation.navigate` is pending, and provider-settings suggestions need a correct workflow descriptor before they can be bound. Exposing any further action to model requests, or widening the [closed admission rule](../src/Kora.Core/Actions/ActionModelAdmission.cs), needs a per-action decision.
+- **Broader migration.** Steps 2 and 4–7 of the [migration plan](#proposed-migration-and-coexistence) remain proposed: a shared typed pipeline, per-capability cutover and retirement of duplicated per-voice parsers.
+- **File-access rules.** Voice removal of file-access rules cannot be used until a contained script worker can create rules ([settings](../docs/settings.md#script-file-access-rules)).
+- **Hands-on use.** The delivered slices are covered by deterministic tests and the in-process Windows harness only. No physical microphone, live model or running-app session has exercised them.
 
 ## Source links for the migration map
 

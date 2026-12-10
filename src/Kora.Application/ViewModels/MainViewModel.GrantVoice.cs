@@ -14,6 +14,7 @@ public sealed partial class MainViewModel
     private long grantVoiceBinding;
     private ExactGrantInspection? grantVoicePreview;
     private ExactGrantBatch? grantBatchVoicePreview;
+    private ExactGrantsViewModel.FileAccessRemovalReview? fileAccessVoicePreview;
     private ExactGrantsViewModel? grantVoiceOwner;
     private Func<bool>? grantVoiceEligible;
     private bool grantVoicePending;
@@ -56,6 +57,13 @@ public sealed partial class MainViewModel
         var binding = Interlocked.Read(ref grantVoiceBinding);
         if (grantVoicePending || command.Action is null || !eligible())
         { ClearGrantVoiceReview(); Transcript = history ? historyRefused : refused; return; }
+        if (command.Action is GrantVoiceCommand.Operation.FileReview or GrantVoiceCommand.Operation.FileConfirm
+            or GrantVoiceCommand.Operation.FileCancel or GrantVoiceCommand.Operation.FileBatchReview
+            or GrantVoiceCommand.Operation.FileBatchConfirm or GrantVoiceCommand.Operation.FileBatchCancel)
+        {
+            await ExecuteFileAccessRemovalVoiceAsync(command.Action.Value, eligible, binding);
+            return;
+        }
         if (command.Action is GrantVoiceCommand.Operation.BatchReview or GrantVoiceCommand.Operation.BatchConfirm
             or GrantVoiceCommand.Operation.BatchCancel)
         {
@@ -132,10 +140,77 @@ public sealed partial class MainViewModel
     private void ClearGrantVoiceReview()
     {
         grantVoiceOwner?.RetireBatchVoiceReview();
+        if (fileAccessVoicePreview is not null) { grantVoiceOwner!.RetireFileAccessRemovalReview(); }
+        fileAccessVoicePreview = null;
         grantVoicePreview = null;
         grantBatchVoicePreview = null;
         grantVoiceOwner = null;
         grantVoiceEligible = null;
+    }
+
+    private async Task ExecuteFileAccessRemovalVoiceAsync(GrantVoiceCommand.Operation operation, Func<bool> eligible, long binding)
+    {
+        const string refused = "File-access removal refused. Select only current file-access rules in the open private Permissions view, review, then separately confirm.";
+        var batch = operation is GrantVoiceCommand.Operation.FileBatchReview or GrantVoiceCommand.Operation.FileBatchConfirm
+            or GrantVoiceCommand.Operation.FileBatchCancel;
+        var prefix = "file access rule " + (batch ? "batch " : "") + "removal ";
+        grantVoicePending = true;
+        bool? reply = null;
+        try
+        {
+            var capture = grantVoiceTarget;
+            var target = capture?.Invoke();
+            if (target is null) { ClearGrantVoiceReview(); Transcript = refused; return; }
+            if (operation is GrantVoiceCommand.Operation.FileCancel or GrantVoiceCommand.Operation.FileBatchCancel)
+            {
+                if (target.CaptureFileAccessRemoval(batch) is null)
+                { ClearGrantVoiceReview(); Transcript = refused; return; }
+                await target.AnswerFileAccessRemovalAsync(false, eligible);
+                ClearGrantVoiceReview();
+                Transcript = target.Message;
+                return;
+            }
+            if (operation is GrantVoiceCommand.Operation.FileConfirm or GrantVoiceCommand.Operation.FileBatchConfirm
+                && fileAccessVoicePreview is { } reviewed && reviewed.Batch == batch)
+            {
+                var current = grantVoiceEligible;
+                if (!ReferenceEquals(target, grantVoiceOwner) || current is null || !current()
+                    || !target.IsFileAccessRemovalCurrent(reviewed))
+                { ClearGrantVoiceReview(); Transcript = refused; return; }
+                await target.AnswerFileAccessRemovalAsync(true, () => eligible() && current());
+                ClearGrantVoiceReview();
+                Transcript = target.Message;
+                return;
+            }
+            ClearGrantVoiceReview();
+            var preview = target.CaptureFileAccessRemoval(batch) ?? target.PreviewFileAccessRemoval(batch);
+            bool Current() => eligible() && binding == Interlocked.Read(ref grantVoiceBinding)
+                && ReferenceEquals(capture!(), target) && target.IsFileAccessRemovalCurrent(preview);
+            reply = await SpeakExactQuestionAsync(target.FileAccessRemovalReadback(preview), Current,
+                new(prefix + "confirm", prefix + "cancel"), CancellationToken.None);
+            if (!Current()) { target.RetireFileAccessRemovalReview(); Transcript = refused; return; }
+            target.CompleteFileAccessVoiceReview(preview, Current);
+            fileAccessVoicePreview = preview;
+            grantVoiceOwner = target;
+            grantVoiceEligible = Current;
+            Transcript = "File-access selection readback completed. Separately say " + prefix + "confirm or " + prefix + "cancel.";
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
+        {
+            ClearGrantVoiceReview();
+            ApplicationLog.Error(logger, exception, "Reviewing or removing a file-access selection by voice");
+            Transcript = "File-access removal unconfirmed. Inspect current authority; no success, rollback or automatic retry is claimed.";
+        }
+        finally { grantVoicePending = false; }
+        if (reply is { } confirm)
+        {
+            var answer = batch
+                ? confirm ? GrantVoiceCommand.Operation.FileBatchConfirm : GrantVoiceCommand.Operation.FileBatchCancel
+                : confirm ? GrantVoiceCommand.Operation.FileConfirm : GrantVoiceCommand.Operation.FileCancel;
+            await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, () => ExecuteGrantVoiceCommandAsync(
+                new(answer), AssistantName + ", " + prefix + (confirm ? "confirm" : "cancel"), SecurityAuditInitiator.VoiceCommand));
+        }
     }
 
     private async Task ExecuteGrantBatchVoiceAsync(GrantVoiceCommand command, Func<bool> eligible, long binding)

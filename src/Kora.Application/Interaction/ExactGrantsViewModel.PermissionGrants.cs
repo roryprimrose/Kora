@@ -85,6 +85,7 @@ public sealed partial class ExactGrantsViewModel
             permissionSelectionCount = value is null ? 0 : 1;
             Selected = (value?.Grant as ExactOperationPermissionGrant)?.Inspection;
             SetBatchSelection([]);
+            SetFileAccessSelection(value is null ? [] : [value]);
             OnPropertyChanged(nameof(UriInspection));
             OnPropertyChanged(nameof(FileAccessInspection));
             NotifyPermissionCommands();
@@ -106,6 +107,7 @@ public sealed partial class ExactGrantsViewModel
         permissionSelectionCount = rows.Length;
         SetBatchSelection(rows.All(row => row.Grant is ExactOperationPermissionGrant)
             ? rows.Select(row => ((ExactOperationPermissionGrant)row.Grant).Inspection) : []);
+        SetFileAccessSelection(rows);
         NotifyPermissionCommands();
     }
 
@@ -115,6 +117,7 @@ public sealed partial class ExactGrantsViewModel
         permissionSelectionCount = 0;
         Selected = null;
         SetBatchSelection([]);
+        SetFileAccessSelection([]);
         OnPropertyChanged(nameof(SelectedPermission));
         OnPropertyChanged(nameof(UriInspection));
         OnPropertyChanged(nameof(FileAccessInspection));
@@ -125,6 +128,7 @@ public sealed partial class ExactGrantsViewModel
         permissionRecords = values;
         selectedPermission = null;
         permissionSelectionCount = 0;
+        SetFileAccessSelection([]);
         RebuildPermissionRows();
         OnPropertyChanged(nameof(SelectedPermission));
         OnPropertyChanged(nameof(UriInspection));

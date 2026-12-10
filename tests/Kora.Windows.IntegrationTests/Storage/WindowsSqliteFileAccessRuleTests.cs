@@ -1,4 +1,8 @@
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 
 using AwesomeAssertions;
 
@@ -15,6 +19,128 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteFileAccessRuleTests
 {
+    [Theory]
+    [InlineData("count")]
+    [InlineData("origin")]
+    [InlineData("initiator")]
+    public async Task RehashedBatchAuditCannotCertifyPartialChangesOrForgedUserAttribution(string forgery)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var first = NewRule(f, Folder(@"C:\Data"));
+        var second = NewRule(f, Folder(@"C:\Other"));
+        await DecideAsync(f, first);
+        await DecideAsync(f, second);
+        f.Request = new(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
+        await f.RunAsync(async () => { await f.Tasks.CommitAsync(new(f.Request, new(1), HostTaskState.IntentRecorded), 0, f.Token); });
+        await TransactAsync(f, FileAccessRuleSelector.ForRules([first.Id, second.Id]), _ =>
+            new([first.End(FileAccessRule.RemovedReason), second.End(FileAccessRule.RemovedReason)],
+                FileAccessAuditAction.RevokeBatch, SecurityAuditOutcome.Succeeded, FileAccessRule.RemovedReason,
+                SecurityAuditInitiator.VoiceCommand, [first, second]));
+        using (var connection = f.OpenRaw())
+        using (var transaction = connection.BeginTransaction())
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "UPDATE security_audit_events SET envelope="
+                + (forgery is "count" ? "json_remove(envelope,'$.Changes[1]')"
+                    : forgery is "origin" ? "json_set(envelope,'$.Request.Origin',$value)"
+                    : "json_set(envelope,'$.Audit.Initiator',$value)")
+                + " WHERE json_extract(envelope,'$.Audit.ActionId')='file-access.revoke-batch';";
+            if (forgery is not "count")
+            { command.Parameters.AddWithValue("$value", forgery is "origin" ? (int)RequestOrigin.HostSystem : (int)SecurityAuditInitiator.LocalUser); }
+            command.ExecuteNonQuery().Should().Be(1);
+            command.Parameters.Clear();
+            command.CommandText = "SELECT sequence,envelope FROM security_audit_events ORDER BY sequence;";
+            var rows = new List<(long Sequence, string Envelope)>();
+            using (var reader = command.ExecuteReader())
+            { while (reader.Read()) { rows.Add((reader.GetInt64(0), reader.GetString(1))); } }
+            var previous = new string('0', 64);
+            foreach (var row in rows)
+            {
+                var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+                    row.Sequence.ToString(CultureInfo.InvariantCulture) + "\n" + previous + "\n" + row.Envelope)));
+                command.Parameters.Clear();
+                command.CommandText = "UPDATE security_audit_events SET previous_hash=$previous,hash=$hash WHERE sequence=$sequence;";
+                command.Parameters.AddWithValue("$previous", previous);
+                command.Parameters.AddWithValue("$hash", hash);
+                command.Parameters.AddWithValue("$sequence", row.Sequence);
+                command.ExecuteNonQuery();
+                previous = hash;
+            }
+            command.Parameters.Clear();
+            command.CommandText = "UPDATE authority_head SET hash=$hash WHERE singleton=1;";
+            command.Parameters.AddWithValue("$hash", previous);
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+        f.Reopen();
+        (await FluentActions.Awaiting(() => f.Store.InitializeAsync(f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>())
+            .Which.Message.Should().Be("File-access batch audit does not certify the complete original-user selection.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceBatchRemovalPersistsOneCompleteDecisionOrRefusesEveryMember(bool stale)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var first = NewRule(f, Folder(@"C:\Data"));
+        var second = NewRule(f, Folder(@"C:\Private"), FileAccessRuleEffect.Never);
+        await DecideAsync(f, first);
+        await DecideAsync(f, second);
+        if (stale)
+        {
+            await TransactAsync(f, FileAccessRuleSelector.ForRule(second.Id), _ =>
+                new([second.Narrow(Folder(@"C:\Private\child"))], FileAccessAuditAction.Narrow,
+                    SecurityAuditOutcome.Succeeded, "user-narrowed"));
+        }
+        f.Request = new(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
+        await f.RunAsync(async () => { await f.Tasks.CommitAsync(new(f.Request, new(1), HostTaskState.IntentRecorded), 0, f.Token); });
+        var audits = f.Count("security_audit_events");
+        var selector = FileAccessRuleSelector.ForRules([first.Id, second.Id]);
+        var commit = new FileAccessRuleCommit(stale ? [] : [first.End(FileAccessRule.RemovedReason), second.End(FileAccessRule.RemovedReason)],
+            FileAccessAuditAction.RevokeBatch, stale ? SecurityAuditOutcome.Denied : SecurityAuditOutcome.Succeeded,
+            stale ? "file-access-preview-changed" : FileAccessRule.RemovedReason, SecurityAuditInitiator.VoiceCommand, [first, second]);
+        await TransactAsync(f, selector, _ => commit);
+        f.Count("security_audit_events").Should().Be(audits + 1);
+        var envelope = Column(f, "SELECT envelope FROM security_audit_events ORDER BY sequence DESC LIMIT 1;").Single();
+        envelope.Should().Contain("file-access.revoke-batch")
+            .And.Contain("FileAccessRequestedRules").And.NotContain(@"C:\").And.NotContain("photo-tidy");
+        using var persisted = JsonDocument.Parse(envelope);
+        persisted.RootElement.GetProperty("Audit").GetProperty("Initiator").GetInt32().Should().Be((int)SecurityAuditInitiator.VoiceCommand);
+        persisted.RootElement.GetProperty("Request").GetProperty("Origin").GetInt32().Should().Be((int)RequestOrigin.ActivatedVoice);
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        var remaining = (await f.Store.ReadActivePageAsync(null, f.Token)).Rules;
+        remaining.Should().HaveCount(stale ? 2 : 0);
+    }
+
+    [WindowsFact]
+    public async Task BatchStoreRejectsForgedInitiatorAndPartialChangesWithoutDurableEffects()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var first = NewRule(f, Folder(@"C:\Data"));
+        var second = NewRule(f, Folder(@"C:\Other"));
+        await DecideAsync(f, first);
+        await DecideAsync(f, second);
+        f.Request = new(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.ActivatedVoice);
+        await f.RunAsync(async () => { await f.Tasks.CommitAsync(new(f.Request, new(1), HostTaskState.IntentRecorded), 0, f.Token); });
+        var before = f.Count("security_audit_events");
+        var selector = FileAccessRuleSelector.ForRules([first.Id, second.Id]);
+        var commit = new FileAccessRuleCommit([first.End(FileAccessRule.RemovedReason), second.End(FileAccessRule.RemovedReason)],
+            FileAccessAuditAction.RevokeBatch, SecurityAuditOutcome.Succeeded, FileAccessRule.RemovedReason,
+            SecurityAuditInitiator.VoiceCommand, [first, second]);
+        await FluentActions.Awaiting(() => TransactAsync(f, selector, _ => commit with { Initiator = SecurityAuditInitiator.System }))
+            .Should().ThrowAsync<InvalidDataException>();
+        await FluentActions.Awaiting(() => TransactAsync(f, selector, _ => commit with { Rules = [commit.Rules[0]] }))
+            .Should().ThrowAsync<InvalidDataException>();
+        f.Count("security_audit_events").Should().Be(before);
+        (await f.Store.ReadActivePageAsync(null, f.Token)).Rules.Should().BeEquivalentTo([first, second]);
+    }
+
     private static readonly Guid Volume = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly FileAccessScriptIdentity Script = new("user.scripts", "photo-tidy", new string('a', 64));
 

@@ -22,7 +22,9 @@ public sealed class ExactGrantsWindowContractTests
             "HistoryMinimumOtherChanges", "HistoryMaximumOtherChanges",
             "HistoryMinimumOtherRequestedGrants", "HistoryMaximumOtherRequestedGrants",
             "ScopeFilter}", "StatusFilter}", "ActionIdFilter", "OriginatingSessionFilter", "ClearFiltersCommand", "InventorySummary",
-            "FileAccessInspection", "RevokeFileAccessRuleCommand", "NarrowFileAccessRuleCommand" })
+            "FileAccessInspection", "RevokeFileAccessRuleCommand", "NarrowFileAccessRuleCommand",
+            "FileAccessRemovalInspection", "PreviewFileAccessRemovalCommand", "ConfirmFileAccessRemovalCommand",
+            "CancelFileAccessRemovalCommand" })
         {
             var control = document.Descendants().Where(element => !string.Equals(element.Name.LocalName, "KeyBinding", StringComparison.Ordinal)).Single(element => element.Attributes().Any(attribute =>
                 attribute.Value.Contains("{Binding " + binding, StringComparison.Ordinal)));
@@ -38,7 +40,7 @@ public sealed class ExactGrantsWindowContractTests
             string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permission grants: exact operation grants and URI rules", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
-            .Should().HaveCount(15).And.Contain(element => (string?)element.Attribute("Command") == "{Binding RevokeFileAccessRuleCommand}")
+            .Should().HaveCount(18).And.Contain(element => (string?)element.Attribute("Command") == "{Binding RevokeFileAccessRuleCommand}")
             .And.Contain(element => (string?)element.Attribute("Command") == "{Binding NarrowFileAccessRuleCommand}");
         document.Descendants().Single(element =>
             string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryRows}", StringComparison.Ordinal))

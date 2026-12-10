@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 
 using Kora.Core.Auditing;
 using Kora.Core.Hosting;
+using Kora.Core.Storage;
 
 namespace Kora.Core.Authorization.FileAccess;
 
@@ -16,6 +17,17 @@ public sealed record FileAccessRuleSelector
 
     public FileAccessScriptIdentity? Script { get; }
     public HostId<ApprovalIdentity>? RuleId { get; }
+    public ImmutableArray<HostId<ApprovalIdentity>> RuleIds { get; private init; } = [];
+
+    public static FileAccessRuleSelector ForRules(IEnumerable<HostId<ApprovalIdentity>> ruleIds)
+    {
+        ArgumentNullException.ThrowIfNull(ruleIds);
+        var ids = ruleIds.ToImmutableArray();
+        if (ids.Length is < 1 or > FileAccessRulePage.MaximumRules || ids.Distinct().Count() != ids.Length)
+        { throw new ArgumentException("Select a bounded nonempty set of unique file-access rules.", nameof(ruleIds)); }
+        foreach (var id in ids) { id.Validate(); }
+        return new(null, null) { RuleIds = ids };
+    }
 
     public static FileAccessRuleSelector ForScript(FileAccessScriptIdentity script) =>
         new(script ?? throw new ArgumentNullException(nameof(script)), null);
@@ -27,5 +39,6 @@ public sealed record FileAccessRuleSelector
     }
 
     public bool Selects(FileAccessRule rule) =>
-        rule is not null && (Script is { } script ? rule.Script.IsSameSource(script) : rule.Id == RuleId.GetValueOrDefault());
+        rule is not null && (Script is { } script ? rule.Script.IsSameSource(script)
+            : !RuleIds.IsEmpty ? RuleIds.Contains(rule.Id) : rule.Id == RuleId.GetValueOrDefault());
 }

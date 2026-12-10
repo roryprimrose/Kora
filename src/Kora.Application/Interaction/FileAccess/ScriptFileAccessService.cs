@@ -138,6 +138,25 @@ public sealed partial class ScriptFileAccessService(
         ChangeRuleAsync(control, preview, rule => rule.End(FileAccessRule.RemovedReason), FileAccessAuditAction.Revoke,
             admitted, cancellationToken);
 
+    public async Task<FileAccessRuleCommit> RevokeRulesAsync(HostRequest control, ImmutableArray<FileAccessRule> previews,
+        Func<bool> admitted, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        ArgumentNullException.ThrowIfNull(admitted);
+        RequireOwnedScope(control);
+        if (previews.IsDefaultOrEmpty || previews.Any(rule => rule is null || !rule.IsActive)
+            || control.InvocationId is not null || control.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
+        { throw new InvalidOperationException("File-access batch removal requires fresh original-user input and active rules."); }
+        var selector = FileAccessRuleSelector.ForRules(previews.Select(rule => rule.Id));
+        return (await store.TransactAsync(control, selector, snapshot =>
+        {
+            var matches = snapshot.Rules.Length == previews.Length && previews.All(snapshot.Rules.Contains);
+            return new(matches ? previews.Select(rule => rule.End(FileAccessRule.RemovedReason)).ToImmutableArray() : [],
+                FileAccessAuditAction.RevokeBatch, matches ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Denied,
+                matches ? FileAccessRule.RemovedReason : "file-access-preview-changed", Initiator(control.Origin), previews);
+        }, admitted, cancellationToken).ConfigureAwait(false))!;
+    }
+
     /// <summary>Narrows exactly the inspected rule revision in place; broadening always needs a fresh card.</summary>
     public Task<FileAccessRule> NarrowRuleAsync(HostRequest control, FileAccessRule preview, FileAccessScope narrower,
         Func<bool> admitted, CancellationToken cancellationToken)

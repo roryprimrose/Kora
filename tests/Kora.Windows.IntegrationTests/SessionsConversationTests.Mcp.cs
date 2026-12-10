@@ -159,8 +159,14 @@ public sealed partial class SessionsConversationTests
                                     state.Question!.Spec.Options.Should().ContainSingle().Which.Id.Should().Be("once");
                                     var continuationTarget = native.CaptureSpokenToolApprovals().Should().ContainSingle().Subject;
                                     continuationTarget.Readback!.Text.Should().Contain("Tool: search")
-                                        .And.Contain(review.Continuation.Result.Text)
-                                        .And.Contain(review.Continuation.Result.StructuredJson ?? "(none)");
+                                        .And.Contain("Server: reference")
+                                        .And.Contain("Result size: 12 characters, 1 line")
+                                        .And.Contain("Structured data: 0 results.")
+                                        .And.Contain("Destination: continue locally.")
+                                        .And.Contain("Once only. The complete result is shown on screen and will not be spoken.")
+                                        .And.NotContain(review.Continuation.Result.Text);
+                                    if (review.Continuation.Result.StructuredJson is { } json)
+                                    { continuationTarget.Readback.Text.Should().NotContain(json); }
                                 }
                                 if (spokenScope is not null && review.Stage is McpReviewStage.Connection
                                     or McpReviewStage.ToolSelection or McpReviewStage.Invocation)

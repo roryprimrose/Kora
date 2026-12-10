@@ -2040,6 +2040,8 @@ The [permission levels](Session_Permission_Levels.md) and [host-only model exclu
 Review the [merged-route mapping](Unified_Action_Catalogue.md#proposed-migration-map-from-merged-voice-work), [parked/D32 placements](Unified_Action_Catalogue.md#proposed-placement-of-parked-and-d32-work) and [open questions](Unified_Action_Catalogue.md#open-questions-for-the-user) before selecting a bounded implementation.
 Existing phrases and domain safeguards remain until per-tool parity; no further per-button grammars or generic model UI executor are proposed.
 
+Progress, 2026-12-10: the user answered the open questions on 2026-12-09. The bounded slices listed under [delivered bounded slices](Unified_Action_Catalogue.md#delivered-bounded-slices) have merged without accepting the broader migration. Outstanding work is listed under [remaining follow-ups](Unified_Action_Catalogue.md#remaining-follow-ups). This status stays Proposed until the accountable owner signs off.
+
 ## Decision Completion
 
 For every completed decision:

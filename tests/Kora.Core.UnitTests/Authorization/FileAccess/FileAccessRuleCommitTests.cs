@@ -14,6 +14,53 @@ namespace Kora.Core.UnitTests.Authorization.FileAccess;
 
 public sealed class FileAccessRuleCommitTests
 {
+    [Fact]
+    public void BatchRemovalRequiresTheCompleteExactSelectionAndCannotForgeItsChannelOrPartialSuccess()
+    {
+        var request = HostRequest.Create(RequestOrigin.ActivatedVoice);
+        var first = Rule(run, Folder(@"C:\Data"));
+        var second = Rule(run, Folder(@"C:\Other"));
+        var selector = FileAccessRuleSelector.ForRules([first.Id, second.Id]);
+        var before = new FileAccessRuleSnapshot(Session(request), SessionPermissionLevel.ReviewAll, [second, first]);
+        var commit = new FileAccessRuleCommit([first.End(FileAccessRule.RemovedReason), second.End(FileAccessRule.RemovedReason)],
+            FileAccessAuditAction.RevokeBatch, SecurityAuditOutcome.Succeeded, FileAccessRule.RemovedReason,
+            SecurityAuditInitiator.VoiceCommand, [first, second]);
+        commit.ActionId.Should().Be("file-access.revoke-batch");
+        commit.Validate(before, request, selector);
+        Reject(commit with { Rules = [commit.Rules[0]] }, before, request, selector);
+        Reject(commit with { ReviewedRules = [first] }, before, request, selector);
+        Reject(commit with { Initiator = SecurityAuditInitiator.LocalUser }, before, request, selector);
+        Reject(commit, before with { Rules = [first] }, request, selector);
+        var refused = commit with { Rules = [], Outcome = SecurityAuditOutcome.Denied, ReasonCode = "file-access-preview-changed" };
+        refused.Validate(before, request, selector);
+        Reject(refused with { Rules = [commit.Rules[0]] }, before, request, selector);
+        Reject(commit with { Action = FileAccessAuditAction.Revoke }, before, request, selector);
+        foreach (var malformed in new[]
+        {
+            commit with { ReviewedRules = default },
+            commit with { ReviewedRules = [null!, second] },
+            commit with { ReviewedRules = [first.End(FileAccessRule.RemovedReason), second] },
+            commit with { ReviewedRules = [first, Rule(run, Folder(@"C:\Third"))] },
+            commit with { ReviewedRules = [first, first] },
+            commit with { Outcome = SecurityAuditOutcome.Failed },
+            commit with { Outcome = SecurityAuditOutcome.Denied },
+            refused with { ReasonCode = "wrong" },
+            commit with { ReasonCode = "wrong" },
+        }) { Reject(malformed, before, request, selector); }
+        Reject(commit, before, run, selector);
+        Reject(commit, before, HostRequest.Create(RequestOrigin.HostSystem), selector);
+        Reject(commit, before with { Rules = [first, second.RecordUse(Created)] }, request, selector);
+        (commit with { Initiator = SecurityAuditInitiator.LocalUser }).Validate(before,
+            HostRequest.Create(RequestOrigin.LocalUi), selector);
+        selector.Selects(first).Should().BeTrue();
+        selector.Selects(Rule(run, Folder(@"C:\Third"))).Should().BeFalse();
+        ((Action)(() => FileAccessRuleSelector.ForRules([]))).Should().Throw<ArgumentException>();
+        ((Action)(() => FileAccessRuleSelector.ForRules([first.Id, first.Id]))).Should().Throw<ArgumentException>();
+        ((Action)(() => FileAccessRuleSelector.ForRules(null!))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => FileAccessRuleSelector.ForRules(Enumerable.Range(0, 51)
+            .Select(_ => new HostId<ApprovalIdentity>(Guid.NewGuid()))))).Should().Throw<ArgumentException>();
+        ((Action)(() => FileAccessRuleSelector.ForRules([default]))).Should().Throw<InvalidDataException>();
+    }
     private readonly HostRequest run = Run();
 
     private static FileAccessRuleCommit Commit(params FileAccessRule[] rules) =>

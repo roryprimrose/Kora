@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using Kora.Application.Hosting;
 using Kora.Core.Authorization;
 using Kora.Core.Authorization.FileAccess;
@@ -23,6 +25,23 @@ public sealed class FileAccessControlAdmission(ISessionWorkspaceStore workspace,
         CancellationToken token) =>
         RunAsync((request, admitted, admittedToken) => fileAccess.NarrowRuleAsync(request, preview, narrower, admitted, admittedToken),
             eligible, token);
+
+    public Task<FileAccessRuleCommit> RevokeAnswerAsync(Guid reviewId, long reviewRevision,
+        ImmutableArray<FileAccessRule> previews, DecisionAnswer answer,
+        Func<bool> eligible, CancellationToken token)
+    {
+        var input = HostActivity.RequireCurrent();
+        if (input.Request.Origin != answer.AnswerChannel || input.Request.InvocationId is not null
+            || input.Activity!.IsStopped || input.Outcome != HostOperationOutcome.Unknown
+            || !answer.Accepted || answer.SessionScope is not null
+            || answer.DecisionId != reviewId || answer.DecisionRevision != reviewRevision)
+        { throw new InvalidOperationException("File-access removal requires the original user's current host decision answer."); }
+        return RunCommittedAsync(answer.AnswerChannel,
+            () => !input.Activity.IsStopped && input.Outcome == HostOperationOutcome.Unknown && eligible(),
+            (request, _, admitted, admittedToken) => fileAccess.RevokeRulesAsync(request, previews, admitted, admittedToken),
+            result => result.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded
+                ? HostTaskState.Succeeded : HostTaskState.Failed, token);
+    }
 
     private Task<FileAccessRule> RunAsync(Func<HostRequest, Func<bool>, CancellationToken, Task<FileAccessRule>> change,
         Func<bool> eligible, CancellationToken token)

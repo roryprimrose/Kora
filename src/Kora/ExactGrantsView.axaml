@@ -232,6 +232,16 @@
         <Button Content="Narrow to a folder inside it..." Command="{Binding NarrowFileAccessRuleCommand}"
                 AutomationProperties.Name="Choose a folder inside the selected file-access rule's folder to narrow it in place" />
       </WrapPanel>
+      <TextBlock Text="{Binding FileAccessRemovalInspection}" TextWrapping="Wrap"
+                 AutomationProperties.Name="Complete content-free file-access removal review" />
+      <WrapPanel>
+        <Button Content="Review selected file-access rules" Command="{Binding PreviewFileAccessRemovalCommand}"
+                AutomationProperties.Name="Review every selected file-access rule without paths or script names" />
+        <Button Content="Confirm file-access removal" Command="{Binding ConfirmFileAccessRemovalCommand}"
+                AutomationProperties.Name="Separately confirm atomic removal of the complete reviewed file-access selection" />
+        <Button Content="Cancel file-access removal" Command="{Binding CancelFileAccessRemovalCommand}"
+                AutomationProperties.Name="Cancel the current file-access removal review without changing rules" />
+      </WrapPanel>
       <CheckBox Content="I reviewed the exact displayed ID and revision. Revoke only this active record."
                 IsChecked="{Binding Reviewed}" AutomationProperties.Name="Explicit confirmation of the displayed exact approval ID and revision" />
       <Button Content="Confirm: revoke this exact inspected ID/revision" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />

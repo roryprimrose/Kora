@@ -20,6 +20,95 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Theory]
+    [InlineData("send")]
+    [InlineData("composer")]
+    [InlineData("session")]
+    [InlineData("control")]
+    public async Task FirstComposerClickWithLocalHandoffRenamesAndSendsOnlyWhileOriginalInputIsCurrent(string change)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            f.Time.UseFrozenTimers = true;
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var local = new LocalUnavailableAdapter { Outcome = ModelTurnOutcome.Succeeded };
+            var hosted = new CopilotConversationRuntime();
+            var catalogue = new HandoffCatalogue(f);
+            await using var composed = new Composition(f, adapter: local, copilot: hosted, localFirst: true,
+                localFirstCatalogue: catalogue, localRequestCatalogue: catalogue);
+            var model = composed.Model;
+            var window = new SessionsWindow(model);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.NewChatAsync();
+                var target = model.SelectedSessionRecord!;
+                target.Metadata!.Name.Value.Should().Be(SessionsViewModel.NewChatName);
+                var other = model.Sessions.Single(entry => entry.Authority.SessionId == f.Request.SessionId);
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                catalogue.BeforeObservation = async token =>
+                {
+                    catalogue.BeforeObservation = null;
+                    entered.TrySetResult();
+                    await release.Task.WaitAsync(token);
+                };
+                const string body = "First local-first message\nKeep the exact second line.";
+                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                editor.Text = body;
+                var submit = window.FindControl<Button>("SubmitConversation")!;
+                submit.IsEffectivelyEnabled.Should().BeTrue();
+                submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                try
+                {
+                    await entered.Task.WaitAsync(f.Token);
+                    if (change is "composer") { editor.Text = "Replacement unsent message"; }
+                    if (change is "session") { await model.SelectAsync(other); }
+                    if (change is "control") { composed.Access.ControlRevision++; }
+                }
+                finally { release.TrySetResult(); }
+                await window.ConversationOperation;
+
+                var messages = (await f.Store.ReadConversationPageAsync(target.Authority.SessionId, null, 25, f.Token)).Messages;
+                var current = await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token);
+                if (change is "send")
+                {
+                    current.Metadata!.Name.Value.Should().Be("First local-first message");
+                    current.Authority.Should().Be(target.Authority);
+                    var message = messages.Should().ContainSingle().Subject;
+                    message.Body.Should().Be(body);
+                    message.Request.SessionId.Should().Be(target.Authority.SessionId);
+                    message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+                    message.AssistantResponse!.Body.Should().Be("genuine local answer");
+                    model.ComposerBody.Should().BeEmpty();
+                }
+                else
+                {
+                    current.Should().Be(target);
+                    messages.Should().BeEmpty();
+                    if (change is "composer") { model.ComposerBody.Should().Be("Replacement unsent message"); }
+                    if (change is "session")
+                    {
+                        model.SelectedSessionRecord.Should().Be(other);
+                        await model.SelectAsync(model.Sessions.Single(entry => entry.Authority == target.Authority));
+                        model.ComposerBody.Should().Be(body);
+                    }
+                }
+                local.Calls.Should().Be(change is "send" ? 1 : 0);
+                hosted.Sends.Should().Be(0);
+                f.Count("conversation_messages").Should().Be(change is "send" ? 1 : 0);
+                f.Count("conversation_drafts").Should().Be(0);
+                f.Count("host_questions").Should().Be(0);
+                f.Count("scoped_grants").Should().Be(0);
+                composed.Turns.IsQuiescent.Should().BeTrue();
+            }
+            finally { window.ClosePrivate(); }
+        });
+    }
+
     [Fact]
     public async Task SingleSubmitInLocalFirstUsesVerifiedLocalUnavailableNativeReviewAndIndependentPhysicalEgress()
     {

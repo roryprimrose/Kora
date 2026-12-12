@@ -21,6 +21,13 @@ public interface ISessionWorkspaceStore
         Func<bool> canControl, CancellationToken cancellationToken);
     ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name,
         Func<bool> canControl, CancellationToken cancellationToken);
+    ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request,
+        Func<bool> canControl, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("The session store does not support automatic chat naming.");
+    ValueTask<SessionWorkspaceEntry> SetAutomaticSessionNameAsync(HostRequest request, SessionWorkspaceEntry expected,
+        SessionName name, SessionNameSource source, string? prompt, Conversation.ConversationMessage? answer,
+        Func<bool> canControl, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("The session store does not support audited automatic names.");
     ValueTask<SessionWorkspaceEntry> RenameSessionAsync(HostRequest request, HostRevision expectedGeneration,
         long expectedMetadataRevision, SessionName name, Func<bool> canControl, CancellationToken cancellationToken);
     ValueTask<SessionPage<HostQuestionRecord>> ReadQuestionPageAsync(HostId<SessionIdentity> session, Guid? after, int limit, CancellationToken cancellationToken);

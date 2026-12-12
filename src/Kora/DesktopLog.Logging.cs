@@ -15,4 +15,8 @@ internal static partial class DesktopLog
 
     [LoggerMessage(303, LogLevel.Information, "Authoritative audit retention removed {Removed} records; due backlog {HasDueBacklog}; reference hold {ReferenceHeld}.")]
     public static partial void AuditRetentionCompleted(ILogger logger, int removed, bool hasDueBacklog, bool referenceHeld);
+
+    [LoggerMessage(304, LogLevel.Information, "Startup checkpoint {StartupPhase}: {PhaseMilliseconds} ms since preceding checkpoint; {SinceManagedEntryMilliseconds} ms since managed entry.")]
+    public static partial void StartupPhaseTiming(ILogger logger, StartupPhase startupPhase,
+        double phaseMilliseconds, double sinceManagedEntryMilliseconds);
 }

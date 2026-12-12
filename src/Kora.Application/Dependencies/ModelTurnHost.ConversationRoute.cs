@@ -1,11 +1,23 @@
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Core.Storage;
+using Kora.Application.Configuration;
 
 namespace Kora.Application.Dependencies;
 
 public sealed partial class ModelTurnHost : Kora.Application.Configuration.ISessionProviderModeSource
 {
+    bool ISessionProviderModeSource.CanAuthorizeHostedProcessing(HostId<SessionIdentity> session)
+    {
+        lock (policyGate)
+        {
+            if (policies.TryGetValue(session, out var policy)) { return seededPolicies.Contains(policy); }
+        }
+        return ((ISessionProviderModeSource)this).Observe(session)
+            is ModelProviderMode.LocalOnly or ModelProviderMode.LocalFirst or ModelProviderMode.HostedPreferred;
+    }
+
     /// <summary>
     /// The chat's seeded policy mode, otherwise the confirmed device mode it would be seeded with. A host without a
     /// composed or readable mode reports Unknown, which presentation treats as on-device only.
@@ -33,14 +45,12 @@ public sealed partial class ModelTurnHost : Kora.Application.Configuration.ISess
         session.Validate();
         if (providerModeConfiguration is null || providerProfileConfiguration is null || sessionProfiles is null)
         { return ConversationProviderRoute.Local; }
-        ModelProviderPolicy? policy;
-        lock (policyGate) { policy = policies.GetValueOrDefault(session); }
-        var mode = policy?.Mode ?? providerModeConfiguration.WithInitialMode((value, _) => value);
-        if (mode == ModelProviderMode.LocalOnly) { return ConversationProviderRoute.Local; }
-        if (mode == ModelProviderMode.LocalFirst) { return ConversationProviderRoute.LocalFirst; }
         var saved = await sessionProfiles.ReadProviderProfile(session, token).ConfigureAwait(false);
         if (saved.Held || !saved.Session.IsActive || saved.Session.SessionId != session)
         { return ConversationProviderRoute.Local; }
+        var mode = ((ISessionProviderModeSource)this).Observe(session, saved.HostedProcessing);
+        if (mode is ModelProviderMode.LocalOnly or ModelProviderMode.Unknown) { return ConversationProviderRoute.Local; }
+        if (mode == ModelProviderMode.LocalFirst) { return ConversationProviderRoute.LocalFirst; }
         var control = access.ControlRevision;
         var resolved = await providerProfileConfiguration.ResolveTurnAsync(() => Eligible(control), saved.Desired, token)
             .ConfigureAwait(false);

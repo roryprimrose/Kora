@@ -18,6 +18,7 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
     ScriptFileAccessService? fileAccess = null)
 {
     private readonly ScriptFileAccessService? fileAccessService = fileAccess;
+    private HostAuthorizationService Authorization => authorization;
     public async Task<ScriptRunReport> RunAsync(ScriptRunRequest run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -78,6 +79,11 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
 
     private async Task<ScriptAccessDecision> AskAsync(ScriptRunRequest run, HostActivity runActivity,
         Func<HostRequest, ScriptPermissionReview> create, CancellationToken cancellationToken)
+        => await AskCoreAsync(run, runActivity, create, null, cancellationToken).ConfigureAwait(false);
+
+    private async Task<ScriptAccessDecision> AskCoreAsync(ScriptRunRequest run, HostActivity runActivity,
+        Func<HostRequest, ScriptPermissionReview> create, Action<ScriptPermissionReview>? completed,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!run.Admitted()) { return ScriptAccessDecision.Denied; }
@@ -93,6 +99,7 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
             var presented = await run.Present(review, Admitted, cancellationToken).ConfigureAwait(false);
             var decision = await CompleteAsync(review, presented, cancellationToken).ConfigureAwait(false);
             if (decision == ScriptAccessDecision.Allowed && !Admitted()) { decision = ScriptAccessDecision.Denied; }
+            if (decision == ScriptAccessDecision.Allowed) { completed?.Invoke(review); }
             activity.Complete(decision switch
             {
                 ScriptAccessDecision.Allowed => HostOperationOutcome.Completed,
@@ -142,25 +149,38 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
 
     private sealed partial class Handler(ScriptRunWorkflow owner, ScriptRunRequest run, HostActivity activity) : IScriptRunHandler
     {
+        private sealed record ApprovedResourceReview(ScriptPermissionReview Approval, ScriptStaticReview Resources);
         private int reviewed;
+        private ApprovedResourceReview? approvedResources;
 
         public async Task<bool> ReviewAsync(ScriptStaticReview review, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(review);
             if (Interlocked.Exchange(ref reviewed, 1) != 0) { return false; }
-            var decision = await owner.AskAsync(run, activity,
-                request => ScriptPermissionReview.ForScript(request, run.Identity, run.Script, review), cancellationToken)
+            var decision = await owner.AskCoreAsync(run, activity,
+                request => ScriptPermissionReview.ForScript(request, run.Identity, run.Script, review),
+                accepted => Volatile.Write(ref approvedResources, new(accepted, review)), cancellationToken)
                 .ConfigureAwait(false);
             if (decision != ScriptAccessDecision.Allowed) { Volatile.Write(ref reviewed, 2); }
+            else { run.ExecutionAdmitted?.Invoke(); }
             return decision == ScriptAccessDecision.Allowed;
         }
 
-        public Task<ScriptAccessDecision> RequestAccessAsync(ScriptAccessRequest request, CancellationToken cancellationToken)
+        public async Task<ScriptAccessDecision> RequestAccessAsync(ScriptAccessRequest request, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(request);
-            return Volatile.Read(ref reviewed) != 1 ? Task.FromResult(ScriptAccessDecision.Denied)
-                : owner.AskAsync(run, activity, invocation => ScriptPermissionReview.ForAccess(invocation, run.Script.Name, request, run.Identity),
-                    cancellationToken);
+            if (Volatile.Read(ref reviewed) != 1 || !run.Admitted()) { return ScriptAccessDecision.Denied; }
+            if (Volatile.Read(ref approvedResources) is { } approved && approved.Resources.Resources.Contains(request))
+            {
+                using var coverage = HostActivity.BeginRoot(approved.Approval.Proposal.Request, HostActivityLayer.Application,
+                    HostOperation.Policy, [new ActivityLink(activity.Activity!.Context)]);
+                var covered = await owner.Authorization.TryUseFreshScriptCoverageAsync(approved.Approval, request, cancellationToken).ConfigureAwait(false);
+                coverage.Complete(covered == ScriptAccessDecision.Allowed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+                if (covered is { } decision) { return run.Admitted() ? decision : ScriptAccessDecision.Denied; }
+            }
+            return await owner.AskAsync(run, activity,
+                invocation => ScriptPermissionReview.ForAccess(invocation, run.Script.Name, request, run.Identity),
+                cancellationToken).ConfigureAwait(false);
         }
     }
 }

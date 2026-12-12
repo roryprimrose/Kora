@@ -333,7 +333,12 @@ Use one complete case-insensitive phrase below, optionally prefixed by the curre
 
 These routes open/activate the same singleton Settings window and select a named native tab, retaining unsaved state. Generic `open settings`, setup/readiness and voice recovery remain separate existing routes ([native controller](../src/Kora/SettingsWindowController.cs), [tab selection](../src/Kora/SettingsWindow.axaml.cs)).
 
-Navigation never chooses a microphone or endpoint, changes Windows defaults, starts listening/capture, grants permission, refreshes providers/network, saves a setting or confirms an action.
+Navigation never chooses a microphone or endpoint, changes Windows defaults, starts listening/capture, grants permission, saves a setting or confirms an action.
+Opening **Providers**, its service picker, or a session's model picker reads the
+cached AI service and model lists. Kora checks enabled services in the background
+every 15 minutes while private access and model settings allow it. Opening a menu
+does not refresh models, sign in, change a saved choice or send a model request.
+The provider cog retains **Refresh** for an explicit check.
 Calls is not manual-call activation; Responses does not restore retired/private content. Native visibility/lifetime observation remains authoritative ([navigation admission](../src/Kora.Application/ViewModels/MainViewModel.SettingsSectionNavigation.cs), [native tests](../tests/Kora.Windows.IntegrationTests/SettingsSectionNavigationTests.cs)).
 
 Malformed reserved section requests clarify in the transcript before model/question/approval routing. Pending questions, approvals and security previews are not answered or replaced.

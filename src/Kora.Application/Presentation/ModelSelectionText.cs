@@ -47,9 +47,24 @@ internal static partial class ModelSelectionText
 
     internal const string OnDeviceOnlyReason = "this session uses on-device models only";
 
-    // Seeded chats keep their mode, so a new chat is the reliable way to pick up a changed provider mode.
     internal const string OnlineServicesRecovery =
-        "To use online services, change the AI service mode at the top of Settings, Providers, then start a new session.";
+        "Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.";
+
+    internal const string HostedProcessingDisclosure =
+        "This chat will use an online service. Future sends may include earlier messages you wrote in this chat, "
+        + "including messages previously processed only on this device. Local-model answers and protected sources stay excluded. "
+        + "Changing the model sends nothing and leaves your app defaults unchanged.";
+
+    public static string HostedModelReview(SessionProviderProposal proposal)
+    {
+        var tuple = proposal.ResultingEffective
+            ?? throw new InvalidOperationException("An online processing review requires an exact available model.");
+        var model = proposal.Draft.Observation.For(tuple.Service).Models.Single(item => item.Id == tuple.Model);
+        return "This chat: " + SettingsText.Service(tuple.Service) + " · " + model.Label
+            + ". Effort: " + model.Reasoning.Single(item => item.Id == tuple.Reasoning).Label
+            + ". Context: " + model.Context.Single(item => item.Id == tuple.Context).Label + ". "
+            + HostedProcessingDisclosure;
+    }
 
     internal const string OnDeviceOnlyRecovery = "Choose an on-device model instead. " + OnlineServicesRecovery;
 
@@ -195,6 +210,8 @@ internal static partial class ModelSelectionText
     {
         if (draft.Saved.Held) { return "This session's last model change could not be confirmed. Inspect its saved choice in Sessions before changing it again. Nothing was retried."; }
         var service = draft.EffectiveService;
+        if (draft.Availability is ProviderSelectionAvailability.ServiceUnset or ProviderSelectionAvailability.NoSavedChoice)
+        { return "No model is selected for this session. Choose one from the model picker. Choosing a model doesn't send a message."; }
         if (draft.Availability != ProviderSelectionAvailability.Available)
         { return Unavailable("This session's model", service, draft.Availability); }
         // Inspection derives Effective from the same Available verdict.
@@ -220,9 +237,14 @@ internal static partial class ModelSelectionText
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 
-    private static string Describe(ProviderCatalogueModel model, ProviderProfileTuple tuple) =>
-        model.Label + " with " + model.Reasoning.Single(option => option.Id == tuple.Reasoning).Label
-        + " and " + model.Context.Single(option => option.Id == tuple.Context).Label;
+    private static string Describe(ProviderCatalogueModel model, ProviderProfileTuple tuple)
+    {
+        var reasoning = model.Reasoning.Single(option => option.Id == tuple.Reasoning);
+        var context = model.Context.Single(option => option.Id == tuple.Context);
+        var conversationSize = tuple.Service == ProviderService.Local && context.Id.Value is "bounded"
+            ? "limited by the app" : context.Label;
+        return model.Label + " with thinking level " + reasoning.Label + " and conversation size " + conversationSize;
+    }
 
     private static string Count(int count) => count == 1 ? "1 model" : count.ToString(CultureInfo.InvariantCulture) + " models";
 }

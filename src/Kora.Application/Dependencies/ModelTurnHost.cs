@@ -325,6 +325,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             token.ThrowIfCancellationRequested();
             if (!ConsumerAdmissionCurrent(turn))
             { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.HostAdmissionClosed, turn.Provenance); }
+            turn.ProviderStarted = true;
             var pending = RunMeasuredAdapterAsync(turn, token);
             try { reply = await pending.WaitAsync(token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -345,6 +346,24 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return Finish(ModelTurnOutcome.Denied, ModelTurnReason.ToolUseNotPermitted, turn.Provenance); }
         reason = await RevalidateContinuationAsync(turn, token).ConfigureAwait(false);
         if (reason != ModelTurnReason.None) { return Finish(ModelTurnOutcome.Denied, reason, turn.Provenance); }
+        if (turn.Context.SessionTitleNonce is not null && reply?.Outcome == ModelTurnOutcome.Succeeded
+            && reply.Response is { Answer: { } raw } response)
+        {
+            if (reply.ProposedSessionTitle is null && reply.TitleOutcome == Kora.Core.Conversation.ConversationTitleProposal.Outcome.NotRequested)
+            {
+                if (JsonSerializer.SerializeToUtf8Bytes(response).Length >
+                    (turn.Context.Constraints?.OutputUtf8Bytes ?? ModelToolProtocol.MaximumOutputUtf8Bytes))
+                { return Finish(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, turn.Provenance); }
+                var proposal = Kora.Core.Conversation.ConversationTitleProposal.Read(turn.Context, raw);
+                reply = reply with
+                {
+                    Response = response with { Answer = proposal.Answer },
+                    ProposedSessionTitle = proposal.Title, TitleOutcome = proposal.Status,
+                };
+            }
+            if (reply.TitleOutcome == Kora.Core.Conversation.ConversationTitleProposal.Outcome.Rejected)
+            { TitleRejected(logger, turn.Provenance.Turn.Value); }
+        }
         if (reply is null || reply.ReportedSelection != turn.Provenance.Selection || !Enum.IsDefined(reply.Outcome)
             || !Enum.IsDefined(reply.Reason)
             || reply.Outcome == ModelTurnOutcome.Succeeded && (!ValidResponse(reply.Response)
@@ -355,6 +374,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         return Finish(reply.Outcome, reply.Reason, turn.Provenance,
             reply.Outcome == ModelTurnOutcome.Succeeded ? reply.Response : null) with
         {
+            ProposedSessionTitle = reply.Outcome == ModelTurnOutcome.Succeeded && turn.Context.SessionTitleNonce is not null
+                ? reply.ProposedSessionTitle : null,
             Observations = reply.Outcome == ModelTurnOutcome.Succeeded && turn.RetainsLocalObservations
                 ? turn.SnapshotObservations() : null,
             SubmittedContext = reply.Outcome == ModelTurnOutcome.Succeeded ? turn.SubmittedContext : null,
@@ -365,7 +386,9 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     internal async ValueTask<CapabilityReply> InvokeToolAsync(ModelTurn turn, string id, string input,
         CancellationToken turnToken, CancellationToken token)
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(turnToken, token);
+        using var ownedIo = turn.EnterToolIo();
+        if (ownedIo is null) { return new(CapabilityOutcome.Denied, "model-turn-io-retired"); }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(turnToken, token, turn.ToolIoToken);
         linked.Token.ThrowIfCancellationRequested();
         if (turn.ResourceLineage?.Sources.Length == Kora.Core.Conversation.ConversationResourceLineage.MaximumSources
             && (string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
@@ -405,6 +428,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             return new(CapabilityOutcome.Denied, "mcp-capability-disabled");
         }
         var useRevision = capabilities?.Revision;
+        if (MaintenanceTools.FindExact(id) is not null || ProviderSettingsTools.FindExact(id) is not null)
+        { turn.ConsequentialToolDispatched = true; }
         turn.PublishExecutionStep?.Invoke(Kora.Core.Conversation.ConversationExecutionStep.ReadingObservation);
         async ValueTask<CapabilityReply> Invoke(CancellationToken toolToken) =>
             ScreenTools.FindExact(id) is not null
@@ -531,7 +556,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             || !observed.Session.IsActive || observed.Session.Generation != turn.SessionGeneration)
         { return ModelTurnReason.SessionNotAdmitted; }
         // Later preference edits affect later turns; only the captured tuple's live authority is revalidated.
-        return await providerProfileConfiguration.ValidateTurnAsync(profile, token).ConfigureAwait(false)
+        return await providerProfileConfiguration.ValidateTurnAsync(profile, token,
+            turn.CapturedModelBinding).ConfigureAwait(false)
             ? ModelTurnReason.None : ModelTurnReason.UnregisteredModel;
     }
 
@@ -694,7 +720,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         Task outstanding;
         lock (dispatchGate) { outstanding = quiescence?.Task ?? Task.CompletedTask; }
         await outstanding.ConfigureAwait(false);
-        await resources.WaitForQuiescenceAsync(CancellationToken.None).ConfigureAwait(false);
+        try { await resources.WaitForQuiescenceAsync(CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception exception) { failures.Add(exception); }
         lock (dispatchGate) { failures.AddRange(lateFailures); }
         if (!IsQuiescent)
         { failures.Add(new InvalidOperationException("The model runtime has not confirmed resource quiescence.")); }

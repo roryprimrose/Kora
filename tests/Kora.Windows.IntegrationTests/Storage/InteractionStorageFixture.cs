@@ -239,11 +239,22 @@ internal sealed class InteractionStorageFixture : IDisposable
     /// <summary>Returns the conversation table to its version 22 shape, keeping every row and its row identity.</summary>
     internal void RestoreLegacyConversationMessageSchema()
     {
+        RestoreLegacyProviderProfileSchema();
         Mutate("CREATE TABLE fixture_messages AS SELECT rowid AS fixture_rowid,* FROM conversation_messages; "
             + "DROP TABLE conversation_messages; " + HostInteractionSchema.ConversationSchema[1]
             + "; INSERT INTO conversation_messages(rowid,request_id,session_id,sequence,revision,payload,audit_sequence)"
             + " SELECT fixture_rowid,request_id,session_id,sequence,revision,payload,audit_sequence FROM fixture_messages;"
             + " DROP TABLE fixture_messages;");
+    }
+
+    internal void RestoreLegacyProviderProfileSchema()
+    {
+        if (Count("conversation_attempt_settlements") != 0 || Count("conversation_retry_links") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard retained retry authority."); }
+        Mutate("DROP TABLE conversation_attempt_settlements; DROP TABLE conversation_retry_links;");
+        Mutate("CREATE TABLE fixture_provider_profiles AS SELECT * FROM session_provider_profile; "
+            + "DROP TABLE session_provider_profile; " + HostInteractionSchema.SessionProviderProfileTable
+            + "; INSERT INTO session_provider_profile SELECT * FROM fixture_provider_profiles; DROP TABLE fixture_provider_profiles;");
     }
 
     internal void DropEmptyKoraEntrySchemaForLegacy()
@@ -285,12 +296,14 @@ internal sealed class InteractionStorageFixture : IDisposable
         internal DateTimeOffset Now { get; set; } = new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
         internal long MonotonicTicks { get; set; }
         internal bool UseFrozenTimers { get; set; }
+        internal Action<TimerCallback, object?, TimeSpan>? OnTimerCreated { get; set; }
         internal int SystemTimersCreated => Volatile.Read(ref systemTimersCreated);
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => MonotonicTicks;
         public override DateTimeOffset GetUtcNow() => Now;
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
+            OnTimerCreated?.Invoke(callback, state, dueTime);
             if (UseFrozenTimers) { return new FrozenTimer(); }
             Interlocked.Increment(ref systemTimersCreated);
             return base.CreateTimer(callback, state, dueTime, period);

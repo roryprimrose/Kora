@@ -75,13 +75,21 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
                 return new("Model not changed.", "The session changed since the readback. Nothing was changed.");
             }
             // The chat's provider mode may have changed since the readback; an online choice applies only while allowed.
-            if (!sessions!.ModeAllows(session, proposal.Desired))
+            if (!sessions!.ModeAllows(session, proposal.Desired, proposal.HostedProcessing))
             {
                 Retire(current);
                 return new("Model not changed.", "This session now uses on-device models only, so an online service can't be chosen for it."
                     + Unchanged);
             }
-            await sessions.Confirm(proposal, origin, () => eligible() && sessions.ModeAllows(session, proposal.Desired), token)
+            bool OriginalAllowed() => eligible()
+                && (!proposal.AuthorizesHostedProcessing || policy.CheckMutation(origin, callRevision, eligible) is null);
+            if (!OriginalAllowed())
+            {
+                Retire(current);
+                return new("Model not changed.", "Online processing couldn't be confirmed for this input channel. Review the model again when the call policy permits it.");
+            }
+            await sessions.Confirm(proposal, origin,
+                () => OriginalAllowed() && sessions.ModeAllows(session, proposal.Desired, proposal.HostedProcessing), token)
                 .ConfigureAwait(false);
             return new("Model changed.", current.Done);
         }
@@ -212,14 +220,16 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         var tuple = proposal.ResultingEffective;
         var resulting = tuple is null ? null : Describe(draft.Observation, tuple);
         // Only a reset can leave an online app default in an on-device-only chat; online picks are refused before readback.
-        var blocked = tuple is not null && draft.OnDeviceOnly && SessionProviderProfileConfigurationService.IsHosted(tuple.Service);
+        var blocked = !proposal.AuthorizesHostedProcessing && tuple is not null && draft.OnDeviceOnly
+            && SessionProviderProfileConfigurationService.IsHosted(tuple.Service);
         var question = reset
             ? "Use the app defaults for this session? " + (resulting is null ? "The app default isn't available right now."
                 : blocked ? "The app default, " + resulting + ", isn't available because " + ModelSelectionText.OnDeviceOnlyReason + "."
                 : "That is " + resulting + ".")
             : "Use " + resulting + " for this session?";
         pending = new(origin, proposal, null, resulting is null || blocked ? "This session now uses the app defaults." : "This session now uses " + resulting + ".");
-        return new("Confirm model change", question + ConfirmPrompt, true);
+        return new("Confirm model change", question
+            + (proposal.AuthorizesHostedProcessing ? " " + ModelSelectionText.HostedProcessingDisclosure : string.Empty) + ConfirmPrompt, true);
     }
 
     private (SessionProviderProposal? Proposal, ModelChangeOutcome? Outcome) PlanSession(SessionProviderDraft draft, ModelChangeCommand command)
@@ -230,7 +240,7 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
                 return (sessions!.Reset(draft), null);
             case ModelChangeKind.SessionService:
                 var service = command.Service!.Value;
-                var plan = sessions!.PlanPick(draft, new(service));
+                var plan = sessions!.PlanManualPick(draft, new(service));
                 return plan.Desired is { } desired ? (sessions.ReviewPick(draft, desired), null)
                     : (null, Refuse(ModelSelectionText.Unavailable(SettingsText.Service(service) + " for this session", service, plan.Availability)));
             case ModelChangeKind.SessionModel:
@@ -252,8 +262,8 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
     }
 
     /// <summary>
-    /// Resolves a spoken name across every listable service. An on-device-only chat considers only on-device matches and
-    /// explains why an online match can't be used; several matches present a numbered list instead of guessing.
+    /// Resolves a spoken name across listable services, including online choices needing explicit processing review.
+    /// Independent restrictions exclude online matches; several matches present a numbered list instead of guessing.
     /// </summary>
     private (SessionProviderProposal? Proposal, ModelChangeOutcome? Outcome) PlanModel(SessionProviderDraft draft, ModelChangeCommand command)
     {
@@ -264,7 +274,8 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
         var matches = candidates.Where(candidate => named.Any(model => ReferenceEquals(model, candidate.Model))).ToArray();
         if (matches.Length == 0)
         { return (null, Refuse("No available service offers " + command.Name + ". Say 'what AI services can I use' to hear what's available. Nothing was changed.")); }
-        var usable = draft.OnDeviceOnly ? matches.Where(candidate => candidate.Service == ProviderService.Local).ToArray() : matches;
+        var usable = draft.OnDeviceOnly && !draft.CanAuthorizeHostedProcessing
+            ? matches.Where(candidate => candidate.Service == ProviderService.Local).ToArray() : matches;
         if (usable.Length == 0)
         {
             return (null, Refuse(ModelSelectionText.Unavailable(matches.Length == 1 ? matches[0].Model.Label : command.Name!, matches[0].Service,
@@ -288,7 +299,7 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
             }
             reasoning = efforts[0].Id;
         }
-        var plan = sessions!.PlanPick(draft, new(service, model.Id, reasoning));
+        var plan = sessions!.PlanManualPick(draft, new(service, model.Id, reasoning));
         if (plan.Desired is { } desired) { return (sessions.ReviewPick(draft, desired), null); }
         return (null, Refuse(plan.Detail is not null
             ? model.Label + " needs a choice I won't make for you. Say 'use " + model.Label + " with "

@@ -14,4 +14,7 @@ public interface ICopilotConversationToolAdmission
     /// <returns>The admitted profile, or <c>null</c> when tools remain unavailable.</returns>
     /// <remarks>This read must not sign in, refresh execution credentials, send provider requests or enable a profile.</remarks>
     Task<ProviderProfileTuple?> ResolveAsync(WorkSessionAuthorization session, CancellationToken token);
+
+    /// <summary>Revalidates the host-issued captured context of an admitted turn, not a caller-supplied profile.</summary>
+    Task<bool> ValidateCapturedAsync(WorkSessionAuthorization session, ModelToolContext context, CancellationToken token);
 }

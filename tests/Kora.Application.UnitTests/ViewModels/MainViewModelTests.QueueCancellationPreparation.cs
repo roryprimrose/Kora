@@ -424,7 +424,8 @@ public sealed partial class MainViewModelTests
         f.Probe.Gate.SetResult();
         await busy;
         await f.RunAsync("help");
-        f.ViewModel.ResponseBody.Should().Contain(SessionQueueCancellationReviewCommand.Syntax);
+        f.ViewModel.ResponseBody.Should().Contain("open documentation").And.Contain("choose Commands")
+            .And.NotContain(SessionQueueCancellationReviewCommand.Syntax);
         f.ViewModel.Dispose();
         await f.ViewModel.ExecuteQueueCancellationPreparationAsync(QueuePreparationCommand, SecurityAuditInitiator.TypedCommand, false);
     }

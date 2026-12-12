@@ -924,6 +924,28 @@ Preserve event IDs, levels, templates, property names, exception parameters, and
 callers when reorganizing definitions. Security audit events must continue
 through the trusted typed audit path, not ordinary diagnostic messages.
 
+Desktop startup checkpoint diagnostics buffer fixed phase names and monotonic
+durations in memory until the existing host logger and retention-policy reads
+have completed. Event 304 reports milliseconds since the preceding checkpoint
+and since managed `Main` entry; its log timestamp is the later emission time.
+The checkpoints distinguish instance verification, ownership, file logging,
+store initialization, service composition and policy preparation without
+recording content, paths or identities. They do not measure process-to-`Main`
+time, window display or a rendered frame, and are not emitted if startup stops
+before the existing startup-log boundary.
+
+Voluntary Exit emits one typed terminal diagnostic for each invocation: event
+125 identifies the phase, actual rejected check or unconfirmed owner, outcome
+and exception type when Close was not dispatched; event 126 records
+`CloseDispatched`, not process exit or clean resource release. These events use
+the current trusted host correlation and contain no input, review bodies,
+paths or exception messages. Opaque native boolean/null preparation results
+remain `OwnerNotConfirmed`, not inferred user cancellation or unsaved text.
+The attempt's first actual failure is retained through final reporting;
+reentry and later attempts have independent evidence. Existing generic events
+101/102 remain compatible. Confirm actual process exit separately before
+replacing binaries.
+
 ## Test and dependency policies
 
 Tests that install process-wide activity listeners belong to the nonparallel

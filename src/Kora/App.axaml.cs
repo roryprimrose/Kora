@@ -532,6 +532,7 @@ public sealed partial class App : Avalonia.Application
                     return prepared;
                 });
             // Device changes seen before desktop ownership was ready are checked now.
+            StartProviderCatalogue(host);
             host.RetryDeferredMicrophoneRefresh();
             desktopLifetime = new(viewModel, () => desktop.Shutdown(),
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
@@ -567,6 +568,7 @@ public sealed partial class App : Avalonia.Application
 
     internal void DisposeDesktopControllers()
     {
+        UnbindProviderCatalogue();
         globalPushToTalk?.Dispose();
         GlobalPttQuiescence = globalPushToTalk?.Quiescence ?? GlobalPttQuiescence;
         globalPushToTalk = null;

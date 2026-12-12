@@ -50,6 +50,11 @@ public sealed partial class ModelTurnHostTests
         (await invocation.InvokeAsync("""{"unknown":true}""", Token)).Outcome.Should().Be(CapabilityOutcome.Denied);
         (await invocation.InvokeAsync("""{"address":"https://example.com/"}""", Token)).Outcome.Should().Be(CapabilityOutcome.Succeeded);
         (await invocation.InvokeAsync("""{"address":"https://example.com/"}""", Token)).Outcome.Should().Be(CapabilityOutcome.Denied);
+        await invocation.JoinAsync();
+        (await invocation.ValidateAsync(Token)).Should().BeTrue();
+        using var joinedBeforeUse = tool.Bind(turn, () => true, _ => Task.CompletedTask);
+        await joinedBeforeUse.JoinAsync();
+        (await joinedBeforeUse.InvokeAsync("""{"address":"https://example.com/"}""", Token)).Outcome.Should().Be(CapabilityOutcome.Denied);
         store.Revoke();
         (await invocation.ValidateAsync(Token)).Should().BeFalse();
         invocation.Dispose();

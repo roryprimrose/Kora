@@ -238,6 +238,7 @@ public sealed partial class ResponseWindow : Window
         placementLifetime.Dispose();
         viewModel.RetireCurrentResponseSpeech();
         sessionPushToTalk.Dispose();
+        SessionWorkspace.FindControl<PresenceBorder>("SessionComposerBorder")!.Dispose();
         viewModel.RetireWebResultDetails();
         responseTimeoutTimer.Stop();
         responseInactivity.Stop();

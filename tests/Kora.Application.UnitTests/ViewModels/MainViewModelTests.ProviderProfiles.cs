@@ -9,8 +9,293 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task FailedExplicitRefreshKeepsTheLastCurrentCachedModelListAndSavedChoices()
+    {
+        var source = new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileCatalogue
+        { Status = ProviderCatalogueStatus.Current, OnlyService = ProviderService.Local };
+        var time = new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileTime();
+        await using var cache = new ProviderCatalogueRefreshService(source, time,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ProviderCatalogueRefreshService>.Instance);
+        cache.BindAdmission(static () => new(true, new(true, false)), static _ => true);
+        var f = new Fixture(enableProviderProfiles: true, providerProfileCatalogue: cache);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        await main.InitializeAsync();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.Changed += (_, _) => { if (cache.Get().Generation >= 1) { ready.TrySetResult(); } };
+        await cache.StartAsync(TestContext.Current.CancellationToken);
+        await ready.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        source.BeforeObservation = () => throw new IOException("Synthetic private metadata failure");
+        await main.RefreshProviderProfileCommand.ExecuteAsync();
+        main.ProviderModelGroups.SelectMany(group => group.Rows).Should().NotBeEmpty();
+        f.AppProviderConfiguration!.Get().ConfigurationAvailable.Should().BeTrue();
+        main.ResponseTitle.Should().Be("App provider configuration not confirmed.");
+        main.ResponseBody.Should().NotContain("Synthetic private");
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AnAlreadyCapturedCatalogueEventCannotReadSavedChoicesAfterItsLifecycleWasUnbound()
+    {
+        var source = new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileCatalogue
+        { Status = ProviderCatalogueStatus.Current, OnlyService = ProviderService.Local };
+        var time = new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileTime();
+        await using var cache = new ProviderCatalogueRefreshService(source, time,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ProviderCatalogueRefreshService>.Instance);
+        cache.BindAdmission(static () => new(true, new(true, false)), static _ => true);
+        var f = new Fixture(enableProviderProfiles: true, providerProfileCatalogue: cache);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        await main.InitializeAsync();
+        var reads = 0;
+        f.ProfilePreferences.AfterRead = () => reads++;
+        cache.Changed += (_, _) => main.UnbindProviderCatalogueLifecycle();
+        main.BindProviderCatalogueLifecycle(cache);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.Changed += (_, _) => { if (cache.Get().Generation >= 1) { ready.TrySetResult(); } };
+        await cache.StartAsync(TestContext.Current.CancellationToken);
+        await ready.Task.WaitAsync(TestContext.Current.CancellationToken);
+        main.ProviderCatalogueGeneration.Should().Be(0);
+        f.AppProviderConfiguration!.CachedDisplay.Should().BeNull();
+        reads.Should().Be(0);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
     [Theory]
-    [InlineData("unset", "No AI service is selected. Choose a service in Settings > Providers. Built-in commands still work without a model.")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlineDefaultDoesNotInventAConfirmedModeWhenItsPreferenceOwnerHasNotBeenPrepared(bool modeOwner)
+    {
+        var f = new Fixture(enableProviderProfiles: true, enableProviderModeConfiguration: modeOwner);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        main.ProviderDefaultPolicyStatus.Should().BeEmpty();
+        f.ProfilePreferences.Value = new(ProviderService.Copilot, []);
+        await main.InitializeAsync();
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        main.ProviderDefaultPolicyStatus.Should().BeEmpty();
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(ProviderService.Local, false)]
+    [InlineData(ProviderService.Unset, false)]
+    [InlineData(ProviderService.Copilot, true)]
+    [InlineData(ProviderService.Claude, true)]
+    [InlineData(ProviderService.Codex, true)]
+    public async Task AnOnlineAppDefaultNeverClaimsToLiftOnDeviceOnlyPolicyForNewOrExistingChats(ProviderService service, bool warning)
+    {
+        var f = new Fixture(enableProviderProfiles: true, enableProviderModeConfiguration: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfilePreferences.Value = new(service, []);
+        f.ProviderPreferences.Save(Kora.Core.Dependencies.ModelProviderMode.LocalOnly);
+        await main.InitializeAsync();
+        await main.PrepareProviderModeAsync(static () => true, TestContext.Current.CancellationToken);
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        if (warning)
+        {
+            main.ProviderDefaultPolicyStatus.Should().Contain("doesn't change the On-device only mode")
+                .And.Contain("Existing chats keep their own processing permissions");
+        }
+        else { main.ProviderDefaultPolicyStatus.Should().BeEmpty(); }
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("missing")]
+    [InlineData("private")]
+    [InlineData("disabled")]
+    [InlineData("disposed")]
+    [InlineData("hidden")]
+    [InlineData("unproven")]
+    public async Task Native_chat_thinking_preparation_uses_only_the_current_visible_proven_definition(string boundary)
+    {
+        await using var native = new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture();
+        native.PrepareLegacyThinking();
+        var f = new Fixture(enableProviderProfiles: boundary is not "missing", providerProfileCatalogue: native.Catalogue,
+            legacyProviderUpgrade: boundary is "unproven" ? null : native.UpgradeLegacy);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfilePreferences.Value = native.Preferences.Value;
+        await main.InitializeAsync();
+        main.LocalModelsEnabled = boundary is not "disabled";
+        await main.PreferenceUpdate;
+        if (boundary is "private") { main.BindCallOwnershipGate(static () => false); }
+        if (boundary is "disposed") { await main.DisposeAsync(); }
+        using var root = Kora.Core.Diagnostics.HostActivity.BeginRoot(
+            Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.LocalUi),
+            Kora.Core.Diagnostics.HostActivityLayer.Desktop, Kora.Core.Diagnostics.HostOperation.Request);
+        if (boundary is "hidden")
+        {
+            await main.Invoking(value => value.UpgradeLegacyChatThinkingAsync(static () => false, TestContext.Current.CancellationToken))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        else
+        {
+            (await main.UpgradeLegacyChatThinkingAsync(static () => true, TestContext.Current.CancellationToken))
+                .Should().Be(boundary is "current");
+        }
+        f.ProfilePreferences.Writes.Should().Be(boundary is "current" ? 1 : 0);
+        f.ProfilePreferences.Value!.For(ProviderService.Local)!.Reasoning.Value.Should().Be(boundary is "current" ? "default" : "off");
+        if (boundary is "current") { f.AppProviderConfiguration!.Get().ConfigurationAvailable.Should().BeTrue(); }
+    }
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("saved-model")]
+    [InlineData("unset")]
+    [InlineData("failed-read")]
+    [InlineData("retired-read")]
+    [InlineData("disposed")]
+    public async Task Cached_provider_updates_only_publish_current_confirmed_choices_and_suppress_retired_feedback(string boundary)
+    {
+        var source = new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileCatalogue
+        { Status = ProviderCatalogueStatus.Current, OnlyService = ProviderService.Local };
+        var time = new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileTime();
+        await using var cache = new ProviderCatalogueRefreshService(source, time,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ProviderCatalogueRefreshService>.Instance);
+        cache.BindAdmission(static () => new(true, new(true, false)), static _ => true);
+        var f = new Fixture(enableProviderProfiles: true, providerProfileCatalogue: cache);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        await main.InitializeAsync();
+        main.ProviderCatalogueGeneration.Should().Be(0);
+        main.IsProviderCataloguePreparationAvailable.Should().BeTrue();
+        main.BindProviderCatalogueLifecycle(cache);
+        main.Invoking(value => value.BindProviderCatalogueLifecycle(cache)).Should().Throw<InvalidOperationException>();
+        main.ProviderSelectedServiceStatus.Should().Contain("loading in the background");
+        f.ProfilePreferences.Value = new(ProviderService.Local, []);
+        if (boundary is "saved-model")
+        { f.ProfilePreferences.Value = new(ProviderService.Local, [new(ProviderService.Local, new("account"), new(1),
+            new("exact-model"), new("managed-effort"), new("managed-window"))]); }
+        if (boundary is "unset") { f.ProfilePreferences.Value = new(ProviderService.Unset, []); }
+        if (boundary is "failed-read" or "disposed")
+        { f.ProfilePreferences.LoadFailure = new IOException("Synthetic private preference diagnostic"); }
+        if (boundary is "retired-read")
+        { f.ProfilePreferences.AfterRead = () => f.AppProviderConfiguration!.HoldUnavailable(); }
+        if (boundary is "disposed") { f.Dispatcher.DeferPosts = true; }
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.Changed += (_, _) => { if (cache.Get().Generation >= 1) { ready.TrySetResult(); } };
+        await cache.StartAsync(TestContext.Current.CancellationToken);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        if (boundary is "disposed")
+        {
+            await main.DisposeAsync();
+            var before = (main.ResponseTitle, main.ResponseBody);
+            f.Dispatcher.FlushPosts();
+            (main.ResponseTitle, main.ResponseBody).Should().Be(before);
+        }
+        else if (boundary is "failed-read")
+        {
+            main.ResponseTitle.Should().Be("Saved model choices couldn't be read.");
+            main.ResponseBody.Should().Contain("Settings > Providers").And.NotContain("Synthetic private");
+            f.AppProviderConfiguration!.CachedDisplay.Should().BeNull();
+        }
+        else if (boundary is "retired-read") { f.AppProviderConfiguration!.CachedDisplay.Should().BeNull(); }
+        else
+        {
+            main.ProviderCatalogueGeneration.Should().Be(1);
+            main.IsProviderCataloguePreparationAvailable.Should().BeTrue();
+            f.AppProviderConfiguration!.CachedDisplay!.App.Service.Should().Be(boundary is "unset" ? ProviderService.Unset : ProviderService.Local);
+            main.ProviderProfileModels.Count.Should().Be(boundary is "unset" ? 0 : 1);
+            main.ProviderModelGroups.Should().HaveCount(4);
+            if (boundary is "saved-model") { main.SelectedProviderProfileModel!.Id.Value.Should().Be("exact-model"); }
+            else { main.SelectedProviderProfileModel.Should().BeNull(); }
+            main.ProviderSelectedServiceStatus.Should().Contain("every 15 minutes");
+            if (boundary is "current")
+            {
+                await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+                source.BeforeObservation = () => throw new IOException("Synthetic bounded refresh failure");
+                using var root = Kora.Core.Diagnostics.HostActivity.BeginRoot(
+                    Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.LocalUi),
+                    Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
+                await cache.Invoking(value => value.RefreshAsync(ProviderService.Local, static () => true, TestContext.Current.CancellationToken))
+                    .Should().ThrowAsync<IOException>();
+                main.ProviderSelectedServiceStatus.Should().Contain("couldn't be refreshed");
+            }
+            main.UnbindProviderCatalogueLifecycle();
+            main.ProviderCatalogueGeneration.Should().Be(0);
+            main.UnbindProviderCatalogueLifecycle();
+        }
+        f.ProfilePreferences.Writes.Should().Be(0);
+        source.Calls.Should().Be(boundary is "current" ? 2 : 1);
+    }
+
+    [Fact]
+    public async Task InitialProviderPickerLoadsSignedInCopilotWhenItsPresentationRequestsItWithoutChangingChoices()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfileCatalogue.OnlyService = ProviderService.Copilot;
+        await main.InitializeAsync();
+        main.PublishCopilotAccount(true, "Signed in.");
+        main.HostedModelsEnabled = true;
+        await main.PreferenceUpdate;
+
+        main.ProviderServiceChoices.Should().BeEmpty();
+        main.ProviderSelectedServiceStatus.Should().Be("AI services haven't been loaded in this window. "
+            + "Open Providers or a session's model picker to load them. To check again, "
+            + "choose Refresh from this setting's actions menu (the gear icon on the right). Loading won't change your saved choices.");
+        f.ProfileCatalogue.Calls.Should().Be(0);
+        f.ProfilePreferences.Writes.Should().Be(0);
+
+        await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi,
+            () => main.PrepareProviderProfileAsync(static () => true));
+        f.ProfilePreferences.Writes.Should().Be(0);
+        f.ProfileCatalogue.Refreshes.Should().BeEmpty("opening observes the current catalogue; the cog retains forced refresh");
+        main.SelectedProviderServiceChoice = main.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
+        await main.SaveProviderServiceCommand.ExecuteAsync();
+        main.ProviderProfileModels.Should().ContainSingle();
+        var model = main.ProviderProfileModels[0];
+        main.SelectedProviderProfileModel = model;
+        main.SelectedProviderReasoning = model.Reasoning[0];
+        main.SelectedProviderContext = model.Context[0];
+        await main.ApplyProviderProfileCommand.ExecuteAsync();
+
+        main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Copilot);
+        main.ProviderSelectedServiceStatus.Should().Be("1 model available.");
+        f.ProfilePreferences.Value!.Service.Should().Be(ProviderService.Copilot);
+        f.ProfilePreferences.Value.For(ProviderService.Copilot)!.Model.Should().Be(model.Id);
+        f.ProfilePreferences.Writes.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ProviderPreparationDiscardsLateObservationAfterItsNativePresentationCloses()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        await main.InitializeAsync();
+        var before = (main.ResponseTitle, main.ResponseBody);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.ProfileCatalogue.BeforeObservation = async () =>
+        {
+            entered.TrySetResult();
+            await release.Task;
+        };
+        var shown = true;
+        var preparing = Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi,
+            () => main.PrepareProviderProfileAsync(() => shown));
+        await entered.Task.WaitAsync(TestContext.Current.CancellationToken);
+        shown = false;
+        release.SetResult();
+
+        await preparing;
+
+        main.ProviderServiceChoices.Should().BeEmpty();
+        f.ProfilePreferences.Writes.Should().Be(0);
+        (main.ResponseTitle, main.ResponseBody).Should().Be(before, "a closed picker must not publish a late failure card");
+    }
+
+    [Theory]
+    [InlineData("unset", "No AI service is selected. Choose a model below to set its service and model together. Built-in commands still work without a model.")]
     [InlineData("missing", "Kora couldn't confirm that Ollama is installed on this PC. Install Ollama, then choose Refresh")]
     [InlineData("auth", "Sign in to Claude under Accounts above to see its models.")]
     [InlineData("current", "1 model available.")]
@@ -44,7 +329,7 @@ public sealed partial class MainViewModelTests
         var missing = new Fixture();
         missing.ViewModel.CanReviewProviderSuggestion.Should().BeFalse();
         missing.ViewModel.ProviderSuggestionStatus.Should().Contain("No current AI service suggestion");
-        missing.ViewModel.ProviderSelectedServiceStatus.Should().Be("No AI service is selected. Choose a service in Settings > Providers. Built-in commands still work without a model.");
+        missing.ViewModel.ProviderSelectedServiceStatus.Should().Be("No AI service is selected. Choose a model below to set its service and model together. Built-in commands still work without a model.");
         var f = new Fixture(enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
         if (changedAccount)
@@ -415,6 +700,7 @@ public sealed partial class MainViewModelTests
         var missing = new Fixture();
         missing.ViewModel.ProviderServiceChoices.Should().BeEmpty();
         missing.ViewModel.ProviderProfileModels.Should().BeEmpty();
+        missing.ViewModel.SelectedProviderProfileModel.Should().BeNull();
         missing.ViewModel.ProviderReasoningChoices.Should().BeEmpty();
         missing.ViewModel.ProviderContextChoices.Should().BeEmpty();
         missing.ViewModel.ProviderProfileDraftStatus.Should().BeEmpty("no model is chosen, so nothing is waiting to save");

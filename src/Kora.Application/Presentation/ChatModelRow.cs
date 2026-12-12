@@ -1,4 +1,5 @@
 using Kora.Core.Providers;
+using Kora.Application.Configuration;
 
 namespace Kora.Application.Presentation;
 
@@ -11,9 +12,16 @@ public sealed record ChatModelRow(ProviderService Service, ProviderCatalogueMode
     string Badges, bool IsCurrent, bool Enabled, bool IsPinned = false, ProviderChoiceId? PinnedId = null, bool CanPin = false,
     string? Unavailable = null)
 {
+    /// <summary>Settings display provenance only; activation revalidates it through the app configuration owner.</summary>
+    public ProviderSelectionSnapshot? SettingsSnapshot { get; init; }
+
     /// <summary>The exact model ID a pin toggle changes; null for an app-default row.</summary>
     public ProviderChoiceId? PinTarget => Model?.Id ?? PinnedId;
-    public string PinLabel => (IsPinned ? "Unpin " : "Pin ") + Label;
+    public bool SameIdentity(ChatModelRow other) => Service == other.Service && PinTarget == other.PinTarget
+        && Model?.Binding == other.Model?.Binding
+        && SettingsSnapshot?.Observation.For(Service).Account == other.SettingsSnapshot?.Observation.For(other.Service).Account;
+    public string PinLabel => (IsPinned ? "Unpin " : "Pin ") + Label
+        + (SettingsSnapshot is null ? string.Empty : " on " + SettingsText.Service(Service));
 
     /// <summary>
     /// The row's accessible name: everything the row shows (label, badges such as cost, Current or Unavailable, and the

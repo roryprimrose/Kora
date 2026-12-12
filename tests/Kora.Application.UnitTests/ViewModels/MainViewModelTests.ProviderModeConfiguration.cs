@@ -12,6 +12,64 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ModelProviderMode.HostedPreferred)]
+    public async Task CurrentProvidersPresentationPreparesStaticModesAndRetiredChoicesWithoutProviderIo(ModelProviderMode? saved)
+    {
+        var f = new Fixture(enableProviderModeConfiguration: true, enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        if (saved is { } mode) { f.ProviderPreferences.Save(mode); }
+        await main.InitializeAsync();
+        main.NeedsProviderModePreparation.Should().BeTrue();
+        await main.PrepareProviderModeAsync(static () => true, TestContext.Current.CancellationToken);
+        main.NeedsProviderModePreparation.Should().BeFalse();
+        main.ProviderModeChoices.Select(choice => choice.Mode).Should().Equal(ModelProviderModePreference.Choices);
+        main.SelectedProviderModeChoice!.Mode.Should().Be(saved ?? ModelProviderModePreference.Default);
+        var retired = main.SelectedProviderModeChoice;
+        await f.RunAsync("set settings.providers.default-mode to LocalFirst");
+        main.NeedsProviderModePreparation.Should().BeTrue();
+        await main.PrepareProviderModeAsync(static () => false, TestContext.Current.CancellationToken);
+        main.ProviderModeChoices.Should().BeEmpty("a hidden view cannot issue native choices");
+        await main.PrepareProviderModeAsync(static () => true, TestContext.Current.CancellationToken);
+        main.SelectedProviderModeChoice!.Mode.Should().Be(ModelProviderMode.LocalFirst);
+        main.SelectedProviderModeChoice.Should().NotBeSameAs(retired);
+        f.ProfileCatalogue.Calls.Should().Be(0);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("visible")]
+    [InlineData("hidden")]
+    [InlineData("disposed")]
+    public async Task ProviderModeReadFailureDoesNotSaveOrPublishFeedbackToARetiredView(string phase)
+    {
+        var f = new Fixture(enableProviderModeConfiguration: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        await main.InitializeAsync();
+        var visible = true;
+        var before = main.ResponseBody;
+        f.ProviderPreferences.BeforeLoad = () =>
+        {
+            if (phase is "hidden") { visible = false; }
+            if (phase is "disposed") { main.Dispose(); }
+        };
+        f.ProviderPreferences.LoadException = new IOException("Synthetic preference read failure");
+
+        await main.PrepareProviderModeAsync(() => visible, TestContext.Current.CancellationToken);
+
+        main.ProviderModeChoices.Should().BeEmpty();
+        f.ProviderPreferences.Mode.Should().BeNull();
+        if (phase is "visible")
+        {
+            main.ResponseTitle.Should().Be("AI service mode couldn't be read.");
+            main.ResponseBody.Should().NotContain("Synthetic");
+        }
+        else { main.ResponseBody.Should().Be(before); }
+    }
+
     [Fact]
     public async Task NativeTypedAndActivatedProviderSettingsSharePersistenceWithoutDispatch()
     {
@@ -68,7 +126,12 @@ public sealed partial class MainViewModelTests
         public Exception? LoadException { get; set; }
         public Exception? SaveException { get; set; }
         public Action? BeforeSave { get; set; }
-        public ModelProviderMode? Load() => LoadException is { } exception ? throw exception : Pending ? throw new InvalidDataException() : Mode;
+        public Action? BeforeLoad { get; set; }
+        public ModelProviderMode? Load()
+        {
+            BeforeLoad?.Invoke();
+            return LoadException is { } exception ? throw exception : Pending ? throw new InvalidDataException() : Mode;
+        }
         public ModelProviderMode? ReadBack() => Mode;
         public void BeginWrite() => Pending = true;
         public void Save(ModelProviderMode mode)
@@ -231,8 +294,8 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. I read AI service preferences when I first need them, for example when a session starts, "
             + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from the actions menu beside the "
             + "Providers heading (the gear icon at the top right of this page).");
-        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. I check your AI services only when you ask, because checking reads "
-            + "Ollama on this PC and your signed-in AI accounts. To check them now, choose Refresh from this setting's actions menu (the gear icon on the right).");
+        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. I check your AI services when you open Providers or a session's model picker, because checking reads "
+            + "Ollama on this PC and your signed-in AI accounts. To check them again, choose Refresh from this setting's actions menu (the gear icon on the right).");
     }
 
     [Fact]

@@ -1,4 +1,5 @@
-﻿using System.Runtime.ExceptionServices;
+﻿using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -55,6 +56,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        var startupStarted = Stopwatch.GetTimestamp();
+        var startupTimings = new StartupPhaseTimings(startupStarted);
         HostActivity.ConfigureW3C();
         if (args.Contains("--exit", StringComparer.Ordinal))
         {
@@ -84,7 +87,9 @@ internal static class Program
         WindowsInstanceCoordinator coordinator;
         try
         {
+            startupTimings.Mark(StartupPhase.ManagedEntryPreparation);
             coordinator = new WindowsInstanceCoordinator(ownershipBridge);
+            startupTimings.Mark(StartupPhase.InstanceVerification);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -101,6 +106,7 @@ internal static class Program
             using (coordinator)
             {
                 var disposition = coordinator.Enter();
+                startupTimings.Mark(StartupPhase.OwnershipAdmission);
                 if (disposition != InstanceStartupDisposition.Owner)
                 {
                     if (disposition == InstanceStartupDisposition.Denied)
@@ -120,7 +126,9 @@ internal static class Program
                             Environment.GetEnvironmentVariable("KORA_PRESENCE_TIMING"), Console.Out);
                         var paths = new ApplicationDataPaths(coordinator.BuildIdentity.IsDebug);
                         var fileHealth = new FileEvidenceHealth();
+                        startupTimings.Mark(StartupPhase.OwnerPreparation);
                         var fileLogger = DailyFileLoggerFactory.Create(paths, fileHealth);
+                        startupTimings.Mark(StartupPhase.FileLoggerCreation);
                         Log.Logger = fileLogger;
                         var services = new ServiceCollection();
                         ConfigureServices(services, paths, fileLogger, fileHealth, ownershipBridge, coordinator,
@@ -131,11 +139,14 @@ internal static class Program
                             static () => new WindowsPowerShellSetupService(),
                             static () => new WindowsOllamaSetupService(),
 #endif
-                            settingOverrides);
+                            settingOverrides, startupTimings);
+                        startupTimings.Mark(StartupPhase.ServiceRegistration);
                         provider = services.BuildServiceProvider();
+                        startupTimings.Mark(StartupPhase.ServiceProviderConstruction);
                         App.Services = provider;
                         App.AppliesStartupPresentation = ManualStartupPresentationController.AppliesToLaunch(args);
                         var startupLogger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Kora.Desktop");
+                        startupTimings.Mark(StartupPhase.LoggerFactoryInitialization);
                         using (var startup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
                             HostActivityLayer.Desktop, HostOperation.Startup))
                         {
@@ -146,6 +157,7 @@ internal static class Program
                                 auditConfiguration.HoldUnavailable();
                                 throw new AuditRetentionUnavailableException(exception);
                             }
+                            startupTimings.Mark(StartupPhase.AuditRetentionPreparation);
                             var diagnosticConfiguration = provider.GetRequiredService<DiagnosticRetentionConfigurationService>();
 #if DEBUG
                             if (coordinator.RecoveredDebugOwner)
@@ -164,7 +176,9 @@ internal static class Program
                                 diagnosticConfiguration.HoldUnavailable();
                                 DesktopLog.Error(startupLogger, exception, "Reading SQLite diagnostic retention before startup evidence");
                             }
+                            startupTimings.Mark(StartupPhase.DiagnosticRetentionPreparation);
                             DesktopLog.Information(startupLogger, "Starting Kora desktop host");
+                            startupTimings.WriteTo(startupLogger);
                             Task.Run(() => provider.GetRequiredService<DurableHostRecovery>()
                                 .RecoverAsync(CancellationToken.None)).GetAwaiter().GetResult();
                             provider.GetRequiredService<SessionRetentionConfigurationService>().Observe();
@@ -286,6 +300,7 @@ internal static class Program
         using var shutdown = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Recovery);
         try
         {
+            await provider.GetRequiredService<ProviderCatalogueRefreshService>().StopAsync(CancellationToken.None).ConfigureAwait(false);
 #pragma warning disable VSTHRD003 // Join the desktop owner's thread-pool preference reads after its synchronous privacy revocation.
             await App.DetailPreferenceQuiescence.ConfigureAwait(false);
             await App.GlobalPttQuiescence.ConfigureAwait(false);
@@ -310,7 +325,8 @@ internal static class Program
         IInstanceLifecycleController coordinator,
         Func<WindowsPowerShellSetupService> createPowerShellSetup,
         Func<ILocalModelSetup> createLocalModelSetup,
-        SettingOverrideArguments? settingOverrides = null)
+        SettingOverrideArguments? settingOverrides = null,
+        StartupPhaseTimings? startupTimings = null)
     {
         ArgumentNullException.ThrowIfNull(createPowerShellSetup);
         ArgumentNullException.ThrowIfNull(createLocalModelSetup);
@@ -328,8 +344,10 @@ internal static class Program
             try { evidence.Initialize(); return evidence; }
             catch { evidence.Dispose(); throw; }
         });
+        startupTimings?.Mark(StartupPhase.ServicePreferences);
         var tasks = new WindowsSqliteHostTaskStore(paths);
         Task.Run(() => tasks.InitializeAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
+        startupTimings?.Mark(StartupPhase.TaskStoreInitialization);
         var interactions = new WindowsSqliteHostInteractionStore(paths, tasks, auditPolicy: auditPolicy, sessionRetentionPolicy: sessionPolicy);
         var sessionPermissionDefaults = new SessionPermissionDefaultPreferences(paths);
         _ = sessionPermissionDefaults.Load();
@@ -337,6 +355,7 @@ internal static class Program
         services.AddSingleton(sessionPermissionDefaults);
         services.AddSingleton(new LocalModelReplySizePreferences(paths));
         Task.Run(() => interactions.InitializeAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
+        startupTimings?.Mark(StartupPhase.InteractionStoreInitialization);
         services.AddLogging(builder =>
         {
             builder.ClearProviders();

@@ -15,6 +15,8 @@ public sealed partial class MainViewModel
     private readonly ModelPickerSections providerModelSections = new();
     private string providerModelSearch = string.Empty;
     private string? providerModelPinStatus;
+    private ProviderSelectionSnapshot? providerModelDraftSnapshot;
+    private string? providerModelSelectionError;
 
     internal PinnedModelService? PinnedModels => pinnedModels;
     public AsyncCommand ResetPinnedModelsCommand { get; }
@@ -37,16 +39,15 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Settings > Providers model picker for the selected service; choosing a row fills the unsaved complete-tuple draft.</summary>
+    /// <summary>All cached services and global pins. Browsing never changes an app default.</summary>
     public IReadOnlyList<ChatModelGroup> ProviderModelGroups
     {
         get
         {
-            if (SelectedProviderServiceChoice is not { Service: not ProviderService.Unset } choice) { return []; }
-            var group = ChatModelPicker.ServiceGroup(choice.Service, ProviderProfileModels, providerProfileConfiguration!.SavedModelFor(choice)?.Id,
-                SelectedProviderProfileModel?.Id, providerModelSearch, pinnedModels?.Current, providerModelSections);
-            // The service status above already explains an empty list; an empty heading would add nothing.
-            return group.Rows.Count == 0 ? [] : [group];
+            if (providerProfileConfiguration?.Display is not { } snapshot) { return []; }
+            return ChatModelPicker.SettingsGroups(snapshot, providerModelSearch, pinnedModels?.Current, providerModelSections,
+                providerProfileConfiguration.CatalogueRefresh?.Get(),
+                CanObserveChatModelExecution ? ObserveChatModelExecution() : null);
         }
     }
 
@@ -59,15 +60,25 @@ public sealed partial class MainViewModel
     /// offers it, otherwise takes the only option or the service's provider default. A control with neither stays
     /// unselected for the user to choose. Nothing is saved here; the row's caller saves a complete choice.
     /// </summary>
-    internal void SelectProviderModel(ChatModelRow row)
+    internal bool SelectProviderModel(ChatModelRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (!CanChangeProviderProfile || row.Model is not { } model || !ProviderProfileModels.Any(item => ReferenceEquals(item, model))) { return; }
-        // Settings lists models only from a current catalogue, which exists only after a completed inspection populated Desired.
-        var saved = providerProfileConfiguration!.Get().Desired!.For(row.Service);
+        if (!CanChangeProviderProfile || !row.Enabled || row.Model is not { } model || row.SettingsSnapshot is not { } snapshot
+            || providerProfileConfiguration!.Choices.SingleOrDefault(choice => choice.Service == row.Service) is not { } service
+            || !CanObserveChatModelExecution || (row.Service == ProviderService.Local ? !LocalModelsEnabled : !HostedModelsEnabled))
+        {
+            providerModelSelectionError = "This model choice can't be confirmed. Choose an available model from the current list; your saved default is unchanged.";
+            OnPropertyChanged(nameof(ProviderProfileDraftStatus));
+            return false;
+        }
+        providerModelSelectionError = null;
+        SelectedProviderServiceChoice = service;
+        providerModelDraftSnapshot = snapshot;
+        var saved = snapshot.App.For(row.Service);
         SelectedProviderProfileModel = model;
         SelectedProviderReasoning = ProviderProfileRules.Prefill(model.Reasoning, saved?.Reasoning);
         SelectedProviderContext = ProviderProfileRules.Prefill(model.Context, saved?.Context);
+        return true;
     }
 
     internal void ToggleProviderModelPin(ChatModelRow row)

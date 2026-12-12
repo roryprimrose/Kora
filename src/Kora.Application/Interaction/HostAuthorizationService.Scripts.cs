@@ -9,6 +9,29 @@ namespace Kora.Application.Interaction;
 
 public sealed partial class HostAuthorizationService
 {
+    internal async Task<ScriptAccessDecision?> TryUseFreshScriptCoverageAsync(ScriptPermissionReview approved,
+        ScriptAccessRequest access, CancellationToken token)
+    {
+        var decision = await transaction.RunAsync(approved.Proposal.Request, "approval.script-current-scope", snapshot =>
+        {
+            if (!snapshot.RequiresFreshRetryReview || snapshot.Proposal != approved.Proposal)
+            { return (snapshot, new(HostInteractionOutcome.Drafted, "no-current-retry-script-scope")); }
+            if (!Eligible(snapshot, approved.Proposal.Request))
+            { return InteractionTransaction.Reject(snapshot, "script-scope-retired"); }
+            if (FindScriptGrant(snapshot, approved.Proposal.Request, ScriptPermissionReview.Governing(access.Resource),
+                OperationGrantScope.Never) is not null)
+            { return InteractionTransaction.Reject(snapshot, "script-resource-never"); }
+            var valid = snapshot.Grants.Any(grant => grant.ApprovedProposal == approved.Proposal
+                && grant.Scope == OperationGrantScope.Once
+                && grant.Status == OperationGrantStatus.Consumed)
+                && snapshot.Questions.Any(question => question.Proposal == approved.Proposal
+                    && question.Status == QuestionStatus.Answered && question.Draft?.Choices is ["once"]);
+            return valid ? (snapshot, new(HostInteractionOutcome.Approved, "fresh-script-scope-current"))
+                : InteractionTransaction.Reject(snapshot, "fresh-script-scope-missing");
+        }, token).ConfigureAwait(false);
+        return decision.Outcome == HostInteractionOutcome.Drafted ? null
+            : decision.Outcome == HostInteractionOutcome.Approved ? ScriptAccessDecision.Allowed : ScriptAccessDecision.Denied;
+    }
     /// <summary>
     /// Decides one script permission from retained grants, or presents the question. Never on the resource
     /// denies without asking; an Always or this-session grant on it admits it.
@@ -26,6 +49,8 @@ public sealed partial class HostAuthorizationService
             var observed = ObserveContent(snapshot, request).Item1;
             if (FindScriptGrant(observed, request, review.Candidates, OperationGrantScope.Never) is { } never)
             { return (observed, new(HostInteractionOutcome.Denied, "script-permission-never", Grant: never)); }
+            if (observed.RequiresFreshRetryReview)
+            { return Present(observed, request, consentSpec: review.CreateSpec(access => State(observed, request, access))); }
             // A model-written script's review is the user's own decision, so Approve all doesn't make it.
             if (observed.EffectivePermission.Level == SessionPermissionLevel.ApproveAll && !review.AlwaysShown)
             { return AutoApprove(observed, request, "script-permission"); }

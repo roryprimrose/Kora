@@ -8,21 +8,22 @@ public sealed partial class WindowsSegmentedEvidenceSink
     private const int IdentityFilterWords = 512 * 1024;
     private readonly ulong[] identityFilter = new ulong[IdentityFilterWords];
 
-    private void PopulateIdentityFilter(CancellationToken cancellationToken = default)
+    private void RecordAdmissionIdentity(Segment segment, Guid id, CancellationToken cancellationToken)
     {
-        var preceding = new List<Segment>();
-        foreach (var segment in segments)
+        if (MayContainIdentity(id) && segments.TakeWhile(previous => !ReferenceEquals(previous, segment))
+            .Any(previous => previous.Sink.ContainsEvidence(id, initialAdmission: true, cancellationToken)))
         {
-            segment.Sink.VisitAdmissionEvidenceIds(id =>
-            {
-                if (MayContainIdentity(id) && preceding.Any(previous =>
-                    previous.Sink.ContainsEvidence(id, initialAdmission: true, cancellationToken)))
-                {
-                    throw new InvalidDataException("An evidence identity is ambiguous across registered segments.");
-                }
-                RememberIdentity(id);
-            }, cancellationToken);
-            preceding.Add(segment);
+            throw new InvalidDataException("An evidence identity is ambiguous across registered segments.");
+        }
+        RememberIdentity(id);
+    }
+
+    private void VerifyAdmissionSeals(CancellationToken cancellationToken = default)
+    {
+        foreach (var segment in segments.Where(segment => segment.Entry.Sealed))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            segment.VerifySeal();
         }
     }
 

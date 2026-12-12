@@ -12,6 +12,28 @@ namespace Kora.Application.UnitTests.Hosting;
 public sealed partial class SessionWorkspaceServiceTests
 {
     [Fact]
+    public async Task PendingDispositionBlocksNamingOnlyForItsExactSessionUntilDiscarded()
+    {
+        using var f = new Fixture();
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        var preview = await f.Service.PreviewDispositionAsync(f.Session.SessionId, new(1), 0, f.Token);
+        var held = new TaskCompletionSource<SessionDispositionPreview>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.ReadDispositionPreview = () => new(held.Task);
+        var pending = f.Service.PreviewDispositionAsync(f.Session.SessionId, new(1), 0, f.Token);
+        try { f.Service.ObserveNameControl(f.Session.SessionId).Pending.Should().BeTrue(); }
+        finally
+        {
+            held.TrySetResult(preview with { ConfirmationId = Guid.NewGuid() });
+            preview = await pending;
+        }
+        f.Service.ObserveNameControl(f.Session.SessionId).Pending.Should().BeTrue();
+        f.Service.ObserveNameControl(new(Guid.NewGuid())).Pending.Should().BeFalse();
+        f.Service.DiscardDispositionPreview(preview);
+        f.Service.ObserveNameControl(f.Session.SessionId).Pending.Should().BeFalse();
+        f.TaskWrites.Should().BeEmpty();
+    }
+
+    [Fact]
     public void StoppedWorkReviewCapturesExactExistingUsageWithoutChangingTheOriginal()
     {
         using var f = new Fixture();

@@ -25,6 +25,7 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetAutomaticVoiceRepliesCommand { get; private set; } = null!;
     public AsyncCommand ResetResponseVisibilityCommand { get; private set; } = null!;
     public AsyncCommand ResetPromptSubmissionCommand { get; private set; } = null!;
+    public AsyncCommand ResetEnterSubmitsCommand { get; private set; } = null!;
     public AsyncCommand ResetRoutingAdviceCommand { get; private set; } = null!;
 
     private void InitializeSettingResets()
@@ -85,8 +86,15 @@ public sealed partial class MainViewModel
             await ResetResponseTimeoutCommand.ExecuteAsync();
         });
         ResetPromptSubmissionCommand = CreateSettingCommand(() => promptSubmission is null
-            || PromptSubmissionDefaults == Kora.Core.Conversation.PromptSubmissionDefaults.Default
-            ? Task.CompletedTask : SetPromptSubmissionAsync(_ => Kora.Core.Conversation.PromptSubmissionDefaults.Default));
+            || PromptSubmissionDefaults is { Send: Kora.Core.Conversation.PromptSubmissionMode.Queue,
+                Voice: Kora.Core.Conversation.PromptSubmissionMode.Queue }
+            ? Task.CompletedTask : SetPromptSubmissionAsync(defaults => defaults with
+            {
+                Send = Kora.Core.Conversation.PromptSubmissionMode.Queue,
+                Voice = Kora.Core.Conversation.PromptSubmissionMode.Queue,
+            }));
+        ResetEnterSubmitsCommand = CreateSettingCommand(() =>
+            CanChangePromptSubmission ? SetEnterSubmitsAsync(true) : Task.CompletedTask);
         InitializeModelReplySizeResets();
     }
 }

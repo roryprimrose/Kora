@@ -239,10 +239,9 @@ public sealed partial class PresenceRenderWorker : IDisposable
                 var frame = animation.Current;
                 cadence = GetCadence(current, visualChanged, inputChanged);
                 var count = field.Project(particles, current.Density, current.DotSize, current.Width, current.Height, frame.Scale);
-                var factor = current.IsLightTheme ? 0.55 : 1;
+                var color = frame.Color.ForTheme(current.IsLightTheme);
                 target.Draw(particles.AsSpan(0, count), current.Width, current.Height, current.Scaling,
-                    (byte)Math.Round(frame.Color.Red * factor), (byte)Math.Round(frame.Color.Green * factor),
-                    (byte)Math.Round(frame.Color.Blue * factor), frame.Opacity);
+                    color.Red, color.Green, color.Blue, frame.Opacity);
                 lock (gate)
                 {
                     drawnFrames++;

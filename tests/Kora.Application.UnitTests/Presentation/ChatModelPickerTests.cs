@@ -12,6 +12,179 @@ public sealed class ChatModelPickerTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
 
+    [Theory]
+    [InlineData("private", "Private access isn't available")]
+    [InlineData("failure", "Synthetic bounded metadata recovery")]
+    [InlineData("current-failure", "Synthetic bounded metadata recovery")]
+    [InlineData("not-loaded", "Checking this service")]
+    [InlineData("settings", "Model settings aren't confirmed")]
+    [InlineData("local-off", "On-device models are turned off")]
+    [InlineData("local-missing", "Ollama isn't installed")]
+    public void SettingsGroupsPreserveTheSpecificAdmissionOrRefreshRecoveryForEachUnavailableService(string boundary, string expected)
+    {
+        var baseline = Observation();
+        var current = boundary is "current-failure" or "local-missing";
+        var observation = new ProviderCatalogueObservation(boundary is "local-missing"
+            ? LocalProviderInstallation.Missing : baseline.Installation,
+            baseline.Catalogues.Select(item => current ? item : new ProviderCapabilityCatalogue(item.Service,
+                ProviderCatalogueStatus.Unavailable, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), [])).ToArray());
+        var refresh = new ProviderCatalogueRefreshState(1, observation,
+            observation.Catalogues.Select(item => new ProviderCatalogueServiceState(item.Service,
+                boundary is "private" ? ProviderCatalogueRefreshPhase.WaitingForAdmission
+                    : boundary is "not-loaded" ? ProviderCatalogueRefreshPhase.NotLoaded : ProviderCatalogueRefreshPhase.Failed,
+                null, boundary is "failure" or "current-failure" ? expected : null)).ToArray());
+        var groups = ChatModelPicker.SettingsGroups(new(new(ProviderService.Unset, []), observation, Now),
+            null, PinnedModels.Empty, new(), refresh, boundary is "settings" ? null : new(boundary is not "local-off", true));
+        groups.Single(group => group.Service == (boundary is "local-off" or "local-missing"
+            ? ProviderService.Local : ProviderService.Claude)).Status.Should().Contain(expected);
+    }
+
+    [Fact]
+    public void SettingsGlobalPinsCarryTheirOwnServiceAndSnapshotEvenWhenModelIdsAndLabelsMatch()
+    {
+        var observation = Observation();
+        var snapshot = new ProviderSelectionSnapshot(new(ProviderService.Unset, []), observation, Now);
+        var pins = PinnedModels.Empty.Pin(ProviderService.Copilot, new("model-1")).Pin(ProviderService.Claude, new("model-1"));
+
+        var groups = ChatModelPicker.SettingsGroups(snapshot, null, pins, new(), null, new(true, true));
+
+        groups[0].Title.Should().Be("Pinned");
+        groups[0].Rows.Select(row => row.Service).Should().Equal(ProviderService.Copilot, ProviderService.Claude);
+        groups[0].Rows.Should().OnlyContain(row => row.Enabled && ReferenceEquals(row.SettingsSnapshot, snapshot));
+        groups[0].Rows.Select(row => row.PinLabel).Should().Equal("Unpin GPT Five on GitHub Copilot", "Unpin Sonnet 5.5 on Claude");
+        groups.Skip(1).SelectMany(group => group.Rows).Should().NotContain(row => row.Model!.Id.Value == "model-1");
+        groups.Should().HaveCount(5);
+        var chat = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, pins, new());
+        chat.Should().OnlyContain(group => group.IsPlainGroup && !group.IsServiceSection);
+        chat
+            .SelectMany(group => group.Rows).Should().OnlyContain(row => row.SettingsSnapshot == null, "Settings provenance supplies no chat processing authority");
+    }
+
+    [Fact]
+    public void SettingsRefreshKeepsUnchangedRowsWhileMovingInsertingAndRemovingExactModels()
+    {
+        var snapshot = new ProviderSelectionSnapshot(new(ProviderService.Unset, []), Observation(), Now);
+        var sections = new ModelPickerSections();
+        var group = ChatModelPicker.SettingsGroups(snapshot, null, PinnedModels.Empty, sections, null, new(true, true))
+            .Single(item => item.Service == ProviderService.Claude);
+        var first = group.Other[0];
+        var second = group.Other[1];
+        group.UpdateSettings(new(ProviderService.Claude, "Claude", "Checking", [], [], [second, first], false, sections, settings: true));
+        group.Other[0].Should().BeSameAs(second);
+        group.Other[1].Should().BeSameAs(first);
+        var inserted = first with { Model = Model(ModelProviderIdentity.Claude, 3, "New model"), Label = "New model" };
+        group.UpdateSettings(new(ProviderService.Claude, "Claude", null, [], [], [inserted, first], false, sections, settings: true));
+        group.Other.Select(row => row.Label).Should().Equal("New model", first.Label);
+        group.Other[1].Should().BeSameAs(first);
+        group.Rows.Should().NotContain(second);
+        snapshot.App.Service.Should().Be(ProviderService.Unset);
+    }
+
+    [Theory]
+    [InlineData("label")]
+    [InlineData("app")]
+    [InlineData("catalogue")]
+    [InlineData("account")]
+    public void SettingsRefreshReplacesChangedDisplayProvenanceRatherThanKeepingAStaleRow(string change)
+    {
+        var observation = Observation();
+        var snapshot = new ProviderSelectionSnapshot(new(ProviderService.Unset, []), observation, Now);
+        var sections = new ModelPickerSections();
+        var group = ChatModelPicker.SettingsGroups(snapshot, null, PinnedModels.Empty, sections, null, new(true, true))
+            .Single(item => item.Service == ProviderService.Claude);
+        var original = group.Other[0];
+        var changedObservation = change is "account" ? new ProviderCatalogueObservation(observation.Installation,
+            observation.Catalogues.Select(catalogue => catalogue.Service != ProviderService.Claude ? catalogue
+                : new ProviderCapabilityCatalogue(catalogue.Service, catalogue.Status, new("different-account"),
+                    catalogue.Revision, catalogue.ObservedAt, catalogue.ValidUntil, catalogue.Models)).ToArray()) : observation;
+        var nextSnapshot = new ProviderSelectionSnapshot(
+            change is "app" ? new(ProviderService.Claude, [Claude("model-1")]) : snapshot.App,
+            change is "catalogue" ? Observation() : changedObservation, Now);
+        var changed = original with
+        { SettingsSnapshot = nextSnapshot, Label = change is "label" ? "Changed label" : original.Label };
+
+        group.UpdateSettings(new(ProviderService.Claude, "Claude", null, [], [], [changed], false, sections, settings: true));
+
+        group.Other.Should().ContainSingle().Which.Should().BeSameAs(changed);
+        group.Other[0].Should().NotBeSameAs(original);
+    }
+
+    [Fact]
+    public void UnavailablePinUpdatesDoNotCarryAStaleSnapshotOrEnableTheMissingModel()
+    {
+        var row = new ChatModelRow(ProviderService.Local, null, "missing-model", null, "Unavailable", false, false,
+            IsPinned: true, PinnedId: new("missing-model"));
+        var sections = new ModelPickerSections();
+        var group = new ChatModelGroup(ProviderService.Local, "Local", null, [], [], [row], false, sections, settings: true);
+        group.UpdateSettings(new(ProviderService.Local, "Local", null, [], [], [row with { }], false, sections, settings: true));
+        group.Other[0].Should().BeSameAs(row);
+        var snapshot = new ProviderSelectionSnapshot(new(ProviderService.Unset, []), Observation(), Now);
+        var withSnapshot = row with { SettingsSnapshot = snapshot };
+        group.UpdateSettings(new(ProviderService.Local, "Local", null, [], [], [withSnapshot], false, sections, settings: true));
+        group.Other[0].Should().BeSameAs(withSnapshot);
+        group.UpdateSettings(new(ProviderService.Local, "Local", null, [], [], [row], false, sections, settings: true));
+        group.Other[0].Should().BeSameAs(row);
+        group.Other[0].Enabled.Should().BeFalse();
+    }
+
+    [Fact]
+    public void SettingsSearchDoesNotOverwriteTheUsersCollapsedSection()
+    {
+        var sections = new ModelPickerSections();
+        var group = new ChatModelGroup(ProviderService.Claude, "Claude", null, [], [], [], false, sections, settings: true);
+        group.IsServiceSection.Should().BeTrue();
+        group.IsPlainGroup.Should().BeFalse();
+        group.ServiceExpanded = false;
+        group.UpdateSettings(new(ProviderService.Claude, "Claude", null, [], [], [], true, sections, settings: true));
+        group.ServiceExpanded.Should().BeTrue();
+        group.ServiceExpanded = true;
+        group.UpdateSettings(new(ProviderService.Claude, "Claude", null, [], [], [], false, sections, settings: true));
+        group.ServiceExpanded.Should().BeFalse();
+        new ChatModelGroup(ProviderService.Unset, "Pinned", null, [], [], [], false, sections, settings: true)
+            .IsPlainGroup.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false, true, ProviderService.Claude)]
+    [InlineData(true, false, ProviderService.Claude)]
+    [InlineData(true, true, ProviderService.Copilot)]
+    public void SettingsRefreshCannotRetargetAnotherSurfaceOrService(bool currentSettings, bool nextSettings, ProviderService nextService)
+    {
+        var current = new ChatModelGroup(ProviderService.Claude, "Claude", null, [], [], [], false, new(), settings: currentSettings);
+        var next = new ChatModelGroup(nextService, "Other", null, [], [], [], false, new(), settings: nextSettings);
+        current.Invoking(group => group.UpdateSettings(next)).Should().Throw<InvalidOperationException>();
+        current.Rows.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("auth", "Sign in under Accounts")]
+    [InlineData("checking", "Checking this service")]
+    [InlineData("off", "Online models are turned off")]
+    [InlineData("expired", "out of date")]
+    public void SettingsUnavailableServicesKeepPinnedRowsDisabledAndExplainTheirActualState(string condition, string expected)
+    {
+        var baseline = Observation();
+        var status = string.Equals(condition, "auth", StringComparison.Ordinal) ? ProviderCatalogueStatus.AuthenticationRequired : ProviderCatalogueStatus.Unavailable;
+        var claude = string.Equals(condition, "expired", StringComparison.Ordinal)
+            ? new ProviderCapabilityCatalogue(ProviderService.Claude, ProviderCatalogueStatus.Current, new("account"), new(1),
+                Now.AddMinutes(-1), Now, baseline.For(ProviderService.Claude).Models)
+            : new ProviderCapabilityCatalogue(ProviderService.Claude, status, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), []);
+        var observation = new ProviderCatalogueObservation(baseline.Installation,
+            baseline.Catalogues.Select(item => item.Service == ProviderService.Claude ? claude : item).ToArray());
+        var snapshot = new ProviderSelectionSnapshot(new(ProviderService.Claude, []), observation, Now);
+        var refresh = new ProviderCatalogueRefreshState(1, observation,
+            baseline.Catalogues.Select(item => new ProviderCatalogueServiceState(item.Service,
+                string.Equals(condition, "checking", StringComparison.Ordinal) ? ProviderCatalogueRefreshPhase.Refreshing : ProviderCatalogueRefreshPhase.Unavailable, null, null)).ToArray());
+        var groups = ChatModelPicker.SettingsGroups(snapshot, null, PinnedModels.Empty.Pin(ProviderService.Claude, new("model-1")),
+            new(), refresh, new(true, !string.Equals(condition, "off", StringComparison.Ordinal)));
+        var pinned = groups[0].Rows.Single();
+        pinned.Enabled.Should().BeFalse();
+        pinned.AccessibleName.Should().Contain(expected);
+        groups.Single(group => group.Service == ProviderService.Claude).Status.Should().Contain(expected);
+        groups.Single(group => group.Service == ProviderService.Claude).Other.Should().BeEmpty();
+        snapshot.App.Service.Should().Be(ProviderService.Claude);
+    }
+
     private static ProviderCatalogueModel Model(ModelProviderIdentity provider, int index, string label, string? notice = null,
         decimal? cost = null) => new(new("model-" + index), label, new(provider, new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
         [new(new("high"), "High", false)], [new(new("window"), "200K", false, 200000)],
@@ -30,7 +203,8 @@ public sealed class ChatModelPickerTests
     private static ProviderProfileTuple Claude(string model) =>
         new(ProviderService.Claude, new("account"), new(1), new(model), new("high"), new("window"));
 
-    private static SessionProviderDraft Draft(SessionProviderOverrides desired, bool held = false, bool onDeviceOnly = false)
+    private static SessionProviderDraft Draft(SessionProviderOverrides desired, bool held = false, bool onDeviceOnly = false,
+        bool canReviewHosted = false)
     {
         var app = new ProviderProfilePreferences(ProviderService.Claude, [Claude("model-1")]);
         var observation = Observation();
@@ -38,7 +212,33 @@ public sealed class ChatModelPickerTests
         var availability = onDeviceOnly ? ProviderSelectionAvailability.OnDeviceOnly : desired.Explain(app, observation, Now);
         return new(new(new(new(Guid.NewGuid()), new(1), true), 0, desired, held), app, observation,
             availability == ProviderSelectionAvailability.Available ? desired.ResolveDesired(app) : null,
-            RequestOrigin.LocalUi, static () => true, 1, availability, Now, onDeviceOnly);
+            RequestOrigin.LocalUi, static () => true, 1, availability, Now, onDeviceOnly,
+            onDeviceOnly ? ModelProviderMode.LocalOnly : ModelProviderMode.HostedPreferred, canReviewHosted);
+    }
+
+    [Fact]
+    public void ASeededOnDeviceChatOffersAnExplicitOnlineReviewWithoutClaimingItAlreadyChangedProcessing()
+    {
+        var draft = Draft(SessionProviderOverrides.Inherit, onDeviceOnly: true, canReviewHosted: true);
+        var rows = ChatModelPicker.Build(draft, null, PinnedModels.Empty, new())
+            .Single(group => group.Service == ProviderService.Claude).Rows.Where(row => row.Model is not null).ToArray();
+        rows.Should().NotBeEmpty().And.OnlyContain(row => row.Enabled);
+        draft.Saved.HostedProcessing.Should().Be(Kora.Core.Storage.SessionHostedProcessingAuthorization.ExistingSessionMode);
+        draft.OnDeviceOnly.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ACurrentEmptyCatalogueExplainsMissingModelsWithoutInventingAnAccountFailure()
+    {
+        var original = Observation();
+        var empty = new ProviderCatalogueObservation(original.Installation, original.Catalogues.Select(catalogue =>
+            catalogue.Service == ProviderService.Claude
+                ? new ProviderCapabilityCatalogue(catalogue.Service, catalogue.Status, catalogue.Account, catalogue.Revision,
+                    catalogue.ObservedAt, catalogue.ValidUntil, []) : catalogue).ToArray());
+        var group = ChatModelPicker.SettingsGroups(new(new(ProviderService.Unset, []), empty, Now),
+            null, PinnedModels.Empty, new(), null, new(true, true)).Single(item => item.Service == ProviderService.Claude);
+        group.Rows.Should().BeEmpty();
+        group.Status.Should().Contain("No models are offered").And.NotContain("Sign in");
     }
 
     [Fact]
@@ -49,7 +249,7 @@ public sealed class ChatModelPickerTests
 
         var groups = ChatModelPicker.Build(draft, null, pins, new());
 
-        const string Mode = " To use online services, change the AI service mode at the top of Settings, Providers, then start a new session.";
+        const string Mode = " Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.";
         groups[0].Status.Should().StartWith("On-device (Ollama) isn't available because Ollama isn't installed");
         // A listable service names only the chat's restriction; a service with its own problem names that first, so the
         // advice is neither circular nor hides a missing sign-in.
@@ -148,6 +348,21 @@ public sealed class ChatModelPickerTests
     }
 
     [Fact]
+    public void MissingChoiceDoesNotClaimThatCurrentModelsAreUnavailable()
+    {
+        foreach (var service in new[] { ProviderService.Copilot, ProviderService.Unset })
+        {
+            var draft = Draft(new(service));
+
+            ChatModelPicker.ChipLabel(draft).Should().Be("Choose a model");
+            ModelSelectionText.ChatModel(draft).Should().Be("No model is selected for this session. "
+                + "Choose one from the model picker. Choosing a model doesn't send a message.");
+            ChatModelPicker.Build(draft, null, null, new()).SelectMany(group => group.Rows)
+                .Should().Contain(row => row.Model != null && row.Enabled);
+        }
+    }
+
+    [Fact]
     public void OnDeviceChipUsesTheShortServiceName()
     {
         var local = new ProviderProfileTuple(ProviderService.Local, new("account"), new(1), new("model-1"), new("high"), new("window"));
@@ -162,6 +377,32 @@ public sealed class ChatModelPickerTests
             app, observation, local, RequestOrigin.LocalUi, static () => true, 1, ProviderSelectionAvailability.Available, Now);
 
         ChatModelPicker.ChipLabel(draft).Should().Be("On-device · Qwen · High");
+    }
+
+    [Theory]
+    [InlineData("off", "Off", "Thinking off")]
+    [InlineData("default", "Model default", "Thinking: model default")]
+    public void OnDeviceThinkingNamesTheSettingAndExplainsTheAppBoundedConversationSize(string id, string label, string chip)
+    {
+        var tuple = new ProviderProfileTuple(ProviderService.Local, new("account"), new(1),
+            new("model-1"), new(id), new("bounded"));
+        var model = new ProviderCatalogueModel(tuple.Model, "Qwen", ModelProviderSelection.OllamaCandidate,
+            [new(tuple.Reasoning, label, false)], [new(tuple.Context, "Host bounded", true)],
+            TestModelBindings.For(tuple.Model.Value));
+        var observation = new ProviderCatalogueObservation(LocalProviderInstallation.Installed,
+        [
+            new(ProviderService.Local, ProviderCatalogueStatus.Current, tuple.Account, new(1),
+                Now.AddMinutes(-1), Now.AddMinutes(1), [model]),
+            .. Observation().Catalogues.Where(catalogue => catalogue.Service != ProviderService.Local),
+        ]);
+        var desired = new SessionProviderOverrides(ProviderService.Local, tuple.Model, tuple.Reasoning, tuple.Context, tuple);
+        var draft = new SessionProviderDraft(new(new(new(Guid.NewGuid()), new(1), true), 1, desired, false),
+            new(ProviderService.Local, []), observation, tuple, RequestOrigin.LocalUi, static () => true,
+            1, ProviderSelectionAvailability.Available, Now);
+
+        ChatModelPicker.ChipLabel(draft).Should().Be("On-device · Qwen · " + chip);
+        ModelSelectionText.ChatModel(draft).Should().Be("This session uses On-device (Ollama) Qwen "
+            + "with thinking level " + label + " and conversation size limited by the app, set for this session.");
     }
 
     [Fact]

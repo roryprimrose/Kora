@@ -168,10 +168,11 @@ public sealed partial class SessionsConversationTests
                     using var command = connection.CreateCommand();
                     command.CommandText = retirement is "memory"
                         ? "DELETE FROM reviewed_memory WHERE memory_id=$id;"
-                        : "DELETE FROM conversation_messages WHERE request_id=$id;";
+                        : "DELETE FROM conversation_attempt_settlements WHERE request_id=$id;"
+                            + " DELETE FROM conversation_messages WHERE request_id=$id;";
                     command.Parameters.AddWithValue("$id", retirement is "memory" ? memory.ToString("D")
                         : (retirement is "history" ? earlier.Request.RequestId : retained.Request.RequestId).Value.ToString("D"));
-                    command.ExecuteNonQuery().Should().Be(1);
+                    command.ExecuteNonQuery().Should().Be(retirement is "memory" ? 1 : 2);
                 }
                 await resolve.Invoking(revalidate => revalidate!(f.Token)).Should().ThrowAsync<Exception>();
                 await details.RevalidateConversationDetailsAsync();

@@ -8,12 +8,75 @@ using AwesomeAssertions;
 using Kora.Core.Conversation;
 using Kora.Application.Presentation;
 using Kora.Application.Hosting;
+using Kora.Application.ViewModels;
 using Kora.Core.Hosting;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetainedBuiltInCommandsNameOnlyNewAutomaticChatsWithoutAnyModelWork(bool spoken)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.Model.NewChatAsync();
+            var target = f.Model.SelectedSessionRecord!;
+            const string command = "what version are you running";
+            if (spoken)
+            {
+                var recorder = (IChatReplyRecorder)f.Model;
+                var admission = await recorder.AdmitSpokenCommandAsync(command);
+                admission.Should().NotBeNull();
+                await recorder.RetainAsync(admission!, new ChatCommandResult(true, KoraEntryRetention.Content,
+                    KoraEntryOutcome.Information, "Kora version", "A genuine built-in reply"));
+            }
+            else
+            {
+                f.Model.ComposerBody = command;
+                await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            }
+            Dispatcher.UIThread.RunJobs();
+            var named = await f.Native.Interactions.ReadMetadataAsync(target.Authority.SessionId, f.Native.Token);
+            named.Metadata!.Name.Value.Should().Be(command);
+            named.Metadata.NameSource.Should().Be(Kora.Core.Storage.SessionNameSource.FirstPrompt);
+            f.Model.SelectedSessionRecord.Should().Be(named);
+            f.Model.Sessions.Should().Contain(named);
+            f.Model.KoraEntries.Should().ContainSingle();
+            f.Model.ConversationMessages.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task UnsentModelRefusalNeverNamesANewAutomaticChat()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("disable local models");
+            await f.Run("disable hosted models");
+            await f.Run("show sessions");
+            await f.Model.NewChatAsync();
+            var target = f.Model.SelectedSessionRecord!;
+            f.Model.ComposerBody = "Please help plan my trip";
+            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            (await f.Native.Interactions.ReadMetadataAsync(target.Authority.SessionId, f.Native.Token)).Should().Be(target);
+            f.Model.ComposerBody.Should().Be("Please help plan my trip");
+            f.Model.ConversationMessages.Should().BeEmpty();
+            f.Model.KoraEntries.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
     [Theory]
     [InlineData("Kora, what version are you running")]
     [InlineData("what version are you running")]
@@ -109,6 +172,20 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.ConversationStatus.Should().Be("No AI model is on or available for this session, so I couldn't answer your message. "
                 + "Open Settings > Models to turn one on or check its setup. Your message is still here.");
             f.Model.ConversationStatusFeedback.Should().NotBeNull();
+            f.Model.IsConversationStatusFailure.Should().BeTrue();
+            var errorBrush = Avalonia.Media.Brushes.Red;
+            f.Window!.Resources["KoraErrorBrush"] = errorBrush;
+            Dispatcher.UIThread.RunJobs();
+            var notice = view.FindControl<Border>("ConversationStatusLine")!;
+            notice.IsEffectivelyVisible.Should().BeTrue();
+            notice.BorderThickness.Should().Be(new Avalonia.Thickness(3, 0, 0, 0));
+            notice.BorderBrush.Should().BeSameAs(errorBrush);
+            notice.Classes.Should().Contain("failure");
+            view.FindControl<Avalonia.Controls.Shapes.Path>("ConversationStatusWarningIcon")!.IsVisible.Should().BeTrue();
+            view.FindControl<Avalonia.Controls.Shapes.Path>("ConversationStatusInfoIcon")!.IsVisible.Should().BeFalse();
+            var warningText = view.FindControl<TextBlock>("ConversationStatusMessage")!;
+            warningText.TextWrapping.Should().Be(Avalonia.Media.TextWrapping.Wrap);
+            warningText.TextTrimming.Should().Be(Avalonia.Media.TextTrimming.None);
             var feedback = f.Model.ConversationStatusFeedback!;
             feedback.IsCurrent.Should().BeTrue();
             var action = feedback.Actions.Should().ContainSingle().Subject;
@@ -120,7 +197,11 @@ public sealed partial class AdaptiveInteractionTests
             navigation.Filters.Should().Equal("settings.models");
             if (retirement is "edit") { f.Model.ComposerBody = "new text"; }
             else if (retirement is "session")
-            { await f.Model.OpenAsync(f.Model.Sessions.First(row => row.Authority.IsActive && row.Authority != f.Conversation.Authority)); }
+            {
+                await f.Model.OpenAsync(f.Model.Sessions.First(row => row.Authority.IsActive && row.Authority != f.Conversation.Authority));
+                f.Model.IsConversationStatusFailure.Should().BeFalse("a later routine status must not inherit the warning's severity");
+                notice.IsEffectivelyVisible.Should().BeFalse();
+            }
             else
             {
                 f.Native.Main.CloseForObservedPrivacyEvent("Synthetic feedback privacy closure", hidePresentation: true);
@@ -130,6 +211,70 @@ public sealed partial class AdaptiveInteractionTests
             await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => feedback.ExecuteAsync(f.Native.Main, action));
             navigation.Filters.Should().ContainSingle("a retired link cannot navigate").Which.Should().Be("settings.models");
             f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, "none")]
+    [InlineData(true, "none")]
+    [InlineData(false, "hide-reshow")]
+    [InlineData(true, "source")]
+    public async Task Models_recovery_link_opens_the_hosted_settings_from_the_current_chat(bool expanded, string retirement)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("disable local models");
+            await f.Run("disable hosted models");
+            await f.Run("show sessions");
+            await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == f.Conversation.Authority));
+            if (!expanded) { await f.Run("collapse conversation"); }
+            var window = f.Window!;
+            var selected = f.Model.SelectedSessionRecord;
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view =>
+            {
+                window.ShowHostedView(WorkbenchActivity.Settings, view);
+                if (retirement is "hide-reshow")
+                {
+                    window.Hide();
+                    window.Show();
+                    HeadlessSession.SetActivation(window, true);
+                }
+                else if (retirement is "source") { f.Model.ComposerBody = "replacement unsent"; }
+            });
+            var chat = window.SessionView;
+            chat.FindControl<TextBox>("SessionComposer")!.Text = "keep this unsent";
+            Dispatcher.UIThread.RunJobs();
+            chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await chat.Operation;
+            Dispatcher.UIThread.RunJobs();
+            HeadlessSession.SetActivation(window, true);
+            window.UpdateLayout();
+            var feedback = chat.GetVisualDescendants().OfType<Kora.Controls.FeedbackActionsView>()
+                .Single(view => ReferenceEquals(view.Feedback, f.Model.ConversationStatusFeedback));
+            var link = feedback.Children.OfType<HyperlinkButton>().Single();
+            link.IsEnabled.Should().BeTrue();
+
+            link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await feedback.WhenIdleAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            window.IsExpanded.Should().BeTrue();
+            window.ActiveActivity.Should().Be(WorkbenchActivity.Settings);
+            var settingsView = window.PresentedHostedView.Should().BeOfType<SettingsView>().Which;
+            settingsView.IsNativePresented.Should().Be(retirement is "none");
+            var filter = settingsView.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.Filter;
+            if (retirement is "none") { filter.Should().Be("settings.models"); }
+            else { filter.Should().NotBe("settings.models", "a retired source cannot finish navigation"); }
+            f.Model.SelectedSessionRecord.Should().Be(selected);
+            f.Model.ComposerBody.Should().Be(retirement is "source" ? "replacement unsent" : "keep this unsent");
+            f.Model.ConversationMessages.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(0);
+            f.Native.Voice.StartCalls.Should().Be(0);
+            f.Native.Main.LocalModelsEnabled.Should().BeFalse();
+            f.Native.Main.HostedModelsEnabled.Should().BeFalse();
         });
     }
 

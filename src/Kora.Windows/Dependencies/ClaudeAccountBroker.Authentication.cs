@@ -22,6 +22,7 @@ public sealed partial class ClaudeAccountBroker
         Refresh,
         /// <summary>Automatic host use of the saved key when a current catalogue is needed.</summary>
         StoredUse,
+        CatalogueRefresh,
     }
 
     private async Task AuthenticateAsync(string credential, Kind kind, Func<bool> eligible, CancellationToken token,
@@ -33,6 +34,8 @@ public sealed partial class ClaudeAccountBroker
             {
                 Kind.SignIn => origin != RequestOrigin.LocalUi || issuer.Request.InvocationId is not null,
                 Kind.Refresh => origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || issuer.Request.InvocationId is not null,
+                Kind.CatalogueRefresh => origin != RequestOrigin.HostSystem || issuer.Request.InvocationId is not null
+                    || issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown,
                 _ => issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown,
             } || !eligible())
         { throw new InvalidOperationException("Claude sign-in requires private original native input; refresh and use require a live host operation."); }
@@ -44,9 +47,9 @@ public sealed partial class ClaudeAccountBroker
         var requested = Audit(kind switch
             {
                 Kind.SignIn => "model.claude.sign-in",
-                Kind.Refresh => "model.claude.catalogue-refresh",
+                Kind.Refresh or Kind.CatalogueRefresh => "model.claude.catalogue-refresh",
                 _ => "model.claude.credential-use",
-            }, kind == Kind.StoredUse ? SecurityAuditInitiator.System
+            }, kind is Kind.StoredUse or Kind.CatalogueRefresh ? SecurityAuditInitiator.System
                 : origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, issuer);
         var outcome = SecurityAuditOutcome.Denied;
         var audited = false;
@@ -71,9 +74,11 @@ public sealed partial class ClaudeAccountBroker
                 ObjectDisposedException.ThrowIf(disposed, this);
                 if (refresh is not null && !ReferenceEquals(account, refresh))
                 { throw new InvalidOperationException("The Claude account changed before refresh."); }
-                previous = account; account = null; admittedEpoch = ++epoch;
+                previous = account;
+                if (kind == Kind.CatalogueRefresh) { admittedEpoch = epoch; }
+                else { account = null; admittedEpoch = ++epoch; }
             }
-            previous?.Dispose();
+            if (kind != Kind.CatalogueRefresh) { previous?.Dispose(); }
             ArgumentException.ThrowIfNullOrWhiteSpace(credential);
             credential = credential.Trim();
             if (credential.Length > 1024 || credential.Any(character => character is < '!' or > '~'))
@@ -122,7 +127,14 @@ public sealed partial class ClaudeAccountBroker
             {
                 if (!Live()) { published.Dispose(); throw new InvalidOperationException("Claude sign-in changed before publication."); }
                 if (kind == Kind.SignIn) { credentials.Write(ProviderCredentialSlot.Claude, new(credential)); }
-                account = published;
+                if (kind == Kind.CatalogueRefresh && previous is not null
+                    && previous.Catalogue.Account == accountId && previous.LeaseExpiresAt > now)
+                { previous.UpdateMetadata(published); published.Dispose(); account = previous; }
+                else
+                {
+                    if (kind == Kind.CatalogueRefresh) { previous?.Dispose(); }
+                    account = published;
+                }
                 rejection = null;
                 Interlocked.Exchange(ref retryAfterTicks, 0);
             }
@@ -133,7 +145,8 @@ public sealed partial class ClaudeAccountBroker
         }
         catch (Exception exception)
         {
-            Revoke();
+            if (kind != Kind.CatalogueRefresh || handler?.CredentialRejected == true || outcome == SecurityAuditOutcome.Succeeded)
+            { Revoke(); }
             SetupFailed(logger, exception.GetType().Name);
             if (outcome != SecurityAuditOutcome.Succeeded)
             {

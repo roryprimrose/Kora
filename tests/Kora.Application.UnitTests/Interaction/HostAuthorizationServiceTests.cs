@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Collections.Immutable;
 
 using AwesomeAssertions;
 using Kora.Application.Interaction;
@@ -12,6 +13,140 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class HostAuthorizationServiceTests
 {
+    [Fact]
+    public async Task FreshRetryRequiresANewOnceReviewEvenUnderApproveAll()
+    {
+        using var f = new InteractionFixture();
+        f.Store.Change(snapshot => snapshot with
+        {
+            RequiresFreshRetryReview = true,
+            Permission = Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(snapshot.Session)
+                with { Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll },
+        });
+        var presented = await f.RunAsync(() => f.Authorization.AuthorizeAsync(f.Request, false, CancellationToken.None));
+        presented.Outcome.Should().Be(HostInteractionOutcome.Presented);
+        presented.Question!.Spec.Options.Select(option => option.Id).Should().Equal("once");
+        presented.Question.Spec.Text.Should().Contain("previous actions are not undone");
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        var grant = (await f.RunAsync(() => f.Authorization.ApproveAsync(presented.Question, new(["once"]),
+            RequestOrigin.LocalUi, static () => true, CancellationToken.None))).Grant!;
+        grant.Scope.Should().Be(OperationGrantScope.Once);
+        (await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None)))
+            .Outcome.Should().Be(HostInteractionOutcome.Consumed);
+        f.Store.Snapshot.Admissions.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task FreshRetryMcpProcessConsentOverridesApproveAllWithoutReusingAnAdmission()
+    {
+        using var f = new InteractionFixture();
+        f.Store.Change(snapshot => snapshot with
+        {
+            RequiresFreshRetryReview = true,
+            Permission = Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(snapshot.Session)
+                with { Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll },
+        });
+        var question = await SpokenApprovalReadbackTests.PresentMcp(f, SpokenApprovalReadbackTests.ProcessReview());
+        question.Spec.Options.Select(option => option.Id).Should().Equal("once");
+        question.Spec.Text.Should().Contain("new retry attempt");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("basis")]
+    [InlineData("missing-grant")]
+    [InlineData("wide-grant")]
+    [InlineData("other-proposal")]
+    [InlineData("missing-question")]
+    [InlineData("pending-question")]
+    [InlineData("missing-answer")]
+    [InlineData("wide-answer")]
+    public async Task FreshRetryDispatchRevalidatesItsExactOnceGrantAndAnsweredQuestion(string boundary)
+    {
+        using var f = new InteractionFixture();
+        f.Store.Change(snapshot => snapshot with { RequiresFreshRetryReview = true });
+        var grant = await f.GrantAsync();
+        var consumed = await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None));
+        var receipt = consumed.Admission!;
+        if (boundary is "basis") { receipt = receipt with { Basis = Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll }; }
+        f.Store.Change(snapshot => snapshot with
+        {
+            Admissions = [receipt],
+            Grants = boundary is "missing-grant" ? [] : snapshot.Grants.Select(item => item with
+            {
+                Scope = boundary is "wide-grant" ? OperationGrantScope.Session : item.Scope,
+                ApprovedProposal = boundary is "other-proposal"
+                    ? new(item.ApprovedProposal.Request, item.ApprovedProposal.ProposalId, new(2),
+                        item.ApprovedProposal.Binding, item.ApprovedProposal.Effect, item.ApprovedProposal.ExpiresAt)
+                    : item.ApprovedProposal,
+            }).ToImmutableArray(),
+            Questions = boundary is "missing-question" ? [] : snapshot.Questions.Select(question => question with
+            {
+                Status = boundary is "pending-question" ? QuestionStatus.Pending : question.Status,
+                Draft = boundary is "missing-answer" ? null
+                    : boundary is "wide-answer" ? new(["session"]) : question.Draft,
+            }).ToImmutableArray(),
+        });
+        var validation = await f.RunAsync(() => f.Authorization.ValidateAdmissionAsync(f.Request, receipt, CancellationToken.None));
+        var dispatch = await f.RunAsync(() => f.Authorization.DispatchAsync(f.Request, receipt, CancellationToken.None));
+        validation.Outcome.Should().Be(boundary is "current" ? HostInteractionOutcome.Approved : HostInteractionOutcome.Denied);
+        dispatch.Outcome.Should().Be(boundary is "current" ? HostInteractionOutcome.Consumed : HostInteractionOutcome.Conflict);
+        f.Store.Snapshot.Admissions.Single().Dispatched.Should().Be(boundary is "current");
+        f.Store.Snapshot.Grants.Should().OnlyContain(item => item.UseCount == 1);
+    }
+
+    [Theory]
+    [InlineData("session")]
+    [InlineData("perpetual")]
+    public async Task AnOlderWideScopeQuestionCannotApproveAFreshRetry(string scope)
+    {
+        using var f = new InteractionFixture();
+        var presented = await f.RunAsync(() => f.Authorization.PresentAsync(f.Request, CancellationToken.None));
+        f.Store.Change(snapshot => snapshot with { RequiresFreshRetryReview = true });
+        var decision = await f.RunAsync(() => f.Authorization.ApproveAsync(presented.Question!.Key, new([scope]),
+            RequestOrigin.LocalUi, CancellationToken.None));
+        decision.Reason.Should().Be("fresh-retry-once-approval-required");
+        f.Store.Snapshot.Grants.Should().BeEmpty();
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("session")]
+    [InlineData("perpetual")]
+    [InlineData("old-proposal")]
+    [InlineData("missing-question")]
+    [InlineData("open-question")]
+    [InlineData("missing-answer")]
+    [InlineData("wide-answer")]
+    public async Task FreshRetryCannotConsumeOldOrUnconfirmedAuthority(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var old = await f.GrantAsync(boundary is "session" or "perpetual" ? boundary : "once");
+        f.Rebind();
+        var grant = boundary is "session" or "perpetual" or "old-proposal" ? old
+            : old with { ApprovedProposal = f.Store.Snapshot.Proposal! };
+        var question = f.Store.Snapshot.Questions.Single() with
+        {
+            Proposal = f.Store.Snapshot.Proposal,
+            Status = boundary is "open-question" ? QuestionStatus.Pending : QuestionStatus.Answered,
+            Draft = boundary is "missing-answer" ? null : new([boundary is "wide-answer" ? "session" : "once"]),
+        };
+        f.Store.Change(snapshot => snapshot with
+        {
+            RequiresFreshRetryReview = true,
+            Grants = [grant],
+            Questions = boundary is "missing-question" ? [] : [question],
+            Permission = Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(snapshot.Session)
+                with { Level = Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll },
+        });
+        var decision = await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None));
+        decision.Reason.Should().Be("fresh-retry-approval-required");
+        f.Store.Snapshot.Admissions.Should().BeEmpty();
+        f.Store.Snapshot.Grants.Single().UseCount.Should().Be(0);
+    }
+
     [Fact]
     public async Task ProcessVoiceGrantCannotBeConsumedWithoutTheExactCommittedVoiceAnswer()
     {

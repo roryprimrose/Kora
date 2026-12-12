@@ -5,6 +5,14 @@ namespace Kora.Application.Dependencies;
 
 public sealed partial class ModelTurnHost
 {
+    private readonly List<IAsyncDisposable> failedConversationOwners = [];
+    internal void QuarantineConversationBindings(ModelTurn turn, IAsyncDisposable resourceOwner, Exception failure)
+    {
+        if (turn.Owner != owner) { throw new InvalidOperationException("The failed resources belong to another host."); }
+        lock (dispatchGate) { failedConversationOwners.Add(resourceOwner); }
+        resources.QuarantineBindings(turn.ResourceLease);
+        Fault(logger, failure.GetType().Name);
+    }
     internal bool CanSubmitConversation(HostId<SessionIdentity> session)
     {
         lock (dispatchGate)
@@ -45,6 +53,8 @@ public sealed partial class ModelTurnHost
 
     internal bool IsTurnQuiescent(ModelTurn turn) =>
         turn.Owner == owner && turn.ResourceLease is { Joined: true } lease && resources.IsCurrent(lease);
+    internal bool HasJoinedConversationLease(ModelTurn turn) =>
+        turn.Owner == owner && turn.ResourceLease is { } lease && resources.HasJoined(lease);
 
     internal bool ConversationResourcesCurrent(ModelTurn turn)
     {

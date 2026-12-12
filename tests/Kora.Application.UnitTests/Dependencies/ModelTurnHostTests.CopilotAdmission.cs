@@ -13,6 +13,115 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Theory]
+    [InlineData(ModelProviderMode.LocalOnly, true)]
+    [InlineData(ModelProviderMode.LocalFirst, true)]
+    [InlineData(ModelProviderMode.HostedPreferred, true)]
+    [InlineData(ModelProviderMode.Unknown, false)]
+    public void ProcessingReviewPreviewRequiresAReadableKnownSeedWithoutCreatingANewPolicy(ModelProviderMode mode, bool canReview)
+    {
+        using var f = new Fixture();
+        f.ProviderPreferences.Mode = mode;
+        var source = (Kora.Application.Configuration.ISessionProviderModeSource)f.PolicyHost;
+        source.CanAuthorizeHostedProcessing(f.Session.SessionId).Should().Be(canReview);
+        ((Kora.Application.Configuration.ISessionProviderModeSource)f.Host)
+            .CanAuthorizeHostedProcessing(f.Session.SessionId).Should().BeFalse();
+        f.ProfilePreferences.Writes.Should().Be(0);
+        f.Adapter.Calls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(ProviderService.Local, ConversationProviderRoute.Local)]
+    [InlineData(ProviderService.Claude, ConversationProviderRoute.Claude)]
+    public async Task AnInFlightHostedAnswerKeepsItsModelWhileTheNextAdmissionUsesTheChosenService(
+        ProviderService next, ConversationProviderRoute expected)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        f.HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory;
+        var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        runtime.BeforeTransmission = () =>
+        {
+            f.SessionOverrides = new(next);
+            f.SessionProfileRevision++;
+            f.ProfilePreferences.Value = new(ProviderService.Copilot, [Profile(ProviderService.Copilot), Profile(next)]);
+        };
+
+        (await host.RunAsync(turn, Token)).Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        runtime.Sends.Should().ContainSingle().Which.Profile.Should().Be(Profile(ProviderService.Copilot));
+        (await host.ResolveConversationRouteAsync(f.Session.SessionId, Token)).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(ModelProviderMode.LocalOnly)]
+    [InlineData(ModelProviderMode.LocalFirst)]
+    public async Task ConfirmedChatProcessingOverridesOnlyTheSeededDefaultForFutureAdmissions(ModelProviderMode mode)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        f.ProviderPreferences.Mode = mode;
+        (await host.InitializePolicyAsync(Token)).Policy!.Mode.Should().Be(mode);
+        f.HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory;
+        f.SessionOverrides = new(ProviderService.Copilot);
+
+        (await host.ResolveConversationRouteAsync(f.Session.SessionId, Token)).Should().Be(ConversationProviderRoute.Copilot);
+        var admission = await host.AdmitCopilotAsync(f.Context(), Token);
+        admission.Turn!.EffectiveProviderMode.Should().Be(ModelProviderMode.HostedPreferred);
+        admission.Turn.Policy!.Mode.Should().Be(mode);
+        (await host.RunAsync(admission.Turn, Token)).Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        f.ProviderPreferences.Mode.Should().Be(mode);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("choice")]
+    [InlineData("policy")]
+    [InlineData("account")]
+    [InlineData("privacy")]
+    [InlineData("held")]
+    public async Task AdmittedHostedTurnIgnoresFutureChoiceButNotAuthorityRevocation(string change)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        switch (change)
+        {
+            case "choice":
+                f.SessionOverrides = new(ProviderService.Local);
+                f.SessionProfileRevision++;
+                break;
+            case "policy":
+                await host.SetPolicyAsync(turn.Policy! with { Revision = new(turn.Policy!.Revision.Value + 1), Mode = ModelProviderMode.LocalOnly }, Token);
+                f.HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory;
+                break;
+            case "account": f.ProfileCatalogue.Account = "different"; break;
+            case "privacy": f.ControlRevision++; break;
+            case "held": f.SessionProfileHeld = true; break;
+        }
+
+        var result = await host.RunAsync(turn, Token);
+        if (change is "choice")
+        {
+            result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            runtime.Sends.Should().ContainSingle().Which.Profile.Should().Be(Profile(ProviderService.Copilot));
+            f.ProfilePreferences.Value = new(ProviderService.Copilot, [Profile(ProviderService.Local), Profile(ProviderService.Copilot)]);
+            (await host.ResolveConversationRouteAsync(f.Session.SessionId, Token)).Should().Be(ConversationProviderRoute.Local);
+        }
+        else
+        {
+            result.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+            runtime.Transmissions.Should().Be(0);
+            if (change is "policy")
+            { (await host.ResolveConversationRouteAsync(f.Session.SessionId, Token)).Should().Be(ConversationProviderRoute.Local); }
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Losing_the_captured_hosted_profile_before_final_admission_cannot_authorize_egress(bool missing)
@@ -81,7 +190,6 @@ public sealed partial class ModelTurnHostTests
     [InlineData("inactive")]
     [InlineData("session")]
     [InlineData("generation")]
-    [InlineData("revision")]
     public async Task HostedTransmissionRejectsProfileSnapshotDriftAfterContinuationRevalidation(string fault)
     {
         using var f = new Fixture();
@@ -101,7 +209,6 @@ public sealed partial class ModelTurnHostTests
                 return current with
                 {
                     Held = fault is "held",
-                    Revision = fault is "revision" ? current.Revision + 1 : current.Revision,
                     Session = current.Session with
                     {
                         IsActive = fault is not "inactive",

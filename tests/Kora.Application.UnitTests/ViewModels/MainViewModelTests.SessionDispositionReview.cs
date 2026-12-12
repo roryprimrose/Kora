@@ -513,7 +513,7 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task BusyDispositionReviewRemainsAvailableWithoutTakingOverOtherWorkAndHelpDisclosesNativeBoundary()
+    public async Task BusyDispositionReviewRemainsAvailableWithoutTakingOverOtherWorkAndHelpPointsToFullCommands()
     {
         var f = await Fixture.CreateInitializedAsync();
         var presenter = new DispositionPresenter();
@@ -527,7 +527,8 @@ public sealed partial class MainViewModelTests
         f.Probe.Gate.SetResult();
         await busy;
         await f.RunAsync("help");
-        f.ViewModel.ResponseBody.Should().Contain(SessionDispositionReviewCommand.Syntax).And.Contain("confirm separately in the app or with");
+        f.ViewModel.ResponseBody.Should().Contain("open documentation").And.Contain("choose Commands")
+            .And.Contain("session help").And.NotContain(SessionDispositionReviewCommand.Syntax);
     }
 
     private sealed class DispositionPresenter : ISessionDispositionReviewPresenter

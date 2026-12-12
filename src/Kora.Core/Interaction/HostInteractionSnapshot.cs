@@ -13,6 +13,7 @@ public sealed record HostInteractionSnapshot(
     ImmutableArray<HostQuestionRecord> Questions,
     ImmutableArray<OperationGrant> Grants)
 {
+    public bool RequiresFreshRetryReview { get; init; }
     public SessionPermissionPolicy? Permission { get; init; }
     public SessionPermissionPolicy EffectivePermission => Permission ?? SessionPermissionPolicy.Default(Session);
     public ImmutableArray<SessionPermissionAdmission> Admissions { get; init; } = [];

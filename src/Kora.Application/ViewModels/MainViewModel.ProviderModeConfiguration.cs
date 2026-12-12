@@ -27,6 +27,35 @@ public sealed partial class MainViewModel
     }
     public bool CanChangeProviderMode => providerModeConfiguration is not null && !disposed
         && IsCallMutationHostEligible && !providerModeControlActive && !IsResponseInteractionPending;
+    public bool NeedsProviderModePreparation => providerModeConfiguration is { Choices.Count: 0 } configuration
+        && (configuration.Get().Available || configuration.Get().Revision == 0);
+
+    public async Task PrepareProviderModeAsync(Func<bool> presentationCurrent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(presentationCurrent);
+        if (!CanChangeProviderMode || !presentationCurrent()) { return; }
+        var admitted = CaptureAudioControlEligibility(RequestOrigin.LocalUi);
+        bool Eligible() => !disposed && admitted() && presentationCurrent();
+        providerModeControlActive = true;
+        OnPropertyChanged(nameof(CanChangeProviderMode));
+        try
+        {
+            await providerModeConfiguration!.RefreshAsync(RequestOrigin.LocalUi, Eligible, cancellationToken);
+            if (Eligible()) { SynchronizeProviderModeConfiguration(); }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException)
+        {
+            ApplicationLog.Error(logger, exception, "Preparing device-local provider mode choices");
+            if (!disposed && presentationCurrent())
+            { ReportHostInteractionFailure("AI service mode couldn't be read.", "Use Refresh beside the Providers heading to check the saved mode. Your saved choice is unchanged."); }
+        }
+        finally
+        {
+            providerModeControlActive = false;
+            SynchronizeProviderModeConfiguration();
+        }
+    }
     public string ProviderModeConfigurationStatus => providerModeConfiguration is null
         ? "AI service mode settings are unavailable. Your saved choice is unchanged."
         : SettingsText.Describe(providerModeConfiguration.Get(CallPolicyRevision))
@@ -44,6 +73,8 @@ public sealed partial class MainViewModel
         SelectedProviderModeChoice = ProviderModeChoices.FirstOrDefault(choice => choice.Mode == providerModeConfiguration!.Get().Desired);
         OnPropertyChanged(nameof(ProviderModeConfigurationStatus));
         OnPropertyChanged(nameof(CanChangeProviderMode));
+        OnPropertyChanged(nameof(NeedsProviderModePreparation));
+        OnPropertyChanged(nameof(ProviderDefaultPolicyStatus));
     }
 
     private Task RunNativeProviderModeAsync(AppearanceCommandOperation operation) =>

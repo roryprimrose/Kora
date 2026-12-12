@@ -6532,7 +6532,10 @@ public sealed partial class MainViewModelTests : IDisposable
             DetailPresentationConfigurationService? detailPresentationConfiguration = null,
             QuietHoursConfigurationService? quietHoursConfiguration = null,
             MarkdownDisplayConfigurationService? markdownDisplayConfiguration = null,
-            Kora.Application.Catalogues.NaturalLanguageActionMapper? naturalLanguageActions = null)
+            Kora.Application.Catalogues.NaturalLanguageActionMapper? naturalLanguageActions = null,
+            Kora.Core.Providers.IProviderCapabilityCatalogue? providerProfileCatalogue = null,
+            Func<Kora.Core.Providers.ProviderProfileTuple, Kora.Core.Providers.ProviderCapabilityCatalogue,
+                Kora.Core.Providers.ProviderProfileTuple?>? legacyProviderUpgrade = null)
         {
             Catalog = new BuiltInCommandCatalog();
             CaptionPreferences.LoadFailure = captionReadFailure;
@@ -6723,7 +6726,8 @@ public sealed partial class MainViewModelTests : IDisposable
                 webPageGet,
                 ArtifactDirectoryConfiguration,
                 McpServerConfiguration,
-                enableProviderProfiles ? AppProviderConfiguration = new ProviderProfileConfigurationService(ProfilePreferences, ProfileCatalogue, OutputAdmission, Audit, ProfileTime) : null,
+                enableProviderProfiles ? AppProviderConfiguration = new ProviderProfileConfigurationService(ProfilePreferences,
+                    providerProfileCatalogue ?? ProfileCatalogue, OutputAdmission, Audit, ProfileTime, legacyProviderUpgrade) : null,
                 enableAuditImpact ? new AuditImpactPreviewService(ImpactReader, AuditPreferences, AuditConfiguration!) : null,
                 enableSessionRetentionPlanner ? new SessionRetentionPlannerService(SessionPlanReader, SessionRetentionConfiguration!) : null,
                 speechPreparation: enableSpeechPreparation ? SpeechPreparation : null,

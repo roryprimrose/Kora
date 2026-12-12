@@ -37,6 +37,7 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
     private int inputBytes;
     private int outputBytes;
     private ModelClarificationQuestion? issuedQuestion;
+    private OllamaChatMessages.NativeQuestion? nativeQuestion;
     private int issuedQuestionIndex;
     private volatile bool observedVision;
 
@@ -100,6 +101,7 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
                 binding = null;
                 inputBytes = outputBytes = 0;
                 issuedQuestion = null;
+                nativeQuestion = null;
                 closed = false;
             }
             if (closed)
@@ -152,6 +154,7 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         if (request.Context.OutputFormat != ModelOutputFormat.Text && publish is not null)
         { return Finish(request, ModelTurnOutcome.Unavailable); }
         if (request.Profile is null) { return Finish(request, ModelTurnOutcome.Unavailable); }
+        _ = OllamaChatMessages.Thinking(request);
         if (original is null)
         {
             if (request.Round != 1) { return Finish(request, ModelTurnOutcome.Denied); }
@@ -232,6 +235,7 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
                 || request.Context.ToolMode == ModelToolMode.ReadOnly && question.CallId is null && question.Question.Options.Count == 0)
             { return Finish(request, ModelTurnOutcome.Denied); }
             issuedQuestion = question;
+            nativeQuestion = new(question, nativeMessage);
             issuedQuestionIndex = request.Messages.Length;
         }
         else { CloseConversation(request.Provenance); }
@@ -395,6 +399,9 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         revocation.Unregister();
         callerCancellation.Unregister();
         exchanges.Clear();
+        nativeQuestion = null;
+        issuedQuestion = null;
+        issuedQuestionIndex = 0;
         admittedHistory = [];
         original = null;
         binding = null;

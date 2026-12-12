@@ -20,7 +20,7 @@ public sealed partial class SessionWorkspaceService
             (request, eligible) =>
             {
                 link = new(HostActivity.RequireCurrent().Activity!.Context);
-                return store.CreateNamedSessionAsync(request, attempt.Name, eligible, token);
+                return store.CreateAutomaticSessionAsync(request, eligible, token);
             }, token, Live, originalRequest: attempt.Request).ConfigureAwait(false);
         using var activity = HostActivity.BeginRoot(attempt.Request, HostActivityLayer.Application, HostOperation.Storage, [link]);
         try
@@ -28,7 +28,8 @@ public sealed partial class SessionWorkspaceService
             attempt.RequireExactTarget(created);
             var actual = await store.ReadMetadataAsync(attempt.Request.SessionId, token).ConfigureAwait(false);
             var observed = await store.ReadTaskAsync(attempt.Request.SessionId, attempt.Request.TaskId, token).ConfigureAwait(false);
-            if (actual != created || observed?.Task.Request != attempt.Request
+            if (actual != created || actual.Metadata!.NameSource != SessionNameSource.AutomaticPlaceholder
+                || observed?.Task.Request != attempt.Request
                 || observed.Task.State != HostTaskState.Succeeded || observed.Task.Revision.Value != 2 || !Live())
             { throw new IOException("Fresh target creation completion is unconfirmed; inspect the exact target/request/task without retry."); }
             activity.Complete(HostOperationOutcome.Completed);

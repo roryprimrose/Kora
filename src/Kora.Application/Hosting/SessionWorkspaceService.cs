@@ -22,6 +22,38 @@ public sealed partial class SessionWorkspaceService(
     public event Action<HostId<SessionIdentity>>? SessionRetired;
     public event Action<HostId<SessionIdentity>>? SessionLifecycleChanged;
     public event Action<HostId<SessionIdentity>>? SessionMetadataChanging;
+    private readonly Lock nameControlGate = new();
+    private readonly Dictionary<HostId<SessionIdentity>, (long Revision, int Pending)> nameControls = [];
+
+    internal (long Revision, bool Pending) ObserveNameControl(HostId<SessionIdentity> session)
+    {
+        (long Revision, int Pending) state;
+        lock (nameControlGate) { nameControls.TryGetValue(session, out state); }
+        lock (dispositionGate)
+        { return (state.Revision, state.Pending != 0 || pendingDisposition?.Preview.Session.Authority.SessionId == session); }
+    }
+
+    private NameControlLease BeginNameControl(HostId<SessionIdentity> session)
+    {
+        lock (nameControlGate)
+        {
+            nameControls.TryGetValue(session, out var state);
+            nameControls[session] = (checked(state.Revision + 1), checked(state.Pending + 1));
+        }
+        return new(this, session);
+    }
+
+    private sealed class NameControlLease(SessionWorkspaceService owner, HostId<SessionIdentity> session) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (owner.nameControlGate)
+            {
+                var state = owner.nameControls[session];
+                owner.nameControls[session] = (state.Revision, state.Pending - 1);
+            }
+        }
+    }
 
     /// <summary>Raised after any route adds, renames, finishes, resumes or removes a session, so session lists stay current.</summary>
     public event EventHandler? SessionListChanged
@@ -60,6 +92,45 @@ public sealed partial class SessionWorkspaceService(
         ControlAsync(new(Guid.NewGuid()), origin,
             (request, eligible) => store.CreateNamedSessionAsync(request, name, eligible, token), token,
             activityLinks: activityLinks);
+
+    public Task<SessionWorkspaceEntry> CreateAutomaticChatAsync(RequestOrigin origin, CancellationToken token,
+        IEnumerable<ActivityLink>? activityLinks = null) =>
+        ControlAsync(new(Guid.NewGuid()), origin,
+            (request, eligible) => store.CreateAutomaticSessionAsync(request, eligible, token), token,
+            activityLinks: activityLinks);
+
+    internal Task<SessionWorkspaceEntry> SetAutomaticNameAsync(SessionWorkspaceEntry expected, SessionName name,
+        SessionNameSource source, string? prompt, Core.Conversation.ConversationMessage? answer,
+        RequestOrigin origin, Func<bool> admitted, CancellationToken token)
+    {
+        return ControlAsync(expected.Authority.SessionId, origin, Apply, token, admitted,
+            existingSubject: true, terminalCommitted: true, finalizeIncompleteOnFailure: true, automaticName: true);
+
+        async ValueTask<SessionWorkspaceEntry> Apply(HostRequest request, Func<bool> eligible)
+        {
+            try
+            {
+                return await store.SetAutomaticSessionNameAsync(request, expected, name, source, prompt, answer,
+                    eligible, token).ConfigureAwait(false);
+            }
+            catch (IOException exception) when (eligible())
+            {
+                var actual = await store.ReadMetadataAsync(request.SessionId, CancellationToken.None).ConfigureAwait(false);
+                var observed = await store.ReadTaskAsync(request.SessionId, request.TaskId, CancellationToken.None).ConfigureAwait(false);
+                if (!eligible()) { throw; }
+                if (observed?.Task.Request == request && observed.Task.State == HostTaskState.Succeeded
+                    && observed.Task.Revision.Value == 2 && actual.Authority == expected.Authority
+                    && actual.Metadata is { } metadata && expected.Metadata is { } previous
+                    && metadata.Revision.Value == previous.Revision.Value + 1
+                    && metadata.NameSource == source && metadata.Name == name)
+                { return actual; }
+                if (actual == expected && observed?.Task.Request == request
+                    && observed.Task.State == HostTaskState.IntentRecorded && observed.Task.Revision.Value == 1)
+                { throw new InvalidOperationException("The automatic name write did not commit; its original source is unchanged.", exception); }
+                throw;
+            }
+        }
+    }
 
     public Task<SessionWorkspaceEntry> RenameAsync(HostId<SessionIdentity> session, HostRevision expectedGeneration,
         long expectedMetadataRevision, SessionName name, RequestOrigin origin, CancellationToken token)
@@ -185,12 +256,14 @@ public sealed partial class SessionWorkspaceService(
         Func<bool>? additionalAdmission = null, bool inspection = false, bool existingSubject = false,
         bool terminalCommitted = false, Func<T, HostTaskState>? terminalState = null,
         bool resolveTerminalReceipt = false, HostId<TaskIdentity>? originalTask = null, HostRequest? originalRequest = null,
-        bool finalizeIncompleteOnFailure = false, IEnumerable<ActivityLink>? activityLinks = null)
+        bool finalizeIncompleteOnFailure = false, IEnumerable<ActivityLink>? activityLinks = null,
+        bool automaticName = false)
     {
         if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         {
             throw new InvalidOperationException("Only explicit original trusted user input may control a session.");
         }
+        using var nameControl = automaticName ? null : BeginNameControl(session);
         var revision = access.ControlRevision;
         bool Eligible() => (inspection ? access.CanInspect : access.CanControl)
             && access.ControlRevision == revision && (additionalAdmission?.Invoke() ?? true);

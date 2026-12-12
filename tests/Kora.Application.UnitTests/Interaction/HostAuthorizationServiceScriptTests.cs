@@ -17,6 +17,56 @@ public sealed class HostAuthorizationServiceScriptTests
 {
     private static readonly ScriptAccessRequest Report = Access(ScriptResourceKind.Program, @"C:\Tools\Reports\report.exe");
 
+    [Theory]
+    [InlineData("current")]
+    [InlineData("ordinary")]
+    [InlineData("other-proposal")]
+    [InlineData("private")]
+    [InlineData("never")]
+    [InlineData("no-grant")]
+    [InlineData("not-consumed")]
+    [InlineData("wide-scope")]
+    [InlineData("missing-question")]
+    [InlineData("open-question")]
+    [InlineData("missing-answer")]
+    [InlineData("wide-answer")]
+    public async Task FreshScriptCoverageRequiresTheConsumedExactOnceReviewAndCurrentResourcePolicy(string boundary)
+    {
+        using var f = new InteractionFixture();
+        var review = Review(f, Report);
+        f.Store.Change(snapshot => snapshot with { Proposal = review.Proposal, RequiresFreshRetryReview = true });
+        var asked = await f.RunAsync(() => f.Authorization.RequestScriptPermissionAsync(review, CancellationToken.None));
+        asked.Outcome.Should().Be(HostInteractionOutcome.Presented);
+        asked.Question!.Spec.Options.Select(option => option.Id).Should().Equal("once");
+        var grant = await f.GrantAfterPresentationAsync(asked.Question);
+        (await f.RunAsync(() => f.Authorization.ConsumeAsync(f.Request, grant.Id, grant.Revision, CancellationToken.None)))
+            .Outcome.Should().Be(HostInteractionOutcome.Consumed);
+        f.Store.Change(snapshot => snapshot with
+        {
+            RequiresFreshRetryReview = boundary is not "ordinary",
+            Proposal = boundary is "other-proposal" ? new(review.Proposal.Request, review.Proposal.ProposalId, new(2),
+                review.Proposal.Binding, review.Proposal.Effect, review.Proposal.ExpiresAt) : snapshot.Proposal,
+            Policy = snapshot.Policy with { IsUnlocked = boundary is not "private" },
+            Grants = boundary is "no-grant" ? [] : snapshot.Grants.Select(item => item with
+            {
+                Status = boundary is "not-consumed" or "never" ? OperationGrantStatus.Active : item.Status,
+                Scope = boundary is "never" ? OperationGrantScope.Never
+                    : boundary is "wide-scope" ? OperationGrantScope.Session : item.Scope,
+            }).ToImmutableArray(),
+            Questions = boundary is "missing-question" ? [] : snapshot.Questions.Select(question => question with
+            {
+                Status = boundary is "open-question" ? QuestionStatus.Pending : question.Status,
+                Draft = boundary is "missing-answer" ? null
+                    : boundary is "wide-answer" ? new(["session"]) : question.Draft,
+            }).ToImmutableArray(),
+        });
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        var decision = await f.Authorization.TryUseFreshScriptCoverageAsync(review, Report, TestContext.Current.CancellationToken);
+        decision.Should().Be(boundary is "current" ? ScriptAccessDecision.Allowed
+            : boundary is "ordinary" or "other-proposal" ? null : ScriptAccessDecision.Denied);
+        f.Store.Snapshot.Admissions.Should().ContainSingle("checking coverage must not dispatch another operation");
+    }
+
     [Fact]
     public async Task An_unset_resource_is_asked_and_each_choice_is_kept_as_its_own_retained_record()
     {

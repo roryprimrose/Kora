@@ -143,6 +143,32 @@ public sealed class ScopedInstructionUseBroker(
         internal SubmittedInstructionSource SubmittedSource { get; }
         public void Retire() => Interlocked.Exchange(ref retired, 1);
 
+        private InstructionSourceReview(InstructionSourceReview source, SessionWorkspaceEntry target)
+        {
+            owner = source.owner;
+            Target = target;
+            selected = source.selected;
+            snapshot = source.snapshot;
+            epoch = source.epoch;
+            control = source.control;
+            admitted = source.admitted;
+            useRevision = source.useRevision;
+            Origin = source.Origin;
+            Trace = source.Trace;
+            SubmittedSource = source.SubmittedSource;
+        }
+
+        internal async Task<InstructionSourceReview> RebindAutomaticNameAsync(SessionWorkspaceEntry target, CancellationToken token)
+        {
+            if (target.Authority != Target.Authority || target.Metadata is not { } metadata
+                || metadata.Revision.Value != (Target.Metadata?.Revision.Value ?? 0) + 1
+                || metadata.NameSource is not (SessionNameSource.FirstPrompt or SessionNameSource.Model) || !IsCurrent())
+            { throw new InvalidOperationException("Only the exact verified automatic label transition can preserve this instruction."); }
+            var rebound = new InstructionSourceReview(this, target);
+            await rebound.ValidateSourceAsync(token).ConfigureAwait(false);
+            return rebound;
+        }
+
         internal bool IsCurrent(bool captured = false)
         {
             if (Volatile.Read(ref retired) != 0 || !owner.access.CanInspect || !owner.access.CanControl

@@ -72,9 +72,8 @@ internal sealed partial class SessionsViewModel
         await SelectAsync(entry, origin: trigger.Origin, activityLinks: trigger.Links);
         if (SelectedSessionRecord != entry) { return; }
         if (CanReadConversation) { await ReadConversationAsync(origin: trigger.Origin); }
-        if (SelectedSessionRecord == entry && CanReadPermission) { await ReadPermissionAsync(trigger); }
-        if (SelectedSessionRecord == entry) { await LoadChatModelAsync(trigger); }
-        if (SelectedSessionRecord == entry)
+        if (SelectedSessionRecord?.Authority == entry.Authority && CanReadPermission) { await ReadPermissionAsync(trigger); }
+        if (SelectedSessionRecord?.Authority == entry.Authority)
         {
             ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Reply);
             ClearAttention(entry.Authority.SessionId, SessionAttentionReason.Failed);

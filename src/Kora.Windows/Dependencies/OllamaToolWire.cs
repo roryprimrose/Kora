@@ -28,7 +28,7 @@ internal static partial class OllamaToolWire
 
     internal static Reply ReadReply(byte[] bytes, string model, int round, bool clarificationAllowed = false,
         Kora.Core.Mcp.McpModelTool? mcpTool = null, ModelToolMode toolMode = ModelToolMode.None,
-        ModelToolContext? context = null)
+        ModelToolContext? context = null, bool modelDefaultThinking = false)
     {
         // A conversation reply may use the whole turn budget it captured; other replies keep the shared bound.
         using var document = ReadJson(bytes, ModelToolProtocol.TurnOutputUtf8Bytes(context?.Constraints));
@@ -38,8 +38,8 @@ internal static partial class OllamaToolWire
         RequireFields(message, ["role", "content"], ["tool_calls", "thinking"]);
         if (!string.Equals(Text(message, "role"), "assistant", StringComparison.Ordinal)
             || message.TryGetProperty("thinking", out var thinking)
-                && (thinking.ValueKind != JsonValueKind.String || thinking.GetString()!.Length != 0))
-        { throw new InvalidDataException("Only a complete native assistant message without hidden reasoning is admitted."); }
+                && (thinking.ValueKind != JsonValueKind.String || !modelDefaultThinking && thinking.GetString()!.Length != 0))
+        { throw new InvalidDataException("The native assistant message exceeds its selected thinking profile."); }
         var content = Text(message, "content");
         if (clarificationAllowed && !message.TryGetProperty("tool_calls", out _))
         {

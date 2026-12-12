@@ -8,4 +8,6 @@ namespace Kora.Windows.Dependencies;
 public interface IWindowsOllamaModelSource
 {
     Task<WindowsOllamaModelReceipt?> ReadAsync(CancellationToken cancellationToken);
+    /// <summary>Reads catalogue metadata without renewing an unexpired execution receipt.</summary>
+    Task<WindowsOllamaModelReceipt?> ReadMetadataAsync(CancellationToken cancellationToken) => ReadAsync(cancellationToken);
 }

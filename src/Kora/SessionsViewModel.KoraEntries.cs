@@ -47,7 +47,9 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     /// <summary>The selected chat's retained Kora replies, shown in place in its conversation.</summary>
     public IReadOnlyList<KoraConversationEntry> KoraEntries =>
         ConversationReadingAvailable && koraEntriesSession is { } session && session == selected?.Authority.SessionId
-            ? koraEntries : [];
+            ? activeConversationPath is not { Links.Length: > 0 } ? koraEntries
+                : koraEntries.Where(entry => entry.AfterMessageSequence == 0
+                || activeConversationPath is null || activeConversationPath.Active.Any(message => message.Sequence == entry.AfterMessageSequence)).ToArray() : [];
 
     public Func<KoraConversationEntry, SettingsFeedbackActions?> KoraEntryFeedbackFactory => CreateKoraEntryFeedback;
 
@@ -120,6 +122,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
                     RememberUnsent();
                 }
                 conversationStatus = string.Empty;
+                await NameRetainedCommandAsync(admission, Live);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -164,6 +167,8 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
                 () => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control, lifetime.Token,
                 RetainedSettingsLinks(reply));
             if (koraEntriesSession == admission.Request.SessionId) { koraEntries = koraEntries.Add(entry); }
+            await NameRetainedCommandAsync(admission,
+                () => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -171,6 +176,25 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
             conversationStatus = "The command reply could not be kept in its original session. Check the command's affected item before repeating it; its effect is not confirmed.";
         }
         NotifyConversation();
+    }
+
+    private async Task NameRetainedCommandAsync(KoraEntryAdmission admission, Func<bool> admitted)
+    {
+        if (!admitted()) { return; }
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), admission.Request.SessionId,
+            new(Guid.NewGuid()), admission.Request.Origin), HostActivityLayer.Desktop, HostOperation.Request);
+        try
+        {
+            var target = await service.ReadExactMetadataAsync(admission.Request.SessionId, lifetime.Token);
+            if (target.Authority.Generation == admission.Generation && admitted())
+            { await conversation!.NameFromPromptAsync(target, admission.Command, admission.Request.Origin, admitted, lifetime.Token); }
+            activity.Complete(HostOperationOutcome.Completed);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            Failure(logger, exception.GetType().Name);
+        }
     }
 
     private static SettingsLink[] RetainedSettingsLinks(ChatCommandResult reply) =>

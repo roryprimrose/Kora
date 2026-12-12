@@ -899,6 +899,18 @@ unavailable and preserved; it is never treated as a fresh store or repaired
 automatically. This does not release an unclean instance marker or authorize
 another launch.
 
+Identity enumeration shares the original fully validated read-only connection
+and exclusive operation lease used for segment-state admission, rather than
+reopening every segment for another complete history-validation pass. The
+grouped identity query still rejects repeated IDs within and across segments;
+Bloom-positive exact lookups retain their own checked reads. Active writer
+admission remains separate. File/ACL checks follow identity collection, and
+sealed database/journal pins, file identities and digests are rechecked before
+startup admission returns. No validation proof is cached across lifetimes or
+inferred from paths, sizes or timestamps. Visitor failure or cancellation keeps
+the store unavailable and releases its connections, pins and leases; explicit
+cutover recovery retains its authority and pre-publication cancellation fences.
+
 An explicit offline `--recover-evidence-cutover` route can complete only a
 never-published first-cutover shell: empty `Artifacts`, an existing zero-byte
 `operation.lock`, no other entries and retained valid legacy history. The

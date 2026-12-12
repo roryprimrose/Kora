@@ -191,8 +191,11 @@ public sealed partial class ModelTurnHostTests
         };
         var failure = await workflow.Invoking(value => value.InvokeAsync(invocation, skill.Eligible, UnexpectedPageApproval, Token))
             .Should().ThrowAsync<Kora.Core.Conversation.ConversationSubmissionUnconfirmedException>();
-        failure.Which.InnerException.Should().BeOfType<IOException>()
-            .Which.Message.Should().Be("Required resource release audit is unavailable.");
+        await f.DisposeQuarantinedHostAsync();
+        failure.Which.InnerException.Should().BeOfType<InvalidOperationException>()
+            .Which.Message.Should().Be("The exact runtime/resource is quarantined after an unconfirmed physical join.");
+        f.Audits.Where(entry => string.Equals(entry.ActionId, "runtime.resource.release", StringComparison.Ordinal))
+            .Should().NotBeEmpty().And.NotContain(entry => entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
         f.Adapter.Calls.Should().Be(0);
         f.ExecutionStarts.Should().Be(1);
         f.ExecutionCompletions.Should().Be(0);
@@ -265,7 +268,7 @@ public sealed partial class ModelTurnHostTests
             f.DispositionCommits.Should().Be(fault is "success" ? 1 : 0);
             f.Retained!.AssistantResponse.Should().BeNull();
             f.Adapter.Calls.Should().Be(1);
-            host.IsQuiescent.Should().BeTrue();
+            host.IsQuiescent.Should().Be(fault is not "release-audit");
             if (fault is "release-audit")
             {
                 result.Receipt.Should().BeNull();

@@ -1,5 +1,6 @@
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
+using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -72,10 +73,20 @@ public sealed partial class WindowsSqliteHostInteractionStore
     }
 
     public ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name,
-        Func<bool> canControl, CancellationToken cancellationToken)
+        Func<bool> canControl, CancellationToken cancellationToken) =>
+        CreateNamedSessionCoreAsync(request, name, SessionNameSource.Protected, "session.create.named",
+            canControl, cancellationToken);
+
+    public ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request,
+        Func<bool> canControl, CancellationToken cancellationToken) =>
+        CreateNamedSessionCoreAsync(request, new(SessionName.Default), SessionNameSource.AutomaticPlaceholder,
+            "session.title.placeholder", canControl, cancellationToken);
+
+    private ValueTask<SessionWorkspaceEntry> CreateNamedSessionCoreAsync(HostRequest request, SessionName name,
+        SessionNameSource source, string action, Func<bool> canControl, CancellationToken cancellationToken)
     {
         RequireMetadataControl(request, name, canControl);
-        return RunHostMutationAsync(request, "session.create.named", (connection, transaction, intent, audit) =>
+        return RunHostMutationAsync(request, action, (connection, transaction, intent, audit) =>
         {
             RequireFreshMetadataIntent(intent);
             if (ReadSession(connection, request.SessionId) is not null)
@@ -83,13 +94,67 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 throw new InvalidOperationException("The durable work-session identity already exists.");
             }
             var authority = new WorkSessionAuthorization(request.SessionId, new(1), true);
-            var metadata = new SessionMetadata(request.SessionId, new(1), name);
+            var metadata = new SessionMetadata(request.SessionId, new(1), name) { NameSource = source };
             var sequence = AppendAudit(connection, transaction, intent, authority, audit,
                 changes: [SessionChange(authority, 0), MetadataChange(metadata)]);
             WriteSession(connection, transaction, authority, 0, sequence);
             WriteMetadata(connection, transaction, metadata, sequence);
             return new SessionWorkspaceEntry(authority, metadata);
         }, cancellationToken, canControl);
+    }
+
+    public ValueTask<SessionWorkspaceEntry> SetAutomaticSessionNameAsync(HostRequest request,
+        SessionWorkspaceEntry expected, SessionName name, SessionNameSource source, string? prompt,
+        ConversationMessage? answer, Func<bool> canControl, CancellationToken cancellationToken)
+    {
+        RequireMetadataControl(request, name, canControl);
+        if (source == SessionNameSource.FirstPrompt)
+        {
+            if (prompt is null || answer is not null) { throw new InvalidDataException("An interim title needs original prompt text only."); }
+            ConversationText.Validate(prompt, submission: true);
+            if (SessionName.Derive(prompt) != name) { throw new InvalidDataException("The interim title does not match its original prompt."); }
+        }
+        else if (source == SessionNameSource.Model)
+        {
+            if (prompt is not null || answer is null) { throw new InvalidDataException("A generated title needs its retained answer only."); }
+            answer.Validate();
+        }
+        else { throw new InvalidDataException("Only interim and generated automatic name transitions are admitted."); }
+        return RunHostMutationAsync(request, source == SessionNameSource.FirstPrompt
+            ? "session.title.provisional" : "session.title.generated", (connection, transaction, intent, audit) =>
+        {
+            RequireFreshMetadataIntent(intent);
+            var session = RequireSession(connection, request.SessionId);
+            var previous = ReadMetadata(connection, request.SessionId);
+            var requiredSource = source == SessionNameSource.FirstPrompt
+                ? SessionNameSource.AutomaticPlaceholder : SessionNameSource.FirstPrompt;
+            if (request.SessionId != expected.Authority.SessionId || session.State != 0
+                || new SessionWorkspaceEntry(session.Authority, previous) != expected
+                || previous?.NameSource != requiredSource)
+            { throw new InvalidOperationException("The exact automatic name source changed; no name was replaced."); }
+            if (answer is not null)
+            {
+                var actual = ReadConversationMessage(connection, answer.Request.RequestId);
+                var task = ReadTask(connection, answer.Request.TaskId);
+                if (actual != answer || answer.Request.SessionId != request.SessionId
+                    || answer.Generation != session.Authority.Generation
+                    || answer.Outcome != Kora.Core.Dependencies.ModelTurnOutcome.Succeeded
+                    || answer.AssistantResponse?.ProposedSessionTitle != name
+                    || answer.ExecutionMetadataRevision != previous.Revision.Value
+                    || task?.Request != answer.Request || task.State != HostTaskState.Succeeded
+                    || task.Revision.Value != answer.Revision
+                    || !ReadConversationPath(connection, request.SessionId).IsActive(answer))
+                { throw new InvalidOperationException("The generated title's canonical successful answer is no longer eligible."); }
+            }
+            var metadata = new SessionMetadata(request.SessionId, new(checked(previous.Revision.Value + 1)), name)
+            { NameSource = source };
+            var completed = intent.Next(HostTaskState.Succeeded);
+            var sequence = AppendAudit(connection, transaction, intent, session.Authority, audit,
+                changes: [MetadataChange(metadata), TaskChange(completed)]);
+            WriteMetadata(connection, transaction, metadata, sequence);
+            WindowsSqliteHostTaskStore.WriteTask(connection, transaction, completed);
+            return new SessionWorkspaceEntry(session.Authority, metadata);
+        }, cancellationToken, canControl, requireIdle: false);
     }
 
     public ValueTask<SessionWorkspaceEntry> RenameSessionAsync(HostRequest request, HostRevision expectedGeneration,
@@ -159,8 +224,25 @@ public sealed partial class WindowsSqliteHostInteractionStore
     private static SessionMetadata DecodeMetadata(SqliteConnection connection, SqliteDataReader reader)
     {
         var metadata = new SessionMetadata(new(ParseId(reader.GetString(0))), new(reader.GetInt64(1)), new(reader.GetString(2)));
-        ValidateRowAuthority(connection, reader.GetInt64(3), MetadataChange(metadata));
-        return metadata;
+        var sequence = reader.GetInt64(3);
+        ValidateRowAuthority(connection, sequence, MetadataChange(metadata));
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT envelope FROM security_audit_events WHERE sequence=$sequence;";
+        command.Parameters.AddWithValue("$sequence", sequence);
+        if (command.ExecuteScalar() is not string json) { return metadata; }
+        var audit = HostInteractionCodec.Decode<AuthorityAudit>(json);
+        if (audit.Request.SessionId != metadata.SessionId || audit.Audit.Outcome != SecurityAuditOutcome.Succeeded)
+        { return metadata; }
+        return metadata with
+        {
+            NameSource = audit.Audit.ActionId switch
+            {
+                "session.title.placeholder" => SessionNameSource.AutomaticPlaceholder,
+                "session.title.provisional" => SessionNameSource.FirstPrompt,
+                "session.title.generated" => SessionNameSource.Model,
+                _ => SessionNameSource.Protected,
+            },
+        };
     }
 
     private static void ValidateMetadata(SqliteConnection connection)

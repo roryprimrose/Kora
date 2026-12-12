@@ -7,4 +7,6 @@ internal sealed record ModelProviderReply(
     ModelTurnReason Reason = ModelTurnReason.ProviderOutcome)
 {
     public ModelTokenUsage? TokenUsage { get; init; }
+    public Kora.Core.Hosting.SessionName? ProposedSessionTitle { get; init; }
+    public Kora.Core.Conversation.ConversationTitleProposal.Outcome TitleOutcome { get; init; }
 }

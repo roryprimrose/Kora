@@ -1,14 +1,21 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Application.Visuals;
+using Kora.Controls;
+using Kora.Core;
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -21,6 +28,64 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class AdaptiveInteractionTests
 {
+    private static readonly bool[] ComposerLayoutModes = [true, false];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BothComposerLayoutsKeepTheWholePresenceBorderAcrossFocusAndWorkChanges(bool dark)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var feed = new ComposerPresenceFeed();
+            f.Native.Main.BindPresenceActivity(feed);
+            await f.Run("show sessions");
+            await f.Run("select the first session");
+            var window = f.Window!;
+            window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            f.Model.ComposerBody = "unsent message";
+            var composer = window.SessionView.FindControl<TextBox>("SessionComposer")!;
+            var border = composer.GetVisualAncestors().OfType<Border>().First();
+            border.Should().BeOfType<PresenceBorder>();
+            var presence = (PresenceBorder)border;
+            var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            var turn = new ConversationCancellationTarget(Guid.NewGuid(), request, new(1), new(1),
+                DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddMinutes(5));
+
+            foreach (var expanded in ComposerLayoutModes)
+            {
+                if (!expanded) { await f.Run("collapse conversation"); }
+                window.UpdateLayout();
+                window.IsExpanded.Should().Be(expanded);
+                composer.GetVisualAncestors().OfType<Border>().First().Should().BeSameAs(border);
+                HeadlessSession.SetActivation(window, true);
+                composer.Focus().Should().BeTrue();
+                feed.Raise(new(turn, ConversationExecutionPhase.Running));
+                Dispatcher.UIThread.RunJobs();
+                presence.State.Should().Be(AssistantState.Executing);
+                window.FindControl<Button>("CloseWorkbench")!.Focus().Should().BeTrue();
+                HeadlessSession.SetActivation(window, false);
+                feed.Raise(new(turn, ConversationExecutionPhase.Terminal));
+                Dispatcher.UIThread.RunJobs();
+                presence.State.Should().Be(f.Native.Main.PresenceState).And.NotBe(AssistantState.Executing);
+                border.BorderThickness.Should().Be(new Thickness(1));
+                border.CornerRadius.Should().Be(new CornerRadius(8));
+                border.IsEffectivelyVisible.Should().BeTrue();
+                var send = window.SessionView.FindControl<Button>("SubmitMessage")!;
+                send.GetVisualAncestors().Should().Contain(border);
+                var sendOrigin = send.TranslatePoint(default, border)!.Value;
+                (sendOrigin.X + send.Bounds.Width).Should().BeLessThan(border.Bounds.Width);
+                (sendOrigin.Y + send.Bounds.Height).Should().BeLessThan(border.Bounds.Height);
+                composer.Text.Should().Be("unsent message");
+                AutomationProperties.GetName(composer).Should().Be("Unsent message for the selected conversation");
+            }
+            f.Admission.Calls.Should().Be(0);
+            f.Native.Voice.StartCalls.Should().Be(0);
+        });
+    }
+
     [Fact]
     public async Task ExpandedWorkspaceHasNoOrdinaryInactivityTimerAndHideKeepsUnsentInput()
     {
@@ -356,6 +421,13 @@ public sealed partial class AdaptiveInteractionTests
             details?.Dispose();
             Native.Dispose();
         }
+    }
+
+    private sealed class ComposerPresenceFeed : IConversationExecutionFeed
+    {
+        public event Action<ConversationExecutionStatus>? RunningConversationChanged;
+        public bool IsExecutionProgressCurrent(ConversationExecutionStatus observation) => true;
+        internal void Raise(ConversationExecutionStatus observation) => RunningConversationChanged?.Invoke(observation);
     }
 
     private sealed class NoAdmission : IModelTurnAdmission

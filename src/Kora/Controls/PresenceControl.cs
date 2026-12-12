@@ -396,7 +396,8 @@ public sealed class PresenceControl : Control, IDisposable
     internal void PrepareBrushes()
     {
         var frame = animation.Current;
-        var color = ResolveParticleColor(frame.Color.Red, frame.Color.Green, frame.Color.Blue);
+        var themed = frame.Color.ForTheme(ActualThemeVariant == ThemeVariant.Light);
+        var color = Color.FromRgb(themed.Red, themed.Green, themed.Blue);
         if (brushColor == color && brushOpacity == frame.Opacity)
         {
             return;
@@ -409,17 +410,5 @@ public sealed class PresenceControl : Control, IDisposable
         brushColor = color;
         brushOpacity = frame.Opacity;
         ResourceBuildCount++;
-    }
-
-    private Color ResolveParticleColor(byte red, byte green, byte blue)
-    {
-        const double lightThemeFactor = 0.55;
-        var factor = ActualThemeVariant == ThemeVariant.Light
-            ? lightThemeFactor
-            : 1;
-        return Color.FromRgb(
-            (byte)Math.Round(red * factor),
-            (byte)Math.Round(green * factor),
-            (byte)Math.Round(blue * factor));
     }
 }

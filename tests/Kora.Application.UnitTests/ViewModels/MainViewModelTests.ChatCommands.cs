@@ -129,11 +129,16 @@ public sealed partial class MainViewModelTests
     {
         var f = new Fixture();
         f.ModelExecutionPreferences.BeforeSave = () =>
+        {
+            f.ViewModel.CanObserveChatModelExecution.Should().BeFalse();
             FluentActions.Invoking(() => f.ViewModel.ObserveChatModelExecution()).Should().Throw<InvalidOperationException>();
+        };
         await f.RunAsync("disable local models");
+        f.ViewModel.CanObserveChatModelExecution.Should().BeTrue();
         f.ViewModel.ObserveChatModelExecution().LocalModelsEnabled.Should().BeFalse();
         f.ModelExecutionPreferences.SaveFailure = new IOException("Synthetic preference failure");
         await f.RunAsync("enable local models");
+        f.ViewModel.CanObserveChatModelExecution.Should().BeFalse();
         FluentActions.Invoking(() => f.ViewModel.ObserveChatModelExecution()).Should().Throw<InvalidOperationException>();
     }
 

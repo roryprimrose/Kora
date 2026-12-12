@@ -89,7 +89,7 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
                 if (exists) { AdmitExisting(); }
                 else { CreateInventory(); }
                 VerifyInventory();
-                PopulateIdentityFilter();
+                VerifyAdmissionSeals();
             }
             catch (Exception exception)
             {

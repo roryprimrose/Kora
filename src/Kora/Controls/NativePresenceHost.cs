@@ -34,7 +34,8 @@ internal sealed class NativePresenceHost(
     private PresenceStateAutomationPeer? automationPeer;
     internal long FramesPresented => releasedFrames + (target?.FramesPresented ?? 0);
     internal nint NativeHandle => target?.Handle ?? 0;
-    internal double PresentedOpacity => CanPresent ? worker?.PresentedOpacity ?? 0 : 0;
+    internal double PresentedOpacity => !suspended && CanPresent ? worker?.PresentedOpacity ?? 0 : 0;
+    internal event EventHandler? PresentationChanged;
     internal bool CanInteract => CanPresent && worker?.HasVisibleFrame == true
         && capture() is { IsPresenceVisible: true, State: not AssistantState.Hidden };
     private bool CanPresent => !disposed && !failed && topLevel is not null && IsEffectivelyVisible
@@ -100,6 +101,10 @@ internal sealed class NativePresenceHost(
                     worker?.Suspend();
                 }
                 action();
+                if (!disposed && generation == Volatile.Read(ref attachmentGeneration))
+                {
+                    PresentationChanged?.Invoke(this, EventArgs.Empty);
+                }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -174,6 +179,7 @@ internal sealed class NativePresenceHost(
         automationPeer?.Refresh();
         playbackTimer.Stop();
         worker?.Suspend();
+        PresentationChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnPlaybackTick(object? sender, EventArgs args)
@@ -250,6 +256,7 @@ internal sealed class NativePresenceHost(
         suspended = true;
         automationPeer?.Refresh();
         Interlocked.Increment(ref attachmentGeneration);
+        PresentationChanged?.Invoke(this, EventArgs.Empty);
         positionUpdatePending = false;
         playbackTimer.Stop();
         playbackTimer.Tick -= OnPlaybackTick;

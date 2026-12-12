@@ -60,27 +60,65 @@ without answering or rejecting anything; tray/Show sessions brings it back.
 The left pane lists a bounded page of sessions, Active by default. Select **+**
 (New session) to start a session in place: Kora creates an empty Active session named
 "New session" and opens it, ready to type. Your other sessions' unsent messages are
-kept. The search button shows the lifecycle filter (Active,
-All or Done) and name search. The **...** menu has **Next page**,
+kept. The visible lifecycle filter offers **Active** to hide done sessions,
+**All** to show separate Active and Done groups, or **Done** only. The groups
+apply to this bounded page, not all saved sessions. Group headings cannot be
+selected and do not count in spoken session numbers. The search button shows
+name search. The **...** menu has **Mark selected session done**,
+**Resume selected session**, **Delete selected session...**, **Next page**,
 **Permission grants...** and **Session management...**. The list updates itself
 when any session is added, renamed, finished, resumed or removed, including by
 voice or another window, and the open session stays in it. Background progress
 does not rearrange this page. A session that accepts messages is always open:
 showing Sessions, refreshing or changing the filter opens the most recently used
 Active session on the page. When there is none, Kora starts a "New session",
-even with the Done filter. Only the expanded list can fall back to opening the
-most recently used Done session, if no new session was started. Name search
+except when the expanded list is filtered to Done. That view opens the most
+recently used Done session, or stays empty without creating a chat. Name search
 results are never chosen for you
 ([selection](../src/Kora/SessionsViewModel.RecentChat.cs#L43)).
+
+### Finish, resume or delete a session
+
+Select a session, then open its **...** menu and choose **Mark session done**.
+Read the inline review and choose **Mark done** or **Cancel**. Marking done
+keeps history and ends session permissions. It discards that session's unsent
+message; the review warns when text is present. Other sessions' input is kept.
+Work that is running, waiting for an answer or has an uncertain outcome must
+be finished or resolved first. These actions do not stop it automatically.
+
+Done sessions remain readable without becoming active or renewing their
+retention clock. Choose **Resume session**, then confirm the inline review
+before sending another message. Resume does not rerun old work or restore old
+approvals.
+
+To delete the selected conversation, choose **Delete session...**. Review its
+name, the data being removed and the exclusions, then separately choose
+**Delete session**. **Cancel** keeps the conversation and unsent message.
+Deletion cannot be undone. Audit records, diagnostics, Always permissions,
+device-profile memories and provider accounts have independent lifetimes;
+user exports and provider-side copies are not erased.
+
+Automatic retention already marks eligible sessions Done after **1 day** and
+deletes them after **30 days**, both measured from their last meaningful
+activity, not the date they were marked done. Change these intervals under
+**Settings > Sessions > Retention**. Browsing and searching do not reset them.
+Kept sessions and sessions with live or uncertain work are protected. The
+existing background check runs every minute; changing a setting does not
+silently apply a shorter deadline to existing sessions.
 After a voice-triggered refresh or recovery, the same automatic open or new
 session is recorded as voice, linked to the triggering operation, with a
 content-free status. Native clicks and background list changes remain local UI.
 
 The session's title sits above the conversation in Sessions and is the session
 switcher in the Chat window. It is hidden while the conversation is empty. A
-session still named "New session" (or "New conversation" or "New chat") is
-renamed from the first line of its first message when you send it, unless
-session instructions apply to it
+new chat starts as "New session". After its first message is sent, its title
+uses the first line of that message. Built-in commands can name a chat without
+calling an AI model. A later normal AI answer may provide a better title using
+that same request; Kora does not make an extra AI request to name it. If no title
+is provided, the first-line title stays. Naming stops after an AI title or any
+manual rename. Older chats keep their existing names, including "New session".
+Unsent text and messages refused before sending do not change a title.
+Applied session instructions remain applied through automatic title changes
 ([naming](../src/Kora/SessionsViewModel.FirstMessageName.cs)).
 
 A dot marks another session that needs you: a question or approval is waiting,
@@ -229,7 +267,7 @@ Collapse keeps the selected conversation as the Chat window. If no session is
 selected, the Chat window opens your most recently used Active session, or
 starts a "New session" when there is none. The
 Chat window has no session list: select the session title to choose another
-session from the list, or choose **New session** at the top to start one
+active session without changing the expanded list's filter, or choose **New session** at the top to start one
 ([switcher](../src/Kora/SessionInteractionView.axaml)). Expand
 returns to the same conversation ([mode switching](../src/Kora/ResponseWindow.Sessions.cs)).
 
@@ -290,6 +328,26 @@ The approved design uses relatedness routing in both window modes: selection
 supplies context, not a lock for unrelated general voice requests. Exact composers
 and the fresh-target **New conversation** workflow remain available independently;
 expansion does not add model availability or permissions.
+
+## Retry a message in this chat
+
+Choose **Retry** beside an eligible message. Check the original prompt, the
+current model, the earlier context included and the number of later messages
+that will leave this chat. Choose **Retry message** to make one new attempt, or
+**Cancel** to change nothing. Your unsent text is kept.
+
+Retrying an older prompt removes later messages from the active chat and future
+model context, not from private history or audit. It does not restore files or
+undo external actions. Old tool calls, approvals and clarification answers are
+not replayed; any new repeated action needs its own fresh review.
+
+Earlier work must have completely stopped before another attempt starts. Finish
+running work or use its separate stop review; Retry does not stop it for you.
+Some old messages are unavailable: a saved dispatched timeout has no complete
+cleanup proof that Kora can recover after an upgrade. **Details** and **Audit**
+show its recorded outcome, but reading them does not make it retryable. An exact
+older request that expired before it was ever dispatched is a separate supported
+case. All stored attempts count toward the chat's existing capacity.
 
 ## Review a failed request for a new attempt
 
@@ -469,6 +527,7 @@ formatting and browser capabilities remain unavailable
 
 After explicitly reading a conversation, choose **Read this request's audit** beside one original message.
 Kora reads only committed **AuthorityAudit** records for that exact original session, request and task, then opens the existing Details pane. It does not read other requests, replay the operation or call a model ([native action](../src/Kora/SessionsViewModel.RequestEvidence.cs)).
+Audit results appear only in Details, not as new messages or result links in the conversation. Repeated reads leave the chat and its message numbers unchanged. Reopen an available result through its Details tab or the Details chooser.
 
 **Next request-audit snapshot page** continues the same bounded signed snapshot; it does not refresh or widen the query.
 Missing records or terminal evidence do not prove that work is running, succeeded or had an effect. The page labels its availability and whether more bounded evidence remains.
@@ -502,12 +561,16 @@ Use **Read exact conversation**, bounded Next, and **Refresh observed work** exp
 Unsent text is memory-only and separately retained per session while switching topics. Both windows display edits to the same buffer; only explicit Submit retains a new message ([buffer ownership](../src/Kora/SessionsViewModel.Unsent.cs)).
 New request remains a separate fresh-target workflow; opening it never transfers the shared text ([shared controller](../src/Kora/SessionsWindowController.cs)).
 
-In the Sessions management and legacy compact conversation composers, **Ctrl+Enter**
-invokes the same currently enabled **Submit exact message** action as the button.
-Plain **Enter** remains a newline; adding Shift, Alt or Windows to Ctrl+Enter does
-not submit. The shortcut is local to the focused composer, not a global hotkey
-or a shortcut for other fields. Existing reply review, admission and in-progress
-checks remain unchanged; refused or cancelled admission preserves unsent input.
+In every conversation composer, plain **Enter** sends by default and **Shift+Enter**
+adds a new line without sending. Turn off **Enter sends the message** in
+**Settings > Speech & audio > Input** to make plain Enter add a new line.
+The choice applies immediately and survives restarting Kora. **Ctrl+Enter** sends in either mode.
+Each keyboard send invokes the same currently enabled Send/Submit button action.
+Adding Shift, Alt or Windows to Ctrl+Enter, or Alt or Windows to Enter, does not
+use the send shortcut. Input-method composition and multiline paste do not send.
+The shortcuts are local to the focused composer, not global hotkeys or shortcuts
+for other fields. Existing reply review, admission and in-progress checks remain
+unchanged; refused or cancelled admission preserves unsent input.
 
 Closing one view leaves the other view and unsent text intact. Closing the last view protects nonempty input across all topics with Discard/Cancel, even if the selected input is empty. Application exit uses the same protection. No Save-as-document is offered.
 Privacy, ownership or session retirement revokes both views without saving or stopping unrelated work ([presentation owner](../src/Kora/SessionsPresentationOwner.cs)).
@@ -705,15 +768,35 @@ Typing writes nothing. Switching topics preserves a separate unsent message per 
 
 ### Choose this session's model
 
-The model chip beside the permission chip shows **Service · Model · Effort** for the session's next message, or **Model unavailable** with the reason in its tooltip. Choose it to see every AI service with its models; keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
+Model lists load in the background and refresh every 15 minutes while private
+access and model settings allow it. Opening a chat or model menu does not fetch
+models or wait for refresh. Initial loading shows **Loading models**; a later
+check keeps existing rows and the current choice visible. If there is no existing
+model choice, a visible chat chooses an allowed model for this session, preferring
+a saved service default when possible. This never changes app defaults or sends
+a message. An existing choice is kept even if it is unavailable.
 
-Choosing a row changes this session immediately; there is no separate confirmation. **App default** uses that service's default model from Settings. A model keeps this session's effort and context size when it offers the same options, and otherwise uses its only option or the service's default, such as **Provider default (Medium)**. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this session** clears this session's choices, and **Refresh** rereads the model lists. Kora never chooses an option for you or substitutes another model.
+The model chip beside the permission chip shows **Service · Model · Effort** for the session's next message, **Choose a model** when a choice is still needed, or **Model unavailable** when an existing choice or service can't be used, with the reason in its tooltip. Choose it to see every AI service with its current models; no manual refresh is needed. Keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
+
+Choosing a row changes this session immediately, except when an online choice needs the processing review below. **App default** uses that service's default model from Settings. A model keeps this session's effort and context size when it offers the same options, and otherwise uses its only option or the service's default, such as **Provider default (Medium)**. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this session** clears this session's choices, and the optional **Refresh** rereads the model lists. Apart from the initial missing-choice selection above, Kora never substitutes another model or changes your chosen options.
 
 Use the pin button on a model to keep it under **Pinned** at the top of its service; the remaining models are under **Other models**, which you can expand or collapse (it stays open while you search). Pins are saved on this computer only, are shared with **Settings > Providers** and the `Pin`/`Unpin` phrases, and never change which model a session uses. A pinned model that a service no longer offers stays under **Pinned** as **Unavailable**, can't be chosen, and can be unpinned. If the saved pins can't be read, the picker says so and offers **Reset pinned models**; nothing else changes ([pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs)).
 
 Screen readers hear each row's model name together with its badges, the provider's notice and, when it can't be chosen, why.
 
-When this session uses on-device models only (the **On-device only** provider mode, or a mode Kora can't confirm), online services still list their models, but every row is greyed out and marked **Unavailable**, and the service says "this session uses on-device models only" with how to recover: choose an on-device model, or change the AI service mode at the top of **Settings > Providers** and start a new session. A service with its own problem, such as needing a sign-in, says that first. A session keeps the provider mode it started with, so a mode change applies to new sessions. You can still pin those models. If the session's saved model is an online one, the chip shows **Model unavailable** with the same reason. Voice and typed model changes follow the same rule.
+You can switch an existing session from an on-device model to an online model
+without starting another session. When this expands processing beyond the
+session's initial mode, an inline review names the service, model, effort and
+context size. Choose **Use this model in this chat**, or **Cancel**.
+Future sends may include eligible earlier messages you wrote, including messages
+previously processed only on this device. Local-model answers and protected
+sources stay excluded. Changing the model sends nothing, keeps your unsent
+message and conversation, and leaves app defaults unchanged.
+
+Unknown mode, an independent host restriction, a missing sign-in or an unavailable
+model can still prevent the change. The picker explains the reason; nothing is
+substituted. Voice and typed model changes give the same processing disclosure
+and require confirmation through their original channel.
 
 The change is recorded in the audit log, applies to the next message, and never changes app defaults. A running answer keeps the model it started with. If this session's model is unavailable, **Send** keeps your message and shows why instead of sending it; `/` commands still work ([chip owner](../src/Kora/SessionsViewModel.ChatChoices.cs), [pick rules](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs)).
 

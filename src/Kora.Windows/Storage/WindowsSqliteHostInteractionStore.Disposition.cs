@@ -42,8 +42,13 @@ public sealed partial class WindowsSqliteHostInteractionStore
             var original = message with { Revision = 2, Outcome = null, Reason = null };
             var usage = ReadModelUsage(connection, target.Authority.SessionId, cancellationToken)
                 .SingleOrDefault(value => value.Provenance.Turn == original.Execution!.Turn);
+            var settlement = ReadAttemptSettlement(connection, running.Request.RequestId);
             var preview = DescribeDisposition(connection, target, null, Guid.NewGuid(),
-                new(running, original) { ModelUsage = usage, PendingModelUsage = usage is null });
+                new(running, original)
+                {
+                    ModelUsage = usage, PendingModelUsage = usage is null,
+                    AttemptSettlement = settlement, PendingAttemptSettlement = settlement is null, Run = runId,
+                });
             database.VerifyFiles();
             cancellationToken.ThrowIfCancellationRequested();
             return preview;
@@ -219,14 +224,19 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT 1 FROM host_tasks WHERE session_id=$id AND state IN (0,1,7) AND task_id<>$control
+            SELECT task_id FROM host_tasks WHERE session_id=$id AND state IN (0,1,7) AND task_id<>$control
                 AND task_id<>$replacement
-            LIMIT 1;
+            ORDER BY task_id;
             """;
         command.Parameters.AddWithValue("$id", Id(session));
         command.Parameters.AddWithValue("$control", control is { } task ? Id(task) : string.Empty);
         command.Parameters.AddWithValue("$replacement", reviewedReplacementIntent is { } replacement ? Id(replacement) : string.Empty);
-        if (command.ExecuteScalar() is not null
+        var blockers = new List<HostId<TaskIdentity>>();
+        using (var rows = command.ExecuteReader())
+        {
+            while (rows.Read()) { blockers.Add(new(ParseId(rows.GetString(0)))); }
+        }
+        if (blockers.Any(id => ConversationTaskBlocks(connection, ReadTask(connection, id)!))
             || ReadQuestions(connection, session).Any(q => q.Status == QuestionStatus.Pending))
         {
             throw new InvalidOperationException("Disposition is blocked by live, unresolved or Unknown work/questions. No work was abandoned.");
@@ -248,8 +258,25 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var terminalUsage = stopped is { PendingModelUsage: true, ModelUsage: null };
+        var terminalSettlement = stopped is { PendingAttemptSettlement: true, AttemptSettlement: null };
         if (stopped is not null)
         {
+            var settlement = ReadAttemptSettlement(connection, stopped.Target.Request.RequestId);
+            if (stopped.Run == Guid.Empty || ReadRun(connection, stopped.Target.Request.TaskId) != stopped.Run
+                || stopped.PendingAttemptSettlement && stopped.AttemptSettlement is not null
+                || settlement is not null && (settlement.Execution != stopped.Message.Execution
+                    || settlement.Generation != stopped.Target.Generation || settlement.Run != stopped.Run
+                    || settlement.TerminalRevision.Value != stopped.Target.TaskRevision.Value + 1)
+                || !terminalSettlement && settlement != stopped.AttemptSettlement)
+            { throw new InvalidOperationException("The reviewed original turn's settlement changed. Review again."); }
+            if (terminalSettlement)
+            {
+                Append("reviewed-terminal-attempt-settlement");
+                Append(HostInteractionCodec.Encode(stopped.Message.Execution));
+                Append(stopped.Target.Generation.Value.ToString(CultureInfo.InvariantCulture));
+                Append((stopped.Target.TaskRevision.Value + 1).ToString(CultureInfo.InvariantCulture));
+                Append(stopped.Run.ToString("D"));
+            }
             var usage = ReadModelUsage(connection, session, CancellationToken.None)
                 .SingleOrDefault(value => value.Provenance.Turn == stopped.Message.Execution!.Turn);
             if (usage is not null && usage.Provenance != stopped.Message.Execution
@@ -287,6 +314,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
             """,
             "SELECT * FROM conversation_messages WHERE session_id=$id AND request_id<>$stoppedRequest ORDER BY sequence;",
             "SELECT * FROM conversation_kora_entries WHERE session_id=$id ORDER BY sequence;",
+            "SELECT * FROM conversation_retry_links WHERE session_id=$id ORDER BY request_id;",
+            "SELECT * FROM conversation_attempt_settlements WHERE session_id=$id AND request_id<>$terminalSettlementRequest ORDER BY request_id;",
             "SELECT * FROM session_queue WHERE session_id=$id ORDER BY task_id;",
             "SELECT * FROM session_queue_order WHERE session_id=$id ORDER BY order_id;",
             "SELECT * FROM host_tasks WHERE session_id=$id AND task_id<>$control AND task_id<>$stoppedTask ORDER BY task_id;",
@@ -309,6 +338,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
             command.Parameters.AddWithValue("$control", control is { } task ? Id(task) : string.Empty);
             command.Parameters.AddWithValue("$stoppedTask", stopped is null ? string.Empty : Id(stopped.Target.Request.TaskId));
             command.Parameters.AddWithValue("$stoppedRequest", stopped is null ? string.Empty : Id(stopped.Target.Request.RequestId));
+            command.Parameters.AddWithValue("$terminalSettlementRequest", terminalSettlement
+                ? Id(stopped!.Target.Request.RequestId) : string.Empty);
             command.Parameters.AddWithValue("$terminalUsageTurn", terminalUsage
                 ? Id(stopped!.Message.Execution!.Turn) : string.Empty);
             command.Parameters.AddWithValue("$taskKind", (int)SessionHistoryKind.Task);

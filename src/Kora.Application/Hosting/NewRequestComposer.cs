@@ -104,11 +104,22 @@ public sealed partial class NewRequestComposer(
         RetireReview();
         return Run(async live =>
         {
+            try { exact = await conversation.NameFromPromptAsync(exact, frozen, RequestOrigin.LocalUi, live, lifetime.Token); }
+            catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
+            {
+                // Canonical submission still owns screening and its content-free credential rejection receipt.
+                Failure(logger, exception.GetType().Name);
+            }
+            target = exact;
             var receipt = await conversation.SubmitAsync(exact, frozen, live, lifetime.Token, links: creationLinks);
             submission = receipt.Message.Request;
             if (!live()) { throw new OperationCanceledException("Submission presentation changed after retention; inspect the exact request."); }
             submitted = true;
             assistantResponse = receipt.Message.AssistantResponse;
+            var current = await workspace.ReadExactMetadataAsync(exact.Authority.SessionId, lifetime.Token);
+            if (live() && current.Authority == exact.Authority
+                && current.Metadata?.NameSource is SessionNameSource.FirstPrompt or SessionNameSource.Model)
+            { target = current; }
             body = string.Empty;
             status = "Exact USER message retained; HOST " + receipt.Message.Outcome + " / " + receipt.Message.Reason
                 + " | task " + receipt.Task.State

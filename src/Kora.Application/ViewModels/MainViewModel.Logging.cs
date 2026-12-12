@@ -4,6 +4,13 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    [LoggerMessage(125, LogLevel.Warning, "Application exit did not dispatch Close at {ExitPhase}: {ExitReason}; outcome {ExitOutcome}; exception type {ExceptionType}.")]
+    private static partial void ExitNotDispatched(ILogger logger, ExitPhase exitPhase, ExitReason exitReason,
+        ExitOutcome exitOutcome, string? exceptionType);
+
+    [LoggerMessage(126, LogLevel.Information, "Application exit dispatched Close at {ExitPhase}; outcome {ExitOutcome}.")]
+    private static partial void ExitCloseDispatched(ILogger logger, ExitPhase exitPhase, ExitOutcome exitOutcome);
+
     [LoggerMessage(124, LogLevel.Warning, "Scheduled quiet-hours control not confirmed: {FailureType}.")]
     private static partial void QuietHoursControlFailed(ILogger logger, string failureType);
 

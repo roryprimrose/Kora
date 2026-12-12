@@ -13,6 +13,7 @@ internal sealed class NativeViewLifetime : IDisposable
     private int presented;
     private int active;
     private long revision;
+    private bool navigating;
     internal bool IsPresented => Volatile.Read(ref presented) == 1;
     internal bool IsActive => Volatile.Read(ref active) == 1;
     internal event EventHandler? PresentationChanged;
@@ -39,9 +40,22 @@ internal sealed class NativeViewLifetime : IDisposable
         return () => !disposed && IsPresented && captured == Interlocked.Read(ref revision) && admitted();
     }
 
+    internal void BeginNavigation()
+    {
+        if (!IsPresented || disposed)
+        { throw new InvalidOperationException("The original native navigation source is no longer presented."); }
+        navigating = true;
+    }
+
+    internal void EndNavigation()
+    {
+        navigating = false;
+        Refresh();
+    }
+
     internal void Refresh()
     {
-        var visible = !disposed && view.IsEffectivelyVisible && ReferenceEquals(TopLevel.GetTopLevel(view), owner)
+        var visible = !disposed && (navigating || view.IsEffectivelyVisible) && ReferenceEquals(TopLevel.GetTopLevel(view), owner)
             && owner.IsVisible && owner.WindowState != WindowState.Minimized && admitted();
         var foreground = visible && owner.IsActive;
         if (visible != IsPresented)

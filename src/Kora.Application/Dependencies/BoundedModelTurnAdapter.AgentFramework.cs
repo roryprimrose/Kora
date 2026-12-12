@@ -47,7 +47,7 @@ internal sealed partial class BoundedModelTurnAdapter
         {
             var session = await agent.CreateSessionAsync(cancellationToken: token).ConfigureAwait(false);
             var input = new ChatMessage(ChatRole.User, context.UserRequest);
-            var response = publish is not null && ask is null && context.ToolMode == ModelToolMode.None
+            var response = publish is not null && context.SessionTitleNonce is null && ask is null && context.ToolMode == ModelToolMode.None
                 && context.Constraints?.Version != 1
                 && provenance.Selection.Provider == ModelProviderIdentity.Ollama && transport is IModelAnswerTransport
                 ? await PublishAsync(agent.RunStreamingAsync(input, session, cancellationToken: token),
@@ -56,7 +56,8 @@ internal sealed partial class BoundedModelTurnAdapter
             var denied = await CheckContinuationAsync(provenance, started, validateContinuation, deadline, turnLifetime, token).ConfigureAwait(false);
             if (denied is not null) { return denied; }
             return Finish(provenance, ModelTurnOutcome.Succeeded, ModelTurnReason.None,
-                new(bridge.ReadFinalAnswer(response.Messages), null));
+                new(bridge.ReadFinalAnswer(response.Messages), null)) with
+            { ProposedSessionTitle = bridge.FinalSessionTitle, TitleOutcome = bridge.FinalTitleOutcome };
         }
         catch (AgentFrameworkModelChatClient.TurnStoppedException stopped)
         {

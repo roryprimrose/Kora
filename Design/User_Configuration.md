@@ -66,6 +66,28 @@ No format/limit override, folder attachment, managed source, extra version, mode
 
 ## Configuration Contract
 
+### Conversation Enter key
+
+The native **Enter sends the message** toggle is
+`settings.speech-audio.input.enter-submits`, in **Speech & audio > Input**.
+It defaults to on and applies immediately to every conversation composer:
+plain Enter invokes the existing enabled Send button action; Shift+Enter remains a newline.
+Off preserves native plain-Enter newline editing. Exact Ctrl+Enter continues to send in either mode;
+other modifier combinations remain native editing gestures, not new send shortcuts.
+Input-method preedit and pasted multiline text never authorize submission. Existing
+session, privacy, busy, permission, reply-review and final-send checks remain authoritative.
+
+This preference shares the existing audited prompt-submission owner and atomic
+`prompt-submission-defaults.txt` record, not another store. Its optional third field is
+`EnterSubmits=True` or `EnterSubmits=False`; old two-field Send/Voice records adopt true
+without a startup write. Missing records use the same true default. Malformed or
+unconfirmed records remain explicitly unavailable, never reinterpreted as a valid default.
+The Enter setting's Reset restores true without changing Send/Voice queue choices;
+resetting the queue choices preserves Enter behavior. No extra Apply, confirmation,
+model-facing suggestion registration or voice command is introduced
+([domain](../src/Kora.Core/Conversation/PromptSubmissionDefaults.cs),
+[native keyboard owner](../src/Kora/NativeComposerSubmitBinding.cs)).
+
 ### Searchable settings in the Workbench
 
 Settings remains a hosted section of the Workbench. The existing
@@ -837,6 +859,31 @@ The confirmed device preference seeds the first policy-bound turn of a session o
 **Review pending exact provider handoff** is a separate original-user native review action, not a preference, setter or permission. It consumes existing audited host-issued offers and displays the complete bounded envelope, identities/revisions, destination, reason and evidence lineage/classification.
 
 Approve/decline/cancel/removal reuse the same workflow; removal requires fresh review, and close/expiry/privacy/ownership changes never approve. Production reports no pending qualified offer. No schema, saved-mode, per-turn, account or egress changes occur ([review contract](Model_Providers_Memory_And_Knowledge.md#delivered-bounded-exact-native-handoff-review---2026-10-10)).
+
+### Verified legacy on-device thinking upgrade
+
+Eligible visible native conversation preparation upgrades a verified schema-2
+legacy Off-only profile to Model default through the existing audited preference
+and exact-session writers. Windows reconstructs the closed old definition from
+the current unrevoked receipt's same catalogue instance, account, exact model,
+installed digest and bounded context. An exact old binding match is required;
+current runtime authority is checked independently, not inferred historically
+from that hash.
+
+App preferences upgrade first without changing the default service or other
+provider tuples. A fresh session inspection then upgrades its verified binding
+and any explicit old Off, preserving sparse null/inherited fields and the exact
+hosted-processing authorization in the schema-3 composite writer. An inherited
+new-definition explicit Off remains Off. New bindings make this idempotent.
+The shared `legacy-ollama-thinking-default-v1` audit reason classifies the
+operation only; it confers no authority and unknown kinds reject before writes.
+
+App format 2 and session wrapper 3 remain canonical. No parser/load/display
+getter, background catalogue worker or database schema migration rewrites
+choices. Schema-1 has no model digest proof and stays unchanged; mismatched or
+new-definition Off bindings never migrate. Requested/terminal audit, exact
+readback, private/call/source/revision fences and unconfirmed-write holds remain.
+There is no automatic retry after uncertainty or real-user store write in tests.
 
 ### Delivered bounded device-default response mode (R10)
 
@@ -1883,6 +1930,16 @@ The [bounded canonical provider increment](Model_Providers_Memory_And_Knowledge.
 
 `settings.providers.default-service` supports explicit Unset/Local/Copilot/Claude/Codex and installation-based reset. `settings.providers.profile` saves complete exact model/reasoning/context IDs for the chosen service, bound to one opaque host account and catalogue revision; reset removes that service's tuple only. All other service tuples survive switching/reset.
 
+Native Settings combines service and model selection in one all-provider
+browser. Pins from every service appear once at the top; each provider section
+collapses independently. No browsing, pinning, search or cached update writes
+the default or processing mode. Only an explicit complete model choice commits
+service and tuple together. Missing required options wait inline without a
+partial write. Unavailable and Unset saved choices remain visible and exact.
+The separate mode control automatically issues its three static local choices
+under current native presentation admission, including after a typed write
+retires old choices; this reads no provider and changes no preference.
+
 Native and exact `settings.providers.model`, `.reasoning` and `.context` edits review one field while retaining the saved complete tuple's other exact IDs. Separate host-issued confirmation uses the existing audited atomic writer. Compatible model edits retain reasoning/context; missing, stale or incompatible bases require complete tuple draft/save. These field edits fill in no defaults, and no partial persistence or field-only resets occur. Individual edits leave the app default and session overrides unchanged.
 
 Choosing a model row in Settings, or in the chat window's model picker, fills in each option not yet chosen: the saved exact ID while still offered, otherwise the only option, otherwise the service's marked provider default, such as Copilot's **Provider default (Medium)**. The complete choice then saves straight away and Settings shows the saved model with its options. A control with several options and no marked default still waits for the user; nothing that isn't offered is filled in ([decision](Decision_Register.md#provider-defaults-filled-in-when-a-model-is-chosen---2026-12-07)).
@@ -1891,6 +1948,14 @@ No available model is invented when a service catalogue is unavailable. Desired 
 Sign-in remains unavailable without independent deployment/account approval; credentials are accepted only in the native secure channel. Settings displays the retained saved tuple and selected-service recovery status.
 
 The [provider settings tools and refresh contract](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) completes native/activated-voice refresh and local-model inspection/proposals. Explicit refresh revalidates the selected native service (the desired service for exact commands), and can fetch a complete fresh hosted catalogue only with the saved Copilot or Claude sign-in. No credential discovery, sign-in, model acquisition, inference or fallback is authorized by refresh. A changed revision requires explicit reselection, never silent rebinding.
+
+Model lists load independently of Settings and chat menus and refresh every
+15 minutes through one explicitly started host-owned service. Opening a menu
+reads shared cached metadata without fetching or waiting for refresh. Existing
+rows and selections remain visible; a failed check is shown separately from a
+still-valid previous list. Private/account loss, expiry and model off switches
+remain fail-closed. This changes no saved preferences, permissions or per-send
+checks; see the [catalogue contract](Model_Providers_Memory_And_Knowledge.md#provider-advertised-capability-catalogue).
 
 Tool suggestions are volatile complete app-default proposals. Native **Review AI service suggestion** or `review settings.providers.suggestion` opens a new original-user preview; separate existing confirmation uses the audited atomic writer. Cancel, expiry, changed saved state or catalogue/account drift cannot write. Tools cannot confirm their own suggestions, affect session overrides or supply new runtime/egress authority.
 
@@ -1901,6 +1966,18 @@ Only subsequent eligible provider-neutral turns consume these app profiles. Exis
 Saving a Claude tuple or approving its buffered operation does not enable native streaming. The separate native-only text-stream action additionally requires positive exact tuple/token-ceiling deployment evidence and a current credential/workspace lease. Unknown evidence and the shipped unavailable source fail closed; no setting supplies that authority ([profile contract](Runtime_Provider_Feasibility.md#native-text-stream-implementation-not-enablement), [user operation](../docs/claude-requests.md#native-text-streaming-runtime)).
 
 ### Delivered exact-session sparse provider overrides
+
+The [same-session model-switch decision](Decision_Register.md#switch-models-within-an-existing-session---2026-12-12)
+adds a separate durable processing decision beside these sparse choices.
+An explicit online-model choice can lift only a confirmed seeded default after
+inline exact service/model/options/history review and deliberate confirmation.
+Future sends may include eligible earlier USER messages; local/unknown ASSISTANT
+answers and protected sources remain excluded. App defaults, composer text and
+session identity are unchanged; selection sends nothing.
+Model and processing changes share one audited save/readback revision.
+Sparse copy preserves destination processing; reset and local-model picks
+preserve the existing decision. Unknown mode, independent policy and runtime,
+account, privacy, permission and global-off checks remain enforced.
 
 [Session provider policy](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) durably stores service/model/reasoning/context as Inherit app or exact current catalogue-bound values in the private consolidated session SQLite authority. Existing/legacy sessions start all-inherit, never a fabricated hosted choice.
 

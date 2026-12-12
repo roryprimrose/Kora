@@ -121,7 +121,7 @@ Buffered and streaming tool-free requests use community-maintained `OllamaSharp`
 MEAI `IChatClient` for request serialization and typed response projection
 ([implementation](../src/Kora.Windows/Dependencies/WindowsOllamaToolTransport.Sdk.cs)).
 The [host request gate](../src/Kora.Windows/Dependencies/OllamaSdkRequestHandler.cs)
-admits one fixed-endpoint request with explicit disabled thinking and no tools,
+admits one fixed-endpoint request with the exact implemented thinking choice and no tools,
 inherited headers or unapproved options. Kora adds `truncate=false`/`shift=false`
 because the package does not expose them. Both SDK and native paths share
 byte charging, exact runtime/model metadata checks and the final process-use
@@ -240,10 +240,21 @@ a [model receipt](../src/Kora.Windows/Dependencies/WindowsOllamaModelReceipt.cs)
 installed runtime and that the chosen model is installed, never from model/provider text. The receipt
 pins one account/catalogue/model/reasoning/context tuple, runtime version, model
 digest, process ID/start/executable/hash, validity interval and revocation.
-Its trusted issuer must retain the immutable receipt instance while current and
-revoke it before replacement. Only the implemented `off` reasoning and
-provider-managed `bounded` context controls can be offered; this is not a claim
+its trusted issuer must retain the immutable receipt instance while current and
+revoke it before replacement. The implemented `default` and `off` thinking
+choices and provider-managed `bounded` context control can be offered; this is not a claim
 about a model's native context capacity.
+
+Ordinary InteractiveConversation sends no `think` field for Model default.
+The native server chooses its supported default, including no thinking for a
+nonthinking model. Off remains literal false and rejects nonempty reasoning;
+unknown choices and default in strict nonordinary profiles fail before sending.
+Reasoning stays a separate validated native field. The complete physical
+response and every replayed native continuation consume the existing budgets.
+Tool and question reasoning is retained only in the same exact turn's volatile
+Windows buffers and retired with that turn; final answer/history/speech and
+diagnostic/audit pipelines receive no reasoning field. Exhausted budgets or an
+empty final answer fail honestly without changing model availability or retrying.
 
 Each observation rechecks the authorized process with the Windows identity and
 fixed loopback ownership checks. Each admitted turn resolves the same exact
@@ -416,8 +427,9 @@ evidence windows remain independent gates and are not paused.
 
 A future enablement owner must supply an exact, unexpired host-created binding
 for the admitted provenance and complete account/catalogue/model/options
-profile. The native profile implemented here fixes `stream=false` and
-`think=false`; those settings and the server's context behavior must match its
+profile. The buffered ordinary native profile fixes `stream=false` and omits
+`think` for Model default; explicit Off and strict nonordinary profiles retain
+`think=false`. Those settings and the server's context behavior must match its
 qualified profile rather than silently overriding a different selection.
 The binding's live fence covers original session, generation, control, privacy,
 qualification and resource ownership. The host revokes its binding at turn

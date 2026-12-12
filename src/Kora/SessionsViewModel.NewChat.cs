@@ -16,7 +16,7 @@ internal sealed partial class SessionsViewModel
         await RunAsync(async () =>
         {
             if (!await ProtectComposerAsync()) { return; }
-            created = await service.CreateAsync(new(NewChatName), trigger.Origin, lifetime.Token, trigger.Links);
+            created = await service.CreateAutomaticChatAsync(trigger.Origin, lifetime.Token, trigger.Links);
             if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
             LeaveListSearch();
             var page = await service.ReadListAsync(null, 25, lifetime.Token);

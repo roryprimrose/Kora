@@ -14,6 +14,21 @@ namespace Kora.Windows.Dependencies;
 
 internal static class OllamaChatMessages
 {
+    internal sealed record NativeQuestion(ModelClarificationQuestion Question, byte[] Message);
+
+    internal static ThinkValue? Thinking(ModelToolRequest request)
+    {
+        if (request.Profile is not { Service: Kora.Core.Providers.ProviderService.Local, Context.Value: "bounded" } profile)
+        { throw new InvalidDataException("The native operation requires its exact local bounded profile."); }
+        return profile.Reasoning.Value switch
+        {
+            "off" => false,
+            "default" when request.Context.ToolMode == ModelToolMode.InteractiveConversation
+                && request.Context.OutputFormat == ModelOutputFormat.Text => null,
+            _ => throw new InvalidDataException("The selected thinking profile is not implemented for this operation."),
+        };
+    }
+
     /// <summary>A native request with host correlation and the exact screenshots attached to tool result messages.</summary>
     internal sealed record NativeRequest(ChatRequest Request, IReadOnlyDictionary<int, string> ResultCallIds)
     {
@@ -56,7 +71,7 @@ internal static class OllamaChatMessages
     }
 
     internal static NativeRequest CreateRequest(ModelToolRequest request, string model,
-        IReadOnlyList<OllamaToolWire.Exchange> exchanges)
+        IReadOnlyList<OllamaToolWire.Exchange> exchanges, NativeQuestion? nativeQuestion = null)
     {
         List<NativeMessage> messages = CreateContext(request).Select(message => new NativeMessage
         {
@@ -73,9 +88,27 @@ internal static class OllamaChatMessages
             {
                 index++;
                 var answer = (ModelQuestionAnswerMessage)request.Messages[index++];
+                NativeMessage? observedQuestion = null;
+                if (nativeQuestion is not null)
+                {
+                    if (!ModelToolProtocol.SerializeMessage(question).AsSpan()
+                        .SequenceEqual(ModelToolProtocol.SerializeMessage(nativeQuestion.Question)))
+                    { throw new InvalidDataException("The native question differs from the observed exact-turn question."); }
+                    observedQuestion = JsonSerializer.Deserialize<NativeMessage>(nativeQuestion.Message)
+                        ?? throw new InvalidDataException("The observed native question is missing.");
+                }
                 if (question.CallId is { } callId)
                 {
-                    messages.Add(new()
+                    if (observedQuestion is not null)
+                    {
+                        var observedCalls = observedQuestion.ToolCalls?.ToArray();
+                        if (observedCalls is not { Length: 1 })
+                        { throw new InvalidDataException("The observed question must have its one native call."); }
+                        observedCalls[0].Id ??= callId;
+                        observedQuestion.ToolCalls = observedCalls;
+                        messages.Add(observedQuestion);
+                    }
+                    else { messages.Add(new()
                     {
                         Role = OllamaSharp.Models.Chat.ChatRole.Assistant,
                         Content = string.Empty,
@@ -85,12 +118,12 @@ internal static class OllamaChatMessages
                             Function = new() { Name = ModelToolProtocol.AskUserToolName,
                                 Arguments = Arguments(ModelToolProtocol.SerializeQuestionArguments(question.Question)) },
                         }],
-                    });
+                    }); }
                     AddResult(ModelToolProtocol.AskUserToolName, callId, Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(answer)));
                 }
                 else
                 {
-                    messages.Add(new() { Role = OllamaSharp.Models.Chat.ChatRole.Assistant,
+                    messages.Add(observedQuestion ?? new() { Role = OllamaSharp.Models.Chat.ChatRole.Assistant,
                         Content = Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(question)) });
                     messages.Add(new() { Role = OllamaSharp.Models.Chat.ChatRole.User,
                         Content = Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(answer)) });
@@ -154,7 +187,7 @@ internal static class OllamaChatMessages
         }
         return new(new()
         {
-            Model = model, Stream = false, Think = false, Messages = messages, Tools = tools,
+            Model = model, Stream = false, Think = Thinking(request), Messages = messages, Tools = tools,
             Format = request.ClarificationAllowed ? OllamaToolWire.QuestionFormat(request.Context.ToolMode,
                 includeQuestion: request.Context.ToolMode != ModelToolMode.InteractiveConversation
                     || !request.Messages.OfType<ModelClarificationQuestion>().Any()) : null,

@@ -44,14 +44,17 @@ internal sealed partial class SessionsViewModel
     private string conversationStatusValue = InitialConversationStatus;
     private long conversationStatusRevision;
     private SettingsFeedbackActions? conversationStatusFeedback;
+    private bool conversationStatusFailure;
     private string conversationStatus
     {
         get => conversationStatusValue;
         set
         {
             conversationStatusValue = value;
+            conversationStatusFailure = false;
             Interlocked.Increment(ref conversationStatusRevision);
             conversationStatusFeedback = null;
+            OnPropertyChanged(nameof(IsConversationStatusFailure));
             OnPropertyChanged(nameof(ConversationStatusFeedback));
         }
     }
@@ -61,7 +64,7 @@ internal sealed partial class SessionsViewModel
     internal void ReportComposerCloseFailure(Exception exception)
     {
         Failure(logger, exception.GetType().Name);
-        conversationStatus = "This conversation couldn't be closed. Your unsent messages are still here; nothing was saved or sent.";
+        SetConversationFailure("This conversation couldn't be closed. Your unsent messages are still here; nothing was saved or sent.");
         NotifyConversation();
     }
     public bool ComposerDirty => composerBody.Length != 0;
@@ -94,6 +97,7 @@ internal sealed partial class SessionsViewModel
         }
     }
     public string ConversationStatus => conversationStatus;
+    public bool IsConversationStatusFailure => conversationStatusFailure;
     public SettingsFeedbackActions? ConversationStatusFeedback => conversationStatusFeedback;
     internal void NotifyAssistantNameFeedback()
     {
@@ -110,14 +114,14 @@ internal sealed partial class SessionsViewModel
         var control = access.ControlRevision;
         var buffer = composerBufferRevision;
         return () => !closed && access.CanInspect && access.CanControl && target is not null
-            && ReferenceEquals(selected, target) && target.Authority.IsActive && epoch == selectionEpoch
+            && selected?.Authority == target.Authority && target.Authority.IsActive && epoch == selectionEpoch
             && control == access.ControlRevision && buffer == composerBufferRevision
             && !conversationSourceHeld && !conversationBusy;
     }
 
     private void SetConversationSettingsFeedback(string text, string path, string label, Func<bool> source)
     {
-        conversationStatus = text;
+        SetConversationFailure(text);
         var revision = Interlocked.Read(ref conversationStatusRevision);
         SettingsFeedbackActions? frame = null;
         frame = new([new(ResponseActionKind.OpenSettings, label, path)],
@@ -125,6 +129,13 @@ internal sealed partial class SessionsViewModel
                 && revision == Interlocked.Read(ref conversationStatusRevision) && source());
         conversationStatusFeedback = frame;
         OnPropertyChanged(nameof(ConversationStatusFeedback));
+    }
+
+    private void SetConversationFailure(string text)
+    {
+        conversationStatus = text;
+        conversationStatusFailure = true;
+        OnPropertyChanged(nameof(IsConversationStatusFailure));
     }
 
     private void SetConversationSettingsResult(bool succeeded, string success, string unconfirmed,
@@ -150,8 +161,7 @@ internal sealed partial class SessionsViewModel
             + "\nSession: " + target.Authority.SessionId.Value.ToString("D")
         : "Select a session to write a message.";
     public IReadOnlyList<ConversationMessage> ConversationMessages => !ConversationReadingAvailable ? []
-        : conversationPage is { Messages.Length: > 0 } page ? page.Messages
-        : completionMessages;
+        : ActiveMessages();
     public bool CanReadConversation => CanRead && !conversationBusy && selected is not null && conversation is not null;
     public bool CanNextConversation => CanReadConversation && ConversationReadingAvailable && conversationPage?.Next is not null;
     public bool CanOpenConversationDetails => CanReadConversation && openConversationDetail is not null;
@@ -235,7 +245,9 @@ internal sealed partial class SessionsViewModel
             ?? throw new InvalidOperationException("The native conversation detail viewer is unavailable."))(
                 content, DetailLive, Resolve, lifetime.Token);
         if (!DetailLive()) { throw new OperationCanceledException("Search match navigation was revoked."); }
-        conversationStatus = detailStatus;
+        conversationStatus = activeConversationPath is { Links.Length: > 0 } && !IsActiveConversationMessage(message)
+            ? "This message is from an earlier path. It is not used in the active chat or model context. " + detailStatus
+            : detailStatus;
         if (captureDetailsFeedback?.Invoke() is { } feedback)
         {
             var revision = Interlocked.Read(ref conversationStatusRevision);
@@ -272,8 +284,10 @@ internal sealed partial class SessionsViewModel
         NotifyConversation();
     }
 
-    public Task ReadConversationAsync(bool next = false, RequestOrigin origin = RequestOrigin.LocalUi,
-        Func<bool>? admitted = null) => RunConversationAsync(async (target, live) =>
+    public async Task ReadConversationAsync(bool next = false, RequestOrigin origin = RequestOrigin.LocalUi,
+        Func<bool>? admitted = null)
+    {
+        await RunConversationAsync(async (target, live) =>
     {
         if (admitted?.Invoke() == false) { throw new OperationCanceledException("The original conversation read input was retired."); }
         if (next && !ConversationReadingAvailable)
@@ -291,6 +305,7 @@ internal sealed partial class SessionsViewModel
             RetireReadCompletion(observedCompletion, page);
         }
         await ReadKoraEntriesAsync(target);
+        activeConversationPath = await conversation.ReadActivePathAsync(target, live, lifetime.Token);
         if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         conversationSourceHeld = false;
         composerAuthority = target.Authority;
@@ -303,7 +318,9 @@ internal sealed partial class SessionsViewModel
         if (!restored) { conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't bring back the message you hadn't sent here. It's still saved, and {AssistantNameDisplay.Current.Name} will try again next time."; }
         else if (conversationHeld) { conversationStatus = readStatus; }
         else { SetRoutineConversationStatus(readStatus); }
-    }, sourceRead: true, origin: origin);
+        }, sourceRead: true, origin: origin);
+        if (!next && !conversationSourceHeld) { await RepairObservedTitleAsync(origin, admitted); }
+    }
 
     public Task SubmitConversationAsync() => SubmitConversationAsync(null);
 
@@ -323,16 +340,19 @@ internal sealed partial class SessionsViewModel
         if (IsComposerChatCommand && (!voice || SettingsFeedbackModel?.IsPrefixedChatCommand(composerBody) != false))
         { await SubmitChatCommandAsync(resolved); return; }
         await SubmitModelConversationAsync(resolved, feedbackSource);
+        await PromoteObservedTitleAsync();
     }
 
     private async Task SubmitModelConversationAsync(PromptSubmissionMode resolved, Func<bool> feedbackSource)
     {
+        await JoinChatModelPreparationAsync();
+        if (!feedbackSource()) { return; }
         try
         {
             if (await ChatModelRefusalAsync(feedbackSource) is { } refusal)
             {
                 if (!feedbackSource()) { return; }
-                SetConversationSettingsFeedback(refusal, "settings.models", "Open Settings > Models", feedbackSource);
+                SetConversationSettingsFeedback(refusal.Message, refusal.SettingsPath, refusal.Label, feedbackSource);
                 NotifyConversation();
                 return;
             }
@@ -342,7 +362,7 @@ internal sealed partial class SessionsViewModel
             Failure(logger, exception.GetType().Name);
             if (feedbackSource())
             {
-                conversationStatus = "Your model settings couldn't be checked. Nothing was sent. Open this session's model picker to check its current choice. Your message is still here.";
+                SetConversationFailure("Your model settings couldn't be checked. Nothing was sent. Open this session's model picker to check its current choice. Your message is still here.");
                 NotifyConversation();
             }
             return;
@@ -559,6 +579,7 @@ internal sealed partial class SessionsViewModel
         CancelTaskOutputReview();
         CancelLocalRequestProfile();
         ClearFailedRetry();
+        ClearNativeProjection();
         ClearExpiredOrdinary();
         ClearMixedContext();
         ClearAnswerRead();
@@ -591,6 +612,7 @@ internal sealed partial class SessionsViewModel
         NotifyTaskOutput();
         NotifyLocalRequestProfile();
         NotifyFailedRetry();
+        NotifyNativeRetry();
         NotifyExpiredOrdinary();
         RestoreUnsent();
         NotifyAssistantReply();

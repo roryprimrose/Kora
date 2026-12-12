@@ -1,6 +1,13 @@
 using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -10,6 +17,7 @@ using Kora.Controls;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
 using Kora.Testing;
+using Kora.NativeUxFixture;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -19,6 +27,116 @@ public sealed class ModelPickerListTests
     private static ProviderCatalogueModel Model(string id, string label) =>
         new(new(id), label, ModelProviderSelection.OllamaCandidate, [new(new("effort"), "Effort", false)], [new(new("window"), "Window", false, 4096)],
             TestModelBindings.For(id));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SettingsBrowserKeepsIndependentSectionsFlatAccessibleRowsAndPinIdentityAcrossPublication(bool dark)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var sections = new ModelPickerSections();
+            var copilot = new ChatModelRow(ProviderService.Copilot, Model("sonnet", "Sonnet"), "Sonnet",
+                "A full provider notice that wraps at narrow widths. This additional model detail must remain readable without clipping or horizontal overflow.",
+                "GitHub Copilot", false, true, CanPin: true);
+            var direct = new ChatModelRow(ProviderService.Claude, Model("sonnet", "Sonnet"), "Sonnet", null,
+                "Claude", false, true, CanPin: true);
+            var unavailable = new ChatModelRow(ProviderService.Codex, null, "Old model", null, "Codex · Unavailable", false, false,
+                true, new("old"), true, "Not supported in Kora yet. Choose another service.");
+            ChatModelGroup Group(ProviderService service, params ChatModelRow[] rows) =>
+                new(service, service.ToString(), null, [], [], rows, false, sections, settings: true);
+            var picker = new ModelPickerList
+            {
+                SettingsPresentation = true, ShowDetails = false,
+                Groups = new[] { Group(ProviderService.Copilot, copilot), Group(ProviderService.Claude, direct), Group(ProviderService.Codex, unavailable) },
+            };
+            var search = new TextBox();
+            var window = new Window
+            {
+                Width = 360, Height = 700, RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light,
+                Content = new StackPanel { Children = { search, picker } },
+            };
+            var presentation = new Avalonia.Application();
+            NativeUxFixtureHost.LoadPresentation(presentation);
+            var resources = presentation.Resources;
+            presentation.Resources = new ResourceDictionary();
+            window.Resources = resources;
+            var styles = presentation.Styles.ToArray();
+            presentation.Styles.Clear();
+            foreach (var style in styles) { window.Styles.Add(style); }
+            var events = new List<(string Kind, ProviderService Service)>();
+            picker.RowInvoked += (_, args) => events.Add(("row", args.Row.Service));
+            picker.PinToggled += (_, args) => events.Add(("pin", args.Row.Service));
+            try
+            {
+                window.Show();
+                void Render() { window.UpdateLayout(); using (window.CaptureRenderedFrame()) { } }
+                Render();
+                var expanders = picker.GetVisualDescendants().OfType<Expander>().Where(item => item.IsEffectivelyVisible).ToArray();
+                expanders.Should().HaveCount(3);
+                expanders.Should().OnlyContain(item => item.IsExpanded);
+                var first = expanders.Single(item => item.DataContext is ChatModelGroup { Service: ProviderService.Copilot });
+                first.IsExpanded = false;
+                Render();
+                expanders.Single(item => item.DataContext is ChatModelGroup { Service: ProviderService.Claude }).IsExpanded.Should().BeTrue();
+                first.IsExpanded = true;
+                Render();
+
+                Button Row(ProviderService service) => picker.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("model-row")
+                    && button.DataContext is ChatModelRow row && row.Service == service);
+                ToggleButton Pin(ProviderService service) => picker.GetVisualDescendants().OfType<ToggleButton>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("model-pin")
+                    && button.DataContext is ChatModelRow row && row.Service == service);
+                var rowButton = Row(ProviderService.Copilot);
+                search.Focus();
+                Render();
+                rowButton.BorderThickness.Should().Be(new Thickness(0));
+                ((ISolidColorBrush)rowButton.Background!).Color.A.Should().Be(0);
+                var pin = Pin(ProviderService.Copilot);
+                pin.Bounds.Width.Should().BeGreaterThanOrEqualTo(24);
+                pin.Bounds.Height.Should().BeGreaterThanOrEqualTo(24);
+                pin.BorderThickness.Should().Be(new Thickness(0));
+                AutomationProperties.GetName(pin).Should().Be("Pin Sonnet");
+                var notice = rowButton.GetVisualDescendants().OfType<TextBlock>().Single(text => string.Equals(text.Text, copilot.Notice, StringComparison.Ordinal));
+                notice.TextWrapping.Should().Be(TextWrapping.Wrap);
+                notice.Bounds.Height.Should().BeGreaterThan(notice.FontSize * 2);
+                Row(ProviderService.Codex).IsEffectivelyEnabled.Should().BeFalse();
+                Row(ProviderService.Codex).Focus().Should().BeFalse();
+                var disabledPoint = Row(ProviderService.Codex).TranslatePoint(new Point(8, 8), window)!.Value;
+                window.MouseDown(disabledPoint, MouseButton.Left);
+                window.MouseUp(disabledPoint, MouseButton.Left);
+                events.Should().BeEmpty();
+
+                pin.Focus().Should().BeTrue();
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                events.Should().Equal(("pin", ProviderService.Copilot));
+                picker.Groups = new[]
+                {
+                    new ChatModelGroup(ProviderService.Unset, "Pinned", null, [], [], [copilot with { IsPinned = true }], false, sections, settings: true),
+                    Group(ProviderService.Copilot), Group(ProviderService.Claude, direct), Group(ProviderService.Codex, unavailable),
+                };
+                Dispatcher.UIThread.RunJobs();
+                Render();
+                Pin(ProviderService.Copilot).IsFocused.Should().BeTrue("the same keyed pin keeps keyboard focus when moved to global Pinned");
+                AutomationProperties.GetName(Pin(ProviderService.Copilot)).Should().Be("Unpin Sonnet");
+                var directRow = Row(ProviderService.Claude);
+                picker.Groups = new[]
+                {
+                    new ChatModelGroup(ProviderService.Unset, "Pinned", null, [], [], [copilot with { IsPinned = true }], false, sections, settings: true),
+                    Group(ProviderService.Copilot), Group(ProviderService.Claude, direct), Group(ProviderService.Codex, unavailable),
+                };
+                Render();
+                Row(ProviderService.Claude).Should().BeSameAs(directRow, "unchanged keyed rows survive publication");
+                Row(ProviderService.Claude).Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                events.Should().Equal(("pin", ProviderService.Copilot), ("row", ProviderService.Claude));
+            }
+            finally { window.Close(); }
+        });
+    }
 
     [Fact]
     public async Task SharedPickerRendersPinnedAndCollapsedOtherSectionsAndRaisesRowPinAndDetailEvents()
@@ -40,7 +158,7 @@ public sealed class ModelPickerListTests
             try
             {
                 window.Show();
-                var expander = picker.GetVisualDescendants().OfType<Expander>().Single();
+                var expander = picker.GetVisualDescendants().OfType<Expander>().Single(item => item.IsEffectivelyVisible);
                 (expander.IsVisible, expander.IsExpanded, expander.Header).Should().Be((true, false, (object)"Other models (1)"));
                 expander.IsExpanded = true;
                 group.OtherExpanded.Should().BeTrue();

@@ -38,7 +38,7 @@ public sealed class ConversationMetadataTool(
 
     internal sealed class Invocation(ConversationMetadataTool owner, ModelTurn turn, Func<bool> current,
         Func<ConversationMetadataReview, HostRevision, Func<bool>, CancellationToken,
-            Task<ConversationQuestionPresentation>> present) : IDisposable
+            Task<ConversationQuestionPresentation>> present) : IDisposable, IConversationAttemptBinding
     {
         private readonly HostAuthorizationService authorization = new(owner.store, owner.time);
         private SessionMetadataInvocation? snapshot;
@@ -46,6 +46,7 @@ public sealed class ConversationMetadataTool(
         private SessionPermissionAdmission? permission;
         private SessionMetadataSubject? selector;
         private int invoked;
+        private bool joined;
         private bool retired;
 
         private bool Current => !retired && current() && turn.ContextCurrent(owner.time);
@@ -54,7 +55,7 @@ public sealed class ConversationMetadataTool(
         {
             var parsed = CapabilityInputPolicy.Read(SessionMetadataTool.ConversationDescriptor, input);
             if (parsed.DenialReason is { } reason) { return new(CapabilityOutcome.Denied, reason); }
-            if (!Current || Interlocked.Exchange(ref invoked, 1) != 0)
+            if (joined || !Current || Interlocked.Exchange(ref invoked, 1) != 0)
             { return new(CapabilityOutcome.Denied, "fresh-metadata-invocation-retired"); }
             selector = parsed.SessionSubject!;
             var subject = await ResolveAsync(selector, token).ConfigureAwait(false);
@@ -198,6 +199,18 @@ public sealed class ConversationMetadataTool(
                 offset = end;
             }
             return false;
+        }
+
+        public ValueTask JoinAsync()
+        {
+            joined = true;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
         }
 
         public void Dispose()

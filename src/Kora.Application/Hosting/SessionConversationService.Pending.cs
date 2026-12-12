@@ -40,12 +40,14 @@ public sealed partial class SessionConversationService
         RetryIntent? retry, FreshOrdinaryIntent? fresh)
     {
         internal RetryIntent? Retry { get; } = retry;
+        internal ConversationRetryReview? NativeRetry { get; init; }
         internal FreshOrdinaryIntent? Fresh { get; } = fresh;
         internal bool BareOrdinaryText;
         internal SessionPermissionPolicy? ReadbackPermission;
         internal SessionWorkspaceEntry Target { get; } = target;
         internal IReadOnlyList<HostRequest> Predecessors { get; } = predecessors;
         internal readonly TaskCompletionSource<ConversationQueuedSubmission> Accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource AdmissionReleased = NewSignal();
         internal readonly TaskCompletionSource<ConversationTurnCompletion> Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal ConversationSubmissionReceipt? Retained;
         internal DateTimeOffset ExpiresAt;
@@ -96,7 +98,7 @@ public sealed partial class SessionConversationService
         IEnumerable<ActivityLink>? links, RequestOrigin origin, bool localAnswer, Action? accepted, RetryIntent? retry,
         CancellationToken token, TaskResponseOutputReview? taskOutput = null, FreshOrdinaryIntent? fresh = null,
         SessionPermissionPolicy? readbackPermission = null, ConversationQuestionPresenter? questionPresenter = null,
-        PromptSubmissionMode mode = PromptSubmissionMode.Queue)
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue, ConversationRetryReview? nativeRetry = null)
     {
         RequireOriginalSource(origin);
         if (!Enum.IsDefined(mode)) { throw new ArgumentOutOfRangeException(nameof(mode)); }
@@ -106,13 +108,15 @@ public sealed partial class SessionConversationService
             ObjectDisposedException.ThrowIf(pendingClosed, this);
             RequireConversationDispatchOpen(target.Authority.SessionId);
             lane = GetConversationLane(target);
+            if (nativeRetry is not null && lane.Entries.Count != 0)
+            { throw new InvalidOperationException("Native retry cannot hide or resume other submitted work."); }
         }
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, pendingLifetime.Token);
         linked.Token.ThrowIfCancellationRequested();
         if (!await lane.Admission.WaitAsync(0, linked.Token).ConfigureAwait(false))
         { throw new InvalidOperationException("This conversation is already accepting a submitted request. Wait for its acceptance before submitting another."); }
         ConversationQueuedSubmission submitted;
-        PendingConversation pending;
+        PendingConversation? pending = null;
         PendingConversation? stopTarget;
         try
         {
@@ -125,7 +129,7 @@ public sealed partial class SessionConversationService
                 { throw new InvalidOperationException("The conversation queue is full. Remove or defer pending work; nothing was evicted."); }
                 pending = new(target, lane.Entries.Where(item => item.Retained is not null)
                     .Select(item => item.Retained!.Message.Request).ToArray(), accepted, retry, fresh)
-                { Output = taskOutput, ReadbackPermission = readbackPermission, QuestionPresenter = questionPresenter };
+                { Output = taskOutput, ReadbackPermission = readbackPermission, QuestionPresenter = questionPresenter, NativeRetry = nativeRetry };
                 // At most one entry dispatches at a time; Stop and send places the new prompt directly behind it.
                 stopTarget = mode == PromptSubmissionMode.StopAndSend
                     ? lane.Entries.Find(item => item.Phase == ConversationPendingPhase.Dispatching) : null;
@@ -139,7 +143,11 @@ public sealed partial class SessionConversationService
             }
             submitted = await pending.Accepted.Task.ConfigureAwait(false);
         }
-        finally { lane.Admission.Release(); }
+        finally
+        {
+            lane.Admission.Release();
+            pending?.AdmissionReleased.TrySetResult();
+        }
         if (mode != PromptSubmissionMode.StopAndSend || submitted.Receipt.Message.Outcome is not null) { return submitted; }
         // Only an accepted replacement may stop earlier work; a refused prompt leaves the running turn untouched.
         ConversationStopOutcome stop;
@@ -232,6 +240,8 @@ public sealed partial class SessionConversationService
             }
             if (completion.Receipt is not null || completion.Failure is ConversationSubmissionUnconfirmedException)
             { SubmittedConversationCompleted?.Invoke(pending.Target, completion); }
+            if (completion.Receipt is { } receipt)
+            { await TryPromoteTitleAsync(pending, receipt, origin, admitted, linked.Token).ConfigureAwait(false); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -254,6 +264,7 @@ public sealed partial class SessionConversationService
             pending.ExpiresAt = context.ExpiresAt;
             pending.Cause = new(HostActivity.RequireCurrent().Activity!.Context);
             pending.OnAccepted?.Invoke();
+            if (pending.NativeRetry is not null && lane.Entries.Count == 1) { lane.Paused = false; }
             if (!lifecycleHeld && !lane.Paused && !lane.PendingClearHeld
                 && lane.ManualHoldReason == ConversationDispatchHoldReason.None
                 && ReferenceEquals(lane.Entries[0], pending))
@@ -465,7 +476,7 @@ public sealed partial class SessionConversationService
         lock (cancellationGate)
         {
             pendingClosed = true;
-            workers = pendingWorkers.ToArray();
+            workers = [.. pendingWorkers, .. titleWorkers];
         }
         try { await pendingLifetime.CancelAsync().ConfigureAwait(false); }
         catch (Exception exception)

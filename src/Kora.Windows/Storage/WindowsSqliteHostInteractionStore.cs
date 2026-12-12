@@ -14,6 +14,7 @@ using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Memory;
 using Kora.Core.Storage;
+using Kora.Core.Providers;
 
 using Microsoft.Data.Sqlite;
 
@@ -101,8 +102,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.ObservationTables, MigrateFileAccessRules),
             providerBindingMigration: new(21, 22,
                 HostInteractionSchema.FileAccessTables, MigrateProviderBindings),
-            conversationMessageMigration: new(22, HostInteractionSchema.Version,
-                HostInteractionSchema.FileAccessTables, MigrateConversationMessageLimit));
+            conversationMessageMigration: new(22, 23,
+                HostInteractionSchema.FileAccessTables, MigrateConversationMessageLimit),
+            providerProcessingMigration: new(23, 24,
+                HostInteractionSchema.ConversationMessageTables, MigrateProviderProcessing),
+            conversationRetryMigration: new(24, HostInteractionSchema.Version,
+                HostInteractionSchema.ProviderProcessingTables, MigrateConversationRetry));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -443,9 +448,15 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 {
                     Permission = ReadSessionPermission(connection, session),
                     Admissions = ReadSessionAdmissions(connection, request),
+                    RequiresFreshRetryReview = RequiresFreshRetryReview(connection, request, admitted ? observation!.Proposal : null),
                 };
                 var commit = transition(snapshot);
                 ValidateCommit(snapshot, commit, request);
+                if (RequiresFreshRetryReview(connection, request, snapshot.Proposal))
+                {
+                    foreach (var admission in commit.Snapshot.Admissions.Where(item => !snapshot.Admissions.Contains(item)))
+                    { RequireFreshRetryAdmission(commit.Snapshot, admission); }
+                }
                 var questions = commit.Snapshot.Questions.Where(question =>
                     snapshot.Questions.FirstOrDefault(q => q.Key.QuestionId == question.Key.QuestionId) != question).ToArray();
                 var grants = commit.Snapshot.Grants.Where(grant =>
@@ -504,9 +515,16 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                     storage.Complete(HostOperationOutcome.Completed);
                     return value;
                 }
-                var result = canControl is null || !requireIdle
-                    ? tasks.WithCommittedIntent(request, Mutate, cancellationToken)
-                    : tasks.WithCommittedIdleIntent(request, Mutate, cancellationToken);
+                T GuardedMutate(SqliteConnection connection, HostTaskRecord intent)
+                {
+                    if (canControl is not null && requireIdle)
+                    {
+                        RequireFreshMetadataIntent(intent);
+                        RequireDispositionIdle(connection, request.SessionId, request.TaskId);
+                    }
+                    return Mutate(connection, intent);
+                }
+                var result = tasks.WithCommittedIntent(request, GuardedMutate, cancellationToken);
                 activity.Complete(HostOperationOutcome.Completed);
                 return result;
             }
@@ -657,6 +675,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         { throw new InvalidDataException("A Details presentation intent admits only its one fixed read-only question."); }
         if (after.Intent != before.Intent || after.Session != before.Session || after.Policy != before.Policy
             || after.Proposal != before.Proposal || after.Permission != before.Permission
+            || after.RequiresFreshRetryReview != before.RequiresFreshRetryReview
             || before.Questions.Any(q => !after.Questions.Any(next => next.Key.QuestionId == q.Key.QuestionId))
             || before.Grants.Any(g => !after.Grants.Any(next => next.Id == g.Id))
             || after.Questions.Select(q => q.Key.QuestionId).Distinct().Count() != after.Questions.Length
@@ -873,9 +892,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                     || Same(audit.Audit.ActionId, "approval.cancel-reply") && audit.Outcome == HostInteractionOutcome.Cancelled
                     && audit.ApprovalId is null)))
         { throw new InvalidDataException("The actual approval answer channel has no matching exact approval receipt."); }
+        var legacyThinkingMigration = string.Equals(audit.Audit.ReasonCode,
+            ProviderProfileChanges.Reason(ProviderProfileChangeKind.LegacyOllamaThinkingDefaultV1), StringComparison.Ordinal);
         if (Same(audit.Audit.ActionId, ProviderProfileAction)
             && (audit.Request.InvocationId is not null || audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-                || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.LocalUi ? SecurityAuditInitiator.TypedCommand : SecurityAuditInitiator.VoiceCommand)
+                || legacyThinkingMigration && audit.Request.Origin != RequestOrigin.LocalUi
+                || audit.Audit.Initiator != (legacyThinkingMigration ? SecurityAuditInitiator.System
+                    : audit.Request.Origin == RequestOrigin.LocalUi ? SecurityAuditInitiator.TypedCommand : SecurityAuditInitiator.VoiceCommand)
                 || audit.Audit.Outcome is not (SecurityAuditOutcome.Requested or SecurityAuditOutcome.Succeeded)
                 || audit.RequestedAudit is not null || audit.Audit.ApprovalId is not null || audit.ApprovalId is not null
                 || audit.Outcome is not null || audit.QuestionId is not null || audit.QuestionRevision is not null || audit.GrantRevision is not null
@@ -1046,6 +1069,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || audit.Changes.Count(change => Same(change.Kind, "session-permission") && Same(change.Id, Id(audit.Request.SessionId))) != 1
             || audit.Changes.Any(change => change.Kind is not ("session-permission" or "question"))))
         { throw new InvalidDataException("Session permission requires exact original input and separate requested/terminal authority without grants."); }
+        var recoveryChanges = audit.Changes.Where(change => change.Kind is "conversation-retry" or "attempt-settlement").ToArray();
+        if (recoveryChanges.Length > 1 || recoveryChanges.Any(change =>
+            !Same(change.Id, Id(audit.Request.RequestId)) || change.Revision != 1
+            || (Same(change.Kind, "conversation-retry")
+                ? !Same(audit.Audit.ActionId, "conversation.submit") || audit.Request.Origin != RequestOrigin.LocalUi
+                : !Same(audit.Audit.ActionId, "conversation.answer"))))
+        { throw new InvalidDataException("Retry metadata requires its exact audited retention or completion."); }
         if (conversationControl && (audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || audit.Request.Origin == RequestOrigin.ActivatedVoice && audit.Audit.ActionId.StartsWith("conversation.draft.", StringComparison.Ordinal)
             || audit.Request.InvocationId is not null
@@ -1053,7 +1083,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || audit.Outcome is not null || audit.QuestionId is not null || audit.ApprovalId is not null
             || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.ActivatedVoice
                 ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand)
-            || audit.Changes.Length != (credentialRejection ? 1 : 2)
+            || audit.Changes.Length != (credentialRejection ? 1 : 2 + recoveryChanges.Length)
             || !audit.Changes.Any(change => Same(change.Kind, "task") && Same(change.Id, Id(audit.Request.TaskId)))
             || !credentialRejection && !audit.Changes.Any(change =>
                 Same(change.Kind, audit.Audit.ActionId.StartsWith("conversation.draft.", StringComparison.Ordinal)
@@ -1365,7 +1395,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         && change.Kind is ("session" or "observation" or "question" or "grant" or "metadata" or "task" or "wait"
             or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-provider-profile"
             or "conversation-draft" or "conversation-message" or "session-permission" or "session-admission" or "answer-review"
-            or "session-source" or "kora-entry" or "file-access-rule")
+            or "session-source" or "kora-entry" or "file-access-rule" or "conversation-retry" or "attempt-settlement")
         && Guid.TryParseExact(change.Id, "D", out var id) && id != Guid.Empty && Same(change.Id, id.ToString("D"));
 
     private static AuthorityChange Change(string kind, string id, long revision, string payload) =>

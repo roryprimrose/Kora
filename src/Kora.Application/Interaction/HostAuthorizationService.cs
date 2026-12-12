@@ -98,6 +98,7 @@ public sealed partial class HostAuthorizationService(
         {
             if (!Eligible(snapshot, request))
             { return InteractionTransaction.Reject(snapshot, "operation-not-admitted"); }
+            if (snapshot.RequiresFreshRetryReview) { return Present(snapshot, request, consentSpec: spec); }
             if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll)
             { return AutoApprove(snapshot, request, spec.SourceId ?? "host-operation"); }
             var observed = ObserveContent(snapshot, request).Item1;
@@ -251,7 +252,7 @@ public sealed partial class HostAuthorizationService(
         }
         var proposal = snapshot.Proposal!;
         if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
-            && !Scripts.ScriptPermissionReview.IsAlwaysShown(proposal))
+            && !Scripts.ScriptPermissionReview.IsAlwaysShown(proposal) && !snapshot.RequiresFreshRetryReview)
         { return AutoApprove(snapshot, request, "host-operation"); }
         if (snapshot.Questions.Any(q => q.Proposal == proposal))
         {
@@ -261,6 +262,11 @@ public sealed partial class HostAuthorizationService(
             ? new QuestionSpec("Confirm this exact protected control operation. Session action policy cannot supply this confirmation.",
                 QuestionKind.SingleChoice, [new("once", "Once")], purpose: "authorization", sourceId: "host-operation")
             : ApprovalSpec);
+        if (snapshot.RequiresFreshRetryReview)
+        {
+            spec = new(spec.Text + " This is a new retry attempt; previous actions are not undone. Approve this exact action once or cancel.",
+                QuestionKind.SingleChoice, [new("once", "Allow once")], purpose: spec.Purpose, sourceId: spec.SourceId);
+        }
         var question = new HostQuestionRecord(new(request, new(Guid.NewGuid()), new(1)),
             spec, snapshot.Session.Generation, proposal.ExpiresAt, Proposal: proposal);
         return (snapshot with { Questions = snapshot.Questions.Add(question) },
@@ -351,7 +357,7 @@ public sealed partial class HostAuthorizationService(
             || !Eligible(snapshot, expected.Key.Request)
             || expected.Proposal is null || expected.Proposal != snapshot.Proposal
             || snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
-                && !Scripts.ScriptPermissionReview.IsAlwaysShown(expected.Proposal)
+                && !Scripts.ScriptPermissionReview.IsAlwaysShown(expected.Proposal) && !snapshot.RequiresFreshRetryReview
             || !admitted())
         { return InteractionTransaction.Reject(snapshot, "exact-approval-reply-unavailable"); }
         if (!snapshot.Policy.AllowsApprovalChannel(channel))
@@ -365,7 +371,7 @@ public sealed partial class HostAuthorizationService(
         HostQuestionKey key, QuestionAnswer answer, RequestOrigin channel)
     {
         if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
-            && !Scripts.ScriptPermissionReview.IsAlwaysShown(snapshot.Proposal))
+            && !Scripts.ScriptPermissionReview.IsAlwaysShown(snapshot.Proposal) && !snapshot.RequiresFreshRetryReview)
         { return InteractionTransaction.Reject(snapshot, "pending-review-retired-by-session-policy"); }
         var index = InteractionTransaction.FindQuestion(snapshot, key);
         if (index < 0)
@@ -409,6 +415,8 @@ public sealed partial class HostAuthorizationService(
             "never" => OperationGrantScope.Never,
             _ => throw new InvalidDataException("The host approval schema is invalid."),
         };
+        if (snapshot.RequiresFreshRetryReview && scope != OperationGrantScope.Once)
+        { return InteractionTransaction.Reject(snapshot, "fresh-retry-once-approval-required"); }
         var grant = new OperationGrant(new(Guid.NewGuid()), new(1), question.Proposal, scope,
             snapshot.Session.Generation, channel, time.GetUtcNow());
         var answered = question with { Key = key.Next(), Status = QuestionStatus.Answered, Draft = answer, AnswerChannel = channel };
@@ -424,7 +432,7 @@ public sealed partial class HostAuthorizationService(
         HostRequest request, HostId<ApprovalIdentity> grantId, HostRevision expectedRevision)
     {
         if (snapshot.EffectivePermission.Level == Kora.Core.Authorization.SessionPermission.SessionPermissionLevel.ApproveAll
-            && !Scripts.ScriptPermissionReview.IsAlwaysShown(snapshot.Proposal))
+            && !Scripts.ScriptPermissionReview.IsAlwaysShown(snapshot.Proposal) && !snapshot.RequiresFreshRetryReview)
         { return AutoApprove(snapshot, request, "host-operation"); }
         var index = snapshot.Grants.FindIndex(grant => grant.Id == grantId);
         if (index < 0)
@@ -438,6 +446,10 @@ public sealed partial class HostAuthorizationService(
             return InteractionTransaction.Reject(snapshot, "grant-conflict", HostInteractionOutcome.Conflict);
         }
         var proposal = snapshot.Proposal;
+        if (snapshot.RequiresFreshRetryReview && (grant.Scope != OperationGrantScope.Once
+            || grant.ApprovedProposal != proposal || !snapshot.Questions.Any(question =>
+                question.Proposal == proposal && question.Status == QuestionStatus.Answered && question.Draft?.Choices is ["once"])))
+        { return InteractionTransaction.Reject(snapshot, "fresh-retry-approval-required"); }
         if (proposal is not null && grant.ApprovedProposal.Binding.HasObservedContentChange(proposal.Binding))
         {
             return Revoke(snapshot, index, grant, "observed-content-change");

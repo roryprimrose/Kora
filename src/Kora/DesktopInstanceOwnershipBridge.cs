@@ -14,6 +14,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
     private bool abortFailed;
     private long admissionRevision;
     public long AdmissionRevision { get { lock (sync) { return admissionRevision; } } }
+    public event EventHandler? AdmissionChanged;
 
     public bool IsCapabilityAdmissionOpen
     {
@@ -54,6 +55,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
             review = reviewHandoff;
             admissionRevision = checked(admissionRevision + 1);
         }
+        AdmissionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void UnbindCallbacks()
@@ -66,6 +68,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
             review = null;
             admissionRevision = checked(admissionRevision + 1);
         }
+        AdmissionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public Task ActivateExistingAsync(CancellationToken cancellationToken)
@@ -130,6 +133,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
                 quiescenceActive = true;
                 admissionRevision = checked(admissionRevision + 1);
             }
+            AdmissionChanged?.Invoke(this, EventArgs.Empty);
             var prepared = await callback(cancellationToken).ConfigureAwait(false);
             if (!prepared)
             {
@@ -152,6 +156,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
                 handoffActive = false;
                 admissionRevision = checked(admissionRevision + 1);
             }
+            AdmissionChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

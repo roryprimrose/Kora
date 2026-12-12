@@ -56,10 +56,12 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
     private readonly TimeProvider? integrityTimeProvider;
     private EnvelopeValidationCache validationCache = new();
     private byte[]? validatedDatabaseDigest;
+    private long persistedReadOnlyValidationCount;
 
     internal long PersistedEnvelopeDecodeCount => validationCache.DecodeCount;
     internal int PersistedEnvelopeCacheEntryCount => validationCache.EntryCount;
     internal int PersistedEnvelopeCacheEncodedBytes => validationCache.EncodedPayloadBytes;
+    internal long PersistedReadOnlyValidationCount => Interlocked.Read(ref persistedReadOnlyValidationCount);
 
     public WindowsSqliteEvidenceSink(IApplicationDataPaths paths,
         EvidenceRetentionPolicy? retentionPolicy = null, TimeProvider? timeProvider = null,
@@ -275,6 +277,7 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         var integrityTimeout = initialAdmission ? InitialIntegrityTimeout : RestrictedSqliteDatabase.DefaultProgressTimeout;
         var connection = ValidateDatabase(database.OpenReadOnly(integrityTimeout, integrityTimeProvider, cancellationToken),
             cancellationToken: cancellationToken, validationTime: timeProvider);
+        Interlocked.Increment(ref persistedReadOnlyValidationCount);
         RestrictedSqliteDatabase.ResetProgressBudget(connection, cancellationToken);
         return connection;
     }

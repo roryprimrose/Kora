@@ -15,7 +15,8 @@ public sealed partial class WindowsSegmentedEvidenceSink
         private string JournalPath => DatabasePath + "-journal";
         public long DatabaseLength => new FileInfo(DatabasePath).Length;
 
-        public void AdmitAndSeal(bool initialAdmission = false, CancellationToken cancellationToken = default)
+        public void AdmitAndSeal(bool initialAdmission = false, Action<Guid>? visitEvidenceIds = null,
+            CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (databasePin is not null) { throw new InvalidOperationException("The segment is already pinned."); }
@@ -26,7 +27,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
             try
             {
                 journalPin = new(JournalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                var state = sink.ReadSegmentState(initialAdmission, cancellationToken);
+                var state = sink.ReadSegmentState(initialAdmission, visitEvidenceIds, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var digest = Convert.ToHexString(sink.SegmentDigest());
                 var journalDigest = Hash(journalPin);

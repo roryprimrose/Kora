@@ -50,7 +50,7 @@ internal static class CopilotToolTransport
         if (choice.GetProperty("finish_reason").GetString() is not "stop"
             || message.TryGetProperty("tool_calls", out var extra) && extra.ValueKind != JsonValueKind.Null)
         { throw new InvalidDataException("Copilot response is incomplete or ambiguous."); }
-        return Answer(message.GetProperty("content").GetString());
+        return Answer(message.GetProperty("content").GetString(), request);
     }
 
     private static ModelAssistantMessage ParseResponse(JsonElement root, ModelToolRequest request)
@@ -81,7 +81,7 @@ internal static class CopilotToolTransport
                 default: throw new InvalidDataException("Copilot returned an unsupported output item.");
             }
         }
-        return calls.Count == 0 ? Answer(text.ToString()) : ProjectCalls(calls, request);
+        return calls.Count == 0 ? Answer(text.ToString(), request) : ProjectCalls(calls, request);
     }
 
     private static ModelAssistantMessage ProjectCalls(IReadOnlyCollection<(string Id, string Name, string Arguments)> calls,
@@ -118,8 +118,9 @@ internal static class CopilotToolTransport
             ?? throw new InvalidDataException("Copilot callback input is missing.");
     }
 
-    private static ModelAssistantMessage Answer(string? text) =>
-        ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer = text }));
+    private static ModelAssistantMessage Answer(string? text, ModelToolRequest request) =>
+        ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer = text }),
+            context: request.Context);
 
     private static ModelAssistantMessage ParseStream(byte[] bytes, string path, ModelToolRequest request)
     {
@@ -194,7 +195,7 @@ internal static class CopilotToolTransport
         }
         if (completed is not null) { return completed; }
         if (!done) { throw new InvalidDataException("Copilot stream did not complete."); }
-        if (finish is "stop" && calls.Count == 0) { return Answer(answer.ToString()); }
+        if (finish is "stop" && calls.Count == 0) { return Answer(answer.ToString(), request); }
         if (finish is not "tool_calls" || calls.Keys.Where((index, ordinal) => index != ordinal).Any())
         { throw new InvalidDataException("Copilot stream did not return one complete batch."); }
         return ProjectCalls(calls.Values.Select(call => (call.Id, call.Name, call.Arguments.ToString())).ToArray(), request);

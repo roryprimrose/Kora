@@ -21,6 +21,7 @@ public sealed partial class CopilotAccountBroker
         Refresh,
         /// <summary>Automatic host use of the saved sign-in when a current catalogue is needed.</summary>
         StoredUse,
+        CatalogueRefresh,
     }
 
     /// <summary>Step one of native sign-in: obtain the code the user enters at github.com/login/device. Nothing is saved.</summary>
@@ -78,7 +79,10 @@ public sealed partial class CopilotAccountBroker
     private async Task AuthenticateStoredAsync(ProviderCredentialRecord saved, Kind kind, Func<bool> eligible, CancellationToken token)
     {
         var issuer = HostActivity.RequireCurrent();
-        if (kind == Kind.Refresh
+        if (kind == Kind.CatalogueRefresh
+            ? issuer.Request.Origin != RequestOrigin.HostSystem || issuer.Request.InvocationId is not null
+                || issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown
+            : kind == Kind.Refresh
             ? issuer.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || issuer.Request.InvocationId is not null
             : issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown)
         { throw new InvalidOperationException("Copilot refresh requires native input; automatic use requires a live host operation."); }
@@ -107,6 +111,13 @@ public sealed partial class CopilotAccountBroker
                 Reject(issuer, "GitHub no longer accepts the saved sign-in. Sign in again.");
                 throw new ProviderSignInRejectedException("GitHub rejected the saved refresh token.");
             }
+            if (token.IsCancellationRequested || !eligible() || issuer.Activity!.IsStopped
+                || issuer.Outcome != HostOperationOutcome.Unknown)
+            {
+                Revoke();
+                audit.Write(requested.WithOutcome(SecurityAuditOutcome.Unknown));
+                throw new InvalidOperationException("The host lost admission after token rotation; saved sign-in was not changed.");
+            }
             record = new(rotated.AccessToken, record.Subject, rotated.ExpiresAt, rotated.RefreshToken, rotated.RefreshExpiresAt);
             try { credentials.Write(ProviderCredentialSlot.GitHubCopilot, record); }
             catch
@@ -125,12 +136,13 @@ public sealed partial class CopilotAccountBroker
         using var activity = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Runtime);
         await gate.WaitAsync(token).ConfigureAwait(false);
         SecurityAuditEvent? requested = kind == Kind.SignIn ? null : Audit(
-            kind == Kind.Refresh ? "model.copilot.catalogue-refresh" : "model.copilot.credential-use",
-            kind == Kind.StoredUse ? SecurityAuditInitiator.System
+            kind is Kind.Refresh or Kind.CatalogueRefresh ? "model.copilot.catalogue-refresh" : "model.copilot.credential-use",
+            kind is Kind.StoredUse or Kind.CatalogueRefresh ? SecurityAuditInitiator.System
                 : issuer.Request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
             issuer);
         var outcome = SecurityAuditOutcome.Unknown;
         var rejected = false;
+        ProviderCapabilityCatalogue? previous = null;
         try
         {
             if (requested is not null) { audit.Write(requested); }
@@ -138,12 +150,28 @@ public sealed partial class CopilotAccountBroker
             lock (stateGate)
             {
                 ObjectDisposedException.ThrowIf(disposed, this);
-                RevokeCore();
-                expectedEpoch = ++epoch;
+                if (kind == Kind.CatalogueRefresh)
+                {
+                    previous = catalogue;
+                    catalogueRefreshing = true;
+                    if (accounts.Values.Any(item => !string.Equals(item.Token, record.Secret, StringComparison.Ordinal)))
+                    { RevokeCore(); previous = null; expectedEpoch = ++epoch; }
+                    else { expectedEpoch = epoch; }
+                }
+                else { RevokeCore(); expectedEpoch = ++epoch; }
                 if (heldClient is not null) { throw new InvalidOperationException("Previous Copilot setup has unconfirmed termination."); }
             }
-            var approved = await deployments.ResolveAsync(token).ConfigureAwait(false)
-                ?? throw new InvalidOperationException("No verified GitHub Copilot runtime is installed. No sign-in was attempted.");
+            var approved = await deployments.ResolveAsync(token).ConfigureAwait(false);
+            if (approved is null)
+            {
+                if (kind == Kind.CatalogueRefresh) { Revoke(); }
+                throw new InvalidOperationException("No verified GitHub Copilot runtime is installed. No sign-in was attempted.");
+            }
+            lock (stateGate)
+            {
+                if (kind == Kind.CatalogueRefresh && previous is not null && !ReferenceEquals(approved, deployment))
+                { RevokeCore(); epoch++; throw new InvalidOperationException("The admitted Copilot runtime changed during catalogue refresh."); }
+            }
             using var files = new CopilotVolatileSessionFiles(approved.WorkingDirectory);
             using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
             { MaxResponseContentBufferSize = 4 * 1024 * 1024 };
@@ -239,7 +267,30 @@ public sealed partial class CopilotAccountBroker
                     credentials.Write(ProviderCredentialSlot.GitHubCopilot, new(record.Secret, login, record.SecretExpiresAt,
                         record.RefreshSecret, record.RefreshExpiresAt));
                 }
+                var retain = kind == Kind.CatalogueRefresh && previous?.Account == accountId
+                    && ReferenceEquals(deployment, approved) && accountValidUntil > now
+                    && accounts.Values.All(item => string.Equals(item.Token, record.Secret, StringComparison.Ordinal));
+                if (retain)
+                {
+                    foreach (var profile in prepared.Keys.ToArray())
+                    {
+                        if (accounts.TryGetValue(profile, out var existing)
+                            && issuedAccounts.TryGetValue(existing, out var binding)
+                            && entries.Any(model => model.Id == profile.Model && model.Binding == binding))
+                        { prepared[profile] = existing; }
+                        else { prepared[profile].Renew(accountValidUntil!.Value); }
+                    }
+                }
+                else { issuedAccounts.Clear(); accountValidUntil = expires; }
                 accounts = prepared;
+                foreach (var account in prepared.Values)
+                {
+                    if (!issuedAccounts.TryGetValue(account, out _))
+                    {
+                        issuedAccounts.Add(account, entries.Single(model => model.Id == account.Profile.Model).Binding
+                            ?? throw new InvalidDataException("A prepared execution account requires its exact model binding."));
+                    }
+                }
                 catalogue = snapshot;
                 deployment = approved;
                 tokenExpiresAt = record.SecretExpiresAt;
@@ -254,7 +305,7 @@ public sealed partial class CopilotAccountBroker
         }
         catch (Exception exception)
         {
-            Revoke();
+            if (kind != Kind.CatalogueRefresh || rejected) { Revoke(); }
             var cancelled = exception is OperationCanceledException && token.IsCancellationRequested;
             activity.Complete(cancelled ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             if (requested is not null && outcome != SecurityAuditOutcome.Succeeded)
@@ -266,6 +317,7 @@ public sealed partial class CopilotAccountBroker
         }
         finally
         {
+            lock (stateGate) { catalogueRefreshing = false; }
             gate.Release();
             if (rejected && kind != Kind.SignIn) { Reject(issuer, "GitHub Copilot no longer accepts the saved sign-in. Sign in again."); }
             else { Changed(); }

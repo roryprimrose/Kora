@@ -54,13 +54,26 @@ public sealed class PromptSubmissionTests
         PromptSubmissionDefaults.Default.Should().Be(new PromptSubmissionDefaults(PromptSubmissionMode.Queue, PromptSubmissionMode.Queue));
         PromptSubmissionDefaults.Parse(null).Should().BeNull();
         var defaults = new PromptSubmissionDefaults(PromptSubmissionMode.StopAndSend, PromptSubmissionMode.Queue);
-        defaults.Format().Should().Be("Send=StopAndSend;Voice=Queue");
+        defaults.Format().Should().Be("Send=StopAndSend;Voice=Queue;EnterSubmits=True");
         PromptSubmissionDefaults.Parse(defaults.Format()).Should().Be(defaults);
         PromptSubmissionDefaults.Describe(PromptSubmissionMode.Queue).Should().Be("Queue after the running answer");
         PromptSubmissionDefaults.Describe(PromptSubmissionMode.StopAndSend).Should().Be("Stop the running answer and send");
         FluentActions.Invoking(() => PromptSubmissionDefaults.Describe((PromptSubmissionMode)9)).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PromptSubmissionDefaults((PromptSubmissionMode)9, PromptSubmissionMode.Queue).Format())
             .Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EnterPreferenceRoundTripsWithoutChangingSendOrVoice(bool enterSubmits)
+    {
+        var defaults = new PromptSubmissionDefaults(PromptSubmissionMode.StopAndSend, PromptSubmissionMode.Queue)
+        { EnterSubmits = enterSubmits };
+
+        PromptSubmissionDefaults.Parse(defaults.Format()).Should().Be(defaults);
+        PromptSubmissionDefaults.Parse("Send=StopAndSend;Voice=Queue").Should().Be(defaults with { EnterSubmits = true },
+            "older saved defaults adopt Enter to send without rewriting their other choices");
     }
 
     [Theory]
@@ -72,6 +85,10 @@ public sealed class PromptSubmissionTests
     [InlineData("Send=queue;Voice=Queue")]
     [InlineData("Send=Queue;Voice=Steer")]
     [InlineData("Send=Queue; Voice=Queue")]
+    [InlineData("Send=Queue;Voice=Queue;EnterSubmits=invalid")]
+    [InlineData("Send=Queue;Voice=Queue;EnterSubmits=true")]
+    [InlineData("Send=Queue;Voice=Queue;EnterSubmits=")]
+    [InlineData("Send=Queue;Voice=Queue;EnterSubmits=True;Extra=1")]
     public void MalformedSavedDefaultsAreRejectedNotReinterpreted(string saved)
     {
         FluentActions.Invoking(() => PromptSubmissionDefaults.Parse(saved)).Should().Throw<InvalidDataException>();

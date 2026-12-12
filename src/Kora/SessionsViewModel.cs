@@ -88,6 +88,7 @@ internal sealed partial class SessionsViewModel(
     private bool refreshingWork;
     // Voluntary shutdown holds passive observation so a timed refresh cannot invalidate the unsent-input receipt.
     private bool passiveObservationHeld;
+    private bool CanStartPassiveObservation => !refreshingWork && !passiveObservationHeld;
     private TaskCompletionSource? passiveObservationIdle;
     private bool closed;
     private bool notifying;
@@ -123,12 +124,133 @@ internal sealed partial class SessionsViewModel(
             _ = SelectChatWhenClearedAsync();
         }
     }
-    public IReadOnlyList<SessionWorkspaceEntry> Sessions => listSearchMode && listSearch is not null
+    private IReadOnlyList<SessionWorkspaceEntry> FilteredSessions => listSearchMode && listSearch is not null
         && sessions?.Records == listSearch.Records ? orderedListPage
         : sessions is null ? []
         : [.. sessions.Records.Where(record => sessionFilter == SessionListFilter.All
             || record.Authority.IsActive == (sessionFilter == SessionListFilter.Active))];
+    public IReadOnlyList<SessionWorkspaceEntry> Sessions => sessionFilter == SessionListFilter.All
+        ? [.. FilteredSessions.OrderByDescending(record => record.Authority.IsActive)] : FilteredSessions;
     public SessionWorkspaceEntry? SelectedSessionRecord => selected;
+
+    internal Func<bool> CaptureCompactSessionSource()
+    {
+        var navigation = CaptureNavigationEligibility();
+        var page = sessions;
+        var search = listSearchEpoch;
+        var filter = sessionFilter;
+        var order = listPageOrderRevision;
+        var control = access.ControlRevision;
+        return () => navigation() && access.CanInspect && access.ControlRevision == control
+            && ReferenceEquals(sessions, page) && listSearchEpoch == search
+            && sessionFilter == filter && listPageOrderRevision == order;
+    }
+
+    internal async Task<(IReadOnlyList<SessionWorkspaceEntry> Records, bool More)> ReadCompactSessionsAsync(
+        Func<bool> admitted, CancellationToken token)
+    {
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+        var rows = new List<SessionWorkspaceEntry>();
+        SessionListSearchCursor? cursor = null;
+        var changed = 0;
+        void Changed(object? sender, EventArgs args) => Interlocked.Exchange(ref changed, 1);
+        bool Current() => admitted() && Volatile.Read(ref changed) == 0;
+        service.SessionListChanged += Changed;
+        try
+        {
+            for (var read = 0; read < 8; read++)
+            {
+                if (!Current()) { throw new OperationCanceledException("The compact session source changed."); }
+                var page = await service.SearchListAsync(SessionListSearchKind.Browse, SessionListFilter.Active,
+                    string.Empty, cursor, 25 - rows.Count, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (!Current()) { throw new OperationCanceledException("The compact session source changed."); }
+                rows.AddRange(page.Records);
+                cursor = page.Next;
+                if (cursor is null || rows.Count == 25) { break; }
+            }
+            activity.Complete(HostOperationOutcome.Completed);
+            return (rows, cursor is not null);
+        }
+        catch (OperationCanceledException) { activity.Complete(HostOperationOutcome.Cancelled); throw; }
+        catch { activity.Complete(HostOperationOutcome.Failed); throw; }
+        finally { service.SessionListChanged -= Changed; }
+    }
+
+    internal void ReportCompactSessionFailure(Exception exception) => Failure(logger, exception.GetType().Name);
+
+    internal void ReportCompactSessionUnavailable()
+    {
+        if (closed || !access.CanInspect) { return; }
+        SetConversationFailure("That session choice changed. Open the session menu and choose an active session again. Nothing was opened or resumed.");
+        NotifyConversation();
+    }
+
+    internal async Task OpenCompactSessionAsync(SessionWorkspaceEntry entry, Func<bool> admitted)
+    {
+        if (!CanRead || protectingComposer || !entry.Authority.IsActive || !admitted())
+        { ReportCompactSessionUnavailable(); return; }
+        var source = CaptureCompactSessionSource();
+        var control = access.ControlRevision;
+        var changed = 0;
+        void Changed(object? sender, EventArgs args) => Interlocked.Exchange(ref changed, 1);
+        bool Current() => admitted() && source() && Volatile.Read(ref changed) == 0;
+        var opened = false;
+        service.SessionListChanged += Changed;
+        busy = true;
+        Notify();
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId, viewer.TaskId, RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Request);
+        try
+        {
+            if (!await ProtectComposerAsync(Current)) { activity.Complete(HostOperationOutcome.Cancelled); return; }
+            var snapshot = await service.ReadWorkAsync(entry.Authority.SessionId, lifetime.Token);
+            var observedQuestions = await service.ReadQuestionsAsync(entry.Authority.SessionId, null, 25, lifetime.Token);
+            var observedTasks = await service.ReadTasksAsync(entry.Authority.SessionId, null, 25, lifetime.Token);
+            var observedRetention = await service.ReadRetentionAsync(entry.Authority.SessionId, lifetime.Token);
+            var exact = await service.SearchListAsync(SessionListSearchKind.ExactId, SessionListFilter.Active,
+                entry.Authority.SessionId.Value.ToString("D"), null, 1, lifetime.Token);
+            if (!Current() || exact.Records.SingleOrDefault() != entry || snapshot.Session != entry
+                || observedRetention.Generation != entry.Authority.Generation)
+            {
+                ReportCompactSessionUnavailable();
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return;
+            }
+            if (selected == entry) { activity.Complete(HostOperationOutcome.Completed); return; }
+            ClearSelection();
+            selected = entry;
+            nameDraft = entry.Metadata?.Name.Value ?? string.Empty;
+            historySessionId = entry.Authority.SessionId.Value.ToString("D");
+            questions = observedQuestions;
+            tasks = observedTasks;
+            retentionSubject = entry.Authority.SessionId;
+            retentionObservation = observedRetention;
+            ApplyWork(snapshot, control);
+            Render();
+            status = string.Empty;
+            opened = true;
+            activity.Complete(HostOperationOutcome.Completed);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException
+            or UnauthorizedAccessException or OperationCanceledException)
+        {
+            ReportCompactSessionFailure(exception);
+            ReportCompactSessionUnavailable();
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+        }
+        finally
+        {
+            service.SessionListChanged -= Changed;
+            busy = false;
+            if (!closed) { Notify(); }
+            if (listReloadPending && !closed) { Avalonia.Threading.Dispatcher.UIThread.Post(StartListReload); }
+        }
+        if (opened) { await OpenAsync(entry); }
+    }
+
     internal Func<bool> CaptureNavigationEligibility()
     {
         var epoch = selectionEpoch;
@@ -438,6 +560,7 @@ internal sealed partial class SessionsViewModel(
     {
         if (dispositionPreview is { } preview) { service.DiscardDispositionPreview(preview); }
         dispositionPreview = null;
+        sidebarDeletePreview = null;
         dispositionNativeAdmission = () => true;
     }
 
@@ -642,12 +765,27 @@ internal sealed partial class SessionsViewModel(
         Render();
     });
 
-    public Task ChangeLifecycleAsync(bool active) => RunAsync(async () =>
+    public Task ChangeLifecycleAsync(bool active, Func<bool>? admitted = null) => RunAsync(async () =>
     {
         if (!await ProtectComposerAsync()) { return; }
         var target = RequireSelected();
-        var changed = await service.ChangeLifecycleAsync(target.Authority.SessionId, target.Authority.Generation, active,
-            RequestOrigin.LocalUi, lifetime.Token);
+        Kora.Core.Authorization.WorkSessionAuthorization changed;
+        if (admitted is null)
+        {
+            changed = await service.ChangeLifecycleAsync(target.Authority.SessionId, target.Authority.Generation, active,
+                RequestOrigin.LocalUi, lifetime.Token);
+        }
+        else
+        {
+            var observed = await service.SearchListAsync(SessionListSearchKind.ExactId, SessionListFilter.All,
+                target.Authority.SessionId.Value.ToString("D"), null, 1, lifetime.Token);
+            if (!admitted() || observed.Records.SingleOrDefault() != target)
+            { throw new OperationCanceledException("The reviewed session name or source changed before lifecycle confirmation."); }
+            var result = await service.ExecuteCommandAsync(new(active ? SessionCommandOperation.Resume : SessionCommandOperation.Done,
+                target.Authority.SessionId.Value, target.Authority.Generation.Value), RequestOrigin.LocalUi, admitted, lifetime.Token);
+            var committed = result.Sessions.Single();
+            changed = new(new(committed.Id), new(committed.Generation), committed.Active);
+        }
         RetireUnsent(target.Authority.SessionId);
         selected = new(changed, target.Metadata);
         questions = await service.ReadQuestionsAsync(changed.SessionId, null, 25, lifetime.Token);
@@ -744,7 +882,7 @@ internal sealed partial class SessionsViewModel(
         bool dispatchControl = false, RequestOrigin origin = RequestOrigin.LocalUi,
         IEnumerable<ActivityLink>? activityLinks = null, Func<ListReloadTrigger?>? recoveryTrigger = null)
     {
-        if (busy && !(passive && conversationBusy) || closed || passive && (refreshingWork || passiveObservationHeld)
+        if (busy && !(passive && conversationBusy) || closed || passive && !CanStartPassiveObservation
             || routineNoticeControl && changingRoutineQuiet || dispatchControl && changingQueueControl) { return; }
         var subject = selected?.Authority.SessionId;
         var epoch = selectionEpoch;
@@ -896,6 +1034,7 @@ internal sealed partial class SessionsViewModel(
 
     private void ClearSelection()
     {
+        lifecycleReview = null;
         ClearMetrics();
         ClearRemainingWork();
         CancelStopAndDeleteReview();
@@ -940,6 +1079,7 @@ internal sealed partial class SessionsViewModel(
     {
         if (closed) { return; }
         closed = true;
+        ReleaseSidebarLifecycleSources();
         StopObservingListChanges();
         service.SessionPermissionChanged -= OnSessionPermissionChanged;
         if (detailPresentation is not null) { detailPresentation.Changed -= OnDetailPresentationChanged; }
@@ -1000,6 +1140,7 @@ internal sealed partial class SessionsViewModel(
             OnPropertyChanged(nameof(CanNextEvidence));
             OnPropertyChanged(nameof(CanDone));
             OnPropertyChanged(nameof(CanResume));
+            NotifySessionLifecycle();
             NotifyHistory();
         }
         finally { notifying = false; }

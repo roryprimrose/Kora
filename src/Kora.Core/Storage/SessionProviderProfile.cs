@@ -5,4 +5,5 @@ namespace Kora.Core.Storage;
 
 /// <summary>Validated passive policy observation; never execution or mutation authority by itself.</summary>
 public sealed record SessionProviderProfile(WorkSessionAuthorization Session, long Revision,
-    SessionProviderOverrides Desired, bool Held);
+    SessionProviderOverrides Desired, bool Held,
+    SessionHostedProcessingAuthorization HostedProcessing = SessionHostedProcessingAuthorization.ExistingSessionMode);

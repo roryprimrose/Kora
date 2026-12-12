@@ -165,7 +165,7 @@ public sealed partial class WindowsOllamaToolTransportTests
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
         };
         internal readonly HostRequest RequestIdentity = HostRequest.Create(RequestOrigin.LocalUi);
-        internal readonly ProviderProfileTuple Profile = new(ProviderService.Local, new("fake-account-binding"),
+        internal ProviderProfileTuple Profile = new(ProviderService.Local, new("fake-account-binding"),
             new(1), new("fake-model-choice"), new("off"), new("bounded"));
         internal readonly Clock Time = new();
         internal readonly CancellationTokenSource Revoked = new();

@@ -11,6 +11,24 @@ namespace Kora.Core.UnitTests.Context;
 public sealed class KnowledgeSourceAnswerTests
 {
     [Fact]
+    public void StructuralCitationsResolveAgainstOriginalMarkdownRatherThanTheSavedLexicalChunkPolicy()
+    {
+        var f = new Fixture(1, "# Heading\nalpha\n\nsecond paragraph");
+        var file = f.Revision.Files[0];
+        var revision = new KnowledgeSourceRevision(f.Revision.Review, f.Revision.Files, f.Revision.Reference,
+            [LocalFileLexicalIndex.Build(file, CancellationToken.None)]);
+        var candidates = LocalFileLexicalRetrieval.MarkdownCandidates(file, "notes0.md", "alpha", CancellationToken.None);
+        var identity = KnowledgeSourcePolicy.RelativePath(revision.Review.Metadata.CanonicalPath, file.Review.Metadata.CanonicalPath);
+        var citation = candidates[0] with { DisplayIdentity = identity };
+        revision.ResolveCitation(citation, LocalFileRetrievalMode.MarkdownStructure).Text.Should().Be(file.Text);
+        FluentActions.Invoking(() => revision.ResolveCitation(citation)).Should().Throw<InvalidDataException>();
+        var found = new LocalFileSearchResult(LocalFileSearchOutcome.Matched, DateTimeOffset.UnixEpoch, [citation], 1, false)
+        { Mode = (LocalFileRetrievalMode)99 };
+        FluentActions.Invoking(() => new KnowledgeSourceAnswerReview(f.Source, revision, "alpha", found, f.Target))
+            .Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
     public void TwoSelectedRevisionsShareOneBudgetAndKeepSourceBoundCitationsAndUnchangedQuestion()
     {
         var first = new Fixture(6);

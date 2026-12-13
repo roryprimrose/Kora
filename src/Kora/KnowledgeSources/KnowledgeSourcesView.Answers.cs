@@ -17,6 +17,7 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
     private readonly KnowledgeSourceAnswerWorkflow? answers;
     private readonly TextBox answerQuestion = new() { PlaceholderText = "Ask a question about the selected sources" };
     private readonly TextBlock answerStatus = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly ComboBox embeddingModels = new() { MinWidth = 240 };
     private readonly StackPanel answerLinks = new() { Spacing = 4 };
     private readonly StackPanel answerChoices = new() { Spacing = 4 };
     private KnowledgeSourceAnswerReview? retrievedAnswer;
@@ -42,6 +43,31 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
             TextWrapping = TextWrapping.Wrap,
         });
         body.Children.Add(Button("Find excerpts", PrepareAnswerAsync));
+        body.Children.Add(new TextBlock
+        {
+            Text = "Optional Markdown search by meaning: load the installed models, select an embedding model, then choose "
+                + "Find similar excerpts locally. This sends your question and all sections of the selected saved sources "
+                + "to that model on this PC before excerpt review. It does not get an answer. "
+                + "Vectors are discarded when the search finishes; no images are opened and no online fallback is used. "
+                + "Only .md and .markdown sources are supported, with at most 256 sections. "
+                + "Exact token budgeting is unavailable without a verified tokenizer; existing character and byte limits still apply.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        body.Children.Add(Button("Load installed embedding model choices", async () =>
+        {
+            if (answers is null) { throw new InvalidOperationException("Local semantic search is unavailable."); }
+            embeddingModels.ItemsSource = await answers.ListEmbeddingModelsAsync(lifetime.Token);
+            embeddingModels.SelectedItem = null;
+            answerStatus.Text = "Select an installed embedding model. Text-only and cloud models cannot be used for this search.";
+        }));
+        embeddingModels.ItemTemplate = new FuncDataTemplate<LocalMarkdownEmbeddingModel>((model, _) =>
+            new TextBlock { Text = model?.Name ?? string.Empty });
+        AutomationProperties.SetName(embeddingModels, "Local embedding model for Markdown search");
+        embeddingModels.SelectionChanged += (_, _) => RetireAnswer();
+        body.Children.Add(embeddingModels);
+        body.Children.Add(Button("Find similar excerpts locally", () => PrepareAnswerAsync(
+            embeddingModels.SelectedItem as LocalMarkdownEmbeddingModel
+                ?? throw new InvalidOperationException("Load installed model choices and select a local embedding model first."))));
         body.Children.Add(answerStatus);
         body.Children.Add(answerChoices);
         body.Children.Add(answerLinks);
@@ -83,7 +109,9 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
         });
     }
 
-    private async Task PrepareAnswerAsync()
+    private Task PrepareAnswerAsync() => PrepareAnswerAsync(null);
+
+    private async Task PrepareAnswerAsync(LocalMarkdownEmbeddingModel? embeddingModel)
     {
         if (answers is null) { throw new InvalidOperationException("Named-source local answering is unavailable in this host."); }
         var selected = sources.SelectedItems!.Cast<KnowledgeSource>().ToArray();
@@ -99,15 +127,22 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
         answerCancellation = cancellation;
         try
         {
+            answerStatus.Text = embeddingModel is null ? "Finding excerpts in the selected saved sources."
+                : "Finding similar Markdown excerpts with the selected model on this PC. This does not get an answer.";
             using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
-            var prepared = await answers.PrepareAsync(selected, question, Current, cancellation.Token);
+            var prepared = embeddingModel is null
+                ? await answers.PrepareAsync(selected, question, Current, cancellation.Token)
+                : await answers.PrepareHybridAsync(selected, question, embeddingModel, Current, cancellation.Token);
             if (!Current()) { return; }
             answerReview = prepared.Review;
             activity.Complete(prepared.Review is not null || prepared.Outcome == LocalFileAnswerOutcome.NoEvidence
                 ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             if (prepared.Review is not { } exact)
             {
-                answerStatus.Text = DescribeOutcome(prepared.Outcome) + " No answer was given.";
+                answerStatus.Text = embeddingModel is not null && prepared.Outcome == LocalFileAnswerOutcome.Unavailable
+                    ? "Semantic search did not finish. No answer was given. Select only Markdown sources with at most 256 sections "
+                        + "and an installed local embedding model. Choose Find excerpts to search by words without a model."
+                    : DescribeOutcome(prepared.Outcome) + " No answer was given.";
                 return;
             }
             retrievedAnswer = exact;

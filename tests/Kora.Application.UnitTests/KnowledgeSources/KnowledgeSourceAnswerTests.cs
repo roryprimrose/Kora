@@ -1306,7 +1306,7 @@ public sealed class KnowledgeSourceAnswerTests : IDisposable
 
         internal Fixture(string secondText = "alpha second retained evidence", int fileCount = 2, string? textOverride = null,
             bool correlated = false, ILogger<KnowledgeSourceAnswerWorkflow>? logger = null,
-            bool twoSources = false, string otherName = "Other")
+            bool twoSources = false, string otherName = "Other", ILocalMarkdownEmbeddings? embeddings = null)
         {
             const string root = @"C:\SyntheticNamedSource";
             string[] texts = textOverride is null ? ["alpha first retained evidence", secondText]
@@ -1335,7 +1335,7 @@ public sealed class KnowledgeSourceAnswerTests : IDisposable
             }
             Manager = new(this, this, this, Clock);
             Workflow = new(Manager, new LocalFileLexicalRetrieval(), this, this, this, Clock,
-                logger ?? NullLogger<KnowledgeSourceAnswerWorkflow>.Instance);
+                logger ?? NullLogger<KnowledgeSourceAnswerWorkflow>.Instance, embeddings: embeddings);
         }
 
         internal Task<KnowledgeSourceAnswerPreparation> Prepare() =>

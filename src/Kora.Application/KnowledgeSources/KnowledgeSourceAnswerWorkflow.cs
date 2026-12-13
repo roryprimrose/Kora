@@ -14,7 +14,8 @@ namespace Kora.Application.KnowledgeSources;
 public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager manager,
     ILocalFileRetrieval retrieval, ILocalFileModelUsePolicy sourceUse, IModelContextRunner model,
     ISecurityAuditLog audit, TimeProvider time, ILogger<KnowledgeSourceAnswerWorkflow> logger,
-    SessionWorkspaceService? sessions = null, SessionConversationService? conversations = null)
+    SessionWorkspaceService? sessions = null, SessionConversationService? conversations = null,
+    ILocalMarkdownEmbeddings? embeddings = null)
 {
     private KnowledgeSourceAnswerUse? use;
     private SessionWorkspaceEntry? retainedTarget;
@@ -25,6 +26,17 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
     private bool voiceReadbackCompleted;
 
     public bool RetainsConversation => sessions is not null || conversations is not null;
+
+    public Task<IReadOnlyList<LocalMarkdownEmbeddingModel>> ListEmbeddingModelsAsync(CancellationToken token) =>
+        embeddings?.ListAsync(token) ?? throw new InvalidOperationException("Local embedding models are unavailable.");
+
+    /// <summary>The native caller must separately confirm disclosure of the selected sources and question.</summary>
+    public Task<KnowledgeSourceAnswerPreparation> PrepareHybridAsync(IReadOnlyList<KnowledgeSource> sources,
+        string question, LocalMarkdownEmbeddingModel embeddingModel, Func<bool> eligible, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(embeddingModel);
+        return PrepareCoreAsync(sources, question, eligible, token, embeddingModel: embeddingModel);
+    }
 
     public Task<KnowledgeSourceRevision?> OpenSourceForQuestionAsync(KnowledgeSource source, Func<bool> eligible, CancellationToken token) =>
         Audited<KnowledgeSourceRevision?>("open", async () =>
@@ -56,7 +68,8 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
 
     private async Task<KnowledgeSourceAnswerPreparation> PrepareCoreAsync(IReadOnlyList<KnowledgeSource> sources,
         string question, Func<bool> eligible, CancellationToken token, SessionWorkspaceEntry? target = null,
-        KnowledgeSourceReference? expectedRevision = null, Func<CancellationToken, Task>? validateBinding = null)
+        KnowledgeSourceReference? expectedRevision = null, Func<CancellationToken, Task>? validateBinding = null,
+        LocalMarkdownEmbeddingModel? embeddingModel = null)
     {
         var host = HostActivity.RequireCurrent();
         if (host.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
@@ -77,7 +90,9 @@ public sealed partial class KnowledgeSourceAnswerWorkflow(KnowledgeSourceManager
                 { throw new InvalidDataException("The associated revision changed; no newer revision was selected."); }
                 if (validateBinding is not null) { await validateBinding(cancellation).ConfigureAwait(false); }
                 var snapshots = selectedUse.Sources.Select(item => item.Revision).ToArray();
-                var found = await Task.Run(() => snapshots.Length == 1
+                var found = embeddingModel is not null
+                    ? await FindHybridAsync(selectedUse, question, embeddingModel, cancellation).ConfigureAwait(false)
+                    : await Task.Run(() => snapshots.Length == 1
                     ? retrieval.Search(snapshots[0], snapshots[0].Reference, question, time.GetUtcNow(), cancellation)
                     : retrieval.Search(snapshots, question, time.GetUtcNow(), cancellation), cancellation).ConfigureAwait(false);
                 await selectedUse.ValidateAsync(cancellation).ConfigureAwait(false);

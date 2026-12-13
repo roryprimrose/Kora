@@ -22,6 +22,15 @@ vector indexes, larger or automatic source sets, automatic source context and
 hosted grounding remain gated; this operation admits no hosted disclosure or fallback
 ([answer workflow](../src/Kora.Application/KnowledgeSources/KnowledgeSourceAnswerWorkflow.cs)).
 
+An optional [Markdown search by meaning](../docs/knowledge-sources.md#optional-markdown-search-by-meaning)
+now adds explicit pre-retrieval local embedding consent and operation-only hybrid
+ranking. It builds bounded structural candidates from exact retained Markdown,
+without changing saved lexical indexes. Its vectors are discarded before excerpt
+review; source revocation and cancellation join actual work before releasing
+ownership. This does not implement a persistent vector index, automatic source
+use, additional formats or verified tokenizer budgeting. See
+[the retrieval contract](Model_Providers_Memory_And_Knowledge.md#markdown-and-images).
+
 The two-selected-source consumer shares the existing global eight-citation,
 16-KiB excerpt and 32-KiB complete-envelope ceilings. Host-owned review binds
 both source identities and immutable revisions, the unchanged original question,

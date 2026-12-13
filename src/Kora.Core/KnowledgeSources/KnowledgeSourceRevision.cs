@@ -34,7 +34,8 @@ public sealed class KnowledgeSourceRevision
     public KnowledgeSourceReference Reference { get; }
     public IReadOnlyList<LocalFileLexicalIndex>? Indexes { get; }
 
-    public LocalFileCitationSpan ResolveCitation(LocalFileCitation citation)
+    public LocalFileCitationSpan ResolveCitation(LocalFileCitation citation,
+        LocalFileRetrievalMode mode = LocalFileRetrievalMode.LexicalLines)
     {
         ArgumentNullException.ThrowIfNull(citation);
         var file = Files.SingleOrDefault(item => item.Reference == citation.Source)
@@ -42,7 +43,7 @@ public sealed class KnowledgeSourceRevision
         if (!string.Equals(citation.DisplayIdentity,
             KnowledgeSourcePolicy.RelativePath(Review.Metadata.CanonicalPath, file.Review.Metadata.CanonicalPath), StringComparison.Ordinal))
         { throw new InvalidDataException("The citation location does not identify its exact root-relative item."); }
-        return LocalFileLexicalRetrieval.ResolveCitation(file, citation, LocalFileRetrievalMode.LexicalLines,
-            Indexes?[Files.ToList().IndexOf(file)]);
+        return LocalFileLexicalRetrieval.ResolveCitation(file, citation, mode,
+            mode == LocalFileRetrievalMode.LexicalLines ? Indexes?[Files.ToList().IndexOf(file)] : null);
     }
 }

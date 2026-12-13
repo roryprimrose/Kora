@@ -82,8 +82,15 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindFileAccessCards(() => current);
         if (boundary is "privacy") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
         if (boundary is "stale") { f.TextToSpeech.BeforeSpeak = () => current = null; }
-        Task? inner = null;
-        if (boundary is "reentrant") { f.TextToSpeech.BeforeSpeak = () => inner = f.RaiseActivatedTranscriptAsync("Kora, deny", 1); }
+        if (boundary is "reentrant")
+        {
+            f.TextToSpeech.BeforeSpeakAsync = async () =>
+            {
+                await f.ViewModel.RunChatCommandAsync("Kora, deny");
+                f.ViewModel.Transcript.Should().Contain("reply refused");
+                card.IsCompleted.Should().BeFalse();
+            };
+        }
         var command = boundary switch
         {
             "broad" => "Kora, allow always for the parent folder",
@@ -101,7 +108,6 @@ public sealed partial class MainViewModelTests
         else { await f.RaiseActivatedTranscriptAsync(command, 1); }
         if (boundary is "reentrant")
         {
-            await inner!;
             (await card.Completion)!.Answer.Decision.Should().Be(FileAccessDecision.AllowOnce);
         }
         else

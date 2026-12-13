@@ -172,15 +172,20 @@ public sealed class SessionsListSearchTests
                 roots.Where(item => item.Links.Any()).Should().HaveCountGreaterThan(2);
                 if (create)
                 {
+                    model.SelectedSessionRecord!.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+                    (await f.Store.ReadMetadataAsync(model.SelectedSessionRecord.Authority.SessionId, f.Token))
+                        .Should().Be(model.SelectedSessionRecord);
                     using var connection = f.OpenRaw();
                     using var query = connection.CreateCommand();
                     query.CommandText = """
                         SELECT count(*) FROM security_audit_events
-                        WHERE json_extract(envelope,'$.Audit.ActionId')='session.create.named'
+                        WHERE json_extract(envelope,'$.Audit.ActionId')='session.title.placeholder'
                         AND json_extract(envelope,'$.Request.Origin')=$origin
+                        AND json_extract(envelope,'$.Audit.Initiator')=$initiator
                         AND json_extract(envelope,'$.Audit.Outcome')=$outcome;
                         """;
                     query.Parameters.AddWithValue("$origin", (int)RequestOrigin.ActivatedVoice);
+                    query.Parameters.AddWithValue("$initiator", (int)Kora.Core.Auditing.SecurityAuditInitiator.VoiceCommand);
                     query.Parameters.AddWithValue("$outcome", (int)Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
                     Convert.ToInt32(query.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture).Should().Be(1);
                 }
@@ -302,11 +307,14 @@ public sealed class SessionsListSearchTests
                     && item.Links.Any(link => link.Context == search.Context));
                 if (create)
                 {
+                    model.SelectedSessionRecord!.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+                    (await f.Store.ReadMetadataAsync(model.SelectedSessionRecord.Authority.SessionId, f.Token))
+                        .Should().Be(model.SelectedSessionRecord);
                     using var connection = f.OpenRaw();
                     using var query = connection.CreateCommand();
                     query.CommandText = """
                         SELECT count(*) FROM security_audit_events
-                        WHERE json_extract(envelope,'$.Audit.ActionId')='session.create.named'
+                        WHERE json_extract(envelope,'$.Audit.ActionId')='session.title.placeholder'
                         AND json_extract(envelope,'$.Request.Origin')=$origin
                         AND json_extract(envelope,'$.Audit.Initiator')=$initiator
                         AND json_extract(envelope,'$.Audit.Outcome')=$outcome;
@@ -449,6 +457,8 @@ public sealed class SessionsListSearchTests
             Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name, Func<bool> admitted,
             CancellationToken token) => store.CreateNamedSessionAsync(request, name, admitted, token);
+        public ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request, Func<bool> admitted,
+            CancellationToken token) => store.CreateAutomaticSessionAsync(request, admitted, token);
         public ValueTask<SessionWorkspaceEntry> RenameSessionAsync(HostRequest request, HostRevision generation, long metadataRevision,
             SessionName name, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<SessionPage<HostQuestionRecord>> ReadQuestionPageAsync(HostId<SessionIdentity> session, Guid? after,

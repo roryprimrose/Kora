@@ -41,10 +41,18 @@ public sealed class WindowsSqliteProviderProfileConfigurationTests
         await using var provider = services.BuildServiceProvider();
         var service = provider.GetRequiredService<ProviderProfileConfigurationService>();
         provider.GetRequiredService<ProviderProfileConfigurationService>().Should().BeSameAs(service);
-        provider.GetRequiredService<IProviderCapabilityCatalogue>().Should().BeOfType<HostedProviderCatalogue>();
+        var refresh = provider.GetRequiredService<ProviderCatalogueRefreshService>();
+        provider.GetRequiredService<IProviderCapabilityCatalogue>().Should().BeSameAs(refresh);
+        provider.GetServices<Microsoft.Extensions.Hosting.IHostedService>().Should().ContainSingle().Which.Should().BeSameAs(refresh);
+        provider.GetRequiredService<HostedProviderCatalogue>().Should().NotBeNull();
         provider.GetRequiredService<CopilotProviderCatalogue>().Should().NotBeNull();
         provider.GetRequiredService<IProviderProfilePreferences>().Should().BeOfType<LocalProviderProfilePreferences>();
         await service.RefreshAsync(RequestOrigin.LocalUi, static () => true, f.Token);
+        service.Get().Desired!.Service.Should().Be(ProviderService.Unset);
+        service.Models.Should().BeEmpty();
+        refresh.BindAdmission(static () => new(true, new(true, false)), static _ => true);
+        await refresh.StartAsync(f.Token);
+        await service.RefreshAsync(RequestOrigin.LocalUi, static () => true, f.Token, ProviderService.Local);
         service.Get().Desired!.Service.Should().Be(ProviderService.Local);
         service.Models.Should().BeEmpty();
         await service.SelectAsync(service.Choices.Single(choice => choice.Service == ProviderService.Claude),

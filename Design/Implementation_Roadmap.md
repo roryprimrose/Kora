@@ -148,6 +148,12 @@ authoring rules. Shared read consent does not expand into arbitrary profile
 editing or generic filesystem permission. Merging an implementation does not
 schedule a live trial or open an E/Q gate.
 
+Readable request-only model selection now consumes the existing composer review
+and exact one-use profile path: current foreground unsent text, cached readable
+Local/Copilot/Claude names, explicit ambiguous options and separate confirmation.
+It writes no app/session defaults and adds no compound dictation or provider
+enablement. See the [delivered boundary](Model_Providers_Memory_And_Knowledge.md#readable-request-only-model-selection).
+
 ### R02 Local-Inference Continuation
 
 Development status: **UNBLOCKED**. The

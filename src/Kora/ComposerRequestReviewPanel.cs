@@ -29,7 +29,7 @@ internal sealed class ComposerRequestReviewPanel : StackPanel
         var text = new TextBox { Name = "ComposerRequestReview", IsReadOnly = true, AcceptsReturn = true,
             TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = 260 };
         text.Bind(TextBox.TextProperty, new Binding(nameof(SessionsViewModel.ComposerRequestReviewText)));
-        AutomationProperties.SetName(text, "Complete unchanged unsent message, original conversation, local-only scope, channel and expiry");
+        AutomationProperties.SetName(text, "Complete unchanged unsent message, original conversation, request model, channel and expiry");
         active.Children.Add(text);
         var confirm = new Button { Name = "ConfirmComposerRequest", Content = "Confirm and submit reviewed message once" };
         confirm.Bind(IsEnabledProperty, new Binding(nameof(SessionsViewModel.CanConfirmComposerRequest)));

@@ -629,6 +629,32 @@ Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-dev
 
 When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model. If the session in front uses on-device models only, the service and model lists also say that it can't use online services.
 
+## Choose a model for one unsent message
+
+Enter your message in the conversation in front, then say or type:
+
+- `Use Sonnet 5.5 for this request only`
+- `Use Sonnet 5.5 from Claude with high effort and 1M context for this request only`
+- `confirm request model` / `cancel request model`
+
+Use the model and option names shown in the model picker. Supported services are
+on-device, Copilot and Claude. If a name matches several models, name the service
+and use a fuller model name. If the model offers several effort or context
+choices, name both explicitly; Kora does not guess. The command uses the current
+model lists without refreshing them or signing in.
+
+Review the complete unchanged message, destination and model on screen before
+confirming. A spoken request also needs a complete spoken readback of the model,
+destination and options; the message itself stays on screen. Confirm separately
+within one minute, or cancel to keep editing. Changing the message or conversation,
+hiding its window, or losing the original permissions invalidates the review.
+
+Confirmation sends this message once through the ordinary request checks. It
+does not change app defaults or this session's model settings. The next message
+uses the normal settings. On-device-only sessions cannot select an online model.
+This command does not also dictate a new message or execute a combined
+“choose a model and summarize” instruction.
+
 ## Change models by voice or typing
 
 These phrases change a model only after Kora reads the change back (or shows it, when typed) and you separately say or type `confirm model change`; `cancel model change` discards it. Confirm the same way you asked, while the same session is in front; otherwise nothing changes.

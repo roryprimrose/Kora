@@ -17,6 +17,160 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ReadableModelChoiceUsesExactComposerReviewAndRetiresOnSameTextReassignment(bool voice)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var ordinary = new ProviderProfileTuple(ProviderService.Local, new("account"), new(1),
+                new("model"), new("effort"), new("window"));
+            var preferences = new Kora.Application.Configuration.LocalProviderProfilePreferences(f.Paths);
+            preferences.Save(new(ProviderService.Local, [ordinary]));
+            var app = preferences.Load()!.Serialize();
+            var adapter = new LocalProfileAdapter();
+            await using var composed = new Composition(f, adapter: adapter,
+                localRequestCatalogue: new SessionsProviderProfileTests.Catalogue(f.Time));
+            composed.Audit.ExpectedOrigin = voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+            var speech = new SkillReadSpeech();
+            using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
+            await native.InitializeAsync();
+            var model = composed.Model;
+            var owner = new SessionsPresentationOwner(model, native.Main);
+            var window = new SessionsWindow(model, owner);
+            window.Show();
+            await ActivateOriginalRequestWindow(window);
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                const string body = "  Original e\u0301🙂\r\nend  ";
+                model.ComposerBody = body;
+                var previous = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
+                const string phrase = "use Synthetic original model from on-device with Synthetic effort next effort and Synthetic window next context for this request only";
+                if (voice)
+                {
+                    native.Main.BindVoiceOwnershipGate(() => true);
+                    await native.Main.SetVoiceConsentAsync(true);
+                }
+                async Task ChooseModel()
+                {
+                    if (!voice)
+                    {
+                        native.Main.CommandText = phrase;
+                        await native.Main.RunTypedCommand.ExecuteAsync();
+                        return;
+                    }
+                    var reviewed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void OnReviewChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                    {
+                        if (args.PropertyName is nameof(model.CanConfirmComposerRequest) && model.CanConfirmComposerRequest)
+                        { reviewed.TrySetResult(); }
+                    }
+                    model.PropertyChanged += OnReviewChanged;
+                    try
+                    {
+                        await native.Main.BeginPushToTalkCommand.ExecuteAsync();
+                        await native.Main.EndPushToTalkCommand.ExecuteAsync();
+                        native.Voice.PublishTranscript("Kora, " + phrase);
+                        try { await reviewed.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token); }
+                        catch (TimeoutException exception)
+                        {
+                            throw new TimeoutException("Voice review did not appear. Main: " + native.Main.ResponseBody
+                                + "; transcript: " + native.Main.Transcript + "; conversation: " + model.ConversationStatus, exception);
+                        }
+                    }
+                    finally { model.PropertyChanged -= OnReviewChanged; }
+                }
+                await ChooseModel();
+                model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus + native.Main.ResponseBody);
+                if (voice)
+                {
+                    speech.Texts.Should().ContainSingle().Which.Should().Contain("confirm request model")
+                        .And.Contain("Synthetic effort next").And.Contain("Synthetic window next").And.NotContain(body);
+                }
+                model.ComposerRequestReviewText.Should().Contain(body).And.Contain("Synthetic effort next")
+                    .And.Contain("Synthetic window next").And.Contain("App and session model settings stay unchanged");
+                adapter.Profiles.Should().BeEmpty();
+                model.ComposerBody = body;
+                native.Main.CommandText = "confirm request model";
+                await native.Main.RunTypedCommand.ExecuteAsync();
+                adapter.Profiles.Should().BeEmpty();
+                model.ComposerBody.Should().Be(body);
+                await ChooseModel();
+                native.Main.CommandText = "confirm request model";
+                await native.Main.RunTypedCommand.ExecuteAsync();
+                adapter.Profiles.Single()!.Reasoning.Value.Should().Be("effort-next");
+                adapter.Profiles.Single()!.Context.Value.Should().Be("window-next");
+                model.ConversationMessages.Single().Body.Should().Be(body);
+                model.ConversationMessages.Single().Request.Origin.Should().Be(
+                    voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+                model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("Genuine chosen local answer");
+                model.ComposerBody.Should().BeEmpty();
+                (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Should().Be(previous);
+                preferences.Load()!.Serialize().Should().Be(app);
+                native.Main.CommandText = "confirm request model";
+                await native.Main.RunTypedCommand.ExecuteAsync();
+                adapter.Profiles.Should().HaveCount(1);
+                composed.Audit.ExpectedOrigin = RequestOrigin.LocalUi;
+                model.ComposerBody = "Next ordinary message";
+                await model.SubmitConversationAsync();
+                adapter.Profiles.Should().HaveCount(2);
+                adapter.Profiles[1].Should().Be(ordinary);
+            }
+            finally { window.ClosePrivate(); }
+        });
+    }
+
+    [Fact]
+    public async Task SpokenRequestModelReviewKeepsItsOriginAndRefusesUnreadOrCancelledChoices()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new LocalProfileAdapter();
+            await using var composed = new Composition(f, adapter: adapter,
+                localRequestCatalogue: new SessionsProviderProfileTests.Catalogue(f.Time));
+            var model = composed.Model;
+            var window = new SessionsWindow(model);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                model.ComposerBody = "Exact original composer text";
+                var command = Kora.Application.Configuration.ModelChangeCommand.Parse(
+                    "use model from on-device with effort-next effort and window-next context for this request only", "Kora")!;
+                await model.ExecuteRequestOnlyModelAsync(command, RequestOrigin.ActivatedVoice, static () => true,
+                    (_, _, _) => throw new OperationCanceledException("Synthetic interrupted readback"), f.Token);
+                model.CanConfirmComposerRequest.Should().BeFalse();
+                adapter.Profiles.Should().BeEmpty();
+                var eligible = true;
+                await model.ExecuteRequestOnlyModelAsync(command, RequestOrigin.ActivatedVoice, () => eligible,
+                    (_, _, _) => { eligible = false; return Task.CompletedTask; }, f.Token);
+                model.CanConfirmComposerRequest.Should().BeFalse();
+                adapter.Profiles.Should().BeEmpty();
+                composed.Audit.ExpectedOrigin = RequestOrigin.ActivatedVoice;
+                string? spoken = null;
+                await model.ExecuteRequestOnlyModelAsync(command, RequestOrigin.ActivatedVoice, static () => true,
+                    (text, current, _) => { current().Should().BeTrue(); spoken = text; return Task.CompletedTask; }, f.Token);
+                spoken.Should().Contain("confirm request model").And.NotContain(model.ComposerBody);
+                model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
+                await model.ExecuteRequestOnlyModelAsync(new(Kora.Application.Configuration.ModelChangeKind.RequestConfirm),
+                    RequestOrigin.LocalUi, static () => true, null, f.Token);
+                model.ConversationMessages.Single().Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                adapter.Profiles.Should().HaveCount(1);
+            }
+            finally { window.ClosePrivate(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task NativeHostedRequestProfileUsesSharedPickerAndSeparateEgressWithoutChangingDefaults(bool changeService)
     {
         await HeadlessSession.RunAsync(async () =>

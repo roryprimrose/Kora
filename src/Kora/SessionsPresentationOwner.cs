@@ -69,6 +69,7 @@ internal sealed partial class SessionsPresentationOwner
         model.CaptureOrdinaryDeadlineNativeLifetime = CaptureForegroundSourceEligibility;
         model.CaptureDetailPresentationNativeLifetime = CaptureForegroundSourceEligibility;
         this.requestCommands = requestCommands;
+        requestCommands?.BindRequestOnlyModelCommands(ExecuteRequestOnlyModelAsync);
         if (requestCommands is not null) { requestCommands.ModelMemoryProposalVoiceRequested += OnModelMemoryProposalVoiceAsync; }
         if (requestCommands is not null)
         {
@@ -258,6 +259,7 @@ internal sealed partial class SessionsPresentationOwner
         refresh.Stop();
         refresh.Tick -= Refresh;
         model.DecideComposerDraft = null;
+        requestCommands?.BindRequestOnlyModelCommands(null);
         model.PropertyChanged -= OnForegroundModelChanged;
         if (requestCommands is not null) { requestCommands.ForegroundRequestSubmitted -= OnForegroundRequestSubmitted; }
         if (requestCommands is not null) { requestCommands.ModelMemoryProposalVoiceRequested -= OnModelMemoryProposalVoiceAsync; }

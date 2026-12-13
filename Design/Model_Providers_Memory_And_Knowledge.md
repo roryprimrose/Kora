@@ -420,6 +420,24 @@ Request confirmation is never transmission consent: [each final byte disclosure]
 Denied, changed, deleted or unavailable profiles never substitute another model, enable credentials/runtime readiness, acquire context/history or retry. Hosted request-only execution is tool-free; local instruction-scope behavior and existing ordinary hosted operations are unchanged.
 [Deterministic host regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.HostedRequestProfile.cs) and [configured Claude transport regressions](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.RequestProfile.cs) establish implementation behavior, not production enablement.
 
+#### Readable request-only model selection
+
+`Use <model> [from <service>] [with <effort> effort and <size> context] for this request only`
+selects one exact advertised Local/Copilot/Claude tuple for the existing unsent
+composer text in the unique foreground conversation. Resolution uses cached
+catalogues and the shared spoken-name matcher; multiple models or options require
+explicit names, never a guess or persistent-model-change fallback.
+
+The desktop reuses the full composer review and `SessionRequestCommandService`,
+not a next-request override. `confirm request model` / `cancel request model`
+address only that review; native composer confirmation preserves its original
+typed/activated-voice channel. Voice requires complete model/destination/options
+readback before exposing confirmation. Original composer bytes/revision, selected
+session, foreground surface, input admission, expiry and ordinary exact-profile
+consumption remain authoritative. No app/session preference is written; later
+requests use ordinary inheritance. Compound model-selection-and-dictation,
+Codex and model-origin selection are outside this slice.
+
 #### Exact sparse session-provider copy implementation - 2026-10-19
 
 Native **Review exact sparse provider copy** and exact `copy providers.session.profile from <source-session-id> to <destination-session-id>` both invoke `SessionProviderProfileConfigurationService.ReviewCopy`, then the existing separately admitted `Confirm`. The source is passive configuration data from exact admitted metadata; only a distinct, explicit, active destination receives a fresh host-owned original-user request. Reviews disclose both complete sparse policies, both session/generation/policy observations, current app revision and source/destination effective/unavailable state with account/catalogue provenance. Confirmation tokens are reference-owned, single-use and expire after five minutes or relevant catalogue expiry.

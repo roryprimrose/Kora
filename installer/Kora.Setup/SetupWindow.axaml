@@ -53,9 +53,29 @@
         <TextBlock Text="Optional components" FontWeight="SemiBold" />
         <TextBlock Text="Prepared only for this Windows user. Select an option to see details."
                    FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource KoraMutedForegroundBrush}" />
+        <TextBlock x:Name="WingetStatus" FontSize="12" TextWrapping="Wrap" />
         <StackPanel x:Name="SpeechComponentOptions" Spacing="6">
           <TextBlock Text="No qualified optional speech-input components are offered by this release."
                      FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+              <CheckBox x:Name="CopilotOption" Content="GitHub Copilot CLI" IsChecked="False" />
+              <TextBlock x:Name="CopilotAvailable" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="False" />
+              <TextBlock x:Name="CopilotStatus" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleButton x:Name="CopilotDisclosure" Grid.Column="1" Content="Details" IsChecked="False"
+                          FontSize="12" Padding="8,3" MinHeight="24" VerticalAlignment="Top"
+                          AutomationProperties.Name="GitHub Copilot CLI details" />
+          </Grid>
+          <Border x:Name="CopilotDetails" IsVisible="False">
+          <StackPanel Spacing="8" Margin="12,8">
+            <TextBlock x:Name="CopilotDetail" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="GitHub.Copilot via winget under GitHub's licence terms; download size depends on the available release. Older verified supported-family installations use their own update command. Setup verifies GitHub's signature and Kora's supported version. Sign in separately in Kora; setup does not access your account or start requests."
+                       FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource KoraMutedForegroundBrush}" />
+          </StackPanel>
+          </Border>
         </StackPanel>
         <StackPanel Spacing="4">
           <Grid ColumnDefinitions="*,Auto">

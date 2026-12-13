@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Kora.Setup;
 using Kora.Windows.Dependencies;
+using Kora.Windows.IntegrationTests.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
@@ -53,7 +54,8 @@ public sealed class InstallerPreflightTests
         var result = new InstallerPreflightResult(
             new(InstallerDependencyState.Installed, "PowerShell 7.5"),
             new(InstallerDependencyState.Incompatible, "Wrong model digest"),
-            new(InstallerDependencyState.Failed, "Unreadable assets"), NoStartup(), NoStartup());
+            new(InstallerDependencyState.Failed, "Unreadable assets"),
+            new(InstallerDependencyState.Incompatible, "Untrusted CLI"), Winget(), NoStartup(), NoStartup());
         var state = State(_ => Task.FromResult(result));
         await state.CheckAsync(TestContext.Current.CancellationToken);
         state.IsComplete.Should().BeTrue();
@@ -61,9 +63,11 @@ public sealed class InstallerPreflightTests
         var powerShell = () => state.ValidateSelection(new OptionalComponents(PowerShell: true));
         var ollama = () => state.ValidateSelection(new OptionalComponents(LocalInference: true));
         var kokoro = () => state.ValidateSelection(new OptionalComponents(Kokoro: true));
+        var copilot = () => state.ValidateSelection(new OptionalComponents(Copilot: true));
         powerShell.Should().Throw<InvalidOperationException>();
         ollama.Should().Throw<InvalidOperationException>();
         kokoro.Should().Throw<InvalidOperationException>();
+        copilot.Should().Throw<InvalidOperationException>();
         state.ValidateSelection(new OptionalComponents());
     }
 
@@ -122,17 +126,79 @@ public sealed class InstallerPreflightTests
     public async Task IncompleteOrUnknownResultsFailClosed(InstallerDependencyState unexpected)
     {
         var bad = new InstallerDependencyStatus(unexpected, "Not complete");
-        var state = State(_ => Task.FromResult(new InstallerPreflightResult(bad, bad, bad, NoStartup(), NoStartup())));
+        var state = State(_ => Task.FromResult(new InstallerPreflightResult(bad, bad, bad, bad, bad, NoStartup(), NoStartup())));
         await state.CheckAsync(TestContext.Current.CancellationToken);
         state.Result.PowerShell.State.Should().Be(InstallerDependencyState.Failed);
         state.Result.PowerShell.CanPrepare.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(InstallerDependencyState.Missing)]
+    [InlineData(InstallerDependencyState.Failed)]
+    public void MissingOrUnknownWingetBlocksOnlyWorkThatNeedsIt(InstallerDependencyState wingetState)
+    {
+        var result = Missing() with { Winget = new(wingetState, "Repair App Installer, then choose Check dependencies again.") };
+        Action powerShell = () => result.ValidateSelection(new OptionalComponents(PowerShell: true), InstallScope.CurrentUser, false);
+        Action ollama = () => result.ValidateSelection(new OptionalComponents(LocalInference: true), InstallScope.CurrentUser, false);
+        Action copilot = () => result.ValidateSelection(new OptionalComponents(Copilot: true), InstallScope.CurrentUser, false);
+        powerShell.Should().Throw<InvalidOperationException>();
+        ollama.Should().Throw<InvalidOperationException>();
+        copilot.Should().Throw<InvalidOperationException>();
+        result.CopilotPreparation.Detail.Should().Contain("Repair App Installer");
+        result.ValidateSelection(new OptionalComponents(), InstallScope.CurrentUser, false);
+        result.ValidateSelection(new OptionalComponents(Kokoro: true), InstallScope.CurrentUser, false);
+
+        var reusable = result with
+        {
+            Ollama = new(InstallerDependencyState.NeedsPreparation, "Runtime ready; model missing."),
+            Copilot = new(InstallerDependencyState.UpdateRequired, "Verified CLI can update itself."),
+        };
+        reusable.ValidateSelection(new OptionalComponents(LocalInference: true, Copilot: true), InstallScope.CurrentUser, false);
+        (reusable with { PowerShell = new(InstallerDependencyState.UpdateRequired, "Old interpreter.") })
+            .PowerShellPreparation.CanPrepare.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(CopilotRuntimeState.Ready, null, InstallerDependencyState.Installed)]
+    [InlineData(CopilotRuntimeState.NotInstalled, null, InstallerDependencyState.Missing)]
+    [InlineData(CopilotRuntimeState.Unsupported, @"C:\fixture\copilot.exe", InstallerDependencyState.UpdateRequired)]
+    [InlineData(CopilotRuntimeState.Unsupported, null, InstallerDependencyState.Incompatible)]
+    [InlineData(CopilotRuntimeState.Untrusted, null, InstallerDependencyState.Incompatible)]
+    public void CopilotOffersOnlyInstallationOrAVerifiedSelfUpdate(CopilotRuntimeState state,
+        string? updatablePath, InstallerDependencyState expected)
+    {
+        var status = WindowsInstallerPreflight.DescribeCopilot(new(state, "Inspection and recovery.", updatablePath));
+        status.State.Should().Be(expected);
+        var result = Missing() with { Copilot = status };
+        Action select = () => result.ValidateSelection(new OptionalComponents(Copilot: true), InstallScope.CurrentUser, false);
+        if (expected is InstallerDependencyState.Missing or InstallerDependencyState.UpdateRequired)
+        {
+            select.Should().NotThrow();
+        }
+        else
+        {
+            select.Should().Throw<InvalidOperationException>();
+        }
+    }
+
+    [Fact]
+    public async Task WingetInspectionDoesNotExecuteTheFileAndDistinguishesMissingFromInvalidPaths()
+    {
+        using var paths = new OwnedStorageFixture();
+        var executable = Path.Combine(paths.LocalRoot, "winget.exe");
+        WindowsInstallerPreflight.InspectWinget(executable).State.Should().Be(InstallerDependencyState.Missing);
+        await File.WriteAllTextAsync(executable, "not an executable", TestContext.Current.CancellationToken);
+        WindowsInstallerPreflight.InspectWinget(executable).State.Should().Be(InstallerDependencyState.Installed);
+        WindowsInstallerPreflight.InspectWinget(paths.LocalRoot).State.Should().Be(InstallerDependencyState.Failed);
+    }
+
     private static InstallerPreflightResult Missing()
     {
         var missing = new InstallerDependencyStatus(InstallerDependencyState.Missing, "Not installed");
-        return new(missing, missing, missing, NoStartup(), NoStartup());
+        return new(missing, missing, missing, missing, Winget(), NoStartup(), NoStartup());
     }
+
+    private static InstallerDependencyStatus Winget() => new(InstallerDependencyState.Installed, "Executable found; source access not tested.");
 
     private static InstallerStartupStatus NoStartup() => new(InstallerStartupState.NotRegistered, "No startup entry.");
 

@@ -236,7 +236,8 @@ public sealed partial class SessionsConversationTests
             [], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddSeconds(15), ModelToolMode.LocalWebPage,
             webPages: twoSources ? new([new("https://example.com/"), new("https://second.example/")]) : null);
         var context = ModelToolProtocol.ReadContext(envelope.Serialize(), provenance);
-        var request = ModelToolProtocol.CreateRequest(provenance, null, context, [], 1);
+        var profile = HandoffCatalogue.Local with { Model = new("fake-model") };
+        var request = ModelToolProtocol.CreateRequest(provenance, profile, context, [], 1);
         using var wire = JsonSerializer.SerializeToDocument(OllamaChatMessages.CreateRequest(request, "fake-model", []).Request);
         var tool = wire.RootElement.GetProperty("tools").EnumerateArray().Should().ContainSingle().Subject.GetProperty("function");
         tool.GetProperty("name").GetString().Should().Be(WebPageCapability.Id);

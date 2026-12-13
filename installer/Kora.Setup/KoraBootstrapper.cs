@@ -4,8 +4,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Threading;
+using Kora.Core.Dependencies;
 using Kora.Windows.Audio;
 using Kora.Windows.Coordination;
+using Kora.Windows.Dependencies;
 using WixToolset.BootstrapperApplicationApi;
 
 namespace Kora.Setup;
@@ -47,10 +49,16 @@ internal sealed class KoraBootstrapper : BootstrapperApplication, IInstallerEngi
             return;
         }
         using var speechComponents = new InstallerSpeechComponentHost();
+        using var copilot = new CopilotRuntimeLocator(new ApplicationDataPaths(developmentBuild: false),
+            TimeProvider.System, CreateLogger<CopilotRuntimeLocator>());
         var ownedSession = new InstallerSession(this, new OptionalComponentSetup(
             new BurnLogger<KokoroTextToSpeechProvider>((level, message) => engine.Log(
                 level >= Microsoft.Extensions.Logging.LogLevel.Warning ? LogLevel.Error : LogLevel.Standard,
-                message))), new WindowsInstallerShutdown());
+                message)), new CopilotCliSetupService(copilot
+#if DEBUG
+                    , null
+#endif
+                )), new WindowsInstallerShutdown());
         session = ownedSession;
         try
         {
@@ -68,7 +76,7 @@ internal sealed class KoraBootstrapper : BootstrapperApplication, IInstallerEngi
                 window = new SetupWindow(ownedSession, engine.GetVariableString("KoraDisplayVersion"),
                     new InstallerPreflightState(new WindowsInstallerPreflight(
                         CreateLogger<WindowsInstallerPreflight>(), CreateLogger<KokoroTextToSpeechProvider>(),
-                        engine.GetVariableString("KoraProductVersion"), RelatedProductVersion),
+                        engine.GetVariableString("KoraProductVersion"), copilot.Inspect, RelatedProductVersion),
                         CreateLogger<InstallerPreflightState>()),
                     requestedAction: command.Action, speechComponents: speechComponents.Service);
                 window.Opened += (_, _) => engine.Detect();

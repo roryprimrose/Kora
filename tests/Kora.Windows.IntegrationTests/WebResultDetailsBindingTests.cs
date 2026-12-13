@@ -196,7 +196,7 @@ public sealed class WebResultDetailsBindingTests
     private sealed class Clipboard : IDetailClipboard
     {
         public List<string> Writes { get; } = [];
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment)
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource)
         {
             Writes.Add(source);
             return Task.CompletedTask;

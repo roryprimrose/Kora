@@ -109,7 +109,7 @@ public sealed class MarkdownDisplaySettingsTests
 
     private sealed class NoClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView view, string source, string? html) =>
+        public Task WriteAsync(IDetailView view, string source, string? html, string? markdownSource) =>
             throw new InvalidOperationException("This preference grants no clipboard authority.");
     }
 }

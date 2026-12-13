@@ -307,7 +307,7 @@ public sealed class BoundedSurfaceAccessibilityTests
 
     private sealed class RejectingClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView owner, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView owner, string source, string? htmlFragment, string? markdownSource) =>
             throw new InvalidOperationException("Clipboard operations are not authorized by this accessibility test.");
     }
 

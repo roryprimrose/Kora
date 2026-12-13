@@ -283,7 +283,7 @@ public sealed class ClipboardLiteralFindWindowTests
                 query.Text = "not found";
                 await Press(window, "Find first");
                 Status(window).Text.Should().Be("0 matches; No literal match in this exact clipboard snapshot.");
-                Click(window, "Clear literal Find");
+                Click(window, "Clear Find");
                 query.Text.Should().BeNull();
                 Status(window).Text.Should().BeNull();
                 Match(window).Text.Should().BeNull();
@@ -369,7 +369,7 @@ public sealed class ClipboardLiteralFindWindowTests
             var query = Query(old);
             var span = Match(old);
             var status = Status(old);
-            var clear = Button(old, "Clear literal Find");
+            var clear = Button(old, "Clear Find");
             var lateFind = (AsyncCommand)Button(old, "Find first").Command!;
             var lateReuse = (AsyncCommand)Button(old, "Reuse this exact snapshot ID").Command!;
             var lateRevoke = (AsyncCommand)Button(old, "Revoke and clear").Command!;
@@ -468,7 +468,7 @@ public sealed class ClipboardLiteralFindWindowTests
             {
                 if (changed || !span.IsVisible || change is "focus-loss") { return; }
                 changed = true;
-                if (change is "clear") { Click(window, "Clear literal Find"); }
+                if (change is "clear") { Click(window, "Clear Find"); }
                 else { query.Text = "beta"; query.Text = "alpha"; }
             };
             span.GotFocus += (_, _) =>

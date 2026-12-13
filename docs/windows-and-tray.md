@@ -75,8 +75,8 @@ Details, holds and stopping work, is described in
 
 ## All work / attention overview
 
-Open **All work / attention overview**, then explicitly Refresh.
-Browse by saved session name or exact ID, stored **All / Active / Done**, ordinary task state or **Observed needs answer**.
+Open **All work**, then explicitly Refresh.
+Browse by saved session name or exact ID, stored **All / Active / Done**, ordinary task state or **Needs your answer**.
 Opening grants nothing; unavailable observations remain explicit rather than an empty success.
 Authority/queue/count ranges and retained task/request-ID query machinery are retired ([overview](../src/Kora/AllWorkViewModel.cs)).
 
@@ -183,7 +183,7 @@ In an admitted file preview, selected captured-folder file or retained Session a
 
 Editing the query or changing **Match case** immediately retires the match, total, ordinal, navigation and focus claims without I/O. Choose **Find first** separately to search again. Reopened/replaced views default checked; no mode is persisted. This option does not change clipboard, metadata, Details, draft Find or model lexical retrieval/citation rules.
 
-**Find next** starts after the selected match's exclusive end. **Find previous** reverses the same complete forward nonoverlapping sequence under the selected comparison, including near-overlapping literals. The total and ordinal describe that sequence only. There is no overlapping cursor step or wrap. End-of-direction is not a claim that the whole file has no match. **Clear literal Find** cancels work and clears its query, cursor and span.
+**Find next** starts after the selected match's exclusive end. **Find previous** reverses the same complete forward nonoverlapping sequence under the selected comparison, including near-overlapping literals. The total and ordinal describe that sequence only. There is no overlapping cursor step or wrap. End-of-direction is not a claim that the whole file has no match. **Clear Find** cancels work and clears its query, cursor and span.
 
 The focused match is inert, non-selectable **original-source text**, even when its case differs from the query, with exact source/revision/item/digest and original UTF-16 `[start, end)` metadata; it is not a ranked citation. Full original source remains below. Folder selection/citation navigation clear the old query and cursor; query/mode/search/cancel/source/private/window changes suppress late Find results.
 
@@ -297,7 +297,7 @@ never recovers former names, counts, digest or source metadata.
 Changing order erases selection, details, literal Find and native open readiness,
 including pending open callbacks. Select a current row again explicitly.
 **Clear order (Source order)** restores the original loaded-page sequence
-without a read. **Next bounded page** still uses that page's original semantic
+without a read. **Next page** still uses that page's original semantic
 continuation, not its last displayed row. The chosen order applies separately to
 the next admitted page. Clear query, privacy/source/control revocation and close
 restore Source order; existing lifetime and private-admission checks remain.
@@ -317,7 +317,7 @@ Find cannot change filters/selection, open/resume a session, read files/bodies/p
 
 ### Catalogue reading and filters
 
-Open **Retained session attachments**, then explicitly **Search / refresh metadata**.
+Open **Retained session attachments**, then explicitly **Search**.
 Browse or prepare one canonical exact session ID; opening and typing perform no read.
 The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return ([catalogue view](../src/Kora/AttachmentCatalogueView.axaml.cs)).
 Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available ([native catalogue](../src/Kora/AttachmentCatalogueView.axaml), [query contract](../src/Kora.Core/Storage/SessionAttachmentQuery.cs)).
@@ -328,16 +328,16 @@ Displayed metadata is not a body-integrity receipt or execution authority ([pres
 
 Each bounded page validates authoritative storage and retained row shape before applying ordinary filters. Signed continuations bind the exact query, viewer, source and authority; retired cursor versions are rejected rather than broadened. An empty page with Next does not mean no retained copy exists ([store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AttachmentCatalogue.cs)).
 
-Select a confirmed row and explicitly **Open exact session/attachment**.
+Select a confirmed row and explicitly **Open attachment in its session**.
 The existing private inspection re-resolves the exact source and validates bytes, digest and provenance.
 Held, removed, stale or unavailable sources never become a different file or a successful fallback.
 Browsing does not resume a Done session or add model context/consent ([catalogue service](../src/Kora.Application/Hosting/SessionAttachmentCatalogueService.cs)).
 
 ## Tray icon
 
-The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permission grants...** in a selected session additionally includes only that session's grants. **Show retained history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
+The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permissions...** in a selected session additionally includes only that session's grants. **Show history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
 
-**Help > Evidence & diagnostics** offers an explicit **AuthorityAudit** source for
+**Help > Diagnostics** offers an explicit **AuthorityAudit** source for
 committed typed interaction-store audits, separately from diagnostic **Audit**,
 **All**, **DailyLog** and **CombinedLog**. It shares the existing bounded native
 filter/page/citation display, without copying, export, execution or approval
@@ -345,7 +345,7 @@ controls. [Privacy, limits and source distinctions](privacy-safety-and-logs.md#c
 describe its snapshot and recovery behavior.
 
 After an explicit successful complete Evidence Search/Next/trace/segment read,
-use **Find first**, **Find next**, **Find previous**, or **Clear literal Find**.
+use **Find first**, **Find next**, **Find previous**, or **Clear Find**.
 This native Find scans only the current serialized page in memory, not retained
 sources or bodies. Ctrl+F focuses its query; Enter finds first; F3/Shift+F3 moves
 next/previous. One inert exact literal is focused with its UTF-16 location;
@@ -381,7 +381,7 @@ The right-click menu contains:
 
 - Read-only generic **input status** (no endpoint ID/name or transcript in the tooltip)
 - **Show Kora**
-- **Submitted activity**
+- **Work in progress**
 - **New request** (a separate fresh-session composer)
 - **Sessions**
 - **Kora Customizations** (skills, instructions, agents, MCP servers and prompts)
@@ -389,7 +389,7 @@ The right-click menu contains:
 - **Settings**
 - **Help**
   - **Documentation**
-  - **Evidence & diagnostics** (read-only)
+  - **Diagnostics** (read-only)
 - **Exit Kora**
 
 These ten root rows are separated into navigation, input, settings/help and exit groups. Show/Exit and the tooltip use the configured assistant name ([tray implementation](../src/Kora/SystemTrayController.cs)).
@@ -505,19 +505,19 @@ cancellation closes its outstanding native wait without a late answer.
 missing conversation/session sources remain unavailable.
 
 Selection and browsing do not redirect questions, approvals, voice input or
-the session message box, and never resume. **Mark selected ID Done** and
-**Explicitly resume selected ID** are explicit actions on the displayed ID
+the session message box, and never resume. **Mark Done** and
+**Resume session** are explicit actions on the displayed ID
 and expected generation. Live/Unknown work and unresolved questions block
 them; Kora does not cancel or abandon work to make them eligible. Ownership,
 privacy, call policy/revision, committed control intent and atomic authoritative
 audit are checked by the writer, not inferred from the display. A conflict or
 failure reports refusal/recovery; refresh before retrying.
 
-Enter a name and choose **Create empty Active session** to deliberately create
+Enter a name and choose **Create session** to deliberately create
 a new immutable session ID, Active generation 1 and metadata revision 1.
 This creates no execution task, executor, model context, question, approval or
 permission; Kora retains an administrative control intent/receipt for audit.
-**Rename selected ID** applies only to the displayed exact ID and its observed
+**Rename selected session** applies only to the displayed exact ID and its observed
 generation/metadata revision. Duplicate names are permitted, never ambiguous
 authority. A stale edit is refused: refresh and select the exact ID again.
 Rename is allowed on Done or unresolved-work sessions without resuming,
@@ -543,11 +543,11 @@ screen-reader or OS-session acceptance is claimed by fixture tests.
 
 ### Bounded passive interaction history
 
-Select a session or enter its canonical exact ID, then explicitly **Read exact history**.
+Select a session or enter its canonical exact ID, then explicitly **Load history**.
 Next continues the bounded original snapshot; later appends require a fresh read.
-Select a receipt and **Open immutable receipt details** to freshly resolve its exact retained provenance into the passive native viewer ([history workflow](../src/Kora/SessionsViewModel.cs), [details](../src/Kora.Application/Hosting/SessionWorkspaceService.cs)).
+Select a receipt and **Open record details** to freshly resolve its exact retained provenance into the passive native viewer ([history workflow](../src/Kora/SessionsViewModel.cs), [details](../src/Kora.Application/Hosting/SessionWorkspaceService.cs)).
 
-**Search exact history** accepts lexical words and optional receipt kind, task state, decision, question status and answer-channel choices, each with explicit **Any**.
+**Search history** accepts lexical words and optional receipt kind, task state, decision, question status and answer-channel choices, each with explicit **Any**.
 Predicates AND-compose; editing retires results without reading. Enter searches, Next continues, Cancel suppresses pending results, and Clear/Escape clears query, predicates and results ([search presentation](../src/Kora/SessionsViewModel.Search.cs)).
 Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired. Ordinary receipt states are passive search choices, not current task, answer or approval authority ([validated predicates](../src/Kora.Core/Storage/SessionHistoryMetadataFilter.cs)).
 
@@ -568,9 +568,9 @@ Unconfirmed deletion receipts require inspection, not automatic retry. Only conf
 ([coordinator](../src/Kora.Application/Hosting/SessionConversationService.StopAndDelete.cs), [disposition scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.StopAndDelete.cs)).
 
 For explicit removal from the live workspace, select the exact existing ID and
-choose **Preview logical disposition**. Review the displayed ID, name (only a
+choose **Preview removal**. Review the displayed ID, name (only a
 label), generation, metadata revision, row counts and retained-data warning.
-Nothing changes during preview. **Confirm logical disposition** is a separate
+Nothing changes during preview. **Confirm removal** is a separate
 deliberate action using that single-use host-held preview. There is no
 typed `session delete`, model, name-based or automatic deletion route.
 
@@ -625,7 +625,7 @@ named model-action approvals are retired ([host routing](../src/Kora.Application
 For an ordinary free-text conversation clarification, deliberately choose **Use clipboard as my answer** in that exact question window. Allow or deny the existing clipboard-read permission review; opening a question or choosing the shortcut does not grant permission ([question controls](../src/Kora/QuestionWindow.axaml)).
 
 In that read-permission question, **Why is this allowed / why does it need approval?** shows only the pending policy snapshot.
-Choose **Return to same approval** before the separate exact-record review and approval. Neither policy control reads the clipboard, accepts an answer draft or submits the original clarification.
+Choose **Back to approval** before the separate exact-record review and approval. Neither policy control reads the clipboard, accepts an answer draft or submits the original clarification.
 
 Review the **complete captured text** and its snapshot provenance. Choose **Accept reviewed text as draft**, then separately **Submit answer**. If a manual draft already exists, first acknowledge replacing that displayed draft.
 Accepting never submits, approves an action or sends anything to a model; normal task and transmission reviews remain independent ([workflow](../src/Kora/QuestionClipboardAnswer.cs)).
@@ -701,7 +701,7 @@ renews snapshot lifetime or saves a preference.
 Enter an unchanged one-line query and choose **Find first** (or Enter in the query). **Find next** (F3) starts at the selected span's exclusive end; **Find previous** (Shift+F3) returns to the preceding span in that same forward nonoverlapping sequence ([clipboard Find policy](../src/Kora.Core/Context/ClipboardLiteralFind.cs)).
 Ctrl+F focuses the query without retargeting questions or voice. Case/spaces/punctuation remain exact; limits are 256 UTF-16 characters / 512 strict UTF-8 bytes, with visible rejection rather than truncation.
 Explicit Find reports the complete `n matches; match k/n` count for this snapshot, with one inert exact span and original end-exclusive UTF-16 offsets. There is no wrap: a boundary hides the span but retains the ordinal for reversal. Zero matches clears selection; rejected queries are not zero ([Find implementation](../src/Kora/ClipboardPreviewView.Find.cs)).
-Editing immediately clears count, ordinal and match without I/O. **Clear literal Find** also releases the query/cursor, not the snapshot or Windows clipboard. Count grants no source, disclosure or model permission ([clipboard boundary](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07)).
+Editing immediately clears count, ordinal and match without I/O. **Clear Find** also releases the query/cursor, not the snapshot or Windows clipboard. Count grants no source, disclosure or model permission ([clipboard boundary](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07)).
 Reader text scaling applies to the snapshot body and exact span without changing query text, offsets or focus; query/status controls remain unscaled ([headless scaling contract](../tests/Kora.Windows.IntegrationTests/NativeReaderTextScaleTests.cs)).
 Cut/copy/paste/context routes are blocked, including query shortcuts. Private/owner/call loss, replacement, revoke, close and disposal clear volatile state and fence callbacks. Find never rereads the clipboard or invokes reuse/revoke, inference, persistence, history, activity renewal or a new timer.
 See the [canonical contract and automated evidence](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07); installed-native accessibility/privacy qualification remains separate.
@@ -726,7 +726,7 @@ silently replace an older revision.
 Use the native Rendered/Source and search controls to inspect the complete
 admitted item. Native headings and code are styled; emphasis is plain text,
 and tables, images, HTML and diagrams use labelled exact-source fallback.
-Use **Continuous text** for cross-block selection/search. **Ctrl+F** finds,
+Use **Plain text** for cross-block selection/search. **Ctrl+F** finds,
 **F3** / **Shift+F3** navigates matches, **Ctrl+U** switches source, and
 **Escape** closes only the viewer. **Ctrl+A** selects current continuous
 content. **Copy selection** / **Ctrl+C** copies just the selected nonempty

@@ -100,7 +100,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
                     { throw new InvalidOperationException("The exact unregister review changed."); }
                     var remaining = await discovery.UnregisterAsync(pending.Source, pending.Sources,
                         () => Current() && pending.Current(), token, origin);
-                    if (!Current()) { throw new InvalidOperationException("Withdrawal could not be confirmed. Refresh registrations."); }
+                    if (!Current()) { throw new InvalidOperationException("Withdrawal could not be confirmed. Choose Refresh."); }
                     opened.SetSources(remaining);
                     const string withdrawn = "Shared skill source unregistered. Kora's registration and local snapshots were removed. Your skill files, enablement and grants were not changed.";
                     opened.Report(withdrawn);
@@ -123,7 +123,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
             var number = command.Number ?? throw new ArgumentException("A displayed number is required.", nameof(command));
             var source = action == SkillReviewCommand.SharedSourceOperation.Verify
                 ? opened.SelectedSource : opened.SourceAt(number);
-            if (source is null) { throw new InvalidOperationException("That displayed source number is unavailable. Refresh registrations."); }
+            if (source is null) { throw new InvalidOperationException("That displayed source number is unavailable. Choose Refresh."); }
             var snapshot = action == SkillReviewCommand.SharedSourceOperation.Verify ? opened.PackageAt(number) : null;
             if (action == SkillReviewCommand.SharedSourceOperation.Verify)
             {
@@ -162,7 +162,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
                     if (!await pending.Presentation || !ReviewCurrent())
                     { return "Shared skill source unregister cancelled. No registration was removed."; }
                     var remaining = await discovery.UnregisterAsync(source, pending.Sources, () => Current() && ReviewCurrent(), token, origin);
-                    if (!Current()) { throw new InvalidOperationException("Refresh registrations to confirm withdrawal."); }
+                    if (!Current()) { throw new InvalidOperationException("Choose Refresh to confirm withdrawal."); }
                     opened.SetSources(remaining);
                     return "Shared skill source unregistered. Your skill files, enablement and grants were not changed.";
                 }
@@ -206,7 +206,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
             if (ReferenceEquals(window, opened))
             {
                 opened.ClearCatalogue();
-                opened.Report("Shared skill source request refused or unconfirmed. Refresh registrations before another read or unregister review. A withdrawal may already be saved.");
+                opened.Report("Shared skill source request refused or unconfirmed. Choose Refresh before another read or unregister review. A withdrawal may already be saved.");
             }
             throw;
         }
@@ -414,7 +414,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
         {
             await discovery.RegisterAsync(path, () => CurrentWindow(opened, token) && admitted(), token);
             await RefreshAsync(token);
-            window?.Report("Read-only root registration was saved with its directory identity. Select it and choose List selected source to inspect snapshots within the read limits. No other permission was granted.");
+            window?.Report("Read-only root registration was saved with its directory identity. Select it and choose Show contents to inspect snapshots within the read limits. No other permission was granted.");
         }
     }
 
@@ -458,7 +458,7 @@ internal sealed partial class SharedSkillSourcesWindowController(
         {
             window?.Report(current
                 ? "The exact source and version still match this limited recheck. This does not enable, approve or run anything, or guarantee the source will remain unchanged."
-                : "The live source or version no longer matches. The displayed text is the fixed old snapshot, not current content. Choose List selected source to review a new version.");
+                : "The live source or version no longer matches. The displayed text is the fixed old snapshot, not current content. Choose Show contents to review a new version.");
         }
     }
 

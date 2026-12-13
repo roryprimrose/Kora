@@ -71,13 +71,13 @@ default. **Stop and send** stops the running answer and sends the new message
 next. The arrow beside Send, or a leading spoken "stop and …" or "queue this …",
 chooses for one message. See [sending while an answer is running](#sending-while-an-answer-is-running).
 
-**Local voice destination advice**, under **Speech and audio**, is a separate
+**Suggest where voice requests go**, under **Speech and audio**, is a separate
 device-local opt-in, default **Off**. When Kora has no foreground session, On permits
 the unchanged voice request and one bounded permitted Active-session metadata page
 to reach a qualified LOCAL model without tools, history or memory. The last
 selected session is preferred when related; a more related Active session may be
 proposed. The model also says whether the request is a self-contained one-off
-question. Without a clear match, **Voice destination timing** decides between
+question. Without a clear match, **Where voice requests go** decides between
 the last selected session and New. Failures are shown, not reported as inference.
 The destination review identifies inferred versus last-selected proposals;
 acknowledgment and send are still required even for Approve all. Typed advice
@@ -87,7 +87,7 @@ unconfirmed saved values leave advice unavailable. This preference grants no
 microphone, hosted-provider, conversation-history or submission authority.
 See [destination review](session-routing.md#choose-acknowledge-correct-submit).
 
-**Voice destination timing**, under **Speech and audio**, balances continuing a
+**Where voice requests go**, under **Speech and audio**, balances continuing a
 stale session against creating many small sessions. It applies only to voice requests
 when no Kora session is foreground:
 
@@ -276,7 +276,7 @@ If stopping is not accepted (for example the answer is already finishing), your 
 
 ## Independent ordinary conversations
 
-In Settings, **Independent ordinary conversations** lets you choose a maximum of **1** or **2** (default **2**). The choice applies when changed.
+In Settings, **Conversations working at once** lets you choose a maximum of **1** or **2** (default **2**). The choice applies when changed.
 Refresh is in the card's top-right cog menu, named **Ordinary conversation execution maximum actions** for accessibility. Its **Refresh ordinary conversation execution maximum** action keeps the same private-host admission as Review; an unavailable preference leaves the controls disabled. Opening the menu changes no preference. Reviewing or saving starts no work and cancels no work ([shared preference workflow](../src/Kora.Application/Configuration/ConversationExecutionConfigurationService.cs)).
 
 Equivalent original typed or activated commands are `get settings.responses.execution.execution-maximum`, `review settings.responses.execution.execution-maximum to 1` (or `2`), `confirm settings.responses.execution.execution-maximum`, and `cancel settings.responses.execution.execution-maximum`.
@@ -346,7 +346,7 @@ but cannot be used as appearance suggestions.
 Choose **Review setting suggestion...** on that exact assistant answer in
 Sessions or the compact conversation. The native review shows the exact current
 value, whether it is saved or default, proposed value, units and shared
-device-local scope. Separately choose **Confirm exact setting change** to
+device-local scope. Separately choose **Apply setting change** to
 save just that option, or **Cancel setting review** to change nothing.
 Successful saves use the same shared validation, audit, persistence and live
 appearance refresh as Settings, including hiding a disabled presence and updating
@@ -374,7 +374,7 @@ Ask for the existing response-window hide delay in an Active conversation. One a
 
 Choose **Review setting suggestion...** on that exact answer in either conversation window, or type `review response timeout suggestion` for the host-pinned successful answer. Activated voice uses the current name, for example **"Kora, review response timeout suggestion"**. Review shows current/proposed seconds, saved/default provenance and shared device-local scope; it saves nothing ([shared review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs)).
 
-Separately choose **Confirm exact setting change**, or use `confirm response timeout change`. Use **Cancel setting review** or `cancel response timeout review` to write nothing. Reviews expire after 60 seconds and recheck source, preference, host/privacy and original-channel call admission. A UI click cannot relabel a voice request as native authority ([command route](../src/Kora.Application/ViewModels/MainViewModel.ResponseTimeoutSuggestions.cs)).
+Separately choose **Apply setting change**, or use `confirm response timeout change`. Use **Cancel setting review** or `cancel response timeout review` to write nothing. Reviews expire after 60 seconds and recheck source, preference, host/privacy and original-channel call admission. A UI click cannot relabel a voice request as native authority ([command route](../src/Kora.Application/ViewModels/MainViewModel.ResponseTimeoutSuggestions.cs)).
 
 Always show, presence timeout, questions, approvals and response action links retain their existing visibility behavior. No response is regenerated or replayed, and no provider deadline, microphone consent or other setting changes. Unconfirmed saves require explicit Settings/audit inspection, not automatic retry or a rollback claim. A confirmed change supports the [shared one-change undo](#undo-the-last-registered-settings-change).
 
@@ -449,7 +449,7 @@ Save/Reset controls are separate and unchanged.
 
 ## Routine notice quiet mode is run-only
 
-In the already-open **Sessions** window, select an exact session and use **Quiet routine notices for this run**. This one choice suppresses first Work/Maintenance notices before fatigue accounting and hides their notice rows. **Turn routine quiet off** and **Reset routine quiet to Off** clear it. Default is Off on every Kora restart; there is no saved setting or scheduled duration.
+In the already-open **Sessions** window, select an exact session and use **Mute routine notices until Kora closes**. This one choice suppresses first Work/Maintenance notices before fatigue accounting and hides their notice rows. **Unmute routine notices** and **Reset routine quiet to Off** clear it. Default is Off on every Kora restart; there is no saved setting or scheduled duration.
 
 Status reports On/Off, omitted routine rows and suppression/no-replay reasons separately. Failures, Attention, mandatory safety/recovery output, questions/approvals and authoritative work/queue/status/citations remain unchanged.
 Clear admits future new notices only; old muted records can be passive `RoutineSuppressedNoReplay` status, never deferred backlog or speech. Unknown/private/closed/stale/audit/storage state refuses with explicit recovery.
@@ -512,7 +512,7 @@ For voice apply-now, refresh that conversation's retention metadata, then say `K
 Alternatively, select that conversation in Sessions and say `Kora, review session retention-apply selected`, using your current assistant name. Kora reads the selected conversation's name before opening its exact preview. No selection, selection changes, window closure or model replacement refuses the capture; no name matching is used ([selected target](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedTarget.cs)).
 Confirm separately with `confirm session retention-apply selected` for the same open review, with the current assistant name outside the automatic reply window. Typed selected forms are also accepted; the GUID forms and all retention safeguards remain available ([review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
 With **Automatic voice replies** on, Kora reads the complete native preview aloud: the conversation ID, action (`DeadlinesOnly`, `Archive` or `Delete`), old/new archive and deletion deadlines, fixed cutoff, expiry and affected inventory. Dates match the local-time display. A deletion readback includes what is removed and which independent copies remain ([native preview](../src/Kora/SessionsViewModel.RetentionApply.cs)).
-Confirm separately with `confirm session retention-apply <same-id> <same-generation> <same-metadata-revision>` in the one reply window, or say the full command with the current assistant name. You can also click **Confirm apply-now and disclosed action** on the same reviewed plan after complete voice readback. With automatic replies off, the explicit voice confirmation reads the preview before applying it. A native review remains available ([voice review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
+Confirm separately with `confirm session retention-apply <same-id> <same-generation> <same-metadata-revision>` in the one reply window, or say the full command with the current assistant name. You can also click **Apply now** on the same reviewed plan after complete voice readback. With automatic replies off, the explicit voice confirmation reads the preview before applying it. A native review remains available ([voice review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
 Forbidden or incomplete speech, a protected call or a changed review refuses voice confirmation. No conversation content is spoken. The review expires after 30 seconds; confirmation is single-use and keeps the voice audit channel, including when you click to confirm a voice-opened review ([application gate](../src/Kora.Application/Hosting/SessionRetentionApplyService.cs)).
 
 Kept, removed, live/queued/question/Unknown/unavailable work, held unsent input or uncertain resource/copy state cannot be confirmed. Changed policy, source, inventory, selection, private ownership/call state, expiry or due-action cutoff requires a fresh review. Cancel makes no changes. Unknown commit/copy completion needs durable inspection, not retry or rollback assumptions. Perpetual grants, audit/diagnostics and original/external files have independent lifetimes ([scope and recovery](../Design/User_Configuration.md#explicit-single-conversation-apply-now)).
@@ -741,9 +741,9 @@ Saving a Claude profile doesn't send anything. Settings-routed Claude answers ar
 
 ### Exact session provider overrides
 
-In **Sessions**, select an existing exact session, expand **Selected-session provider overrides**, then **Refresh exact session provider status**. Status separately shows saved sparse values, inherited flags/app values, effective resolved/unavailable tuple and current catalogue/account provenance.
+In **Sessions**, select an existing exact session, expand **AI service for this session**, then **Refresh**. Status separately shows saved sparse values, inherited flags/app values, effective resolved/unavailable tuple and current catalogue/account provenance.
 
-Service/model/reasoning/context each start as **Inherit app**. Review one exact desired field, then use **Confirm exact selected-session proposal** separately. **Inherit app service/model/reasoning/context** resets just one field; **Use app defaults for this session** reviews clearing all four. Cancel/close saves nothing. Session overrides never write app preferences.
+Service/model/reasoning/context each start as **Inherit app**. Review one exact desired field, then use **Confirm** separately. **Inherit app service/model/reasoning/context** resets just one field; **Use app defaults for this session** reviews clearing all four. Cancel/close saves nothing. Session overrides never write app preferences.
 
 Choose only one model, reasoning or context option in the independent field pickers; the other two choices come from the current effective tuple, not the separate full-profile draft. Review shows old/new whole effective tuples and sparse changes. Only the selected field becomes explicit. Missing/incompatible state requires complete-profile recovery; retained nulls inherit later app edits. Changing a picker invalidates confirmation.
 
@@ -751,7 +751,7 @@ Service can remain desired/unresolved. Model-dependent saves require the current
 
 Later edits affect future admitted provider-neutral turns only. Existing LocalOnly/handoff/envelope boundaries and the buffered local bootstrap reasoner are unchanged; no authentication, network/model call or egress is enabled. [Exact commands and recovery](commands.md#inspect-or-change-an-exact-session-provider-profile) share the same private durable session-policy workflow.
 
-**Review pending exact provider handoff** opens local volatile original-user review of actual audited host-issued offers, never sample/model-supplied envelopes. Production has no qualified offers and reports unavailable. Choose an offer, then **Read complete exact envelope** before explicitly approving context only, declining, cancelling or removing evidence.
+**Review pending exact provider handoff** opens local volatile original-user review of actual audited host-issued offers, never sample/model-supplied envelopes. Production has no qualified offers and reports unavailable. Choose an offer, then **Show full details** before explicitly approving context only, declining, cancelling or removing evidence.
 
 Removal requires fresh review; close/expiry/privacy/ownership changes never approve. Complete context, evidence lineage/classification, identities/revisions, reason and destination are inert and bounded. No copy/export, content persistence/logging, grant or provider enablement is added ([handoff review](../src/Kora.Application/Dependencies/ModelHandoffReviewSession.cs)).
 
@@ -775,7 +775,7 @@ Exact operation grants and session permission levels remain separate and unchang
 
 Open the **Permissions** view from the main window's side bar. It manages exact operation grants and device-local URI permission rules, distinct from legacy model-action preferences or Markdown named-action lists. Opening it does not import or promote those preferences.
 
-It shows active **Always** grants and device-wide URI rules. Choose **Permission grants...** in a selected session to additionally see that exact session's active grants, never another session's grants. **Show retained history** explicitly includes revoked/consumed records; Once records are available only in the selected-session history view. Changing this option clears the old results and requires Refresh.
+It shows active **Always** grants and device-wide URI rules. Choose **Permissions...** in a selected session to additionally see that exact session's active grants, never another session's grants. **Show history** explicitly includes revoked/consumed records; Once records are available only in the selected-session history view. Changing this option clears the old results and requires Refresh.
 
 Exact page retrieval and HTTPS MCP reviews offer **Once**, **This session** and **Always**. A matching saved grant is reused without another approval question. Always is not tied to the original request or session; This session is. Changed destination, delegated account, schema, arguments or implementation needs matching authority again. Revocation, ownership/privacy, authentication, current source and dispatch checks still apply; a saved grant does not make an unavailable operation available.
 
@@ -790,7 +790,7 @@ website or script they cover, with type **Program**, **URI pattern** or
 file access rules are described under
 [Script file-access rules](#script-file-access-rules). A **Never** choice shows the stored
 scope **Never**. Choices for this session appear when you open
-**Permission grants...** from that session. Revoke a record to have Kora ask
+**Permissions...** from that session. Revoke a record to have Kora ask
 again next time; revoking doesn't undo anything a script already did. In a
 session set to **Approve all**, scripts aren't asked about, but **Never** choices
 still refuse.
@@ -840,9 +840,9 @@ The existing single-rule **Remove** and **Narrow** controls are unchanged.
 
 ## Exact operation grants
 
-Within **Permission grants**, exact operation records retain their existing bounded inspection, history and explicit revocation controls ([native window](../src/Kora/ExactGrantsWindow.axaml)).
+Within **Permissions**, exact operation records retain their existing bounded inspection, history and explicit revocation controls ([native window](../src/Kora/ExactGrantsWindow.axaml)).
 
-Optional native **Stored scope** defaults to **Any** within the current Settings/session view. **Stored status** is fixed to Active until **Show retained history** is selected, then defaults to Any. Empty **Canonical ActionId** and **Original session GUID** mean any recorded value within that view. **Clear filters** explicitly restores these defaults; Refresh is still required. All specified predicates must match; they search successive bounded storage pages, not merely the displayed page, and cannot widen the session boundary.
+Optional native **Stored scope** defaults to **Any** within the current Settings/session view. **Stored status** is fixed to Active until **Show history** is selected, then defaults to Any. Empty **Action ID** and **Session ID** mean any recorded value within that view. **Clear filters** explicitly restores these defaults; Refresh is still required. All specified predicates must match; they search successive bounded storage pages, not merely the displayed page, and cannot widen the session boundary.
 
 ActionId is exact ordinal/case-sensitive lowercase ASCII (letters/digits/dots/hyphens, 1–128 characters). Origin is an exact nonempty canonical lowercase D GUID. Do not add spaces, uppercase, shortened GUIDs or names: invalid values are explicitly refused, not normalized or replaced with an unfiltered read. Source and skill labels are not authority or inferred ActionIds.
 
@@ -852,17 +852,17 @@ Next is signed for the exact filter digest, current private store lifetime, orig
 
 Changing any filter retires current results/selection/history and single/batch previews/confirmations immediately, cancelling and suppressing late old queries. Fresh inspection and separate explicit confirmation remain mandatory. Original-session filtering is correlation only; independent Perpetual records remain searchable after origin removal. Stored Active does not mean allowed or executed.
 
-1. **Refresh inventory** reads a bounded page (at most **50 records / 64 KiB**) from the current private store. **Next bounded page** continues only that unchanged store snapshot; if it changes, refresh instead.
-2. Select the exact approval ID and choose **Inspect selected exact ID**. Review the current ID/revision, capability/source/skill, scope/original session/generation, creator/time/status, use count/last use/reason and SHA-256 binding identities. No raw parameters, scripts, credentials or provider bodies are shown.
+1. **Refresh** reads a bounded page (at most **50 records / 64 KiB**) from the current private store. **Next page** continues only that unchanged store snapshot; if it changes, refresh instead.
+2. Select the exact approval ID and choose **View selected permission**. Review the current ID/revision, capability/source/skill, scope/original session/generation, creator/time/status, use count/last use/reason and SHA-256 binding identities. No raw parameters, scripts, credentials or provider bodies are shown.
 3. For an Active record only, tick **I reviewed the exact displayed ID and revision** and press **Confirm: revoke this exact inspected ID/revision**. Only that unchanged exact record is revoked, audited and read back. Selection/close/privacy/ownership/control changes retire the confirmation; stale or already terminal records require fresh inspection.
 
-For an explicit batch, select exact IDs from the current page with Ctrl/Shift, then choose **Preview exact selected batch**. Review EVERY enumerated ID/revision/scope/action/status and its safe binding/provenance. The complete serialized preview, including its identity, must fit **50 records / 64 KiB**; excess is refused, not truncated.
+For an explicit batch, select exact IDs from the current page with Ctrl/Shift, then choose **Review selected permissions**. Review EVERY enumerated ID/revision/scope/action/status and its safe binding/provenance. The complete serialized preview, including its identity, must fit **50 records / 64 KiB**; excess is refused, not truncated.
 
-After inspecting one actual retained record, **Read history for this exact grant ID** opens a separate read-only list. **Next bounded history page** scans the same finite committed snapshot, including zero-match pages. Limits are **50 envelopes / 64 KiB complete output**, **4096 scanned prefix rows / 5 seconds per request**, and **15 minutes** for the signed exact-ID/viewer/store continuation. Source, record, cursor or predecessor failures are explicit; refresh and inspect, never assume empty success.
+After inspecting one actual retained record, **Show history for this permission** opens a separate read-only list. **Next history page** scans the same finite committed snapshot, including zero-match pages. Limits are **50 envelopes / 64 KiB complete output**, **4096 scanned prefix rows / 5 seconds per request**, and **15 minutes** for the signed exact-ID/viewer/store continuation. Source, record, cursor or predecessor failures are explicit; refresh and inspect, never assume empty success.
 
 History has its own **Committed event outcome** filter: **Any**, Requested, Succeeded, Failed, Denied, Cancelled or Unknown. **Committed event initiator** offers **Any**, System, LocalUser, TypedCommand, VoiceCommand or ModelSuggestion. Empty **Exact ReasonCode** means any; otherwise it must be an exact case-sensitive canonical lowercase ASCII audit identifier (letters/digits/dots/hyphens, 1-128 characters). Unknown enums/labels, numeric enum input, whitespace/case repairs and overlong reasons are refused, never normalized or treated as Any. All three predicates are AND and match only the authoritative committed `SecurityAuditEvent`; they do not search formatted rows, request origin or separately retained Requested review details. A Requested review paired with a Denied terminal event matches Denied, not Requested. Every loaded entry and its provenance/prefix are validated before exclusion.
 
-Editing or clearing history filters performs no read. It immediately cancels old work and retires rows, Next, actionable inventory selection and single/batch review. Only the previously explicitly inspected inert exact target is retained; choose **Read history for this exact grant ID** again. **Clear history filters** restores Any/empty without reading. The summary distinguishes scanned prefix rows and nonmatching scanned rows; zero matches can still have Next. Continuation authenticates the outcome/reason/initiator digest, exact inspected grant digest/store identity, complete native viewer, read-admission identity/control revision, finite ceiling/digest and predecessor. Filter values stay volatile, never entering logs, preferences, database rows, activity tags, audit payloads, model/tool/speech context, clipboard or export. No review, approval or activity lifetime is renewed.
+Editing or clearing history filters performs no read. It immediately cancels old work and retires rows, Next, actionable inventory selection and single/batch review. Only the previously explicitly inspected inert exact target is retained; choose **Show history for this permission** again. **Clear history filters** restores Any/empty without reading. The summary distinguishes scanned prefix rows and nonmatching scanned rows; zero matches can still have Next. Continuation authenticates the outcome/reason/initiator digest, exact inspected grant digest/store identity, complete native viewer, read-admission identity/control revision, finite ceiling/digest and predecessor. Filter values stay volatile, never entering logs, preferences, database rows, activity tags, audit payloads, model/tool/speech context, clipboard or export. No review, approval or activity lifetime is renewed.
 
 Only authoritative retained audit entries with exact typed grant membership are listed, including each atomic batch member's requested and committed revision/digest references. Rows show safe IDs, source/schema/sequence, time/deadline, action/outcome, explicit committed event initiator and original provenance, not scripts, parameters or provider/user bodies. The committed initiator is separate from request origin; separately retained Requested-review initiators and reasons are not displayed. Unrelated batch references are omitted with counts. Original sessions are provenance, not your current read authority.
 
@@ -880,7 +880,7 @@ They match only retained committed envelope `HostRequest` metadata, not your cur
 Validation precedes exclusion; unavailable request metadata is not guessed ([committed reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrantHistory.cs)).
 
 Typing or **Clear history filters** performs no read and immediately retires old rows/detail/Next and single/batch review.
-Clear restores all three to empty/Any; choose explicit **Read history for this exact grant ID** to validate and read again. Errors use the operation status, without echoing entered IDs.
+Clear restores all three to empty/Any; choose explicit **Show history for this permission** to validate and read again. Errors use the operation status, without echoing entered IDs.
 These are passive historical correlation, never session selection or approve/grant/revoke/renew/retarget/replay/execute authority ([history lifecycle](../src/Kora.Application/Interaction/ExactGrantsViewModel.HistoryFilters.cs)).
 
 **Other committed changes Min/Max** and **Other requested grant references Min/Max** are independent inclusive count ranges. Empty means Any; all four bounds AND-compose with every existing history predicate and bind the versioned authenticated full-query digest ([query](../src/Kora.Core/Authorization/ExactGrantHistoryQuery.cs)).
@@ -891,7 +891,7 @@ Typing, **Clear history filters** or **Escape** retires rows/detail/selection/Ne
 Complete envelope/audit-prefix/provenance/count validation runs before exclusion, including beyond a full result budget within the same bounded prefix. Deferred matching rows are not skipped by continuation ([reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrantHistory.cs)).
 Existing cancellation/privacy/owner/control/source/stale fences remain; no persisted setting, new schema/source reads/logging or audit mutation is added ([filter lifecycle](../src/Kora.Application/Interaction/ExactGrantsViewModel.HistoryFilters.cs)).
 
-Reading/selecting history does not execute, replay, export, copy, speak, approve or cancel anything, or renew session activity. It clears single/batch revocation review; **Inspect selected exact ID** again before a new explicit confirmation. Closing/privacy/ownership/control/selection changes clear held rows and suppress late output.
+Reading/selecting history does not execute, replay, export, copy, speak, approve or cancel anything, or renew session activity. It clears single/batch revocation review; **View selected permission** again before a new explicit confirmation. Closing/privacy/ownership/control/selection changes clear held rows and suppress late output.
 
 Tick the separate **I reviewed EVERY displayed exact batch ID** confirmation and press **Confirm: revoke entire reviewed exact batch**. All unchanged Active targets and requested/terminal audit commit atomically, or NONE are revoked by the batch. A stale, missing, foreign, terminal or changed target requires fresh inventory/review. Reordering selection, changing pages or current control, privacy/ownership loss and closing the window invalidate the batch and late output.
 

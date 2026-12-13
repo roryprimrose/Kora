@@ -29,7 +29,7 @@ internal sealed class SessionMemoryCopyReview(
     internal bool CanAccept => Current && !taken && Candidate?.Review == MemoryReviewState.Proposed;
     internal bool CanAdmit => Current && !taken && Candidate?.Review == MemoryReviewState.Reviewed;
     internal string Description => !Current ? string.Empty
-        : "Keep for later sessions in this device profile.\n"
+        : "Keep for all sessions on this Windows account.\n"
             + "Scope changes from this SESSION to a NEW DeviceProfile memory on this same device profile. "
             + "The Session original is unchanged and follows its own session deletion/retention. "
             + "After separate admission the new profile memory has an independent lifetime: deleting or forgetting "

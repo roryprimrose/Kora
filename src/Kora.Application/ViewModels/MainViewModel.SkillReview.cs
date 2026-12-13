@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
                 {
                     SkillReviewSurface.BundledPackages => "Opened the built-in skills in Customizations. Nothing was switched on or run.",
                     SkillReviewSurface.RuntimeSetup => "Opened PowerShell setup for built-in skills in Settings > Readiness. Nothing was checked, prepared or run.",
-                    _ => "Shared skill source review opened. Refresh registrations to see the numbered sources. No discovery, registration or invocation was requested.",
+                    _ => "Shared skill source review opened. Choose Refresh to see the numbered sources. No discovery, registration or invocation was requested.",
                 };
             }, operation: HostOperation.Presentation);
             return Task.CompletedTask;

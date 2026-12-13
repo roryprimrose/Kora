@@ -4,7 +4,7 @@ Kora does not upload logs or post issues automatically. You need a GitHub
 account to post; you can read public issues without one. There is no reporting
 service or GitHub credential stored in Kora.
 
-1. Open **Tray > Help > Evidence & diagnostics**, search an available diagnostic
+1. Open **Tray > Help > Diagnostics**, search an available diagnostic
    source and select an exception record.
 2. Choose **Report selected exception**. Review the complete report, including
    Kora/Windows versions, architecture, exception type and normalised stack.

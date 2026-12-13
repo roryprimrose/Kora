@@ -6,7 +6,7 @@ No code is executed, compiled, validated,
 formatted, sent to a server, or loaded as a plugin.
 
 Use **Plain code** above a block to remove syntax colors for that view. In Details,
-**Exact source** continues to show the complete admitted Markdown, including its
+**Original text** continues to show the complete admitted Markdown, including its
 fences. Find, source copy, disclosure confirmation, digests and approval identity
 continue to use the original admitted snapshot, not colored text. Private Details
 code does not gain automatic clipboard access.

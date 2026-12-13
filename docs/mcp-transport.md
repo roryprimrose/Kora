@@ -82,7 +82,7 @@ Its existing Search field also filters those rows by name, exact item identity, 
 Select an admitted capability row and choose **Review selected server capabilities** to edit that server's saved parent/category/item choices through the shared manager. The built-in catalogue needs no delegated account or invented HTTPS endpoint.
 External editing still requires its original current discovery receipt; expired or retired metadata cannot authorize a save ([native workflow](../src/Kora/CustomizationWindowController.Tools.cs)).
 
-After **Review MCP options**, select an included server and, for HTTPS only, a delegated account, then choose **Manage MCP capabilities**. Approve connection and bounded metadata discovery; this does not read resource bodies, retrieve prompt messages or invoke tools ([workflow](../src/Kora.Application/Hosting/SessionConversationService.McpCapabilities.cs)).
+After **Review MCP options**, select an included server and, for HTTPS only, a delegated account, then choose **Manage MCP servers**. Approve connection and bounded metadata discovery; this does not read resource bodies, retrieve prompt messages or invoke tools ([workflow](../src/Kora.Application/Hosting/SessionConversationService.McpCapabilities.cs)).
 
 The private manager groups **Tools**, **Resources** (including resource templates), and **Prompts**. Capability preferences default enabled. A server's master enabled choice suppresses all categories without discarding child selections.
 **Enable all / Disable all** within a category replaces its individual exceptions and sets the default for newly discovered entries. Individual checkboxes produce a mixed selection ([selection rules](../src/Kora.Core/Mcp/McpCapabilitySelection.cs)).
@@ -142,9 +142,9 @@ account, tool, schema and arguments.
 
 Closed tool schemas with one to four string properties, each bounded to at most 500 characters, use a labelled form. Prompt and resource-template argument lists with one to four parameters use the same bounded string fields. Required and optional fields are labelled; blank optional fields are omitted rather than sent as empty strings. **Speak field** edits only that field. **Kora, submit answer** reads back the whole answer, including omitted fields, before submitting under the existing speech/privacy and protected-call policy ([input mapping](../src/Kora/McpNativeReview.cs), [spoken submit](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
 
-Other schemas retain the [native argument window](../src/Kora/QuestionWindow.axaml.cs), which puts the complete unchanged schema in its read-only keyboard reader, not an oversized static heading. Tab to the reader and use Ctrl+Home/Ctrl+End or the arrow keys to inspect it. Multiline JSON entry scrolls within a bounded editor so **Review exact record**, **Submit** and **Cancel** remain reachable.
+Other schemas retain the [native argument window](../src/Kora/QuestionWindow.axaml.cs), which puts the complete unchanged schema in its read-only keyboard reader, not an oversized static heading. Tab to the reader and use Ctrl+Home/Ctrl+End or the arrow keys to inspect it. Multiline JSON entry scrolls within a bounded editor so **Review details**, **Submit** and **Cancel** remain reachable.
 
-Reading the schema does not review the record, save arguments, grant permission or send a call. **Review exact record** and final outgoing approval are separate. The reader blocks clipboard/context-menu export and clears when closed or private presentation ends ([regressions](../tests/Kora.Windows.IntegrationTests/NativeQuestionWindowContractTests.McpArguments.cs)).
+Reading the schema does not review the record, save arguments, grant permission or send a call. **Review details** and final outgoing approval are separate. The reader blocks clipboard/context-menu export and clears when closed or private presentation ends ([regressions](../tests/Kora.Windows.IntegrationTests/NativeQuestionWindowContractTests.McpArguments.cs)).
 
 Form answers preserve original property names and values in the serialized JSON object and are validated against the selected schema or prompt/template definition before use. Submission remains input, not approval. Argument values never enter diagnostic, audit or activity fields ([input validation](../src/Kora/McpNativeReview.cs)).
 
@@ -174,7 +174,7 @@ Inspect the original operation before explicitly starting a newly reviewed one.
 
 This is a separate use of one reviewed shared skill, not the MCP configuration editor, an automatic result follow-up or a WebPageGet skill. **It remains unavailable with the shipped unqualified account/connector and model profiles.** A saved declaration, passed test or enabled skill does not enable those profiles ([consumer](../src/Kora.Application/Skills/ReviewedToolSkillInvocationWorkflow.Mcp.cs)).
 
-In the registered shared-skill inspector, select exactly one eligible skill and choose **Review selected one-tool use**. The MCP review window shows the complete inert skill:
+In the registered shared-skill inspector, select exactly one eligible skill and choose **Review using this with one tool**. The MCP review window shows the complete inert skill:
 
 1. Choose **Refresh existing Active conversations** and explicitly select a target.
 2. Choose **Refresh included MCP servers and delegated accounts**. Independently select the included server and delegated account; there is no default or skill-selected account.

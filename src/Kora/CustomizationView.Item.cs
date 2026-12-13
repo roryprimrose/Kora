@@ -40,7 +40,7 @@ internal sealed partial class CustomizationView
     internal bool IsBuiltInSkillRunVisible => builtInSkillPanel.IsVisible;
     internal bool IsPowerShellWarningVisible => powerShellWarning.IsVisible;
     internal CustomizationBodyDictation? BodyDictation { get; private set; }
-    internal readonly Button SharedSkills = new() { Content = "Shared profile skills (read only)", IsVisible = false };
+    internal readonly Button SharedSkills = new() { Content = "Shared skills (read only)", IsVisible = false };
 
     // Skills found in your profile folders are reviewed in their own read-only window, as before.
     private void AddSharedSkills(Panel panel, Action<string> run)

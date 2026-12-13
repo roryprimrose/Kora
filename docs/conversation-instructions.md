@@ -5,11 +5,11 @@ applies it to **one** request; [session instructions](session-instructions.md)
 are a separate choice. **AI answers are unavailable in this build** even after
 you review the instruction.
 
-In **Sessions**, select an Active conversation and write the original request. Expand **Use one enabled owned instruction for one local request**, refresh the available choices, select one, then choose **Review complete instruction and request**.
+In **Sessions**, select an Active conversation and write the original request. Expand **Use one enabled owned instruction for one local request**, refresh the available choices, select one, then choose **Review instruction and request**.
 
 Review shows the complete pinned native source, original request and one-request scope; it does not submit or enable anything ([native controls](../src/Kora/SessionsManagementView.axaml)).
 
-Choose **Submit this one reviewed local request** separately. The ordinary **Submit exact message** action ignores the instruction selection.
+Choose **Send request (on this device)** separately. The ordinary **Submit exact message** action ignores the instruction selection.
 
 A successful local turn retains the original USER request and genuine ASSISTANT answer separately; an unavailable qualified runtime reports an explicit HOST failure without a substitute answer ([instruction submission](../src/Kora.Application/Hosting/SessionConversationService.Instructions.cs), [retained execution](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).
 
@@ -33,7 +33,7 @@ Use the readable name of an existing enabled owned instruction and an existing *
 
 The private supporting review tab in the Workbench shows the **complete pinned instruction**, **complete original request**, exact named target, original typed/voice channel, local-only one-request scope and expiry. It does not open another Kora window ([view](../src/Kora/InstructionUseView.cs), [composition](../src/Kora/App.InstructionUse.cs)). Internal source/session identities and revisions are host bindings; you do not need to recite them.
 
-After reviewing, separately say/type **instructions request confirm** (voice: **Kora, instructions request confirm**, using your current assistant name), or choose **Submit this one reviewed local request** in that tab. Confirmation binds only the host's current pending review and cannot change the original channel. A voice confirmation queued before that review was presented cannot confirm it.
+After reviewing, separately say/type **instructions request confirm** (voice: **Kora, instructions request confirm**, using your current assistant name), or choose **Send request (on this device)** in that tab. Confirmation binds only the host's current pending review and cannot change the original channel. A voice confirmation queued before that review was presented cannot confirm it.
 
 Use **instructions request cancel**, **instructions request stop**, or **Cancel / stop and join owned work** to retire the review and join any owned work, including a late cancellation-ignoring completion. Stop is not rollback: inspect the original conversation for any already retained USER request and HOST/task terminal. No automatic retry or replacement answer is produced. Exit and restart join owned work before proceeding ([owner](../src/Kora/InstructionUseController.cs)).
 

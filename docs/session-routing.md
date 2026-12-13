@@ -81,14 +81,14 @@ remain independent. Task-output and Details-offer questions are unchanged
 ## Choose a profile for this request only
 
 In **Sessions**, select an existing Active conversation and enter the original
-message. Under **Selected-session provider overrides**, use **Refresh**, then
+message. Under **AI service for this session**, use **Refresh**, then
 the **This request only** controls to choose **Local**, **Copilot** or **Claude**
 and every advertised model,
 reasoning and context value. These controls are separate from durable session
 override controls ([shared picker](../src/Kora/SessionsViewModel.LocalRequestProfile.cs)).
 
 Choose **Review this request only**, inspect the complete destination, profile
-and unchanged input, then **Confirm this request only once**. **Cancel** sends
+and unchanged input, then **Send this request**. **Cancel** sends
 nothing and changes no preferences. Input, destination, source, profile or
 authority changes require a fresh review. Subsequent requests inherit ordinary
 session/app settings.
@@ -136,7 +136,7 @@ uses no tools, history or memory. A clear proposal may preselect that session or
 more related Active session; the review names this basis as **inferred**. The model
 also says whether the request is a self-contained one-off question.
 
-Without a clear match, **Voice destination timing** in Settings uses how long
+Without a clear match, **Where voice requests go** in Settings uses how long
 the last selected Active session has been idle, measured from its last meaningful
 activity ([decision](../Design/Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)):
 

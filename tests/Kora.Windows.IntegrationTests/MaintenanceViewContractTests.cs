@@ -38,8 +38,8 @@ public sealed class MaintenanceViewContractTests
             control.Attribute("AutomationProperties.LiveSetting")!.Value.Should().Be("Polite");
         }
         Read("MaintenanceView.axaml").Should().NotContain("Save update settings")
-            .And.Contain("release review and snooze do not")
-            .And.Contain("No unsolicited window, focus, audio, microphone, model call or install approval")
+            .And.Contain("reviews and reminders aren't")
+            .And.Contain("doesn't open windows, take focus, play sounds, use the microphone, call a model or install anything on its own")
             .And.Contain("Download and run reviewed installer")
             .And.Contain("IsEnabled=\"{Binding CanUpgrade}\"");
     }

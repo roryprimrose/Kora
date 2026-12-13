@@ -14,7 +14,7 @@ internal sealed class InstructionUseView : UserControl, IDisposable
     internal Func<bool> CapturePresentation() => lifetime.Capture();
     internal TextBox Review { get; } = new() { IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false, MinHeight = 280 };
     internal TextBox Result { get; } = new() { IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false, MinHeight = 140 };
-    internal Button Confirm { get; } = new() { Content = "Submit this one reviewed local request" };
+    internal Button Confirm { get; } = new() { Content = "Send request (on this device)" };
     internal ReviewContentsLink ContentsLink { get; } = new();
     internal Button Cancel { get; } = new() { Content = "Cancel / stop and join owned work" };
     internal TextBlock Status { get; } = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };

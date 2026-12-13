@@ -12,10 +12,10 @@ internal sealed partial class SessionsViewModel
     private long listPageOrderRevision;
 
     public IReadOnlyList<SessionListPageOrder> ListPageOrders { get; } = Enum.GetValues<SessionListPageOrder>();
-    public string ListPageOrderScope => "Order this loaded session page only: paged metadata search (including empty-text Browse), "
-        + "not the ordinary session list or all sessions. Source preserves the original page. "
-        + "Names use case-sensitive ordinal order; unnamed last in both directions. "
-        + "Ties use canonical session ID ascending. No read, selection, saved preference or global completeness claim; Next keeps the original scan.";
+    public string ListPageOrderScope =>     "Sorts only the search results on this page, not your full session list. "
+            + "Source keeps the order they were found in. Unnamed sessions are listed last, "
+        + "and sessions with the same name are ordered by ID. "
+            + "Sorting isn't saved, and Next page continues in the original order.";
     public bool CanOrderListPage => CanRead && !refreshingWork && !conversationBusy
         && listSearchMode && listSearch is not null && sessions?.Records == listSearch.Records
         && listPageControlRevision == access.ControlRevision;

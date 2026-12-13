@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Kora"
     xmlns:controls="using:Kora.Controls"
-    Title="Selected session conversation" Icon="/Assets/Kora.ico"
+    Title="Conversation" Icon="/Assets/Kora.ico"
     Width="620" Height="740" MinWidth="420" MinHeight="420"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}" WindowStartupLocation="CenterScreen">
@@ -16,26 +16,26 @@
   </Window.Resources>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="18" Spacing="8">
-      <TextBlock Text="Selected session — native conversation" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="Conversation" FontSize="20" FontWeight="SemiBold" />
       <WrapPanel>
-        <Button x:Name="Sessions" Content="_Sessions / explicit selection" />
-        <Button x:Name="NewRequest" Content="_New request (fresh target)" />
+        <Button x:Name="Sessions" Content="_Sessions" />
+        <Button x:Name="NewRequest" Content="_New request" />
       </WrapPanel>
       <controls:NamedTextBlock x:Name="ComposerTargetLabel" Text="{Binding ComposerTarget}" TextWrapping="Wrap"
           AutomationProperties.Name="Conversation name and exact session identity for this message" />
-      <TextBlock Text="{Binding SelectedSessionRecord.Authority.IsActive, TargetNullValue='No selected target', StringFormat='Observed Active lifecycle: {0}'}" />
+      <TextBlock Text="{Binding SelectedSessionRecord.Authority.IsActive, TargetNullValue='No session selected', StringFormat='Open (not Done): {0}'}" />
       <local:SessionRequestReviewPanel x:Name="OriginalRequestReview" />
       <local:AnswerReviewPanel />
       <local:SessionMetricsPanel />
       <controls:NamedTextBlock Text="{Binding WorkStatus}" TextWrapping="Wrap"
           AutomationProperties.Name="Observed exact selected-session work source and time; not inferred execution or current success" />
-      <TextBlock Text="No target? Open Sessions and explicitly select one. Opening never selects, loads bodies, resumes work or grants permission. Questions, approvals and voice stay in their existing windows." TextWrapping="Wrap" />
+      <TextBlock Text="No session selected? Choose Sessions and pick one. Questions, approvals and voice replies still appear in their own windows." TextWrapping="Wrap" />
       <WrapPanel>
-        <Button x:Name="ReadConversation" Content="Read exact conversation" IsEnabled="{Binding CanReadConversation}" />
-        <Button x:Name="NextConversation" Content="Next bounded page" IsEnabled="{Binding CanNextConversation}" />
+        <Button x:Name="ReadConversation" Content="Load conversation" IsEnabled="{Binding CanReadConversation}" />
+        <Button x:Name="NextConversation" Content="Next page" IsEnabled="{Binding CanNextConversation}" />
         <Button x:Name="NewConversationUpdates" Content="{Binding ConversationUpdatesLabel}" IsEnabled="{Binding CanPresentConversationReader}"
             AutomationProperties.Name="New updates: deliberately read the latest bounded page of this exact conversation; keep unsent input and keyboard focus" />
-        <Button x:Name="RefreshWork" Content="Refresh observed work" IsEnabled="{Binding CanRefreshWork}" />
+        <Button x:Name="RefreshWork" Content="Refresh work status" IsEnabled="{Binding CanRefreshWork}" />
         <Button x:Name="AnswerRemainingWork" Content="What work remains?" IsEnabled="{Binding CanAnswerRemainingWork}"
                 AutomationProperties.Name="Answer what work remains in this selected conversation; execution continues" />
       </WrapPanel>
@@ -45,39 +45,39 @@
           SelectedItem="{Binding SelectedAnswerRecord, Mode=TwoWay}"
           ItemTemplate="{StaticResource ConversationMessageTemplate}"
           AutomationProperties.Name="Original USER messages, separate retained ASSISTANT answers and typed HOST outcomes; selection never starts speech" />
-      <TextBlock Text="Separately confirmed update; the earlier page is unchanged. Read latest messages for a fresh coherent page."
+      <TextBlock Text="These are new messages. The page above hasn't changed; choose Load conversation to see everything in order."
           IsVisible="{Binding HasConversationUpdates}" TextWrapping="Wrap" />
       <ItemsControl ItemsSource="{Binding ConversationUpdates}" ItemTemplate="{StaticResource ConversationMessageTemplate}" />
       <WrapPanel>
-        <Button x:Name="ReadSelectedAnswer" Content="Read selected ASSISTANT answer once" IsEnabled="{Binding CanReadSelectedAnswer}" />
+        <Button x:Name="ReadSelectedAnswer" Content="Read selected answer aloud" IsEnabled="{Binding CanReadSelectedAnswer}" />
         <Button x:Name="CancelAnswerRead" Content="Cancel answer reading" IsEnabled="{Binding CanCancelAnswerRead}" />
       </WrapPanel>
       <controls:NamedTextBlock Text="{Binding AnswerReadStatus}" TextWrapping="Wrap"
           AutomationProperties.Name="Exact retained assistant answer speech outcome; selection never starts playback" />
       <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding AnswerReadStatusFeedback}" />
       <TextBox x:Name="ConversationQuery" Text="{Binding ConversationQuery, Mode=TwoWay}" IsEnabled="{Binding CanReadConversation}"
-          PlaceholderText="Search retained USER words or typed HOST outcome/reason/task state in only this exact selected session"
+          PlaceholderText="Search this conversation"
           AutomationProperties.Name="Shared private exact-session conversation lexical query; memory-only, not composer input, a model instruction or global search" />
       <ComboBox x:Name="ConversationRole" ItemsSource="{Binding ConversationRoles}"
           SelectedItem="{Binding ConversationRole, Mode=TwoWay}" IsEnabled="{Binding CanReadConversation}"
           AutomationProperties.Name="Shared conversation search field filter: All original USER and typed HOST fields, USER original body only, HOST outcome reason and task state only, ASSISTANT retained answer body only; editing does not read" />
-      <TextBlock Text="Submitted from UTC (inclusive)" />
+      <TextBlock Text="Sent on or after (UTC)" />
       <TextBox x:Name="ConversationSubmittedFrom" Text="{Binding ConversationSubmittedFrom, Mode=TwoWay}"
-          IsEnabled="{Binding CanReadConversation}" PlaceholderText="yyyy-MM-ddTHH:mm:ss.fffffff+00:00"
+          IsEnabled="{Binding CanReadConversation}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00"
           AutomationProperties.Name="Shared conversation submitted from UTC, inclusive; empty means Any; editing does not search" />
-      <TextBlock Text="Submitted through UTC (inclusive)" />
+      <TextBlock Text="Sent on or before (UTC)" />
       <TextBox x:Name="ConversationSubmittedThrough" Text="{Binding ConversationSubmittedThrough, Mode=TwoWay}"
-          IsEnabled="{Binding CanReadConversation}" PlaceholderText="yyyy-MM-ddTHH:mm:ss.fffffff+00:00"
+          IsEnabled="{Binding CanReadConversation}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00"
           AutomationProperties.Name="Shared conversation submitted through UTC, inclusive; empty means Any; editing does not search" />
-      <TextBlock Text="Observed task state" />
+      <TextBlock Text="Task status" />
       <ComboBox x:Name="ConversationTaskState" ItemsSource="{Binding ConversationTaskStates}"
           SelectedItem="{Binding ConversationTaskStateChoice, Mode=TwoWay}" IsEnabled="{Binding CanReadConversation}"
           AutomationProperties.Name="Shared conversation observed task state; Any adds no restriction; exact state matches typed HOST outcomes only, not USER-only search; editing does not search" />
       <WrapPanel>
         <Button x:Name="SearchConversation" Content="Search this conversation" IsEnabled="{Binding CanSearchConversation}" />
-        <Button x:Name="NextConversationSearch" Content="Next conversation matches" IsEnabled="{Binding CanNextConversationSearch}" />
-        <Button x:Name="CancelConversationSearch" Content="Cancel conversation search" IsEnabled="{Binding CanCancelConversationSearch}" />
-        <Button x:Name="ClearConversationSearch" Content="Clear private conversation search" />
+        <Button x:Name="NextConversationSearch" Content="More matches" IsEnabled="{Binding CanNextConversationSearch}" />
+        <Button x:Name="CancelConversationSearch" Content="Stop search" IsEnabled="{Binding CanCancelConversationSearch}" />
+        <Button x:Name="ClearConversationSearch" Content="Clear search" />
       </WrapPanel>
       <controls:NamedTextBlock Text="{Binding ConversationSearchStatus}" TextWrapping="Wrap"
           AutomationProperties.Name="Shared conversation search counters, exact snapshot continuation and explicit failures; no model context" />
@@ -85,10 +85,10 @@
           KeyboardNavigation.TabNavigation="Continue"
           ItemTemplate="{StaticResource ConversationMessageTemplate}"
           AutomationProperties.Name="Shared exact retained conversation matches for the selected USER, HOST or ASSISTANT fields; complete inert text with separately admitted record actions" />
-      <TextBlock Text="Submit uses the provider chosen in Settings or this session's override, with only its allowed history and tools. Providers that do not meet their required checks stay unavailable; tool permissions still apply. Credential screening cannot guarantee that the text contains no secrets. Both windows edit the same unsent message, held in memory while you edit." TextWrapping="Wrap" />
+      <TextBlock Text="Kora sends your message to the AI service chosen in Settings, or this session's own choice. Tool permissions still apply. Kora blocks text that looks like a password or key but can't catch every secret. This window and the Sessions window share the same unsent message." TextWrapping="Wrap" />
       <TextBox x:Name="ConversationComposer" Text="{Binding ComposerBody, Mode=TwoWay}" AcceptsReturn="True"
           Height="110" TextWrapping="Wrap" IsEnabled="{Binding CanCompose}"
-          PlaceholderText="Original body: at most 4096 UTF-16 characters / 16384 UTF-8 bytes; rejected, never truncated"
+          PlaceholderText="Type your message (up to 4,096 characters)"
           AutomationProperties.Name="Shared exact-session memory draft, not question input or approval" />
       <controls:NamedTextBlock x:Name="DraftSizeFeedback" Text="{Binding ComposerDraftSizeFeedback}" TextWrapping="Wrap"
           AutomationProperties.Name="Current editable shared conversation draft size and shape" />
@@ -96,15 +96,15 @@
       <local:TaskResponseOutputPanel />
       <CheckBox x:Name="WrapDraftText" Content="Wrap draft text" IsEnabled="{Binding CanCompose}"
           AutomationProperties.Name="Wrap draft text"
-          ToolTip.Tip="Visual rows only, not logical lines or tokens. Exact draft text is unchanged. Uncheck to scroll long lines horizontally; this view and source only, until closed." />
+          ToolTip.Tip="Changes only how your text is shown in this window. Your text stays the same. Turn off to scroll long lines sideways." />
       <WrapPanel>
         <Button x:Name="DiscardComposer" Content="Discard this unsent message..." IsEnabled="{Binding CanReadConversation}" />
         <Button x:Name="SubmitConversation" Content="_Submit" IsEnabled="{Binding CanSubmitConversation}"
           ToolTip.Tip="Uses the service and model selected in Settings, or this session's override, and the Settings Send default while an answer is running." />
         <Button x:Name="SubmitOptions" Content="▾" IsEnabled="{Binding CanSubmitConversation}"
           ToolTip.Tip="Send options: queue, or stop the running answer and send" AutomationProperties.Name="Choose how to send this message" />
-        <Button x:Name="RefreshRunningConversation" Content="Refresh running work" IsEnabled="{Binding CanRefreshRunningConversation}" />
-        <Button x:Name="CancelRunningConversation" Content="Cancel this running conversation task"
+        <Button x:Name="RefreshRunningConversation" Content="Refresh" IsEnabled="{Binding CanRefreshRunningConversation}" />
+        <Button x:Name="CancelRunningConversation" Content="Stop the running answer"
           IsEnabled="{Binding CanCancelRunningConversation}"
           AutomationProperties.HelpText="Requests cancellation only for this exact observed running task; waits for owned resources and retains a terminal outcome." />
       </WrapPanel>
@@ -115,7 +115,7 @@
       <local:ManagementAnswerPanel />
       <local:ComposerRequestReviewPanel />
       <StackPanel IsVisible="{Binding HasProvisionalAnswer}" Spacing="4">
-        <TextBlock Text="Provisional answer — not retained" TextWrapping="Wrap" />
+        <TextBlock Text="Answer in progress (not saved yet)" TextWrapping="Wrap" />
         <TextBlock Text="{Binding ProvisionalAnswer}" TextWrapping="Wrap"
             AutomationProperties.Name="Unstable provisional local answer; not spoken automatically" />
       </StackPanel>
@@ -126,7 +126,7 @@
       <local:AssistantReplyPanel />
       <TextBlock Text="{Binding RegisteredSettingsDescription}" TextWrapping="Wrap" />
       <StackPanel IsVisible="{Binding HasRegisteredSettingCollection}" Spacing="6">
-        <TextBlock Text="Inspect the complete inert original answer. Choose one member; no approval applies to all." TextWrapping="Wrap" />
+        <TextBlock Text="Kora suggested several setting changes. Choose one to review; each change needs its own approval." TextWrapping="Wrap" />
         <TextBox Name="RegisteredSettingCollectionReadback" Text="{Binding RegisteredSettingCollectionText, Mode=OneWay}"
             IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
             AutomationProperties.Name="Complete original setting suggestion collection; inert source, not approval" />
@@ -135,17 +135,17 @@
             AutomationProperties.Name="Deliberately choose one exact registered setting; no default selection">
           <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Descriptor.Id}" /></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
-        <Button Name="ReviewSelectedRegisteredSetting" Content="Review this one chosen setting"
+        <Button Name="ReviewSelectedRegisteredSetting" Content="Review this setting change"
             IsEnabled="{Binding CanReviewSelectedRegisteredSetting}" />
       </StackPanel>
       <TextBlock Name="RegisteredSettingReviewReadback" Text="{Binding RegisteredSettingSuggestionDescription}" TextWrapping="Wrap"
           Focusable="True"
           AutomationProperties.Name="Exact current and proposed registered setting values, provenance, shared scope, timing and recovery; review is not approval" />
       <WrapPanel>
-        <Button Name="ConfirmRegisteredSettingSuggestion" Content="Confirm exact setting change" IsEnabled="{Binding CanConfirmRegisteredSettingSuggestion}" />
+        <Button Name="ConfirmRegisteredSettingSuggestion" Content="Apply setting change" IsEnabled="{Binding CanConfirmRegisteredSettingSuggestion}" />
         <Button Name="CancelRegisteredSettingSuggestion" Content="Cancel setting review" IsEnabled="{Binding CanCancelRegisteredSettingSuggestion}" />
       </WrapPanel>
-      <Button x:Name="CloseView" Content="_Close Chat window (work unchanged)" HorizontalAlignment="Right" />
+      <Button x:Name="CloseView" Content="_Close (doesn't stop work)" HorizontalAlignment="Right" />
     </StackPanel>
   </ScrollViewer>
 </Window>

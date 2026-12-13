@@ -53,7 +53,7 @@ public sealed partial class EvidenceLiteralFindTests
                     ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Contain("retained due UTC");
                 }
                 window.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text)
-                    .Should().Contain("Retained due UTC from (inclusive)").And.Contain("Retained due UTC until (inclusive)");
+                    .Should().Contain("Due for deletion on or after (UTC)").And.Contain("Due for deletion on or before (UTC)");
                 from.Text = "2026-10-10T00:00:00.0000000+00:00";
                 until.Text = "2026-10-11T00:00:00.0000000+00:00";
                 reader.Queries.Should().BeEmpty();

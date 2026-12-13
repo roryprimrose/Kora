@@ -72,7 +72,7 @@ public sealed class SystemTrayController : IDisposable
         inputStatusItem.Click += OnInputStatusClicked;
         menu.Add(inputStatusItem);
         menu.Add(showItem);
-        var activityItem = new NativeMenuItem("Submitted activity");
+        var activityItem = new NativeMenuItem("Work in progress");
         activityItem.Click += (_, _) => RunAfterNativeMenuCloses(viewModel.ShowSubmittedWorkActivity);
         menu.Add(activityItem);
         if (newRequest is not null)
@@ -105,7 +105,7 @@ public sealed class SystemTrayController : IDisposable
         help.Add(documentationItem);
         if (inspectEvidence is not null)
         {
-            var evidenceItem = new NativeMenuItem("Evidence & diagnostics");
+            var evidenceItem = new NativeMenuItem("Diagnostics");
             evidenceItem.Click += (_, _) => RunAfterNativeMenuCloses(inspectEvidence);
             help.Add(evidenceItem);
         }

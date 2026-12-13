@@ -140,7 +140,7 @@ public sealed partial class LocalFileLiteralFindWindowTests
                 Match(window).Should().BeNull();
                 await Press(window, "Find first");
                 Match(window)!.Text.Should().Be(" .*? ");
-                Click(window, "Clear literal Find");
+                Click(window, "Clear Find");
                 query.Text.Should().BeNull();
                 Status(window).Text.Should().BeNull();
                 Match(window).Should().BeNull();
@@ -258,7 +258,7 @@ public sealed partial class LocalFileLiteralFindWindowTests
                     case "ranked-query": RankedQuery(window).Text = "alpha"; break;
                     case "ranked-search": await Press(window, "Search selected immutable revision locally"); break;
                     case "cancel": Click(window, "Cancel local search and clear citations"); break;
-                    case "clear": Click(window, "Clear literal Find"); break;
+                    case "clear": Click(window, "Clear Find"); break;
                     case "close": window.ClearAndClose(); break;
                     case "review": window.ShowReview(file.Review, () => Task.CompletedTask); break;
                     case "revoked": current = false; break;

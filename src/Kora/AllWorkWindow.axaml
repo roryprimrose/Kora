@@ -1,7 +1,7 @@
 <Window x:Class="Kora.AllWorkWindow"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="All work / attention overview - passive observations" Icon="/Assets/Kora.ico"
+    Title="All work" Icon="/Assets/Kora.ico"
     Width="1120" Height="760" MinWidth="850" MinHeight="600"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}" WindowStartupLocation="CenterScreen">

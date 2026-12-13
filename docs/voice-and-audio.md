@@ -180,7 +180,7 @@ These are reject-only bounds, with at most seven fractional digits; values are n
 
 An admitted model may suggest one exact timing Set or Reset in its retained final answer.
 Use **Review setting suggestion...** on that answer in Sessions or the compact conversation.
-Review shows the full current/proposed tuple and saved/default state, then requires a separate **Confirm exact setting change** in the current native surface.
+Review shows the full current/proposed tuple and saved/default state, then requires a separate **Apply setting change** in the current native surface.
 For example, `set settings.speech-audio.input.trailing-silence to 2.5` proposes more pause without changing a current capture.
 The host verifies the exact retained source, current session, revisions, privacy, call policy and native lifetime again before the same audited timing save/readback.
 Review expires after 60 seconds. Cancel retires pending source checks; it does not promise rollback of a write already started.
@@ -224,7 +224,7 @@ Inspect preference and audit evidence before explicit repair/restart; do not rem
 
 ## Local speech setup comparison
 
-In **Settings > Speech & audio > Local speech setup comparison**, edit the expected phrase, select **Start / review local comparison**, and read the exact installed profiles and microphone-use disclosure. **Test with microphone** explicitly starts two short inert captures per reviewed profile, at most two profiles and ten seconds per capture ([native controls](../src/Kora/SettingsWindow.axaml), [bounded workflow](../src/Kora.Application/Voice/SpeechSetupComparison.cs)).
+In **Settings > Speech & audio > Local speech setup comparison**, edit the expected phrase, select **Start comparison**, and read the exact installed profiles and microphone-use disclosure. **Test with microphone** explicitly starts two short inert captures per reviewed profile, at most two profiles and ten seconds per capture ([native controls](../src/Kora/SettingsWindow.axaml), [bounded workflow](../src/Kora.Application/Voice/SpeechSetupComparison.cs)).
 
 Review names the microphone. Wait through **Opening** until **Speak now** identifies the current profile and first/repeat capture, then say the reviewed phrase. The ready indication comes from actual native recording start, not a startup estimate ([capture lifecycle](../src/Kora.Windows/Audio/WindowsVoiceRecognitionService.Comparison.cs)).
 
@@ -598,7 +598,7 @@ Kora Settings. Typed commands and visual output continue to work.
 
 Supply an exact already installed `provider / voice ID` when asking an eligible model for a future speech choice. Its entire answer must be `set settings.speech-audio.output.voice to <provider / voice ID>`. In either Sessions conversation size, choose **Review setting suggestion...** on that exact successful answer ([shared review](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs)).
 
-Review both current/proposed provider and voice, saved/default provenance, shared device-local scope and next-operation timing. Separately choose **Confirm exact setting change** or **Cancel setting review**.
+Review both current/proposed provider and voice, saved/default provenance, shared device-local scope and next-operation timing. Separately choose **Apply setting change** or **Cancel setting review**.
 Exact typed or current-name activated voice uses `review installed voice suggestion`, then `confirm installed voice change` or `cancel installed voice review` ([commands](../src/Kora.Application/Configuration/InstalledSpeechVoiceSuggestionCommand.cs)).
 
 Review expires after 60 seconds. Changed answers, settings, installed choices, private control or call admission require fresh review. Original voice-channel restrictions survive later native confirmation.

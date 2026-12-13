@@ -16,7 +16,7 @@ public sealed class EvidenceTraceCommand
     public const string Syntax = "prepare evidence trace <trace-id> | evidence trace help. "
         + "Use exactly 32 lowercase ASCII hexadecimal characters, not all zero; no GUID, header, link, trimming or repair. "
         + "Preparation only focuses the existing native Evidence viewer and sets its Trace correlation filter. "
-        + "All other filters and the selected source remain AND-composed. Click Search / refresh separately to query the bounded retained reader. "
+        + "All other filters and the selected source remain AND-composed. Click Search separately to query the bounded retained reader. "
         + "Trace correlation is untrusted diagnostic data, never session selection, identity, ownership, permission, approval or authority. "
         + "No evidence read, scan, source selection, retention change, export, clipboard, model or network operation is performed.";
 

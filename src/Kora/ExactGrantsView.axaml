@@ -13,12 +13,12 @@
   <Grid x:Name="PermissionLayoutRoot" MinWidth="610" MinHeight="700"
         RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
     <StackPanel Spacing="8">
-      <TextBlock Text="Permission grants — exact operations and URI rules, not legacy named-action preferences"
-                 AutomationProperties.Name="Permission grants" FontSize="18" TextWrapping="Wrap" />
-      <TextBlock Text="Stored Active is not a current allow decision. Applicability and running-work status are unknown. Revocation denies subsequent consumes; it does not stop or roll back already-running effects."
+      <TextBlock Text="Permissions you've given Kora for specific actions and web addresses"
+                 AutomationProperties.Name="Permissions" FontSize="18" TextWrapping="Wrap" />
+      <TextBlock Text="Active means the permission is still saved, not that it applies right now. Revoking a permission stops it from being used again, but doesn't stop or undo anything already running."
                  AutomationProperties.Name="Exact grant scope and evidence limitations" TextWrapping="Wrap" />
       <TextBlock Text="{Binding PermissionContext}" TextWrapping="Wrap" AutomationProperties.Name="Permission inventory session boundary" />
-      <CheckBox Content="Show retained history (including consumed and revoked grants)" IsChecked="{Binding ShowRetainedHistory}"
+      <CheckBox Content="Show history (including used and revoked permissions)" IsChecked="{Binding ShowRetainedHistory}"
                 AutomationProperties.Name="Explicit retained grant history mode; does not include unrelated sessions" />
     </StackPanel>
     <StackPanel Grid.Row="1" Spacing="8">
@@ -32,24 +32,24 @@
                  AutomationProperties.Name="Permission grouping, scope, unknown metadata and independent policy limitations" />
       <WrapPanel>
         <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="Exact grant lifetime" />
+          <TextBlock Text="How long it lasts" />
           <ComboBox ItemsSource="{Binding ScopeFilters}" SelectedItem="{Binding ScopeFilter}"
                     AutomationProperties.Name="Exact stored grant scope filter, Any by default" MinWidth="120" />
         </StackPanel>
         <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="Stored status (not applicability)" />
+          <TextBlock Text="Saved status" />
           <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}"
                     IsEnabled="{Binding CanFilterStoredStatus}"
                     AutomationProperties.Name="Exact stored grant status filter, Any by default" MinWidth="180" />
         </StackPanel>
         <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="Canonical ActionId (empty means any)" />
+          <TextBlock Text="Action ID (optional)" />
           <TextBox Text="{Binding ActionIdFilter}" PlaceholderText="bounded.read"
                    AutomationProperties.Name="Exact canonical lowercase ActionId filter" MinWidth="200" />
         </StackPanel>
         <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="Original session GUID (correlation only)" />
-          <TextBox Text="{Binding OriginatingSessionFilter}" PlaceholderText="lowercase D GUID, or empty"
+          <TextBlock Text="Session ID (optional)" />
+          <TextBox Text="{Binding OriginatingSessionFilter}" PlaceholderText="Session ID, or leave empty"
                    AutomationProperties.Name="Exact original session GUID filter, not current session authority" MinWidth="300" />
         </StackPanel>
         <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}"
@@ -58,16 +58,16 @@
       <controls:NamedTextBlock Text="{Binding InventorySummary}" TextWrapping="Wrap"
                               AutomationProperties.Name="Exact inventory query scan bounds, omitted rows and continuation" />
       <WrapPanel>
-      <Button Content="Refresh inventory" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh permission inventory: exact page and device URI rules" />
-      <Button Content="Next bounded page" Command="{Binding NextCommand}" AutomationProperties.Name="Read next bounded exact grant page" />
-      <Button Content="Inspect selected exact ID" Command="{Binding InspectCommand}" AutomationProperties.Name="Inspect current selected exact grant ID" />
-      <Button Content="Preview exact selected batch" Command="{Binding PreviewBatchCommand}" AutomationProperties.Name="Preview every explicitly selected exact grant" />
+      <Button Content="Refresh" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh permission inventory: exact page and device URI rules" />
+      <Button Content="Next page" Command="{Binding NextCommand}" AutomationProperties.Name="Read next bounded exact grant page" />
+      <Button Content="View selected permission" Command="{Binding InspectCommand}" AutomationProperties.Name="Inspect current selected exact grant ID" />
+      <Button Content="Review selected permissions" Command="{Binding PreviewBatchCommand}" AutomationProperties.Name="Preview every explicitly selected exact grant" />
       </WrapPanel>
     </StackPanel>
     <Grid Grid.Row="2" ColumnDefinitions="350,*" ColumnSpacing="12">
       <controls:ScrollableListBox x:Name="PermissionInventory" ItemsSource="{Binding PermissionRows}" SelectedItem="{Binding SelectedPermission}"
                                  SelectionMode="Multiple" SelectionChanged="OnSelectionChanged"
-                                 AutomationProperties.Name="Permission grants: exact operation grants and URI rules">
+                                 AutomationProperties.Name="Permissions: action permissions and web address rules">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:PermissionGrantRow">
             <StackPanel Margin="4">
@@ -94,106 +94,106 @@
           <ScrollViewer MaxHeight="180">
           <WrapPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Committed event outcome" />
+              <TextBlock Text="Outcome" />
               <ComboBox ItemsSource="{Binding HistoryOutcomeFilters}" SelectedItem="{Binding HistoryOutcomeFilter}"
                         AutomationProperties.Name="Exact grant history committed event outcome filter, Any by default" MinWidth="160" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Committed event initiator" />
+              <TextBlock Text="Started by" />
               <ComboBox ItemsSource="{Binding HistoryInitiatorFilters}" SelectedValue="{Binding HistoryInitiatorFilter}"
                         SelectedValueBinding="{Binding Label}" DisplayMemberBinding="{Binding Label}"
                         AutomationProperties.Name="Exact grant history committed event initiator filter, Any by default" MinWidth="160" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Exact ReasonCode (empty means any)" />
-              <TextBox Text="{Binding HistoryReasonCodeFilter}" PlaceholderText="canonical lowercase reason, or empty"
+              <TextBlock Text="Reason code (optional)" />
+              <TextBox Text="{Binding HistoryReasonCodeFilter}" PlaceholderText="Reason code, or leave empty"
                        AutomationProperties.Name="Exact grant history canonical ReasonCode filter, typing performs no read" MinWidth="220" />
             </StackPanel>
             <Button Content="Clear history filters" Command="{Binding ClearHistoryFiltersCommand}"
                     AutomationProperties.Name="Clear exact history filters and retire rows continuation selection and reviews" />
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Retained envelope state" />
+              <TextBlock Text="Record state" />
               <ComboBox ItemsSource="{Binding HistoryRetentionFilters}" SelectedItem="{Binding HistoryRetentionFilter}"
                         AutomationProperties.Name="Exact grant history retention state filter, Any by default" MinWidth="180" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Committed from UTC (inclusive)" />
-              <TextBox Text="{Binding HistoryCommittedFromUtc}" PlaceholderText="yyyy-MM-ddTHH:mm:ss.fffffff+00:00"
+              <TextBlock Text="Recorded on or after (UTC)" />
+              <TextBox Text="{Binding HistoryCommittedFromUtc}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00"
                        AutomationProperties.Name="Exact grant history committed from canonical UTC inclusive, empty means Any" MinWidth="280" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Committed until UTC (inclusive)" />
-              <TextBox Text="{Binding HistoryCommittedUntilUtc}" PlaceholderText="yyyy-MM-ddTHH:mm:ss.fffffff+00:00"
+              <TextBlock Text="Recorded on or before (UTC)" />
+              <TextBox Text="{Binding HistoryCommittedUntilUtc}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00"
                        AutomationProperties.Name="Exact grant history committed until canonical UTC inclusive, empty means Any" MinWidth="280" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Due from UTC (inclusive)" />
-              <TextBox Text="{Binding HistoryDueFromUtc}" PlaceholderText="yyyy-MM-ddTHH:mm:ss.fffffff+00:00"
+              <TextBlock Text="Due on or after (UTC)" />
+              <TextBox Text="{Binding HistoryDueFromUtc}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00"
                        AutomationProperties.Name="Exact grant history due from canonical UTC inclusive, empty means Any" MinWidth="280" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Due until UTC (inclusive)" />
-              <TextBox Text="{Binding HistoryDueUntilUtc}" PlaceholderText="yyyy-MM-ddTHH:mm:ss.fffffff+00:00"
+              <TextBlock Text="Due on or before (UTC)" />
+              <TextBox Text="{Binding HistoryDueUntilUtc}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00"
                        AutomationProperties.Name="Exact grant history due until canonical UTC inclusive, empty means Any" MinWidth="280" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Exact committed audit correlation ID (empty means Any)" />
-              <TextBox Text="{Binding HistoryAuditCorrelationId}" PlaceholderText="canonical lowercase D GUID, or empty"
+              <TextBlock Text="Audit correlation ID (optional)" />
+              <TextBox Text="{Binding HistoryAuditCorrelationId}" PlaceholderText="ID, or leave empty"
                        AutomationProperties.Name="Exact grant history committed audit correlation ID, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Committed approval metadata" />
+              <TextBlock Text="Approval" />
               <ComboBox ItemsSource="{Binding HistoryApprovalFilters}" SelectedItem="{Binding HistoryApprovalFilter}"
                         AutomationProperties.Name="Exact grant history committed approval metadata choice, Any by default" MinWidth="180" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Exact committed approval ID (required only for Exact)" />
-              <TextBox Text="{Binding HistoryApprovalId}" PlaceholderText="canonical lowercase D GUID; otherwise empty"
+              <TextBlock Text="Approval ID (only for Exact)" />
+              <TextBox Text="{Binding HistoryApprovalId}" PlaceholderText="Approval ID, only when Exact is chosen"
                        AutomationProperties.Name="Exact grant history committed approval ID, required only for Exact metadata choice" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Exact committed request session ID (empty means Any)" />
-              <TextBox Text="{Binding HistorySessionId}" PlaceholderText="canonical lowercase D GUID, or empty"
+              <TextBlock Text="Request session ID (optional)" />
+              <TextBox Text="{Binding HistorySessionId}" PlaceholderText="ID, or leave empty"
                        AutomationProperties.Name="Exact grant history committed request session ID, passive correlation only, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Exact committed request ID (empty means Any)" />
-              <TextBox Text="{Binding HistoryRequestId}" PlaceholderText="canonical lowercase D GUID, or empty"
+              <TextBlock Text="Request ID (optional)" />
+              <TextBox Text="{Binding HistoryRequestId}" PlaceholderText="ID, or leave empty"
                        AutomationProperties.Name="Exact grant history committed request ID, passive correlation only, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Exact committed request task ID (empty means Any)" />
-              <TextBox Text="{Binding HistoryTaskId}" PlaceholderText="canonical lowercase D GUID, or empty"
+              <TextBlock Text="Request task ID (optional)" />
+              <TextBox Text="{Binding HistoryTaskId}" PlaceholderText="ID, or leave empty"
                        AutomationProperties.Name="Exact grant history committed request task ID, passive correlation only, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Other committed changes Min (inclusive)" />
-              <TextBox Text="{Binding HistoryMinimumOtherChanges}" PlaceholderText="nonnegative integer; empty means Any"
+              <TextBlock Text="Other changes: at least" />
+              <TextBox Text="{Binding HistoryMinimumOtherChanges}" PlaceholderText="Whole number, or leave empty"
                        AutomationProperties.Name="Exact grant history other committed changes Min inclusive, empty means Any, typing performs no read" MinWidth="220" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Other committed changes Max (inclusive)" />
-              <TextBox Text="{Binding HistoryMaximumOtherChanges}" PlaceholderText="nonnegative integer; empty means Any"
+              <TextBlock Text="Other changes: at most" />
+              <TextBox Text="{Binding HistoryMaximumOtherChanges}" PlaceholderText="Whole number, or leave empty"
                        AutomationProperties.Name="Exact grant history other committed changes Max inclusive, empty means Any, typing performs no read" MinWidth="220" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Other requested grant references Min (inclusive)" />
-              <TextBox Text="{Binding HistoryMinimumOtherRequestedGrants}" PlaceholderText="nonnegative integer; empty means Any"
+              <TextBlock Text="Other requested permissions: at least" />
+              <TextBox Text="{Binding HistoryMinimumOtherRequestedGrants}" PlaceholderText="Whole number, or leave empty"
                        AutomationProperties.Name="Exact grant history other requested grant references Min inclusive, empty means Any, typing performs no read" MinWidth="220" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="Other requested grant references Max (inclusive)" />
-              <TextBox Text="{Binding HistoryMaximumOtherRequestedGrants}" PlaceholderText="nonnegative integer; empty means Any"
+              <TextBlock Text="Other requested permissions: at most" />
+              <TextBox Text="{Binding HistoryMaximumOtherRequestedGrants}" PlaceholderText="Whole number, or leave empty"
                        AutomationProperties.Name="Exact grant history other requested grant references Max inclusive, empty means Any, typing performs no read" MinWidth="220" />
             </StackPanel>
-            <TextBlock Text="Related-reference counts describe only the checked, committed record. They do not identify related items or prove execution, completeness or permission. Correlation metadata does not select a session or grant permission. Request IDs match only this committed record, not the viewer or original grant proposal. Absent means a checked committed event with no approval ID; it does not mean unknown."
+            <TextBlock Text="These counts describe only this record. They don't identify the related items or prove that anything ran. IDs help you find records but don't select a session or give permission. Absent means the record has no approval ID."
                        TextWrapping="Wrap" MaxWidth="400" />
           </WrapPanel>
           </ScrollViewer>
           <WrapPanel Grid.Row="1">
-            <Button Content="Read history for this exact grant ID" Command="{Binding ReadHistoryCommand}"
+            <Button Content="Show history for this permission" Command="{Binding ReadHistoryCommand}"
                     AutomationProperties.Name="Read passive committed history for this exact inspected grant ID" />
-            <Button Content="Next bounded history page" Command="{Binding NextHistoryCommand}"
+            <Button Content="Next history page" Command="{Binding NextHistoryCommand}"
                     AutomationProperties.Name="Continue the same finite exact grant history snapshot" />
           </WrapPanel>
           <ScrollViewer Grid.Row="2" MaxHeight="120">
@@ -242,12 +242,12 @@
         <Button Content="Cancel file-access removal" Command="{Binding CancelFileAccessRemovalCommand}"
                 AutomationProperties.Name="Cancel the current file-access removal review without changing rules" />
       </WrapPanel>
-      <CheckBox Content="I reviewed the exact displayed ID and revision. Revoke only this active record."
+      <CheckBox Content="I've checked this permission and want to revoke only this one."
                 IsChecked="{Binding Reviewed}" AutomationProperties.Name="Explicit confirmation of the displayed exact approval ID and revision" />
-      <Button Content="Confirm: revoke this exact inspected ID/revision" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />
-      <CheckBox Content="I reviewed EVERY displayed exact batch ID, revision, scope, action and status. Revoke only this complete selected batch."
+      <Button Content="Revoke this permission" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />
+      <CheckBox Content="I've checked every permission listed and want to revoke all of them."
                 IsChecked="{Binding BatchReviewed}" AutomationProperties.Name="Separate explicit confirmation of the complete exact selected batch" />
-      <Button Content="Confirm: revoke entire reviewed exact batch" Command="{Binding RevokeBatchCommand}" AutomationProperties.Name="Atomically revoke only the complete exact reviewed selected batch" />
+      <Button Content="Revoke all listed permissions" Command="{Binding RevokeBatchCommand}" AutomationProperties.Name="Atomically revoke only the complete exact reviewed selected batch" />
     </StackPanel>
     <controls:NamedTextBlock Grid.Row="4" Text="{Binding Message}" AutomationProperties.Name="Exact grant operation status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
   </Grid>

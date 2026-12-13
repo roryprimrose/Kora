@@ -106,7 +106,7 @@ public sealed class SessionRetentionCommandService(
                         + ". Exact ID " + session.Value.ToString("D") + ". "
                         + (previous.Review.Keep
                             ? "Keep this session. Automatic session archiving and deletion will be held while kept. "
-                            : "Use ordinary retention. Automatic archiving or deletion may occur soon, including already-due dates. ")
+                            : "Use normal retention. Automatic archiving or deletion may occur soon, including already-due dates. ")
                         + "Recorded archive due " + LocalTimeDisplay.Format(state.ArchiveDue)
                         + ". Recorded delete due " + LocalTimeDisplay.Format(state.DeleteDue)
                         + ". These dates and the original activity clock stay unchanged. "

@@ -63,7 +63,7 @@ public sealed class WindowsSpeechRateSuggestionReview : IDisposable
             + "Units: Windows native -10 through 10, normal 0, not percent or a common speed scale. "
             + "Scope: shared device-local, my Windows synthesizer only; Kokoro unchanged. "
             + "Nothing has changed. Applies to NEXT eligible Windows speech only; this answer is never synthesized or replayed. "
-            + "Confirm exact setting change separately, or Cancel. Review expires in 60 seconds. The full response on screen remains available."
+            + "Apply setting change separately, or Cancel. Review expires in 60 seconds. The full response on screen remains available."
         : string.Empty;
 
     public static async Task<WindowsSpeechRateSuggestionReview> ReviewAsync(WindowsSpeechRateConfigurationService configuration,

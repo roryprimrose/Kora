@@ -55,7 +55,7 @@ internal sealed partial class EvidenceViewModel
             + (audit.Outcome == SecurityAuditOutcome.Requested
                 ? "The final outcome has not been inspected. Pending or unavailable evidence is not success. " : string.Empty)
             + "Read request outcomes freshly checks this exact session, host request and audit correlation, without the search filters. "
-            + "Inspect related diagnostics separately to follow the recorded connections. Neither read grants permission to run or approve anything.";
+            + "Choose Show related diagnostics separately to follow the recorded connections. Neither read grants permission to run or approve anything.";
     }
 
     private static string SourceDisclosure(EvidenceRecord record) =>

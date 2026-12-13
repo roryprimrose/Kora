@@ -87,7 +87,7 @@ Type **review agent**, or say your current assistant name followed by **review a
 1. Separately choose **Consent to this exact bounded invocation**. One serial local model/tool turn runs under independent per-tool permissions. A real final answer or truthful terminal failure is retained in that exact conversation; inspect it in **Sessions**. Unavailable runtime is not a successful prompt submission.
    In that exact conversation, running work shows host-observed answer generation or the numbered admitted observation being read. These content-free steps are not the agent's private reasoning or a tool success receipt. Review and consent remain in the agent supporting tab; no execution is claimed while awaiting your confirmation.
    Retired execution steps cannot revive progress or provisional answer text; revocation clears already-displayed provisional output even while provider resources are still being joined.
-   **Cancel this running conversation task** targets only the displayed exact request. **Cancelling** means resources are still owned and being joined; only the confirmed terminal reports their release. An ignored cancellation or late provider answer cannot become a retained successful answer. Other conversations are not cancelled.
+   **Stop the running answer** targets only the displayed exact request. **Cancelling** means resources are still owned and being joined; only the confirmed terminal reports their release. An ignored cancellation or late provider answer cannot become a retained successful answer. Other conversations are not cancelled.
 1. **Stop / revoke and join owned execution** (or **agent stop**) closes authority. Privacy/ownership changes or source replacement also invalidate use. Resources remain owned until the actual provider terminates; cancellation does not imply physical completion or rollback ([owner](../src/Kora/AgentRunController.cs)).
 
 Hiding/minimizing the workbench or switching away from this supporting tab clears its complete review and confirmation. A pending review cannot be accepted after return. Already confirmed work instead remains admitted and owned until completion; its late answer stays in the exact original conversation and is not republished into the hidden old review. Independent source/task draft fields remain volatile and require fresh explicit review ([hosted regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AgentWorkbench.cs)).
@@ -422,7 +422,7 @@ file permission ([script file access decision](../Design/Decision_Register.md#sc
 
 Before a script runs, Kora shows it with the programs and websites it could find in the text, each with its current permission. Choose
 **Never**, **Allow once**, **Allow in this session** or **Always allow** for the
-script, or **Cancel run**. Choose **Review exact record** to see the whole script
+script, or **Cancel run**. Choose **Review details** to see the whole script
 before you decide.
 
 While it runs, the first time the script uses a program or website, Kora asks with the same choices:
@@ -459,7 +459,7 @@ restricted session with the permissions described in
 What you see:
 
 1. Kora always shows the script before anything runs: the whole script (choose
-   **Review exact record**), what the model says it's for (labelled as the
+   **Review details**), what the model says it's for (labelled as the
    model's own words), and the programs and websites Kora found
    in it with their current permission. This review appears even when the
    session's permission level is **Approve all**.
@@ -493,7 +493,7 @@ once**, **Kora, approve for session**, **Kora, approve always**, or **Kora, deny
 Kora speaks a short interpretation of the program and website requests it found,
 their risks and the available choices, not the script itself or full paths.
 These checks cannot explain everything the script does. The full script remains
-on screen under **Review exact record** so you can check it before deciding
+on screen under **Review details** so you can check it before deciding
 ([interpretation](../src/Kora.Application/Scripts/ScriptPermissionReview.cs),
 [native review](../src/Kora/NativeQuestionHost.ScriptHost.cs)).
 

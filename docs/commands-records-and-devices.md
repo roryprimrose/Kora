@@ -56,11 +56,11 @@ unbound or unavailable presentation refuses, never falls back to Browse.
 `prepare attachment catalogue selected` instead prepares the exact conversation currently selected in Sessions. Activated voice requires the configured assistant-name prefix and a permitted spoken conversation-name readback.
 No selection or a selection change refuses; names are never matched. It still only prepares the filter, not a search, attachment inspection or catalogue-row Open ([preparation](../src/Kora.Application/ViewModels/MainViewModel.AttachmentCataloguePreparation.cs)).
 
-Open **Sessions**, select the exact Active session, then **Attach text file to this exact Session**. A trusted native picker opens only metadata; review canonical path/native identity, source and host session, bytes/time, fixed limits and local durable retention/copy disclosure. **Confirm: capture and retain this exact file for this Session** is separate persistence consent, not the existing volatile preview confirmation.
+Open **Sessions**, select the exact Active session, then **Attach a text file**. A trusted native picker opens only metadata; review canonical path/native identity, source and host session, bytes/time, fixed limits and local durable retention/copy disclosure. **Confirm: capture and retain this exact file for this Session** is separate persistence consent, not the existing volatile preview confirmation.
 
 One immutable UTF-8 `.txt`/`.md`/`.markdown` file per session; maximum 262,144 original bytes including BOM; sixteen retained files across the private profile; no eviction or silent overwrite. Attach refuses a second file. No typed/voice/model attachment path or confirmation command is delivered.
 
-**Inspect retained attachment / remove Kora copies** reads full inert historical source and same lexical-lines exact citations after restart, including retained Done sessions. Browsing/search never resume a session, renew activity or trigger cleanup. The snapshot does not watch, refresh or re-read the original file.
+**View or remove attachments** reads full inert historical source and same lexical-lines exact citations after restart, including retained Done sessions. Browsing/search never resume a session, renew activity or trigger cleanup. The snapshot does not watch, refresh or re-read the original file.
 
 ### Inspect one retained attachment by exact session address
 
@@ -138,7 +138,7 @@ Listening for that confirmation does not cancel its own memory choice. Changing 
 
 Numbers belong only to that unchanged list: changed selection, window/model ownership, control revision, memory identities/revisions, privacy or speech admission refuse rather than choosing another row. Request `memory list selected` again. Voice requires private speech outside a protected call; forbidden or incomplete readback never authorizes an operation. Existing GUID forms remain unchanged ([snapshot validation](../src/Kora.Application/Memory/MemoryManagementService.cs)).
 
-After creation, list/select the metadata row, **Inspect exact memory**, explicitly accept/reject its exact content/classification, then separately **Admit reviewed revision**. Proposals and reviewed unadmitted bodies remain volatile; no body reaches disk before admission. The 128-identity bound includes durable shells/tombstones and current volatile proposals. Drafts and unadmitted bodies clear on native closure, session/ownership/privacy changes or restart.
+After creation, list/select the metadata row, **View memory**, explicitly accept/reject its exact content/classification, then separately **Turn on this version**. Proposals and reviewed unadmitted bodies remain volatile; no body reaches disk before admission. The 128-identity bound includes durable shells/tombstones and current volatile proposals. Drafts and unadmitted bodies clear on native closure, session/ownership/privacy changes or restart.
 
 After **List selected session memories**, native filters narrow only that frozen exact active-session metadata snapshot: a complete nonempty canonical D memory GUID (case-insensitive, empty for Any), **Scope** (Any, Unknown, Session, DeviceProfile, Project, Source), **Review** (Any, Proposed, Reviewed, Admitted, Rejected) and **Retention** (Any, Pending, Enabled, Disabled, Forgotten). Any is visibly selected initially and after Clear. Filters combine with AND; invalid GUIDs or undefined enum values show no results with Clear recovery guidance. Invalid row metadata invalidates the entire result and requires explicit List refresh. Scope is metadata, not permission or provider authority: non-session kinds and Unknown truthfully match no valid rows in the current session-only inventory. There is no content or classification search. Native list metadata omits classification; the selected-command readback includes classification without inspecting or speaking a value ([content-free capture](../src/Kora.Application/Memory/MemoryManagementService.cs)).
 
@@ -158,9 +158,9 @@ These controls are visual-only; values are not speech, transcript/history, prefe
 
 Open **Settings > Providers > Review pending exact provider handoff**. This original-user local surface consumes only actual pending host-issued offers; production currently shows unavailable/no pending qualified offer. There is no typed/voice/model command that supplies an arbitrary envelope or fabricates an offer.
 
-Select an exact offer and choose **Read complete exact envelope**. The inert complete preview includes session/task/question/offer identities/revisions, destination/model/catalogue revision, typed reason and every evidence item's lineage/disclosure.
+Select an exact offer and choose **Show full details**. The inert complete preview includes session/task/question/offer identities/revisions, destination/model/catalogue revision, typed reason and every evidence item's lineage/disclosure.
 
-**Approve this exact context only**, **Decline**, **Cancel** and **Remove selected evidence** use the existing workflow. Removal retires the old question/offer and requires a fresh complete read; there is no affirmative preselection or inherited approval. Closing/expiry/cancellation/privacy loss never approves.
+**Allow this information**, **Decline**, **Cancel** and **Remove selected evidence** use the existing workflow. Removal retires the old question/offer and requires a fresh complete read; there is no affirmative preselection or inherited approval. Closing/expiry/cancellation/privacy loss never approves.
 
 Review is local and volatile, with no content logging/persistence or copy/export. Context approval does not grant runtime, account or final-request egress authority; LocalOnly defaults and provider choices are unchanged ([handoff presentation](../src/Kora.Application/Dependencies/ModelHandoffPresentation.cs)).
 
@@ -172,7 +172,7 @@ Voice refuses protected calls, model invocations, ambiguous or background-sessio
 
 ## Trusted local events
 
-Native **Sessions > Quiet routine notices for this run** affects Work/Maintenance deliveries and notice rows only, until **Turn routine quiet off**, **Reset routine quiet to Off**, or restart. Default is Off; no choice is saved.
+Native **Sessions > Quiet routine notices for this run** affects Work/Maintenance deliveries and notice rows only, until **Unmute routine notices**, **Reset routine quiet to Off**, or restart. Default is Off; no choice is saved.
 Status separates hidden/omitted counts from `RoutineSuppressedNoReplay` sources; suppressed sources are not Presented and consume no fatigue budget. Clear authorizes future new notices, not a backlog.
 
 Failures, Attention, mandatory output, required questions/approvals and authoritative work/status/citations/recovery remain unchanged. Exact typed/current-name voice commands `quiet routine notices for this run` and `turn routine quiet off` review the selected session and run-wide effect; `confirm notice choice` applies the same-channel choice within sixty seconds, or `cancel notice choice` discards it ([notice command owner](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)).
@@ -183,7 +183,7 @@ The exact event commands below share their existing broker; routine defer cannot
 An already-open **Sessions** selected work surface shows bounded trusted
 local-version queue/question observations and already-verified maintenance
 availability. No window opens, focus changes or speech occurs automatically.
-Native **Review exact event**, **Dismiss exact event**, and **Defer exact event
+Native **Review event**, **Dismiss**, and **Defer exact event
 15 minutes** share the same broker as these exact typed/current-name activated
 commands:
 
@@ -237,7 +237,7 @@ No selection, changed selection/control, stale queue/entry revisions, an out-of-
 `session queue cancellation review selected <number>[,<number>...]` prepares the native cancellation review for a unique subset from that unchanged numbered snapshot. Voice reads back the conversation name and count, never message text. No selection, a changed selection or stale snapshot refuses the whole preparation; names are never matched ([grammar](../src/Kora.Core/Commands/SessionQueueCancellationReviewCommand.cs), [selected preparation](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
 
 `session queue cancellation review <session-id> <task-id>[,<task-id>...]` prepares the existing private native review of an explicit bounded pending subset.
-It does not commit cancellation; inspect the complete original records and separately confirm **Cancel these pending entries only**.
+It does not commit cancellation; inspect the complete original records and separately confirm **Cancel these requests**.
 Missing, stale, previous-run or otherwise ineligible records refuse the whole request without selecting replacements ([preparation](../src/Kora.Application/Hosting/SessionWorkspaceService.QueueCancellationPreparation.cs), [native cancellation](../src/Kora/SessionsViewModel.QueueCancellation.cs)).
 
 Say the configured assistant name followed by `session queue cancellation confirm` or `session queue cancellation discard` to answer the current review, whether prepared by voice or clicking. Before voice confirmation, Kora reads back the conversation name, count and effect, without message text ([voice review](../src/Kora.Application/ViewModels/MainViewModel.QueueCancellationPreparation.cs)).
@@ -251,7 +251,7 @@ Native cancellation-review opening preserves the original session's unsent input
 
 ## Clear one ordinary conversation's pending work
 
-Use the exact original-user commands below, or the native **Clear queue - review all pending** control in the addressed Active conversation. This completes pending-only cancellation, not Stop All or diagnostic scheduling ([host operation](../src/Kora.Application/Hosting/SessionConversationService.PendingClear.cs)).
+Use the exact original-user commands below, or the native **Clear waiting requests...** control in the addressed Active conversation. This completes pending-only cancellation, not Stop All or diagnostic scheduling ([host operation](../src/Kora.Application/Hosting/SessionConversationService.PendingClear.cs)).
 
 ```text
 session pending clear <session-id>
@@ -261,7 +261,7 @@ session pending cancel <session-id> <review-id>
 
 Review shows ALL current never-dispatched identities, positions, count, original expiry and impact without original bodies. Inspect an original separately through conversation history if needed. Confirm **clear pending only** once, or cancel the review without effects. Running/already-dispatching work, other conversations, unsent input and retained history remain ([native controls](../src/Kora/PendingConversationPanel.axaml)).
 
-Activated voice requires the current assistant-name prefix. The displayed native **Confirm clear pending only** button preserves an activated review's original channel/source. A fresh activation that retires the original generation cannot confirm its old review; review again instead. Changed input, privacy, ownership, call policy, lane or expiry is never renewed by confirmation ([source-bound route](../src/Kora.Application/ViewModels/MainViewModel.PendingClear.cs)).
+Activated voice requires the current assistant-name prefix. The displayed native **Clear waiting requests** button preserves an activated review's original channel/source. A fresh activation that retires the original generation cannot confirm its old review; review again instead. Changed input, privacy, ownership, call policy, lane or expiry is never renewed by confirmation ([source-bound route](../src/Kora.Application/ViewModels/MainViewModel.PendingClear.cs)).
 
 Read the actual per-entry cancelled/changed/unconfirmed outcomes and remaining host-lane metadata. Unconfirmed does not mean cancelled, no effect, rollback or permission to replay. Existing manual/failure/uncertainty holds are not released. Public diagnostic `queue clear`, pause/resume and requeue remain denied, including hand-built requests ([command guard](../src/Kora.Application/Hosting/SessionWorkspaceService.Commands.cs)).
 

@@ -12,7 +12,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class TrayRecoveryTests
 {
     private static readonly string[] NavigationLabels =
-        ["Submitted activity", "New request", "Sessions", "Kora Customizations", "Evidence & diagnostics"];
+        ["Work in progress", "New request", "Sessions", "Kora Customizations", "Diagnostics"];
 
     [Fact]
     public Task TrayShowsTenRootRowsAndOnlyAHelpSubmenu() => HeadlessSession.RunAsync(async () =>
@@ -26,25 +26,25 @@ public sealed class TrayRecoveryTests
         void Open(string label) { opened.Add(label); navigations[label].SetResult(); }
         fixture.Main.WindowActionRequested += (_, action) =>
         {
-            if (action == WindowAction.Show) { Open("Submitted activity"); }
+            if (action == WindowAction.Show) { Open("Work in progress"); }
         };
         var selection = fixture.Main.SelectedMicrophone;
         using var tray = new SystemTrayController(fixture.Main, NullLogger<SystemTrayController>.Instance,
-            inspectEvidence: () => Open("Evidence & diagnostics"), inspectSessions: () => Open("Sessions"),
+            inspectEvidence: () => Open("Diagnostics"), inspectSessions: () => Open("Sessions"),
             newRequest: () => Open("New request"),
             manageCustomizations: () => Open("Kora Customizations"));
         var icon = TrayIcon.GetIcons(Avalonia.Application.Current!)!.Single();
         var menu = icon.Menu!;
         var roots = menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
         roots.Select(item => item.Header).Should().Equal(
-            fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "Submitted activity", "New request", "Sessions", "Kora Customizations",
+            fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "Work in progress", "New request", "Sessions", "Kora Customizations",
             "Disable listening", "Settings", "Help", "Exit Kora");
         menu.Items.OfType<NativeMenuItemSeparator>().Should().HaveCount(3);
         roots[0].IsEnabled.Should().BeTrue();
         roots.Where(item => item.Menu is not null).Select(item => item.Header).Should().Equal("Help");
         var help = roots.Single(item => string.Equals(item.Header, "Help", StringComparison.Ordinal)).Menu!;
         help.Items.Cast<NativeMenuItem>().Select(item => item.Header).Should().Equal(
-            "Documentation", "Evidence & diagnostics");
+            "Documentation", "Diagnostics");
         foreach (var item in roots.Concat(help.Items.Cast<NativeMenuItem>()))
         {
             item.Header.Should().NotContain("...").And.NotContain("\u2026");
@@ -122,7 +122,7 @@ public sealed class TrayRecoveryTests
         using var tray = new SystemTrayController(fixture.Main, NullLogger<SystemTrayController>.Instance);
         var menu = TrayIcon.GetIcons(Avalonia.Application.Current!)!.Single().Menu!;
         var roots = menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
-        roots.Select(item => item.Header).Should().Equal(fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "Submitted activity",
+        roots.Select(item => item.Header).Should().Equal(fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "Work in progress",
             "Disable listening", "Settings", "Help", "Exit Kora");
         roots[0].IsEnabled.Should().BeTrue();
         fixture.Main.HasVoiceConsent.Should().BeFalse();

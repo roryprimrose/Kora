@@ -88,7 +88,7 @@ Changed/unavailable sources require a new explicit read, not an automatic retry 
 Switching conversations preserves each session's unsent text and memory-only reading position, but does not read history automatically. Explicitly read the original page again to restore its matching message/revision. If that anchor is no longer admitted, the reader says so instead of choosing another message.
 Reading does not submit work, mark answers reviewed or save a draft; privacy/ownership retirement clears volatile state ([reading regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ReadingPosition.cs), [unsent state](../src/Kora/SessionsViewModel.Unsent.cs)).
 
-The separately confirmed completion retains its own **Show clarification exchange** and **Context submitted for this answer** actions. These inspect only that exact retained turn without replacing the earlier page or changing unsent input. Reopening its context Details remains metadata-only; it does not substitute the answer body.
+The separately confirmed completion retains its own **Show clarification exchange** and **What Kora used for this answer** actions. These inspect only that exact retained turn without replacing the earlier page or changing unsent input. Reopening its context Details remains metadata-only; it does not substitute the answer body.
 
 ## Read a turn's retained clarification exchange
 
@@ -122,7 +122,7 @@ Existing voice dictation, history reads, Details and original-USER reuse remain 
 
 ## Select and inspect
 
-1. Select the exact **Active** session. Choose **Read exact conversation** and
+1. Select the exact **Active** session. Choose **Load conversation** and
    explicitly **List** its admitted session memories first.
 2. Choose **Review history, instruction and session memory together**. The new
    private window offers only the already observed whole USER/ASSISTANT messages,
@@ -224,7 +224,7 @@ until a late or cancellation-ignoring provider actually becomes quiescent.
 
 ## Inspect context submitted for the exact mixed answer
 
-After a genuine ASSISTANT completion, explicitly read the conversation and choose **Context submitted for this answer** under that exact answer. The existing native inspector shows the complete original order: earlier USER/ASSISTANT messages, one selected owned INSTRUCTION, then selected SESSION memories. It does not show source bodies or private names/paths
+After a genuine ASSISTANT completion, explicitly read the conversation and choose **What Kora used for this answer** under that exact answer. The existing native inspector shows the complete original order: earlier USER/ASSISTANT messages, one selected owned INSTRUCTION, then selected SESSION memories. It does not show source bodies or private names/paths
 ([native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SubmittedContext.cs)).
 
 This records the canonical bytes handed to the admitted local adapter, not provider delivery, processing or reasoning. Instruction current availability is always **Unknown**: no instruction file, catalogue or body is read. Complete original capture does not mean all current sources are retained or usable; history and memory availability are separate metadata-only observations

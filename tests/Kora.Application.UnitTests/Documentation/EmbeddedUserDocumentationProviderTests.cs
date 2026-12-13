@@ -23,8 +23,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
         guide.Should().Contain("## Review expired local text as a new ordinary request")
             .And.Contain("## Answers not marked reviewed")
-            .And.Contain("**Confirm one NEW ordinary LOCAL request**")
-            .And.Contain("**Mark this answer reviewed**")
+            .And.Contain("**Send as new request (on this device)**")
+            .And.Contain("**Mark reviewed**")
             .And.Contain("Opening, rendering, polling, browsing and paging never mark anything automatically")
             .And.Contain("does not Resume a Done conversation, renew retention, send model input, change grants, dispatch work");
     }
@@ -39,8 +39,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("validation does not restart the clock")
             .And.Contain("historical source attribution separate from its fresh native initiator")
             .And.Contain("Reusing an expired request's saved text stays a native fresh-request review; replaying expired text by voice is intentionally unavailable.")
-            .And.Contain("**Release manual dispatch hold**")
-            .And.Contain("**Resume held dispatch**")
+            .And.Contain("**Resume sending**")
+            .And.Contain("**Resume after a problem**")
             .And.Contain("cannot clear either hold or renew old authority")
             .And.Contain("cannot be combined with a one-task output choice")
             .And.Contain("pending-only clear neither renews nor replays it");
@@ -150,13 +150,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
         {
             guide.Should().Contain(descriptor.Id);
         }
-        guide.Should().Contain("**Inspect setting suggestions...**").And.Contain("**Confirm exact setting change**")
+        guide.Should().Contain("**Inspect setting suggestions...**").And.Contain("**Apply setting change**")
             .And.Contain("**Cancel setting review**").And.Contain("both").And.Contain("desired/effective")
             .And.Contain("Only one native setting review").And.Contain("original local UI request")
             .And.Contain("Unconfirmed").And.Contain("not success or rollback")
             .And.Contain("No new static setting aliases").And.Contain("Unqualified/unavailable models remain unavailable");
         guide.Should().Contain("2-8").And.Contain("3072 UTF-16").And.Contain("LF")
-            .And.Contain("**Review this one chosen setting**").And.Contain("initially unselected")
+            .And.Contain("**Review this setting change**").And.Contain("initially unselected")
             .And.Contain("inspect the same original answer again").And.Contain("independent");
         guide.Should().Contain("review response timeout suggestion").And.Contain("confirm response timeout change")
             .And.Contain("cancel response timeout review").And.Contain("not a provider/request deadline")
@@ -354,7 +354,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
         var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("Create empty Active session").And.Contain("Rename selected ID")
+        windows.Should().Contain("Create session").And.Contain("Rename selected session")
             .And.Contain("120 Unicode scalars / 480 UTF-8 bytes").And.Contain("Duplicate names")
             .And.Contain("metadata revision").And.Contain("no execution task")
             .And.Contain("v1-to-v2").And.Contain("v3 task consolidation").And.Contain("meaningful activity")

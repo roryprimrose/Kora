@@ -167,8 +167,8 @@ evidence, not success or proof that work is still running. Select an event to
 read its exact outcome/reason and retention state. Missing or unavailable
 evidence is not replaced with another request.
 
-**Inspect related diagnostics** separately reads the selected activity in the
-original session. Select its span, then **Open selected segment** to follow a
+**Show related diagnostics** separately reads the selected activity in the
+original session. Select its span, then **Open selected record** to follow a
 recorded parent or explicit causal link. Missing/foreign segments stay
 unavailable; expired-but-present evidence is labelled. Diagnostic correlation
 never becomes audit, approval or execution authority. Legacy uncorrelated
@@ -494,7 +494,7 @@ projection is not that authority. Unknown/live work and unresolved questions
 remain blockers. Each transition advances generation, invalidates old scoped
 authority, preserves independent Perpetual records and replays nothing.
 No automatic archive, deletion, retention or export is added.
-Native **Create empty Active session** and **Rename selected ID** store bounded
+Native **Create session** and **Rename selected session** store bounded
 intentional private names in the existing interaction partition. Names never
 enter activity tags/names, diagnostic messages or raw audit envelopes; required
 typed audit commits retain exact identity/revision and a content digest.
@@ -641,14 +641,14 @@ Preparation retires the old page, selection/details, Find, actions and continuat
 and cancels pending pages. It does not read, scan, count or run maintenance.
 Exact native value/focus acknowledgment is required; stale/unavailable admission
 does not fall back to another source or an unfiltered/latest query.
-Choose **Search / refresh** separately to run the existing bounded retained reader.
+Choose **Search** separately to run the existing bounded retained reader.
 Trace text is untrusted correlation only: it is never session selection or
 identity/ownership/permission/approval/authority, cannot set activity context or
 baggage, and cannot promote ordinary logs to the dedicated AuthorityAudit path.
 No source capture, model/provider/network, copy/export/persistence or session
 activity renewal is added.
 
-**Tray > Help > Evidence & diagnostics** opens a native read-only inspector for actual
+**Tray > Help > Diagnostics** opens a native read-only inspector for actual
 SQLite diagnostic, typed audit, completed span and explicit link records.
 **DailyLog** additionally inspects existing daily diagnostic JSON independently;
 **All** still selects SQLite only and does not count mirrored file copies.
@@ -668,7 +668,7 @@ success. Restore original access/source availability and explicitly search
 again. Expired/evicted/malformed/foreign/tampered cursors never silently restart
 or renew expiry; appends/new days do not widen either captured half.
 Choose a source, optionally enter safe text or session/task/trace correlation
-filters, then select **Search / refresh**. **Next page** continues that exact
+filters, then select **Search**. **Next page** continues that exact
 snapshot; later records do not silently extend it. Each page includes stable
 `kora-evidence` citations and at most 50 records / 64 KiB of serialized output,
 including metadata. A record too large for one page is explicitly marked
@@ -742,7 +742,7 @@ explicit error with recovery, not a misleading empty success. **Clear advanced
 filters** resets all optional fields and typed choices to unset without a read.
 Malformed identifiers/times, reversed ranges and undefined choices do not
 default or fall back. Editing any filter clears results, selection and Next,
-cancels an in-flight read and requires a fresh **Search / refresh**; old/late
+cancels an in-flight read and requires a fresh **Search**; old/late
 results cannot return. Next continues the exact immutable query. These rules
 are exercised by [native typed-filter and real-reader tests](../tests/Kora.Windows.IntegrationTests/EvidenceAdvancedFilterTests.cs)
 and [signed-cursor tests](../tests/Kora.Application.UnitTests/Diagnostics/DurableEvidenceQueryTests.cs).
@@ -769,8 +769,8 @@ Event ID supports All/Log/Audit/DailyLog/CombinedLog; action ID supports All/Aud
 Unsupported combinations use explicit recovery before reading; unchanged direct query text rules, scan budgets and 50-record/64-KiB bounds remain enforced
 ([query admission](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs), [compatibility/cursor tests](../tests/Kora.Application.UnitTests/Diagnostics/DurableEvidenceQueryTests.cs), [native/real-reader tests](../tests/Kora.Windows.IntegrationTests/EvidenceAdvancedFilterTests.cs)).
 
-Select a record to inspect parent/link status; **Read selected trace** shows
-its retained correlated records and **Open selected segment** follows an
+Select a record to inspect parent/link status; **View related records** shows
+its retained correlated records and **Open selected record** follows an
 available cited span. Session/task IDs and traces are filters, not permission.
 `ExpiredButPresent` means a due record remains readable, not that it was
 deleted. `MissingOrRemoved` cannot distinguish an unrecorded segment from

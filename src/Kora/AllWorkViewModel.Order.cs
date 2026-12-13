@@ -24,10 +24,9 @@ internal sealed partial class AllWorkViewModel
         new(SessionWorkOverviewPageOrder.SessionNameDescending, "Session name descending (Ordinal; unnamed last)")
     ];
 
-    public const string OrderScope = "Order this loaded page only; no global ordering, totals or completeness. "
-        + "Observed is a presentation category, not ready, allowed, succeeded, healthy, all-clear or currentness; "
-        + "it grants no navigation authority, selection or permission. Changing or clearing order performs no read "
-        + "and retires exact selection and queued navigation; filters and raw Next are unchanged.";
+    public const string OrderScope =     "Sorts only the results on this page, not all your work. "
+            + "\"Observed\" only groups rows; it doesn't mean the work is ready, allowed or finished. "
+            + "Changing the sort clears your selection but doesn't search again or change your filters.";
 
     public SessionWorkOverviewPageOrder Order
     {

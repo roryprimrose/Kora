@@ -14,7 +14,7 @@ public sealed class AssistantSearchDocumentationTests
             .Replace("\r\n", "\n", StringComparison.Ordinal);
         guide.Should().Contain("## Find a message across conversations")
             .And.Contain("**Search conversation content**")
-            .And.Contain("**Open exact selected message**")
+            .And.Contain("**Open message**")
             .And.Contain("scrolls/focuses")
             .And.Contain("never substitutes the current last message")
             .And.Contain("an empty\npage can still have Next")
@@ -36,9 +36,9 @@ public sealed class AssistantSearchDocumentationTests
         var windows = pages.Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown;
         windows.Should().Contain("## Search retained assistant answers")
             .And.Contain("complete inert saved answer separately from USER and HOST")
-            .And.Contain("Details - exact original USER / separate HOST")
-            .And.Contain("Cancel conversation search")
-            .And.Contain("Clear private conversation search")
+            .And.Contain("**Details**")
+            .And.Contain("**Stop search**")
+            .And.Contain("**Clear search**")
             .And.Contain("never resumes work or renews retention");
     }
 }

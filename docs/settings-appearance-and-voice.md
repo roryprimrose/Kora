@@ -351,7 +351,7 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 
 **Listen for "Kora"** turns the wake word on or off. Turning it on downloads about 12 MB of speech data the first time, then switches speech input with the same checks as a typed `settings.speech-audio.input.components` change; a refused switch leaves the setting off and says why. **Remove downloaded speech data** in its actions menu deletes the data while the setting is off ([complete interaction](voice-and-audio.md#wake-word)).
 
-**Local speech setup comparison** is separate from profile switching and the no-transcription microphone test. Review an inert phrase and microphone use, explicitly test exact offered installed profiles, inspect bounded memory-only results, or cancel and join cleanup. It leaves settings and listening unchanged. No production comparison profiles are offered yet; review reports unavailable without capture or downloads ([complete interaction and current limits](voice-and-audio.md#local-speech-setup-comparison)).
+**Compare speech recognition setups** is separate from profile switching and the no-transcription microphone test. Review an inert phrase and microphone use, explicitly test exact offered installed profiles, inspect bounded memory-only results, or cancel and join cleanup. It leaves settings and listening unchanged. No production comparison profiles are offered yet; review reports unavailable without capture or downloads ([complete interaction and current limits](voice-and-audio.md#local-speech-setup-comparison)).
 
 ### Microphone
 
@@ -457,7 +457,7 @@ desired/effective percent, saved/default provenance, proposed percent, shared
 device-local scope and zero-synthesis implications. Review writes nothing and
 never synthesizes or replays the answer.
 
-Choose **Confirm exact setting change** separately within 60 seconds, or
+Choose **Apply setting change** separately within 60 seconds, or
 **Cancel setting review**. Typed/current-name activated routes are
 **review volume suggestion**, **confirm volume change**, **cancel volume review**;
 they use only the exact successful session-submission receipt, never a guessed
@@ -518,7 +518,7 @@ Choose **Review setting suggestion...** on that exact retained answer in
 Sessions or the compact conversation. Review the complete **current** and
 **proposed** sentence/word pair, saved/default provenance, unchanged companion,
 shared device-local scope and next-ordinary-speech timing. Then separately choose
-**Confirm exact setting change**, or **Cancel setting review**.
+**Apply setting change**, or **Cancel setting review**.
 Only the two existing caps are admitted; provider, installed voice and other
 settings are not suggestions for this operation.
 

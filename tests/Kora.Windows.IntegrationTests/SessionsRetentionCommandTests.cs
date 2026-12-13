@@ -49,7 +49,7 @@ public sealed class SessionsRetentionCommandTests
                     live().Should().BeTrue();
                     fixture.Count("security_audit_events").Should().Be(audits);
                     text.Should().Contain(id.Value.ToString("D"))
-                        .And.Contain(keep ? "Keep this session" : "Use ordinary retention");
+                        .And.Contain(keep ? "Keep this session" : "Use normal retention");
                     if (!speechAllowed) { throw new InvalidOperationException("Speech policy refused exact playback."); }
                     return Task.CompletedTask;
                 });

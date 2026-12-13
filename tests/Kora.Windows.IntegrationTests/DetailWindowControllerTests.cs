@@ -437,12 +437,16 @@ public sealed partial class DetailWindowControllerTests
     {
         public List<string> Writes { get; } = [];
         public List<string?> HtmlWrites { get; } = [];
+        public List<string?> MarkdownWrites { get; } = [];
         public bool Fail { get; set; }
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment)
+        public bool FailEncoding { get; set; }
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource)
         {
             if (Fail) { throw new InvalidOperationException("fake platform failure"); }
+            if (FailEncoding) { throw new System.Text.EncoderFallbackException("fake encoding failure"); }
             Writes.Add(source);
             HtmlWrites.Add(htmlFragment);
+            MarkdownWrites.Add(markdownSource);
             return Task.CompletedTask;
         }
     }

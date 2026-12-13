@@ -1464,7 +1464,7 @@ The existing native Copy action adds Windows HTML Clipboard Format only for an a
 
 The [serializer](../src/Kora/NativeDetailRenderer.Clipboard.cs) consumes the same bounded validated Markdig tree as native rendering, not another parse or renderer DOM. It preserves supported headings, emphasis, lists, quotations, code and independently available tables. Destinations remain encoded inert visible text, not active links or resource attributes. There are no images, styles, external assets or renderer-profile enablement.
 
-**Copy all** now follows the active view for independently copy-authorized native Markdown: the complete validated semantic text in reading order plus inert HTML from the same document. It includes headings, list markers, code, all header-labelled table cells and visible link destinations, independent of viewport, wrapping or Find ([routing regressions](../tests/Kora.Windows.IntegrationTests/DetailWindowControllerTests.RichCopy.cs)).
+**Copy all** now follows the active view for independently copy-authorized native Markdown: the complete validated semantic text in reading order plus inert HTML from the same document. It includes headings, list markers, code, all header-labelled table cells and visible link destinations, independent of viewport, wrapping or Find. The same clipboard update also includes the complete original admitted Markdown as registered `text/markdown` bytes under the v1 contract below; compatible editors can use it without changing ordinary text/HTML pasting ([routing regressions](../tests/Kora.Windows.IntegrationTests/DetailWindowControllerTests.RichCopy.cs)).
 
 The separate **Copy source** always copies every original admitted character, tab and line break as Unicode plain text only, without changing the active view. Copy all in source/plain-text mode or unsupported/unavailable renderer fallback also remains exact plain text ([native embedded-document interaction](../tests/Kora.Windows.IntegrationTests/DetailCopyNativeTests.cs)).
 
@@ -1472,9 +1472,9 @@ The separate **Copy source** always copies every original admitted character, ta
 
 The existing item/revision/generation, access, privacy and disclosure checks still own selection admission. Empty, stale, revoked, unauthorized or split-Unicode selections perform no transfer. Mapping mismatch or a failed rich write reports failure without retry or plain-only success; selection and immutable source are unchanged ([range regressions](../tests/Kora.Windows.IntegrationTests/NativeClipboardSelectionTests.cs), [controller regressions](../tests/Kora.Windows.IntegrationTests/DetailWindowControllerTests.RichCopy.cs), [native keyboard/button transfer](../tests/Kora.Windows.IntegrationTests/DetailCopyNativeTests.cs)).
 
-The [native adapter](../src/Kora/NativeDetailClipboard.cs) publishes plain text and optional UTF-8 HTML with byte-accurate fragment boundaries as one clipboard transfer. It never reads, clears, flushes or retries a failed rich write as a plain-only success. Existing explicit error notification and content-free logging remain; no persistence/schema/audit change is introduced ([adapter regressions](../tests/Kora.Windows.IntegrationTests/NativeDetailClipboardTests.cs)).
+The [native adapter](../src/Kora/NativeDetailClipboard.cs) publishes plain text, optional UTF-8 HTML with byte-accurate fragment boundaries and the admitted original Markdown companion as one clipboard transfer. Strict encoding completes before transfer allocation; malformed Unicode fails without replacing the clipboard. It never reads, clears, flushes or retries a failed rich write as a plain-only success. Existing explicit error notification and content-free logging remain; no persistence/schema/audit change is introduced ([adapter regressions](../tests/Kora.Windows.IntegrationTests/NativeDetailClipboardTests.cs)).
 
-This is bounded implementation evidence, not installed paste-consumer/accessibility or provider qualification. Registered Markdown, rich static HTML/source styling, rich selections outside this bounded native Markdown subset and the broader target representation/interaction contract below remain undelivered; no renderer/profile, new content scope or clipboard authority is enabled.
+This is bounded implementation evidence, not installed paste-consumer/accessibility or provider qualification. Rich static HTML/source styling, rich selections outside this bounded native Markdown subset and the broader target representation/interaction contract below remain undelivered; no renderer/profile, new content scope or clipboard authority is enabled.
 
 #### Target clipboard contract
 
@@ -1497,9 +1497,14 @@ The copied representation follows the active view:
   lists, tables, links, quotes, code blocks, and safe syntax styling without
   active content, hidden text, Kora chrome, approval controls, or renderer
   diagnostics.
-- Rendered Markdown may additionally include the original admitted Markdown in
-  a versioned registered `text/markdown` clipboard format. This is source data,
-  not trusted HTML. Static HTML never invents Markdown.
+- Rendered Markdown **Copy all** additionally includes the complete original
+  admitted Markdown in the registered `text/markdown` clipboard format.
+  Contract v1 is strict UTF-8 bytes without a BOM, terminator or wrapper;
+  original characters, tabs and line endings are unchanged. This is source data,
+  not trusted HTML or execution authority. It is emitted with semantic plain
+  text and sanitized HTML as one logical update from the same admitted revision.
+  Selection, exact-source/source fallback and static HTML never add this format.
+  No Markdown is reconstructed from rendered text.
 - Source, script, configuration, manifest, diff, and plain-text views copy the
   complete original admitted text as Unicode plain text. A code/source viewer
   may also include a sanitized HTML fragment preserving supported syntax and

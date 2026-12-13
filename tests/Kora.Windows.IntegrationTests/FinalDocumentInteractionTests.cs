@@ -520,7 +520,7 @@ public sealed partial class FinalDocumentInteractionTests
     }
     private sealed class DeniedClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource) =>
             throw new InvalidOperationException("Final documents have no clipboard authority.");
     }
     private sealed class Launcher : IExternalBrowserLauncher

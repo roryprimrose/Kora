@@ -53,6 +53,7 @@ public sealed partial class DetailWindowControllerTests
             "Heading", "Strong and emphasis with code & text.", "> Quote", "3. Third", "4. Fourth",
             "- Bullet", "—", "<script>inert & exact</script>"));
         f.Clipboard.Writes.Single().Should().Be(state.ActiveText).And.NotBe(markdown);
+        f.Clipboard.MarkdownWrites.Should().ContainSingle().Which.Should().Be(markdown);
         var html = f.Clipboard.HtmlWrites.Should().ContainSingle().Which;
         html.Should().Contain("<h1>Heading</h1>")
             .And.Contain("<strong>Strong</strong>").And.Contain("<em>emphasis</em>")
@@ -62,7 +63,7 @@ public sealed partial class DetailWindowControllerTests
             .And.Contain("<pre><code>&lt;script&gt;inert &amp; exact&lt;/script&gt;");
         html.Should().NotContain("<script>").And.NotContain("SHA-256").And.NotContain("Origin:")
             .And.NotContain("match").And.NotContain("Immutable embedded");
-        state.Status.Should().Contain("sanitized HTML");
+        state.Status.Should().Contain("sanitized HTML").And.Contain("Original Markdown included");
         state.MatchStart.Should().Be(0);
     }
 
@@ -77,6 +78,7 @@ public sealed partial class DetailWindowControllerTests
         await f.Controller.CopyAsync(state.Reference, state.Generation, false, start, 11);
         f.Clipboard.Writes.Should().ContainSingle().Which.Should().Be("<img src=x>");
         f.Clipboard.HtmlWrites.Should().ContainSingle().Which.Should().Be("<p><code>&lt;img src=x&gt;</code></p>");
+        f.Clipboard.MarkdownWrites.Should().ContainSingle().Which.Should().BeNull();
         await f.Controller.CopyAsync(state.Reference, state.Generation, false, -1, 3);
         f.Clipboard.Writes.Should().ContainSingle();
         state.Status.Should().Contain("blocked");
@@ -144,6 +146,7 @@ public sealed partial class DetailWindowControllerTests
         await f.Controller.CopyAsync(state.Reference, state.Generation, true);
         f.Clipboard.Writes.Should().ContainSingle().Which.Should().Be(markdown);
         f.Clipboard.HtmlWrites.Should().ContainSingle().Which.Should().BeNull();
+        f.Clipboard.MarkdownWrites.Should().ContainSingle().Which.Should().BeNull();
     }
 
     [Theory]
@@ -209,15 +212,19 @@ public sealed partial class DetailWindowControllerTests
         await f.Controller.CopyAsync(state.Reference, state.Generation, true);
         f.Clipboard.Writes.Should().ContainSingle().Which.Should().Be("Private" + Environment.NewLine + Environment.NewLine + "exact source");
         f.Clipboard.HtmlWrites.Should().ContainSingle().Which.Should().Be("<h1>Private</h1><p>exact source</p>");
+        f.Clipboard.MarkdownWrites.Should().ContainSingle().Which.Should().Be(content.Source);
         admitted = false;
         await f.Controller.CopyAsync(state.Reference, state.Generation, true);
         f.Clipboard.Writes.Should().ContainSingle();
         f.Clipboard.HtmlWrites.Should().ContainSingle();
+        f.Clipboard.MarkdownWrites.Should().ContainSingle();
         state.Status.Should().Contain("blocked");
     }
 
-    [Fact]
-    public async Task RichProjectionNeverAuthorizesCurrentResponseCopyAndFailedWriteRetainsSelection()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RichProjectionNeverAuthorizesCurrentResponseCopyAndFailedWriteRetainsSelection(bool encodingFailure)
     {
         using var f = new Fixture(checklistsAvailable: true);
         var request = HostRequest.Create(RequestOrigin.LocalUi);
@@ -233,13 +240,15 @@ public sealed partial class DetailWindowControllerTests
             representation: DetailCopyRepresentation.ExactSource);
         f.Clipboard.Writes.Should().BeEmpty();
         f.Clipboard.HtmlWrites.Should().BeEmpty();
+        f.Clipboard.MarkdownWrites.Should().BeEmpty();
         denied.Status.Should().Contain("no clipboard authority");
         f.Controller.OpenEmbeddedPage(f.Documents.GetStartPage(), null);
         var state = f.Views[1].State;
         state.Search("Guide").Should().BeTrue();
         await f.Controller.CopyAsync(state.Reference, state.Generation, false);
         var previousHtml = f.Clipboard.HtmlWrites.Single();
-        f.Clipboard.Fail = true;
+        f.Clipboard.Fail = !encodingFailure;
+        f.Clipboard.FailEncoding = encodingFailure;
         await f.Controller.CopyAsync(state.Reference, state.Generation, false);
         state.Status.Should().Contain("failed").And.NotContain("copied");
         state.MatchStart.Should().Be(0);
@@ -268,6 +277,7 @@ public sealed partial class DetailWindowControllerTests
             representation: DetailCopyRepresentation.ExactSource);
         f.Clipboard.Writes.Should().ContainSingle().Which.Should().Be(markdown);
         f.Clipboard.HtmlWrites.Should().ContainSingle().Which.Should().BeNull();
+        f.Clipboard.MarkdownWrites.Should().ContainSingle().Which.Should().BeNull();
         state.Status.Should().StartWith("Exact source copied");
         (state.IsSource, state.ActiveText, state.Generation, state.MatchStart).Should().Be(previous);
     }

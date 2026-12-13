@@ -499,7 +499,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
 
     private sealed class DeniedDetailClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource) =>
             throw new InvalidOperationException("Native UX fixture cannot copy to the shared clipboard.");
     }
 }

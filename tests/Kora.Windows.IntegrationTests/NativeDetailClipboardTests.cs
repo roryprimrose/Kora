@@ -8,6 +8,23 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed class NativeDetailClipboardTests
 {
+    [Fact]
+    public async Task RenderedMarkdownPublishesExactUtf8SourceWithSemanticTextAndHtmlInOneItem()
+    {
+        const string markdown = "# Original e\u0301 \U0001f600\r\n\r\n**bold**\n\n```text\n\tone\r\n\ttwo\n```\r\n";
+        const string plain = "Original e\u0301 \U0001f600\n\nbold\n\n\tone\r\n\ttwo";
+        using var clipboard = new Clipboard();
+        await NativeDetailClipboard.WriteDataAsync(clipboard.SetDataAsync, plain, "<h1>Original</h1><p><strong>bold</strong></p>", markdown);
+        clipboard.Writes.Should().Be(1);
+        var transfer = clipboard.Current.Should().BeOfType<DataTransfer>().Subject;
+        transfer.Items.Should().ContainSingle();
+        transfer.Formats.Should().BeEquivalentTo<DataFormat>([DataFormat.Text, NativeDetailClipboard.HtmlFormat,
+            NativeDetailClipboard.MarkdownFormat]);
+        transfer.TryGetText().Should().Be(plain);
+        NativeDetailClipboard.MarkdownFormat.Identifier.Should().Be("text/markdown");
+        transfer.TryGetValue(NativeDetailClipboard.MarkdownFormat).Should().Equal(new UTF8Encoding(false, true).GetBytes(markdown));
+    }
+
     [Theory]
     [InlineData("<h1>Heading</h1><p>\u00e9 \U0001f600 &amp; text</p>")]
     [InlineData(null)]
@@ -49,13 +66,25 @@ public sealed class NativeDetailClipboardTests
     }
 
     [Fact]
+    public async Task InvalidMarkdownEncodingDoesNotWriteOrReplaceThePreviousClipboard()
+    {
+        using var clipboard = new Clipboard();
+        await NativeDetailClipboard.WriteDataAsync(clipboard.SetDataAsync, "previous exact source", null);
+        var previous = clipboard.Current;
+        var write = () => NativeDetailClipboard.WriteDataAsync(clipboard.SetDataAsync, "semantic text", "<p>text</p>", "\ud800");
+        await write.Should().ThrowAsync<EncoderFallbackException>();
+        clipboard.Writes.Should().Be(1);
+        clipboard.Current.Should().BeSameAs(previous);
+    }
+
+    [Fact]
     public async Task FailedMultiFormatWritePropagatesWithoutPlainTextRetryOrReplacingPreviousClipboard()
     {
         using var clipboard = new Clipboard();
         await NativeDetailClipboard.WriteDataAsync(clipboard.SetDataAsync, "previous exact source", "<p>previous</p>");
         var previous = clipboard.Current;
         clipboard.Fail = true;
-        var write = () => NativeDetailClipboard.WriteDataAsync(clipboard.SetDataAsync, "new source", "<h1>new</h1>");
+        var write = () => NativeDetailClipboard.WriteDataAsync(clipboard.SetDataAsync, "new source", "<h1>new</h1>", "# new\r\n");
         await write.Should().ThrowAsync<IOException>();
         clipboard.Current.Should().BeSameAs(previous);
         clipboard.Writes.Should().Be(2);

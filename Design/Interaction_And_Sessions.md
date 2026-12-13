@@ -55,6 +55,16 @@ Explicit fresh requests, separately reviewed retries, dedicated AI-service/
 maintenance commands and unsupported history producers retain their existing
 contracts. This is bounded implementation, not provider/model qualification.
 
+History preparation does not replace the ordinary request contract. Its current
+request keeps the ordinary answer, separately governed setting/memory/history
+proposal and advertised-resource policies. Genuine current local tool results
+remain eligible for the existing retained-observation route; earlier text never
+replays a tool or supplies a new observation. An original tool-free queued prompt
+keeps its current-user text classification and expiry review without classifying
+the accompanying history as bare input. Active reviewed instructions still
+require tool-free execution; the presence of historical evidence alone does not
+mean an instruction is active.
+
 The consolidated store adds bounded retry-link and complete-attempt settlement
 tables after schema 24. The existing **100 total physical messages** includes
 inactive attempts; no pruning or capacity increase is introduced. Retention and

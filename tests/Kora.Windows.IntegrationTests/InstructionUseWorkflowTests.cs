@@ -134,7 +134,8 @@ public sealed class InstructionUseWorkflowTests
             Entered.TrySetResult();
             using var wire = JsonDocument.Parse(context);
             var evidence = wire.RootElement.GetProperty("Evidence");
-            if (evidence.GetArrayLength() != 0)
+            var guided = SessionsConversationTests.AssertLocalContextEvidence(wire.RootElement, provenance);
+            if (guided)
             {
                 wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);
                 wire.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.None);
@@ -142,7 +143,7 @@ public sealed class InstructionUseWorkflowTests
                 evidence[0].GetProperty("Content").GetString().Should().Contain("Use brief paragraphs.");
             }
             return Pending is { } pending ? await pending : new(ModelTurnOutcome.Succeeded, provenance.Selection,
-                new(evidence.GetArrayLength() == 0 ? "An ordinary context-free answer." : "A genuine synthetic local answer.", null));
+                new(guided ? "A genuine synthetic local answer." : "An ordinary context-free answer.", null));
         }
     }
 }

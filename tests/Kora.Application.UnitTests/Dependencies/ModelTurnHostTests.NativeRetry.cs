@@ -46,6 +46,11 @@ public sealed partial class ModelTurnHostTests
         var earlier = await service.SubmitAsync(target, "Earlier user question", static () => true, Token);
         earlier.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         earlier.HistoryUsage.Should().BeNull();
+        if (!localAnswer)
+        {
+            f.Adapter.OnTool = async invoke =>
+                (await invoke(Kora.Core.Tools.ReadOnlyCapabilityCatalog.Version, "{}", Token)).Outcome.Should().Be(Kora.Core.Tools.CapabilityOutcome.Succeeded);
+        }
         f.SessionOverrides = SessionProviderOverrides.Inherit.Select(Profile() with { Model = new("second-model") },
             SessionProviderField.Model);
         f.Adapter.Calls.Should().Be(1, "changing model settings must not submit another request");
@@ -55,15 +60,71 @@ public sealed partial class ModelTurnHostTests
             : await service.SubmitAsync(target, "Continue this conversation", static () => true, Token);
         result.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         result.HistoryUsage.Should().Be(new ConversationHistoryUsage(2, 0, 0));
+        result.Message.OrdinaryText.Should().Be(localAnswer);
+        if (localAnswer) { result.Message.Observations.Should().BeNull(); }
+        else
+        {
+            result.Message.Observations!.Items.Should().ContainSingle().Which.CapabilityId
+                .Should().Be(Kora.Core.Tools.ReadOnlyCapabilityCatalog.Version);
+        }
         f.Adapter.Profile!.Model.Value.Should().Be("second-model");
         Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain("Earlier user question")
             .And.Contain("Earlier assistant answer").And.Contain("Continue this conversation");
         using var wire = System.Text.Json.JsonDocument.Parse(f.Adapter.Wire!);
         wire.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)(localAnswer
             ? ModelToolMode.None : ModelToolMode.InteractiveConversation));
+        var policy = wire.RootElement.GetProperty("SystemPolicy").GetString()!;
+        policy.Should().Contain(Kora.Application.Configuration.RegisteredSettings.RegisteredSettingSuggestions.ModelPolicy)
+            .And.Contain(Kora.Core.Memory.ModelProposals.ModelMemoryProposal.ModelPolicy)
+            .And.Contain(ModelHistoryContextProposal.ModelPolicy)
+            .And.Contain(LocalConversationPathContext.Policy)
+            .And.NotContain("no history, memory, attachment");
+        var history = wire.RootElement.GetProperty("Evidence").EnumerateArray().ToArray();
+        history.Should().HaveCount(2);
+        for (var index = 0; index < history.Length; index++)
+        {
+            using var content = System.Text.Json.JsonDocument.Parse(history[index].GetProperty("Content").GetString()!);
+            content.RootElement.GetProperty("Role").GetString().Should().Be(index == 0 ? "USER" : "ASSISTANT");
+            content.RootElement.GetProperty("Body").GetString().Should().Be(index == 0 ? earlier.Message.Body : earlier.Message.AssistantResponse!.Body);
+            content.RootElement.GetProperty("Sequence").GetInt64().Should().Be(earlier.Message.Sequence);
+        }
         f.NativeLinks.Should().BeEmpty("ordinary continuation must not create a retry branch");
         f.ProfilePreferences.Writes.Should().Be(0);
         f.Adapter.Calls.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryHistoryEvidenceBindsOnlyExactEarlierSourcesToTheCurrentRequest(bool metadataAvailable)
+    {
+        using var f = NativeRetryFixture();
+        var host = f.ConfiguredProfiles();
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var workspace = new SessionWorkspaceService(f, new(f), f,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionWorkspaceService>.Instance);
+        var metadata = new Kora.Application.Tools.ConversationMetadataTool(workspace, f, f.Questions, f.Time);
+        if (metadataAvailable)
+        { metadata.BindPresenter((_, _, _, _) => throw new InvalidOperationException("No metadata operation was requested.")); }
+        await using var earlierService = f.ConversationService(host, execution: host);
+        var earlier = (await earlierService.SubmitAsync(target, "Exact earlier source", static () => true, Token)).Message;
+        var admission = new TestAdmission(ModelTurnOutcome.Unavailable);
+        await using var service = f.ConversationService(admission, metadataTool: metadata);
+        var result = await service.SubmitAsync(target, "Current request is not history", static () => true, Token);
+        var context = admission.Context!;
+        context.UserRequest.Should().Be(result.Message.Body);
+        context.Evidence.Select(item => item.HistorySource!.Role)
+            .Should().Equal(ConversationHistoryRole.User, ConversationHistoryRole.Assistant);
+        context.Evidence.Should().OnlyContain(item => item.Request == result.Message.Request
+            && item.HistorySource!.Request == earlier.Request.RequestId
+            && item.HistorySource.Revision == earlier.Revision && item.HistorySource.Sequence == earlier.Sequence
+            && item.HistorySource.Generation == earlier.Generation);
+        if (metadataAvailable)
+        {
+            context.SystemPolicy.Should().Contain(Kora.Core.Tools.SessionMetadataTool.ConversationPolicy);
+            context.Tools.Should().Contain(tool => tool.Id == Kora.Core.Tools.SessionMetadataTool.Id);
+        }
+        f.Adapter.Calls.Should().Be(1);
     }
 
     [Theory]

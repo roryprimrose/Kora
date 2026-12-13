@@ -134,7 +134,7 @@ public sealed partial class SessionsConversationTests
             CancellationToken token)
         {
             using var wire = JsonDocument.Parse(context);
-            var hasInstruction = wire.RootElement.GetProperty("Evidence").GetArrayLength() != 0;
+            var hasInstruction = AssertLocalContextEvidence(wire.RootElement, provenance);
             if (hasInstruction)
             {
                 wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);

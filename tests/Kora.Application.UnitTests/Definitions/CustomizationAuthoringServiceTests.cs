@@ -136,7 +136,9 @@ public sealed class CustomizationAuthoringServiceTests : IDisposable
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var observed = new AuthoringRunner();
         var service = new CustomizationAuthoringService(admission, observed, TimeProvider.System);
-        var source = OwnedAgentProfileDocument.ProposeToolFree("example", "", "Original role", "Original guidance").Document.Text;
+        var source = OwnedAgentProfileDocument.ProposeToolFree("example", "", "Original role", "Original guidance").Document.Text
+            .Replace("tools: none", "tools: application.get_version", StringComparison.Ordinal)
+            .Replace("maximum-calls: 0", "maximum-calls: 1", StringComparison.Ordinal);
         const string critique = "  Make only this guidance shorter.\r\n  ";
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -181,8 +183,25 @@ public sealed class CustomizationAuthoringServiceTests : IDisposable
         observed.Context!.UserRequest.Should().Be(critique);
         observed.Context.Evidence.Single().Content.Should().Be(source);
         observed.Context.ToolMode.Should().Be(ModelToolMode.None);
+        observed.Context.Tools.Should().BeEmpty();
         observed.Context.OutputFormat.Should().Be(ModelOutputFormat.OwnedAgentProposal);
         observed.Joined.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ObservationDraftWithoutPinnedSourceValidatorCannotReachTheAuthoringModel()
+    {
+        var store = new AudioControlTestStore();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
+        await using var admission = new InstructionControlAdmission(store, store, new(store));
+        var runner = new AuthoringRunner();
+        var service = new CustomizationAuthoringService(admission, runner, TimeProvider.System);
+        var source = OwnedAgentProfileDocument.ProposeToolFree("example", "", "Role", "Guidance").Document.Text
+            .Replace("tools: none", "tools: application.get_version", StringComparison.Ordinal)
+            .Replace("maximum-calls: 0", "maximum-calls: 1", StringComparison.Ordinal);
+        Func<Task> propose = () => service.ProposeAgent("example", source, "Shorten this", static () => true, Token);
+        await propose.Should().ThrowAsync<InvalidDataException>();
+        runner.Context.Should().BeNull();
     }
 
     [Theory]

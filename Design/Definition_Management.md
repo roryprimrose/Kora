@@ -207,8 +207,14 @@ owned original, with durable readback and the existing conflict/uncertainty
 recovery. Typed/current-name activated-voice source entry retains original
 channel authority; filesystem confirmation remains native-only.
 
-Conversational generation/refinement remains tool-free v1 and rejects an
-observation-capable manual draft before disclosure or inference. Save does not
+New conversational drafts remain tool-free v1 and reject an observation-capable
+manual draft before disclosure or inference unless it refines an inspected
+existing reference-free v1 original. Existing-original refinement may change
+only description/guidance while preserving the complete draft metadata; the
+tool set and requested call budget must still match the pinned original.
+Authoring itself remains tool-free, with complete local disclosure, proposal
+comparison/adoption and separate exact-source Save. V4/reference-bearing
+refinement remains unavailable. Save does not
 register, enable, select or run an agent, grant tools, or relax protected-source
 inspection. Later compatible-source review and exact single-use invocation
 retain the canonical local permissioned tool loop, retained answer/unavailable
@@ -474,12 +480,13 @@ file identity and complete base; manual edits remain volatile. Complete old/new 
 confirmation update only that same destination through the [authoritative store](../src/Kora.Windows/ArtifactDiscovery/WindowsOwnedAgentProfileStore.cs).
 Exact readback completes Save; changed bytes remain inert with no reference resolution, activation or new invocation authority.
 Detected conflicts offer Reload, separately reviewed Overwrite, or Cancel/keep draft. Missing originals cannot be recreated
-through Update. Conversational refinement also supports that inspected/editable tool-free, reference-free native v1 original:
+through Update. Conversational refinement also supports that inspected/editable reference-free native v1 original,
+including an observation-capable original with its exact tools and call budget unchanged:
 the complete pinned original identity/base and current draft/request remain bound through local model admission,
 continuations and final proposal review. Only description/body are proposed; metadata and destination remain host-owned.
 External source change, replacement, deletion or failed read retires the proposal without renewing its base.
 Adoption is volatile; the complete original/proposed review and separate disabled Update save remain independent.
-Observation-capable v1, v4 and generic Customizations editing are unchanged.
+V4/reference-bearing refinement remains unavailable; generic Customizations editing is unchanged.
 
 The same operations are addressed by exact original typed input or current-name
 activated voice: "Show skills", "Show me XYZ instruction", "Edit XYZ skill" and

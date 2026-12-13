@@ -39,9 +39,16 @@ internal sealed partial class AgentProfileEditorController
         var original = originalSnapshot;
         if (original is not null && source.Length == 0)
         { throw new InvalidDataException("An existing-original refinement requires its complete current draft. Empty source cannot become a new profile."); }
-        _ = OwnedAgentProfileDocument.ProposeToolFree(name, source, "Authoring validation", "Inert validation");
-        if (original is not null)
-        { _ = OwnedAgentProfileDocument.ProposeToolFree(name, original.Document.Document.Text, "Authoring validation", "Inert validation"); }
+        if (original is null)
+        { _ = OwnedAgentProfileDocument.ProposeToolFree(name, source, "Authoring validation", "Inert validation"); }
+        else
+        {
+            var draft = OwnedAgentProfileDocument.ProposeRefinement(name, source, "Authoring validation", "Inert validation");
+            _ = OwnedAgentProfileDocument.ProposeRefinement(name, original.Document.Document.Text, "Authoring validation", "Inert validation");
+            if (!draft.Profile.Tools.SequenceEqual(original.Document.Profile.Tools)
+                || draft.Profile.RequestedCalls != original.Document.Profile.RequestedCalls)
+            { throw new InvalidDataException("The draft's tools or call budget changed. Restore the inspected original's tools and call budget before asking for a refinement."); }
+        }
         if (string.IsNullOrWhiteSpace(request)) { throw new InvalidDataException("Describe the local text-only agent or refinement first."); }
         var input = originalEligible!;
         var exact = Interlocked.Read(ref revision);
@@ -92,7 +99,8 @@ internal sealed partial class AgentProfileEditorController
                 + "No history, memories, attachments, references, network access or online fallback are included. "
                 + "The model may propose only the description and guidance. The host keeps control of identity, local format, limits and destination. "
                 + "A new draft uses v1: no references or tools, zero calls, one round, 16000 input bytes, 2000 output bytes and a 15000ms deadline. "
-                + "Existing v1 metadata stays unchanged. Generating a proposal does not save, enable or run the agent.\n\n"
+                + "Existing v1 metadata, including observation tools and call budgets, stays unchanged. "
+                + "Declared tools are not available during authoring. Generating a proposal does not save, enable or run the agent.\n\n"
                 + (original is null ? "Create a new original only; nothing can be replaced. " : "Refine only this inspected original; generating does not update it. ")
                 + $"DESTINATION (not sent to model)\n{destination.DisplayPath}\n\nEXACT REQUEST\n{request}\n\nCOMPLETE CURRENT DRAFT\n{source}",
                 ["Generate local agent proposal", "Cancel"], Current, origin, destination,

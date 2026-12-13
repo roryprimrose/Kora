@@ -27,6 +27,139 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryLocalContinuationUsesEarlierUserAndAssistantTextAfterASessionModelChange(bool localAnswer)
+    {
+        using var f = NativeRetryFixture();
+        f.ProfileCatalogue.ExtraModels = ["second-model"];
+        var registrations = new RegistrationSource
+        {
+            Resolve = (selection, _, _) => Task.FromResult<ModelProviderRegistration?>(
+                new(selection, Fixture.Gates(selection), f.Time.Now.AddHours(1), f.Adapter)),
+        };
+        var host = f.ConfiguredProfiles(registrationSource: registrations);
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        f.Adapter.Reply = new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate, new("Earlier assistant answer", null));
+        f.Adapter.OnRun = () => f.Adapter.Reply = f.Adapter.Reply with { ReportedSelection = f.Adapter.Provenance!.Selection };
+        var earlier = await service.SubmitAsync(target, "Earlier user question", static () => true, Token);
+        earlier.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        earlier.HistoryUsage.Should().BeNull();
+        f.SessionOverrides = SessionProviderOverrides.Inherit.Select(Profile() with { Model = new("second-model") },
+            SessionProviderField.Model);
+        f.Adapter.Calls.Should().Be(1, "changing model settings must not submit another request");
+        f.PendingRecords.Should().ContainSingle();
+        var result = localAnswer
+            ? await service.SubmitLocalAnswerAsync(target, "Continue this conversation", static () => true, Token)
+            : await service.SubmitAsync(target, "Continue this conversation", static () => true, Token);
+        result.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        result.HistoryUsage.Should().Be(new ConversationHistoryUsage(2, 0, 0));
+        f.Adapter.Profile!.Model.Value.Should().Be("second-model");
+        Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain("Earlier user question")
+            .And.Contain("Earlier assistant answer").And.Contain("Continue this conversation");
+        using var wire = System.Text.Json.JsonDocument.Parse(f.Adapter.Wire!);
+        wire.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)(localAnswer
+            ? ModelToolMode.None : ModelToolMode.InteractiveConversation));
+        f.NativeLinks.Should().BeEmpty("ordinary continuation must not create a retry branch");
+        f.ProfilePreferences.Writes.Should().Be(0);
+        f.Adapter.Calls.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RequestOnlyLocalChoiceUsesEarlierConversationWithoutChangingSessionOrApplicationDefaults(bool hostedDefault)
+    {
+        using var f = NativeRetryFixture();
+        f.ProfileCatalogue.FieldCatalogue = true;
+        var session = f.SessionOverrides.Serialize();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        await service.SubmitLocalAnswerAsync(target, "Earlier local question", static () => true, Token);
+        f.Adapter.Calls.Should().Be(1);
+        f.ProfilePreferences.Value = new(hostedDefault ? ProviderService.Claude : ProviderService.Local, [Profile()]);
+        var saved = f.ProfilePreferences.Value.Serialize();
+        var commands = LocalProfileCommands(f, service);
+        var chosen = Profile() with { Reasoning = new("exact-effort"), Context = new("exact-window") };
+        var review = (await commands.ExecuteAsync(LocalProfileCommand(f, "Continue with this request-only choice", chosen),
+            RequestOrigin.LocalUi, static () => true, Token)).RequestReview!;
+        f.Adapter.Calls.Should().Be(1);
+        var receipt = (await commands.ExecuteAsync(LocalProfileConfirm(review),
+            RequestOrigin.LocalUi, static () => true, Token)).RequestSubmission!;
+        receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        receipt.HistoryUsage.Should().Be(new ConversationHistoryUsage(2, 0, 0));
+        f.Adapter.Profile.Should().Be(chosen);
+        using var wire = System.Text.Json.JsonDocument.Parse(f.Adapter.Wire!);
+        wire.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.None);
+        Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain("Earlier local question").And.Contain("answer");
+        if (!hostedDefault)
+        {
+            await service.SubmitLocalAnswerAsync(target, "Next local send", static () => true, Token);
+            f.Adapter.Calls.Should().Be(3);
+            f.Adapter.Profile.Should().Be(Profile());
+        }
+        f.ProfilePreferences.Value.Serialize().Should().Be(saved);
+        f.ProfilePreferences.Writes.Should().Be(0);
+        f.SessionOverrides.Serialize().Should().Be(session);
+    }
+
+    [Fact]
+    public async Task OrdinaryLocalContinuationReportsWholeHistoryOmittedAtTheInputBound()
+    {
+        using var f = NativeRetryFixture();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        for (var index = 0; index < 10; index++)
+        { (await service.SubmitAsync(target, "Earlier question " + index, static () => true, Token)).Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded); }
+        var result = await service.SubmitAsync(target, "New question", static () => true, Token);
+        result.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        var usage = result.HistoryUsage!;
+        usage.Omitted.Should().BeGreaterThan(0);
+        usage.Included.Should().BeLessThanOrEqualTo(ModelContextEnvelope.MaximumEvidenceItems);
+        (usage.Included + usage.Omitted + usage.Ineligible).Should().Be(20);
+        Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain("Earlier question 9").And.NotContain("Earlier question 0");
+        f.Adapter.Wire!.Length.Should().BeLessThanOrEqualTo(ModelContextEnvelope.MaximumInputUtf8Bytes);
+    }
+
+    [Fact]
+    public async Task OrdinaryContinuationCannotFallBackToBareInputWhenPrivateHistoryAdmissionIsRevoked()
+    {
+        using var f = NativeRetryFixture();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        await service.SubmitAsync(target, "Earlier private question", static () => true, Token);
+        f.NativePathProjection = path => { f.ControlRevision++; return path; };
+        await service.Invoking(owner => owner.SubmitAsync(target, "Must not run without history", static () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.Adapter.Calls.Should().Be(1);
+        f.PendingRecords.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("ask about AI service settings: list models", ModelToolMode.ProviderSettings)]
+    [InlineData("maintenance check", ModelToolMode.ApplicationMaintenance)]
+    public async Task DedicatedLocalCommandModesDoNotAcquireOrdinaryConversationHistory(string body, ModelToolMode mode)
+    {
+        using var f = NativeRetryFixture();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        await service.SubmitAsync(target, "Earlier unrelated private question", static () => true, Token);
+        var admission = new TestAdmission(ModelTurnOutcome.Unavailable);
+        await using var explicitService = f.ConversationService(admission);
+        var result = await explicitService.SubmitAsync(target, body, static () => true, Token);
+        result.Message.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        result.HistoryUsage.Should().BeNull();
+        admission.Context!.ToolMode.Should().Be(mode);
+        admission.Context.Evidence.Should().BeEmpty();
+        f.Adapter.Calls.Should().Be(1);
+    }
+
+    [Theory]
     [InlineData(ProviderService.Copilot)]
     [InlineData(ProviderService.Claude)]
     [InlineData(ProviderService.Copilot, true)]
@@ -314,8 +447,9 @@ public sealed partial class ModelTurnHostTests
         retried.Message.Request.Should().NotBe(original.Message.Request);
         retried.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain(prefix.Message.Body).And.NotContain("later excluded prompt");
-        f.PendingRecords[original.Message.Request.RequestId].Should().Be(original);
-        if (later is not null) { f.PendingRecords[later.Message.Request.RequestId].Should().Be(later); }
+        original.HistoryUsage.Should().Be(new ConversationHistoryUsage(2, 0, 0));
+        f.PendingRecords[original.Message.Request.RequestId].Should().Be(original with { HistoryUsage = null });
+        if (later is not null) { f.PendingRecords[later.Message.Request.RequestId].Should().Be(later with { HistoryUsage = null }); }
         (await service.ReadActivePathAsync(target, static () => true, Token))!.Active
             .Select(item => item.Request).Should().Equal(prefix.Message.Request, retried.Message.Request);
         await service.Invoking(value => value.ConfirmNativeRetryAsync(review, Token)).Should().ThrowAsync<InvalidOperationException>();

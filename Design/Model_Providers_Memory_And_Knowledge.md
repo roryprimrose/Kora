@@ -490,6 +490,14 @@ reroutes, or cancels an admitted turn. The next turn resolves again. If the
 captured service becomes unavailable before dispatch, that turn fails
 explicitly and requires a new choice; no fallback occurs.
 
+Changing the session model leaves unsent composer text unchanged and sends
+nothing. A later explicit ordinary on-device Send now includes eligible earlier
+USER/ASSISTANT text from the same active conversation path, even without a prior
+retry. Whole-message input bounds and visible omission notices apply
+([continuity contract](Interaction_And_Sessions.md#ordinary-on-device-conversation-continuity)).
+Existing Copilot/Claude history eligibility and physical-send disclosure checks
+are unchanged; selecting an online model never makes local-only answers eligible.
+
 ### Voice and UI interaction
 
 The shared configuration workflow provides equivalent UI, exact-command and

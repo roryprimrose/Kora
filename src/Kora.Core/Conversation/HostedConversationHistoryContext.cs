@@ -53,6 +53,19 @@ public sealed class HostedConversationHistoryContext
     public ModelContextEnvelope Context { get; private set; }
     public IReadOnlyList<ConversationHistorySelection> Selections => selections;
 
+    public void RequestSessionTitle()
+    {
+        Context = ConversationTitleProposal.Request(Context);
+    }
+
+    public void OmitSessionTitle(ModelContextEnvelope ordinary)
+    {
+        if (ordinary.Request != Context.Request || !string.Equals(ordinary.UserRequest, Context.UserRequest, StringComparison.Ordinal)
+            || !ordinary.Evidence.SequenceEqual(Context.Evidence))
+        { throw new InvalidDataException("Optional title removal cannot replace admitted history."); }
+        Context = ordinary;
+    }
+
     private HostedConversationHistoryContext(HostedConversationHistoryContext source)
     {
         Context = source.Context;
@@ -89,10 +102,10 @@ public sealed class HostedConversationHistoryContext
     }
 
     public static bool Supports(ModelContextEnvelope context) =>
-        Supports(context.SystemPolicy, context.ToolMode, context.Constraints, context.OutputFormat, context.Evidence);
+        Supports(context.SystemPolicy, context.ToolMode, context.Constraints, context.OutputFormat, context.Evidence, context.SessionTitleNonce);
 
     public static bool Supports(ModelToolContext context) =>
-        Supports(context.SystemPolicy, context.ToolMode, context.Constraints, context.OutputFormat, context.Evidence);
+        Supports(context.SystemPolicy, context.ToolMode, context.Constraints, context.OutputFormat, context.Evidence, context.SessionTitleNonce);
 
     public static string NativeInput(ModelContextEnvelope context)
     {
@@ -119,13 +132,13 @@ public sealed class HostedConversationHistoryContext
         }, NativeJson);
 
     private static bool Supports(string policy, ModelToolMode mode, ModelTurnConstraints? constraints,
-        ModelOutputFormat format, IEnumerable<ModelContextEvidence> evidence) =>
-        (string.Equals(policy, Policy, StringComparison.Ordinal) && mode == ModelToolMode.None && constraints is null
-            || string.Equals(policy, ToolPolicy, StringComparison.Ordinal)
+        ModelOutputFormat format, IEnumerable<ModelContextEvidence> evidence, string? titleNonce) =>
+        (ConversationTitleProposal.MatchesPolicy(policy, Policy, titleNonce) && mode == ModelToolMode.None && constraints is null
+            || ConversationTitleProposal.MatchesPolicy(policy, ToolPolicy, titleNonce)
                 && mode is ModelToolMode.None or ModelToolMode.InteractiveConversation
                 && (constraints is null || constraints.Version == 2)
             || mode == ModelToolMode.InteractiveConversation && constraints?.Version == 3
-                && string.Equals(policy, ResourcePolicy(constraints), StringComparison.Ordinal))
+                && ConversationTitleProposal.MatchesPolicy(policy, ResourcePolicy(constraints), titleNonce))
         && format == ModelOutputFormat.Text
         && evidence.All(item => item.Disclosure == ModelEvidenceDisclosure.HostedEligible);
 

@@ -8,6 +8,7 @@ namespace Kora.Application.Dependencies;
 public sealed partial class ModelTurnHost
 {
     private readonly Dictionary<HostId<SessionIdentity>, ModelProviderPolicy> policies = [];
+    private readonly HashSet<ModelProviderPolicy> seededPolicies = new(ReferenceEqualityComparer.Instance);
     private readonly Lock policyGate = new();
 
     /// <summary>Seeds a session once from confirmed device state; subsequent preference edits do not replace its policy.</summary>
@@ -76,6 +77,7 @@ public sealed partial class ModelTurnHost
                         return (result, null);
                     }
                     policies[policy.Session] = policy;
+                    seededPolicies.Add(policy);
                     activity.Complete(HostOperationOutcome.Completed);
                     return (result, policy);
                 });
@@ -156,7 +158,11 @@ public sealed partial class ModelTurnHost
                             : Finish(ModelTurnOutcome.Denied, ModelTurnReason.PolicyChanged);
                         CompleteAudit(requested, result);
                     }
-                    else { policies[policy.Session] = policy; }
+                    else
+                    {
+                        if (previous is not null) { seededPolicies.Remove(previous); }
+                        policies[policy.Session] = policy;
+                    }
                 }
             }
         }
@@ -220,6 +226,7 @@ public sealed partial class ModelTurnHost
 
     internal bool CanOfferAfterLocal(ModelTurn turn) =>
         turn.Owner == owner && turn.Policy is { Mode: ModelProviderMode.LocalFirst } policy
+        && turn.EffectiveProviderMode is null or ModelProviderMode.LocalFirst
         && IsCurrentPolicy(policy) && turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama
         && turn.TerminalResult is { Outcome: ModelTurnOutcome.Unavailable };
 

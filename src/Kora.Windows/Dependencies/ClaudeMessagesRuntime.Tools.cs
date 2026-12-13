@@ -27,13 +27,14 @@ public sealed partial class ClaudeMessagesRuntime
             context.RequireCompleteInputLimit();
             var account = await accounts.ResolveAsync(profile, token).ConfigureAwait(false);
             if (account is null) { return null; }
-            var model = ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow());
+            var metadata = account.CaptureMetadata();
+            var model = ProviderProfileRules.Resolve(profile, metadata.Catalogue, time.GetUtcNow());
             if (model?.Selection != provenance.Selection
                 || model.Context.Single(option => option.Id == profile.Context).InputTokenLimit is not { } inputLimit
-                || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
+                || !metadata.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { return null; }
-            var transport = new ToolTransport(this, provenance, profile, context, account,
-                TurnInputLimit(account, profile, inputLimit, context), TurnOutputLimit(modelOutputLimit, context), admit, current,
+            var transport = new ToolTransport(this, provenance, profile, context, account, metadata,
+                TurnInputLimit(metadata, profile, inputLimit, context), TurnOutputLimit(modelOutputLimit, context), admit, current,
                 turnLifetime, token);
             transferred = true;
             return transport;
@@ -48,6 +49,7 @@ public sealed partial class ClaudeMessagesRuntime
         private readonly ProviderProfileTuple profile;
         private readonly ModelContextEnvelope context;
         private readonly ClaudeAccount account;
+        private readonly ClaudeAccount.MetadataSnapshot metadata;
         private readonly int inputLimit;
         private readonly int outputLimit;
         private readonly Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit;
@@ -63,17 +65,18 @@ public sealed partial class ClaudeMessagesRuntime
         private volatile bool disposed;
 
         internal ToolTransport(ClaudeMessagesRuntime owner, ModelTurnProvenance provenance,
-            ProviderProfileTuple profile, ModelContextEnvelope context, ClaudeAccount account,
+            ProviderProfileTuple profile, ModelContextEnvelope context, ClaudeAccount account, ClaudeAccount.MetadataSnapshot metadata,
             int inputLimit, int outputLimit, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
             Func<CancellationToken, ValueTask<bool>> current, ModelTurnLifetime? turnLifetime, CancellationToken token)
         {
             this.turnLifetime = turnLifetime;
             this.owner = owner; this.provenance = provenance; this.profile = profile;
             this.context = context; this.account = account; this.inputLimit = inputLimit; this.outputLimit = outputLimit;
+            this.metadata = metadata;
             this.admit = admit; this.current = current;
             http = owner.create();
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, owner.lifetime.Token, account.Revocation);
-            renewal = HostedLeaseRenewal.Start(turnLifetime, () => account.Catalogue.ValidUntil,
+            renewal = HostedLeaseRenewal.Start(turnLifetime, () => account.LeaseExpiresAt,
                 ct => owner.accounts.RenewAsync(account, ct), owner.time,
                 exception => LeaseRenewalFailed(owner.logger, exception.GetType().Name), cancellation.Token);
         }
@@ -89,7 +92,7 @@ public sealed partial class ClaudeMessagesRuntime
         /// <summary>The exact account catalogue's image-input observation for this turn's selected model.</summary>
         public async ValueTask<bool> SupportsVisionAsync(ModelTurnProvenance turn, ProviderProfileTuple? selected,
             CancellationToken token) =>
-            ReferenceEquals(turn, provenance) && selected == profile && account.VisionModels.Contains(profile.Model)
+            ReferenceEquals(turn, provenance) && selected == profile && metadata.VisionModels.Contains(profile.Model)
             && await Live(token).ConfigureAwait(false);
 
         public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken)
@@ -111,7 +114,7 @@ public sealed partial class ClaudeMessagesRuntime
                 _ = ModelToolProtocol.CreateRequest(provenance, profile, request.Context, request.Messages,
                     request.Round, request.Budget, request.ClarificationAllowed);
                 var images = ModelToolImages.Collect(request.Messages);
-                if (!images.IsEmpty && !account.VisionModels.Contains(profile.Model))
+                if (!images.IsEmpty && !metadata.VisionModels.Contains(profile.Model))
                 {
                     ImagesWithheld(owner.logger, ModelToolImages.ModelVisionUnavailable);
                     return new(ModelTurnOutcome.Unavailable, provenance);

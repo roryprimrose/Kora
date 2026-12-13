@@ -1,5 +1,35 @@
 # Security and Data Flows
 
+## Native history retry boundaries
+
+Retry is fresh native original-user intent, not historical execution authority.
+The consolidated transaction derives the original body and exact active cutoff,
+compares message/path/Kora-entry heads and retains one new intent plus immutable
+lineage and typed audit. An existing commit is inspection-only, never a second
+physical dispatch. Accepted failures retain their new path; uncertain readback
+holds the exact attempt without automatic rollback or resubmission.
+
+Complete settlement is issued only by the exact resource owner after every owned
+provider/callback/binding joins. Read-only source-validation leases survive
+physical I/O closure until the final authority check and terminal retention;
+execution stays closed throughout. The stored fact is historical occupancy evidence,
+not a live token after restart. Only exact verified nonconsequential Unknown
+attempts retired by an admitted cut become nonblocking; unrelated, unjoined or
+uncertain consequential work remains held. Original task states and audit remain
+truthful. Active-path lookup does not hydrate inactive message bodies.
+
+Fresh repeat-effect review derives from the trusted database retry root and its
+invocation descendants, not a model field or caller-settable proposal flag.
+Consumption and dispatch independently reject stripped restrictions and old
+Always/session/Approve-all/model-safe admission. Current matching resources may
+be covered by the new attempt's own fresh script review; Never and hard denials
+still win.
+
+Legacy dispatched timeouts cannot acquire fabricated joins or effect receipts.
+The existing NeverDispatched ordinary expiry is a separate supported source.
+Details/Audit remain passive inspection, not promised reconciliation or renewed
+retention, consent, source-use permission or execution.
+
 ## Exact pending model-action presence activation
 
 The legacy model-action proposal target, presence review gesture and native/voice
@@ -147,6 +177,32 @@ removes entries with the session's other conversation content on disposition or
 retention purge. Entries are session history: they are not audit or diagnostic data,
 renew no authority and are never offered as model context.
 
+### New-only automatic title boundary
+
+The current metadata row's authenticated audit binding, not its default text,
+identifies a new automatic placeholder or interim name. Old named and unnamed
+records and explicit manual names are protected. Unknown provenance cannot
+admit automatic naming; missing required audit still fails ordinary name
+validation. Existing row references govern audit retention without a separate
+history scan, copied grant or renewed clock.
+
+Optional title suffixes use the same already-admitted model request, provider,
+profile, input and existing permission checks. Their request-specific framing
+token and plain bounded proposal are untrusted data, never session, tool or
+egress authority. Recognized footer errors discard only optional metadata;
+native transport failures are not recovered into success. Complete raw escaped
+input, output and conversation-cell limits remain unchanged. No recognized
+footer is streamed, spoken, logged or retained as answer text. Titles and
+proposals remain only in the private session store; audit uses fixed actions and
+digests, never prompt or title content.
+
+Automatic writes revalidate exact active generation, metadata phase/revision,
+private control and their original source at physical commit. Generated titles
+also require the exact canonical successful retained answer. Manual naming,
+supersession, Done/delete, privacy and instruction-source revocation win over
+late proposals. Reading an eligible new chat may apply a retained proposal, but
+never calls a model.
+
 Offering entries as reviewed KORA history context is deferred. A design review found
 that only ordinary Help and Version replies would qualify: task progress, power status
 and model status replies can carry raw exception or diagnostic text, and the product rule
@@ -179,6 +235,22 @@ Exact target/source/private/preview epochs remain eligible at physical COMMIT af
 
 ## Exact-session provider policy boundary
 
+The [explicit same-session switch](Decision_Register.md#switch-models-within-an-existing-session---2026-12-12)
+may authorize online processing over a seeded default only after original-user
+inline exact service/model/options/history review and deliberate confirmation.
+It admits future bounded eligible USER history, not local/unknown ASSISTANT
+answers or protected sources. The processing decision is separate from copyable
+desired overrides and commits with the exact model under the same authoritative
+profile revision, audit, readback and uncertainty hold. Selection sends no
+conversation content and changes no global preference.
+
+An admitted turn retains its immutable effective profile and separate live policy
+anchor. Later desired-choice revisions are not revocation; current account/model
+binding, private control, session generation, permissions, source and nonheld
+store state still are authority. Captured Copilot validation requires a host-issued
+context with the actual admitted profile and live host validator, never a caller's
+arbitrary tuple. Unknown mode and independently imposed policy remain closed.
+
 [Sparse durable session overrides](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) are desired configuration, not authentication, adapter, generation, egress or resource authority. Exact native/typed/current-name activated review requires original local-user input, current private owning host, eligible exact session/generation, policy/app revision and unchanged catalogue/account/model binding.
 
 The existing consolidated private SQLite lease owns requested audit, exact policy revision/save/readback and terminal control receipt. Unresolved requested audit holds policy across restart; corrupt/unknown/oversized or missing audited state never inherits or silently retries. Schema 8→9 preserves old history/audit bytes; complete session disposition/retention inventory and deletion include policy cells and committed journal, not app preferences or unrelated sessions.
@@ -186,6 +258,27 @@ The existing consolidated private SQLite lease owns requested audit, exact polic
 Provider-neutral admission captures the immutable effective tuple and session-policy revision; subsequent edits are future-only. Pre-dispatch private session/task/control and catalogue/account/installation loss refuses without fallback. Production still has no advertised models or qualified auth/adapters; buffered local bootstrap inference, LocalOnly/handoff and independent context/resource ceilings remain unchanged. Trace tags/Baggage carry no selection content, account values, paths or credentials.
 
 The proposed [direct native composer pick](Model_Providers_Memory_And_Knowledge.md#direct-native-composer-pick) ([D11](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)) is the only route that commits without a separate confirmation. It still requires original local-user native input on an exact named session and keeps every fence above, typed requested/terminal audit, save/readback and the terminal receipt. Voice, typed and model-proposed routes keep readback or review and separate confirmation. The delivered [per-model binding](Model_Providers_Memory_And_Knowledge.md#per-model-binding) replaces whole-catalogue revision equality for explicitly saved tuples; account and admission-relevant model changes still make a choice unavailable. Schema-1 saved tuples keep revision equality until the user saves again, and admitted turns still capture the exact catalogue snapshot.
+
+The separately approved [legacy thinking upgrade](Decision_Register.md#supported-on-device-thinking-defaults---2026-12-12)
+is not an ordinary model pick. Its original source is a currently presented
+private native conversation (`LocalUi`); its audit initiator is `System`, not a
+claimed user click or voice command. Only the owner-issued closed schema-2
+receipt proof admits the exact same-model Off-to-default transition. The
+producer proof and private/presentation/call/source/revision fences remain live
+through commit and readback. The session writer forbids processing grants,
+service/model/context changes, copying, inherited-field freezing and model
+invocation on this classified operation. The audit kind/reason conveys no
+authority. Unknown evidence and uncertain writes never retry automatically.
+
+The shared 15-minute model metadata refresh is a purpose-bound private
+host-system operation, not native input or a grant. It never supplies inference,
+session, egress or permission authority. Same-account metadata updates retain
+healthy captured execution leases without resetting their deadlines. A turn
+retains its original tuple/catalogue provenance and the model binding captured
+at admission. Before provider dispatch the original catalogue fence remains
+required; after execution starts, per-send checks reject changed model semantics, accounts,
+runtime authority or expiry, without cancelling it merely for unrelated
+catalogue/display changes. Background refresh never upgrades saved legacy tuples.
 
 ## Explicit hosted question continuation boundary
 

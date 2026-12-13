@@ -26,6 +26,9 @@ internal sealed partial class SessionInteractionView : UserControl
     private SessionsViewModel? observedModel;
     private object? automaticSelectionSource;
     private readonly ReplyPresentationFence replyPresentation;
+    private NativeViewLifetime? auditPresentation;
+    private CancellationTokenSource? switcherRead;
+    private Func<bool>? switcherSource;
     private readonly ConversationViewport conversationReader;
     private Guid? selectedSession;
     private readonly Dictionary<DetailContentReference, DetailReadingPosition> readingPositions = [];
@@ -81,8 +84,28 @@ internal sealed partial class SessionInteractionView : UserControl
         conversationReader = new(this, ConversationScroll, ConversationMessageItems, ConversationUpdateItems, ConversationReaderStatus);
         conversationReader.FollowingChanged += OnFollowingChanged;
         replyPresentation = new(this);
+        AttachedToVisualTree += (_, _) =>
+        {
+            auditPresentation?.Dispose();
+            auditPresentation = TopLevel.GetTopLevel(this) is Window owner
+                ? new(this, owner, () => observedModel?.CanPresentDetails == true) : null;
+            if (auditPresentation is { } presentation)
+            {
+                presentation.PresentationChanged += (_, _) =>
+                {
+                    if (!presentation.IsPresented) { RetireSessionSwitcher(); }
+                };
+            }
+        };
+        BindChatModelPreparation();
+        BindSessionLifecycle();
         ConversationTabs.SelectionChanged += (_, _) =>
-        { Interlocked.Increment(ref conversationPresentationRevision); replyPresentation.Retire(); conversationReader.Suspend(); };
+        {
+            Interlocked.Increment(ref conversationPresentationRevision);
+            replyPresentation.Retire();
+            conversationReader.Suspend();
+            ScheduleChatModelPreparation();
+        };
         NextSessions.Click += async (_, _) => await Run(model => model.NextAsync());
         SearchSessionNames.Click += async (_, _) => await Run(model => model.SearchSessionNamesAsync());
         NextSessionNameSearch.Click += async (_, _) => await Run(model => model.SearchSessionNamesAsync(next: true));
@@ -94,6 +117,8 @@ internal sealed partial class SessionInteractionView : UserControl
         {
             if (DataContext is SessionsViewModel model) { model.CancelListSearch(); }
         };
+        ConfirmNativeRetry.Click += async (_, _) => await Run(current => current.ConfirmNativeRetryAsync());
+        CancelNativeRetry.Click += (_, _) => (DataContext as SessionsViewModel)?.CancelNativeRetry();
         SessionNameQuery.KeyDown += async (_, args) =>
         {
             if (DataContext is not SessionsViewModel model) { return; }
@@ -120,6 +145,8 @@ internal sealed partial class SessionInteractionView : UserControl
         NextActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync(next: true));
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
         SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync());
+        NativeComposerSubmitBinding.Bind(SessionComposer, SubmitMessage,
+            () => DataContext is SessionsViewModel { EnterSubmitsPrompt: true });
         PromptSubmissionMenu.Attach(SubmitOptions, mode => Run(model => model.SubmitConversationAsync(mode)));
         StopLocalAnswer.Click += async (_, _) =>
         {
@@ -141,12 +168,8 @@ internal sealed partial class SessionInteractionView : UserControl
         ManageSessions.Click += (_, _) => ManagementRequested?.Invoke(this, EventArgs.Empty);
         NewConversation.Click += async (_, _) => await StartNewChatAsync();
         SwitcherNewChat.Click += async (_, _) => await StartNewChatAsync();
-        SessionSwitcherButton.IsCheckedChanged += async (_, _) =>
-        {
-            // The compact window may not have loaded the session list yet; opening the switcher loads it.
-            if (SessionSwitcherButton.IsChecked == true && DataContext is SessionsViewModel { HasSessionListPage: false })
-            { await Run(model => model.RefreshAsync()); }
-        };
+        SessionSwitcherMenu.Opened += async (_, _) => await (Operation = ReadSessionSwitcherAsync());
+        SessionSwitcherMenu.Closed += (_, _) => RetireSessionSwitcher();
         BackToConversation.Click += (_, _) =>
         {
             if (!FocusConversationOrigin(activeDetails?.Content))
@@ -167,7 +190,13 @@ internal sealed partial class SessionInteractionView : UserControl
         CloseMenuOnEscape(ChatMenu, ChatMenuButton);
         CloseMenuOnEscape(PermissionMenu, PermissionChip);
         CloseMenuOnEscape(ModelMenu, ModelChip);
-        DetachedFromVisualTree += (_, _) => HideDetails();
+        DetachedFromVisualTree += (_, _) =>
+        {
+            RetireSessionSwitcher();
+            HideDetails();
+            auditPresentation?.Dispose();
+            auditPresentation = null;
+        };
         DataContextChanged += (_, _) => ObserveModel();
 #pragma warning disable MA0147 // Avalonia routed-event boundary; failures use logged model recovery.
         detailCommandClick = OnDetailCommandClicked;
@@ -187,11 +216,16 @@ internal sealed partial class SessionInteractionView : UserControl
     {
         try
         {
-            if (args.Source is Button { Name: "ReadRequestAudit", DataContext: ConversationMessage request })
+            if (args.Source is Button { Name: "RetryConversationMessage", DataContext: ConversationMessage retry })
             {
                 args.Handled = true;
                 var native = replyPresentation.Capture();
-                await Run(current => current.ReadRequestEvidenceAsync(request, native));
+                await Run(current => current.ReviewNativeRetryAsync(retry, native));
+            }
+            else if (args.Source is Button { Name: "ReadRequestAudit", DataContext: ConversationMessage request })
+            {
+                args.Handled = true;
+                await ReadRequestAuditAsync(request);
             }
             else if (args.Source is Button { Name: "OpenSubmittedAnswerContext", DataContext: ConversationMessage answer })
             { args.Handled = true; await Run(current => current.OpenConversationDetailAsync(answer, submittedContext: true)); }
@@ -222,8 +256,40 @@ internal sealed partial class SessionInteractionView : UserControl
         { HideDetails(); observedModel?.ReportDetailPresentationFailure(exception); }
     }
 
+    private async Task ReadRequestAuditAsync(ConversationMessage request, SessionEvidenceDetail? previous = null)
+    {
+        var model = observedModel
+            ?? throw new InvalidOperationException("The original audit conversation is unavailable.");
+        var native = replyPresentation.Capture();
+        var owner = auditPresentation
+            ?? throw new InvalidOperationException("The original native audit presenter is unavailable.");
+        var source = owner.Capture();
+        var presenting = false;
+        bool Current() => ReferenceEquals(observedModel, model) && source() && (presenting || native());
+        void Present(Action publish)
+        {
+            if (!Current()) { throw new OperationCanceledException("The original audit presenter was retired."); }
+            owner.BeginNavigation();
+            // Only this synchronous same-window layout handoff may retire the originating layout fence.
+            presenting = true;
+            try
+            {
+                publish();
+                UpdateLayout();
+            }
+            finally
+            {
+                owner.EndNavigation();
+                presenting = false;
+                native = replyPresentation.Capture();
+            }
+        }
+        await Run(current => current.ReadRequestEvidenceAsync(request, Current, previous, Present));
+    }
+
     private void ObserveModel()
     {
+        RetireSessionSwitcher();
         if (observedModel is not null)
         {
             observedModel.PropertyChanged -= OnModelChanged;
@@ -235,6 +301,7 @@ internal sealed partial class SessionInteractionView : UserControl
         conversationReader.Bind(observedModel);
         selectedSession = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (observedModel is not null) { observedModel.PropertyChanged += OnModelChanged; }
+        ScheduleChatModelPreparation();
     }
 
     /// <summary>Makes this view the chat workbench that keeps a chat open while its model presents a list.</summary>
@@ -242,6 +309,8 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        auditPresentation?.Refresh();
+        if (switcherSource?.Invoke() == false) { RetireSessionSwitcher(); }
         conversationReader.Refresh();
         UpdateNewMessagesLink();
         var current = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
@@ -256,6 +325,7 @@ internal sealed partial class SessionInteractionView : UserControl
             else { PresentDocumentTabs(); }
         }
         RefreshReturnNavigation();
+        ScheduleChatModelPreparation();
     }
 
     private ConversationMessage? ConversationOrigin(AdmittedDetailContent? content)
@@ -454,8 +524,7 @@ internal sealed partial class SessionInteractionView : UserControl
                             new InvalidOperationException("The original request-audit page was retired; no newer page was selected."));
                         return;
                     }
-                    var native = replyPresentation.Capture();
-                    await Run(current => current.ReadRequestEvidenceAsync(request, native, detail));
+                    await ReadRequestAuditAsync(request, detail);
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
@@ -606,13 +675,71 @@ internal sealed partial class SessionInteractionView : UserControl
         if (DataContext is SessionsViewModel { CanCompose: true }) { SessionComposer.Focus(); }
     }
 
+    private void RetireSessionSwitcher()
+    {
+        switcherRead?.Cancel();
+        switcherRead = null;
+        switcherSource = null;
+        SessionSwitcherChoices.ItemsSource = null;
+        SessionSwitcherSeparator.IsVisible = false;
+        SessionSwitcherStatus.IsVisible = false;
+        SessionSwitcherStatus.Text = null;
+    }
+
+    private async Task ReadSessionSwitcherAsync()
+    {
+        RetireSessionSwitcher();
+        if (!compactPresentation || observedModel is not { CanRead: true } model) { return; }
+        auditPresentation?.Refresh();
+        var native = auditPresentation?.Capture();
+        var source = model.CaptureCompactSessionSource();
+        using var cancellation = new CancellationTokenSource();
+        switcherRead = cancellation;
+        bool Current() => !cancellation.IsCancellationRequested && ReferenceEquals(observedModel, model)
+            && native?.Invoke() == true && source();
+        switcherSource = Current;
+        SessionSwitcherStatus.Text = "Loading active sessions…";
+        SessionSwitcherStatus.IsVisible = true;
+        try
+        {
+            var (rows, more) = await model.ReadCompactSessionsAsync(Current, cancellation.Token);
+            if (!Current()) { return; }
+            SessionSwitcherChoices.ItemsSource = rows;
+            SessionSwitcherSeparator.IsVisible = rows.Count != 0;
+            SessionSwitcherStatus.Text = more
+                ? "More sessions may be available. Expand the window to browse them."
+                : rows.Count == 0 ? "No active sessions. Choose New session to start one." : null;
+            SessionSwitcherStatus.IsVisible = SessionSwitcherStatus.Text is not null;
+        }
+        catch (OperationCanceledException) when (!Current()) { }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException
+            or UnauthorizedAccessException or OperationCanceledException)
+        {
+            model.ReportCompactSessionFailure(exception);
+            if (!Current()) { return; }
+            SessionSwitcherStatus.Text = "Active sessions couldn't be read. Close this menu and open it again.";
+            SessionSwitcherStatus.IsVisible = true;
+        }
+        finally
+        {
+            if (ReferenceEquals(switcherRead, cancellation)) { switcherRead = null; }
+        }
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
     private async void OnSwitchSession(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { Tag: SessionWorkspaceEntry entry }
-            || DataContext is not SessionsViewModel model || model.SelectedSessionRecord == entry) { return; }
-        await Run(current => SelectAndLoadAsync(current, entry));
+            || DataContext is not SessionsViewModel model) { return; }
+        if (switcherSource?.Invoke() != true || !SessionSwitcherChoices.Items.Contains(entry))
+        { model.ReportCompactSessionUnavailable(); return; }
+        auditPresentation?.Refresh();
+        var native = auditPresentation?.Capture();
+        var source = model.CaptureCompactSessionSource();
+        // Closing the popup is intentional navigation; the captured owner/source fence remains authoritative.
+        bool Current() => ReferenceEquals(observedModel, model) && native?.Invoke() == true && source();
+        await Run(current => current.OpenCompactSessionAsync(entry, Current));
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -686,12 +813,24 @@ internal sealed partial class SessionInteractionView : UserControl
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
-    private async void OnChatModelRefresh(object? sender, RoutedEventArgs args) => await Run(model => model.OpenChatModelsAsync());
+    private async void OnChatModelRefresh(object? sender, RoutedEventArgs args) => await Run(model => model.RefreshChatModelsAsync());
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnConfirmHostedModel(object? sender, RoutedEventArgs args)
+    {
+        await Run(model => model.ConfirmHostedModelAsync());
+        CloseModelMenuAfterApply();
+    }
+
+    private void OnCancelHostedModel(object? sender, RoutedEventArgs args) =>
+        (DataContext as SessionsViewModel)?.CancelHostedModelReview();
 
     // A refused or incomplete pick keeps the popup open with its reason or detail view.
     private void CloseModelMenuAfterApply()
     {
-        if (DataContext is SessionsViewModel { ChatModelStatus: null, IsChatModelDetailOpen: false }) { ModelChip.IsChecked = false; }
+        if (DataContext is SessionsViewModel { ChatModelStatus: null, IsChatModelDetailOpen: false, IsHostedModelReviewOpen: false })
+        { ModelChip.IsChecked = false; }
     }
 
     private static void CloseMenuOnSelection(Popup menu) =>

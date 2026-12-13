@@ -5,6 +5,7 @@ using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Testing;
 
 namespace Kora.Application.UnitTests.Configuration;
 
@@ -18,6 +19,355 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
     };
     public ProviderProfileConfigurationServiceTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
+
+    [Theory]
+    [InlineData("displayed-app")]
+    [InlineData("saved-app")]
+    [InlineData("expired")]
+    [InlineData("account")]
+    [InlineData("model-object")]
+    [InlineData("reasoning-object")]
+    [InlineData("context-object")]
+    [InlineData("installation")]
+    [InlineData("removed-model")]
+    [InlineData("changed-binding")]
+    public async Task Settings_model_row_cannot_save_after_its_app_account_model_or_option_provenance_changes(string boundary)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.Catalogue.Status = ProviderCatalogueStatus.Current;
+        await f.Refresh();
+        var displayed = f.Service.Display!;
+        var current = displayed.Observation.For(ProviderService.Local);
+        var model = current.Models.Single();
+        var reasoning = model.Reasoning[0];
+        var context = model.Context[0];
+        if (boundary is "displayed-app") { displayed = displayed with { App = new(ProviderService.Claude, []) }; }
+        if (boundary is "saved-app") { f.Preferences.Value = new(ProviderService.Claude, []); }
+        if (boundary is "expired") { f.Time.Now = current.ValidUntil; }
+        if (boundary is "model-object")
+        { model = new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context, model.Binding); }
+        if (boundary is "reasoning-object") { reasoning = reasoning with { }; }
+        if (boundary is "context-object") { context = context with { }; }
+        if (boundary is "account" or "installation" or "removed-model" or "changed-binding")
+        {
+            if (boundary is "account") { f.Catalogue.Account = "another-account"; }
+            if (boundary is "installation") { f.Catalogue.Installation = LocalProviderInstallation.Missing; }
+            if (boundary is "removed-model") { f.Catalogue.Model = "another-model"; }
+            if (boundary is "changed-binding") { f.Catalogue.BindingVariant = "new-definition"; }
+            await f.Refresh();
+        }
+        f.Service.Invoking(owner => owner.CreateDefaultChoice(displayed, ProviderService.Local, model, reasoning, context))
+            .Should().Throw<InvalidOperationException>();
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("confirmed")]
+    [InlineData("no-saved-choice")]
+    [InlineData("read-failure")]
+    [InlineData("retired-during-read")]
+    [InlineData("failure-after-retirement")]
+    public async Task Cached_display_requires_a_successful_current_preference_read_and_never_opens_discovery(string boundary)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        await using var cache = new Kora.Application.Configuration.ProviderCatalogueRefreshService(f.Catalogue, f.Time,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Configuration.ProviderCatalogueRefreshService>.Instance);
+        var settings = new Kora.Application.Configuration.ProviderProfileConfigurationService(f.Preferences, cache,
+            f.Admission, f.Audit, f.Time);
+        settings.CachedDisplay.Should().BeNull();
+        if (boundary is not "no-saved-choice") { f.Preferences.Value = new(ProviderService.Claude, []); }
+        if (boundary is "read-failure") { f.Preferences.LoadFailure = new IOException("Synthetic preference read failure"); }
+        if (boundary is "retired-during-read" or "failure-after-retirement")
+        {
+            f.Preferences.AfterRead = () =>
+            {
+                settings.HoldUnavailable();
+                if (boundary is "failure-after-retirement") { throw new IOException("Synthetic retired read failure"); }
+            };
+        }
+
+        if (boundary is "read-failure")
+        { settings.Invoking(value => value.ObserveCachedDisplay()).Should().Throw<IOException>(); }
+        else
+        { settings.ObserveCachedDisplay().Should().Be(boundary is "confirmed" or "no-saved-choice"); }
+
+        if (boundary is "confirmed" or "no-saved-choice")
+        {
+            settings.CachedDisplay!.App.Service.Should().Be(boundary is "confirmed" ? ProviderService.Claude : ProviderService.Unset);
+            settings.Display.Should().NotBeNull();
+        }
+        else { settings.CachedDisplay.Should().BeNull(); }
+        f.Catalogue.Calls.Should().Be(0);
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Preference_write_does_not_allow_a_passive_reader_to_publish_unconfirmed_defaults()
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        await f.Refresh();
+        var observedDuringWrite = true;
+        f.Preferences.AfterWrite = () => observedDuringWrite = f.Service.ObserveCachedDisplay();
+        (await f.Select(ProviderService.Claude)).Should().BeTrue();
+        observedDuringWrite.Should().BeFalse();
+        f.Service.Get().Saved!.Service.Should().Be(ProviderService.Claude);
+        f.Preferences.Writes.Should().Be(1);
+        f.Service.ObserveCachedDisplay().Should().BeTrue();
+        f.Service.CachedDisplay.Should().BeNull("a noncached catalogue does not provide passive display evidence");
+    }
+
+    [Theory]
+    [InlineData("installation")]
+    [InlineData("service")]
+    [InlineData("binding")]
+    [InlineData("reasoning")]
+    [InlineData("unavailable")]
+    [InlineData("no-proof")]
+    [InlineData("changed-service")]
+    [InlineData("changed-account")]
+    [InlineData("changed-model")]
+    [InlineData("changed-context")]
+    [InlineData("changed-reasoning")]
+    [InlineData("changed-binding")]
+    public async Task Legacy_upgrade_planning_rejects_missing_proof_or_any_change_outside_the_exact_thinking_definition(string boundary)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        var previous = f.PrepareLegacyThinking();
+        var current = await f.Catalogue.ObserveAsync(f.Token);
+        var upgraded = f.UpgradeLegacy!(previous, current.For(ProviderService.Local))!;
+        if (boundary is "installation")
+        { current = new(LocalProviderInstallation.Unknown, current.Catalogues); }
+        if (boundary is "service") { previous = previous with { Service = ProviderService.Claude }; }
+        if (boundary is "binding") { previous = previous with { ModelBinding = null }; }
+        if (boundary is "reasoning") { previous = previous with { Reasoning = new("default") }; }
+        if (boundary is "unavailable")
+        {
+            f.Catalogue.Status = ProviderCatalogueStatus.Unavailable;
+            current = await f.Catalogue.ObserveAsync(f.Token);
+        }
+        f.UpgradeLegacy = (_, _) => boundary switch
+        {
+            "no-proof" => null,
+            "changed-service" => upgraded with { Service = ProviderService.Claude },
+            "changed-account" => upgraded with { Account = new("another-account") },
+            "changed-model" => upgraded with { Model = new("another-model") },
+            "changed-context" => upgraded with { Context = new("another-context") },
+            "changed-reasoning" => upgraded with { Reasoning = new("off") },
+            "changed-binding" => upgraded with { ModelBinding = TestModelBindings.For("another-definition") },
+            _ => upgraded,
+        };
+        f.Service.PlanLegacyThinking(previous, current).Should().BeNull();
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("voice")]
+    [InlineData("model")]
+    [InlineData("completed")]
+    [InlineData("stopped")]
+    [InlineData("hidden")]
+    public async Task Thinking_migration_requires_an_original_live_visible_native_source(string boundary)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.PrepareLegacyThinking();
+        var request = HostRequest.Create(boundary is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        if (boundary is "model") { request = new(request.RequestId, request.SessionId, request.TaskId, request.Origin, new(Guid.NewGuid())); }
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
+        if (boundary is "completed") { root.Complete(HostOperationOutcome.Completed); }
+        if (boundary is "stopped") { root.Activity!.Stop(); }
+        await f.Service.Invoking(owner => owner.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision,
+            f.Policy, () => boundary is not "hidden", f.Token)).Should().ThrowAsync<InvalidOperationException>();
+        f.Catalogue.Calls.Should().Be(0);
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_newer_saved_choice_or_withdrawn_definition_wins_over_a_waiting_thinking_upgrade(bool definition)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.PrepareLegacyThinking();
+        f.Catalogue.BeforeObservation = () =>
+        {
+            if (f.Catalogue.Calls == 2)
+            {
+                if (definition) { f.UpgradeLegacy = null; }
+                else { f.Preferences.Value = f.Preferences.Value!.Select(ProviderService.Claude); }
+            }
+            return Task.CompletedTask;
+        };
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        await f.Service.Invoking(owner => owner.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision,
+            f.Policy, static () => true, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+        f.Preferences.Writes.Should().Be(0);
+        if (!definition) { f.Preferences.Value!.Service.Should().Be(ProviderService.Claude); }
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("requested")]
+    [InlineData("write")]
+    [InlineData("confirmation")]
+    public async Task ThinkingDefinitionProofMustSurviveTheAuditWriteAndConfirmationFences(string boundary)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.PrepareLegacyThinking();
+        if (boundary is "requested")
+        { f.Audit.BeforeWrite = audit => { if (audit.Outcome == SecurityAuditOutcome.Requested) { f.UpgradeLegacy = null; } }; }
+        if (boundary is "write") { f.Preferences.AfterWrite = () => f.UpgradeLegacy = null; }
+        if (boundary is "confirmation") { f.Preferences.AfterConfirm = () => f.UpgradeLegacy = null; }
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        await f.Service.Invoking(owner => owner.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision,
+            f.Policy, static () => true, f.Token)).Should().ThrowAsync<Exception>();
+        f.Preferences.Writes.Should().Be(boundary is "requested" ? 0 : 1);
+        if (boundary is "requested")
+        { f.Audit.Events.Should().NotContain(audit => audit.Outcome == SecurityAuditOutcome.Succeeded); }
+        else
+        {
+            f.Preferences.Pending.Should().BeTrue();
+            f.Service.Get().ConfigurationAvailable.Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task ANewCurrentBindingCannotReplaceTheExactDefinitionReviewedForThinkingMigration()
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        var previous = f.PrepareLegacyThinking();
+        var originalModels = f.Catalogue.Models!;
+        f.UpgradeLegacy = (old, current) => old == previous
+            ? ProviderProfileRules.Bind(new(ProviderService.Local, old.Account, current.Revision,
+                old.Model, new("default"), old.Context), current, f.Time.GetUtcNow()) : null;
+        f.Catalogue.BeforeObservation = () =>
+        {
+            if (f.Catalogue.Calls == 3)
+            {
+                f.Catalogue.Models = selection =>
+                {
+                    var model = originalModels(selection).Single();
+                    return [new(model.Id, model.Label, model.Selection, model.Reasoning, model.Context,
+                        TestModelBindings.For("new-definition"))];
+                };
+            }
+            return Task.CompletedTask;
+        };
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        await f.Service.Invoking(owner => owner.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision,
+            f.Policy, static () => true, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+        f.Catalogue.Calls.Should().Be(3);
+        f.Preferences.Value!.For(ProviderService.Local).Should().Be(previous);
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().NotContain(audit => audit.Outcome == SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task ThinkingMigrationCannotTreatAnUntracedNativeContextAsALiveSource()
+    {
+        listener.Dispose();
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.PrepareLegacyThinking();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        root.Activity.Should().BeNull();
+        await f.Service.Invoking(owner => owner.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision,
+            f.Policy, static () => true, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANewOrHostedOnlyPreferenceHasNoLegacyLocalChoiceToUpgrade(bool hosted)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.Catalogue.Status = ProviderCatalogueStatus.Current;
+        if (hosted) { f.Preferences.Value = new(ProviderService.Claude, []); }
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        (await f.Service.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision, f.Policy, static () => true, f.Token)).Should().BeFalse();
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Retired_native_source_cannot_mint_a_new_migration_control_or_write_preferences()
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.PrepareLegacyThinking();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        f.Catalogue.BeforeObservation = () => { root.Activity!.Stop(); return Task.CompletedTask; };
+        await f.Service.Invoking(service => service.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision, f.Policy, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.Preferences.Writes.Should().Be(0);
+        f.Store.Tasks.Should().BeEmpty();
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Visible_host_upgrades_verified_legacy_preferences_once_with_system_audit_and_preserves_other_choices()
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        var previous = f.PrepareLegacyThinking();
+        var hosted = new ProviderProfileTuple(ProviderService.Claude, new("hosted-account"), new(1), new("hosted-model"), new("effort"), new("context"));
+        f.Preferences.Value = new(ProviderService.Claude, [previous, hosted]);
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        (await f.Service.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision, f.Policy, () => f.Eligible, f.Token)).Should().BeTrue();
+        var saved = f.Preferences.Load()!;
+        saved.Service.Should().Be(ProviderService.Claude);
+        saved.For(ProviderService.Claude).Should().Be(hosted);
+        saved.For(ProviderService.Local)!.Reasoning.Value.Should().Be("default");
+        saved.For(ProviderService.Local)!.Model.Should().Be(previous.Model);
+        f.Preferences.Pending.Should().BeFalse();
+        f.Audit.Events.Should().HaveCount(2).And.OnlyContain(audit => audit.Initiator == SecurityAuditInitiator.System
+            && audit.ReasonCode == "legacy-ollama-thinking-default-v1" && audit.ActionId == "configuration.provider-profile");
+        f.Preferences.Value = ProviderProfilePreferences.Parse(saved.Serialize());
+        var reloaded = f.CreateService();
+        (await reloaded.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision, f.Policy, () => f.Eligible, f.Token)).Should().BeFalse();
+        f.Preferences.Writes.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("unproven")]
+    [InlineData("new-off")]
+    [InlineData("schema-one")]
+    [InlineData("revoked")]
+    public async Task Unverified_or_new_definition_off_never_writes_or_relabels_preferences(string condition)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        var previous = f.PrepareLegacyThinking();
+        if (condition is "unproven") { f.UpgradeLegacy = null; }
+        if (condition is "new-off") { f.Preferences.Value = new(ProviderService.Local, [previous with { ModelBinding = TestModelBindings.For("new") }]); }
+        if (condition is "schema-one") { f.Preferences.Value = new(ProviderService.Local,
+            [new(ProviderService.Local, previous.Account, new(1), previous.Model, previous.Reasoning, previous.Context)]); }
+        if (condition is "revoked") { f.Catalogue.Status = ProviderCatalogueStatus.Unavailable; }
+        var before = f.Preferences.Value!.Serialize();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        (await f.Service.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision, f.Policy, () => f.Eligible, f.Token)).Should().BeFalse();
+        f.Preferences.Value.Serialize().Should().Be(before);
+        f.Preferences.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Uncertain_migration_audit_keeps_the_pending_fence_and_never_retries()
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.PrepareLegacyThinking();
+        f.Audit.BeforeWrite = audit => { if (audit.Outcome == SecurityAuditOutcome.Succeeded) { throw new IOException("Synthetic audit failure."); } };
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        await f.Service.Invoking(service => service.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision, f.Policy, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<IOException>();
+        f.Preferences.Pending.Should().BeTrue();
+        f.Service.Get().ConfigurationAvailable.Should().BeFalse();
+        await f.Service.Invoking(service => service.UpgradeLegacyThinkingAsync(f.Policy.Current.Revision, f.Policy, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.Preferences.Writes.Should().Be(1);
+        f.Audit.Events.Should().NotContain(audit => audit.Outcome == SecurityAuditOutcome.Succeeded);
+    }
 
     [Theory]
     [InlineData(LocalProviderInstallation.Installed, ProviderService.Local)]
@@ -445,5 +795,35 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         FluentActions.Invoking(() => f.Service.CreateResetChoice(tupleOnly: false)).Should().Throw<InvalidOperationException>();
         (await f.Apply(original)).Should().BeTrue();
         f.Preferences.Value!.Service.Should().Be(ProviderService.Claude);
+    }
+
+    [Theory]
+    [InlineData("revision", true)]
+    [InlineData("account", false)]
+    [InlineData("binding", false)]
+    [InlineData("expiry", false)]
+    [InlineData("private", false)]
+    public async Task NativeDefaultPickBindsServiceAndModelOnceAndRevalidatesWithoutTreatingMetadataChurnAsPreferenceDrift(
+        string change, bool accepted)
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        f.Catalogue.Status = ProviderCatalogueStatus.Current;
+        var snapshot = await f.Service.RefreshAsync(RequestOrigin.LocalUi, () => f.Eligible, f.Token);
+        var model = snapshot.Models(ProviderService.Copilot).Single();
+        var picked = f.Service.CreateDefaultChoice(snapshot, ProviderService.Copilot, model, model.Reasoning[0], model.Context[0]);
+        if (change is "revision") { f.Catalogue.Revision++; }
+        if (change is "account") { f.Catalogue.Account = "another-account"; }
+        if (change is "binding") { f.Catalogue.BindingVariant = "changed"; }
+        if (change is "expiry") { f.Time.Now = f.Catalogue.Expiry; }
+        if (change is "private") { f.Eligible = false; }
+
+        if (accepted)
+        {
+            (await f.Apply(picked)).Should().BeTrue();
+            f.Preferences.Value!.Service.Should().Be(ProviderService.Copilot);
+            f.Preferences.Value.For(ProviderService.Copilot)!.ModelBinding.Should().Be(model.Binding);
+        }
+        else { await FluentActions.Awaiting(() => f.Apply(picked)).Should().ThrowAsync<InvalidOperationException>(); }
+        f.Preferences.Writes.Should().Be(accepted ? 1 : 0);
     }
 }

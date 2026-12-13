@@ -55,7 +55,10 @@ public sealed partial class ModelTurnHostTests
     [InlineData("privacy")]
     [InlineData("session")]
     [InlineData("expired")]
-    public async Task Automatic_final_admission_does_not_survive_account_catalogue_privacy_session_or_expiry_changes(string change)
+    [InlineData("model-binding")]
+    [InlineData("generation")]
+    [InlineData("held")]
+    public async Task AutomaticFinalAdmissionKeepsTheCapturedModelButRejectsChangedLiveAuthority(string change)
     {
         using var f = new Fixture();
         using var root = f.Root();
@@ -71,14 +74,20 @@ public sealed partial class ModelTurnHostTests
                 case "catalogue": f.ProfileCatalogue.Revision++; break;
                 case "privacy": f.CanControl = false; break;
                 case "session": f.SessionProfileRevision++; break;
+                case "model-binding": f.ProfileCatalogue.BindingVariant = "changed"; break;
+                case "generation": f.Session = f.Session with { Generation = new(2) }; break;
+                case "held": f.SessionProfileHeld = true; break;
                 default: f.Time.Now = DateTimeOffset.UnixEpoch.AddMinutes(2); break;
             }
         };
-        (await host.RunAsync(turn, Token)).Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        var retainsCapturedChoice = change is "catalogue" or "session";
+        var result = await host.RunAsync(turn, Token);
+        if (retainsCapturedChoice) { result.Outcome.Should().Be(ModelTurnOutcome.Succeeded); }
+        else { result.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded); }
         runtime.Calls.Should().Be(1);
-        runtime.Transmissions.Should().Be(0);
-        f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal))
-            .Select(item => item.Outcome).Should().NotContain(Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
+        runtime.Transmissions.Should().Be(retainsCapturedChoice ? 1 : 0);
+        f.Audits.Count(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal)
+            && item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded).Should().Be(retainsCapturedChoice ? 1 : 0);
     }
 
     [Fact]

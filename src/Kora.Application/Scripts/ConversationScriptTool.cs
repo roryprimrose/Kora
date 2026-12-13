@@ -1,4 +1,5 @@
 using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Tools;
@@ -43,9 +44,11 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
     internal sealed record Binding(Func<ScriptPermissionReview, HostRevision, Func<bool>, CancellationToken,
         Task<ScriptPermissionPresentation>> Present, Func<bool> Ready, Action<ScriptRunReport> Publish);
 
-    internal sealed class Invocation(ConversationScriptTool owner, ModelTurn turn, Func<bool> current, Binding bound) : IDisposable
+    internal sealed class Invocation(ConversationScriptTool owner, ModelTurn turn, Func<bool> current, Binding bound)
+        : IDisposable, IConversationAttemptBinding
     {
         private int invoked;
+        private bool joined;
         private bool retired;
         private bool Current => !retired && current() && turn.ContextCurrent(owner.time);
 
@@ -55,7 +58,7 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
             var budget = ModelToolProtocol.TurnOutputUtf8Bytes(turn.Context.Constraints);
             var parsed = CapabilityInputPolicy.Read(ScriptTool.DescriptorFor(budget), input);
             if (parsed.DenialReason is { } reason) { return new(CapabilityOutcome.Denied, reason); }
-            if (!Current || Interlocked.Exchange(ref invoked, 1) != 0)
+            if (joined || !Current || Interlocked.Exchange(ref invoked, 1) != 0)
             { return new(CapabilityOutcome.Denied, "model-script-invocation-retired"); }
             var original = turn.Provenance.Request;
             var invocation = new HostId<InvocationIdentity>(Guid.NewGuid());
@@ -67,7 +70,7 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
             var run = new ScriptRunRequest(request, identity, new(identity.Name, script.Script, TimeLimit),
                 (review, admitted, cancellation) => bound.Present(review, turn.SessionGeneration,
                     () => Current && admitted(), cancellation),
-                () => Current);
+                () => Current) { ExecutionAdmitted = () => turn.ConsequentialToolDispatched = true };
             ScriptRunReport report;
             using (turn.BeginHostWait())
             {
@@ -85,6 +88,18 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
         {
             token.ThrowIfCancellationRequested();
             return ValueTask.FromResult(Current);
+        }
+
+        public ValueTask JoinAsync()
+        {
+            joined = true;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
         }
 
         public void Dispose() => retired = true;

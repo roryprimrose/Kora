@@ -9,6 +9,34 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Theory]
+    [InlineData("label", true)]
+    [InlineData("other-model", true)]
+    [InlineData("binding", false)]
+    [InlineData("account", false)]
+    public async Task Captured_turn_keeps_its_profile_across_metadata_refresh_but_rejects_binding_or_account_loss(string change, bool succeeds)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        var host = f.ConfiguredProfiles();
+        var admitted = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
+        var original = admitted.Turn!.Profile;
+        f.Adapter.OnRun = () =>
+        {
+            f.ProfileCatalogue.Revision++;
+            if (change is "label") { f.ProfileCatalogue.Label = "Renamed model"; }
+            if (change is "other-model") { f.ProfileCatalogue.ExtraModels = ["another-model"]; }
+            if (change is "binding") { f.ProfileCatalogue.BindingVariant = "changed"; }
+            if (change is "account") { f.ProfileCatalogue.Account = "other-account"; }
+        };
+        var result = await host.RunAsync(admitted.Turn, Token);
+        (result.Outcome == ModelTurnOutcome.Succeeded).Should().Be(succeeds);
+        admitted.Turn.Profile.Should().Be(original);
+        f.Adapter.Calls.Should().Be(1);
+    }
+
+    [Theory]
     [InlineData(SessionProviderField.Model, "exact-model")]
     [InlineData(SessionProviderField.Reasoning, "exact-effort")]
     [InlineData(SessionProviderField.Context, "exact-window")]
@@ -211,7 +239,7 @@ public sealed partial class ModelTurnHostTests
 
     [Theory]
     [InlineData("account")]
-    [InlineData("catalogue")]
+    [InlineData("binding")]
     [InlineData("expiry")]
     [InlineData("installation")]
     public async Task AccountCatalogueOrInstallationLossBeforeDispatchFailsWithoutFallback(string field)
@@ -223,11 +251,27 @@ public sealed partial class ModelTurnHostTests
         var host = f.ConfiguredProfiles();
         var admitted = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
         if (field is "account") { f.ProfileCatalogue.Account = "other"; }
-        if (field is "catalogue") { f.ProfileCatalogue.Revision = 2; }
+        if (field is "binding") { f.ProfileCatalogue.BindingVariant = "changed"; }
         if (field is "expiry") { f.ProfileCatalogue.Expiry = DateTimeOffset.UnixEpoch; }
         if (field is "installation") { f.ProfileCatalogue.Installation = LocalProviderInstallation.Unknown; }
         (await host.RunAsync(admitted.Turn!, Token)).Outcome.Should().Be(ModelTurnOutcome.Unavailable);
         f.Adapter.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AdmittedTurnKeepsItsCapturedBindingAcrossHarmlessCataloguePublication()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        var host = f.ConfiguredProfiles();
+        var admitted = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
+        f.ProfileCatalogue.Revision++;
+
+        (await host.RunAsync(admitted.Turn!, Token)).Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        f.Adapter.Profile.Should().Be(Profile());
+        f.Adapter.Calls.Should().Be(1);
     }
 
     [Theory]

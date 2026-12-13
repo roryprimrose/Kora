@@ -74,7 +74,7 @@ public sealed partial class SessionsConversationTests
                 using var connection = f.OpenRaw();
                 using var read = connection.CreateCommand();
                 read.CommandText = "SELECT group_concat(envelope) FROM security_audit_events;";
-                ((string)read.ExecuteScalar()!).Should().Contain("session.create.named")
+                ((string)read.ExecuteScalar()!).Should().Contain("session.title.placeholder").And.Contain("session.title.provisional")
                     .And.Contain("conversation.submit").And.Contain("conversation.terminal").And.NotContain(body);
             }
             finally { window.ClosePrivate(); }
@@ -172,7 +172,7 @@ public sealed partial class SessionsConversationTests
         using var composer = composed.NewComposer();
         composer.Body = "original exact";
         if (operation is "submit") { await composer.Create(); composer.Review(); }
-        checkpoint.Action = operation is "create" ? "session.create.named" : "conversation.submit";
+        checkpoint.Action = operation is "create" ? "session.title.placeholder" : "conversation.submit";
         checkpoint.Commit = () =>
         {
             if (revoke is "edit") { composer.Body = "changed at commit"; }
@@ -221,7 +221,7 @@ public sealed partial class SessionsConversationTests
         if (operation is not "create") { await composer.Create(); composer.Review(); }
         checkpoint.Action = operation switch
         {
-            "create" => "session.create.named",
+            "create" => "session.title.placeholder",
             "submit" => "conversation.submit",
             "terminal" => "conversation.terminal",
             _ => "conversation.credential-rejected",
@@ -229,6 +229,7 @@ public sealed partial class SessionsConversationTests
         checkpoint.Commit = () => throw new IOException("required audit/commit unavailable");
         if (operation is "create") { await composer.Create(); }
         else { await composer.Submit(); }
+        checkpoint.Calls.Should().Be(1);
         composer.Body.Should().NotBeEmpty();
         composer.CanSubmit.Should().BeFalse();
         f.Count("conversation_messages").Should().Be(operation is "terminal" ? 1 : 0);

@@ -20,6 +20,15 @@ public sealed partial class SessionProviderProfileConfigurationService(
     private readonly HashSet<SessionProviderProposal> proposals = [];
     private bool applying;
     private SessionProviderProposal? applyingProposal;
+    public ProviderCatalogueRefreshService? CatalogueRefresh => catalogue as ProviderCatalogueRefreshService;
+    public ProviderProfilePreferences? CachedAppDefaults
+    {
+        get
+        {
+            var current = appConfiguration.Get();
+            return current.ConfigurationAvailable ? current.Desired : null;
+        }
+    }
 
     public async Task<SessionProviderDraft> Inspect(HostId<SessionIdentity> session, RequestOrigin origin,
         Func<bool> eligible, CancellationToken token)
@@ -46,13 +55,14 @@ public sealed partial class SessionProviderProfileConfigurationService(
             current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
         if (!admitted() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider inspection lost private session/input admission."); }
         var now = time.GetUtcNow();
-        var onDeviceOnly = OnDeviceOnly(session);
+        var mode = modes?.Observe(session, saved.HostedProcessing) ?? ModelProviderMode.HostedPreferred;
+        var onDeviceOnly = mode is not (ModelProviderMode.LocalFirst or ModelProviderMode.HostedPreferred);
         var availability = saved.Desired.Explain(app, current, now);
         // A hosted effective service can't be used in an on-device-only chat whatever its own state; nothing is substituted.
         if (onDeviceOnly && IsHosted(saved.Desired.EffectiveService(app))) { availability = ProviderSelectionAvailability.OnDeviceOnly; }
         var effective = !saved.Held && availability == ProviderSelectionAvailability.Available ? saved.Desired.ResolveDesired(app) : null;
         return new SessionProviderDraft(saved, app, current, effective, origin, admitted, appConfiguration.Get().Revision,
-            availability, now, onDeviceOnly);
+            availability, now, onDeviceOnly, mode, modes?.CanAuthorizeHostedProcessing(session) == true);
     }
 
     /// <summary>
@@ -62,13 +72,21 @@ public sealed partial class SessionProviderProfileConfigurationService(
     public bool OnDeviceOnly(HostId<SessionIdentity> session) =>
         modes is not null && modes.Observe(session) is not (ModelProviderMode.LocalFirst or ModelProviderMode.HostedPreferred);
 
+    internal ModelProviderMode ObserveMode(SessionProviderProfile profile) =>
+        modes?.Observe(profile.Session.SessionId, profile.HostedProcessing) ?? ModelProviderMode.HostedPreferred;
+
+    internal bool CanAuthorizeHostedProcessing(HostId<SessionIdentity> session) =>
+        modes?.CanAuthorizeHostedProcessing(session) == true;
+
     /// <summary>
     /// The commit fence for picks and spoken changes: a change that names an online service applies only while the chat
     /// still allows online models. Clearing overrides is never blocked, so recovery stays possible; these routes always
     /// name the service of a model they bind.
     /// </summary>
-    internal bool ModeAllows(HostId<SessionIdentity> session, SessionProviderOverrides desired) =>
-        !IsHosted(desired.Service) || !OnDeviceOnly(session);
+    internal bool ModeAllows(HostId<SessionIdentity> session, SessionProviderOverrides desired,
+        SessionHostedProcessingAuthorization processing = SessionHostedProcessingAuthorization.ExistingSessionMode) =>
+        !IsHosted(desired.Service) || modes is null
+        || modes.Observe(session, processing) is ModelProviderMode.LocalFirst or ModelProviderMode.HostedPreferred;
 
     internal static bool IsHosted(ProviderService? service) => service is ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex;
 
@@ -174,7 +192,8 @@ public sealed partial class SessionProviderProfileConfigurationService(
     }
 
     private SessionProviderProposal Issue(SessionProviderDraft draft, SessionProviderOverrides desired, SessionProviderField? field,
-        SessionProviderDraft? source = null)
+        SessionProviderDraft? source = null, SessionHostedProcessingAuthorization? hostedProcessing = null,
+        ProviderProfileChangeKind kind = ProviderProfileChangeKind.UserSelection)
     {
         lock (gate)
         {
@@ -191,7 +210,7 @@ public sealed partial class SessionProviderProfileConfigurationService(
             }.Min();
             if (expiresAt <= now) { throw new InvalidOperationException("The provider observation expired. Refresh before reviewing changes."); }
             var proposal = new SessionProviderProposal(draft, desired, field, ResolveEffective(desired, draft.App, draft.Observation),
-                expiresAt, source);
+                expiresAt, source, hostedProcessing, kind);
             proposals.Add(proposal);
             return proposal;
         }
@@ -237,20 +256,33 @@ public sealed partial class SessionProviderProfileConfigurationService(
                         if (!SameProfile(source.Saved, latest))
                         { throw new InvalidOperationException("The exact source policy or lifecycle changed; nothing was copied."); }
                     }
+                    bool CatalogueCurrent()
+                    {
+                        var latest = CatalogueRefresh?.Get().Observation ?? current;
+                        var tuple = proposal.Desired.ResolveDesired(app);
+                        return tuple is null ? SameObservation(proposal.Draft.Observation, latest)
+                            : ProviderProfileRules.Resolve(tuple, latest.For(tuple.Service), time.GetUtcNow()) is not null
+                                && (tuple.Service != ProviderService.Local || latest.Installation == LocalProviderInstallation.Installed);
+                    }
                     bool Live() => admitted() && eligible()
                         && string.Equals(app.Serialize(), proposal.Draft.App.Serialize(), StringComparison.Ordinal)
                         && string.Equals((preferences.Load() ?? new ProviderProfilePreferences(
                             current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, [])).Serialize(),
                             app.Serialize(), StringComparison.Ordinal)
-                        && SameObservation(proposal.Draft.Observation, current)
+                        && CatalogueCurrent()
+                        && (proposal.Kind == ProviderProfileChangeKind.UserSelection
+                            || PlanLegacyThinking(proposal.Draft, CatalogueRefresh?.Get().Observation ?? current) is { } upgraded
+                                && string.Equals(upgraded.Serialize(), proposal.Desired.Serialize(), StringComparison.Ordinal))
                         && (proposal.Desired.Binding is null || ProviderProfileRules.Resolve(proposal.Desired.Binding,
                             current.For(proposal.Desired.Binding.Service), time.GetUtcNow()) is not null)
                         // Preference/admission callbacks may synchronously retire the review.
                         && ProposalLive(proposal) && IsApplying(proposal) && !token.IsCancellationRequested
+                        && (!proposal.AuthorizesHostedProcessing || modes?.CanAuthorizeHostedProcessing(request.SessionId) == true)
                         && appConfiguration.Get().Revision == proposal.Draft.AppRevision;
                     if (!Live()) { throw new InvalidOperationException("App, account, catalogue, installation or original session review changed; no choice was substituted."); }
-                    var result = await store.CommitProviderProfile(request, proposal.Draft.Saved, proposal.Desired, Live, token,
-                        proposal.Source?.Saved).ConfigureAwait(false);
+                    var result = await store.CommitProviderProfile(request, proposal.Draft.Saved,
+                        new SessionProviderProfileUpdate(proposal.Desired, proposal.HostedProcessing), Live,
+                        proposal.Source?.Saved, proposal.Kind, token).ConfigureAwait(false);
                     activity.Complete(HostOperationOutcome.Completed);
                     return result;
                 }
@@ -296,11 +328,14 @@ public sealed partial class SessionProviderProfileConfigurationService(
 
     private static bool SameProfile(SessionProviderProfile expected, SessionProviderProfile current) =>
         !expected.Held && !current.Held && expected.Session == current.Session && expected.Revision == current.Revision
+        && expected.HostedProcessing == current.HostedProcessing
         && string.Equals(expected.Desired.Serialize(), current.Desired.Serialize(), StringComparison.Ordinal);
 
     private static bool SameObservation(ProviderCatalogueObservation before, ProviderCatalogueObservation after) =>
         before.Installation == after.Installation && before.Catalogues.All(previous =>
-            after.For(previous.Service) is { } current && previous.Service == current.Service
+        {
+            var current = after.For(previous.Service);
+            return previous.Service == current.Service
             && previous.Account == current.Account && previous.Revision == current.Revision
             && previous.Status == current.Status
             && (previous.Status != ProviderCatalogueStatus.Current
@@ -308,5 +343,6 @@ public sealed partial class SessionProviderProfileConfigurationService(
             && previous.Models.Count == current.Models.Count && previous.Models.Zip(current.Models).All(pair =>
                 pair.First.Id == pair.Second.Id && pair.First.Selection == pair.Second.Selection
                 && string.Equals(pair.First.Label, pair.Second.Label, StringComparison.Ordinal)
-                && pair.First.Reasoning.SequenceEqual(pair.Second.Reasoning) && pair.First.Context.SequenceEqual(pair.Second.Context)));
+                && pair.First.Reasoning.SequenceEqual(pair.Second.Reasoning) && pair.First.Context.SequenceEqual(pair.Second.Context));
+        });
 }

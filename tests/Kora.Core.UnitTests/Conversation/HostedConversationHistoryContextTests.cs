@@ -11,6 +11,31 @@ namespace Kora.Core.UnitTests.Conversation;
 public sealed class HostedConversationHistoryContextTests
 {
     [Theory]
+    [InlineData("request")]
+    [InlineData("body")]
+    [InlineData("history")]
+    [InlineData("unchanged")]
+    public void OmittingOptionalTitleCannotReplaceTheAdmittedPromptOrHistory(string change)
+    {
+        var history = new HostedConversationHistoryContext(Request, "Original task", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddSeconds(15));
+        history.Include(new(Message(1), ConversationHistoryRole.User)).Should().BeTrue();
+        var ordinary = history.Context;
+        history.RequestSessionTitle();
+        var replacementRequest = change is "request" ? HostRequest.Create(RequestOrigin.LocalUi) : Request;
+        var replacement = new ModelContextEnvelope(replacementRequest,
+            ordinary.SystemPolicy, change is "body" ? "changed task" : ordinary.UserRequest,
+            change is "history" ? [] : ordinary.Evidence.Select(item => item with { Request = replacementRequest }),
+            ordinary.CreatedAt, ordinary.ExpiresAt, ordinary.ToolMode, ordinary.Constraints);
+        if (change is "unchanged")
+        {
+            history.OmitSessionTitle(replacement);
+            HostedConversationHistoryContext.Supports(history.Context).Should().BeTrue();
+            history.Context.Evidence.Should().Equal(ordinary.Evidence);
+        }
+        else { history.Invoking(value => value.OmitSessionTitle(replacement)).Should().Throw<InvalidDataException>(); }
+    }
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

@@ -32,7 +32,9 @@ public sealed partial class SessionsConversationTests
         var envelope = new ModelContextEnvelope(provenance.Request, "host-owned local policy", "find reference", [],
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddSeconds(15), ModelToolMode.McpReadOnly, mcpTool: tool);
         var context = ModelToolProtocol.ReadContext(envelope.Serialize(), provenance);
-        var request = ModelToolProtocol.CreateRequest(provenance, null, context, [], 1);
+        var request = ModelToolProtocol.CreateRequest(provenance,
+            new Kora.Core.Providers.ProviderProfileTuple(Kora.Core.Providers.ProviderService.Local, new("schema-fixture"), new(1),
+                new("fake-model"), new("off"), new("bounded")), context, [], 1);
         using var wire = System.Text.Json.JsonSerializer.SerializeToDocument(
             Kora.Windows.Dependencies.OllamaChatMessages.CreateRequest(request, "fake-model", []).Request);
         var function = wire.RootElement.GetProperty("tools").EnumerateArray().Should().ContainSingle().Subject.GetProperty("function");

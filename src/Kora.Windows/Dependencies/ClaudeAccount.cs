@@ -9,29 +9,46 @@ internal sealed class ClaudeAccount : IDisposable
         IReadOnlyDictionary<ProviderChoiceId, int> outputLimits, IReadOnlyDictionary<ProviderChoiceId, int> inputLimits,
         IReadOnlySet<ProviderChoiceId>? visionModels = null)
     {
-        Credential = credential; Api = api; this.catalogue = catalogue; OutputLimits = outputLimits;
-        InputLimits = inputLimits;
-        VisionModels = visionModels ?? new HashSet<ProviderChoiceId>();
+        Credential = credential; Api = api;
+        metadata = new(catalogue, outputLimits, inputLimits, visionModels ?? new HashSet<ProviderChoiceId>());
+        leaseExpiresAt = catalogue.ValidUntil;
         Revocation = revocation.Token;
     }
     internal string Credential { get; }
     internal ClaudeApiProfile Api { get; }
-    private ProviderCapabilityCatalogue catalogue;
+    internal sealed record MetadataSnapshot(ProviderCapabilityCatalogue Catalogue,
+        IReadOnlyDictionary<ProviderChoiceId, int> OutputLimits, IReadOnlyDictionary<ProviderChoiceId, int> InputLimits,
+        IReadOnlySet<ProviderChoiceId> VisionModels);
+    private MetadataSnapshot metadata;
+    private DateTimeOffset leaseExpiresAt;
+    private readonly Lock gate = new();
+    internal MetadataSnapshot CaptureMetadata() => Volatile.Read(ref metadata);
+    internal DateTimeOffset LeaseExpiresAt { get { lock (gate) { return leaseExpiresAt; } } }
     /// <summary>The account's current catalogue snapshot; only the owning broker renews its validity in place.</summary>
-    internal ProviderCapabilityCatalogue Catalogue => Volatile.Read(ref catalogue);
+    internal ProviderCapabilityCatalogue Catalogue => CaptureMetadata().Catalogue;
+    internal void UpdateMetadata(ClaudeAccount source) => Volatile.Write(ref metadata, source.CaptureMetadata());
+    internal void RestoreRenewal(DateTimeOffset expiresAt, MetadataSnapshot previous)
+    {
+        lock (gate) { leaseExpiresAt = expiresAt; Volatile.Write(ref metadata, previous); }
+    }
     internal void Renew(DateTimeOffset validUntil)
     {
-        var current = Catalogue;
-        Volatile.Write(ref catalogue, new(current.Service, current.Status, current.Account, current.Revision,
-            current.ObservedAt, validUntil, current.Models));
+        lock (gate)
+        {
+            leaseExpiresAt = validUntil;
+            var current = CaptureMetadata();
+            var catalogue = current.Catalogue;
+            Volatile.Write(ref metadata, current with { Catalogue = new(catalogue.Service, catalogue.Status, catalogue.Account,
+                catalogue.Revision, catalogue.ObservedAt, validUntil > catalogue.ValidUntil ? validUntil : catalogue.ValidUntil, catalogue.Models) });
+        }
     }
-    internal IReadOnlyDictionary<ProviderChoiceId, int> OutputLimits { get; }
+    internal IReadOnlyDictionary<ProviderChoiceId, int> OutputLimits => CaptureMetadata().OutputLimits;
 
     /// <summary>Each model's advertised input context window from the model list.</summary>
-    internal IReadOnlyDictionary<ProviderChoiceId, int> InputLimits { get; }
+    internal IReadOnlyDictionary<ProviderChoiceId, int> InputLimits => CaptureMetadata().InputLimits;
 
     /// <summary>Models whose native catalogue entry reports supported image input.</summary>
-    internal IReadOnlySet<ProviderChoiceId> VisionModels { get; }
+    internal IReadOnlySet<ProviderChoiceId> VisionModels => CaptureMetadata().VisionModels;
     internal CancellationToken Revocation { get; }
     public void Dispose()
     {

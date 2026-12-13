@@ -67,8 +67,9 @@ public sealed partial class ModelTurnHost : ICopilotTurnAdmission
         // This callback is bound only after configured-profile admission requires both stores.
         var saved = await sessionProfiles!.ReadProviderProfile(turn.Provenance.Request.SessionId, token).ConfigureAwait(false);
         return !saved.Held && saved.Session.IsActive && saved.Session.SessionId == turn.Provenance.Request.SessionId
-            && saved.Session.Generation == turn.SessionGeneration && saved.Revision == turn.SessionPolicyRevision
-            && await providerProfileConfiguration!.ValidateTurnAsync(profile, token).ConfigureAwait(false)
+            && saved.Session.Generation == turn.SessionGeneration
+            && await providerProfileConfiguration!.ValidateTurnAsync(profile, token,
+                turn.CapturedModelBinding).ConfigureAwait(false)
             && await RevalidateContinuationAsync(turn, token).ConfigureAwait(false) == ModelTurnReason.None;
     }
 }

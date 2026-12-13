@@ -36,7 +36,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
                     throw new InvalidDataException("Interrupted first-cutover recovery requires retained legacy evidence.");
                 }
 
-                PopulateIdentityFilter(cancellationToken);
+                VerifyAdmissionSeals(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 RequireUnpublishedCutoverShell();
                 requireAuthority();

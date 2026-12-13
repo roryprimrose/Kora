@@ -74,6 +74,11 @@ public static partial class ModelToolProtocol
         if (request.Budget.InputUtf8Bytes > InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints)
             || request.Budget.OutputUtf8Bytes > (context.Constraints?.OutputUtf8Bytes ?? MaximumOutputUtf8Bytes))
         { throw new InvalidDataException("The transport budget exceeds the exact turn constraints."); }
+        if (SerializeRequest(request).Length > request.Budget.InputUtf8Bytes && context.SessionTitleNonce is not null)
+        {
+            var ordinary = Conversation.ConversationTitleProposal.OmitPolicy(context);
+            request = new(provenance, profile, ordinary, history, round, request.Budget, clarificationAllowed, request.ChatMessages);
+        }
         if (SerializeRequest(request).Length > request.Budget.InputUtf8Bytes)
         { throw new InvalidDataException("The complete model request exceeds the input limit."); }
         return request;

@@ -8,6 +8,15 @@ namespace Kora.Application.UnitTests.Visuals;
 public sealed class PresenceAnimationTests
 {
     [Theory]
+    [InlineData(false, 0xAF, 0x9B, 0xFF)]
+    [InlineData(true, 0x60, 0x55, 0x8C)]
+    public void Theme_colour_is_shared_by_presence_and_composer(bool light, byte red, byte green, byte blue)
+    {
+        new PresenceAnimation(AssistantState.Calculating).Current.Color.ForTheme(light)
+            .Should().Be(new PresenceColor(red, green, blue));
+    }
+
+    [Theory]
     [InlineData(AssistantState.Hidden, 0xB8, 0xD9, 0xEC, 0)]
     [InlineData(AssistantState.Listening, 0x6A, 0xE1, 0xDA, 1)]
     [InlineData(AssistantState.Calculating, 0xAF, 0x9B, 0xFF, 1)]

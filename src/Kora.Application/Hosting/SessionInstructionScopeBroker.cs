@@ -42,6 +42,46 @@ public sealed class SessionInstructionScopeBroker : IDisposable
         lock (gate) { return !disposed && bindings.ContainsKey(session); }
     }
 
+    internal async Task<SessionWorkspaceEntry> ChangeAutomaticNameAsync(SessionWorkspaceEntry target,
+        Func<Func<bool>, Task<SessionWorkspaceEntry>> change, Func<bool> admitted, CancellationToken token)
+    {
+        Binding? binding;
+        long epoch;
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            bindings.TryGetValue(target.Authority.SessionId, out binding);
+            epoch = reviewEpoch;
+        }
+        if (binding is not null)
+        {
+            if (binding.Source.Target != target) { throw new InvalidOperationException("The installed instruction's exact target changed."); }
+            await binding.Source.ValidateSourceAsync(token).ConfigureAwait(false);
+        }
+        bool Current()
+        {
+            lock (gate)
+            {
+                return !disposed && reviewEpoch == epoch && admitted()
+                    && (binding is null ? !bindings.ContainsKey(target.Authority.SessionId)
+                        : IsInstalled(binding) && binding.Source.IsCurrent());
+            }
+        }
+        var changed = await change(Current).ConfigureAwait(false);
+        if (binding is null || !Current()) { return changed; }
+        var rebound = await binding.Source.RebindAutomaticNameAsync(changed, token).ConfigureAwait(false);
+        lock (gate)
+        {
+            if (Current())
+            {
+                bindings[target.Authority.SessionId] = new(rebound);
+                // Unconfirmed reviews retire; the installed source retains its original enable/control epochs.
+                reviewEpoch++;
+            }
+        }
+        return changed;
+    }
+
     public async Task<SessionInstructionScopeReview> ReviewAsync(SessionWorkspaceEntry target, ArtifactDefinition selected,
         Func<bool> hostEligible, Func<bool> reviewEligible, CancellationToken token,
         RequestOrigin origin = RequestOrigin.LocalUi)

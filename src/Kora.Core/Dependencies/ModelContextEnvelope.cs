@@ -114,6 +114,7 @@ public sealed class ModelContextEnvelope
     public McpModelTool? McpTool { get; }
     public Network.LocalWebPageScope? WebPages { get; }
     public ModelOutputFormat OutputFormat { get; }
+    public string? SessionTitleNonce { get; internal init; }
 
     public byte[] Serialize()
     {

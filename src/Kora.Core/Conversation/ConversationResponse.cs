@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -18,6 +19,8 @@ public sealed record ConversationResponse(ModelTurnProvenance Provenance, string
     public const int MaximumAnswerUtf8Bytes = ModelReplySizes.MaximumOutputUtf8Bytes;
 
     public int Version { get; init; } = 1;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionName? ProposedSessionTitle { get; init; }
 
     /// <summary>Retained data format support only, never execution or disclosure authority.</summary>
     public static bool SupportsProvider(ModelProviderIdentity provider) =>
@@ -35,6 +38,12 @@ public sealed record ConversationResponse(ModelTurnProvenance Provenance, string
         Provenance.Request.SessionId.Validate();
         Provenance.Request.TaskId.Validate();
         ConversationText.ValidateAnswer(Body);
+        if (ProposedSessionTitle is { } title)
+        {
+            ConversationText.Validate(title.Value, submission: true);
+            if (title.GetScalarCount() > SessionName.MaximumDerivedScalars)
+            { throw new InvalidDataException("A proposed session title exceeds its unchanged name bound."); }
+        }
         if (JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(Body, null)).Length > MaximumAnswerUtf8Bytes)
         { throw new InvalidDataException("The complete assistant answer exceeds the admitted output limit."); }
     }
@@ -48,7 +57,7 @@ public sealed record ConversationResponse(ModelTurnProvenance Provenance, string
         if (result.Outcome != ModelTurnOutcome.Succeeded || result.Provenance != expected
             || result.Response is not { Answer: not null, Action: null, GrantChange: null, Question: null, SettingsFilter: null } response)
         { throw new InvalidDataException("Only an exact admitted successful answer-only turn may retain assistant content."); }
-        var answer = new ConversationResponse(expected, response.Answer);
+        var answer = new ConversationResponse(expected, response.Answer) { ProposedSessionTitle = result.ProposedSessionTitle };
         answer.Validate();
         if (JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(response.Answer, null)).Length > maximumAnswerUtf8Bytes)
         { throw new InvalidDataException("The complete assistant answer exceeds its turn's output limit."); }

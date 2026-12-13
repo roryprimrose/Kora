@@ -496,16 +496,33 @@ public sealed partial class NewRequestComposerTests : IDisposable
             return ValueTask.FromResult(new ConversationSubmissionReceipt(Retained, task));
         }
 
-        public async ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name, Func<bool> admitted, CancellationToken token)
+        public ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name, Func<bool> admitted, CancellationToken token) =>
+            CreateEntry(request, name, SessionNameSource.Protected, admitted);
+
+        public ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request, Func<bool> admitted, CancellationToken token) =>
+            CreateEntry(request, new(SessionName.Default), SessionNameSource.AutomaticPlaceholder, admitted);
+
+        private async ValueTask<SessionWorkspaceEntry> CreateEntry(HostRequest request, SessionName name, SessionNameSource source,
+            Func<bool> admitted)
         {
             Creates++;
             if (CreateWait is { } wait) { await wait(); }
             BeforeCreate?.Invoke();
             if (!admitted()) { throw new InvalidOperationException("commit admission revoked"); }
             var id = ForeignCreation ? new HostId<SessionIdentity>(Guid.NewGuid()) : request.SessionId;
-            Entry = new(new(id, new(1), true), new(id, new(1), name));
+            Entry = new(new(id, new(1), true), new(id, new(1), name) { NameSource = source });
             AfterCreate?.Invoke();
             return Entry;
+        }
+
+        public ValueTask<SessionWorkspaceEntry> SetAutomaticSessionNameAsync(HostRequest request, SessionWorkspaceEntry expected,
+            SessionName name, SessionNameSource source, string? prompt, ConversationMessage? answer, Func<bool> admitted, CancellationToken token)
+        {
+            if (Entry != expected || !admitted()) { throw new InvalidOperationException("Automatic name source changed."); }
+            Entry = expected with { Metadata = new(expected.Authority.SessionId, new(expected.Metadata!.Revision.Value + 1), name)
+                { NameSource = source } };
+            Records[request.TaskId] = Records[request.TaskId].Next(HostTaskState.Succeeded);
+            return ValueTask.FromResult(Entry);
         }
 
         public async ValueTask<ConversationSubmissionReceipt> RetainConversationMessageAsync(HostRequest request, HostRevision generation,

@@ -1,10 +1,12 @@
 using System.Text.Json;
+using System.Diagnostics;
 using AwesomeAssertions;
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Core.Authorization;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Tools;
@@ -13,6 +15,117 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData("held")]
+    [InlineData("session")]
+    [InlineData("generation")]
+    [InlineData("signed-out")]
+    [InlineData("account")]
+    [InlineData("expired")]
+    [InlineData("disposed")]
+    [InlineData("stopped")]
+    [InlineData("completed")]
+    [InlineData("final-admission")]
+    public async Task CapturedToolValidationRechecksAuthorityAfterTheInitialHostAdmission(string boundary)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var host = f.CopilotProfiles(new HostedRuntime(), new(f, f.Time));
+        var catalogue = await SignedInCatalogue(f);
+        var validator = new SignedInCopilotConversationToolAdmission(f, f.ProfilePreferences, catalogue, f.Time);
+        await using var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        var captured = host.CaptureConversationToolContext(turn);
+        var reads = 0;
+        if (boundary is "held" or "session" or "generation")
+        {
+            f.ProfileRead = () =>
+            {
+                var changed = ++reads == 2;
+                return new(f.Session with
+                {
+                    SessionId = changed && boundary is "session" ? new(Guid.NewGuid()) : f.Session.SessionId,
+                    Generation = changed && boundary is "generation" ? new(2) : f.Session.Generation,
+                }, f.SessionProfileRevision, f.SessionOverrides, changed && boundary is "held");
+            };
+        }
+        if (boundary is "signed-out") { catalogue.Value = null; }
+        if (boundary is "account" or "expired")
+        {
+            var before = catalogue.Value!;
+            catalogue.Value = new(before.Service, before.Status,
+                boundary is "account" ? new("another-account") : before.Account, before.Revision,
+                before.ObservedAt, boundary is "expired" ? f.Time.Now : before.ValidUntil, before.Models);
+        }
+        catalogue.AfterRead = () =>
+        {
+            switch (boundary)
+            {
+                case "disposed": root.Dispose(); break;
+                case "stopped": root.Activity!.Stop(); break;
+                case "completed": root.Complete(HostOperationOutcome.Completed); break;
+                case "final-admission": f.ControlRevision++; break;
+            }
+        };
+        (await validator.ValidateCapturedAsync(f.Session, captured, Token)).Should().BeFalse();
+        catalogue.Reads.Should().Be(1, "the initial host check must pass before this distinct captured-source boundary is checked");
+        f.ProfilePreferences.Writes.Should().Be(0);
+        f.ProfileCatalogue.Refreshes.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("owner")]
+    [InlineData("profile")]
+    [InlineData("binding")]
+    [InlineData("request")]
+    [InlineData("stopped")]
+    [InlineData("completed")]
+    [InlineData("missing-source")]
+    [InlineData("stopped-bound")]
+    [InlineData("retired-issuer")]
+    public async Task CapturedToolContextCannotBeIssuedByAForeignOrRetiredTurnSource(string fault)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        await using var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        if (fault is "profile") { turn.Profile = null; }
+        if (fault is "binding") { turn.CapturedModelBinding = null; }
+        if (fault is "stopped") { root.Activity!.Stop(); }
+        if (fault is "completed") { root.Complete(HostOperationOutcome.Completed); }
+        if (fault is "missing-source") { root.Dispose(); }
+        if (fault is "stopped-bound") { root.Activity!.Stop(); Activity.Current = root.Activity; }
+        if (fault is "retired-issuer") { root.Activity!.Stop(); }
+        using var replacement = fault is "request" or "retired-issuer" ? HostActivity.BeginRoot(
+            fault is "request" ? HostRequest.Create(RequestOrigin.LocalUi) : f.Request,
+            HostActivityLayer.Application, HostOperation.Request) : null;
+        (fault is "owner" ? f.Host : host).Invoking(owner => owner.CaptureConversationToolContext(turn))
+            .Should().Throw<InvalidOperationException>();
+        runtime.Transmissions.Should().Be(0);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CapturedCopilotValidationRequiresHostIssuedContextAndLiveAdmissionNotAnArbitrarySnapshot()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var host = f.CopilotProfiles(new HostedRuntime(), new(f, f.Time));
+        var catalogue = await SignedInCatalogue(f);
+        var validator = new SignedInCopilotConversationToolAdmission(f, f.ProfilePreferences, catalogue, f.Time);
+        var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        var captured = host.CaptureConversationToolContext(turn);
+        var ordinary = ModelToolProtocol.ReadContext(f.Context().Serialize(), turn.Provenance);
+
+        (await validator.ValidateCapturedAsync(f.Session, ordinary, Token)).Should().BeFalse();
+        (await validator.ValidateCapturedAsync(f.Session, captured, Token)).Should().BeTrue();
+        f.SessionOverrides = new(ProviderService.Local);
+        f.SessionProfileRevision++;
+        (await validator.ValidateCapturedAsync(f.Session, captured, Token)).Should().BeTrue();
+        f.ControlRevision++;
+        (await validator.ValidateCapturedAsync(f.Session, captured, Token)).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false, "admitted")]
     [InlineData(false, "refused")]
@@ -196,11 +309,16 @@ public sealed partial class ModelTurnHostTests
         : ICopilotConversationToolAdmission
     {
         internal List<WorkSessionAuthorization> Sessions { get; } = [];
+        private ProviderProfileTuple? captured;
+        public async Task<bool> ValidateCapturedAsync(WorkSessionAuthorization session, ModelToolContext context, CancellationToken token) =>
+            await ResolveAsync(session, token) == captured;
         public Task<ProviderProfileTuple?> ResolveAsync(WorkSessionAuthorization session, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             Sessions.Add(session);
-            return Task.FromResult(resolve(session, Sessions.Count));
+            var value = resolve(session, Sessions.Count);
+            captured ??= value;
+            return Task.FromResult(value);
         }
     }
 
@@ -209,21 +327,29 @@ public sealed partial class ModelTurnHostTests
         private readonly CopilotToolRuntime tools = new() { Transport = transport };
         private readonly SegmentedCopilotStream stream = new() { Updates = [(0, "streamed answer")], Answer = "streamed answer" };
         internal Action? AfterOpen { get; init; }
+        internal byte[]? Input { get; private set; }
         internal int Streams => stream.Streams;
         public bool IsQuiescent => tools.IsQuiescent && stream.IsQuiescent;
         public Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invoke,
-            Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit, CancellationToken token) =>
-            stream.RunAsync(provenance, profile, context, invoke, admit, token);
+            Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit, CancellationToken token)
+        {
+            Input = context.ToArray();
+            return stream.RunAsync(provenance, profile, context, invoke, admit, token);
+        }
         public Task<CopilotTurnReply> RunWithAnswerAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invoke,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
-            Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken token) =>
-            stream.RunWithAnswerAsync(provenance, profile, context, invoke, admit, publish, token);
+            Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken token)
+        {
+            Input = context.ToArray();
+            return stream.RunWithAnswerAsync(provenance, profile, context, invoke, admit, publish, token);
+        }
         public async Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
             Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
         {
+            Input = context.Serialize();
             var result = await tools.OpenToolTurnAsync(provenance, profile, context, admit, current, token);
             AfterOpen?.Invoke();
             return result;

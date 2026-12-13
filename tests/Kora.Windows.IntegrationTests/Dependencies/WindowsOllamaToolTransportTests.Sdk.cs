@@ -8,6 +8,171 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 
 public sealed partial class WindowsOllamaToolTransportTests
 {
+    [Fact]
+    public async Task Unknown_native_context_profile_never_reaches_metadata_or_chat()
+    {
+        await using var f = new Fixture();
+        using var root = f.Root();
+        f.Profile = f.Profile with { Context = new("unknown") };
+        var reply = await f.Transport.CompleteAsync(f.Request(toolMode: ModelToolMode.InteractiveConversation), Token);
+        reply.Outcome.Should().Be(ModelTurnOutcome.Denied);
+        reply.Message.Should().BeNull();
+        f.Paths.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("caller")]
+    [InlineData("revoked")]
+    [InlineData("dispose")]
+    public async Task Default_thinking_joins_ignoring_physical_work_without_publishing_a_late_answer(string boundary)
+    {
+        await using var f = new Fixture();
+        using var root = f.Root();
+        using var caller = new CancellationTokenSource();
+        f.Profile = f.Profile with { Reasoning = new("default") };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Chat = async (message, _) =>
+        {
+            entered.TrySetResult();
+            await release.Task;
+            return Json(message, Final.Replace("\"Genuine answer\"", "\"Genuine answer\",\"thinking\":\"private reasoning\"", StringComparison.Ordinal));
+        };
+        var request = f.Request(toolMode: ModelToolMode.InteractiveConversation);
+        var pending = f.Transport.CompleteAsync(request, caller.Token);
+        await entered.Task.WaitAsync(Token);
+        Task? disposal = null;
+        try
+        {
+            if (boundary is "caller") { await caller.CancelAsync(); }
+            else if (boundary is "revoked") { await f.Revoked.CancelAsync(); }
+            else { disposal = f.Transport.DisposeAsync().AsTask(); }
+            pending.IsCompleted.Should().BeFalse();
+            if (disposal is not null) { disposal.IsCompleted.Should().BeFalse(); }
+        }
+        finally { release.TrySetResult(); }
+        var reply = await pending;
+        if (disposal is not null) { await disposal; }
+        reply.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        reply.Message.Should().BeNull();
+        f.Bodies.Should().ContainSingle();
+        (await f.Transport.CompleteAsync(request, Token)).Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        f.Bodies.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("private reasoning \u00e9 \U0001F642")]
+    public async Task Model_default_omits_think_and_projects_only_the_genuine_final_answer(string thinking)
+    {
+        await using var f = new Fixture();
+        using var root = f.Root();
+        f.Profile = f.Profile with { Reasoning = new("default") };
+        var wire = JsonSerializer.Serialize(new
+        {
+            model = Model, message = new { role = "assistant", content = "Genuine answer", thinking },
+            done = true, done_reason = "stop", eval_count = 17,
+        });
+        f.Chat = (message, _) => Task.FromResult(Json(message, wire));
+        var reply = await f.Transport.CompleteAsync(f.Request(toolMode: ModelToolMode.InteractiveConversation), Token);
+        reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        reply.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("Genuine answer");
+        reply.Usage!.OutputUtf8Bytes.Should().Be(System.Text.Encoding.UTF8.GetByteCount(wire));
+        reply.TokenUsage!.OutputTokens.Should().Be(17);
+        using var sent = JsonDocument.Parse(f.Bodies.Single());
+        sent.RootElement.TryGetProperty("think", out _).Should().BeFalse();
+        sent.RootElement.GetProperty("truncate").GetBoolean().Should().BeFalse();
+        sent.RootElement.GetProperty("shift").GetBoolean().Should().BeFalse();
+        (await f.Transport.CompleteAsync(f.Request(toolMode: ModelToolMode.InteractiveConversation), Token)).Outcome.Should().Be(ModelTurnOutcome.Denied);
+    }
+
+    [Theory]
+    [InlineData("default", ModelToolMode.None)]
+    [InlineData("default", ModelToolMode.ReadOnly)]
+    [InlineData("on", ModelToolMode.InteractiveConversation)]
+    [InlineData("high", ModelToolMode.InteractiveConversation)]
+    public async Task Unimplemented_thinking_operation_never_reaches_metadata_or_chat(string thinking, ModelToolMode mode)
+    {
+        await using var f = new Fixture();
+        using var root = f.Root();
+        f.Profile = f.Profile with { Reasoning = new(thinking) };
+        var reply = await f.Transport.CompleteAsync(f.Request(toolMode: mode), Token);
+        reply.Outcome.Should().Be(ModelTurnOutcome.Denied);
+        reply.Message.Should().BeNull();
+        f.Paths.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("thinking-type")]
+    [InlineData("duplicate")]
+    [InlineData("reasoning-only")]
+    [InlineData("length")]
+    public async Task Default_thinking_cannot_turn_invalid_or_reasoning_only_output_into_success(string fault)
+    {
+        await using var f = new Fixture();
+        using var root = f.Root();
+        f.Profile = f.Profile with { Reasoning = new("default") };
+        var wire = fault switch
+        {
+            "thinking-type" => Final.Replace("\"Genuine answer\"", "\"Genuine answer\",\"thinking\":42", StringComparison.Ordinal),
+            "duplicate" => Final.Replace("\"Genuine answer\"", "\"Genuine answer\",\"thinking\":\"one\",\"thinking\":\"two\"", StringComparison.Ordinal),
+            "reasoning-only" => Final.Replace("\"Genuine answer\"", "\"\",\"thinking\":\"private reasoning\"", StringComparison.Ordinal),
+            _ => Final.Replace("\"stop\"", "\"length\"", StringComparison.Ordinal),
+        };
+        f.Chat = (message, _) => Task.FromResult(Json(message, wire));
+        var reply = await f.Transport.CompleteAsync(f.Request(toolMode: ModelToolMode.InteractiveConversation), Token);
+        reply.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        reply.Message.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Default_thinking_replays_only_the_observed_native_tool_or_question_in_its_exact_turn(bool question)
+    {
+        await using var f = new Fixture();
+        using var root = f.Root();
+        f.Profile = f.Profile with { Reasoning = new("default") };
+        var firstWire = question ? AskUserResponse("""{"prompt":"Which?","options":["One","Two"],"minimum":1,"maximum":1}""") : Call;
+        firstWire = firstWire.Replace("\"content\":\"\"", "\"content\":\"\",\"thinking\":\"private reasoning\"", StringComparison.Ordinal);
+        f.Chat = (message, _) => Task.FromResult(Json(message, f.Bodies.Count == 1 ? firstWire :
+            question ? StructuredResponse("""{"kind":"answer","answer":"Genuine answer"}""") : Final));
+        var first = f.Request(toolMode: ModelToolMode.InteractiveConversation, clarificationAllowed: question);
+        var reply = await f.Transport.CompleteAsync(first, Token);
+        reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        ModelToolMessage[] history = question
+            ? [reply.Message!, new ModelQuestionAnswerMessage((ModelClarificationQuestion)reply.Message!,
+                new(["option-0"]), Kora.Core.Hosting.RequestOrigin.LocalUi)]
+            : [reply.Message!, ModelToolProtocol.CreateToolResult(((ModelAssistantToolCalls)reply.Message!).Calls[0], VersionReply())];
+        var next = ModelToolProtocol.CreateRequest(first.Provenance, first.Profile, first.Context, history, 2, clarificationAllowed: question);
+        var final = await f.Transport.CompleteAsync(next, Token);
+        final.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        final.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("Genuine answer");
+        using var sent = JsonDocument.Parse(f.Bodies[1]);
+        sent.RootElement.TryGetProperty("think", out _).Should().BeFalse();
+        sent.RootElement.GetProperty("messages")[2].GetProperty("thinking").GetString().Should().Be("private reasoning");
+        System.Text.Encoding.UTF8.GetString(ModelToolProtocol.SerializeMessage(final.Message!)).Should().NotContain("private reasoning");
+        final.Usage!.InputUtf8Bytes.Should().BeGreaterThanOrEqualTo(f.Bodies[1].Length);
+    }
+
+    [Theory]
+    [InlineData(0, ModelTurnOutcome.Succeeded)]
+    [InlineData(-1, ModelTurnOutcome.Denied)]
+    public async Task Hidden_thinking_consumes_the_exact_inclusive_physical_output_budget(int adjustment, ModelTurnOutcome outcome)
+    {
+        await using var f = new Fixture();
+        using var root = f.Root();
+        f.Profile = f.Profile with { Reasoning = new("default") };
+        var wire = Final.Replace("\"Genuine answer\"", "\"Genuine answer\",\"thinking\":\"\\u00e9 private reasoning\"", StringComparison.Ordinal);
+        f.Chat = (message, _) => Task.FromResult(Json(message, wire));
+        var count = System.Text.Encoding.UTF8.GetByteCount(wire);
+        var reply = await f.Transport.CompleteAsync(f.Request(toolMode: ModelToolMode.InteractiveConversation,
+            budget: new(ModelToolProtocol.MaximumInputUtf8Bytes, count + adjustment)), Token);
+        reply.Outcome.Should().Be(outcome);
+        if (outcome == ModelTurnOutcome.Succeeded) { reply.Usage!.OutputUtf8Bytes.Should().Be(count); }
+        else { reply.Message.Should().BeNull(); }
+    }
+
     private static readonly JsonSerializerOptions NativeSdkJsonOptions = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

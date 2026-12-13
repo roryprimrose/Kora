@@ -105,11 +105,11 @@
     <Style Selector="TextBlock">
       <Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Border#KoraStatusLine">
+    <Style Selector="Border#KoraStatusLine, Border#ConversationStatusLine">
       <Setter Property="BorderThickness" Value="3,0,0,0" />
       <Setter Property="BorderBrush" Value="{DynamicResource KoraStatusBrush}" />
     </Style>
-    <Style Selector="Border#KoraStatusLine.failure">
+    <Style Selector="Border#KoraStatusLine.failure, Border#ConversationStatusLine.failure">
       <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
     </Style>
     <Style Selector="Path.status-icon">
@@ -123,7 +123,7 @@
       <Setter Property="Margin" Value="0,1,0,0" />
       <Setter Property="Stroke" Value="{DynamicResource KoraStatusBrush}" />
     </Style>
-    <Style Selector="Border#KoraStatusLine.failure Path.status-icon">
+    <Style Selector="Border#KoraStatusLine.failure Path.status-icon, Border#ConversationStatusLine.failure Path.status-icon">
       <Setter Property="Stroke" Value="{DynamicResource KoraErrorBrush}" />
     </Style>
     <Style Selector="Button.caption">

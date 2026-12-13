@@ -132,7 +132,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 var id = task.Request.SessionId;
                 taskIds.Add(task.Request.TaskId.Value);
                 workSessions.Add(id);
-                if (task.State is HostTaskState.IntentRecorded or HostTaskState.DispatchRecorded or HostTaskState.Unknown)
+                if (ConversationTaskBlocks(connection, task))
                 {
                     workHeld.Add(id);
                 }

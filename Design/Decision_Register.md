@@ -16,6 +16,63 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Supported on-device thinking defaults - 2026-12-12
+
+The product owner chose supported model-default thinking instead of forcing it
+off, and approved upgrading verified legacy forced-Off selections.
+
+- Ordinary on-device conversations omit `think` for **Model default**, leaving
+  the model/server default authoritative. This is not universal `think=true`;
+  nonthinking models remain valid. Explicit **Off** still sends literal false.
+- Separate reasoning is validated and charged but never becomes an answer,
+  speech, durable conversation history or diagnostic/audit content. Native
+  tool/question continuations may replay it only inside the same revocable
+  model/turn's volatile buffers. Existing limits and physical joins remain.
+- The current Windows receipt may reconstruct only the closed old Off-only
+  model binding from the same account, exact model and installed digest. An
+  exact schema-2 match permits an audited atomic upgrade during eligible
+  visible native preparation. App defaults upgrade first; session overrides
+  preserve inheritance and independent hosted-processing authorization.
+- Schema-1 choices have no digest proof and remain unchanged. New-definition
+  Off choices, changed models/accounts and unknown evidence never migrate.
+  Uncertain writes remain held; parsers and background refresh never migrate.
+- Strict skill/agent/authoring profiles remain explicit Off. Selecting Model
+  default does not silently substitute Off for those operations or enable them.
+
+See [native implementation](../src/Kora.Windows/Dependencies/WindowsOllamaToolTransport.Sdk.cs),
+[receipt proof](../src/Kora.Windows/Dependencies/WindowsOllamaModelSource.cs) and
+[audited configuration](../src/Kora.Application/Configuration/ProviderProfileConfigurationService.cs).
+
+## Switch models within an existing session - 2026-12-12
+
+The product owner requested switching models within an existing session and
+explicitly chose: **"Yes—confirm inline, then allow eligible earlier user messages"**.
+
+- An explicit online-model choice can lift that session's seeded LocalOnly or
+  LocalFirst default after an inline review naming the service, model, options,
+  this-chat scope and history effect, with deliberate Use and Cancel actions.
+  No new window, automatic send or app-default change is introduced.
+- Future sends may include eligible earlier original USER messages, including
+  messages previously processed locally, under the existing bounded hosted
+  history contract. Local/unknown-source ASSISTANT answers and protected sources
+  remain excluded. Selection itself transmits no conversation content.
+- Persist the processing decision separately from copyable desired overrides,
+  atomically with the model through the existing audited session writer.
+  Sparse copying preserves destination processing; automatic preparation cannot
+  authorize expanded processing. Legacy sessions gain no authorization.
+- Admitted turns retain their captured model; later admissions use the new
+  choice. Global off switches, independent host policy, account/model binding,
+  private ownership, lifecycle, permissions, source and physical-send authority
+  remain enforced. Unknown writes stay held, without automatic retry.
+- Typed and voice changes keep original-channel review/confirmation and call
+  restrictions. Model metadata remains cached; this operation adds no refresh
+  scheduling, sign-in or provider enablement.
+
+Implementation is covered by the [provider workflow](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs),
+[inline review](../src/Kora/SessionsViewModel.HostedModelReview.cs) and
+[atomic store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ProviderProfiles.cs).
+Deterministic tests are implementation evidence, not live provider qualification.
+
 ## Window and session terminology, and Escape hides Kora - 2026-12-07
 
 The product owner approved consistent names for the existing presentation:

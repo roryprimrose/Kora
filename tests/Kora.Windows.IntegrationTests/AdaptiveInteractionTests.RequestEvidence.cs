@@ -6,6 +6,8 @@ using Avalonia.VisualTree;
 using AwesomeAssertions;
 
 using Kora.Application.Diagnostics;
+using Kora.Core.Conversation;
+using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -16,6 +18,193 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
+    [Fact]
+    public async Task RepeatedNativeRequestAuditKeepsEvidenceOutOfTheTimelineAcrossReloads()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var store = f.Native.Interactions;
+            var target = f.Conversation;
+            var request = new HostRequest(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            var turn = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
+            using (HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+            {
+                var metadata = target.Metadata!.Revision.Value;
+                await store.RetainConversationMessageAsync(request, target.Authority.Generation, metadata,
+                    "original question", static () => true, f.Native.Token);
+                await store.BeginConversationExecutionAsync(request, turn, metadata, static () => true, f.Native.Token);
+                await store.CompleteConversationExecutionAsync(request,
+                    new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, turn, new("retained answer", null)),
+                    static () => true, f.Native.Token);
+            }
+            await f.Run("show sessions");
+            await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == target.Authority));
+            f.Model.ComposerBody = "what version are you running";
+            await f.Model.SubmitConversationAsync();
+            f.Admission.AllowUnavailable = true;
+            f.Model.ComposerBody = "another original question";
+            await f.Model.SubmitConversationAsync();
+            await f.Model.ReadConversationAsync();
+            var messages = f.Model.ConversationMessages.ToArray();
+            var commands = f.Model.KoraEntries.ToArray();
+            messages.Should().HaveCount(2);
+            messages[0].AssistantResponse.Should().NotBeNull();
+            commands.Should().ContainSingle();
+            var before = await store.ReadConversationPageAsync(target.Authority.SessionId, null, 25, f.Native.Token);
+            var retention = await store.ReadRetentionAsync(target.Authority.SessionId, f.Native.Token);
+            var calls = f.Admission.Calls;
+            await f.Run("disable local models");
+            await f.Run("disable hosted models");
+            f.Model.ComposerBody = "unsent text stays here";
+            var view = f.Window!.SessionView;
+            SessionEvidenceDetail? first = null;
+            for (var index = 0; index < 3; index++)
+            {
+                f.Window.UpdateLayout();
+                var audit = view.GetVisualDescendants().OfType<Button>().Single(button =>
+                    string.Equals(button.Name, "ReadRequestAudit", StringComparison.Ordinal)
+                    && ReferenceEquals(button.DataContext, messages[0]));
+                audit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await view.Operation;
+                var detail = f.Model.LastEvidenceDetail!;
+                first ??= detail;
+                detail.RequestMessage.Should().BeSameAs(messages[0]);
+                detail.Page.Records.Should().NotBeEmpty().And.OnlyContain(record =>
+                    record.Host!.SessionId == request.SessionId && record.Host.RequestId == request.RequestId
+                    && record.Host.TaskId == request.TaskId);
+                view.DetailsVisible.Should().BeTrue(f.Model.ConversationStatus);
+                AssertNoEvidenceInTimeline(view);
+                f.Model.ConversationMessages.Should().Equal(messages);
+                f.Model.KoraEntries.Should().Equal(commands);
+            }
+            var tabs = view.FindControl<TabControl>("DocumentTabs")!;
+            tabs.SelectedItem = tabs.Items[0];
+            await view.Operation;
+            f.Model.LastEvidenceDetail.Should().BeSameAs(first);
+            RequestEvidenceText(view).Text.Should().NotBeNull();
+            view.HideDetails();
+            await view.ShowAvailableDetailsAsync(f.Model, choose: true);
+            var choice = view.GetVisualDescendants().OfType<Button>().Single(button =>
+                string.Equals(button.Name, "OpenSessionEvidence", StringComparison.Ordinal)
+                && ReferenceEquals(button.DataContext, first));
+            choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            f.Model.LastEvidenceDetail.Should().BeSameAs(first);
+            view.DetailsVisible.Should().BeTrue();
+            await f.Model.ReadConversationAsync();
+            AssertNoEvidenceInTimeline(view);
+            await f.Model.OpenAsync(f.Model.Sessions.First(row => row.Authority.IsActive && row.Authority != target.Authority));
+            await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == target.Authority));
+            AssertNoEvidenceInTimeline(view);
+            f.Model.ConversationMessages.Should().Equal(messages);
+            f.Model.KoraEntries.Should().Equal(commands);
+            f.Model.ComposerBody.Should().Be("unsent text stays here");
+            f.Admission.Calls.Should().Be(calls);
+            var after = await store.ReadConversationPageAsync(target.Authority.SessionId, null, 25, f.Native.Token);
+            after.Messages.Should().Equal(before.Messages);
+            after.Ceiling.Should().Be(before.Ceiling);
+            after.HeadRevision.Should().Be(before.HeadRevision);
+            (await store.ReadRetentionAsync(target.Authority.SessionId, f.Native.Token)).Should().Be(retention);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MainCompactOrNarrowRequestAuditOpensItsExactEvidenceDespiteTheIntentionalLayoutChange(bool compact)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await PrepareDocumentMessages(f, 1);
+            if (compact) { await f.Run("collapse conversation"); }
+            else { f.Window!.Width = 720; }
+            var view = f.Window!.SessionView;
+            f.Window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            f.Window.UpdateLayout();
+            f.Window.IsExpanded.Should().Be(!compact);
+            if (!compact) { view.Bounds.Width.Should().BeLessThan(1000); }
+            var message = f.Model.ConversationMessages.Single();
+            var audit = view.GetVisualDescendants().OfType<Button>().Single(button =>
+                string.Equals(button.Name, "ReadRequestAudit", StringComparison.Ordinal)
+                && ReferenceEquals(button.DataContext, message));
+            audit.IsEffectivelyVisible.Should().BeTrue();
+            audit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            f.Window.UpdateLayout();
+            f.Window.IsExpanded.Should().BeTrue();
+            view.DetailsVisible.Should().BeTrue(f.Model.ConversationStatus);
+            if (!compact) { view.FindControl<Grid>("ConversationPane")!.IsEffectivelyVisible.Should().BeFalse(); }
+            var detail = f.Model.EvidenceDetails.Should().ContainSingle().Subject;
+            detail.RequestMessage.Should().BeSameAs(message);
+            detail.Page.Records.Should().NotBeEmpty().And.OnlyContain(record =>
+                record.Host!.SessionId == message.Request.SessionId
+                && record.Host.RequestId == message.Request.RequestId && record.Host.TaskId == message.Request.TaskId);
+            var body = RequestEvidenceText(view);
+            await view.RevalidateEvidenceAsync();
+            view.DetailsVisible.Should().BeTrue();
+            AssertNoEvidenceInTimeline(view);
+            f.Window.Hide();
+            await view.RevalidateEvidenceAsync();
+            body.Text.Should().BeNull();
+            view.DetailsVisible.Should().BeFalse();
+            f.Model.EvidenceDetails.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(1);
+        });
+    }
+
+    private static void AssertNoEvidenceInTimeline(SessionInteractionView view)
+    {
+        view.UpdateLayout();
+        var timeline = view.FindControl<ScrollViewer>("ConversationScroll")!;
+        timeline.GetVisualDescendants().OfType<Control>()
+            .Should().NotContain(control => control.DataContext is SessionEvidenceDetail);
+        timeline.GetVisualDescendants().OfType<Button>()
+            .Should().NotContain(button => string.Equals(button.Name, "OpenSessionEvidence", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("hide")]
+    [InlineData("privacy")]
+    [InlineData("binding")]
+    public async Task RequestAuditHandoffCannotReopenOrDiscloseAfterItsOriginalPresenterIsRetired(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await PrepareDocumentMessages(f, 1);
+            await f.Run("collapse conversation");
+            var window = f.Window!;
+            var view = window.SessionView;
+            var model = f.Model;
+            var present = model.PresentEvidenceDetails!;
+            var admittedAfterRetirement = true;
+            model.PresentEvidenceDetails = (detail, admitted, validate) =>
+            {
+                if (string.Equals(boundary, "hide", StringComparison.Ordinal)) { window.Hide(); }
+                else if (string.Equals(boundary, "privacy", StringComparison.Ordinal)) { f.Native.Access.SetOpen(false); }
+                else { view.DataContext = null; }
+                admittedAfterRetirement = admitted();
+                return present(detail, admitted, validate);
+            };
+            window.UpdateLayout();
+            view.GetVisualDescendants().OfType<Button>().Single(button =>
+                string.Equals(button.Name, "ReadRequestAudit", StringComparison.Ordinal))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            admittedAfterRetirement.Should().BeFalse("the layout handoff cannot outlive its original native owner and binding");
+            view.DetailsVisible.Should().BeFalse();
+            view.FindControl<ContentControl>("DetailsContent")!.GetVisualDescendants()
+                .OfType<Kora.Controls.NamedTextBlock>().Should().BeEmpty();
+            if (string.Equals(boundary, "hide", StringComparison.Ordinal)) { window.IsVisible.Should().BeFalse(); }
+            model.EvidenceDetails.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(1);
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -136,10 +325,13 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Theory]
-    [InlineData("hide")]
-    [InlineData("privacy")]
-    [InlineData("source")]
-    public async Task PendingRequestAuditJoinsItsReadAndRefusesLatePublicationAfterRetirement(string change)
+    [InlineData("hide", false)]
+    [InlineData("privacy", false)]
+    [InlineData("source", false)]
+    [InlineData("hide", true)]
+    [InlineData("privacy", true)]
+    [InlineData("source", true)]
+    public async Task PendingRequestAuditJoinsItsReadAndRefusesLatePublicationAfterRetirement(string change, bool compact)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -152,6 +344,7 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.ComposerBody = "request whose evidence is still being read";
             await f.Model.SubmitConversationAsync();
             await f.Model.ReadConversationAsync();
+            if (compact) { await f.Run("collapse conversation"); }
             var message = f.Model.ConversationMessages.Single();
             f.Model.ComposerBody = "retain independent unsent input";
             f.Window!.UpdateLayout();

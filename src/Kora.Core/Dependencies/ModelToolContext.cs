@@ -22,6 +22,9 @@ public sealed class ModelToolContext
     }
 
     internal ModelTurnProvenance Provenance { get; }
+    internal Providers.ProviderProfileTuple? AdmittedProfile { get; init; }
+    internal Providers.ProviderModelBinding? AdmittedModelBinding { get; init; }
+    internal Func<CancellationToken, ValueTask<bool>>? CapturedAdmissionCurrent { get; init; }
     public string SystemPolicy { get; }
     public string UserRequest { get; }
     public ImmutableArray<ModelContextEvidence> Evidence { get; }
@@ -32,5 +35,6 @@ public sealed class ModelToolContext
     public Mcp.McpModelTool? McpTool { get; }
     public Network.LocalWebPageScope? WebPages { get; }
     public ModelOutputFormat OutputFormat { get; }
+    public string? SessionTitleNonce { get; internal init; }
     public ImmutableArray<byte> Wire { get; }
 }

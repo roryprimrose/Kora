@@ -59,7 +59,7 @@ public sealed class PromptSubmissionConfigurationServiceTests : IDisposable
         f.Service.Get()!.Defaults.Should().Be(PromptSubmissionDefaults.Default);
         (await f.Set(StopVoice)).Should().BeTrue();
         f.Service.Get()!.Defaults.Should().Be(StopVoice);
-        f.Store.Value.Should().Be("Send=Queue;Voice=StopAndSend");
+        f.Store.Value.Should().Be("Send=Queue;Voice=StopAndSend;EnterSubmits=True");
         f.Store.Pending.Should().BeFalse();
         var restarted = new PromptSubmissionConfigurationService(new(f.Store), f.Admission, f.Audit);
         restarted.Observe();
@@ -73,11 +73,33 @@ public sealed class PromptSubmissionConfigurationServiceTests : IDisposable
         changes.Should().BeGreaterThan(2);
     }
 
+    [Fact]
+    public async Task LegacyDefaultsAdoptEnterToSendAndConfirmedNewlinePreferenceSurvivesRestart()
+    {
+        await using var f = new Fixture();
+        f.Store.Value = "Send=StopAndSend;Voice=Queue";
+        f.Service.Observe();
+        f.Store.Writes.Should().Be(0);
+        f.Service.Get()!.Defaults.Should().Be(
+            new PromptSubmissionDefaults(PromptSubmissionMode.StopAndSend, PromptSubmissionMode.Queue));
+        var newline = f.Service.Get()!.Defaults with { EnterSubmits = false };
+
+        (await f.Set(newline)).Should().BeTrue();
+        var restarted = new PromptSubmissionConfigurationService(new(f.Store), f.Admission, f.Audit);
+        restarted.Observe();
+
+        restarted.Get()!.Defaults.Should().Be(newline);
+        f.Store.Pending.Should().BeFalse();
+        f.Audit.Events.Select(item => item.Outcome).Should().Equal(
+            SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
     [Theory]
     [InlineData("bad")]
     [InlineData("")]
     [InlineData("Send=Queue")]
     [InlineData("pending")]
+    [InlineData("Send=Queue;Voice=Queue;EnterSubmits=invalid")]
     public async Task MalformedAndUnconfirmedSavedValuesFailClosed(string saved)
     {
         await using var f = new Fixture();

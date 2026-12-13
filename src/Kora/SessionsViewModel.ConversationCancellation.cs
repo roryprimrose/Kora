@@ -69,6 +69,7 @@ internal sealed partial class SessionsViewModel
         conversation.ProvisionalAnswerChanged += PresentProvisionalAnswerAsync;
         conversation.PendingConversationChanged += PresentPendingConversation;
         conversation.SubmittedConversationCompleted += PresentSubmittedConversation;
+        conversation.AutomaticSessionNameChanged += PresentAutomaticName;
     }
 
     private async ValueTask PresentProvisionalAnswerAsync(ConversationAnswerPresentation answer, CancellationToken token)
@@ -219,6 +220,7 @@ internal sealed partial class SessionsViewModel
             conversation.ProvisionalAnswerChanged -= PresentProvisionalAnswerAsync;
             conversation.PendingConversationChanged -= PresentPendingConversation;
             conversation.SubmittedConversationCompleted -= PresentSubmittedConversation;
+            conversation.AutomaticSessionNameChanged -= PresentAutomaticName;
             observingConversationCancellation = false;
         }
         NotifyConversationCancellation();

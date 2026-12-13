@@ -7,8 +7,8 @@ namespace Kora;
 internal sealed partial class SessionsViewModel
 {
     public Task ReadRequestEvidenceAsync(ConversationMessage message, Func<bool> nativeAdmission,
-        SessionEvidenceDetail? previous = null) =>
-        ReadRequestEvidenceAsync(message, nativeAdmission, RequestOrigin.LocalUi, null, previous);
+        SessionEvidenceDetail? previous = null, Action<Action>? presentDetails = null) =>
+        ReadRequestEvidenceAsync(message, nativeAdmission, RequestOrigin.LocalUi, null, previous, presentDetails: presentDetails);
 
     internal (ConversationMessage Message, Func<bool> IsCurrent)? CaptureRequestAuditSource(Func<bool> admitted)
     {
@@ -31,7 +31,7 @@ internal sealed partial class SessionsViewModel
 
     internal async Task<SessionEvidenceDetail?> ReadRequestEvidenceAsync(ConversationMessage message, Func<bool> admission,
         RequestOrigin origin, IEnumerable<System.Diagnostics.ActivityLink>? activityLinks,
-        SessionEvidenceDetail? previous = null, Func<bool>? sourceAdmission = null)
+        SessionEvidenceDetail? previous = null, Func<bool>? sourceAdmission = null, Action<Action>? presentDetails = null)
     {
         SessionEvidenceDetail? result = null;
         await RunConversationAsync(async (target, live) =>
@@ -65,9 +65,16 @@ internal sealed partial class SessionsViewModel
             { RequestAdmission = originalAdmission ?? sourceAdmission ?? Current };
             if (evidenceDetails.Count == 8) { evidenceDetails.RemoveAt(0); }
             evidenceDetails.Add(snapshot);
-            var presentation = PresentEvidencePageResult(snapshot, target, epoch, control);
-            conversationStatus = presentation.Status;
-            if (presentation.Presented && Current() && page.Status == EvidencePageStatus.Available
+            var presented = false;
+            void Present()
+            {
+                var presentation = PresentEvidencePageResult(snapshot, target, epoch, control);
+                conversationStatus = presentation.Status;
+                presented = presentation.Presented;
+            }
+            if (presentDetails is null) { Present(); }
+            else { presentDetails(Present); }
+            if (presented && Current() && page.Status == EvidencePageStatus.Available
                 && page.UnavailableSources.Count == 0)
             { result = snapshot; }
         }, sourceRead: true, searchDetailEpoch:

@@ -13,7 +13,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
 {
     private const string Prompt = " Say 'confirm model change' to apply, or 'cancel model change'.";
     private const string Because = " isn't available because this session uses on-device models only. Choose an on-device model instead. "
-        + "To use online services, change the AI service mode at the top of Settings, Providers, then start a new session.";
+        + "Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.";
     private const string Copilot = "GitHub Copilot Advertised fake model with Provider-managed reasoning and Provider-managed context";
     private const string Local = "On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context";
 
@@ -21,6 +21,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
     {
         var f = new Fixture(current: true);
         f.Modes.Mode = ModelProviderMode.LocalOnly;
+        f.Modes.AllowHostedProcessingReview = false;
         return f;
     }
 
@@ -93,6 +94,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
     public async Task AChatThatBecomesOnDeviceOnlyBeforeConfirmationKeepsItsModel()
     {
         await using var f = new Fixture(current: true);
+        f.Modes.AllowHostedProcessingReview = false;
         f.Profiles.Preferences.Value = new(ProviderService.Local, [Tuple(ProviderService.Local), Tuple(ProviderService.Copilot)]);
         var workflow = new ModelChangeWorkflow(f.Service, f.Profiles.Service);
         (await Review(f, workflow, new(ModelChangeKind.SessionService, ProviderService.Copilot))).Text
@@ -111,6 +113,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
     public async Task AModeChangeDuringTheCommitStopsAnOnlineChange()
     {
         await using var f = new Fixture(current: true);
+        f.Modes.AllowHostedProcessingReview = false;
         f.Profiles.Preferences.Value = new(ProviderService.Local, [Tuple(ProviderService.Local), Tuple(ProviderService.Copilot)]);
         var workflow = new ModelChangeWorkflow(f.Service, f.Profiles.Service);
         await Review(f, workflow, new(ModelChangeKind.SessionService, ProviderService.Copilot));

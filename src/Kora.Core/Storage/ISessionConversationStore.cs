@@ -11,6 +11,18 @@ namespace Kora.Core.Storage;
 /// <summary>One private consolidated authority; no caller-supplied append, replay or provider choice.</summary>
 public interface ISessionConversationStore
 {
+    bool SupportsConversationRetry => false;
+    ValueTask<ConversationPathSnapshot> ReadConversationPathAsync(HostId<SessionIdentity> session, CancellationToken token) =>
+        throw new InvalidOperationException("This store does not support native history retry.");
+    ValueTask<ConversationAttemptSettlement?> ReadAttemptSettlementAsync(HostId<SessionIdentity> session,
+        HostId<RequestIdentity> request, CancellationToken token) =>
+        throw new InvalidOperationException("This store does not support attempt settlement.");
+    ValueTask<ConversationRetryRetention> RetainConversationRetryAsync(HostRequest request, SessionWorkspaceEntry target,
+        ConversationPathHead expected, ConversationMessageReference source, Func<bool> admitted, CancellationToken token) =>
+        throw new InvalidOperationException("This store does not support atomic native retry.");
+    ValueTask<ConversationSubmissionReceipt> CompleteSettledConversationExecutionAsync(HostRequest request,
+        ModelTurnResult result, ConversationAttemptJoinProof proof, Func<bool> admitted, CancellationToken token) =>
+        throw new InvalidOperationException("This store does not support settled completion.");
     /// <summary>The readback-bound policy changed; no automatic original-text retention committed.</summary>
     sealed class PermissionChangedException()
         : InvalidOperationException("The destination permission changed. Review the original request before submitting.");

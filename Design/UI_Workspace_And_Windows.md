@@ -72,10 +72,31 @@ Keyboard focus retains a contrasting outline without changing control size.
 Labels, tooltips, accessible names, command admission and confirmation behaviour
 are unchanged; a smaller visual style never supplies action authority.
 
+The shared Chat/Workbench composer footer is a local exception: its flat action
+buttons and permission/model chips use 24px-high targets, with at least 24px of
+width per target and 4px gaps within each group. Action glyphs are 14px; chips
+keep readable 12px labels with 6px horizontal padding. Send retains its accent,
+and keyboard focus uses a contrasting one-pixel outline without changing size.
+Long model labels shorten visually to fit the available footer width; the full
+selection remains in the accessible name, tooltip and unchanged model menu.
+Header, Settings, dialog and other shared button dimensions are unchanged.
+
+The chat permission and model pickers use opaque theme surfaces, so conversation
+text cannot show through them. Hover and keyboard focus highlight the full
+enabled text row, including its description, with contrasting text. Focus keeps
+a visible outline without moving the row. Leaving a row restores its ordinary
+appearance unless it still has keyboard focus. Disabled choices stay muted;
+hover never changes the permission level, current model or pinned state.
+
 ## Adaptive primary interaction window - 2026-10-25
 
 The host-owned topmost preference offers Never, Chat window only (default), Workbench only and Always, reapplied on expansion/collapse and confirmed preference changes.
 Existing saved Boolean preferences retain Always/Never semantics ([policy](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+The separate visible presence stays above Chat and Workbench in either mode.
+Restoring this order never activates a window, changes its bounds or reveals a
+hidden, disabled or privacy-ineligible presence. Secure desktops, exclusive
+fullscreen and applications repeatedly raising their own topmost windows remain
+outside this guarantee ([presence shell contract](Ambient_UI.md#placement-and-shell-behaviour)).
 Settings groups Always show / Hide when idle with its seconds timeout underneath; Always show disables that input.
 Seconds inputs share number-only fields and visible spin buttons, with units in help text ([settings](../src/Kora/SettingsView.axaml), [shared styles](../src/Kora/Controls/SettingsEditorStyles.axaml)).
 
@@ -116,10 +137,15 @@ Automatic chat opening owns list loading and the following conversation selectio
 
 - Expand, Minimize and Close are in the title bar; compact Maximize/Restore is visible but disabled. Send and the available microphone are session actions; Cancel task and Stop speaking appear on the Kora status line only when relevant.
 - Kora messages that are not a command reply use a dismissible [status line](../src/Kora/ResponseWindow.KoraActivity.cs) above the message box (W10). It shows the response title and text, plus any response actions, web results, read proposal, details offer, Cancel and Stop speaking. Dismissing hides only that message; a later message shows it again. A reply kept in the session does not repeat on the status line. The existing **Always show** setting and response timeout still control auto-hide.
+- Conversation status uses the same left colour band and status icons. A blocked model send or Settings recovery shows the error band and warning icon; its full text wraps, and its recovery link stays inside the same notice. Later routine status clears the failure styling rather than inheriting it.
 - Expand and Collapse use outward- and inward-pointing arrows respectively, retaining the same 12-unit size, medium 1.5-unit stroke and caption foreground colour. All caption buttons use equal 46-by-32 targets with centred glyphs and evenly spaced centres; the toggle has no narrower hover area or optical offset. Both modes use the title-bar Close button rather than a duplicate content Hide button; existing unsent-input protection remains authoritative.
 - Submitted-work reports and management controls remain in the Workbench.
 - Only the title bar supports window dragging; blank content, text, input and interactive controls do not move the window.
 - Question choices and approval decisions retain readable text.
+- Current chat recovery links open their existing Settings destination in the expanded
+  window without changing the selected conversation or its unsent message. The admitted
+  synchronous navigation may hide the originating chat; hiding the window, changing the
+  source or losing app access still retires the request.
 - Prompt privacy/shutdown closure keeps private-view teardown and availability notifications on the UI dispatcher and joins prompt/capture completion before presentation recovery. Failed cleanup remains held rather than reopening private UI.
 
 - The left pane defaults to Active on its first list load, with All/Done filters and
@@ -137,6 +163,11 @@ Automatic chat opening owns list loading and the following conversation selectio
 - A named session composer uses the existing admitted submit path and per-session
   memory-only input. Done browsing never resumes work. Advanced provider, retention,
   additional search, evidence and lifecycle controls remain under **Session management**.
+- In both Chat and Workbench, a thin rounded border encloses the whole composer,
+  including its actions. It follows the live presence state, colour transitions
+  and Light/Dark palette even when the input or window is not focused or the
+  separate presence is hidden. Existing status text remains available; colour is
+  not the only indication of state.
 - App-wide questions and permission prompts appear in the session above its message box
   ([host](../src/Kora/ResponseWindow.Questions.cs)). Opening another view does not switch
   back to the session; hiding a question withdraws it under its existing presentation rule
@@ -279,6 +310,11 @@ primary window, not another top-level window:
   Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
   **+** commits one empty Active "New session" session through the ordinary audited
   create path and opens it in place ([W8](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  New automatic chats use the first sent prompt's first line, then may use a
+  title from the same already-admitted ordinary AI answer. Built-in replies
+  require no AI naming call. Manual names and all pre-change sessions remain
+  protected; empty/draft text and refused unsent input are not naming triggers.
+  Both caption modes and the current list row use the verified metadata receipt.
   The session microphone is push-to-talk, visible only while wake-word listening is
   off ([W6](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
   Message-box text starting with `/` or the assistant name runs as a Kora command and
@@ -640,6 +676,12 @@ New request and Auto-route composers show no chip.
 
 **Popup.** Opening the chip shows:
 
+The popup reads the shared cached model list immediately; opening it never
+fetches models or waits for background discovery. Initial loading is labelled
+separately. Periodic refresh retains rows, search, focus and the current choice,
+with an explicit failure message when a check fails. Expired or revoked rows
+cannot be chosen.
+
 - a search box that filters labels and IDs across all services locally, with no
   network request;
 - service groups in fixed order Local, Copilot, Claude, Codex, each headed by
@@ -663,7 +705,12 @@ control is shown as fixed text. **Apply** stays unavailable until each control
 whose current value is unsupported has an explicit choice. **Back** returns
 without effect.
 
-**Apply.** A row activation or detail-view **Apply** commits directly. The chip
+**Apply.** A row activation or detail-view **Apply** commits directly unless it
+expands a seeded session's processing to online. That case stays inside this
+popup and names **This chat**, the exact service/model/options and the effect on
+eligible earlier USER messages, with **Use this model in this chat** and **Cancel**.
+No new window, automatic send or app-default mutation is introduced; stale or
+withdrawn reviews cannot apply. The chip
 updates from the committed readback, not optimistically. Failure, drift or a
 held outcome keeps the popup open with the reason. A running turn keeps its own
 response provenance.
@@ -673,12 +720,22 @@ headings. Typing goes to search; Up/Down move; Enter applies; Right or the
 chevron opens details; Escape closes without effect. A polite live region
 announces the applied tuple or the failure reason.
 
-**Shared control.** Settings > Providers **Default service and model** reuses
-the picker in app-default mode in place of its three combo boxes. Selection
-fills the existing complete-tuple draft, and the existing **Save model
-settings** and field review paths keep their current semantics. The Sessions
-provider-override panel may use the same picker for its drafts and keeps its
-review and confirmation. Pins are shared by all three surfaces.
+**Shared control.** Settings > Providers **Default service and model** uses
+one browser for every cached service. A global **Pinned** section comes first,
+with service identity on each row and no duplicate below; each remaining
+service has an independent collapsible section. Settings rows are flat and
+borderless, with a compact pin icon in a keyboard-accessible target at least
+24 pixels square. These styles do not change the chat picker.
+
+Browsing, search, pinning and cached publication never select a service or
+save model settings. An actual model activation prepares one exact
+service/model/options choice; missing required options stay inline with no
+write until complete. One audited commit saves the service and tuple, and
+**Current default** follows confirmed readback. Unavailable saved choices stay
+visible. Canonical field review, reset and suggestion routes are unchanged.
+The separate new-session mode dropdown prepares its local static choices
+while Providers is shown; it grants no model, account or processing authority.
+Pins remain shared with the Sessions and chat surfaces.
 
 ### Delivered Authoritative Sessions Work Surface - 2026-10-09
 

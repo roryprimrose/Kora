@@ -1,14 +1,208 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
+using Kora.NativeUxFixture;
+
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ComposerToolbarFitsBothLayoutsWithCompactTargetsAndCentredGlyphs(bool dark, bool narrow)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            var window = f.Window!;
+            var view = window.SessionView;
+            PrepareComposerTheme(window, dark);
+            f.Model.ComposerBody = "unsent compact toolbar message";
+            var composer = view.FindControl<TextBox>("SessionComposer")!;
+            var border = view.FindControl<Kora.Controls.PresenceBorder>("SessionComposerBorder")!;
+            var permission = view.FindControl<ToggleButton>("PermissionChip")!;
+            var model = view.FindControl<ToggleButton>("ModelChip")!;
+            var modelName = AutomationProperties.GetName(model);
+            const string modelLabel = "On-device · Synthetic original model · Synthetic effort";
+            model.SetCurrentValue(ContentControl.ContentProperty, modelLabel);
+            Button[] actions =
+            [
+                view.FindControl<Button>("SessionPushToTalk")!,
+                view.FindControl<Button>("StopLocalAnswer")!,
+                view.FindControl<Button>("SubmitMessage")!,
+                view.FindControl<Button>("SubmitOptions")!,
+            ];
+            actions[1].IsVisible = true;
+
+            foreach (var expanded in ComposerLayoutModes)
+            {
+                window.ShowSessions(expanded, activate: false);
+                await view.Operation;
+                window.Width = narrow ? (expanded ? 320 : 480) : 1120;
+                Dispatcher.UIThread.RunJobs();
+                RenderComposerToolbar(window);
+                window.IsExpanded.Should().Be(expanded);
+                var toolbar = (Grid)permission.Parent!.Parent!;
+                toolbar.Bounds.Height.Should().Be(24, "the footer no longer needs a 28px button row");
+                var controls = new Control[] { permission, model }.Concat(actions).ToArray();
+                Rect? previous = null;
+                foreach (var control in controls)
+                {
+                    control.IsEffectivelyVisible.Should().BeTrue();
+                    control.Bounds.Height.Should().Be(24);
+                    control.Bounds.Width.Should().BeGreaterThanOrEqualTo(24, "every toolbar target stays usable");
+                    var bounds = new Rect(control.TranslatePoint(default, border)!.Value, control.Bounds.Size);
+                    bounds.Left.Should().BeGreaterThanOrEqualTo(border.BorderThickness.Left + border.Padding.Left);
+                    bounds.Right.Should().BeLessThanOrEqualTo(border.Bounds.Width - border.BorderThickness.Right - border.Padding.Right);
+                    bounds.Bottom.Should().BeLessThanOrEqualTo(border.Bounds.Height - border.BorderThickness.Bottom - border.Padding.Bottom);
+                    if (previous is { } earlier)
+                    {
+                        bounds.Left.Should().BeGreaterThanOrEqualTo(earlier.Right, "the model label cannot cover another action");
+                        bounds.Center.Y.Should().BeApproximately(earlier.Center.Y, 0.01);
+                    }
+                    previous = bounds;
+                }
+                foreach (var action in actions)
+                {
+                    action.Bounds.Size.Should().Be(new Size(24, 24));
+                    var glyph = (Control)action.Content!;
+                    glyph.Bounds.Size.Should().Be(new Size(14, 14));
+                    glyph.TranslatePoint(new Point(7, 7), action)!.Value.Should().Be(new Point(12, 12));
+                    AutomationProperties.GetName(action).Should().NotBeNullOrWhiteSpace();
+                    ToolTip.GetTip(action).Should().NotBeNull();
+                }
+                composer.Text.Should().Be("unsent compact toolbar message");
+                model.Content.Should().Be(modelLabel, "narrow layout must not replace the selected model identity");
+                AutomationProperties.GetName(model).Should().Be(modelName);
+            }
+            f.Admission.Calls.Should().Be(0);
+            f.Native.Voice.StartCalls.Should().Be(0);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ComposerToolbarKeepsFlatStatesVisibleKeyboardFocusAndDisabledGeometry(bool dark)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            var window = f.Window!;
+            var view = window.SessionView;
+            PrepareComposerTheme(window, dark);
+            f.Model.ComposerBody = "kept while focusing toolbar";
+            var permission = view.FindControl<ToggleButton>("PermissionChip")!;
+            var send = view.FindControl<Button>("SubmitMessage")!;
+            var options = view.FindControl<Button>("SubmitOptions")!;
+            permission.IsEnabled = true;
+            foreach (var expanded in ComposerLayoutModes)
+            {
+                window.ShowSessions(expanded, activate: false);
+                await view.Operation;
+                HeadlessSession.SetActivation(window, true);
+                window.MouseMove(new Point(1, 1));
+                RenderComposerToolbar(window);
+                foreach (var control in new Button[] { permission, send, options })
+                {
+                    var bounds = control.Bounds;
+                    var presenter = control.GetVisualDescendants().OfType<ContentPresenter>()
+                        .Single(value => string.Equals(value.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+                    var primary = ReferenceEquals(control, send);
+                    ComposerColor(presenter.Background).Should().Be(primary
+                        ? ComposerResourceColor(window, "KoraPrimaryBrush") : Colors.Transparent,
+                        "{0} keeps its idle style (enabled: {1}, control background: {2})",
+                        control.Name, control.IsEnabled, control.Background);
+                    var point = control.TranslatePoint(new Point(12, 12), window)!.Value;
+                    window.MouseMove(point);
+                    RenderComposerToolbar(window);
+                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window,
+                        primary ? "KoraAccentBrush" : "KoraSurfaceAltBrush"));
+                    window.MouseDown(point, MouseButton.Left);
+                    RenderComposerToolbar(window);
+                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window,
+                        primary ? "KoraPrimaryBrush" : "KoraBorderBrush"));
+                    window.MouseMove(new Point(1, 1));
+                    window.MouseUp(new Point(1, 1), MouseButton.Left);
+                    window.FocusManager!.Focus(null);
+                    control.Focus(NavigationMethod.Tab).Should().BeTrue();
+                    RenderComposerToolbar(window);
+                    ComposerColor(presenter.BorderBrush).Should().Be(ComposerResourceColor(window,
+                        primary ? "KoraAccentForegroundBrush" : "KoraAccentBrush"));
+                    presenter.BorderThickness.Should().Be(new Thickness(1));
+                    control.Bounds.Should().Be(bounds, "focus and pointer states must not resize the toolbar");
+                    window.FocusManager.Focus(null);
+                    control.IsEnabled = false;
+                    RenderComposerToolbar(window);
+                    control.Opacity.Should().Be(0.45);
+                    ComposerColor(presenter.Background).Should().Be(primary
+                        ? ComposerResourceColor(window, "KoraPrimaryBrush") : Colors.Transparent);
+                    control.Bounds.Should().Be(bounds);
+                    control.IsEnabled = true;
+                }
+                permission.IsChecked = true;
+                RenderComposerToolbar(window);
+                var openPresenter = permission.GetVisualDescendants().OfType<ContentPresenter>()
+                    .Single(value => string.Equals(value.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+                ComposerColor(openPresenter.Background).Should().Be(ComposerResourceColor(window, "KoraSurfaceAltBrush"));
+                permission.IsChecked = false;
+                Dispatcher.UIThread.RunJobs();
+                f.Model.ComposerBody.Should().Be("kept while focusing toolbar");
+            }
+            f.Admission.Calls.Should().Be(0);
+            f.Native.Voice.StartCalls.Should().Be(0);
+        });
+    }
+
+    private static void PrepareComposerTheme(Window window, bool dark)
+    {
+        var presentation = new Avalonia.Application();
+        NativeUxFixtureHost.LoadPresentation(presentation);
+        var resources = presentation.Resources;
+        presentation.Resources = new ResourceDictionary();
+        window.Resources = resources;
+        var styles = presentation.Styles.ToArray();
+        presentation.Styles.Clear();
+        for (var index = styles.Length - 1; index >= 0; index--) { window.Styles.Insert(0, styles[index]); }
+        window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+    }
+
+    private static void RenderComposerToolbar(Window window)
+    {
+        window.UpdateLayout();
+        using (window.CaptureRenderedFrame()) { }
+    }
+
+    private static Color ComposerResourceColor(Window window, string key)
+    {
+        window.TryGetResource(key, window.ActualThemeVariant, out var resource).Should().BeTrue();
+        return ComposerColor(resource.Should().BeAssignableTo<IBrush>().Which);
+    }
+
+    private static Color ComposerColor(IBrush? brush) =>
+        brush.Should().BeAssignableTo<ISolidColorBrush>().Which.Color;
+
     [Fact]
     public async Task NewChatOpensAnEmptySessionInPlaceAndKeepsTheOtherSessionsUnsentInput()
     {

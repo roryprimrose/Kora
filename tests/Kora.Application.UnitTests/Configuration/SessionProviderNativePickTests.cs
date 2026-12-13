@@ -3,12 +3,200 @@ using Kora.Application.Configuration;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Core.Storage;
 
 namespace Kora.Application.UnitTests.Configuration;
 
 [Collection("Host tracing")]
 public sealed class SessionProviderNativePickTests
 {
+    [Fact]
+    public async Task MalformedUnissuedPolicyCannotBeTreatedAsAnInitialModelSelection()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var original = await f.Inspect();
+        var malformed = new SessionProviderDraft(original.Saved with { Desired = null! },
+            original.App, original.Observation, null, RequestOrigin.LocalUi, static () => true,
+            original.AppRevision, ProviderSelectionAvailability.NoSavedChoice, original.ObservedAt);
+        f.Service.PlanInitialPick(malformed, new(true, true)).Should().BeNull();
+        f.Store.Tasks.Should().BeEmpty();
+        f.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostedProcessingCannotUseAForeignDraftOrADraftWithoutIndependentReviewPermission(bool foreign)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = ModelProviderMode.LocalOnly;
+        var original = await f.Inspect();
+        var desired = f.Service.PlanManualPick(original, new(ProviderService.Copilot, new("exact-model"))).Desired!;
+        await using var noModes = new SessionProviderProfileConfigurationTests.Fixture(modes: false);
+        if (foreign)
+        {
+            noModes.Service.Invoking(owner => owner.ReviewPick(original, desired)).Should().Throw<InvalidOperationException>();
+            noModes.Store.Tasks.Should().BeEmpty();
+        }
+        else
+        {
+            f.Modes.AllowHostedProcessingReview = false;
+            var restricted = await f.Inspect();
+            f.Service.Invoking(owner => owner.ReviewPick(restricted, desired)).Should().Throw<InvalidOperationException>();
+        }
+        f.Store.Tasks.Should().BeEmpty();
+        f.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitialChoiceDoesNotReplaceABrokenSavedChoiceOrRacePastCatalogueExpiry(bool expire)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Profiles.Catalogue.OnlyService = ProviderService.Local;
+        var saved = f.Profiles.Preferences.Value!.For(ProviderService.Local)!;
+        f.Profiles.Preferences.Value = new(ProviderService.Unset, expire ? [] : [saved with { Account = new("older-account") }]);
+        var draft = await f.Inspect();
+        if (expire) { f.Profiles.Time.AfterRead = () => f.Profiles.Time.Now = f.Profiles.Catalogue.Expiry; }
+        f.Service.PlanInitialPick(draft, new(true, true)).Should().BeNull();
+        f.Snapshot.Revision.Should().Be(0);
+        f.Store.Tasks.Should().BeEmpty();
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(ModelProviderMode.LocalOnly)]
+    [InlineData(ModelProviderMode.LocalFirst)]
+    public async Task ManualOnlinePickRequiresAReferenceOwnedReviewThenCommitsBothChoices(ModelProviderMode mode)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = mode;
+        var draft = await f.Inspect();
+        var plan = f.Service.PlanManualPick(draft, new(ProviderService.Copilot, new("exact-model")));
+        var proposal = f.Service.ReviewPick(draft, plan.Desired!);
+
+        proposal.AuthorizesHostedProcessing.Should().BeTrue();
+        f.Snapshot.Revision.Should().Be(0);
+        await f.Service.Confirm(proposal, RequestOrigin.LocalUi, () => f.Eligible, f.Token);
+
+        f.Snapshot.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.AllowEligibleHistory);
+        f.Snapshot.Desired.Service.Should().Be(ProviderService.Copilot);
+        f.Snapshot.Revision.Should().Be(1);
+        (await f.Inspect()).OnDeviceOnly.Should().BeFalse();
+        f.Profiles.Preferences.Writes.Should().Be(0);
+        await f.Service.Invoking(owner => owner.Confirm(proposal, RequestOrigin.LocalUi, () => true, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("privacy")]
+    [InlineData("account")]
+    [InlineData("model")]
+    [InlineData("expiry")]
+    [InlineData("mode")]
+    public async Task RetiredOrChangedProcessingReviewCannotWrite(string change)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = ModelProviderMode.LocalOnly;
+        var draft = await f.Inspect();
+        var desired = f.Service.PlanManualPick(draft, new(ProviderService.Copilot, new("exact-model"))).Desired!;
+        var proposal = f.Service.ReviewPick(draft, desired);
+        switch (change)
+        {
+            case "cancel": f.Service.Retire(proposal); break;
+            case "privacy": f.Eligible = false; break;
+            case "account": f.Profiles.Catalogue.Account = "other"; break;
+            case "model": f.Profiles.Catalogue.BindingVariant = "changed"; break;
+            case "expiry": f.Profiles.Time.Now = f.Profiles.Time.Now.AddHours(1); break;
+            case "mode": f.Modes.Mode = ModelProviderMode.Unknown; break;
+        }
+
+        await f.Service.Invoking(owner => owner.Confirm(proposal, RequestOrigin.LocalUi, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.Snapshot.Revision.Should().Be(0);
+        f.Snapshot.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.ExistingSessionMode);
+    }
+
+    [Fact]
+    public async Task LocalResetAndSparseCopyPreserveOnlyTheDestinationsProcessingDecision()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.SourceSnapshot = f.SourceSnapshot with { HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory };
+        await f.Service.Confirm(await f.Copy(), RequestOrigin.LocalUi, () => f.Eligible, f.Token);
+        f.Snapshot.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.ExistingSessionMode);
+        f.Snapshot = f.Snapshot with { HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory };
+        var draft = await f.Inspect();
+        await f.Service.ApplyNativeAsync(draft, f.Service.PlanManualPick(draft, new(ProviderService.Local)).Desired!, () => true, f.Token);
+        var reset = await f.Inspect();
+        await f.Service.Confirm(f.Service.Reset(reset), RequestOrigin.LocalUi, () => true, f.Token);
+        f.Snapshot.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.AllowEligibleHistory);
+    }
+
+    [Fact]
+    public async Task MissingInitialModelIsChosenThroughTheSessionWriterWithoutChangingAppDefaults()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Profiles.Preferences.Value = new(ProviderService.Local, []);
+        f.Profiles.Catalogue.FieldCatalogue = true;
+        var draft = await f.Inspect();
+
+        var desired = f.Service.PlanInitialPick(draft, new(true, false));
+        await f.Service.ApplyNativeAsync(draft, desired!, () => f.Eligible, f.Token);
+
+        f.Snapshot.Desired.Model.Should().Be(new ProviderChoiceId("compatible-model"));
+        f.Snapshot.Desired.Reasoning.Should().Be(new ProviderChoiceId("exact-effort"));
+        f.Snapshot.Desired.Context.Should().Be(new ProviderChoiceId("exact-window"));
+        f.Snapshot.Revision.Should().Be(1);
+        f.Profiles.Preferences.Writes.Should().Be(0);
+        f.Service.PlanInitialPick(await f.Inspect(), new(true, false)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(ModelProviderMode.LocalOnly, ProviderService.Local)]
+    [InlineData(ModelProviderMode.HostedPreferred, ProviderService.Claude)]
+    public async Task InitialChoicePrefersAnAllowedSavedDefaultBeforeAnUnchosenModel(
+        ModelProviderMode mode, ProviderService expected)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var saved = f.Profiles.Preferences.Value!.For(ProviderService.Local)! with { Service = ProviderService.Claude };
+        f.Profiles.Preferences.Value = new(ProviderService.Unset, [saved]);
+        f.Modes.Mode = mode;
+
+        var desired = f.Service.PlanInitialPick(await f.Inspect(), new(true, true));
+
+        desired!.Service.Should().Be(expected);
+        f.Snapshot.Revision.Should().Be(0);
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("explicit")]
+    [InlineData("binding")]
+    [InlineData("held")]
+    [InlineData("saved")]
+    [InlineData("unavailable")]
+    [InlineData("disabled")]
+    [InlineData("on-device-only")]
+    public async Task InitialChoiceDoesNotReplaceExistingPolicyOrSelectAnIneligibleModel(string state)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var bound = f.Profiles.Preferences.Value!.For(ProviderService.Local)!;
+        if (state is not "saved") { f.Profiles.Preferences.Value = new(ProviderService.Unset, []); }
+        if (state is "explicit") { f.Snapshot = f.Snapshot with { Desired = new(ProviderService.Local) }; }
+        if (state is "binding") { f.Snapshot = f.Snapshot with { Desired = new(model: bound.Model, binding: bound) }; }
+        if (state is "held") { f.Snapshot = f.Snapshot with { Held = true }; }
+        if (state is "unavailable") { f.Profiles.Catalogue.Status = ProviderCatalogueStatus.Unavailable; }
+        if (state is "on-device-only") { f.Modes.Mode = ModelProviderMode.LocalOnly; }
+        var execution = new Kora.Core.Configuration.ModelExecutionSettings(
+            state is not ("disabled" or "on-device-only"), state is not "disabled");
+
+        f.Service.PlanInitialPick(await f.Inspect(), execution).Should().BeNull();
+        f.Snapshot.Revision.Should().Be(0);
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
     [Fact]
     public async Task ServicePickInheritsThatServicesDefaultsAndAppliesThroughTheAuditedWriter()
     {

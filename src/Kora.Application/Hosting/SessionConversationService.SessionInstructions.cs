@@ -27,13 +27,31 @@ public sealed partial class SessionConversationService
         bool localAnswer, PendingConversation? pending, CancellationToken token, LocalRequestProfileReview? localRequestProfile = null)
     {
         RequireOriginalSource(origin);
+        if (pending?.NativeRetry is { } native)
+        {
+            return native.Provider.Selection.Provider == ModelProviderIdentity.Ollama
+                ? await SubmitActivePathAsync(target, body, admitted, beforeRetain, links, origin, pending, native.Path, token).ConfigureAwait(false)
+                : await SubmitHostedHistoryAsync(target, body, admitted, beforeRetain, links, origin,
+                    native.Provider.Selection.Provider == ModelProviderIdentity.Copilot ? ConversationProviderRoute.Copilot
+                        : ConversationProviderRoute.Claude, pending, token).ConfigureAwait(false);
+        }
+        if (SupportsNativeRetry)
+        {
+            var path = await ReadActivePathAsync(target, admitted, token).ConfigureAwait(false);
+            if (path is { Links.Length: > 0 }
+                && await ResolveRouteAsync(target.Authority.SessionId, token).ConfigureAwait(false) == ConversationProviderRoute.Local)
+            {
+                return await SubmitActivePathAsync(target, body, admitted, beforeRetain, links, origin, pending, path,
+                    token, localAnswer ? ModelToolMode.None : ModelToolMode.InteractiveConversation, localRequestProfile).ConfigureAwait(false);
+            }
+        }
         if (pending?.Fresh is { } fresh)
         {
             pending.BareOrdinaryText = true;
             ModelContextEnvelope CreateFresh(HostRequest request, DateTimeOffset _) =>
                 new(request, Policy, body, [], fresh.ConfirmedAt, fresh.ConfirmedAt.AddSeconds(15), ModelToolMode.None);
             return await SubmitCoreAsync(target, body, admitted, beforeRetain, links, origin,
-                CreateFresh, ModelTurnChoice.Local, token, pending: pending).ConfigureAwait(false);
+                CreateFresh, ModelTurnChoice.Local, token, pending: pending, requestSessionTitle: true).ConfigureAwait(false);
         }
         var retry = pending?.Retry;
         localRequestProfile ??= retry?.LocalProfile;
@@ -51,7 +69,7 @@ public sealed partial class SessionConversationService
                 (request, now) => new(request, Policy, body, [], now, now.Add(HostedTurnAuthorization.MaximumDuration),
                     provider == ModelProviderIdentity.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None),
                 ModelTurnChoice.Hosted, token, copilot: provider == ModelProviderIdentity.Copilot,
-                claude: provider == ModelProviderIdentity.Claude, pending: pending).ConfigureAwait(false);
+                claude: provider == ModelProviderIdentity.Claude, pending: pending, requestSessionTitle: true).ConfigureAwait(false);
         }
         var review = sessionInstructionScopes is null ? null
             : await sessionInstructionScopes.PrepareRequestAsync(target, body, origin, token).ConfigureAwait(false);
@@ -71,7 +89,7 @@ public sealed partial class SessionConversationService
             return await SubmitCoreAsync(target, body, admitted, beforeRetain, links, origin,
                 localAnswer ? Create : null, localAnswer ? ModelTurnChoice.Local : ModelTurnChoice.Default, token,
                 pending: pending, joinCancelledResources: localRequestProfile is not null,
-                localRequestProfile: localRequestProfile).ConfigureAwait(false);
+                localRequestProfile: localRequestProfile, requestSessionTitle: true).ConfigureAwait(false);
         }
         List<ActivityLink> causes = links?.ToList() ?? [];
         if (HostActivity.Current?.Activity is { } parent) { causes.Add(new(parent.Context)); }
@@ -82,7 +100,7 @@ public sealed partial class SessionConversationService
             if (beforeRetain is not null) { await beforeRetain(token).ConfigureAwait(false); }
             var receipt = await SubmitInstructionAsync(review,
                 () => admitted() && sessionInstructionScopes!.IsRequestAdmitted(review), pending, token,
-                localRequestProfile, localRequestProfile is null ? null : beforeRetain).ConfigureAwait(false);
+                localRequestProfile, localRequestProfile is null ? null : beforeRetain, requestSessionTitle: true).ConfigureAwait(false);
             activity.Complete(receipt.Message.Outcome switch
             {
                 ModelTurnOutcome.Succeeded => HostOperationOutcome.Completed,

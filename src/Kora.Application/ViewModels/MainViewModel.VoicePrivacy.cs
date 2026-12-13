@@ -1381,7 +1381,7 @@ public sealed partial class MainViewModel
 
     public async Task<bool> TryPrepareHandoffAsync()
     {
-        if (voluntaryShutdownRunning || !AreHandoffResourcesQuiescent)
+        if (voluntaryShutdownRunning)
         {
             ApplicationLog.Information(logger, "Handoff is blocked until current work finishes and Windows is eligible");
             return false;
@@ -1390,6 +1390,8 @@ public sealed partial class MainViewModel
         ApplicationLifecycleShutdown? submitted = null;
         try
         {
+            await pauseProviderCatalogue();
+            if (!AreHandoffResourcesQuiescent) { return false; }
             if (ownedSkillAuthoringShutdown is not null && !await ownedSkillAuthoringShutdown()) { return false; }
             var conversationCurrent = await PrepareConversationShutdown();
             if (conversationCurrent is null) { return false; }
@@ -1457,6 +1459,7 @@ public sealed partial class MainViewModel
         handoffSubmittedWork?.Dispose();
         handoffSubmittedWork = null;
         lifecycleAdmissionClosed = false;
+        resumeProviderCatalogue();
         conversationShutdownReleased?.Invoke();
         ApplicationLog.Information(logger, "Handoff preparation was abandoned; original ownership and native recovery are retained");
         NotifyVoiceEnablementChanged();

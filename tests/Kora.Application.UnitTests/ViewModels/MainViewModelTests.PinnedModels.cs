@@ -10,6 +10,123 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task MissingProviderConfigurationOffersNoModelRowsOrDefaultPolicyClaim()
+    {
+        var f = new Fixture();
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        await main.InitializeAsync();
+        main.ProviderModelGroups.Should().BeEmpty();
+        main.ProviderDefaultPolicyStatus.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("model")]
+    [InlineData("reasoning")]
+    [InlineData("context")]
+    [InlineData("service")]
+    public async Task AnIncompletePickedModelDraftCannotSaveAnAppDefault(string missing)
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        await main.InitializeAsync();
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        var row = main.ProviderModelGroups.Single(group => group.Service == ProviderService.Local).Other.Single();
+        main.SelectProviderModel(row).Should().BeTrue();
+        if (missing is "model") { main.SelectedProviderProfileModel = null; }
+        if (missing is "reasoning") { main.SelectedProviderReasoning = null; }
+        if (missing is "context") { main.SelectedProviderContext = null; }
+        if (missing is "service")
+        {
+            f.AppProviderConfiguration!.HoldUnavailable();
+            f.AppProviderConfiguration.HoldUnavailable();
+            main.SelectedProviderServiceChoice.Should().BeNull();
+        }
+        await main.SaveProviderProfileCommand.Invoking(command => command.ExecuteAsync())
+            .Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage(missing is "service" ? "Choose a model's service." : "Choose a current exact *.");
+        if (missing is not "service") { main.CanSaveProviderProfile.Should().BeFalse(); }
+        f.ProfilePreferences.Writes.Should().Be(0);
+        main.ResponseBody.Should().NotContain("Desired configuration saved only");
+    }
+
+    [Fact]
+    public async Task UnconfirmedExecutionPreferencesDisableCurrentSettingsRowsWithoutChangingTheSavedModel()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        await main.InitializeAsync();
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        var row = main.ProviderModelGroups.Single(group => group.Service == ProviderService.Local).Other.Single();
+        f.ModelExecutionPreferences.SaveFailure = new IOException("Synthetic model preference failure");
+        await f.RunAsync("disable local models");
+        main.CanObserveChatModelExecution.Should().BeFalse();
+        main.ProviderModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(item => !item.Enabled);
+        main.SelectProviderModel(row).Should().BeFalse();
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+    [Fact]
+    public async Task MetadataRefreshPreservesAnUnsentModelDraftButAChangedAppDefaultRetiresIt()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Local, []);
+        await main.InitializeAsync();
+        main.HostedModelsEnabled = true;
+        await main.PreferenceUpdate;
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        var row = main.ProviderModelGroups.Single(group => group.Service == ProviderService.Copilot).Other.Single();
+        main.SelectProviderModel(row).Should().BeTrue();
+        await f.AppProviderConfiguration!.RefreshAsync(Kora.Core.Hosting.RequestOrigin.LocalUi, static () => true, TestContext.Current.CancellationToken);
+        main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Copilot);
+        main.SelectedProviderProfileModel.Should().BeSameAs(row.Model);
+        f.ProfilePreferences.Value = new(ProviderService.Claude, []);
+        await f.AppProviderConfiguration.RefreshAsync(Kora.Core.Hosting.RequestOrigin.LocalUi, static () => true, TestContext.Current.CancellationToken);
+        main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Claude);
+        main.SelectedProviderProfileModel.Should().BeNull();
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("no-model")]
+    [InlineData("chat-row")]
+    [InlineData("foreign-service")]
+    [InlineData("local-disabled")]
+    [InlineData("online-disabled")]
+    public async Task SettingsModelSelectionRejectsRowsWithoutCurrentPresentationAndExecutionScope(string boundary)
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        await main.InitializeAsync();
+        main.HostedModelsEnabled = true;
+        await main.PreferenceUpdate;
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        var row = main.ProviderModelGroups.Single(group => group.Service ==
+            (boundary is "local-disabled" ? ProviderService.Local : ProviderService.Copilot)).Other.Single();
+        row = boundary switch
+        {
+            "no-model" => row with { Model = null },
+            "chat-row" => row with { SettingsSnapshot = null },
+            "foreign-service" => row with { Service = (ProviderService)99 },
+            _ => row,
+        };
+        if (boundary is "local-disabled") { main.LocalModelsEnabled = false; }
+        if (boundary is "online-disabled") { main.HostedModelsEnabled = false; }
+        await main.PreferenceUpdate;
+        main.SelectProviderModel(row).Should().BeFalse();
+        main.ProviderProfileDraftStatus.Should().Contain("can't be confirmed");
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
     private static PinnedModelService Pins(PinnedModelPreferencesFake preferences) => new(preferences, NullLogger<PinnedModelService>.Instance);
 
     [Theory]
@@ -176,31 +293,103 @@ public sealed partial class MainViewModelTests
         var preferences = new PinnedModelPreferencesFake();
         f.ViewModel.BindPinnedModels(Pins(preferences));
         await f.ViewModel.InitializeAsync();
+        f.ViewModel.HostedModelsEnabled = true;
+        await f.ViewModel.PreferenceUpdate;
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
 
-        var group = f.ViewModel.ProviderModelGroups.Should().ContainSingle().Subject;
+        var group = f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude);
         group.Other.Select(row => row.Model!.Id.Value).Should().Equal("exact-model", "compatible-model", "incompatible-model");
-        group.Other[0].Badges.Should().Be("Saved default");
+        group.Other[0].Badges.Should().Be("Claude · Current default");
         f.ViewModel.SelectProviderModel(group.Other[1]);
         (f.ViewModel.SelectedProviderProfileModel?.Id.Value, f.ViewModel.SelectedProviderReasoning?.Id.Value,
             f.ViewModel.SelectedProviderContext?.Id.Value).Should().Be(("compatible-model", "managed-effort", "managed-window"));
         f.ViewModel.CanSaveProviderProfile.Should().BeTrue();
-        f.ViewModel.ProviderModelGroups.Single().Other[1].Badges.Should().Be("Selected");
+        f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[1].IsCurrent.Should().BeFalse();
         f.ViewModel.SelectProviderModel(group.Other[2]);
         (f.ViewModel.SelectedProviderReasoning?.Id.Value, f.ViewModel.SelectedProviderContext?.Id.Value)
             .Should().Be(("other-effort", "other-window"));
 
         f.ViewModel.ToggleProviderModelPin(group.Other[2]);
-        f.ViewModel.ProviderModelGroups.Single().Pinned.Should().ContainSingle().Which.Model!.Id.Value.Should().Be("incompatible-model");
+        f.ViewModel.ProviderModelGroups[0].Rows.Should().ContainSingle().Which.Model!.Id.Value.Should().Be("incompatible-model");
         f.ViewModel.ProviderModelPinStatus.Should().BeNull();
         f.ViewModel.ProviderModelSearch = "compatible";
-        f.ViewModel.ProviderModelGroups.Single().Rows.Select(row => row.Model!.Id.Value).Should().Equal("incompatible-model", "compatible-model");
+        f.ViewModel.ProviderModelGroups.SelectMany(group => group.Rows).Select(row => row.Model!.Id.Value).Should().Equal("incompatible-model", "compatible-model");
         f.ViewModel.ProviderModelSearch = null!;
         f.ViewModel.ProviderModelSearch.Should().BeEmpty();
-        // A service without current models or pins shows no empty heading; its status explains why.
+        // The editing service no longer filters the browser.
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
-        f.ViewModel.ProviderModelGroups.Should().BeEmpty();
+        f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Copilot).Status.Should().NotBeNullOrWhiteSpace();
+        f.ViewModel.ProviderModelGroups.SelectMany(group => group.Rows).Should().NotBeEmpty();
         f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SettingsShowsEveryProviderAndPinsAcrossServicesWithoutChangingAnUnsetDefault()
+    {
+        var f = new Fixture(enableProviderProfiles: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Unset, []);
+        var pins = Pins(new());
+        main.BindPinnedModels(pins);
+        await main.InitializeAsync();
+        main.HostedModelsEnabled = true;
+        await main.PreferenceUpdate;
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+
+        main.ProviderModelGroups.Select(group => group.Service).Should().Equal(
+            ProviderService.Local, ProviderService.Copilot, ProviderService.Claude, ProviderService.Codex);
+        var local = main.ProviderModelGroups.Single(group => group.Service == ProviderService.Local).Other.Single();
+        var copilot = main.ProviderModelGroups.Single(group => group.Service == ProviderService.Copilot).Other.Single();
+        main.ToggleProviderModelPin(copilot);
+        main.ToggleProviderModelPin(local);
+
+        var pinned = main.ProviderModelGroups[0];
+        pinned.Title.Should().Be("Pinned");
+        pinned.Rows.Select(row => row.Service).Should().Equal(ProviderService.Local, ProviderService.Copilot);
+        main.ProviderModelGroups.Skip(1).SelectMany(group => group.Rows).Should()
+            .NotContain(row => row.Service == ProviderService.Local || row.Service == ProviderService.Copilot);
+        main.ProviderModelSearch = "Advertised";
+        main.ProviderModelSearch = string.Empty;
+        f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Unset);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RepeatedCrossProviderPicksAfterPinsAndPublicationCommitOnlyTheExplicitWholeDefault()
+    {
+        var f = new Fixture(enableProviderProfiles: true, enableProviderModeConfiguration: true);
+        await using var admission = f.OutputAdmission;
+        await using var main = f.ViewModel;
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Unset, []);
+        main.BindPinnedModels(Pins(new()));
+        await main.InitializeAsync();
+        main.HostedModelsEnabled = true;
+        await main.PreferenceUpdate;
+        await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+        var writes = 0;
+        foreach (var service in new[] { ProviderService.Copilot, ProviderService.Local, ProviderService.Copilot, ProviderService.Local })
+        {
+            var row = main.ProviderModelGroups.SelectMany(group => group.Rows).Single(row => row.Service == service);
+            main.ToggleProviderModelPin(row);
+            f.ProfileCatalogue.Revision++;
+            await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
+            main.ProviderModelSearch = "Advertised";
+            main.ProviderModelSearch = string.Empty;
+            f.ProfilePreferences.Writes.Should().Be(writes);
+            row = main.ProviderModelGroups.SelectMany(group => group.Rows).Single(row => row.Service == service);
+            main.SelectProviderModel(row).Should().BeTrue();
+            f.ProfilePreferences.Writes.Should().Be(writes, "choosing the draft is not a service-only save");
+            await main.ApplyProviderProfileCommand.ExecuteAsync();
+            f.ProfilePreferences.Writes.Should().Be(++writes);
+            f.ProfilePreferences.Value!.Service.Should().Be(service);
+            f.ProfilePreferences.Value.For(service)!.ModelBinding.Should().Be(row.Model!.Binding);
+            main.ProviderModelGroups.SelectMany(group => group.Rows).Single(row => row.IsCurrent).Service.Should().Be(service);
+        }
+        f.ProviderPreferences.Mode.Should().BeNull("model selection does not change new-session processing policy");
+        f.ProfileCatalogue.Refreshes.Should().BeEmpty("page preparation only observes the existing metadata seam");
     }
 
     [Fact]
@@ -222,10 +411,13 @@ public sealed partial class MainViewModelTests
                 Kora.Testing.TestModelBindings.For("gpt")),
         ];
         await f.ViewModel.InitializeAsync();
+        f.ViewModel.HostedModelsEnabled = true;
+        await f.ViewModel.PreferenceUpdate;
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
         f.ViewModel.ProviderSelectedServiceStatus.Should().StartWith("2 models available.");
-        ChatModelRow Row(string id) => f.ViewModel.ProviderModelGroups.Single().Rows.Single(row => string.Equals(row.Model?.Id.Value, id, StringComparison.Ordinal));
+        ChatModelRow Row(string id) => f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Copilot)
+            .Rows.Single(row => string.Equals(row.Model?.Id.Value, id, StringComparison.Ordinal));
 
         // The Settings row handler: fill in the choice, then save it when complete.
         f.ViewModel.SelectProviderModel(Row("sonnet"));
@@ -236,7 +428,7 @@ public sealed partial class MainViewModelTests
         (f.ViewModel.SelectedProviderProfileModel?.Label, f.ViewModel.SelectedProviderReasoning?.Label)
             .Should().Be(("Claude Sonnet 5.5", "Provider default (Medium)"), "the page shows the saved choice so another option can be chosen");
         f.ViewModel.ProviderProfileDraftStatus.Should().BeEmpty();
-        Row("sonnet").Badges.Should().Be("Saved default");
+        Row("sonnet").Badges.Should().Be("GitHub Copilot · Current default");
 
         f.ViewModel.SelectedProviderReasoning = f.ViewModel.ProviderReasoningChoices.Single(option => string.Equals(option.Id.Value, "high", StringComparison.Ordinal));
         await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
@@ -262,11 +454,13 @@ public sealed partial class MainViewModelTests
         f.ViewModel.PinnedModels.Should().BeSameAs(pins);
         f.ViewModel.ProviderModelPinStatus.Should().Be(PinnedModelService.UnreadableText);
         await f.ViewModel.InitializeAsync();
+        f.ViewModel.HostedModelsEnabled = true;
+        await f.ViewModel.PreferenceUpdate;
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
 
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Copilot);
-        var group = f.ViewModel.ProviderModelGroups.Single();
-        group.Other.Should().OnlyContain(row => row.Badges.Length == 0 && !row.CanPin);
+        var group = f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Copilot);
+        group.Other.Should().OnlyContain(row => row.Badges == "GitHub Copilot" && !row.CanPin);
         f.ViewModel.SelectProviderModel(group.Other[0]);
 
         f.ViewModel.SelectedProviderProfileModel!.Id.Value.Should().Be("exact-model");
@@ -292,8 +486,10 @@ public sealed partial class MainViewModelTests
         f.ProfileCatalogue.FieldCatalogue = true;
         f.ProfilePreferences.Value = new(ProviderService.Claude, [ProviderProfileFieldConfigurationTests.BaseTuple(ProviderService.Claude)]);
         await f.ViewModel.InitializeAsync();
+        f.ViewModel.HostedModelsEnabled = true;
+        await f.ViewModel.PreferenceUpdate;
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
-        var stale = f.ViewModel.ProviderModelGroups.Single().Other[1];
+        var stale = f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[1];
         f.ViewModel.ToggleProviderModelPin(stale);
         f.ViewModel.ResetPinnedModels();
         f.ViewModel.ProviderModelPinStatus.Should().BeNull();
@@ -306,18 +502,20 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SelectProviderModel(new ChatModelRow(ProviderService.Claude, null, "retired", null, "Unavailable", false, false, true, new("retired"), true));
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
         f.ViewModel.SelectProviderModel(stale);
-        f.ViewModel.SelectedProviderProfileModel!.Id.Value.Should().Be("exact-model", "a stale row is ignored and the saved choice stays shown");
+        await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
+        f.ProfilePreferences.Value!.For(ProviderService.Claude)!.Model.Value.Should().Be("compatible-model",
+            "a refreshed catalogue still offering the exact same account and model binding is not preference drift");
         preferences.Saves.Should().Be(0);
 
         preferences.SaveFailure = new IOException("Synthetic locked file");
-        f.ViewModel.ToggleProviderModelPin(f.ViewModel.ProviderModelGroups.Single().Other[0]);
+        f.ViewModel.ToggleProviderModelPin(f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[0]);
         f.ViewModel.ProviderModelPinStatus.Should().Be("Pinned models couldn't be saved. Nothing was changed.");
         preferences.SaveFailure = null;
         preferences.LoadFailure = new InvalidDataException("Synthetic malformed pins");
-        f.ViewModel.ToggleProviderModelPin(f.ViewModel.ProviderModelGroups.Single().Other[0]);
+        f.ViewModel.ToggleProviderModelPin(f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[0]);
         f.ViewModel.ProviderModelPinStatus.Should().Be(PinnedModelService.UnreadableText);
         f.ViewModel.CanResetPinnedModels.Should().BeTrue();
-        f.ViewModel.ProviderModelGroups.Single().Rows.Should().OnlyContain(row => !row.CanPin);
+        f.ViewModel.ProviderModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.CanPin);
         preferences.ResetFailure = new IOException("Synthetic locked file");
         f.ViewModel.ResetPinnedModels();
         f.ViewModel.ProviderModelPinStatus.Should().Be("Pinned models couldn't be reset. Nothing was changed.");
@@ -328,7 +526,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanResetPinnedModels.Should().BeFalse();
 
         f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Unset);
-        f.ViewModel.ProviderModelGroups.Should().BeEmpty();
+        f.ViewModel.ProviderModelGroups.Should().HaveCount(4, "editing Unset must not hide current models");
         f.ViewModel.Dispose();
         f.ViewModel.SelectProviderModel(stale);
         f.ViewModel.SelectedProviderProfileModel.Should().BeNull();

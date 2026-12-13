@@ -111,6 +111,11 @@ While a power preparation owns a dispatch hold, "resume the queue" requires canc
 | "What can you do?" | "Help", "Show supported commands" | Explain available commands and capability limitations |
 | "What version are you running?" | "Show your version" | Report version, revision, deployment mode, and effective provider |
 
+`What can you do?` and its aliases give a short deterministic overview with a few examples using the current assistant name.
+They point to **Commands** in documentation, `session help` and `list capabilities` instead of reproducing full syntax or internal IDs and revisions.
+Keep model answers confined to conversations and disclose when on-device models are off; registered commands do not establish model, voice or skill readiness.
+Detailed commands and their consent, privacy and confirmation rules remain unchanged.
+
 Exit/restart is immediate only if there is no active/pending work or unresolved operation.
 Otherwise summarise affected work and require "confirm exit Kora" or "confirm restart Kora", or equivalent UI.
 Accepted exit/restart cancels local active work across sessions, withdraws queue dispatch eligibility, revokes approvals, and records interrupted/uncertain outcomes in durable history.

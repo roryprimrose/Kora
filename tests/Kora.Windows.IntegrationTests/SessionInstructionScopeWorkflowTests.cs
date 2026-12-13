@@ -13,6 +13,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Tools;
 using Kora.Application.Voice;
 using Kora.Core.Artifacts;
+using Kora.Core.Conversation;
 using Kora.Core.Auditing;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -29,6 +30,62 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionInstructionScopeWorkflowTests
 {
+    [Fact]
+    public async Task AutomaticLabelTransitionPreservesTheInstalledInstructionButManualNamingRetiresIt()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = await Fixture.CreateAsync();
+            await f.Model.NewChatAsync();
+            var target = f.Model.SelectedSessionRecord!;
+            await f.Scopes.ConfirmAsync(await f.Scopes.ReviewAsync(target, f.Commands.Choices.Single(),
+                static () => true, static () => true, f.Storage.Token), static () => true, f.Storage.Token);
+            f.Model.ComposerBody = "First guided prompt\nExact next line";
+            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            var named = f.Model.SelectedSessionRecord!;
+            named.Metadata!.Name.Value.Should().Be("First guided prompt");
+            named.Metadata.NameSource.Should().Be(SessionNameSource.FirstPrompt);
+            f.Scopes.Applies(target.Authority.SessionId).Should().BeTrue();
+            f.Scopes.Status(named).Should().StartWith("Applying example");
+            f.Adapter.Guidance.Should().Equal(true);
+            f.Model.ConversationMessages.Should().ContainSingle().Which.AssistantResponse!.Body.Should().Be("Genuine guided local answer");
+            f.Model.NameDraft = named.Metadata.Name.Value;
+            await f.Model.RenameAsync();
+            f.Scopes.Applies(target.Authority.SessionId).Should().BeFalse("even a same-text manual rename ends automatic applicability");
+            f.Model.SelectedSessionRecord!.Metadata!.NameSource.Should().Be(SessionNameSource.Protected);
+            f.Model.ComposerBody = "Next ordinary request";
+            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            f.Adapter.Guidance.Should().Equal(true, false);
+        });
+    }
+
+    [Fact]
+    public async Task StoppingAnInstructionDuringAutomaticNamingNeverResurrectsIt()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = await Fixture.CreateAsync();
+            await f.Model.NewChatAsync();
+            var target = f.Model.SelectedSessionRecord!;
+            await f.Scopes.ConfirmAsync(await f.Scopes.ReviewAsync(target, f.Commands.Choices.Single(),
+                static () => true, static () => true, f.Storage.Token), static () => true, f.Storage.Token);
+            f.Source.BeforeRead = () =>
+            {
+                f.Source.BeforeRead = null;
+                f.Scopes.Stop(target, RequestOrigin.LocalUi, static () => true);
+                return Task.CompletedTask;
+            };
+            f.Model.ComposerBody = "Original user prompt";
+            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            f.Scopes.Applies(target.Authority.SessionId).Should().BeFalse();
+            f.Adapter.Guidance.Should().Equal(false);
+            f.Model.ConversationMessages.Should().ContainSingle().Which.AssistantResponse!.Body.Should().Be("Genuine context-free answer");
+            await f.Model.ReadConversationAsync();
+            f.Model.SelectedSessionRecord!.Metadata!.NameSource.Should().Be(SessionNameSource.FirstPrompt);
+            f.Scopes.Applies(target.Authority.SessionId).Should().BeFalse();
+        });
+    }
+
     [Fact]
     public async Task RequestOnlyProfilePreservesSessionInstructionReviewAndNeverWritesPolicy()
     {

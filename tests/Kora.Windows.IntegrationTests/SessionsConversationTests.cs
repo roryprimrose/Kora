@@ -276,7 +276,9 @@ public sealed partial class SessionsConversationTests
             Action<Kora.Application.Network.ConversationWebPageTool>? conversationPage = null,
             Action<Kora.Application.Mcp.ConversationMcpTool>? conversationMcp = null,
             Kora.Core.Scripts.IScriptHost? scriptHost = null,
-            Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null)
+            Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null,
+            Func<ProviderProfileTuple, ProviderCapabilityCatalogue, ProviderProfileTuple?>? upgradeLegacyThinking = null,
+            ModelProviderSelection? localSelection = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -287,7 +289,7 @@ public sealed partial class SessionsConversationTests
             var profilePreferences = new LocalProviderProfilePreferences(f.Paths);
             var catalogue = localRequestCatalogue ?? (localFirst ? localFirstCatalogue ?? new HandoffCatalogue(f) : copilot is null
                     ? new UnavailableProviderCapabilityCatalogue(new Installed(), f.Time) : new CopilotCatalogue(f));
-            var profiles = new ProviderProfileConfigurationService(profilePreferences, catalogue, admission, Audit, f.Time);
+            var profiles = new ProviderProfileConfigurationService(profilePreferences, catalogue, admission, Audit, f.Time, upgradeLegacyThinking);
             var dependencies = new DependencyBootstrapper([], NullLogger<DependencyBootstrapper>.Instance);
             var boundary = new HostBoundary();
             var runtimes = new Kora.Tools.Runtime.RecordedRuntimeObservation(dependencies);
@@ -323,7 +325,7 @@ public sealed partial class SessionsConversationTests
                 : adapter is null
                 ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time, mode, profiles, f.Store)
                 : new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time,
-                    [new(ModelProviderSelection.OllamaCandidate,
+                    [new(localSelection ?? ModelProviderSelection.OllamaCandidate,
                         ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost,
                         f.Time.Now.AddMinutes(5), adapter)], mode,
                         localRequestCatalogue is null ? null : profiles,

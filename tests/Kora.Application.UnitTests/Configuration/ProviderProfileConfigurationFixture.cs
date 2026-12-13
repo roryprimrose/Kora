@@ -32,7 +32,29 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
     internal CallCommunicationPolicy Policy { get; }
     internal ProviderProfileConfigurationService Service { get; }
     internal CancellationToken Token => TestContext.Current.CancellationToken;
-    internal ProviderProfileConfigurationService CreateService() => new(Preferences, Catalogue, Admission, Audit, Time);
+    internal Func<ProviderProfileTuple, ProviderCapabilityCatalogue, ProviderProfileTuple?>? UpgradeLegacy { get; set; }
+    internal ProviderProfileConfigurationService CreateService() => new(Preferences, Catalogue, Admission, Audit, Time,
+        (previous, current) => UpgradeLegacy?.Invoke(previous, current));
+
+    internal ProviderProfileTuple PrepareLegacyThinking()
+    {
+        Catalogue.Status = ProviderCatalogueStatus.Current;
+        Catalogue.OnlyService = ProviderService.Local;
+        ProviderProfileOption[] reasoning = [new(new("default"), "Model default", false, ProviderDefault: true), new(new("off"), "Off", false)];
+        ProviderProfileOption[] context = [new(new("bounded"), "Host bounded", true)];
+        var binding = ProviderModelBinding.Compute(ProviderService.Local, new("account"), new("exact-model"), reasoning, context,
+            ["digest=" + new string('A', 64)]);
+        var legacy = ProviderModelBinding.Compute(ProviderService.Local, new("account"), new("exact-model"),
+            [new(new("off"), "Off", false)], context, ["digest=" + new string('A', 64)]);
+        Catalogue.Models = selection => [new(new("exact-model"), "Synthetic", selection, reasoning, context, binding)];
+        var previous = new ProviderProfileTuple(ProviderService.Local, new("account"), default, new("exact-model"),
+            new("off"), new("bounded"), legacy, new string('a', 64));
+        Preferences.Value = new(ProviderService.Local, [previous]);
+        UpgradeLegacy = (old, current) => old == previous && current.Account == old.Account
+            ? ProviderProfileRules.Bind(new(ProviderService.Local, old.Account, current.Revision, old.Model, new("default"), old.Context),
+                current, Time.GetUtcNow()) : null;
+        return previous;
+    }
     internal Task Refresh(RequestOrigin origin = RequestOrigin.LocalUi) => Service.RefreshAsync(origin, () => Eligible, Token);
     internal Task<bool> Select(ProviderService service) => Apply(Service.Choices.Single(choice => choice.Service == service));
     internal Task<bool> Apply(ProviderProfileChoice choice, RequestOrigin origin = RequestOrigin.LocalUi, long? callRevision = null,
@@ -103,12 +125,13 @@ internal sealed class ProviderProfileConfigurationFixture : IAsyncDisposable
         internal string Context { get; set; } = "managed-window";
         internal int Calls { get; private set; }
         internal List<ProviderService> Refreshes { get; } = [];
+        internal bool RequireRefreshAdmission { get; set; } = true;
         public async Task<ProviderCatalogueObservation> RefreshAsync(ProviderService service, Func<bool> admitted, CancellationToken token)
         {
-            if (!admitted()) { throw new InvalidOperationException("Refresh admission changed."); }
+            if (RequireRefreshAdmission && !admitted()) { throw new InvalidOperationException("Refresh admission changed."); }
             Refreshes.Add(service);
             var result = await ObserveAsync(token).ConfigureAwait(false);
-            if (!admitted()) { throw new InvalidOperationException("Refresh admission changed."); }
+            if (RequireRefreshAdmission && !admitted()) { throw new InvalidOperationException("Refresh admission changed."); }
             return result;
         }
         internal Func<Task>? BeforeObservation { get; set; }

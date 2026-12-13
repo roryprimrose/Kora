@@ -55,11 +55,19 @@ public sealed partial class WindowsSqliteHostInteractionStore
 
     public ValueTask<ConversationSubmissionReceipt> CompleteConversationExecutionAsync(HostRequest request,
         ModelTurnResult result, Func<bool> admitted, CancellationToken token)
+        => CompleteConversationExecutionCoreAsync(request, result, null, admitted, token);
+
+    public ValueTask<ConversationSubmissionReceipt> CompleteSettledConversationExecutionAsync(HostRequest request,
+        ModelTurnResult result, ConversationAttemptJoinProof proof, Func<bool> admitted, CancellationToken token)
+        => CompleteConversationExecutionCoreAsync(request, result, proof, admitted, token);
+
+    private ValueTask<ConversationSubmissionReceipt> CompleteConversationExecutionCoreAsync(HostRequest request,
+        ModelTurnResult result, ConversationAttemptJoinProof? proof, Func<bool> admitted, CancellationToken token)
     {
         if (!Enum.IsDefined(result.Outcome) || !Enum.IsDefined(result.Reason)
             || result.Provenance is null || result.Provenance.Request != request
             || result.Outcome != ModelTurnOutcome.Succeeded && (result.Response is not null || result.Observations is not null
-                || result.SubmittedContext is not null || result.ResourceLineage is not null))
+                || result.SubmittedContext is not null || result.ResourceLineage is not null || result.ProposedSessionTitle is not null))
         { throw new InvalidDataException("The admitted execution terminal result is invalid."); }
         return RunHostMutationAsync(request, "conversation.answer", (connection, transaction, intent, audit) =>
         {
@@ -113,16 +121,36 @@ public sealed partial class WindowsSqliteHostInteractionStore
             };
             message.Validate();
             var completed = intent.Next(message.ExpectedTaskState);
+            ConversationAttemptSettlement? settlement = null;
+            if (proof is not null)
+            {
+                proof.Require(previous.Execution!, previous.Generation, intent.Revision);
+                settlement = new(previous.Execution!, previous.Generation, completed.Revision, runId, proof.Effects);
+                settlement.Validate();
+            }
             var terminalAudit = new SecurityAuditEvent(audit.CorrelationId, audit.Category, audit.ActionId,
                 completed.State == HostTaskState.Succeeded ? SecurityAuditOutcome.Succeeded
                     : completed.State == HostTaskState.Unknown ? SecurityAuditOutcome.Unknown : SecurityAuditOutcome.Denied,
                 audit.Initiator, audit.TargetId, reasonCode: result.Reason.ToString().ToLowerInvariant());
             var sequence = AppendAudit(connection, transaction, intent, session.Authority, terminalAudit,
-                changes: [MessageChange(message), TaskChange(completed)], requestedAudit: ConversationRequestedAudit(terminalAudit));
+                changes: settlement is null ? [MessageChange(message), TaskChange(completed)]
+                    : [MessageChange(message), TaskChange(completed),
+                        Change("attempt-settlement", Id(request.RequestId), 1, HostInteractionCodec.Encode(settlement))],
+                requestedAudit: ConversationRequestedAudit(terminalAudit));
             WriteConversationMessage(connection, transaction, message, sequence);
             WindowsSqliteHostTaskStore.WriteTask(connection, transaction, completed);
+            if (settlement is not null)
+            {
+                Execute(connection, transaction, "INSERT INTO conversation_attempt_settlements VALUES($id,$session,$payload,$audit);",
+                    ("$id", Id(request.RequestId)), ("$session", Id(request.SessionId)),
+                    ("$payload", HostInteractionCodec.Encode(settlement)), ("$audit", sequence));
+            }
             TouchActivity(connection, transaction, request.SessionId);
             return new ConversationSubmissionReceipt(message, completed);
-        }, token, admitted, requireIdle: false);
+        }, token, () =>
+        {
+            if (proof is not null) { proof.Require(result.Provenance!, proof.Generation, new(2)); }
+            return admitted();
+        }, requireIdle: false);
     }
 }

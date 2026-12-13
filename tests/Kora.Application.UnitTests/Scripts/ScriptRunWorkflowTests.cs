@@ -22,6 +22,75 @@ public sealed class ScriptRunWorkflowTests
     private static readonly ScriptAccessRequest Website = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.WebAddress, "https://example.com");
     private static readonly ScriptAccessRequest Secret = HostAuthorizationServiceScriptTests.Access(ScriptResourceKind.Program, @"C:\Secret.exe");
 
+    [Fact]
+    public async Task MutatingTheRunnersResourceListCannotWidenOrReplaceTheApprovedSnapshot()
+    {
+        using var f = new Fixture();
+        f.Interaction.Store.Change(snapshot => snapshot with { RequiresFreshRetryReview = true });
+        f.Answers.Enqueue("once");
+        f.Answers.Enqueue("never");
+        var resources = new List<ScriptAccessRequest> { Notes };
+        var found = new ScriptStaticReview(resources, []);
+        await f.RunAsync(async (handler, token) =>
+        {
+            (await handler.ReviewAsync(found, token)).Should().BeTrue();
+            resources.Clear();
+            resources.Add(Secret);
+            (await handler.RequestAccessAsync(Notes, token)).Should().Be(ScriptAccessDecision.Allowed);
+            (await handler.RequestAccessAsync(Secret, token)).Should().Be(ScriptAccessDecision.Denied);
+            return new(ScriptRunOutcome.Declined);
+        });
+        f.Presented.Should().Be(2, "the newly inserted resource needs its own native decision");
+        found.Resources.Should().Equal(Notes);
+    }
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("ordinary")]
+    [InlineData("never")]
+    [InlineData("missing-review")]
+    [InlineData("retired")]
+    public async Task FreshScriptResourceCoverageNeverFallsBackAfterItsReviewedAuthorityIsLost(string boundary)
+    {
+        using var f = new Fixture();
+        f.Interaction.Store.Change(snapshot => snapshot with { RequiresFreshRetryReview = boundary is not "ordinary" });
+        f.Answers.Enqueue("once");
+        if (boundary is "ordinary") { f.Answers.Enqueue("once"); }
+        var report = await f.RunAsync(async (handler, token) =>
+        {
+            (await handler.ReviewAsync(new([Notes], []), token)).Should().BeTrue();
+            if (boundary is "never")
+            {
+                var refusal = ScriptPermissionReview.ForAccess(f.Request, "Tidy", Notes).Proposal;
+                f.Interaction.Store.Change(snapshot => snapshot with { Grants = snapshot.Grants.Add(
+                    new(new(Guid.NewGuid()), new(1), refusal, OperationGrantScope.Never,
+                        snapshot.Session.Generation, RequestOrigin.LocalUi, f.Interaction.Time.Now)) });
+            }
+            if (boundary is "missing-review") { f.Interaction.Store.Change(snapshot => snapshot with { Questions = [] }); }
+            if (boundary is "retired") { f.Interaction.Store.BeforeTransition = () => f.Admitted = false; }
+            var decision = await handler.RequestAccessAsync(Notes, token);
+            decision.Should().Be(boundary is "current" or "ordinary" ? ScriptAccessDecision.Allowed : ScriptAccessDecision.Denied);
+            return new(decision == ScriptAccessDecision.Allowed ? ScriptRunOutcome.Completed : ScriptRunOutcome.Declined);
+        });
+        report.Succeeded.Should().Be(boundary is "current" or "ordinary");
+        f.Presented.Should().Be(boundary is "ordinary" ? 2 : 1);
+    }
+
+    [Fact]
+    public async Task APreRunReviewRetiredBeforeItsFirstQuestionNeverPublishesApproval()
+    {
+        using var f = new Fixture();
+        var result = await f.RunAsync(async (handler, token) =>
+        {
+            f.Admitted = false;
+            (await handler.ReviewAsync(new([Notes], []), token)).Should().BeFalse();
+            return new(ScriptRunOutcome.Declined);
+        });
+        result.Succeeded.Should().BeFalse();
+        f.Presented.Should().Be(0);
+        f.Interaction.Store.Snapshot.Grants.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("once", false, true)]
     [InlineData("session", false, true)]

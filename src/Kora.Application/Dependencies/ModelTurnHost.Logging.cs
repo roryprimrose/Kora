@@ -19,4 +19,7 @@ public sealed partial class ModelTurnHost
 
     [LoggerMessage(1783, LogLevel.Information, "Late model response suppressed for {ModelTurnId}; adapter completion observed.")]
     private static partial void LateResponse(ILogger logger, Guid modelTurnId);
+
+    [LoggerMessage(1784, LogLevel.Information, "Optional session title rejected for {ModelTurnId}; answer processing continues.")]
+    private static partial void TitleRejected(ILogger logger, Guid modelTurnId);
 }

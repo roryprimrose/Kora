@@ -1,4 +1,7 @@
 ﻿using AwesomeAssertions;
+using Kora.Core.Commands;
+using Kora.Core.Configuration;
+using Kora.Core.Dependencies;
 using Kora.Core.Tools;
 
 namespace Kora.Application.UnitTests.ViewModels;
@@ -41,8 +44,54 @@ public sealed partial class MainViewModelTests
         var fixture = await Fixture.CreateInitializedAsync();
         fixture.ViewModel.CommandText = "help";
         await fixture.ViewModel.RunTypedCommand.ExecuteAsync();
-        fixture.ViewModel.ResponseBody.Should().Contain("list capabilities").And.Contain("describe capability");
+        fixture.ViewModel.ResponseBody.Should().Contain("list capabilities").And.Contain("choose Commands");
         fixture.Catalog.GetCommands().Should().HaveCount(25);
         ReadOnlyCapabilityCatalog.Descriptors.Should().HaveCount(7);
+    }
+
+    [Theory]
+    [InlineData(false, DependencyReadiness.Missing)]
+    [InlineData(false, DependencyReadiness.Ready)]
+    [InlineData(true, DependencyReadiness.Missing)]
+    [InlineData(true, DependencyReadiness.Ready)]
+    public async Task Help_gives_named_examples_and_reference_routes_without_dumping_command_grammar(
+        bool localModelsEnabled, DependencyReadiness readiness)
+    {
+        var fixture = new Fixture();
+        fixture.NamePreferences.Name = "Nova";
+        fixture.ModelExecutionPreferences.Save(new ModelExecutionSettings(localModelsEnabled, false));
+        fixture.Probe.Status = new DependencyStatus(
+            "local.inference", "Local model inference (Ollama)", readiness, "Observed readiness.");
+        await fixture.ViewModel.InitializeAsync();
+
+        await fixture.RunAsync("Nova, what can you do?");
+
+        fixture.ViewModel.ResponseTitle.Should().Be("Built-in commands are ready.");
+        fixture.ViewModel.ResponseBody.Should()
+            .Contain("Nova, open settings")
+            .And.Contain("Nova, show the queue")
+            .And.Contain("Nova, what are you currently working on")
+            .And.Contain("Nova, open documentation")
+            .And.Contain("choose Commands")
+            .And.Contain("session help")
+            .And.Contain("list capabilities")
+            .And.Contain("For model answers, send a request in a conversation.")
+            .And.Contain("An unmatched request outside a conversation is not sent.")
+            .And.NotContain("Kora,")
+            .And.NotContain("on-device model is ready")
+            .And.NotContain(SessionDispositionReviewCommand.Syntax)
+            .And.NotContain(SessionQueueCancellationReviewCommand.Syntax)
+            .And.NotContain("show spoken summary limits")
+            .And.NotContain("set settings.");
+        if (localModelsEnabled)
+        {
+            fixture.ViewModel.ResponseBody.Should().NotContain("On-device models are off");
+        }
+        else
+        {
+            fixture.ViewModel.ResponseBody.Should().Contain("On-device models are off; built-in commands remain available.");
+        }
+        fixture.Session.LockCalls.Should().Be(0);
+        fixture.ModelExecutionPreferences.Settings.Should().Be(new ModelExecutionSettings(localModelsEnabled, false));
     }
 }

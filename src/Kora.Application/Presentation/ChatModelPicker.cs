@@ -1,5 +1,6 @@
 using System.Globalization;
 using Kora.Application.Configuration;
+using Kora.Core.Configuration;
 using Kora.Core.Providers;
 
 namespace Kora.Application.Presentation;
@@ -17,17 +18,26 @@ internal static class ChatModelPicker
     {
         if (draft is null) { return "Model"; }
         if (draft.Saved.Held) { return "Model change held"; }
+        if (draft.Availability is ProviderSelectionAvailability.ServiceUnset or ProviderSelectionAvailability.NoSavedChoice)
+        { return "Choose a model"; }
         if (draft.Availability != ProviderSelectionAvailability.Available) { return "Model unavailable"; }
         // Inspection derives Effective from the same Available verdict.
         var tuple = draft.Effective!;
         var model = draft.Observation.For(tuple.Service).Models.Single(item => item.Id == tuple.Model);
-        return ShortService(tuple.Service) + " · " + model.Label + " · " + model.Reasoning.Single(option => option.Id == tuple.Reasoning).Label
+        var reasoning = model.Reasoning.Single(option => option.Id == tuple.Reasoning);
+        var thinking = tuple.Service == ProviderService.Local ? reasoning.Id.Value switch
+        {
+            "off" => "Thinking off",
+            "default" => "Thinking: model default",
+            _ => reasoning.Label,
+        } : reasoning.Label;
+        return ShortService(tuple.Service) + " · " + model.Label + " · " + thinking
             + (ModelSelectionText.ChangedSinceChosen(draft) ? " · Changed" : string.Empty);
     }
 
     /// <summary>
-    /// Composer groups for one inspected chat draft. Pins are null when the saved list is unreadable. In a chat restricted
-    /// to on-device models, online services stay listed but every row is disabled with that reason.
+    /// Composer groups for one inspected chat draft. Pins are null when the saved list is unreadable.
+    /// A seeded on-device default permits explicit processing review; independent restrictions disable online rows.
     /// </summary>
     public static IReadOnlyList<ChatModelGroup> Build(SessionProviderDraft draft, string? search, PinnedModels? pins, ModelPickerSections sections)
     {
@@ -38,7 +48,7 @@ internal static class ChatModelPicker
             var title = SettingsText.Service(service) + (service == ProviderService.Local ? " · On this device" : " · Online");
             var state = ProviderProfileRules.Explain(service, null, draft.Observation, draft.ObservedAt);
             var listable = state == ProviderSelectionAvailability.NoSavedChoice;
-            var blocked = draft.OnDeviceOnly && SessionProviderProfileConfigurationService.IsHosted(service)
+            var blocked = draft.OnDeviceOnly && !draft.CanAuthorizeHostedProcessing && SessionProviderProfileConfigurationService.IsHosted(service)
                 ? ModelSelectionText.OnDeviceOnlyReason : null;
             var appTuple = draft.App.For(service);
             var appState = ProviderProfileRules.Explain(service, appTuple, draft.Observation, draft.ObservedAt);
@@ -69,6 +79,68 @@ internal static class ChatModelPicker
             (Marks(("Saved default", model.Id == savedModel), ("Selected", model.Id == selectedModel && model.Id != savedModel)),
                 model.Id == selectedModel));
         return new(service, SettingsText.Service(service), null, [], pinned, other, query.Length != 0, sections);
+    }
+
+    public static IReadOnlyList<ChatModelGroup> SettingsGroups(ProviderSelectionSnapshot snapshot, string? search,
+        PinnedModels? pins, ModelPickerSections sections, ProviderCatalogueRefreshState? refresh, ModelExecutionSettings? execution)
+    {
+        var query = search?.Trim() ?? string.Empty;
+        var groups = new List<ChatModelGroup>();
+        var allPinned = new List<ChatModelRow>();
+        foreach (var service in Order)
+        {
+            var status = SettingsServiceStatus(snapshot, service, refresh, execution);
+            var models = execution is null || (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled)
+                ? [] : snapshot.Models(service);
+            var saved = snapshot.DefaultModel(service);
+            var (pinned, other) = Sections(service, models, models.Count != 0, pins,
+                SettingsText.Service(service).Contains(query, StringComparison.OrdinalIgnoreCase) ? string.Empty : query, model =>
+                {
+                    var current = snapshot.App.Service == service && saved?.Id == model.Id;
+                    return (Marks(("Current default", current), ("Saved for this service", !current && saved?.Id == model.Id)), current);
+                });
+            ChatModelRow Capture(ChatModelRow row) => row with
+            {
+                Badges = SettingsText.Service(service) + (row.Badges.Length == 0 ? string.Empty : " · " + row.Badges),
+                Unavailable = row.Enabled ? null : status ?? row.Unavailable,
+                SettingsSnapshot = snapshot,
+            };
+            allPinned.AddRange(pinned.Select(Capture));
+            if (query.Length == 0 || other.Count != 0)
+            {
+                groups.Add(new(service, SettingsText.Service(service), status ?? (models.Count == 0
+                    ? "No models are offered. Check this service's account or installed models, then use Refresh." : null),
+                    [], [], [.. other.Select(Capture)], query.Length != 0, sections, settings: true));
+            }
+        }
+        if (allPinned.Count != 0)
+        { groups.Insert(0, new(ProviderService.Unset, "Pinned", null, [], [], allPinned, query.Length != 0, sections, settings: true)); }
+        return groups;
+    }
+
+    private static string? SettingsServiceStatus(ProviderSelectionSnapshot snapshot, ProviderService service,
+        ProviderCatalogueRefreshState? refresh, ModelExecutionSettings? execution)
+    {
+        if (execution is null) { return "Model settings aren't confirmed. Check AI model access in Settings before choosing a model."; }
+        if (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled)
+        { return (service == ProviderService.Local ? "On-device models are turned off." : "Online models are turned off.")
+            + " Change AI model access in Settings to use this service."; }
+        var current = snapshot.Observation.For(service);
+        if (current.IsCurrent(snapshot.ObservedAt)
+            && (service != ProviderService.Local || snapshot.Observation.Installation == LocalProviderInstallation.Installed))
+        { return refresh?.For(service).Failure; }
+        if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
+        { return "Sign in under Accounts above to see this service's models."; }
+        var phase = refresh?.For(service).Phase;
+        if (phase is ProviderCatalogueRefreshPhase.NotLoaded or ProviderCatalogueRefreshPhase.Refreshing)
+        { return "Checking this service in the background. Your saved default is unchanged."; }
+        if (service == ProviderService.Codex)
+        { return "Not supported in Kora yet. Choose another service."; }
+        if (phase == ProviderCatalogueRefreshPhase.WaitingForAdmission)
+        { return "Private access isn't available. Unlock the window that owns Settings to see this service's models."; }
+        if (refresh?.For(service).Failure is { } failure) { return failure; }
+        return ModelSelectionText.Unavailable(SettingsText.Service(service), service,
+            ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt));
     }
 
     private static (IReadOnlyList<ChatModelRow> Pinned, IReadOnlyList<ChatModelRow> Other) Sections(ProviderService service,

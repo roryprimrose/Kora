@@ -156,6 +156,7 @@ public sealed partial class MainWindow : IPresenceWindow
     private void DisposePresenceResources()
     {
         if (resourcesDisposed) { return; }
+        presenceWindowOrder?.Dispose();
         try
         {
             try { motionPreference?.Dispose(); }

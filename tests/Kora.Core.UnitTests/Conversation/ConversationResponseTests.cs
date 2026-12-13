@@ -26,6 +26,18 @@ public sealed class ConversationResponseTests
     private static ConversationMessage Executing(ModelTurnProvenance provenance) => Original() with
     { Version = 2, Revision = 2, Execution = provenance, ExecutionMetadataRevision = 0 };
 
+    [Fact]
+    public void OptionalTitleIsSeparateFromAnswerAndCannotExceedTheDerivedNameBound()
+    {
+        var provenance = Provenance();
+        var result = new ModelTurnResult(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome,
+            provenance, new("unchanged answer", null)) { ProposedSessionTitle = new("A concise title") };
+        var response = ConversationResponse.FromResult(result, provenance, ModelContextEnvelope.MaximumOutputUtf8Bytes);
+        response.Body.Should().Be("unchanged answer");
+        JsonSerializer.Deserialize<ConversationResponse>(JsonSerializer.Serialize(response)).Should().Be(response);
+        var oversized = response with { ProposedSessionTitle = new(new string('t', SessionName.MaximumDerivedScalars + 1)) };
+        oversized.Invoking(value => value.Validate()).Should().Throw<InvalidDataException>();
+    }
     [Theory]
     [InlineData(ModelProviderIdentity.Ollama, true)]
     [InlineData(ModelProviderIdentity.Claude, false)]

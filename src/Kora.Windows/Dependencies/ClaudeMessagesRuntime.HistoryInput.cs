@@ -20,8 +20,10 @@ public sealed partial class ClaudeMessagesRuntime
             { throw new InvalidOperationException("Claude history input preparation is unavailable."); }
             context.RequireCompleteInputLimit();
             var account = await accounts.ResolveAsync(profile, token).ConfigureAwait(false);
-            if (account is null || ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow())?.Selection != selection
-                || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
+            if (account is null) { throw new InvalidOperationException("The exact Claude history preparation account/model is unavailable."); }
+            var metadata = account.CaptureMetadata();
+            if (ProviderProfileRules.Resolve(profile, metadata.Catalogue, time.GetUtcNow())?.Selection != selection
+                || !metadata.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { throw new InvalidOperationException("The exact Claude history preparation account/model is unavailable."); }
             // Measure the same max_tokens the turn will send.
             var outputLimit = TurnOutputLimit(modelOutputLimit, context);

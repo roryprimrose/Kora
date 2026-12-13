@@ -488,11 +488,13 @@ full clipboard answering and real native acceptance remain unavailable/open.
 
 An explicitly read conversation also offers **Read this request's audit** for one actual retained message.
 The [native operation](../src/Kora/SessionsViewModel.RequestEvidence.cs) freshly resolves that exact retained source, reads only its session/request/task's committed AuthorityAudit evidence and revalidates the original before publication in the existing integrated Details pane.
+Audit lookup snapshots stay in Details and its exact-result tabs/chooser, never as conversation messages or result links in the chat timeline. Repeated reads do not add chat entries or change original message numbers.
 Separate signed **Next request-audit snapshot page** controls preserve the exact query and snapshot; missing or incomplete terminal evidence is not current work state, success or effect proof.
 
 This is the original-message-to-audit interaction, not another renderer, a diagnostic-to-authority promotion or command preparation.
 [Source/page validation](../src/Kora/SessionsViewModel.Details.cs) preserves the retained message, private control, native presenter, selected session and audit-record identity across awaited reads and passive revalidation; retired controls cannot read a replacement.
 No replay, model/provider, clipboard/export, grant, activity renewal or retention write is added. These exact-message controls remain native; the separate committed-audit prompt below has its own original-channel admission.
+Only the admitted synchronous opening may transfer the native presentation fence from compact chat to the same window's expanded Details layout. Source, session and private-access checks remain live throughout; later hide, close or privacy loss retires the displayed result.
 [Deterministic native regressions](../tests/Kora.Windows.IntegrationTests/AdaptiveInteractionTests.RequestEvidence.cs) are Implementation evidence, not provider, installed accessibility or E/Q qualification.
 
 #### Original-channel audit history in the shared workbench

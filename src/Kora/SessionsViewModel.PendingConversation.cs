@@ -59,6 +59,7 @@ internal sealed partial class SessionsViewModel
         && pendingConversation.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser;
 
     private Func<PromptSubmissionDefaults?> promptSubmissionDefaults = static () => PromptSubmissionDefaults.Default;
+    internal bool EnterSubmitsPrompt => promptSubmissionDefaults()?.EnterSubmits == true;
 
     /// <summary>Binds the confirmed device defaults; a null result refuses default submission until Settings is repaired.</summary>
     internal void BindPromptSubmissionDefaults(Func<PromptSubmissionDefaults?> defaults) => promptSubmissionDefaults = defaults;

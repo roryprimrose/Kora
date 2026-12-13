@@ -2,11 +2,15 @@ using System.Security.Cryptography;
 using System.Text;
 using AwesomeAssertions;
 using Kora.Application.Interaction;
+using Kora.Application.Dependencies;
 using Kora.Application.Mcp;
 using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Mcp;
+using Kora.Core.Dependencies;
+using Kora.Core.Providers;
+using Kora.Core.Storage;
 using System.Net;
 using McpProcessAuthorization = Kora.Core.Mcp.McpConnectionIdentity.McpProcessAuthorization;
 using IMcpProcessPreparation = Kora.Core.Mcp.IMcpConnectionBroker.IMcpProcessPreparation;
@@ -15,6 +19,73 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Fact]
+    public async Task OrdinaryConversationStdioLaunchIsConsequentialEvenWhenTheMcpToolOnlyReads()
+    {
+        using var f = NativeRetryFixture();
+        using var source = new McpSource();
+        File.WriteAllText(source.File,
+            """{"servers":{"reference":{"command":"C:\\Installed\\server.exe","args":["--stdio"],"cwd":"C:\\Workspace","env":{}}}}""");
+        source.Configuration.Load();
+        var descriptor = await source.Configuration.ResolveAsync(source.ServerId, null, Token);
+        var transport = new FreshMcpTransport(ConversationMcpCall("tool", "search", """{"query":"reference"}"""));
+        await using var loop = CreateLoop(f, transport);
+        var host = f.ConfiguredProfiles(adapter: loop);
+        var wire = new McpBroker(source.Account);
+        var broker = new StdioBroker(descriptor.Identity, wire);
+        var approvals = new McpApprovals(f);
+        using var policy = new McpReadOnlyPolicy([new(descriptor.Identity, descriptor.SourceRevision, "search", new McpToolSchema(McpSchema).Digest)]);
+        var tool = new Kora.Application.Mcp.ConversationMcpTool(source.Configuration, broker, policy,
+            approvals, f, f, f.CancelAudit, f.Time);
+        tool.BindPresenters((_, _, _, _) => Task.FromResult<ConversationMcpSourceSelection?>(
+            new(source.ServerId, null, static () => true)), approvals.Present);
+        var workspace = new Kora.Application.Hosting.SessionWorkspaceService(f, new(f), f,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Hosting.SessionWorkspaceService>.Instance);
+        await using var service = new Kora.Application.Hosting.SessionConversationService(f, f, workspace, f, host, f.Time,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Hosting.SessionConversationService>.Instance,
+            execution: host, conversationMcpTool: tool);
+        var result = await service.SubmitAsync(new(f.Session, null), "Use the reviewed MCP reference.", static () => true, Token);
+        result.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        f.NativeSettlements[result.Message.Request.RequestId].Effects.Should().Be(
+            Kora.Core.Conversation.ConversationAttemptEffects.ConsequentialDispatchObserved);
+        broker.Launched.Should().BeTrue();
+        broker.PreparationReleased.Should().BeTrue();
+        wire.Methods.Should().Equal("initialize", "tools/list", "tools/call");
+        f.NativeLinks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ModelStdioWorkRequiresSeparateLaunchAndCleanupBeforeItsSingleToolDispatch()
+    {
+        using var f = new Fixture();
+        using var source = new McpSource();
+        File.WriteAllText(source.File,
+            """{"servers":{"reference":{"command":"C:\\Installed\\server.exe","args":["--stdio"],"cwd":"C:\\Workspace","env":{}}}}""");
+        source.Configuration.Load();
+        var descriptor = await source.Configuration.ResolveAsync(source.ServerId, null, Token);
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        var transport = new McpModelTransport();
+        await using var loop = new BoundedModelTurnAdapter(transport, f.Time, f);
+        var host = f.ConfiguredProfiles(adapter: loop);
+        var wire = new McpBroker(source.Account);
+        var broker = new StdioBroker(descriptor.Identity, wire);
+        var approvals = new McpApprovals(f);
+        var policy = new McpReadOnlyPolicy([new(descriptor.Identity, descriptor.SourceRevision, "search", new McpToolSchema(McpSchema).Digest)]);
+        await using var service = McpService(f, host, source, broker, approvals, policy);
+        var result = await service.SubmitMcpAsync(new(f.Session, null), "Find the reviewed reference.",
+            source.ServerId, descriptor.Identity, approvals.Present, McpSelect, static () => true, Token);
+        result.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        broker.Launched.Should().BeTrue();
+        broker.PreparationReleased.Should().BeTrue();
+        wire.Methods.Should().Equal("initialize", "tools/list", "tools/call");
+        approvals.Snapshots.Values.SelectMany(snapshot => snapshot.Grants)
+            .Where(grant => grant.ApprovedProposal.Binding.ActionId.StartsWith("mcp.process.", StringComparison.Ordinal))
+            .Should().HaveCount(2).And.OnlyContain(grant => grant.Scope == OperationGrantScope.Once
+                && grant.Status == OperationGrantStatus.Consumed);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("launch")]

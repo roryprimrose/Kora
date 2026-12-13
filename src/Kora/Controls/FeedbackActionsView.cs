@@ -271,13 +271,13 @@ public sealed class FeedbackActionsView : WrapPanel, IDisposable
             ownedStarted = true;
             try
             {
-                if (!Current()) { throw new InvalidOperationException("The visible Settings feedback binding changed."); }
-                await feedback.ExecuteAsync(model, action, Current, attempt.Cancellation.Token);
+                if (!Current() || native is null) { throw new InvalidOperationException("The visible Settings feedback binding changed."); }
+                await feedback.ExecuteAsync(model, action, Current, native.BeginNavigation, attempt.Cancellation.Token);
             }
             catch (OperationCanceledException) when (attempt.Cancellation.IsCancellationRequested) { throw; }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             { Report(exception); throw; }
-            finally { Complete(); }
+            finally { native?.EndNavigation(); Complete(); }
         }
         try
         {

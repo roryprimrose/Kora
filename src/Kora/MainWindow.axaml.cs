@@ -32,6 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly bool useNativePresence;
     private readonly PresenceControl presence;
     private readonly PresenceMotionBinding? motionPreference;
+    private readonly PresenceWindowOrder? presenceWindowOrder;
     private readonly Func<nint, AvaloniaPresencePresenter.IBitmapTarget>? createBitmapTarget;
     private readonly DispatcherTimer presenceTimeoutTimer;
     private readonly PresentationInactivityTimeout presenceInactivity = new();
@@ -68,7 +69,8 @@ public sealed partial class MainWindow : Window
     internal MainWindow(MainViewModel viewModel, ILogger<MainWindow> logger, bool useNative, bool initializeHost,
         ILogger<PresenceRenderWorker> rendererLogger, IMotionPreferenceSource? motionSource = null,
         Func<Window, IWindowsPresenceWindowInput>? createPresenceInput = null,
-        Func<nint, AvaloniaPresencePresenter.IBitmapTarget>? createBitmapTarget = null)
+        Func<nint, AvaloniaPresencePresenter.IBitmapTarget>? createBitmapTarget = null,
+        PresenceWindowOrder.IPlatform? windowOrderPlatform = null)
     {
         this.viewModel = viewModel;
         this.logger = logger;
@@ -113,6 +115,8 @@ public sealed partial class MainWindow : Window
                 ?? throw new InvalidOperationException("The presence input adapter is unavailable.");
             InitializeNativePresence();
             InitializeAvaloniaPresence();
+            presenceWindowOrder = new(this, presence, nativePresence, CapturePresenceWindowPair,
+                ReportPresenceWindowOrderFailure, windowOrderPlatform);
             motionPreference = new PresenceMotionBinding(presence, motionSource ?? new WindowsMotionPreferenceSource(),
                 action => Dispatcher.UIThread.Post(action), ReportMotionPreferenceFailure);
             motionPreference.SetReducedMotion(viewModel.IsReducedMotionEnabled);
@@ -138,6 +142,19 @@ public sealed partial class MainWindow : Window
 
     private (uint Style, uint ExtendedStyle) ConfigurePresenceWindowStyles(uint style, uint extendedStyle) =>
         (style, extendedStyle | 0x08000000);
+
+    private WindowsPresenceWindowOrder.WindowPair? CapturePresenceWindowPair(nint host) =>
+        !retiring && CanFadePresence && presence.IsPresentationEligible && PresenceFrameOpacity > 0
+            && host != 0 && PresenceDrawingHandle != 0
+                ? new(host, PresenceDrawingHandle, 0) : null;
+
+    private void ReportPresenceWindowOrderFailure(Exception exception)
+    {
+        DesktopLog.Error(logger, exception, "Keeping the presence above other windows");
+        viewModel.ReportPresenceRendererStatus(
+            "The presence may be covered by another window because Windows couldn't confirm its position in front. "
+            + "You can keep using the chat and move it away from the presence.");
+    }
 
     private void OnPresenceInputTick(object? sender, EventArgs eventArgs) => RefreshPresenceInput();
 
@@ -502,6 +519,7 @@ public sealed partial class MainWindow : Window
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
         presence.IsPresentationEligible = viewModel.CanRevealPrivatePresentation;
+        presenceWindowOrder?.RefreshPresentation();
         motionPreference?.SetReducedMotion(viewModel.IsReducedMotionEnabled);
         motionPreference?.SetEligible(viewModel.CanRevealPrivatePresentation);
         if (eventArgs.PropertyName is nameof(MainViewModel.IsSpeaking))

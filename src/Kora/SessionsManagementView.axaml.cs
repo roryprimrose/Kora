@@ -117,7 +117,7 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         DiscardComposer.Click += async (_, _) => await (ConversationOperation = model.DiscardComposerBufferAsync());
         SubmitConversation.Click += async (_, _) => await (ConversationOperation = model.SubmitConversationAsync());
         PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = model.SubmitConversationAsync(mode));
-        NativeComposerSubmitBinding.Bind(ConversationComposer, SubmitConversation);
+        NativeComposerSubmitBinding.Bind(ConversationComposer, SubmitConversation, () => model.EnterSubmitsPrompt);
         ReviewLocalRequestProfile.Click += async (_, _) => await (ConversationOperation = model.ReviewLocalRequestProfileAsync());
         ReviewFailedLocalProfile.Click += async (_, _) => await (ConversationOperation = model.ReviewFailedLocalProfileAsync());
         BindLocalRequestProfileDecision(ConfirmLocalRequestProfile, true, model);

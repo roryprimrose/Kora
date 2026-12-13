@@ -720,7 +720,7 @@ internal sealed partial class SessionsWindowController(
         };
         model.PresentEvidenceDetails = (page, admitted, validate) =>
         {
-            if (DetailOwner() is not ResponseWindow primary)
+            if (!admitted() || DetailOwner() is not ResponseWindow primary)
             { return (false, $"{AssistantNameDisplay.Current.Name} can't show session logs right now."); }
             primary.ShowSessions(expanded: true);
             var presented = primary.SessionView.ShowEvidence(page, admitted, validate);

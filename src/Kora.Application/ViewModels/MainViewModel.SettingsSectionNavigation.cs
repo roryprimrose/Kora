@@ -57,7 +57,10 @@ public sealed partial class MainViewModel
     }
 
     public Task ExecuteSettingsFeedbackActionAsync(ResponseAction action, Func<bool> sourceCurrent,
-        CancellationToken token = default)
+        CancellationToken token = default) => ExecuteSettingsFeedbackActionAsync(action, sourceCurrent, null, token);
+
+    internal Task ExecuteSettingsFeedbackActionAsync(ResponseAction action, Func<bool> sourceCurrent,
+        Action? navigating, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(sourceCurrent);
@@ -72,11 +75,11 @@ public sealed partial class MainViewModel
             Transcript = "Settings were not opened. Use the link in the current visible message in the unlocked app.";
             return Task.CompletedTask;
         }
-        return ExecuteSettingsFeedbackCoreAsync(action, sourceCurrent, token);
+        return ExecuteSettingsFeedbackCoreAsync(action, sourceCurrent, navigating, token);
     }
 
     private async Task ExecuteSettingsFeedbackCoreAsync(ResponseAction action, Func<bool> sourceCurrent,
-        CancellationToken token)
+        Action? navigating, CancellationToken token)
     {
         const string unavailable = "Settings were not opened because the message or app access changed. Use a current Settings link in the unlocked app. No setting or permission changed.";
         var input = CaptureManualCallInput(RequestOrigin.LocalUi, CallPolicyRevision);
@@ -94,7 +97,7 @@ public sealed partial class MainViewModel
         }
         try
         {
-            await ShowSettingFilterAsync(action.SettingsPath!, Current, token);
+            await ShowSettingFilterAsync(action.SettingsPath!, Current, navigating, token);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
@@ -164,7 +167,7 @@ public sealed partial class MainViewModel
             && ReferenceEquals(presenter, settingsSectionNavigation);
         try
         {
-            await NavigateSettingsAsync(presenter, command.Section, command.Filter, Admitted, CancellationToken.None);
+            await NavigateSettingsAsync(presenter, command.Section, command.Filter, Admitted, null, CancellationToken.None);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
@@ -174,7 +177,10 @@ public sealed partial class MainViewModel
         }
     }
 
-    public Task ShowSettingFilterAsync(string query, Func<bool> admitted, CancellationToken token)
+    public Task ShowSettingFilterAsync(string query, Func<bool> admitted, CancellationToken token) =>
+        ShowSettingFilterAsync(query, admitted, null, token);
+
+    private Task ShowSettingFilterAsync(string query, Func<bool> admitted, Action? navigating, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(admitted);
         if (!SettingsNavigationTool.IsValidQuery(query)) { throw new ArgumentException("Invalid settings search filter.", nameof(query)); }
@@ -191,11 +197,11 @@ public sealed partial class MainViewModel
             && CallPolicyRevision == callRevision && assistantNameConfiguration.Get().Revision == nameRevision
             && navigationBinding == Interlocked.Read(ref settingsNavigationBindingRevision)
             && ReferenceEquals(presenter, settingsSectionNavigation);
-        return NavigateSettingsAsync(presenter, null, query.Trim(), Current, token);
+        return NavigateSettingsAsync(presenter, null, query.Trim(), Current, navigating, token);
     }
 
     private async Task NavigateSettingsAsync(ISettingsSectionNavigation presenter, SettingsSection? section,
-        string? query, Func<bool> admitted, CancellationToken token)
+        string? query, Func<bool> admitted, Action? navigating, CancellationToken token)
     {
         var origin = HostActivity.RequireCurrent().Request.Origin;
         var continuation = HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Presentation, origin);
@@ -215,6 +221,8 @@ public sealed partial class MainViewModel
             }
             try
             {
+                // Only the admitted synchronous navigation may hide its originating native view.
+                navigating?.Invoke();
                 if (query is not null) { presenter.ShowFilter(query, admitted); }
                 else { presenter.Navigate(section!.Value, admitted); }
                 if (!admitted() || !nativeLifetime()) { throw new InvalidOperationException("Settings navigation admission changed."); }

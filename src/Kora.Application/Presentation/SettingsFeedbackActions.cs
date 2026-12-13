@@ -29,13 +29,16 @@ public sealed class SettingsFeedbackActions
         ExecuteAsync(model, action, static () => true, token);
 
     public Task ExecuteAsync(MainViewModel model, ResponseAction action, Func<bool> nativeCurrent,
-        CancellationToken token = default)
+        CancellationToken token = default) => ExecuteAsync(model, action, nativeCurrent, null, token);
+
+    public Task ExecuteAsync(MainViewModel model, ResponseAction action, Func<bool> nativeCurrent,
+        Action? navigating, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(nativeCurrent);
         return model.ExecuteSettingsFeedbackActionAsync(action,
             () => sourceCurrent() && nativeCurrent()
-                && Actions.Any(candidate => ReferenceEquals(candidate, action)), token);
+                && Actions.Any(candidate => ReferenceEquals(candidate, action)), navigating, token);
     }
 }

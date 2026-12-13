@@ -113,8 +113,16 @@ public sealed partial class MainViewModel
         confirmation = preview.Confirmation,
     }, ProviderProfileJsonOptions) : null;
     public IReadOnlyList<ProviderProfileChoice> ProviderServiceChoices => providerProfileConfiguration?.Choices ?? [];
-    public IReadOnlyList<ProviderCatalogueModel> ProviderProfileModels => SelectedProviderServiceChoice is { } choice
-        && providerProfileConfiguration is { } configuration ? configuration.ModelsFor(choice) : [];
+    public IReadOnlyList<ProviderCatalogueModel> ProviderProfileModels
+    {
+        get
+        {
+            if (SelectedProviderServiceChoice is { } choice && providerProfileConfiguration is { } configuration)
+            { return configuration.ModelsFor(choice); }
+            var cached = providerProfileConfiguration?.CachedDisplay;
+            return cached is not null && cached.App.Service != ProviderService.Unset ? cached.Models(cached.App.Service) : [];
+        }
+    }
     public IReadOnlyList<ProviderProfileOption> ProviderReasoningChoices => SelectedProviderProfileModel?.Reasoning ?? [];
     public IReadOnlyList<ProviderProfileOption> ProviderContextChoices => SelectedProviderProfileModel?.Context ?? [];
     public ProviderProfileChoice? SelectedProviderServiceChoice
@@ -123,6 +131,7 @@ public sealed partial class MainViewModel
         set
         {
             if (!SetProperty(ref selectedProviderServiceChoice, value)) { return; }
+            providerModelDraftSnapshot = null;
             providerServiceDraftRevision = checked(providerServiceDraftRevision + 1);
             ShowSavedProviderModel();
             SelectedProviderReasoningField = null;
@@ -140,7 +149,13 @@ public sealed partial class MainViewModel
     }
     public ProviderCatalogueModel? SelectedProviderProfileModel
     {
-        get => selectedProviderProfileModel;
+        get
+        {
+            if (selectedProviderProfileModel is not null) { return selectedProviderProfileModel; }
+            if (SelectedProviderServiceChoice is not null) { return null; }
+            var cached = providerProfileConfiguration?.CachedDisplay;
+            return cached is not null && cached.App.Service != ProviderService.Unset ? cached.DefaultModel(cached.App.Service) : null;
+        }
         set
         {
             if (!SetProperty(ref selectedProviderProfileModel, value)) { return; }
@@ -182,7 +197,7 @@ public sealed partial class MainViewModel
         && ProviderServiceChoices.Any(choice => ReferenceEquals(choice, SelectedProviderServiceChoice));
     public bool CanSaveProviderProfile => CanChangeProviderProfile && SelectedProviderProfileModel is not null
         && SelectedProviderReasoning is not null && SelectedProviderContext is not null
-        && ProviderProfileModels.Any(model => ReferenceEquals(model, SelectedProviderProfileModel));
+        && (providerModelDraftSnapshot is not null || ProviderProfileModels.Any(model => ReferenceEquals(model, SelectedProviderProfileModel)));
     /// <summary>
     /// Which option the chosen model still needs, or empty when there is nothing to choose. Choosing a model fills in
     /// the service's defaults and saves straight away, so this applies only when a service offers several options and
@@ -192,6 +207,7 @@ public sealed partial class MainViewModel
     {
         get
         {
+            if (providerModelSelectionError is not null) { return providerModelSelectionError; }
             if (SelectedProviderProfileModel is not { } model) { return string.Empty; }
             var missing = (SelectedProviderReasoning, SelectedProviderContext) switch
             {
@@ -245,10 +261,23 @@ public sealed partial class MainViewModel
     {
         get
         {
+            if (providerProfileConfiguration is { Choices.Count: 0 } configuration && configuration.Get().Revision == 0)
+            {
+                if (configuration.CatalogueRefresh is { } cache)
+                {
+                    return cache.Get().Services.Any(item => item.Phase is ProviderCatalogueRefreshPhase.Refreshing or ProviderCatalogueRefreshPhase.NotLoaded)
+                        ? "The model list is loading in the background. Your saved choices are unchanged."
+                        : "Models are checked automatically every 15 minutes while private access and model settings allow it. Your saved choices are unchanged.";
+                }
+                return "AI services haven't been loaded in this window. Open Providers or a session's model picker to load them. To check again, "
+                    + SettingsText.RefreshFromActionsMenu + ". Loading won't change your saved choices.";
+            }
             if (SelectedProviderServiceChoice is not { } choice || choice.Service == ProviderService.Unset)
-            { return "No AI service is selected. Choose a service in Settings > Providers. Built-in commands still work without a model."; }
+            { return "No AI service is selected. Choose a model below to set its service and model together. Built-in commands still work without a model."; }
             var current = providerProfileConfiguration?.CatalogueFor(choice);
             var name = SettingsText.Service(choice.Service);
+            if (providerProfileConfiguration?.CatalogueRefresh?.Get().For(choice.Service).Failure is { } refreshFailure)
+            { return refreshFailure; }
             if (current is null)
             { return $"{AssistantName} hasn't checked {name} in this window yet, or the last check didn't finish. To check it now, {SettingsText.RefreshFromActionsMenu}."; }
             if (choice.Service == ProviderService.Local && providerProfileConfiguration!.Get().Installation != LocalProviderInstallation.Installed)
@@ -311,8 +340,15 @@ public sealed partial class MainViewModel
         Interlocked.Increment(ref providerProfileSynchronizations);
         // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
         OnPropertyChanged(nameof(ProviderServiceChoices));
-        SelectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == providerProfileConfiguration!.Get().Desired?.Service);
-        ShowSavedProviderModel();
+        var pendingService = providerModelDraftSnapshot is not null ? SelectedProviderServiceChoice?.Service : null;
+        var configuration = providerProfileConfiguration!.Get();
+        if (providerModelDraftSnapshot is not null && !string.Equals(providerModelDraftSnapshot.App.Serialize(), configuration.Desired!.Serialize(), StringComparison.Ordinal))
+        { providerModelDraftSnapshot = null; }
+        if (providerModelDraftSnapshot is null)
+        { SelectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == configuration.Desired?.Service); }
+        else
+        { selectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == pendingService); }
+        if (providerModelDraftSnapshot is null) { ShowSavedProviderModel(); }
         OnPropertyChanged(nameof(ProviderProfileModels));
         OnPropertyChanged(nameof(ProviderModelGroups));
         OnPropertyChanged(nameof(ProviderProfileConfigurationStatus));
@@ -321,6 +357,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanChangeProviderProfile));
         OnPropertyChanged(nameof(CanSaveProviderService));
         OnPropertyChanged(nameof(CanSaveProviderProfile));
+        OnPropertyChanged(nameof(ProviderDefaultPolicyStatus));
         NotifyProviderFieldControls();
     }
 
@@ -357,18 +394,56 @@ public sealed partial class MainViewModel
                 ? providerProfileConfiguration!.CreateResetChoice(tupleOnly: true, selected)
             : command.Operation != AppearanceCommandOperation.Set ? null : command.Service is not null
                 ? SelectedProviderServiceChoice ?? throw new InvalidOperationException("Inspect and explicitly choose a desired app service.")
-                : providerProfileConfiguration!.CreateTupleChoice(
+                : providerModelDraftSnapshot is { } snapshot
+                    ? providerProfileConfiguration!.CreateDefaultChoice(snapshot,
+                        SelectedProviderServiceChoice?.Service ?? throw new InvalidOperationException("Choose a model's service."),
+                        SelectedProviderProfileModel ?? throw new InvalidOperationException("Choose a current exact model."),
+                        SelectedProviderReasoning ?? throw new InvalidOperationException("Choose a current exact reasoning option."),
+                        SelectedProviderContext ?? throw new InvalidOperationException("Choose a current exact context option."))
+                    : providerProfileConfiguration!.CreateTupleChoice(
                     SelectedProviderProfileModel ?? throw new InvalidOperationException("Choose a current exact model."),
                     SelectedProviderReasoning ?? throw new InvalidOperationException("Choose a current exact reasoning option."),
                     SelectedProviderContext ?? throw new InvalidOperationException("Choose a current exact context option."),
                     SelectedProviderServiceChoice), settingsPage: true);
+
+    public Task PrepareProviderProfileAsync(Func<bool> presentationCurrent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(presentationCurrent);
+        return ExecuteProviderProfileCommandAsync(new(AppearanceCommandOperation.Get, SelectedProviderServiceChoice?.Service),
+            SecurityAuditInitiator.LocalUser, settingsPage: true, cancellationToken: cancellationToken,
+            presentationCurrent: presentationCurrent);
+    }
+
+    public string ProviderDefaultPolicyStatus => providerProfileConfiguration?.Get().Desired?.Service is
+        ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex
+        && providerModeConfiguration?.Get().Desired == Kora.Core.Dependencies.ModelProviderMode.LocalOnly
+        ? "Your online default doesn't change the On-device only mode for new sessions. To prefer this default in new sessions, change AI service mode above. Existing chats keep their own processing permissions."
+        : string.Empty;
+
+    /// <summary>Runs the approved device-local definition upgrade from a currently visible private native chat.</summary>
+    public async Task<bool> UpgradeLegacyChatThinkingAsync(Func<bool> presentationCurrent, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(presentationCurrent);
+        if (providerProfileConfiguration is null || !CanChangeProviderProfile || !LocalModelsEnabled) { return false; }
+        var current = CaptureAudioControlEligibility(RequestOrigin.LocalUi);
+        var call = CallPolicyRevision;
+        bool Eligible() => !disposed && current() && presentationCurrent() && LocalModelsEnabled;
+        try
+        {
+            var changed = await providerProfileConfiguration.UpgradeLegacyThinkingAsync(call, communicationPolicy, Eligible, token);
+            if (changed) { SynchronizeProviderProfileConfiguration(); }
+            return changed;
+        }
+        finally { NotifyProviderFieldControls(); }
+    }
 
     /// <summary>
     /// Runs one provider settings command. Settings page actions show their result in the page's own status text, so
     /// only a review or a change that wasn't saved is presented; typed and spoken commands keep their exact readback.
     /// </summary>
     internal async Task ExecuteProviderProfileCommandAsync(ProviderProfileCommand command, SecurityAuditInitiator initiator,
-        ProviderProfileChoice? nativeChoice = null, bool settingsPage = false, CancellationToken cancellationToken = default)
+        ProviderProfileChoice? nativeChoice = null, bool settingsPage = false, Func<bool>? presentationCurrent = null,
+        CancellationToken cancellationToken = default)
     {
         if (!CanChangeProviderProfile)
         {
@@ -381,7 +456,7 @@ public sealed partial class MainViewModel
         var origin = OriginalOrigin(initiator);
         if (initiator == SecurityAuditInitiator.VoiceCommand && HostActivity.Current is null) { origin = RequestOrigin.ActivatedVoice; }
         var remainsEligible = CaptureAudioControlEligibility(origin);
-        bool Eligible() => !disposed && remainsEligible();
+        bool Eligible() => !disposed && remainsEligible() && presentationCurrent?.Invoke() != false;
         var callRevision = CallPolicyRevision;
         providerProfileControlActive = true;
         ProviderService? refreshedService = null;
@@ -459,6 +534,7 @@ public sealed partial class MainViewModel
             }
             // A save retires the issued choices; reading the cached observation again keeps the page's lists filled.
             if (settingsPage && saved) { await service.RefreshAsync(origin, Eligible, cancellationToken); }
+            if (saved) { providerModelDraftSnapshot = null; providerModelSelectionError = null; }
             // A refusal also ends this request's admission, so it is reported before that check turns it into a generic failure.
             if (settingsPage && !reviewed && !saved && command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset)
             {
@@ -516,9 +592,10 @@ public sealed partial class MainViewModel
             or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException or HttpRequestException)
         {
             providerFieldPreview = null;
-            service.HoldUnavailable();
+            if (!command.Refresh || service.CatalogueRefresh?.Get().Observation.Catalogues.Any(item => item.IsCurrent(service.Time.GetUtcNow())) != true)
+            { service.HoldUnavailable(); }
             ApplicationLog.Error(logger, exception, "Inspecting or saving app provider profiles");
-            if (!disposed)
+            if (!disposed && presentationCurrent?.Invoke() != false)
             {
                 var recovery = failureReason ?? "The requested model or options could not be confirmed. "
                     + "Review the complete model, thinking level and conversation size in AI service settings, "

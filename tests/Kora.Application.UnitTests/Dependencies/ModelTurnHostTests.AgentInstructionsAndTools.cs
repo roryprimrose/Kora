@@ -282,8 +282,9 @@ public sealed partial class ModelTurnHostTests
         {
             entered.SetResult();
             await release.Task;
-            Func<Task> late = async () => await invoke(ReadOnlyCapabilityCatalog.Version, "{}", CancellationToken.None);
-            await late.Should().ThrowAsync<OperationCanceledException>();
+            var late = await invoke(ReadOnlyCapabilityCatalog.Version, "{}", CancellationToken.None);
+            late.Outcome.Should().Be(CapabilityOutcome.Denied);
+            late.Reason.Should().Be("model-turn-io-retired");
             fenced = true;
         };
         var host = ConfigureAgentLoop(f, f.Adapter);

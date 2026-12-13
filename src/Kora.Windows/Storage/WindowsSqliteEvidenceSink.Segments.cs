@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 
+using Microsoft.Data.Sqlite;
+
 namespace Kora.Windows.Storage;
 
 public sealed partial class WindowsSqliteEvidenceSink
@@ -7,7 +9,11 @@ public sealed partial class WindowsSqliteEvidenceSink
     internal (long AuditCount, long Pages) ReadSegmentState(CancellationToken token) =>
         ReadSegmentState(initialAdmission: false, token);
 
-    internal (long AuditCount, long Pages) ReadSegmentState(bool initialAdmission, CancellationToken token)
+    internal (long AuditCount, long Pages) ReadSegmentState(bool initialAdmission, CancellationToken token) =>
+        ReadSegmentState(initialAdmission, visitEvidenceIds: null, token);
+
+    internal (long AuditCount, long Pages) ReadSegmentState(bool initialAdmission,
+        Action<Guid>? visitEvidenceIds, CancellationToken token)
     {
         using var lease = database.AcquireReadLease(token);
         using var connection = OpenReadOnly(initialAdmission, token);
@@ -15,7 +21,13 @@ public sealed partial class WindowsSqliteEvidenceSink
         command.CommandText = "SELECT count(*) FROM security_audit_events;";
         var audits = (long)command.ExecuteScalar()!;
         command.CommandText = "PRAGMA page_count;";
-        return (audits, (long)command.ExecuteScalar()!);
+        var pages = (long)command.ExecuteScalar()!;
+        if (visitEvidenceIds is not null)
+        {
+            VisitEvidenceIds(connection, visitEvidenceIds, initialAdmission, token);
+            database.VerifyFiles();
+        }
+        return (audits, pages);
     }
 
     internal byte[] SegmentDigest() => database.ComputeDatabaseDigest();
@@ -42,6 +54,13 @@ public sealed partial class WindowsSqliteEvidenceSink
     {
         using var lease = database.AcquireReadLease(token);
         using var connection = OpenReadOnly(initialAdmission: true, token);
+        VisitEvidenceIds(connection, visit, initialAdmission: true, token);
+        database.VerifyFiles();
+    }
+
+    private void VisitEvidenceIds(SqliteConnection connection, Action<Guid> visit, bool initialAdmission,
+        CancellationToken token)
+    {
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT evidence_id,count(*) FROM (
@@ -50,7 +69,9 @@ public sealed partial class WindowsSqliteEvidenceSink
                 UNION ALL SELECT evidence_id FROM activity_spans)
             GROUP BY evidence_id;
             """;
-        RestrictedSqliteDatabase.ResetProgressBudget(connection, InitialIntegrityTimeout, timeProvider, token);
+        RestrictedSqliteDatabase.ResetProgressBudget(connection,
+            initialAdmission ? InitialIntegrityTimeout : RestrictedSqliteDatabase.DefaultProgressTimeout,
+            timeProvider, token);
         using var rows = command.ExecuteReader();
         while (ReadValidationRow(rows, connection, timeProvider, token))
         {

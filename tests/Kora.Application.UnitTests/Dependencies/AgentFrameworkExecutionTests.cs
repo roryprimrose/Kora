@@ -31,6 +31,8 @@ public sealed class AgentFrameworkExecutionTests : IDisposable
     {
         await using var f = new Fixture(0, 1);
         using var bridge = f.CreateBridge();
+        bridge.FinalSessionTitle.Should().BeNull();
+        bridge.FinalTitleOutcome.Should().Be(Kora.Core.Conversation.ConversationTitleProposal.Outcome.NotRequested);
         var original = new ChatMessage(ChatRole.User, "Original task");
         var response = await bridge.GetResponseAsync([original], new() { Tools = bridge.Tools }, Token);
         response.Text.Should().Be("Exact final answer.");

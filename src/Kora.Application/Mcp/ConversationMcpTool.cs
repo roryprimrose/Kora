@@ -1,5 +1,6 @@
 ﻿using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
 using Kora.Core.Auditing;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
@@ -45,11 +46,12 @@ public sealed class ConversationMcpTool(McpServerConfigurationService configurat
     internal sealed class Invocation(ConversationMcpTool owner, ModelTurn turn, Func<bool> current,
         Func<CancellationToken, Task> validateSource,
         Func<ConversationMcpReview, HostRevision, Func<bool>, CancellationToken, Task<ConversationMcpSourceSelection?>> select,
-        McpApprovalPresenter present) : IAsyncDisposable
+        McpApprovalPresenter present) : IConversationAttemptBinding
     {
         private McpInvocation? invocation;
         private ConversationMcpSourceSelection? source;
         private int invoked;
+        private bool joined;
         private bool retired;
         private bool Current => !retired && current() && turn.ContextCurrent(owner.time) && (source?.IsCurrent() ?? true);
 
@@ -59,7 +61,7 @@ public sealed class ConversationMcpTool(McpServerConfigurationService configurat
             if (target is null) { return new(CapabilityOutcome.Denied, "original-mcp-conversation-required"); }
             var parsed = CapabilityInputPolicy.Read(McpTool.Descriptor, input);
             if (parsed.DenialReason is { } reason) { return new(CapabilityOutcome.Denied, reason); }
-            if (!Current || Interlocked.Exchange(ref invoked, 1) != 0)
+            if (joined || !Current || Interlocked.Exchange(ref invoked, 1) != 0)
             { return new(CapabilityOutcome.Denied, "fresh-mcp-invocation-retired"); }
             var operation = parsed.McpOperation!;
             var review = new ConversationMcpReview(turn.Provenance, turn.Profile, operation);
@@ -111,6 +113,12 @@ public sealed class ConversationMcpTool(McpServerConfigurationService configurat
             if (!Current) { return false; }
             if (invocation is not null) { await invocation.ValidateAsync(token).ConfigureAwait(false); }
             return Current;
+        }
+
+        public async ValueTask JoinAsync()
+        {
+            joined = true;
+            if (invocation is not null) { await invocation.JoinResourcesAsync().ConfigureAwait(false); }
         }
 
         public async ValueTask DisposeAsync()

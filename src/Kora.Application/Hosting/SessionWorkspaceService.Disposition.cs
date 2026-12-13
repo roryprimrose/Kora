@@ -31,6 +31,7 @@ public sealed partial class SessionWorkspaceService
     public async Task<SessionDispositionPreview> PreviewDispositionAsync(HostId<SessionIdentity> session,
         HostRevision generation, long metadataRevision, CancellationToken token)
     {
+        using var nameControl = BeginNameControl(session);
         var revision = access.ControlRevision;
         long epoch;
         lock (dispositionGate)

@@ -3,9 +3,11 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.Input.TextInput;
 
 using AwesomeAssertions;
 
+using Kora.Core.Conversation;
 using Kora.Windows.IntegrationTests.Storage;
 
 namespace Kora.Windows.IntegrationTests;
@@ -81,6 +83,7 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composition = new Composition(f);
             var model = composition.Model;
+            model.BindPromptSubmissionDefaults(() => PromptSubmissionDefaults.Default with { EnterSubmits = false });
             var owner = new SessionsPresentationOwner(model);
             Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
             window.Show();
@@ -113,6 +116,109 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().Be("still unsent");
                 f.Count("conversation_messages").Should().Be(0);
                 f.Count("conversation_drafts").Should().Be(0);
+            }
+            finally { owner.Revoke(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnterSendsOnceWhileShiftEnterAndTheLiveNewlinePreferenceKeepTextUnsent(bool compact)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new OriginalRequestAdapter();
+            await using var composition = new Composition(f, adapter: adapter);
+            var model = composition.Model;
+            var defaults = PromptSubmissionDefaults.Default;
+            model.BindPromptSubmissionDefaults(() => defaults);
+            var owner = new SessionsPresentationOwner(model);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var clicks = 0;
+                window.FindControl<Button>("SubmitConversation")!.Click += (_, _) => clicks++;
+                editor.Text = "first line";
+                editor.CaretIndex = editor.Text.Length;
+                editor.Focus().Should().BeTrue();
+                window.KeyPress(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, "\r");
+                editor.Text.Should().Be("first line" + Environment.NewLine);
+                model.ComposerBody.Should().Be(editor.Text);
+                clicks.Should().Be(0);
+                defaults = defaults with { EnterSubmits = false };
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                var body = "first line" + Environment.NewLine + Environment.NewLine;
+                editor.Text.Should().Be(body);
+                adapter.Calls.Should().Be(0);
+                clicks.Should().Be(0);
+
+                defaults = defaults with { EnterSubmits = true };
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                await KeyboardSubmitOperation(window);
+                clicks.Should().Be(1);
+                adapter.Calls.Should().Be(1);
+                (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages
+                    .Should().ContainSingle().Which.Body.Should().Be(body);
+                model.ComposerBody.Should().BeEmpty();
+            }
+            finally { owner.Revoke(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnterDoesNotSendWhileTheNativeInputMethodHasUncommittedText(bool control)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new OriginalRequestAdapter();
+            await using var composition = new Composition(f, adapter: adapter);
+            var model = composition.Model;
+            var owner = new SessionsPresentationOwner(model);
+            var window = new CompactSessionWindow(model, owner);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                editor.Text = "before composition";
+                editor.Focus().Should().BeTrue();
+                var requested = new TextInputMethodClientRequestedEventArgs
+                { RoutedEvent = InputElement.TextInputMethodClientRequestedEvent };
+                editor.RaiseEvent(requested);
+                requested.Client.Should().NotBeNull();
+                requested.Client!.SetPreeditText("uncommitted");
+                var clicks = 0;
+                window.FindControl<Button>("SubmitConversation")!.Click += (_, _) => clicks++;
+                var modifiers = control ? RawInputModifiers.Control : RawInputModifiers.None;
+                window.KeyPress(Key.Enter, modifiers, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, modifiers, PhysicalKey.Enter, "\r");
+                clicks.Should().Be(0);
+                adapter.Calls.Should().Be(0);
+                editor.Text.Should().Be("before composition");
+                model.ComposerBody.Should().Be("before composition");
+                requested.Client.SetPreeditText(string.Empty);
+                window.KeyPress(Key.Enter, modifiers, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, modifiers, PhysicalKey.Enter, "\r");
+                await window.ConversationOperation;
+                clicks.Should().Be(1);
+                adapter.Calls.Should().Be(1);
             }
             finally { owner.Revoke(); }
         });

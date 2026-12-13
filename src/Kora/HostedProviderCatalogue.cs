@@ -10,11 +10,16 @@ internal sealed class HostedProviderCatalogue(CopilotProviderCatalogue existing,
     {
         if (!Enum.IsDefined(service)) { throw new ArgumentOutOfRangeException(nameof(service)); }
         if (!admitted()) { throw new InvalidOperationException("Provider refresh requires current private host admission."); }
-        if (service == ProviderService.Claude) { await claude.RefreshAsync(admitted, token).ConfigureAwait(false); }
-        else { await existing.RefreshAsync(service, admitted, token).ConfigureAwait(false); }
-        token.ThrowIfCancellationRequested();
-        if (!admitted()) { throw new InvalidOperationException("Provider refresh lost private host admission."); }
-        return await ObserveAsync(token).ConfigureAwait(false);
+        if (service == ProviderService.Claude)
+        {
+            await claude.RefreshCatalogueFromOwnedHostAsync(admitted, token).ConfigureAwait(false);
+            var current = await claude.ObserveAsync(token).ConfigureAwait(false);
+            var now = current.ObservedAt;
+            return new(LocalProviderInstallation.Unknown, new[] { ProviderService.Local, ProviderService.Copilot, ProviderService.Claude, ProviderService.Codex }
+                .Select(item => item == service ? current : new ProviderCapabilityCatalogue(item, ProviderCatalogueStatus.Unavailable,
+                    null, new(1), now, now.AddMinutes(1), [])).ToArray());
+        }
+        return await existing.RefreshAsync(service, admitted, token).ConfigureAwait(false);
     }
 
     public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)

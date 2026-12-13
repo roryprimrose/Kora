@@ -169,16 +169,18 @@ public sealed partial class AdaptiveInteractionTests
             view.FindControl<Panel>("ConversationHeadingHost")!.IsVisible.Should().BeFalse();
             window.IsSessionListPresented.Should().BeFalse();
 
-            Button Option(string name)
+            async Task<Button> Option(string name)
             {
                 switcher.IsChecked = true;
                 Dispatcher.UIThread.RunJobs();
+                await view.Operation;
+                window.UpdateLayout();
                 menu.IsOpen.Should().BeTrue();
                 return menu.Child!.GetLogicalDescendants().OfType<Button>()
                     .Single(button => button.Tag is Kora.Core.Storage.SessionWorkspaceEntry entry
                         && string.Equals(entry.Metadata?.Name.Value, name, StringComparison.Ordinal));
             }
-            Option("Second topic").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            (await Option("Second topic")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await view.Operation;
             Dispatcher.UIThread.RunJobs();
             f.Model.SelectedSessionRecord!.Metadata!.Name.Value.Should().Be("Second topic");

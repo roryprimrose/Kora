@@ -33,7 +33,39 @@ public sealed partial class MainViewModelTests
         f.ViewModel.PromptSubmissionDefaults.Should().Be(new PromptSubmissionDefaults(PromptSubmissionMode.Queue, PromptSubmissionMode.StopAndSend));
         await f.ViewModel.QueueVoiceByDefaultCommand.ExecuteAsync();
         f.ViewModel.PromptSubmissionDefaults.Should().Be(PromptSubmissionDefaults.Default);
-        setting.Store.Value.Should().Be("Send=Queue;Voice=Queue");
+        setting.Store.Value.Should().Be("Send=Queue;Voice=Queue;EnterSubmits=True");
+        f.Voice.StartCalls.Should().Be(0);
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task EnterToggleAppliesImmediatelyAndEachResetPreservesTheOtherInputSettings()
+    {
+        var f = await ReplyHostAsync();
+        await using var setting = new PromptSubmissionConfigurationServiceTests.Fixture();
+        f.ViewModel.BindPromptSubmissionConfiguration(setting.Service);
+        f.ViewModel.BindPromptSubmissionNativeLifetime(static () => true);
+        f.ViewModel.EnterSubmitsPrompt.Should().BeTrue();
+        await f.ViewModel.EnableEnterSubmitsCommand.ExecuteAsync();
+        setting.Store.Writes.Should().Be(0);
+
+        await f.ViewModel.StopAndSendByDefaultCommand.ExecuteAsync();
+        await f.ViewModel.DisableEnterSubmitsCommand.ExecuteAsync();
+        f.ViewModel.EnterSubmitsPrompt.Should().BeFalse();
+        f.ViewModel.PromptSubmissionDefaults!.Send.Should().Be(PromptSubmissionMode.StopAndSend);
+        await f.ViewModel.ResetEnterSubmitsCommand.ExecuteAsync();
+        f.ViewModel.EnterSubmitsPrompt.Should().BeTrue();
+        f.ViewModel.PromptSubmissionDefaults.Send.Should().Be(PromptSubmissionMode.StopAndSend);
+
+        await f.ViewModel.DisableEnterSubmitsCommand.ExecuteAsync();
+        await f.ViewModel.ResetPromptSubmissionCommand.ExecuteAsync();
+        f.ViewModel.PromptSubmissionDefaults.Should().Be(PromptSubmissionDefaults.Default with { EnterSubmits = false });
+        var writes = setting.Store.Writes;
+        await f.ViewModel.ResetPromptSubmissionCommand.ExecuteAsync();
+        await f.ViewModel.DisableEnterSubmitsCommand.ExecuteAsync();
+        setting.Store.Writes.Should().Be(writes);
+        await f.ViewModel.EnableEnterSubmitsCommand.ExecuteAsync();
+        f.ViewModel.PromptSubmissionDefaults.Should().Be(PromptSubmissionDefaults.Default);
         f.Voice.StartCalls.Should().Be(0);
         await f.ViewModel.DisposeAsync();
     }
@@ -71,6 +103,7 @@ public sealed partial class MainViewModelTests
         }
         else { await f.ViewModel.StopAndSendByDefaultCommand.ExecuteAsync(); }
         f.ViewModel.PromptSubmissionDefaults?.Send.Should().NotBe(PromptSubmissionMode.StopAndSend);
+        if (boundary is "invalid") { f.ViewModel.EnterSubmitsPrompt.Should().BeNull(); }
         f.ViewModel.ResponseTitle.Should().Be(boundary switch
         {
             "invalid" => "Submission default unavailable.",
@@ -99,6 +132,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SelectedVoiceSubmission.Should().Be(queue);
 
         await f.ViewModel.ResetPromptSubmissionCommand.ExecuteAsync();
+        await f.ViewModel.ResetEnterSubmitsCommand.ExecuteAsync();
         await f.ViewModel.ApplySendSubmissionCommand.ExecuteAsync();
         f.ViewModel.SelectedSendSubmission = queue;
         await f.ViewModel.ApplySendSubmissionCommand.ExecuteAsync();
@@ -146,6 +180,7 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
 
         await f.ViewModel.ResetPromptSubmissionCommand.ExecuteAsync();
+        await f.ViewModel.ResetEnterSubmitsCommand.ExecuteAsync();
 
         f.ViewModel.PromptSubmissionDefaults.Should().Be(PromptSubmissionDefaults.Default);
     }

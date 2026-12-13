@@ -20,6 +20,7 @@ internal sealed class RuntimeResourceAllocator(Guid owner, TimeProvider time, IS
     private readonly List<ModelTurn> waiting = [];
     private readonly HashSet<RuntimeResourceId> quarantined = [];
     private bool exclusiveQuarantine;
+    private bool bindingQuarantine;
     private TaskCompletionSource changed = NewSignal();
     internal const int MaximumWaiters = 10;
 
@@ -28,7 +29,7 @@ internal sealed class RuntimeResourceAllocator(Guid owner, TimeProvider time, IS
         lock (gate) { Pulse(); }
     }
 
-    internal bool IsIdle { get { lock (gate) { return leases.Count == 0 && waiting.Count == 0; } } }
+    internal bool IsIdle { get { lock (gate) { return leases.Count == 0 && waiting.Count == 0 && !bindingQuarantine; } } }
     internal bool OwnsSession(HostId<SessionIdentity> session)
     {
         lock (gate)
@@ -46,6 +47,8 @@ internal sealed class RuntimeResourceAllocator(Guid owner, TimeProvider time, IS
             lock (gate)
             {
                 if (IsIdle) { return; }
+                if (bindingQuarantine)
+                { throw new InvalidOperationException("Owned tool-binding cleanup is unconfirmed; resources remain quarantined."); }
                 signal = changed.Task;
             }
             await signal.WaitAsync(token).ConfigureAwait(false);
@@ -148,6 +151,24 @@ internal sealed class RuntimeResourceAllocator(Guid owner, TimeProvider time, IS
                 && !lease.FailedJoin && !Quarantined(lease.Evidence)
                 && (lease.Turn.ResourceDispatched || lease.Joined || BudgetAdmits(lease))
                 && Current(lease.Turn, lease.Evidence);
+        }
+    }
+    internal bool HasJoined(Lease lease)
+    {
+        lock (gate)
+        {
+            return issued.TryGetValue(lease.Turn, out var actual) && ReferenceEquals(actual, lease)
+                && lease.Joined && !lease.FailedJoin;
+        }
+    }
+    internal void QuarantineBindings(Lease? lease)
+    {
+        lock (gate)
+        {
+            bindingQuarantine = true;
+            exclusiveQuarantine = true;
+            if (lease is not null) { Quarantine(lease); }
+            else { Pulse(); }
         }
     }
 

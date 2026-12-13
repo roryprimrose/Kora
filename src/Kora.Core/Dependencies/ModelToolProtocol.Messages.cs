@@ -17,12 +17,15 @@ public static partial class ModelToolProtocol
         if (string.Equals(kind.GetString(), "answer", StringComparison.Ordinal))
         {
             RequireFields(root, "kind", "answer");
-            var answer = ReadString(root, "answer");
-            if (string.IsNullOrWhiteSpace(answer)
-                || JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(answer, null)).Length
+            var raw = ReadString(root, "answer");
+            var proposal = context is null ? new Conversation.ConversationTitleProposal(raw, null,
+                Conversation.ConversationTitleProposal.Outcome.NotRequested)
+                : Conversation.ConversationTitleProposal.Read(context, raw);
+            if (string.IsNullOrWhiteSpace(proposal.Answer)
+                || JsonSerializer.SerializeToUtf8Bytes(new LocalModelResponse(proposal.Answer, null)).Length
                     > AnswerOutputUtf8Bytes(context?.Constraints))
             { throw new InvalidDataException("The complete final answer is empty or exceeds the host response limit."); }
-            return new ModelFinalResponse(answer);
+            return new ModelFinalResponse(proposal.Answer, raw, proposal.Title, proposal.Status);
         }
         if (clarificationAllowed && string.Equals(kind.GetString(), "question", StringComparison.Ordinal))
         { return ReadQuestion(root, formsAllowed); }
@@ -143,7 +146,7 @@ public static partial class ModelToolProtocol
         if (message is ModelFinalResponse final)
         {
             writer.WriteString("kind", "answer");
-            writer.WriteString("answer", final.Answer);
+            writer.WriteString("answer", final.WireAnswer);
         }
         else if (message is ModelAssistantToolCalls assistant)
         {

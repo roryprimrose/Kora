@@ -6,8 +6,11 @@ using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
+using Kora.Core.Conversation;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.Storage;
 
@@ -17,6 +20,174 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteSessionMetadataTests
 {
+    [WindowsFact]
+    public async Task AutomaticNamesRequireTheirCurrentAuditMarkerAndPreserveAllLegacyAndManualNames()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync(named: false);
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        var legacy = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
+        var manual = await service.CreateAsync(new(SessionName.Default), RequestOrigin.LocalUi, f.Token);
+        var automatic = await service.CreateAutomaticChatAsync(RequestOrigin.LocalUi, f.Token);
+        var retainedAt = (await f.Store.ReadRetentionAsync(automatic.Authority.SessionId, f.Token)).LastMeaningfulActivity;
+        automatic.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+        f.Reopen();
+        automatic = await f.Store.ReadMetadataAsync(automatic.Authority.SessionId, f.Token);
+        automatic.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+        foreach (var protectedTarget in new[] { legacy, manual, manual with
+            { Metadata = manual.Metadata! with { NameSource = SessionNameSource.AutomaticPlaceholder } } })
+        {
+            var control = WindowsSqliteConversationTests.Fresh(protectedTarget.Authority.SessionId);
+            using var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request);
+            await f.Store.RecordControlIntentAsync(control, f.Token);
+            await f.Store.Invoking(store => store.SetAutomaticSessionNameAsync(control, protectedTarget, new("First prompt"),
+                SessionNameSource.FirstPrompt, "First prompt", null, static () => true, f.Token).AsTask())
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        var named = await SetName(automatic, SessionNameSource.FirstPrompt, "First prompt\nExact second line", null);
+        named.Metadata!.Name.Value.Should().Be("First prompt");
+        named.Metadata.Revision.Value.Should().Be(2);
+        named.Authority.Should().Be(automatic.Authority);
+        (await f.Store.ReadRetentionAsync(automatic.Authority.SessionId, f.Token)).LastMeaningfulActivity.Should().Be(retainedAt);
+        var renamed = await service.RenameAsync(named.Authority.SessionId, named.Authority.Generation,
+            named.Metadata.Revision.Value, named.Metadata.Name, RequestOrigin.LocalUi, f.Token);
+        renamed.Metadata!.NameSource.Should().Be(SessionNameSource.Protected);
+        (await f.Store.ReadMetadataAsync(manual.Authority.SessionId, f.Token)).Should().Be(manual);
+        (await f.Store.ReadMetadataAsync(legacy.Authority.SessionId, f.Token)).Should().Be(legacy);
+
+        async Task<SessionWorkspaceEntry> SetName(SessionWorkspaceEntry target, SessionNameSource source,
+            string prompt, ConversationMessage? answer)
+        {
+            var control = WindowsSqliteConversationTests.Fresh(target.Authority.SessionId);
+            using var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request);
+            await f.Store.RecordControlIntentAsync(control, f.Token);
+            return await f.Store.SetAutomaticSessionNameAsync(control, target, new("First prompt"), source, prompt,
+                answer, static () => true, f.Token);
+        }
+    }
+
+    [WindowsFact]
+    public async Task GeneratedTitleUsesOnlyTheExactRetainedSuccessfulAnswerAndIsIdempotentAfterRestart()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        var target = await service.CreateAutomaticChatAsync(RequestOrigin.LocalUi, f.Token);
+        target = await service.SetAutomaticNameAsync(target, new("Original prompt"), SessionNameSource.FirstPrompt,
+            "Original prompt", null, RequestOrigin.LocalUi, static () => true, f.Token);
+        var request = WindowsSqliteConversationTests.Fresh(target.Authority.SessionId);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
+        ConversationMessage answer;
+        using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RetainConversationMessageAsync(request, target.Authority.Generation, target.Metadata!.Revision.Value,
+                "Original prompt", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, target.Metadata.Revision.Value, static () => true, f.Token);
+            answer = (await f.Store.CompleteConversationExecutionAsync(request,
+                new(ModelTurnOutcome.Succeeded, ModelTurnReason.None, provenance, new("Exact genuine answer", null))
+                { ProposedSessionTitle = new("Model-generated subject") }, static () => true, f.Token)).Message;
+        }
+        var clock = (await f.Store.ReadRetentionAsync(target.Authority.SessionId, f.Token)).LastMeaningfulActivity;
+        var named = await service.SetAutomaticNameAsync(target, answer.AssistantResponse!.ProposedSessionTitle!,
+            SessionNameSource.Model, null, answer, RequestOrigin.LocalUi, static () => true, f.Token);
+        named.Metadata!.NameSource.Should().Be(SessionNameSource.Model);
+        (await f.Store.ReadRetentionAsync(target.Authority.SessionId, f.Token)).LastMeaningfulActivity.Should().Be(clock);
+        f.Reopen();
+        (await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token)).Should().Be(named);
+        var storeService = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        await storeService.Invoking(owner => owner.SetAutomaticNameAsync(target, new("Different"), SessionNameSource.Model,
+            null, answer, RequestOrigin.LocalUi, static () => true, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+        (await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token)).Should().Be(named);
+        (await f.Store.ReadConversationMessageAsync(request.SessionId, request.RequestId, f.Token)).Should().Be(answer);
+        using var connection = f.OpenRaw();
+        using var audit = connection.CreateCommand();
+        audit.CommandText = "SELECT group_concat(envelope) FROM security_audit_events;";
+        ((string)audit.ExecuteScalar()!).Should().NotContain("Model-generated subject").And.NotContain("Exact genuine answer");
+    }
+
+    [Theory]
+    [InlineData("manual")]
+    [InlineData("done")]
+    [InlineData("foreign-source")]
+    public async Task LateGeneratedTitlesNeverOverwriteManualLifecycleOrCanonicalSourceChanges(string change)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        var target = await service.CreateAutomaticChatAsync(RequestOrigin.LocalUi, f.Token);
+        target = await service.SetAutomaticNameAsync(target, new("Prompt"), SessionNameSource.FirstPrompt, "Prompt",
+            null, RequestOrigin.LocalUi, static () => true, f.Token);
+        var request = WindowsSqliteConversationTests.Fresh(target.Authority.SessionId);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate);
+        ConversationMessage answer;
+        using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RetainConversationMessageAsync(request, target.Authority.Generation, target.Metadata!.Revision.Value,
+                "Prompt", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(request, provenance, target.Metadata.Revision.Value, static () => true, f.Token);
+            answer = (await f.Store.CompleteConversationExecutionAsync(request,
+                new(ModelTurnOutcome.Succeeded, ModelTurnReason.None, provenance, new("Genuine answer", null))
+                { ProposedSessionTitle = new("Suggested subject") }, static () => true, f.Token)).Message;
+        }
+        var expected = target;
+        if (change is "manual")
+        {
+            expected = await service.RenameAsync(target.Authority.SessionId, target.Authority.Generation,
+                target.Metadata!.Revision.Value, target.Metadata.Name, RequestOrigin.LocalUi, f.Token);
+        }
+        if (change is "done")
+        {
+            await service.ChangeLifecycleAsync(target.Authority.SessionId, target.Authority.Generation, false, RequestOrigin.LocalUi, f.Token);
+            expected = await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token);
+        }
+        if (change is "foreign-source")
+        {
+            var foreign = WindowsSqliteConversationTests.Fresh(target.Authority.SessionId);
+            var foreignProvenance = provenance with { Request = foreign };
+            answer = answer with { Request = foreign, Execution = foreignProvenance,
+                AssistantResponse = answer.AssistantResponse! with { Provenance = foreignProvenance } };
+            answer.Validate();
+        }
+        await service.Invoking(owner => owner.SetAutomaticNameAsync(expected, new("Suggested subject"), SessionNameSource.Model,
+            null, answer, RequestOrigin.LocalUi, static () => true, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+        (await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token)).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("input")]
+    [InlineData("privacy")]
+    [InlineData("revision")]
+    [InlineData("cancel")]
+    public async Task AutomaticNameAdmissionIsCheckedAtThePhysicalCommit(string retirement)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var service = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        var target = await service.CreateAutomaticChatAsync(RequestOrigin.LocalUi, f.Token);
+        var current = true;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(f.Token);
+        var checkpoint = new InteractionTransactionCheckpoint
+        {
+            Commit = (_, _) =>
+            {
+                if (retirement is "input") { current = false; }
+                if (retirement is "privacy") { access.CanControl = false; }
+                if (retirement is "revision") { access.ControlRevision++; }
+                if (retirement is "cancel") { cancellation.Cancel(); }
+            },
+        };
+        f.Reopen(checkpoint);
+        service = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        await service.Invoking(owner => owner.SetAutomaticNameAsync(target, new("Original"), SessionNameSource.FirstPrompt,
+            "Original", null, RequestOrigin.LocalUi, () => current, cancellation.Token)).Should().ThrowAsync<Exception>();
+        (await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token)).Should().Be(target);
+    }
+
     [WindowsFact]
     public async Task Named_creation_reopens_empty_active_authority_and_duplicate_names_never_resolve_subjects()
     {

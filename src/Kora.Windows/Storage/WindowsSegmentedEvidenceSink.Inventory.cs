@@ -28,7 +28,9 @@ public sealed partial class WindowsSegmentedEvidenceSink
         {
             var legacy = NewSegment(new(LegacyId, true, 0, 0, null, null, null, null));
             segments.Add(legacy);
-            legacy.AdmitAndSeal(initialAdmission: true, cancellationToken);
+            legacy.AdmitAndSeal(initialAdmission: true,
+                visitEvidenceIds: id => RecordAdmissionIdentity(legacy, id, cancellationToken),
+                cancellationToken: cancellationToken);
         }
     }
 
@@ -39,6 +41,8 @@ public sealed partial class WindowsSegmentedEvidenceSink
         var active = NewSegment(new(SegmentId(0), false, auditBase, 0, null, null, null, null));
         segments.Add(active);
         active.Sink.Initialize();
+        active.Sink.VisitAdmissionEvidenceIds(id => RecordAdmissionIdentity(active, id, cancellationToken),
+            cancellationToken);
         inventory = new(2, Guid.NewGuid().ToString("D"), 1, maximumPages,
             segments.Select(segment => segment.Entry).ToArray());
         PublishInventory(first: true, requireAuthority, cancellationToken);
@@ -72,11 +76,16 @@ public sealed partial class WindowsSegmentedEvidenceSink
         {
             var segment = NewSegment(entry);
             segments.Add(segment);
-            if (entry.Sealed) { segment.AdmitAndSeal(initialAdmission: true); }
+            if (entry.Sealed)
+            {
+                segment.AdmitAndSeal(initialAdmission: true,
+                    visitEvidenceIds: id => RecordAdmissionIdentity(segment, id, CancellationToken.None));
+            }
             else
             {
                 segment.Sink.Initialize();
-                activeAudits = segment.Sink.ReadSegmentState(initialAdmission: true, CancellationToken.None).AuditCount;
+                activeAudits = segment.Sink.ReadSegmentState(initialAdmission: true,
+                    id => RecordAdmissionIdentity(segment, id, CancellationToken.None), CancellationToken.None).AuditCount;
             }
         }
     }

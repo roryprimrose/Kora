@@ -3,10 +3,46 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Kora.Controls">
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.model-pin PathIcon">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+    </Style>
+    <Style Selector="controls|ModelPickerList.settings-browser Button.model-row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,4" />
+    </Style>
+    <Style Selector="controls|ModelPickerList.settings-browser Button.model-row:pointerover">
+      <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    </Style>
+    <Style Selector="controls|ModelPickerList.settings-browser ToggleButton.model-pin">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="controls|ModelPickerList.settings-browser ToggleButton.model-pin:checked">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+    <Style Selector="controls|ModelPickerList.settings-browser ToggleButton.model-pin:pointerover">
+      <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    </Style>
+    <Style Selector="controls|ModelPickerList.settings-browser ToggleButton.model-pin PathIcon">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+    </Style>
+    <Style Selector="controls|ModelPickerList.settings-browser Button.model-row:focus-visible, controls|ModelPickerList.settings-browser ToggleButton.model-pin:focus-visible">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+  </UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="ModelPickerRowTemplate">
       <Grid ColumnDefinitions="*,Auto,Auto">
-        <Button Click="OnRow" IsEnabled="{Binding Enabled}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+        <Button Classes="model-row" Click="OnRow" IsEnabled="{Binding Enabled}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
             AutomationProperties.Name="{Binding AccessibleName}">
           <StackPanel Spacing="1">
             <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
@@ -16,9 +52,9 @@
                 IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
         </Button>
-        <ToggleButton Grid.Column="1" Classes="icon" Click="OnPin" IsChecked="{Binding IsPinned, Mode=OneWay}"
+        <ToggleButton Grid.Column="1" Classes="icon model-pin" Click="OnPin" IsChecked="{Binding IsPinned, Mode=OneWay}"
             IsVisible="{Binding CanPin}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}">
-          <PathIcon Width="12" Height="12" Data="M 5,1 L 11,1 L 11,2 L 10,2 L 10,7 L 12,9 L 12,10 L 8.5,10 L 8,15 L 7.5,10 L 4,10 L 4,9 L 6,7 L 6,2 L 5,2 Z" />
+          <PathIcon Data="M 5,1 L 11,1 L 11,2 L 10,2 L 10,7 L 12,9 L 12,10 L 8.5,10 L 8,15 L 7.5,10 L 4,10 L 4,9 L 6,7 L 6,2 L 5,2 Z" />
         </ToggleButton>
         <Button Grid.Column="2" Classes="icon" Content="›" Click="OnDetails"
             ToolTip.Tip="Effort and context size" AutomationProperties.Name="Effort and context size options">
@@ -37,6 +73,18 @@
       <ItemsControl.ItemTemplate>
         <DataTemplate>
           <StackPanel Spacing="1" Margin="0,4,0,0">
+            <Expander IsVisible="{Binding IsServiceSection}" IsExpanded="{Binding ServiceExpanded, Mode=TwoWay}"
+                HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Title}">
+              <Expander.Header>
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Status}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                      IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+              </Expander.Header>
+              <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
+            </Expander>
+            <StackPanel IsVisible="{Binding IsPlainGroup}">
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,2" />
             <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0,10,2"
                 IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -50,6 +98,7 @@
                 HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding OtherTitle}">
               <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
             </Expander>
+            </StackPanel>
           </StackPanel>
         </DataTemplate>
       </ItemsControl.ItemTemplate>

@@ -28,10 +28,11 @@ public sealed class ConversationWebPageTool(WebPageGet action, IHostInteractionS
     internal sealed class Invocation(ModelTurn turn, Func<bool> current, Func<CancellationToken, Task> validateSource, WebPageGet action,
         IHostInteractionStore store, TimeProvider time,
         Func<ConversationWebPageReview, HostRevision, Func<bool>, CancellationToken,
-            Task<ConversationQuestionPresentation>> present) : IDisposable
+            Task<ConversationQuestionPresentation>> present) : IDisposable, IConversationAttemptBinding
     {
         private LocalWebPageInvocation? page;
         private int invoked;
+        private bool joined;
         private bool retired;
         private bool Current => !retired && current() && turn.ContextCurrent(time);
 
@@ -39,7 +40,7 @@ public sealed class ConversationWebPageTool(WebPageGet action, IHostInteractionS
         {
             var parsed = CapabilityInputPolicy.Read(LocalWebPageTool.Descriptor, input);
             if (parsed.DenialReason is { } reason) { return new(CapabilityOutcome.Denied, reason); }
-            if (!Current || Interlocked.Exchange(ref invoked, 1) != 0)
+            if (joined || !Current || Interlocked.Exchange(ref invoked, 1) != 0)
             { return new(CapabilityOutcome.Denied, "fresh-page-invocation-retired"); }
             var review = new ConversationWebPageReview(turn.Provenance, turn.Profile, parsed.WebPageAddress!);
             page = new(action, store, async (_, generation, _, admitted, cancellation) =>
@@ -56,6 +57,18 @@ public sealed class ConversationWebPageTool(WebPageGet action, IHostInteractionS
             token.ThrowIfCancellationRequested();
             if (!Current) { return false; }
             return (page is null || await page.CurrentAsync(token).ConfigureAwait(false)) && Current;
+        }
+
+        public ValueTask JoinAsync()
+        {
+            joined = true;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
         }
 
         public void Dispose() => retired = true;

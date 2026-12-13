@@ -79,7 +79,14 @@ Select Hidden to inspect the intended runtime default: no visible idle object.
   appeared. Focus may describe the proposal but never lands on an armed affirmative
   action as a side effect of showing the surface.
 - Keep the presence above ordinary app windows without claiming it can appear
-  above secure desktops or exclusive fullscreen. Offer user-controlled placement
+  above secure desktops or exclusive fullscreen. The visible presence also stays
+  above Kora's Chat, Workbench and other ordinary windows, including when Chat is
+  pinned on top. Window show, activation and ordering changes restore the current
+  presence host and its drawing popup without activation, movement or revealing a
+  hidden presence. Renderer replacement retires the old ordering callbacks before
+  closing its windows and rearms ordering when the new renderer presents a visible
+  frame. This does not compete continuously with other applications that repeatedly
+  raise their own topmost windows. Offer user-controlled placement
   and suppression in presentation/fullscreen scenarios as future design decisions.
 - Native work must prove Avalonia/Windows transparency, hit testing, DPI handling,
   display/work-area changes, focus behaviour, and accessibility before adopting

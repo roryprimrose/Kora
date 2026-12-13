@@ -4,6 +4,7 @@ using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Windows.Credentials;
 using Microsoft.Extensions.Logging;
+using System.Runtime.CompilerServices;
 
 namespace Kora.Windows.Dependencies;
 
@@ -29,6 +30,8 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
     private long retryAfterTicks;
     private long epoch;
     private bool disposed;
+    private readonly ConditionalWeakTable<ProviderProfileTuple, ModelAdmission> admittedProfiles = new();
+    private sealed record ModelAdmission(ClaudeAccount Account, ProviderModelBinding Binding);
 
     public ClaudeAccountBroker(IProviderCredentialStore credentials, TimeProvider time,
         ISecurityAuditLog audit, ILogger<ClaudeAccountBroker> logger)
@@ -49,6 +52,30 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
 
     /// <summary>Raised after sign-in, sign-out, rejection or automatic-use outcomes change <see cref="ReadStatus"/>.</summary>
     public event EventHandler? StatusChanged;
+
+    public ProviderCapabilityCatalogue? ReadCurrent()
+    {
+        lock (gate)
+        {
+            var now = time.GetUtcNow();
+            return !disposed && account is { } current && current.LeaseExpiresAt > now
+                && current.Catalogue.IsCurrent(now) ? current.Catalogue : null;
+        }
+    }
+
+    internal async Task RefreshCatalogueFromOwnedHostAsync(Func<bool> admitted, CancellationToken token)
+    {
+        var issuer = HostActivity.RequireCurrent();
+        if (issuer.Request.Origin != RequestOrigin.HostSystem || issuer.Request.InvocationId is not null
+            || issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown || !admitted())
+        { throw new InvalidOperationException("Catalogue metadata refresh requires the current private owning host."); }
+        ClaudeAccount? current;
+        lock (gate) { current = account; }
+        if (current is not null && Current(current))
+        { await AuthenticateAsync(current.Credential, Kind.CatalogueRefresh, admitted, token, current).ConfigureAwait(false); }
+        else if (credentials.Read(ProviderCredentialSlot.Claude) is { } saved)
+        { await AuthenticateAsync(saved.Secret, Kind.CatalogueRefresh, admitted, token).ConfigureAwait(false); }
+    }
 
     /// <summary>Reads local sign-in state without network access or credential disclosure.</summary>
     public ProviderSignInStatus ReadStatus()
@@ -141,8 +168,22 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
         await ObserveAsync(token).ConfigureAwait(false);
         ClaudeAccount? saved;
         lock (gate) { saved = account; }
-        return saved is not null && Current(saved)
-            && ProviderProfileRules.Resolve(profile, saved.Catalogue, time.GetUtcNow()) is not null ? saved : null;
+        if (saved is null || !Current(saved)) { return null; }
+        lock (gate)
+        {
+            if (!ReferenceEquals(account, saved)) { return null; }
+            if (admittedProfiles.TryGetValue(profile, out var prior))
+            {
+                return ReferenceEquals(prior.Account, saved)
+                    && ProviderProfileRules.Resolve(profile with { CatalogueRevision = default, ModelBinding = prior.Binding },
+                        saved.Catalogue, time.GetUtcNow()) is not null ? saved : null;
+            }
+            var model = ProviderProfileRules.Resolve(profile, saved.Catalogue, time.GetUtcNow());
+            if (model is null) { return null; }
+            admittedProfiles.Add(profile, new(saved, model.Binding
+                ?? throw new InvalidDataException("An execution profile requires its exact admitted model binding.")));
+            return saved;
+        }
     }
 
     /// <summary>Synchronous lease check for an already admitted profile.</summary>
@@ -151,8 +192,14 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
         lock (gate)
         {
             var now = time.GetUtcNow();
-            return !disposed && account is { } current && current.Catalogue.IsCurrent(now)
-                && ProviderProfileRules.Resolve(profile, current.Catalogue, now) is not null;
+            if (disposed || account is not { } current || current.LeaseExpiresAt <= now || !current.Catalogue.IsCurrent(now)) { return false; }
+            if (admittedProfiles.TryGetValue(profile, out var prior))
+            {
+                return ReferenceEquals(prior.Account, current)
+                    && ProviderProfileRules.Resolve(profile with { CatalogueRevision = default, ModelBinding = prior.Binding },
+                        current.Catalogue, now) is not null;
+            }
+            return ProviderProfileRules.Resolve(profile, current.Catalogue, now) is not null;
         }
     }
 
@@ -167,7 +214,8 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
     {
         lock (gate)
         {
-            if (!disposed && ReferenceEquals(account, expected) && expected.Catalogue.IsCurrent(time.GetUtcNow())) { return true; }
+            if (!disposed && ReferenceEquals(account, expected) && expected.LeaseExpiresAt > time.GetUtcNow()
+                && expected.Catalogue.IsCurrent(time.GetUtcNow())) { return true; }
             if (!ReferenceEquals(account, expected)) { return false; }
             epoch++; account = null;
         }
@@ -187,19 +235,20 @@ public sealed partial class ClaudeAccountBroker : IAsyncDisposable
         {
             var now = time.GetUtcNow();
             if (disposed || issuer is null || issuer.Activity!.IsStopped || !ReferenceEquals(account, expected)
-                || !expected.Catalogue.IsCurrent(now))
+                || expected.LeaseExpiresAt <= now || !expected.Catalogue.IsCurrent(now))
             { return ValueTask.FromResult(false); }
             var expires = now.AddMinutes(5);
-            if (expires <= expected.Catalogue.ValidUntil) { return ValueTask.FromResult(false); }
+            if (expires <= expected.LeaseExpiresAt) { return ValueTask.FromResult(false); }
             var requested = Audit("model.claude.lease-renew", SecurityAuditInitiator.System, issuer);
             audit.Write(requested);
-            var previous = expected.Catalogue.ValidUntil;
+            var previous = expected.LeaseExpiresAt;
+            var previousMetadata = expected.CaptureMetadata();
             expected.Renew(expires);
             try { audit.Write(requested.WithOutcome(SecurityAuditOutcome.Succeeded)); }
             catch
             {
                 // An unconfirmed renewal receipt cannot extend authority.
-                expected.Renew(previous);
+                expected.RestoreRenewal(previous, previousMetadata);
                 throw;
             }
             return ValueTask.FromResult(true);

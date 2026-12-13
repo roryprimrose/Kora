@@ -44,6 +44,7 @@ internal sealed partial class McpInvocation(
     private McpConnectionDescriptor? descriptor;
     private IMcpConnection? connection;
     private Task? transportJoin;
+    private Task? resourceJoin;
     private McpDiscoveredTool? selected;
     private McpAccountChoice? accountChoice;
     private string AccountDisplayName => accountChoice?.DisplayName ?? "Explicit local stdio profile (no delegated account)";
@@ -437,6 +438,7 @@ internal sealed partial class McpInvocation(
             var dispatched = await authorization.DispatchAsync(invocation, admission, token).ConfigureAwait(false);
             if (dispatched.Outcome != HostInteractionOutcome.Consumed || dispatched.Admission is not { } dispatch)
             { throw new InvalidOperationException("The exact MCP policy admission was retired before dispatch."); }
+            if (processAction is not null && turn is not null) { turn.ConsequentialToolDispatched = true; }
             if (dispatch.Basis == Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll)
             {
                 if (updateAutomaticDisclosureAdmission is { } update) { update(dispatch); }
@@ -519,6 +521,13 @@ internal sealed partial class McpInvocation(
     {
         guidanceDescriptor?.Retire();
         disposed = true;
+        await JoinResourcesAsync().ConfigureAwait(false);
+    }
+
+    internal Task JoinResourcesAsync() => resourceJoin ??= CloseResourcesAsync();
+
+    private async Task CloseResourcesAsync()
+    {
         try { await JoinTransportAsync().ConfigureAwait(false); }
         finally { if (preparedProcess is not null) { await preparedProcess.DisposeAsync().ConfigureAwait(false); } }
     }

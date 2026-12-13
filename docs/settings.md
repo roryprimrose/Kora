@@ -244,11 +244,23 @@ Silence, cancellation, failure, changed settings, lost foreground or changed pri
 Automatic replies remain unavailable if the saved preference or required audit is unconfirmed; inspect saved state and audit before recovery. Audio and raw transcripts are not saved or logged ([storage](../src/Kora.Application/Configuration/AutomaticVoiceReplyPreferences.cs)).
 This feature does not enable ambient name listening, capture during speech playback, barge-in, a new speech provider or unqualified hardware/acoustic profiles ([scope and qualification](../Design/Interaction_And_Sessions.md#opt-in-exact-playback-conversational-replies)).
 
+## Enter sends the message
+
+In **Settings > Speech & audio > Input**, **Enter sends the message** is on by default.
+Press **Enter** to use the same **Send** action as the button. **Shift+Enter** adds a new line without sending.
+Turn the setting off to make plain **Enter** add a new line instead. The change applies immediately
+to the chat, Workbench, Sessions management and legacy compact conversation composers, and is saved for the next launch.
+The cog menu's **Reset** turns Enter-to-send back on without changing the Send or Voice queue choices.
+
+**Ctrl+Enter** still sends in either mode. Enter with Alt or Windows, or Ctrl+Enter with any extra
+modifier, does not use this shortcut. Composing text with an input method does not send it.
+Pasting multiline text remains an edit, not a send. Existing send availability, session, privacy and approval checks still apply.
+
 ## Sending while an answer is running
 
 When you send a message while the same conversation is still answering, Kora either **queues** it or **stops the running answer and sends** it. In **Settings > Speech & audio**, the **Sending while an answer is running** card sets two device-local defaults, both **Queue** until you change them:
 
-- **Send button** - used by **Send** (and Ctrl+Enter) in the session, Workbench and Chat window.
+- **Send button** - used by **Send**, **Ctrl+Enter** and plain **Enter** when Enter-to-send is on.
 - **Voice** - used by push-to-talk dictation into a conversation and by spoken requests routed to a conversation.
 
 **Queue** waits for the running answer and any earlier queued messages, in the order you sent them. **Stop and send** stops the running answer and sends your new message next; earlier queued messages keep their order behind it. Choosing Stop and send is your consent to stop that answer; there is no extra confirmation ([decision](../Design/Decision_Register.md#send-while-an-answer-is-running---2026-11-29)).
@@ -691,14 +703,35 @@ Sign-in and sign-out are native-only. The exact `sign in settings.providers.defa
 
 **Settings > Providers > Default service and model** is configuration only. Initially the desired service is **On-device (Ollama)** if a supported Ollama installation is observed; otherwise **Not selected**. Unknown installation is not selected. A detected executable is not a running runtime, an available model, consent to generate, or account/egress authorization.
 
-1. Open the **Default service and model** actions cog and choose **Refresh** (**Refresh services and models** for accessibility). This checks the selected service, including an unsaved choice, without changing saved settings.
-2. Choose **Not selected**, **On-device (Ollama)**, **GitHub Copilot**, **Claude** or **Codex**. Picking a service saves it as the default without erasing other services' settings.
-3. Pick a model from the model list. Kora saves it as your default straight away, keeping your saved thinking level and conversation size when the model offers them and otherwise using the service's default, such as **Provider default (Medium)**. The page then shows the saved model with its options, so you can choose a different thinking level or conversation size and it saves when changed. If a service offers several options and no default, such as Claude effort levels, the page asks you to choose one first. The list is the same picker the chat window uses, showing pinned models first; search filters it (and says so when no model matches) and the pin button pins or unpins a model. If the saved pins can't be read, the list says so and the actions cog offers **Reset pinned models**. These correspond to the exact model/reasoning/context choices supplied by the service. After a save, the service and model lists stay ready for the next change. When a conversation size publishes its limit, the page shows its maximum input size. If a change can't be saved, for example during a call that limits setting changes, Kora says so and keeps your previous choice.
+1. Open **Providers** to see the cached model list. Kora loads it in the background and checks it every 15 minutes while private access and model settings allow it. Opening the page or a menu does not refresh it.
+2. Browse every service's models in its collapsible section, or search across services. **Pinned** shows pinned models from all services first, with their service names; they appear only once. Pinning, searching and opening sections never change your default. Services that need sign-in or are unavailable explain why; Codex is not supported yet.
+3. Pick a model to save its service and complete model settings as your app default together. Kora keeps your saved thinking level and conversation size when offered, otherwise uses the only option or the service's marked default, such as **Provider default (Medium)**. If an option has several choices and no default, choose it below; nothing is saved until the choice is complete. **Current default** appears only after the save is confirmed. Other services' saved models are kept. If pins can't be read, use **Reset pinned models** from the actions cog. When a conversation size publishes its limit, the page shows its maximum input size. If a change can't be saved, Kora explains it and keeps the previous saved choice.
 Typed [individual edits](commands.md#inspect-or-change-app-provider-profiles) retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
+
+For ordinary on-device conversations, **Model default** lets the chosen model
+use its own supported thinking behavior. It does not force thinking on for a
+model that does not support it. **Off** still requests no thinking; models that
+cannot honor that request may fail. Thinking and the answer share Kora's existing
+limits, so a model can exhaust the limit before producing an answer.
+
+When a conversation is visible, Kora upgrades old forced-Off settings only if it
+can verify the same model and its original binding. It saves the upgrade through
+the normal audited settings path without changing the model, other settings or
+this session's online-processing permission. Older settings without that proof
+stay unchanged; choose **Model default** explicitly to change them. An explicit
+Off choice made with the new model settings remains Off. Strict skill, agent and
+definition-authoring operations still require their supported Off profile.
+
+To force a check, choose **Refresh** from the **Default service and model**
+actions cog. Existing rows and your choice stay visible while it runs. If the
+check fails, Kora explains it and keeps the previous list available only while
+it is still valid for the same account. Nothing is selected or sent by refresh.
 
 **On-device (Ollama)** offers the models installed in the running Ollama; choose one as the on-device default model or in a session's model picker. Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. Codex authentication remains unavailable ([composition](../src/Kora/ProviderProfileComposition.cs)).
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
+
+An unavailable saved default or **Not selected** stays visible until you explicitly change it. Choosing an online default does not change **AI service mode for new sessions**, model access switches, or an existing chat's processing permissions. The mode dropdown loads its three choices automatically when Providers is shown; it does not contact a provider or save anything.
 
 This is independent of the unchanged **LocalOnly** `settings.providers.default-mode` safety default and existing bootstrap local-model switches. Only subsequent eligible provider-neutral policy turns consume profiles; app edits never reroute/cancel/retry an admitted turn or change the buffered local bootstrap reasoner.
 

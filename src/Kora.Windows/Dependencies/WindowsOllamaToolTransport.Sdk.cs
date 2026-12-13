@@ -20,15 +20,17 @@ public sealed partial class WindowsOllamaToolTransport
         OllamaToolWire.Reply? validated = null;
         var inputCharge = 0;
         var physicalOutput = 0;
+        var thinking = OllamaChatMessages.Thinking(request);
+        var modelDefaultThinking = thinking is null;
         var toolExchange = request.Context.ToolMode != ModelToolMode.None || request.ClarificationAllowed;
-        var nativeRequest = toolExchange ? OllamaChatMessages.CreateRequest(request, selected.Model, exchanges) : null;
+        var nativeRequest = toolExchange ? OllamaChatMessages.CreateRequest(request, selected.Model, exchanges, nativeQuestion) : null;
         var streaming = publish is not null && !toolExchange;
         var outputSchema = ModelOutputSchemas.GetSchema(request.Context.OutputFormat);
         HttpResponseMessage? physicalResponse = null;
         OllamaAnswerStream? physicalStream = null;
         using var sdkHttp = new HttpClient(new OllamaSdkRequestHandler(selected.Model, streaming, SendAsync, nativeRequest, outputSchema,
             Math.Max(ModelToolProtocol.MaximumInputUtf8Bytes, ModelToolProtocol.RequestInputBudget(request.Context.ToolMode,
-                request.Provenance.Selection.Provider, request.Context.Constraints))))
+                request.Provenance.Selection.Provider, request.Context.Constraints)), modelDefaultThinking))
         {
             BaseAddress = Endpoint,
             Timeout = Timeout.InfiniteTimeSpan,
@@ -42,7 +44,7 @@ public sealed partial class WindowsOllamaToolTransport
             {
                 ModelId = selected.Model,
                 ResponseFormat = outputSchema is { } schema ? ChatResponseFormat.ForJsonSchema(schema) : null,
-                RawRepresentationFactory = _ => new ChatRequest { Think = false },
+                RawRepresentationFactory = _ => new ChatRequest { Think = thinking },
             };
             ModelAssistantMessage parsed;
             if (nativeRequest is not null)
@@ -57,6 +59,9 @@ public sealed partial class WindowsOllamaToolTransport
                 if (completed is null || validated is null)
                 { throw new InvalidDataException("The SDK tool exchange did not return a validated response."); }
                 parsed = OllamaChatMessages.Project(completed, request);
+                var observed = JsonSerializer.Deserialize<Message>(validated.NativeMessage);
+                if (!string.Equals(completed.Message.Thinking, observed?.Thinking, StringComparison.Ordinal))
+                { throw new InvalidDataException("SDK reasoning projection differs from admitted native reasoning."); }
                 if (!ModelToolProtocol.SerializeMessage(parsed).AsSpan()
                     .SequenceEqual(ModelToolProtocol.SerializeMessage(validated.Message)))
                 { throw new InvalidDataException("SDK tool projection differs from the admitted native message."); }
@@ -161,7 +166,7 @@ public sealed partial class WindowsOllamaToolTransport
             observeUsage(OllamaToolWire.ReadTokenUsage(wire, selected.Model,
                 ModelToolProtocol.TurnOutputUtf8Bytes(request.Context.Constraints)));
             validated = OllamaToolWire.ReadReply(wire, selected.Model, request.Round, request.ClarificationAllowed,
-                request.Context.McpTool, request.Context.ToolMode, request.Context);
+                request.Context.McpTool, request.Context.ToolMode, request.Context, modelDefaultThinking);
             if (!toolExchange && validated.Message is not ModelFinalResponse)
             { throw new InvalidDataException("A tool-free SDK response cannot request a tool or clarification."); }
             return new(HttpStatusCode.OK)

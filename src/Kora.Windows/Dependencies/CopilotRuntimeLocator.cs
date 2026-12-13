@@ -50,8 +50,13 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
         ];
     }
 
+    /// <summary>Inspects the runtime without executing it, creating storage or retaining an approval.</summary>
+    public CopilotRuntimeStatus Inspect() => ObserveCore(prepare: false);
+
     /// <summary>Discovers and verifies the runtime without executing it.</summary>
-    public CopilotRuntimeStatus Observe()
+    public CopilotRuntimeStatus Observe() => ObserveCore(prepare: true);
+
+    private CopilotRuntimeStatus ObserveCore(bool prepare)
     {
         lock (gate)
         {
@@ -61,7 +66,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
             CopilotRuntimeStatus? first = null;
             foreach (var path in candidates())
             {
-                var outcome = TryAdmit(path);
+                var outcome = TryAdmit(path, prepare);
                 if (outcome.State == CopilotRuntimeState.Ready) { return outcome; }
                 if (outcome.State != CopilotRuntimeState.NotInstalled) { first ??= outcome; }
             }
@@ -82,7 +87,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
         lock (gate) { return ValueTask.FromResult(approval); }
     }
 
-    private CopilotRuntimeStatus TryAdmit(string path)
+    private CopilotRuntimeStatus TryAdmit(string path, bool prepare)
     {
         if (!Path.IsPathFullyQualified(path) || !File.Exists(path))
         { return new(CopilotRuntimeState.NotInstalled, "GitHub Copilot isn't installed."); }
@@ -111,6 +116,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
                 return new(CopilotRuntimeState.Unsupported, "GitHub Copilot CLI " + (version?.ToString() ?? "of an unknown version")
                     + " isn't supported; Kora needs " + required + ". Reinstall it with \"winget install GitHub.Copilot\".");
             }
+            if (!prepare) { return Ready(path); }
             var storage = new RestrictedStorageDirectory(paths, includeKeys: false,
                 partitionName: "CopilotRuntime-" + Guid.NewGuid().ToString("N"));
             storage.CreateNew();

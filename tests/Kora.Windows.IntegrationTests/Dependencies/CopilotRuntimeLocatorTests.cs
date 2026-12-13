@@ -71,6 +71,21 @@ public sealed class CopilotRuntimeLocatorTests
     }
 
     [Fact]
+    public async Task InstallerInspectionChecksIdentityWithoutCreatingStorageOrHoldingTheExecutable()
+    {
+        using var paths = new OwnedStorageFixture();
+        var executable = await Executable(paths);
+        var before = Directory.GetFileSystemEntries(paths.LocalRoot, "*", SearchOption.AllDirectories);
+        using var locator = Create(paths, [executable]);
+        locator.Inspect().State.Should().Be(CopilotRuntimeState.Ready);
+        Directory.GetFileSystemEntries(paths.LocalRoot, "*", SearchOption.AllDirectories).Should().BeEquivalentTo(before);
+        await File.WriteAllTextAsync(executable, "changed-after-inspection", Token);
+        var approval = await locator.ResolveAsync(Token);
+        approval.Should().NotBeNull("inspection is not an approval; actual setup/use still prepares one");
+        Directory.Exists(approval!.WorkingDirectory).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Runtime_not_signed_by_GitHub_is_untrusted_and_never_resolved()
     {
         using var paths = new OwnedStorageFixture();

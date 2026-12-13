@@ -15,7 +15,7 @@ public sealed partial class SessionConversationService
     private async Task<ConversationSubmissionReceipt> SubmitInstructionAsync(
         ScopedInstructionUseBroker.InstructionContextReview review, Func<bool> admitted,
         PendingConversation? pending, CancellationToken token, LocalRequestProfileReview? localRequestProfile = null,
-        Func<CancellationToken, Task>? validateOriginal = null)
+        Func<CancellationToken, Task>? validateOriginal = null, bool requestSessionTitle = false)
     {
         ArgumentNullException.ThrowIfNull(review);
         RequireOriginalSource(review.Origin);
@@ -34,7 +34,8 @@ public sealed partial class SessionConversationService
             return await SubmitReviewedContextAsync(review.Target, review.Body, review.Capture,
                 () => admitted() && review.IsCurrent(), Validate, links,
                 review.Origin, token, review.BeginExecution, pending: pending,
-                joinCancelledResources: localRequestProfile is not null, localRequestProfile: localRequestProfile).ConfigureAwait(false);
+                joinCancelledResources: localRequestProfile is not null, localRequestProfile: localRequestProfile,
+                requestSessionTitle: requestSessionTitle).ConfigureAwait(false);
         }
         finally { review.Retire(); }
     }

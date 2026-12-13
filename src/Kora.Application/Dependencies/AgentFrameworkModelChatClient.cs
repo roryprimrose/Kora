@@ -267,6 +267,10 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         return final.Answer;
     }
 
+    internal Kora.Core.Hosting.SessionName? FinalSessionTitle => final?.ProposedSessionTitle;
+    internal Kora.Core.Conversation.ConversationTitleProposal.Outcome FinalTitleOutcome =>
+        final?.TitleOutcome ?? Kora.Core.Conversation.ConversationTitleProposal.Outcome.NotRequested;
+
     private async ValueTask CheckAsync(CancellationToken token)
     {
         var denied = await checkContinuation(token).ConfigureAwait(false);

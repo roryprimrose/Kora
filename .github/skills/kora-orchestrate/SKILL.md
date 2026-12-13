@@ -80,6 +80,29 @@ poll. Inactivity means suspect, not stopped; retain ownership. If no child repor
 host notification, or user event arrives, this workflow cannot wake itself.
 Report `AwaitingExternalEvent`, not guaranteed continuous operation.
 
+## Decision ownership
+
+The scope-owning child asks clarification, approval, failed-check and continuation
+questions through its own structured blocking tool. Before asking, it reports
+`AwaitingUserDecision` and the affected scope/dependencies; afterward, it reports
+the actual answer or unresolved outcome. Pause affected work and retain ownership.
+Independent work may continue.
+
+The coordinator does not present a child's form, synchronously wait for its
+answer, or treat child-held work as a coordinator-owned continuation gate.
+Assign cross-scope decisions to a named child where possible; the coordinator
+asks directly only for genuinely coordinator-owned bootstrap or orchestration
+decisions. Do not transfer an unanswered child question to bypass unavailable
+or automatic input, or re-ask an already answered scoped question.
+
+Include question ownership in every assignment: **You own blocking questions
+for this scope; ask through your own structured tool, report affected holds and
+the outcome, and do not ask the coordinator to present your form.**
+
+These routing rules do not grant source authority, release reservations or
+weaken human approval, native authentication, cancellation or safety requirements.
+Any scope change still follows the applicable registry protocol before writes.
+
 ## Registry and deterministic decisions
 
 ### Scope/source authority and quiescence

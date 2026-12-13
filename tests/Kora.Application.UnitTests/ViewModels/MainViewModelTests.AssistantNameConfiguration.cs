@@ -132,7 +132,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.AssistantName.Should().Be("Kora");
         fixture.ViewModel.IsVoiceEnabled.Should().Be(voice);
         await fixture.RunAsync("Kora, what can you do?");
-        fixture.ViewModel.ResponseBody.Should().Contain("call yourself <name>").And.Contain("reset your name");
+        fixture.ViewModel.ResponseBody.Should().Contain("Kora, open documentation").And.Contain("choose Commands");
 
         if (voice) { fixture.Voice.StartedPhrases.Should().Contain("ノヴァ PrImE what is your name"); }
     }

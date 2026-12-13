@@ -6,8 +6,63 @@ using Kora.Core.Providers;
 namespace Kora.Application.Dependencies;
 
 /// <summary>A single-use host capability. Its provider, envelope and authority cannot be replaced by a caller.</summary>
-public sealed class ModelTurn
+public sealed class ModelTurn : IAsyncDisposable
 {
+    private readonly Lock toolIoGate = new();
+    private readonly CancellationTokenSource toolIoCancellation = new();
+    private readonly TaskCompletionSource toolIoJoined = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int ownedToolIo;
+    private bool toolIoClosed;
+    private Task? toolIoClosure;
+    private int ioDisposed;
+    internal bool ConsequentialToolDispatched { get; set; }
+    internal CancellationToken ToolIoToken => toolIoCancellation.Token;
+    internal IDisposable? EnterToolIo()
+    {
+        lock (toolIoGate)
+        {
+            if (toolIoClosed) { return null; }
+            ownedToolIo++;
+            return new ToolIoLease(this);
+        }
+    }
+    internal Task CloseToolIoAsync()
+    {
+        lock (toolIoGate) { return toolIoClosure ??= CloseToolIoCoreAsync(); }
+    }
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD003",
+        Justification = "Joins this turn's host-owned callback barrier; continuations are asynchronous.")]
+    private async Task CloseToolIoCoreAsync()
+    {
+        lock (toolIoGate)
+        {
+            toolIoClosed = true;
+            if (ownedToolIo == 0) { toolIoJoined.TrySetResult(); }
+        }
+        try { await toolIoCancellation.CancelAsync().ConfigureAwait(false); }
+        finally { await toolIoJoined.Task.ConfigureAwait(false); }
+    }
+    public async ValueTask DisposeAsync()
+    {
+        try { await CloseToolIoAsync().ConfigureAwait(false); }
+        finally
+        {
+            if (Interlocked.Exchange(ref ioDisposed, 1) == 0) { toolIoCancellation.Dispose(); }
+        }
+    }
+    private sealed class ToolIoLease(ModelTurn owner) : IDisposable
+    {
+        private int disposed;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) != 0) { return; }
+            lock (owner.toolIoGate)
+            {
+                owner.ownedToolIo--;
+                if (owner.toolIoClosed && owner.ownedToolIo == 0) { owner.toolIoJoined.TrySetResult(); }
+            }
+        }
+    }
     private readonly Lock observationGate = new();
     private readonly List<Kora.Core.Conversation.RetainedLocalObservation> observations = [];
     internal bool RetainLocalObservations { get; set; }
@@ -83,6 +138,8 @@ public sealed class ModelTurn
 
     internal ModelTurnLifetime Lifetime { get; }
     public ProviderProfileTuple? Profile { get; internal set; }
+    internal ProviderModelBinding? CapturedModelBinding { get; set; }
+    internal bool ProviderStarted { get; set; }
     public long? SessionPolicyRevision { get; internal set; }
     internal Guid Owner { get; }
     internal HostActivity Issuer { get; }
@@ -94,6 +151,7 @@ public sealed class ModelTurn
     internal long ControlRevision { get; }
     internal ModelProviderRegistration Registration { get; set; }
     internal ModelProviderPolicy? Policy { get; set; }
+    internal ModelProviderMode? EffectiveProviderMode { get; set; }
     internal ModelTurnResult? TerminalResult { get; set; }
     internal bool ContextCurrent(TimeProvider time) =>
         time.GetUtcNow() >= Context.CreatedAt && time.GetUtcNow() < Lifetime.Extend(Context.ExpiresAt);

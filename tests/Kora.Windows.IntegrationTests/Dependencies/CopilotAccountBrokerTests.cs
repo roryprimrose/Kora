@@ -31,6 +31,123 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
     public void Dispose() => listener.Dispose();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task Owned_metadata_refresh_keeps_a_captured_account_and_its_original_deadline()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var before = broker.ReadCurrent()!;
+        var profile = f.Profile(before);
+        var captured = await broker.ResolveAsync(profile, Token);
+        var expiry = captured!.ExpiresAt;
+        f.Time.Now += TimeSpan.FromMinutes(15);
+        using var refresh = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+        await broker.RefreshCatalogueFromOwnedHostAsync(static () => true, Token);
+        (await broker.ResolveAsync(profile, Token)).Should().BeSameAs(captured);
+        captured.ExpiresAt.Should().Be(expiry);
+        broker.ReadCurrent()!.ObservedAt.Should().Be(f.Time.Now);
+        f.Time.Now = expiry.AddSeconds(-30);
+        (await broker.RenewAsync(captured, Token)).Should().BeTrue();
+        broker.Revoke();
+        (await broker.RenewAsync(captured, Token)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task FailedRenewalRestoresEachCapturedAccountDeadlineAfterCatalogueReplacement()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var original = (await broker.ResolveAsync(f.Profile(broker.ReadCurrent()!), Token))!;
+        var deadline = original.ExpiresAt;
+        f.Time.Now += TimeSpan.FromMinutes(15);
+        f.Client.Models.Add(new()
+        {
+            Id = "model-2", Policy = new() { State = ModelPolicyState.Enabled },
+            Capabilities = new() { Limits = new() { MaxContextWindowTokens = 8192 } },
+        });
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+        await broker.RefreshCatalogueFromOwnedHostAsync(static () => true, Token);
+        var current = (await broker.ResolveAsync(f.Profile(broker.ReadCurrent()!), Token))!;
+        current.Should().NotBeSameAs(original);
+        f.Time.Now = deadline.AddSeconds(-30);
+        (await broker.RenewAsync(current, Token)).Should().BeTrue();
+        var catalogue = broker.ReadCurrent();
+        var currentDeadline = current.ExpiresAt;
+        f.FailWrite = entry => string.Equals(entry.ActionId, "model.copilot.lease-renew", StringComparison.Ordinal)
+            && entry.Outcome == SecurityAuditOutcome.Succeeded;
+
+        await broker.Invoking(value => value.RenewAsync(original, Token).AsTask()).Should().ThrowAsync<IOException>();
+
+        original.ExpiresAt.Should().Be(deadline);
+        current.ExpiresAt.Should().Be(currentDeadline);
+        broker.ReadCurrent().Should().BeSameAs(catalogue);
+    }
+
+    [Fact]
+    public async Task ExpiredCapturedAccountCannotBeRenewedFromFreshMetadata()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var captured = (await broker.ResolveAsync(f.Profile(broker.ReadCurrent()!), Token))!;
+        var expiry = captured.ExpiresAt;
+        f.Time.Now += TimeSpan.FromMinutes(15);
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+        await broker.RefreshCatalogueFromOwnedHostAsync(static () => true, Token);
+        f.Time.Now = expiry;
+        (await broker.RenewAsync(captured, Token)).Should().BeFalse();
+        captured.ExpiresAt.Should().Be(expiry);
+    }
+
+    [Theory]
+    [InlineData(SecurityAuditOutcome.Requested, false)]
+    [InlineData(SecurityAuditOutcome.Succeeded, false)]
+    [InlineData(SecurityAuditOutcome.Succeeded, true)]
+    public async Task RenewalCannotResurrectAnAccountRevokedByItsAuditObserver(SecurityAuditOutcome stage, bool fail)
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var captured = (await broker.ResolveAsync(f.Profile(broker.ReadCurrent()!), Token))!;
+        var expiry = captured.ExpiresAt;
+        f.Time.Now = expiry.AddSeconds(-30);
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+        f.FailWrite = entry =>
+        {
+            if (!string.Equals(entry.ActionId, "model.copilot.lease-renew", StringComparison.Ordinal) || entry.Outcome != stage)
+            { return false; }
+            broker.Revoke();
+            return fail;
+        };
+        if (fail) { await broker.Invoking(value => value.RenewAsync(captured, Token).AsTask()).Should().ThrowAsync<IOException>(); }
+        else { (await broker.RenewAsync(captured, Token)).Should().BeFalse(); }
+        broker.ReadCurrent().Should().BeNull();
+        (await broker.RenewAsync(captured, Token)).Should().BeFalse();
+        if (fail || stage == SecurityAuditOutcome.Requested) { captured.ExpiresAt.Should().Be(expiry); }
+    }
+
+    [Fact]
+    public async Task Owned_metadata_refresh_does_not_revoke_a_healthy_account_on_transient_failure()
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var before = broker.ReadCurrent();
+        f.Client.Authenticate = _ => throw new IOException("Synthetic metadata transport failure");
+        using var refresh = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+        var operation = () => broker.RefreshCatalogueFromOwnedHostAsync(static () => true, Token);
+        await operation.Should().ThrowAsync<IOException>();
+        broker.ReadCurrent().Should().BeSameAs(before);
+        broker.IsQuiescent.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("current")]
     [InlineData("unsigned")]
@@ -166,7 +283,7 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
             return ValueTask.FromResult(saved);
         }
         public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
-            SessionProviderOverrides desired, Func<bool> admitted, CancellationToken token, SessionProviderProfile? source = null) =>
+            SessionProviderProfileUpdate update, Func<bool> admitted, SessionProviderProfile? source, CancellationToken token) =>
             throw new NotSupportedException("Admission must not write session preferences.");
     }
 

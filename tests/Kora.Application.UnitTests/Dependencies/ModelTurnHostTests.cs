@@ -578,16 +578,17 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal Kora.Core.Providers.SessionProviderOverrides SessionOverrides { get; set; } = Kora.Core.Providers.SessionProviderOverrides.Inherit;
         internal long SessionProfileRevision { get; set; }
         internal bool SessionProfileHeld { get; set; }
+        internal SessionHostedProcessingAuthorization HostedProcessing { get; set; }
         internal Action? AfterProfileRead { get; set; }
         internal Func<SessionProviderProfile>? ProfileRead { get; set; }
         public ValueTask<SessionProviderProfile> ReadProviderProfile(HostId<SessionIdentity> session, CancellationToken token)
         {
-            var result = ProfileRead?.Invoke() ?? new SessionProviderProfile(Session, SessionProfileRevision, SessionOverrides, SessionProfileHeld);
+            var result = ProfileRead?.Invoke() ?? new SessionProviderProfile(Session, SessionProfileRevision, SessionOverrides, SessionProfileHeld, HostedProcessing);
             AfterProfileRead?.Invoke();
             return ValueTask.FromResult(result);
         }
         public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
-            Kora.Core.Providers.SessionProviderOverrides desired, Func<bool> admitted, CancellationToken token, SessionProviderProfile? source = null) => throw new NotSupportedException();
+            SessionProviderProfileUpdate update, Func<bool> admitted, SessionProviderProfile? source, CancellationToken token) => throw new NotSupportedException();
         internal ModelTurnHost Production()
         {
             var host = new ModelTurnHost(this, this, this, registry, this, this, Time,
@@ -678,6 +679,20 @@ public sealed partial class ModelTurnHostTests : IDisposable
             Messages.Add(formatter(state, exception));
             if (HostActivity.Current is { } current) { LogRequests.Add(current.Request); }
         }
+        internal async Task DisposeQuarantinedHostAsync()
+        {
+            List<Exception> failures = [];
+            foreach (var host in ownedHosts.ToArray())
+            {
+                try { await host.DisposeAsync(); }
+                catch (Exception exception) { failures.Add(exception); }
+                finally { ownedHosts.Remove(host); }
+            }
+            var failure = failures.Should().ContainSingle().Which;
+            failure.Should().BeOfType<AggregateException>().Which.InnerExceptions.Should()
+                .Contain(item => item is InvalidOperationException && item.Message.Contains("quarantined", StringComparison.Ordinal));
+        }
+
         public void Dispose()
         {
             foreach (var host in ownedHosts) { host.DisposeAsync().AsTask().IsCompletedSuccessfully.Should().BeTrue(); }

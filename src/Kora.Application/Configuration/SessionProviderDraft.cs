@@ -1,4 +1,5 @@
 using Kora.Core.Hosting;
+using Kora.Core.Dependencies;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
 
@@ -8,7 +9,8 @@ public sealed class SessionProviderDraft
 {
     internal SessionProviderDraft(SessionProviderProfile saved, ProviderProfilePreferences app, ProviderCatalogueObservation observation,
         ProviderProfileTuple? effective, RequestOrigin origin, Func<bool> remainsAdmitted, long appRevision,
-        ProviderSelectionAvailability availability, DateTimeOffset observedAt, bool onDeviceOnly = false)
+        ProviderSelectionAvailability availability, DateTimeOffset observedAt, bool onDeviceOnly = false,
+        ModelProviderMode mode = ModelProviderMode.HostedPreferred, bool canAuthorizeHostedProcessing = false)
     {
         Saved = saved;
         App = app;
@@ -20,6 +22,8 @@ public sealed class SessionProviderDraft
         Availability = availability;
         ObservedAt = observedAt;
         OnDeviceOnly = onDeviceOnly;
+        Mode = mode;
+        CanAuthorizeHostedProcessing = canAuthorizeHostedProcessing;
     }
     public SessionProviderProfile Saved { get; }
     public ProviderProfilePreferences App { get; }
@@ -32,8 +36,10 @@ public sealed class SessionProviderDraft
     /// <summary>The single instant at which this draft's availability was evaluated.</summary>
     public DateTimeOffset ObservedAt { get; }
 
-    /// <summary>True when the chat was restricted to on-device models at inspection, so hosted services are shown unavailable.</summary>
+    /// <summary>True when current processing is on-device only; a separately admitted review may lift a seeded default.</summary>
     public bool OnDeviceOnly { get; }
+    public ModelProviderMode Mode { get; }
+    public bool CanAuthorizeHostedProcessing { get; }
     public ProviderService EffectiveService => Saved.Desired.EffectiveService(App);
     public ProviderCapabilityCatalogue? Catalogue => EffectiveService == ProviderService.Unset ? null : Observation.For(EffectiveService);
     public string Status => Saved.Held ? "Unavailable: policy outcome held. Inspect durable audit/control receipts; no automatic retry or reset."

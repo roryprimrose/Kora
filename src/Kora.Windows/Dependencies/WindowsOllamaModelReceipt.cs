@@ -27,10 +27,9 @@ public sealed class WindowsOllamaModelReceipt
             // The native writer implements exactly these controls; the catalogue can't advertise others.
             if (model.Selection.Provider != ModelProviderIdentity.Ollama
                 || !digests.TryGetValue(model.Id.Value, out var digest) || !WindowsOllamaToolEndpointBinding.IsDigest(digest)
-                || model.Reasoning.Count != 1 || model.Context.Count != 1
-                || !string.Equals(model.Reasoning[0].Id.Value, "off", StringComparison.Ordinal) || model.Reasoning[0].ProviderManaged
-                || !string.Equals(model.Context[0].Id.Value, "bounded", StringComparison.Ordinal) || !model.Context[0].ProviderManaged)
-            { throw new ArgumentException("Only installed models with the implemented think=false, host-bounded context profile are supported.", nameof(catalogue)); }
+                || !HasDefaultProfile(model) && !HasOffProfile(model)
+                || model.Context.Count != 1 || model.Context[0].Id.Value is not "bounded" || !model.Context[0].ProviderManaged)
+            { throw new ArgumentException("Only installed models with implemented thinking and host-bounded context profiles are supported.", nameof(catalogue)); }
         }
         Catalogue = catalogue;
         Runtime = runtime;
@@ -46,6 +45,14 @@ public sealed class WindowsOllamaModelReceipt
     /// <summary>The installed model digests by model name; each model's catalogue ID is its exact installed name.</summary>
     public IReadOnlyDictionary<string, string> Digests { get; }
     public CancellationToken Revoked { get; }
+
+    internal static bool HasDefaultProfile(ProviderCatalogueModel model) =>
+        model.Reasoning.Count == 2 && model.Reasoning[0] is { Id.Value: "default", ProviderManaged: false, ProviderDefault: true }
+        && model.Reasoning[1] is { Id.Value: "off", ProviderManaged: false, ProviderDefault: false }
+        && model.Context.Count == 1 && model.Context[0] is { Id.Value: "bounded", ProviderManaged: true, InputTokenLimit: null };
+
+    private static bool HasOffProfile(ProviderCatalogueModel model) =>
+        model.Reasoning.Count == 1 && model.Reasoning[0] is { Id.Value: "off", ProviderManaged: false, ProviderDefault: false };
 
     public bool IsCurrent(DateTimeOffset now) => !Revoked.IsCancellationRequested
         && Runtime.StartedAt <= now && Catalogue.IsCurrent(now);

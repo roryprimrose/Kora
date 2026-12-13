@@ -51,7 +51,9 @@ public sealed partial class WindowsOllamaToolTransportTests
         var local = (await resolver.ObserveAsync(Token)).For(ProviderService.Local);
         var selected = local.Models.Single();
         var tuple = new ProviderProfileTuple(ProviderService.Local, local.Account!, local.Revision,
-            selected.Id, selected.Reasoning.Single().Id, selected.Context.Single().Id);
+            selected.Id, selected.Reasoning.Single(option => string.Equals(option.Id.Value,
+                questionRound == 0 ? "default" : "off", StringComparison.Ordinal)).Id,
+            selected.Context.Single().Id);
         var profiles = new LocalProviderProfilePreferences(storage.Paths);
         profiles.Save(new(ProviderService.Local, [tuple]));
         var profileConfiguration = new ProviderProfileConfigurationService(profiles, resolver, admission, controls, storage.Time);
@@ -79,10 +81,13 @@ public sealed partial class WindowsOllamaToolTransportTests
         native.Chat = async (message, _) =>
         {
             if (native.Bodies.Count == questionRound) { return Json(message, StructuredResponse(StructuredQuestion)); }
-            if (native.Bodies.Count < finalRound) { return Json(message, Call); }
+            if (native.Bodies.Count < finalRound) { return Json(message, questionRound == 0
+                ? Call.Replace("\"content\":\"\"", "\"content\":\"\",\"thinking\":\"private reasoning\"", StringComparison.Ordinal) : Call); }
             entered.TrySetResult();
             if (cancel) { await release.Task; }
-            return Json(message, questionRound == 0 ? Final : StructuredResponse("""{"kind":"answer","answer":"Genuine answer"}"""));
+            return Json(message, questionRound == 0
+                ? Final.Replace("\"Genuine answer\"", "\"Genuine answer\",\"thinking\":\"private reasoning\"", StringComparison.Ordinal)
+                : StructuredResponse("""{"kind":"answer","answer":"Genuine answer"}"""));
         };
         var target = await storage.Store.ReadMetadataAsync(storage.Request.SessionId, Token);
         var pending = questionRound == 0
@@ -124,6 +129,12 @@ public sealed partial class WindowsOllamaToolTransportTests
         page.Messages.Should().ContainSingle();
         (page.Messages[0].AssistantResponse?.Body).Should().Be(cancel ? null : "Genuine answer");
         controls.Audits.Should().Contain(item => string.Equals(item.ActionId, "model.turn", StringComparison.Ordinal));
+        System.Text.Json.JsonSerializer.Serialize(controls.Audits).Should().NotContain("private reasoning");
+        if (questionRound == 0)
+        {
+            using var sent = System.Text.Json.JsonDocument.Parse(native.Bodies[0]);
+            sent.RootElement.TryGetProperty("think", out _).Should().BeFalse();
+        }
         if (questionRound != 0)
         {
             var question = (await storage.Store.ReadQuestionsAsync(target.Authority.SessionId, Token)).Single();

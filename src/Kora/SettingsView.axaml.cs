@@ -1,4 +1,6 @@
-﻿using Avalonia.Controls;
+﻿using System.ComponentModel;
+
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Layout;
@@ -29,6 +31,14 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private readonly SettingsPage responsesTab;
     private readonly SettingsPage sessionsTab;
     private readonly SettingsPage callsTab;
+    private readonly SettingsPage providersTab;
+    private readonly AsyncCommand prepareProviderChoices;
+    private bool providerPagePresented;
+    private bool modePreparationPosted;
+    internal Task ProviderModeChoicesOperation { get; private set; } = Task.CompletedTask;
+    private volatile bool providerChoicesVisible;
+    private long providerChoicesRevision;
+    internal Task ProviderChoicesOperation { get; private set; } = Task.CompletedTask;
     private readonly MainViewModel model;
     private readonly Window owner;
     private readonly NativeViewLifetime nativeLifetime;
@@ -67,17 +77,33 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             ?? throw new InvalidOperationException("The session settings tab is unavailable.");
         callsTab = this.FindControl<SettingsPage>("CallsTab")
             ?? throw new InvalidOperationException("The call settings tab is unavailable.");
+        providersTab = this.FindControl<SettingsPage>("ProvidersTab")
+            ?? throw new InvalidOperationException("The provider settings tab is unavailable.");
         DataContext = viewModel;
         nativeLifetime = new(this, owner, () => model.CanRevealPrivatePresentation);
         nativeLifetime.PresentationChanged += OnNativePresentationChanged;
         nativeLifetime.ActivationChanged += OnNativeActivationChanged;
         owner.Closed += OnHostClosed;
         model.PrivacyClosureRequested += OnPrivacyClosed;
+        model.PropertyChanged += OnProviderAccountChanged;
+        prepareProviderChoices = new(() =>
+        {
+            var presentation = CapturePresentation();
+            var revision = Interlocked.Read(ref providerChoicesRevision);
+            return ProviderChoicesOperation = HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+            {
+                bool Current() => presentation() && providerChoicesVisible && revision == Interlocked.Read(ref providerChoicesRevision);
+                await model.PrepareProviderModeAsync(Current);
+                if (Current() && model.CanChangeProviderProfile) { await model.PrepareProviderProfileAsync(Current); }
+            });
+        }, exception => model.ReportHostInteractionFailure(exception, "AI services couldn't be checked.",
+            "The AI service list couldn't be loaded. Open Providers and choose Refresh from Default service and model's actions menu."));
         settingsTabs.SelectionChanged += (_, _) =>
         {
             BindCallActivationReviewLifetime();
             RecheckReadinessWhenShown();
             PrepareResponseChoicesWhenShown();
+            PrepareProvidersWhenShown();
         };
         settingsTabs.ResultsChanged += (_, _) =>
         {
@@ -88,6 +114,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 PrepareIndividualSetting(id);
             }
             BindCallActivationReviewLifetime();
+            PrepareProvidersWhenShown();
         };
         if (captionDisplay is not null)
         {
@@ -151,6 +178,53 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         if (nativePresented && model.OutputDeviceChoices.Count == 0 && model.PrepareOutputDeviceChoicesCommand.CanExecute(null))
         { model.PrepareOutputDeviceChoicesCommand.Execute(null); }
     }
+
+    private void PrepareProvidersWhenShown()
+    {
+        var choicesVisible = nativePresented && settingsTabs.IsSettingVisible("settings.providers.profile");
+        if (providerChoicesVisible != choicesVisible)
+        {
+            providerChoicesVisible = choicesVisible;
+            Interlocked.Increment(ref providerChoicesRevision);
+        }
+        var shown = nativePresented && (ReferenceEquals(settingsTabs.SelectedItem, providersTab)
+            || string.Equals(settingsTabs.Filter, "settings.providers", StringComparison.Ordinal)
+            || settingsTabs.Filter.StartsWith("settings.providers.", StringComparison.Ordinal));
+        var newlyShown = shown && !providerPagePresented;
+        providerPagePresented = shown;
+        if (newlyShown) { PrepareProviderChoices(); }
+        else if (shown) { PrepareProviderModeChoices(); }
+    }
+
+    private void PrepareProviderChoices()
+    {
+        if (nativePresented && (model.CanChangeProviderProfile || model.CanChangeProviderMode) && prepareProviderChoices.CanExecute(null))
+        { prepareProviderChoices.Execute(null); }
+    }
+
+    private void OnProviderAccountChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (providerPagePresented && args.PropertyName is nameof(MainViewModel.NeedsProviderModePreparation)
+            or nameof(MainViewModel.CanChangeProviderMode))
+        { PrepareProviderModeChoices(); }
+        if (model.ProviderCatalogueGeneration == 0 && providerPagePresented
+            && args.PropertyName is nameof(MainViewModel.IsCopilotSignedIn) or nameof(MainViewModel.IsClaudeSignedIn))
+        { PrepareProviderChoices(); }
+    }
+    private void PrepareProviderModeChoices()
+    {
+        if (modePreparationPosted || !nativePresented || !providerPagePresented || !model.CanChangeProviderMode
+            || !model.NeedsProviderModePreparation || !prepareProviderChoices.CanExecute(null)) { return; }
+        modePreparationPosted = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            modePreparationPosted = false;
+            if (disposed || !nativePresented || !providerPagePresented || !model.CanChangeProviderMode || !model.NeedsProviderModePreparation) { return; }
+            var presentation = CapturePresentation();
+            ProviderModeChoicesOperation = HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                () => model.PrepareProviderModeAsync(() => presentation() && providerPagePresented));
+        });
+    }
     private void OnNativeActivationChanged(object? sender, EventArgs args) => BindCallActivationReviewLifetime();
     private void OnHostClosed(object? sender, EventArgs args) => Dispose();
     private void OnPrivacyClosed(object? sender, EventArgs args)
@@ -173,6 +247,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
         BindCallActivationReviewLifetime();
+        PrepareProvidersWhenShown();
     }
 
     internal Func<bool> CapturePresentation() => nativeLifetime.Capture();
@@ -193,6 +268,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         settingsTabs.Dispose();
         owner.Closed -= OnHostClosed;
         model.PrivacyClosureRequested -= OnPrivacyClosed;
+        model.PropertyChanged -= OnProviderAccountChanged;
         RefreshPresentation();
         Closed?.Invoke(this, EventArgs.Empty);
     }

@@ -301,7 +301,7 @@ public sealed partial class AgentRunSetTests
             ValueTask.FromResult(new SessionProviderProfile(Sessions.Single(item => item.Authority.SessionId == session).Authority,
                 0, SessionProviderOverrides.Inherit, false));
         public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
-            SessionProviderOverrides desired, Func<bool> admitted, CancellationToken token, SessionProviderProfile? source = null) =>
+            SessionProviderProfileUpdate update, Func<bool> admitted, SessionProviderProfile? source, CancellationToken token) =>
             throw new NotSupportedException();
 
         public void Write(SecurityAuditEvent auditEvent)

@@ -6,7 +6,7 @@ internal static class HostInteractionSchema
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
     // Version 22 admits schema-2 session provider policy (per-model bindings); no table changes.
-    internal const int Version = 23;
+    internal const int Version = 25;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,
@@ -174,6 +174,8 @@ internal static class HostInteractionSchema
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
         """;
     internal static readonly string[] ProviderProfileTables = [.. AttachmentTables, SessionProviderProfileTable];
+    internal static readonly string SessionProviderProcessingTable =
+        SessionProviderProfileTable.Replace("4096", "8192", StringComparison.Ordinal);
     internal const string QueueOrderTable = """
         CREATE TABLE session_queue_order(
             order_id TEXT PRIMARY KEY NOT NULL,
@@ -325,6 +327,26 @@ internal static class HostInteractionSchema
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence),
             UNIQUE(session_id,sequence)) STRICT
         """;
-    internal static readonly string[] CurrentTables = FileAccessTables
+    internal static readonly string[] ConversationMessageTables = FileAccessTables
         .Select(table => string.Equals(table, ConversationSchema[1], StringComparison.Ordinal) ? ConversationMessageTable : table).ToArray();
+    internal static readonly string[] ProviderProcessingTables = ConversationMessageTables
+        .Select(table => string.Equals(table, SessionProviderProfileTable, StringComparison.Ordinal) ? SessionProviderProcessingTable : table).ToArray();
+    internal static readonly string[] RetryTables =
+    [
+        """
+        CREATE TABLE conversation_retry_links(
+            request_id TEXT PRIMARY KEY NOT NULL REFERENCES conversation_messages(request_id),
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 4096),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
+        """,
+        """
+        CREATE TABLE conversation_attempt_settlements(
+            request_id TEXT PRIMARY KEY NOT NULL REFERENCES conversation_messages(request_id),
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 4096),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
+        """,
+    ];
+    internal static readonly string[] CurrentTables = [.. ProviderProcessingTables, .. RetryTables];
 }

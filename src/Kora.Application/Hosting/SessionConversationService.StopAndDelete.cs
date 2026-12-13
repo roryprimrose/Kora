@@ -23,6 +23,8 @@ public sealed partial class SessionConversationService
         lock (cancellationGate)
         {
             ExpireLifecycleBarrier();
+            if (titleCommits.Contains(session))
+            { throw new InvalidOperationException("The exact automatic name commit must join before new session work is admitted."); }
             if (lifecycleHeld)
             { throw new InvalidOperationException("A host operation is reviewing or stopping submitted work. Cancel its review before accepting or resuming requests; accepted stops must physically join."); }
             if (stopAndDeleteHolds.Contains(session))

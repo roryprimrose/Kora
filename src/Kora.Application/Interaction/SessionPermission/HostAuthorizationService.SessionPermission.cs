@@ -70,6 +70,7 @@ public sealed partial class HostAuthorizationService
         review = null;
         if (!Eligible(snapshot, request))
         { return InteractionTransaction.Reject(snapshot, "operation-not-admitted"); }
+        if (snapshot.RequiresFreshRetryReview) { return Present(snapshot, request, consentSpec: consentSpec); }
         if (snapshot.EffectivePermission.Level == SessionPermissionLevel.ApproveAll)
         { return AutoApprove(snapshot, request, "host-operation", HostInteractionOutcome.Approved); }
         var observed = ObserveContent(snapshot, request).Item1;
@@ -128,6 +129,7 @@ public sealed partial class HostAuthorizationService
     {
         if (!Eligible(snapshot, request))
         { return InteractionTransaction.Reject(snapshot, "operation-not-admitted"); }
+        if (snapshot.RequiresFreshRetryReview) { return Present(snapshot, request); }
         if (snapshot.Questions.Any(question => question.Proposal == snapshot.Proposal))
         { return InteractionTransaction.Reject(snapshot, "proposal-already-reviewed", HostInteractionOutcome.Conflict); }
         return Admit(snapshot, SessionPermissionBasis.ApproveAll, outcome, "approve-all",
@@ -156,6 +158,11 @@ public sealed partial class HostAuthorizationService
 
     private bool AdmissionCurrent(HostInteractionSnapshot snapshot, HostRequest request, SessionPermissionAdmission receipt) =>
         Eligible(snapshot, request) && snapshot.Proposal == receipt.Proposal && snapshot.EffectivePermission == receipt.Policy
+        && (!snapshot.RequiresFreshRetryReview || receipt.Basis == SessionPermissionBasis.ExistingGrant
+            && snapshot.Grants.Any(grant => grant.Id == receipt.GrantId && grant.Scope == OperationGrantScope.Once
+                && grant.ApprovedProposal == receipt.Proposal)
+            && snapshot.Questions.Any(question => question.Proposal == receipt.Proposal
+                && question.Status == QuestionStatus.Answered && question.Draft?.Choices is ["once"]))
         && (receipt.Basis == SessionPermissionBasis.ApproveAll
             ? receipt.GrantId is null && receipt.GrantRevision is null
             : receipt.GrantId is null || snapshot.Grants.Any(grant =>

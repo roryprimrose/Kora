@@ -550,6 +550,15 @@ Strict raw response validation runs before SDK decoding, so permissive field
 handling, generated defaults and response normalization cannot admit an answer.
 SDK and raw text must agree exactly; only observed raw usage is reported.
 
+Ordinary on-device Model default leaves nullable SDK `ChatRequest.Think` unset,
+so the final request gate requires the field to be absent. Off requires literal
+false. The [official API](https://docs.ollama.com/capabilities/thinking) delegates
+omitted/null thinking to the model default; this does not invent a named level,
+request universal true or claim a model is thinking-capable. Separate native
+reasoning may accompany buffered ordinary tool/question replies but is never
+projected into final answers. Exact native replay remains private to that turn
+and fully charged. Strict nonordinary and existing streaming profiles stay Off.
+
 Streaming uses SDK NDJSON decoding and MEAI text projection through the
 [raw stream guard](../src/Kora.Windows/Dependencies/OllamaAnswerStream.cs),
 not bespoke decoding or a synthetic final provider message. The guard preserves

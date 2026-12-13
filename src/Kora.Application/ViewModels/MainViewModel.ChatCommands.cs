@@ -27,9 +27,11 @@ public sealed partial class MainViewModel
 
     public void BindChatReplyRecorder(IChatReplyRecorder? recorder) => chatReplyRecorder = recorder;
 
+    public bool CanObserveChatModelExecution => !modelPreferenceWriteActive && !modelPreferencesUnavailable;
+
     public ModelExecutionSettings ObserveChatModelExecution()
     {
-        if (modelPreferenceWriteActive || modelPreferencesUnavailable)
+        if (!CanObserveChatModelExecution)
         { throw new InvalidOperationException("Model execution preferences are not confirmed."); }
         return new(localModelsEnabled, hostedModelsEnabled);
     }

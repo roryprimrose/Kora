@@ -16,6 +16,205 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed partial class SessionProviderProfileConfigurationTests
 {
     [Fact]
+    public async Task CachedSessionThinkingUpgradeUsesTheCurrentPublishedCatalogueAndLeavesAnInheritedChoiceUntouched()
+    {
+        await using var f = new Fixture();
+        var previous = f.Profiles.PrepareLegacyThinking();
+        var advertised = await f.Profiles.Catalogue.ObserveAsync(f.Token);
+        f.Profiles.Preferences.Value = new(ProviderService.Local,
+            [f.Profiles.UpgradeLegacy!(previous, advertised.For(ProviderService.Local))!]);
+        await using var cache = new ProviderCatalogueRefreshService(f.Profiles.Catalogue, f.Profiles.Time,
+            NullLogger<ProviderCatalogueRefreshService>.Instance);
+        cache.BindAdmission(static () => new(true, new(true, false)), static _ => true);
+        await cache.StartAsync(f.Token);
+        (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+        var service = new SessionProviderProfileConfigurationService(f.Workspace, f.Store, f.Profiles.Preferences,
+            cache, f.Profiles.Time, f.Logger, f.Profiles.Service, f.Modes);
+        var inherited = await service.Inspect(f.Session.SessionId, RequestOrigin.LocalUi, static () => true, f.Token);
+        (await service.UpgradeLegacyThinkingAsync(inherited, static () => true, f.Token)).Should().BeNull();
+        service.Discard(inherited);
+        f.Snapshot = f.Snapshot with { Desired = new(model: previous.Model, binding: previous) };
+        var exact = await service.Inspect(f.Session.SessionId, RequestOrigin.LocalUi, static () => true, f.Token);
+        (await service.UpgradeLegacyThinkingAsync(exact, static () => true, f.Token))!.Desired.Binding!.Reasoning.Value.Should().Be("default");
+        f.Snapshot.Revision.Should().Be(1);
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false, false, Kora.Core.Dependencies.ModelProviderMode.Unknown, false)]
+    [InlineData(true, false, Kora.Core.Dependencies.ModelProviderMode.LocalOnly, false)]
+    [InlineData(true, true, Kora.Core.Dependencies.ModelProviderMode.LocalOnly, true)]
+    [InlineData(true, true, Kora.Core.Dependencies.ModelProviderMode.Unknown, false)]
+    [InlineData(true, false, Kora.Core.Dependencies.ModelProviderMode.LocalFirst, false)]
+    public async Task Durable_processing_cannot_lift_an_unknown_or_independent_host_restriction(
+        bool configured, bool mayReview, Kora.Core.Dependencies.ModelProviderMode mode, bool canLift)
+    {
+        await using var f = new Fixture(modes: configured);
+        f.Modes.Mode = mode;
+        f.Modes.AllowHostedProcessingReview = mayReview;
+        f.Snapshot = f.Snapshot with { HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory };
+        var expected = !configured || canLift ? Kora.Core.Dependencies.ModelProviderMode.HostedPreferred : mode;
+        f.Service.ObserveMode(f.Snapshot).Should().Be(expected);
+        f.Service.CanAuthorizeHostedProcessing(f.Session.SessionId).Should().Be(configured && canLift);
+        f.Service.ModeAllows(f.Session.SessionId, new(ProviderService.Copilot), f.Snapshot.HostedProcessing)
+            .Should().Be(!configured || canLift || mode is Kora.Core.Dependencies.ModelProviderMode.LocalFirst
+                or Kora.Core.Dependencies.ModelProviderMode.HostedPreferred);
+        f.Service.ModeAllows(f.Session.SessionId, SessionProviderOverrides.Inherit, f.Snapshot.HostedProcessing).Should().BeTrue();
+        f.Store.Tasks.Should().BeEmpty();
+        f.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(Kora.Core.Dependencies.ModelProviderMode.Unknown, false)]
+    [InlineData(Kora.Core.Dependencies.ModelProviderMode.LocalOnly, true)]
+    [InlineData(Kora.Core.Dependencies.ModelProviderMode.LocalFirst, true)]
+    [InlineData(Kora.Core.Dependencies.ModelProviderMode.HostedPreferred, true)]
+    public void Default_mode_source_requires_both_a_known_mode_and_an_explicit_durable_processing_decision(
+        Kora.Core.Dependencies.ModelProviderMode mode, bool canReview)
+    {
+        ISessionProviderModeSource source = new SeededModeSource(mode);
+        var session = new HostId<SessionIdentity>(Guid.NewGuid());
+        source.CanAuthorizeHostedProcessing(session).Should().Be(canReview);
+        source.Observe(session, SessionHostedProcessingAuthorization.ExistingSessionMode).Should().Be(mode);
+        source.Observe(session, SessionHostedProcessingAuthorization.AllowEligibleHistory).Should().Be(canReview
+            ? Kora.Core.Dependencies.ModelProviderMode.HostedPreferred : Kora.Core.Dependencies.ModelProviderMode.Unknown);
+        source.Observe(session, (SessionHostedProcessingAuthorization)99).Should().Be(Kora.Core.Dependencies.ModelProviderMode.Unknown);
+    }
+
+    private sealed class SeededModeSource(Kora.Core.Dependencies.ModelProviderMode mode) : ISessionProviderModeSource
+    {
+        public Kora.Core.Dependencies.ModelProviderMode Observe(HostId<SessionIdentity> session) => mode;
+    }
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("revoked")]
+    [InlineData("no-model")]
+    [InlineData("unsupported-option")]
+    public async Task Hosted_processing_review_names_the_exact_model_and_requires_live_processing_and_option_authority(string boundary)
+    {
+        await using var f = new Fixture(current: true);
+        f.Modes.Mode = Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
+        var draft = await f.Inspect();
+        var desired = f.Service.PlanManualPick(draft, new(ProviderService.Copilot, new("exact-model"))).Desired!;
+        if (boundary is "revoked") { f.Modes.AllowHostedProcessingReview = false; }
+        if (boundary is "no-model") { desired = new(ProviderService.Copilot); }
+        if (boundary is "unsupported-option")
+        { desired = new(ProviderService.Copilot, reasoning: new("not-offered"),
+            binding: desired.Binding! with { Reasoning = new("not-offered") }); }
+        if (boundary is not "current")
+        {
+            f.Service.Invoking(owner => owner.ReviewPick(draft, desired)).Should().Throw<InvalidOperationException>();
+        }
+        else
+        {
+            var proposal = f.Service.ReviewPick(draft, desired);
+            var text = Kora.Application.Presentation.ModelSelectionText.HostedModelReview(proposal);
+            text.Should().Contain("GitHub Copilot").And.Contain("Advertised fake model")
+                .And.Contain("Provider-managed reasoning").And.Contain("Provider-managed context")
+                .And.Contain("messages previously processed only on this device")
+                .And.Contain("Local-model answers and protected sources stay excluded")
+                .And.Contain("leaves your app defaults unchanged")
+                .And.NotContain("exact-model");
+        }
+        f.Store.Tasks.Should().BeEmpty();
+        f.Snapshot.Revision.Should().Be(0);
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AServiceOnlyProposalCannotBePresentedAsAConfirmedOnlineModel()
+    {
+        await using var f = new Fixture();
+        var draft = await f.Inspect();
+        var proposal = f.Service.SelectService(draft, ProviderService.Copilot);
+        var present = () => Kora.Application.Presentation.ModelSelectionText.HostedModelReview(proposal);
+        present.Should().Throw<InvalidOperationException>();
+        f.Service.CachedAppDefaults.Should().BeNull();
+        await f.Profiles.Refresh();
+        f.Service.CachedAppDefaults.Should().Be(f.Profiles.Service.Get().Desired);
+        f.Store.Tasks.Should().BeEmpty();
+        f.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Unknown_audit_kind_cannot_turn_a_native_draft_into_a_store_write()
+    {
+        await using var f = new Fixture();
+        var before = f.Snapshot.Desired.Serialize();
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        await f.Store.Invoking(store => store.CommitProviderProfile(request, f.Snapshot,
+            new SessionProviderProfileUpdate(SessionProviderOverrides.Inherit, f.Snapshot.HostedProcessing),
+            static () => true, null, (ProviderProfileChangeKind)99, f.Token).AsTask()).Should().ThrowAsync<ArgumentOutOfRangeException>();
+        f.Snapshot.Desired.Serialize().Should().Be(before);
+        f.Snapshot.Revision.Should().Be(0);
+        f.Store.Kinds.Should().BeEmpty();
+        f.Store.Tasks.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Verified_session_upgrade_preserves_processing_and_sparse_inheritance_and_forwards_audit_kind(bool inheritedOff, bool explicitEffort)
+    {
+        await using var f = new Fixture();
+        var previous = f.Profiles.PrepareLegacyThinking();
+        var current = await f.Profiles.Catalogue.ObserveAsync(f.Token);
+        var upgraded = f.Profiles.UpgradeLegacy!(previous, current.For(ProviderService.Local))!;
+        f.Profiles.Preferences.Value = new(ProviderService.Local,
+            [inheritedOff ? upgraded with { Reasoning = new("off") } : upgraded]);
+        f.Snapshot = f.Snapshot with { Desired = new(model: previous.Model,
+            reasoning: explicitEffort ? previous.Reasoning : null, binding: previous),
+            HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory };
+        var draft = await f.Inspect();
+        var saved = (await f.Service.UpgradeLegacyThinkingAsync(draft, () => f.Eligible, f.Token))!;
+        saved.Desired.Service.Should().BeNull();
+        saved.Desired.Model.Should().Be(previous.Model);
+        saved.Desired.Reasoning.Should().Be(explicitEffort ? new ProviderChoiceId("default") : null);
+        saved.Desired.Context.Should().BeNull();
+        saved.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.AllowEligibleHistory);
+        saved.Desired.ResolveDesired(f.Profiles.Preferences.Value)!.Reasoning.Value.Should().Be(inheritedOff && !explicitEffort ? "off" : "default");
+        f.Store.Kinds.Should().Equal(ProviderProfileChangeKind.LegacyOllamaThinkingDefaultV1);
+        var again = await f.Inspect();
+        (await f.Service.UpgradeLegacyThinkingAsync(again, () => f.Eligible, f.Token)).Should().BeNull();
+        f.Snapshot.Revision.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("voice")]
+    [InlineData("hidden")]
+    [InlineData("admission")]
+    [InlineData("held")]
+    [InlineData("conflicting-default")]
+    [InlineData("unsupported-inherited-option")]
+    public async Task SessionThinkingUpgradeCannotInventNativeAuthorityOrRepairOtherConflictingChoices(string boundary)
+    {
+        await using var f = new Fixture();
+        var previous = f.Profiles.PrepareLegacyThinking();
+        f.Snapshot = f.Snapshot with { Desired = new(model: previous.Model, binding: previous), Held = boundary is "held" };
+        if (boundary is "conflicting-default")
+        { f.Profiles.Preferences.Value = f.Profiles.Preferences.Value!.Select(ProviderService.Copilot); }
+        if (boundary is "unsupported-inherited-option")
+        {
+            var current = await f.Profiles.Catalogue.ObserveAsync(f.Token);
+            var upgraded = f.Profiles.UpgradeLegacy!(previous, current.For(ProviderService.Local))!;
+            f.Profiles.Preferences.Value = new(ProviderService.Local, [upgraded with { Reasoning = new("not-offered") }]);
+        }
+        var draft = await f.Inspect(boundary is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        if (boundary is "admission") { f.Eligible = false; }
+        var upgrade = () => f.Service.UpgradeLegacyThinkingAsync(draft, () => boundary is not "hidden", f.Token);
+        if (boundary is "voice" or "hidden" or "admission")
+        { await upgrade.Should().ThrowAsync<InvalidOperationException>(); }
+        else { (await upgrade()).Should().BeNull(); }
+        f.Snapshot.Revision.Should().Be(0);
+        f.Store.Kinds.Should().BeEmpty();
+        f.Store.Tasks.Should().BeEmpty();
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
     public async Task PassiveInspectionCannotRetargetForeignSessionPolicyOrWriteAControlIntent()
     {
         await using var f = new Fixture();
@@ -348,8 +547,12 @@ public sealed partial class SessionProviderProfileConfigurationTests
         internal sealed class ModeSource : ISessionProviderModeSource
         {
             internal Kora.Core.Dependencies.ModelProviderMode Mode { get; set; } = Kora.Core.Dependencies.ModelProviderMode.HostedPreferred;
+            internal bool AllowHostedProcessingReview { get; set; } = true;
             internal Action? OnObserve { get; set; }
             internal int Calls { get; private set; }
+            public bool CanAuthorizeHostedProcessing(HostId<SessionIdentity> session) => AllowHostedProcessingReview
+                && Mode is Kora.Core.Dependencies.ModelProviderMode.LocalOnly or Kora.Core.Dependencies.ModelProviderMode.LocalFirst
+                    or Kora.Core.Dependencies.ModelProviderMode.HostedPreferred;
             public Kora.Core.Dependencies.ModelProviderMode Observe(HostId<SessionIdentity> session)
             {
                 Calls++;
@@ -360,6 +563,16 @@ public sealed partial class SessionProviderProfileConfigurationTests
         }
         internal sealed class SessionStore(Fixture owner) : AudioControlTestStore, ISessionProviderProfileStore
         {
+            internal List<ProviderProfileChangeKind> Kinds { get; } = [];
+            public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
+                SessionProviderProfileUpdate update, Func<bool> admitted, SessionProviderProfile? source,
+                ProviderProfileChangeKind kind, CancellationToken token)
+            {
+                _ = ProviderProfileChanges.Reason(kind);
+                Kinds.Add(kind);
+                return CommitProviderProfile(request, expected, update, admitted, source, token);
+            }
+
             public override ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken token) =>
                 ValueTask.FromResult(new SessionWorkspaceEntry(session == owner.SourceSnapshot.Session.SessionId ? owner.SourceSnapshot.Session : owner.Snapshot.Session, null));
             public override ValueTask<HostTaskObservation?> ReadTaskAsync(HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken token) =>
@@ -373,8 +586,9 @@ public sealed partial class SessionProviderProfileConfigurationTests
                 return ValueTask.FromResult(result);
             }
             public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
-                SessionProviderOverrides desired, Func<bool> admitted, CancellationToken token, SessionProviderProfile? source = null)
+                SessionProviderProfileUpdate update, Func<bool> admitted, SessionProviderProfile? source, CancellationToken token)
             {
+                var desired = update.Desired;
                 owner.BeforeCommit?.Invoke();
                 token.ThrowIfCancellationRequested();
                 if (owner.CommitFailure is { } failure) { throw failure; }
@@ -385,7 +599,8 @@ public sealed partial class SessionProviderProfileConfigurationTests
                     || source.Session.SessionId == request.SessionId
                     || !string.Equals(desired.Serialize(), source.Desired.Serialize(), StringComparison.Ordinal)))
                 { throw new InvalidOperationException(); }
-                owner.Snapshot = owner.Snapshot with { Revision = owner.Snapshot.Revision + 1, Desired = desired };
+                owner.Snapshot = owner.Snapshot with
+                { Revision = owner.Snapshot.Revision + 1, Desired = desired, HostedProcessing = update.HostedProcessing };
                 if (owner.FailReadback)
                 {
                     owner.Snapshot = owner.Snapshot with { Held = true };

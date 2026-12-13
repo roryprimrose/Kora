@@ -211,15 +211,15 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(58);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(58);
+        bindings.Should().HaveCount(59);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(59);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
                 "{Binding ResetAutomaticVoiceRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
-                "{Binding ResetMarkdownDisplaySettingCommand}"]);
+                "{Binding ResetMarkdownDisplaySettingCommand}", "{Binding ResetEnterSubmitsCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(67);
+            .Should().Be(68);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
@@ -273,7 +273,7 @@ public sealed class SettingsResetMenuTests
 
     [Theory]
     [InlineData("Appearance", 18, 18, 0)]
-    [InlineData("Speech & audio", 19, 18, 5)]
+    [InlineData("Speech & audio", 20, 19, 5)]
     [InlineData("Responses", 9, 9, 5)]
     [InlineData("Sessions", 3, 3, 2)]
     [InlineData("Logging", 2, 2, 2)]
@@ -423,6 +423,110 @@ public sealed class SettingsResetMenuTests
         });
     }
 
+    [Fact]
+    public async Task OpeningProvidersAndItsPickerLoadsChoicesWithoutRefreshOrChangingSavedPreferences()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await using var admission = new AudioControlAdmission(fixture.Interactions, fixture.Interactions, new(fixture.Tasks));
+            var preferences = new LocalProviderProfilePreferences(fixture);
+            var saved = new ProviderProfilePreferences(ProviderService.Unset, []);
+            preferences.Save(saved);
+            var catalogue = new RefreshCatalogue(fixture.Time, available: true);
+            var configuration = new ProviderProfileConfigurationService(preferences, catalogue, admission, fixture.Audit, fixture.Time);
+            await fixture.InitializeAsync(null, providerProfileConfiguration: configuration);
+            var window = new SettingsWindow(fixture.Main);
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                catalogue.Observations.Should().Be(0, "opening unrelated Settings must not discover providers");
+                var tabs = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                tabs.SelectedItem = window.FindControl<SettingsPage>("ProvidersTab");
+                await window.View.ProviderChoicesOperation;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                fixture.Main.ProviderServiceChoices.Should().HaveCount(5);
+                fixture.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
+                preferences.Load()!.Serialize().Should().Be(saved.Serialize());
+                catalogue.Observations.Should().BeGreaterThan(0);
+                catalogue.RefreshCount.Should().Be(0);
+
+                var observations = catalogue.Observations;
+                var picker = window.FindControl<ModelPickerList>("ProviderModelPicker")!;
+                picker.SettingsPresentation.Should().BeTrue();
+                fixture.Main.ProviderModelSearch = "Inert";
+                fixture.Main.ProviderModelSearch = string.Empty;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                catalogue.Observations.Should().Be(observations, "browsing locally never observes providers");
+                fixture.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
+                fixture.Main.ProviderModelGroups.Should().HaveCount(4);
+                preferences.Load()!.Serialize().Should().Be(saved.Serialize());
+                catalogue.RefreshCount.Should().Be(0, "the cog retains a separate forced refresh");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AccountPublicationRechecksOnlyTheCurrentlyPresentedProvidersPage(bool copilot)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await using var admission = new AudioControlAdmission(fixture.Interactions, fixture.Interactions, new(fixture.Tasks));
+            var preferences = new LocalProviderProfilePreferences(fixture);
+            var saved = new ProviderProfilePreferences(ProviderService.Unset, []);
+            preferences.Save(saved);
+            var catalogue = new RefreshCatalogue(fixture.Time, available: true);
+            var configuration = new ProviderProfileConfigurationService(preferences, catalogue, admission, fixture.Audit, fixture.Time);
+            await fixture.InitializeAsync(null, providerProfileConfiguration: configuration);
+            var window = new SettingsWindow(fixture.Main);
+            void Publish(bool signedIn)
+            {
+                if (copilot) { fixture.Main.PublishCopilotAccount(signedIn, signedIn ? "Signed in." : "Signed out."); }
+                else { fixture.Main.PublishClaudeAccount(signedIn, signedIn ? "Signed in." : "Signed out."); }
+            }
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                Publish(true);
+                catalogue.Observations.Should().Be(0);
+                var tabs = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                tabs.SelectedItem = window.FindControl<SettingsPage>("ProvidersTab");
+                await window.View.ProviderChoicesOperation;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var observations = catalogue.Observations;
+
+                Publish(false);
+                await window.View.ProviderChoicesOperation;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                catalogue.Observations.Should().BeGreaterThan(observations);
+                observations = catalogue.Observations;
+                Publish(true);
+                await window.View.ProviderChoicesOperation;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                catalogue.Observations.Should().BeGreaterThan(observations);
+
+                tabs.SelectedItem = window.FindControl<SettingsPage>("AppearanceTab");
+                observations = catalogue.Observations;
+                Publish(false);
+                catalogue.Observations.Should().Be(observations, "a hidden Providers page must not read an account");
+                preferences.Load()!.Serialize().Should().Be(saved.Serialize());
+                catalogue.RefreshCount.Should().Be(0);
+            }
+            finally { window.Close(); }
+            var afterClose = catalogue.Observations;
+            Publish(true);
+            catalogue.Observations.Should().Be(afterClose, "disposing the view removes its account observer");
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -453,6 +557,7 @@ public sealed class SettingsResetMenuTests
                 window.Show();
                 var tabs = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<Kora.Controls.SettingsPage>().Single(tab => tab.Header is "Providers");
+                await window.View.ProviderChoicesOperation;
                 window.UpdateLayout();
                 var cog = window.GetVisualDescendants().OfType<SettingActionsButton>().Single(button =>
                     button.SettingName is "Default service and model");
@@ -516,7 +621,7 @@ public sealed class SettingsResetMenuTests
                 fixture.Main.SelectedProviderProfileModel = fixture.Main.ProviderProfileModels.Single(model => model.Id.Value is "model-next");
                 // Picking a row in the shared model picker selects it, then applies the profile like this command.
                 window.GetVisualDescendants().OfType<ModelPickerList>().Single(picker =>
-                    string.Equals(AutomationProperties.GetName(picker), "Models for the selected service", StringComparison.Ordinal))
+                    string.Equals(AutomationProperties.GetName(picker), "Models across all services", StringComparison.Ordinal))
                     .IsEffectivelyEnabled.Should().BeTrue();
                 await fixture.Main.ApplyProviderProfileCommand.ExecuteAsync();
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize(), "the new model's options are not chosen yet");
@@ -546,9 +651,11 @@ public sealed class SettingsResetMenuTests
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ProviderService? RefreshedService { get; private set; }
         public int RefreshCount { get; private set; }
+        public int Observations { get; private set; }
 
         public Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
         {
+            Observations++;
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(Observe(refreshed: RefreshCount > 0 && Release.Task.IsCompleted));
         }

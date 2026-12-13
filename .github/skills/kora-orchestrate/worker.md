@@ -10,6 +10,13 @@ effective model/effort; absent host evidence means UNVERIFIED. Never change host
 permissions or account/global configuration. Honor the supplied publication
 authority and restrictions; agent selection alone does not authorize GitHub writes.
 
+You own blocking questions for the assigned scope: ask through your own structured
+tool, report `AwaitingUserDecision`, affected holds and the actual answer or
+unresolved outcome, and do not ask the coordinator to present your form. Apply
+[decision ownership](./SKILL.md#decision-ownership); pause affected work without
+releasing ownership. Answers do not authorize scope expansion or bypass an
+unavailable/automatic response.
+
 Apply [scope/source authority and quiescence](./SKILL.md#scopesource-authority-and-quiescence)
 in every version. The human user and coordinator may post in any session at any
 time; user messages, coordinator status messages and blocking `ask_user` answers

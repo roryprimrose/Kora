@@ -139,9 +139,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionRetentio
     private void RequireRetentionApplicationIdle(SqliteConnection connection, HostId<SessionIdentity> session,
         HostId<TaskIdentity>? control)
     {
+        RequireDispositionIdle(connection, session, control);
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT 1 FROM host_tasks WHERE session_id=$id AND task_id<>$control AND state NOT IN (2,3,4,5,6)
+            SELECT 1 FROM host_tasks WHERE session_id=$id AND task_id<>$control AND state=8
             UNION ALL SELECT 1 FROM host_questions WHERE session_id=$id
                 AND coalesce(json_extract(payload,'$.Status'),-1) NOT IN (1,2,3)
             UNION ALL SELECT 1 FROM session_queue WHERE session_id=$id LIMIT 1;

@@ -25,6 +25,109 @@ public sealed partial class ModelTurnHostTests
         private readonly ModelTurnHostTests tracing = new();
         public void Dispose() => tracing.Dispose();
 
+        [Theory]
+        [InlineData(false, SessionNameSource.FirstPrompt)]
+        [InlineData(true, SessionNameSource.Model)]
+        public async Task VerifiedAutomaticLabelChangesPreserveInstructionBytesButRetireUnconfirmedReviews(bool named, SessionNameSource phase)
+        {
+            using var f = new Fixture();
+            if (named) { f.Metadata = new(f.Session.SessionId, new(1), new("Interim title")) { NameSource = SessionNameSource.FirstPrompt }; }
+            var source = new InstructionSource();
+            var (sources, catalogue, _) = InstructionBroker(f, source);
+            var workspace = Workspace(f);
+            using var scopes = new SessionInstructionScopeBroker(sources, workspace, new ScopeAudit(), f.Time);
+            var target = new SessionWorkspaceEntry(f.Session, f.Metadata);
+            await scopes.ConfirmAsync(await scopes.ReviewAsync(target, catalogue.Artifacts.Single(),
+                static () => true, static () => true, Token), static () => true, Token);
+            var pending = await scopes.ReviewAsync(target, catalogue.Artifacts.Single(), static () => true, static () => true, Token);
+            var changed = new SessionWorkspaceEntry(f.Session,
+                new(f.Session.SessionId, new((f.Metadata?.Revision.Value ?? 0) + 1), new("Automatic title")) { NameSource = phase });
+
+            var receipt = await scopes.ChangeAutomaticNameAsync(target, current =>
+            {
+                current().Should().BeTrue();
+                f.Metadata = changed.Metadata;
+                return Task.FromResult(changed);
+            }, static () => true, Token);
+
+            receipt.Should().Be(changed);
+            scopes.Applies(f.Session.SessionId).Should().BeTrue();
+            await scopes.Invoking(owner => owner.ConfirmAsync(pending, static () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+            var prepared = (await scopes.PrepareRequestAsync(changed, "new original input", RequestOrigin.LocalUi, Token))!;
+            var request = new HostRequest(new(Guid.NewGuid()), f.Session.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            prepared.Consume();
+            prepared.Capture(request, f.Time.Now).Evidence.Should().ContainSingle()
+                .Which.Content.Should().Be(source.Snapshot!.Document.Text);
+            prepared.Retire();
+            f.Adapter.Calls.Should().Be(0);
+            f.RetainCalls.Should().Be(0);
+        }
+
+        [Theory]
+        [InlineData("authority")]
+        [InlineData("metadata")]
+        [InlineData("revision")]
+        [InlineData("manual")]
+        [InlineData("placeholder")]
+        [InlineData("private")]
+        public async Task InstructionSourceCannotRebindAcrossAnUnverifiedNameOrAuthorityChange(string fault)
+        {
+            using var f = new Fixture();
+            var (sources, catalogue, _) = InstructionBroker(f, new InstructionSource());
+            var target = new SessionWorkspaceEntry(f.Session, null);
+            var review = await sources.ReviewSourceAsync(target, catalogue.Artifacts.Single(), static () => true, Token);
+            var changed = new SessionWorkspaceEntry(f.Session, new(f.Session.SessionId, new(1), new("Changed"))
+            { NameSource = SessionNameSource.FirstPrompt });
+            changed = fault switch
+            {
+                "authority" => changed with { Authority = changed.Authority with { Generation = new(2) } },
+                "metadata" => changed with { Metadata = null },
+                "revision" => changed with { Metadata = changed.Metadata! with { Revision = new(2) } },
+                "manual" => changed with { Metadata = changed.Metadata! with { NameSource = SessionNameSource.Protected } },
+                "placeholder" => changed with { Metadata = changed.Metadata! with { NameSource = SessionNameSource.AutomaticPlaceholder } },
+                _ => changed,
+            };
+            if (fault is "private") { f.CanControl = false; }
+            await review.Invoking(value => value.RebindAutomaticNameAsync(changed, Token)).Should().ThrowAsync<InvalidOperationException>();
+            f.Adapter.Calls.Should().Be(0);
+        }
+
+        [Theory]
+        [InlineData("none")]
+        [InlineData("changed-target")]
+        [InlineData("retired")]
+        public async Task AutomaticNameChangesDoNotCreateOrReviveAnInstructionBinding(string fault)
+        {
+            using var f = new Fixture();
+            var (sources, catalogue, _) = InstructionBroker(f, new InstructionSource());
+            using var scopes = new SessionInstructionScopeBroker(sources, Workspace(f), new ScopeAudit(), f.Time);
+            var target = new SessionWorkspaceEntry(f.Session, null);
+            if (fault is not "none")
+            {
+                await scopes.ConfirmAsync(await scopes.ReviewAsync(target, catalogue.Artifacts.Single(),
+                    static () => true, static () => true, Token), static () => true, Token);
+            }
+            var changed = new SessionWorkspaceEntry(f.Session, new(f.Session.SessionId, new(1), new("Changed"))
+            { NameSource = SessionNameSource.FirstPrompt });
+            if (fault is "changed-target")
+            {
+                await scopes.Invoking(owner => owner.ChangeAutomaticNameAsync(changed, _ => Task.FromResult(changed),
+                    static () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+            }
+            else
+            {
+                await scopes.ChangeAutomaticNameAsync(target, current =>
+                {
+                    current().Should().BeTrue();
+                    f.Metadata = changed.Metadata;
+                    if (fault is "retired") { scopes.RetireAll(); }
+                    return Task.FromResult(changed);
+                }, static () => true, Token);
+                scopes.Applies(f.Session.SessionId).Should().BeFalse();
+                (await scopes.PrepareRequestAsync(changed, "new original input", RequestOrigin.LocalUi, Token)).Should().BeNull();
+            }
+        }
+
         [Fact]
         public async Task FreshExpiredOrdinaryRefusesApplyingInstructionsAndRetiresBareReviewAcrossScopeChanges()
         {

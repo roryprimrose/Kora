@@ -34,12 +34,13 @@ public sealed partial class ClaudeMessagesRuntime
             if (account is null) { return new(ModelTurnOutcome.Unavailable); }
             using var revoked = CancellationTokenSource.CreateLinkedTokenSource(token, account.Revocation);
             token = revoked.Token;
-            await using var renewal = HostedLeaseRenewal.Start(turnLifetime, () => account.Catalogue.ValidUntil,
+            await using var renewal = HostedLeaseRenewal.Start(turnLifetime, () => account.LeaseExpiresAt,
                 ct => accounts.RenewAsync(account, ct), time, exception => LeaseRenewalFailed(logger, exception.GetType().Name), token);
-            var model = ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow());
+            var metadata = account.CaptureMetadata();
+            var model = ProviderProfileRules.Resolve(profile, metadata.Catalogue, time.GetUtcNow());
             if (model?.Selection != provenance.Selection
                 || model.Context.Single(option => option.Id == profile.Context).InputTokenLimit is not { } inputLimit
-                || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
+                || !metadata.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { return new(ModelTurnOutcome.Unavailable); }
             var outputLimit = TurnOutputLimit(modelOutputLimit, context);
             if (!account.Api.TextStreams.Contains(new(profile.Model, profile.Reasoning, profile.Context, inputLimit, outputLimit)))

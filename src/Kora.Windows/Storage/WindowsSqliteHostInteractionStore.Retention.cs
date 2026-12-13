@@ -335,9 +335,14 @@ public sealed partial class WindowsSqliteHostInteractionStore
     private bool HasRetentionHold(SqliteConnection connection, HostId<SessionIdentity> session)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT 1 FROM host_tasks WHERE session_id=$id AND state IN (0,1,7) LIMIT 1;";
+        command.CommandText = "SELECT task_id FROM host_tasks WHERE session_id=$id AND state IN (0,1,7);";
         command.Parameters.AddWithValue("$id", Id(session));
-        return liveControlSessions.Contains(session) || command.ExecuteScalar() is not null
+        var tasksToCheck = new List<HostId<TaskIdentity>>();
+        using (var rows = command.ExecuteReader())
+        {
+            while (rows.Read()) { tasksToCheck.Add(new(ParseId(rows.GetString(0)))); }
+        }
+        return liveControlSessions.Contains(session) || tasksToCheck.Any(id => ConversationTaskBlocks(connection, ReadTask(connection, id)!))
             || ReadQuestions(connection, session).Any(q => q.Status == QuestionStatus.Pending);
     }
 

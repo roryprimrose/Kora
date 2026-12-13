@@ -8,4 +8,7 @@ public sealed record SessionStoppedWorkReview(ConversationCancellationTarget Tar
 {
     public SessionModelUsage? ModelUsage { get; init; }
     public bool PendingModelUsage { get; init; }
+    public ConversationAttemptSettlement? AttemptSettlement { get; init; }
+    public bool PendingAttemptSettlement { get; init; }
+    public Guid Run { get; init; }
 }

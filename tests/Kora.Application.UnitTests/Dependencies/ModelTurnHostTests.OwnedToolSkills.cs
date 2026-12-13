@@ -512,8 +512,9 @@ public sealed partial class ModelTurnHostTests
         var receipt = await submitting;
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
         receipt.Message.AssistantResponse.Should().BeNull();
-        Func<Task> stale = async () => await callback!(WebPageCapability.Id, """{"address":"https://example.com/"}""", Token);
-        await stale.Should().ThrowAsync<OperationCanceledException>();
+        var stale = await callback!(WebPageCapability.Id, """{"address":"https://example.com/"}""", Token);
+        stale.Outcome.Should().Be(Kora.Core.Tools.CapabilityOutcome.Denied);
+        stale.Reason.Should().Be("model-turn-io-retired");
         shared.Reader.Reads.Should().Be(0);
         f.Adapter.Calls.Should().Be(1);
         owned.Store.Writes.Should().Be(0);

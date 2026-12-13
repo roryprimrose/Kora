@@ -46,6 +46,7 @@ public sealed partial class ModelTurnHost
             }
             var resolved = await providerProfileConfiguration!.ResolveTurnAsync(Live, sessionProfile.Desired, token,
                 handoff?.Target.Profile.Service, localRequest).ConfigureAwait(false);
+            var mode = ((Configuration.ISessionProviderModeSource)this).Observe(policy.Session, sessionProfile.HostedProcessing);
             ModelTurnAdmission admission;
             if (resolved.Selection is null)
             { admission = new(Finish(ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel)); }
@@ -53,9 +54,10 @@ public sealed partial class ModelTurnHost
             {
                 if (!Enum.IsDefined(choice) || choice == ModelTurnChoice.Local && resolved.Selection.Provider != ModelProviderIdentity.Ollama
                     || choice == ModelTurnChoice.Hosted && resolved.Selection.Provider == ModelProviderIdentity.Ollama
-                    || policy.Mode == ModelProviderMode.LocalOnly && resolved.Selection.Provider != ModelProviderIdentity.Ollama)
+                    || mode == ModelProviderMode.Unknown || !IsCurrentPolicy(policy)
+                    || mode == ModelProviderMode.LocalOnly && resolved.Selection.Provider != ModelProviderIdentity.Ollama)
                 { admission = new(Finish(ModelTurnOutcome.Denied, ModelTurnReason.InvalidPolicy)); }
-                else if (resolved.Selection.Provider != ModelProviderIdentity.Ollama && policy.Mode == ModelProviderMode.LocalFirst
+                else if (resolved.Selection.Provider != ModelProviderIdentity.Ollama && mode == ModelProviderMode.LocalFirst
                     && (handoff is null || !ReferenceEquals(handoff.Context, context) || !handoff.Target.Current()
                         || handoff.Target.Profile != resolved.Tuple || handoff.Target.Selection != resolved.Selection
                         || handoff.Target.Session.Revision != sessionProfile.Revision
@@ -75,7 +77,9 @@ public sealed partial class ModelTurnHost
                     if (admission.Turn is { } turn)
                     {
                         turn.Policy = policy;
+                        turn.EffectiveProviderMode = mode;
                         turn.Profile = resolved.Tuple;
+                        turn.CapturedModelBinding = resolved.Binding;
                         turn.SessionPolicyRevision = sessionProfile.Revision;
                     }
                 }
@@ -85,6 +89,7 @@ public sealed partial class ModelTurnHost
                 : await sessionProfiles.ReadProviderProfile(current.Request.SessionId, token).ConfigureAwait(false);
             if (admission.Turn is not null && (!Live() || !resolved.Current() || token.IsCancellationRequested
                 || verified!.Held || verified.Session != sessionProfile.Session || verified.Revision != sessionProfile.Revision
+                || !IsCurrentPolicy(policy) || verified.HostedProcessing != sessionProfile.HostedProcessing
                 || !string.Equals(verified.Desired.Serialize(), sessionProfile.Desired.Serialize(), StringComparison.Ordinal)))
             {
                 admission = new(Finish(token.IsCancellationRequested ? ModelTurnOutcome.Cancelled : ModelTurnOutcome.Denied,

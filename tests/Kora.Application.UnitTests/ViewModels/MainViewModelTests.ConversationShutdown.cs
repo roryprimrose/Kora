@@ -5,11 +5,128 @@ using Kora.Core.Auditing;
 using Kora.Core.Platform;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Application.Configuration;
+using Kora.Application.UnitTests.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RevalidationFailureAfterReviewReleasesTheHoldWithoutClosingOrRestarting(bool handoff)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var reviewed = false;
+        var released = 0;
+        main.BindConversationShutdown(static () => Task.FromResult(true),
+            () => reviewed ? throw new IOException("Synthetic private revalidation failure") : true);
+        main.BindSubmittedWorkShutdown((_, _, current) =>
+        {
+            reviewed = true;
+            return Task.FromResult<ApplicationLifecycleShutdown?>(new(current, () => Task.CompletedTask, () => released++));
+        });
+        if (handoff) { (await main.TryPrepareHandoffAsync()).Should().BeFalse(); }
+        else { await main.ExitAsync(); }
+        released.Should().Be(1);
+        main.ResponseBody.Should().NotContain("Synthetic private");
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
+    }
+
+    [Fact]
+    public async Task HandoffStopsWhenOwnershipRetiresDuringClaudeShutdownEvenWithoutExitEvidence()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        main.BindConversationShutdown(static () => Task.FromResult(true));
+        main.BindClaudeShutdown(() =>
+        {
+            main.BindCallOwnershipGate(static () => false);
+            return Task.FromResult(true);
+        });
+        (await main.TryPrepareHandoffAsync()).Should().BeFalse();
+        main.ResponseBody.Should().Be("It stayed open so a message you haven't sent isn't lost.");
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
+    }
+
+    [Fact]
+    public async Task HandoffCannotContinueWhenItsConversationCurrentnessReadThrows()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        main.BindConversationShutdown(static () => Task.FromResult(true),
+            static () => throw new IOException("Synthetic private currentness failure"));
+        (await main.TryPrepareHandoffAsync()).Should().BeFalse();
+        main.ResponseBody.Should().NotContain("Synthetic private");
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefusedClaudeOwnershipPreventsBothRestartAndHandoffWithoutAnExitEvidenceEnvelope(bool handoff)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        main.BindClaudeShutdown(static () => Task.FromResult(false));
+        if (handoff) { (await main.TryPrepareHandoffAsync()).Should().BeFalse(); }
+        else { await f.RunAsync("restart the app"); }
+        main.ResponseBody.Should().Contain("Claude hasn't finished its sign-in or request");
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
+    }
+
+    [Theory]
+    [InlineData("exit")]
+    [InlineData("restart")]
+    [InlineData("handoff")]
+    public async Task Refused_transition_joins_then_resumes_the_same_catalogue_worker(string transition)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var source = new ProviderProfileConfigurationFixture.ProfileCatalogue
+        { Status = Kora.Core.Providers.ProviderCatalogueStatus.Current, OnlyService = Kora.Core.Providers.ProviderService.Local };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var active = false;
+        source.BeforeObservation = async () =>
+        {
+            active = true;
+            entered.TrySetResult();
+            try { await release.Task; }
+            finally { active = false; }
+        };
+        await using var refresh = new ProviderCatalogueRefreshService(source,
+            new ProviderProfileConfigurationFixture.ProfileTime(), NullLogger<ProviderCatalogueRefreshService>.Instance);
+        refresh.BindAdmission(static () => new(true, new(true, false)), static _ => true);
+        f.ViewModel.BindProviderCatalogueLifecycle(refresh);
+        f.ViewModel.BindCopilotSetupQuiescence(() => !active);
+        f.ViewModel.BindCustomizationShutdown(static () => Task.FromResult(false));
+        await refresh.StartAsync(TestContext.Current.CancellationToken);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var resumed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        refresh.Changed += (_, _) => { if (refresh.Get().Generation == 1) { resumed.TrySetResult(); } };
+        Task closing = transition switch
+        {
+            "restart" => f.RunAsync("restart the app"),
+            "handoff" => f.ViewModel.TryPrepareHandoffAsync(),
+            _ => f.ViewModel.ExitAsync(),
+        };
+        closing.IsCompleted.Should().BeFalse();
+        source.BeforeObservation = null;
+        release.SetResult();
+        await closing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await resumed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        source.Calls.Should().Be(2);
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
+    }
+
     [Fact]
     public async Task RestartCannotDispatchAfterAudioJoinRevokesHostOwnershipWithoutAConversationBinding()
     {
@@ -131,7 +248,12 @@ public sealed partial class MainViewModelTests
             await f.ViewModel.ExitAsync();
         }
         f.WindowActions.Should().NotContain(WindowAction.Close);
-        f.ViewModel.TrayInputStatus.Should().Be("Closing did not finish because input, submitted work or a required review could not be confirmed. Review the current closing notice before asking to exit again.");
+        f.ViewModel.TrayInputStatus.Should().Be(boundary switch
+        {
+            "missing-proof" => "It couldn't check unsent messages while your conversations are hidden. Show your conversations before closing again.",
+            "input-required" or "stale-proof" => "Closing stopped because the conversation or app access checks could not be confirmed. Review the current closing notice.",
+            _ => "Closing stopped because access to this app is unavailable. Use the unlocked window that owns it.",
+        });
         f.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
         f.Voice.StartCalls.Should().Be(0);
     }
@@ -311,6 +433,8 @@ public sealed partial class MainViewModelTests
 
         await f.ViewModel.ExitAsync();
         f.WindowActions.Should().Contain(WindowAction.Close);
+        await f.ViewModel.ExitAsync();
+        f.WindowActions.Count(action => action == WindowAction.Close).Should().Be(1);
         f.ViewModel.AbandonHandoffPreparation();
 
         f.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
@@ -531,7 +655,7 @@ public sealed partial class MainViewModelTests
     [InlineData("dispose")]
     public async Task VoluntaryExitRejectsChangedPrivateSourceAfterAwaitedPrompt(string fault)
     {
-        var f = await Fixture.CreateInitializedAsync();
+        var (f, log) = await ExitEvidenceFixtureAsync();
         var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var owner = 1L;
         f.ViewModel.BindCallOwnershipGate(() => true, () => owner);
@@ -556,6 +680,20 @@ public sealed partial class MainViewModelTests
         decision.SetResult(true);
         await exiting;
         f.WindowActions.Should().NotContain(WindowAction.Close);
+        AssertExitEvidence(log, MainViewModel.ExitPhase.ConversationValidation, fault switch
+        {
+            "owner" => MainViewModel.ExitReason.OwnershipUnavailable,
+            "owner-rebound" => MainViewModel.ExitReason.OwnershipBindingChanged,
+            "owner-revision" => MainViewModel.ExitReason.OwnershipRevisionChanged,
+            "lock" => MainViewModel.ExitReason.SessionLocked,
+            "private" => MainViewModel.ExitReason.PrivatePresentationUnavailable,
+            "privacy-state" => MainViewModel.ExitReason.ObservedSessionLocked,
+            "topology" => MainViewModel.ExitReason.PrivacyTopologyChanged,
+            "call" => MainViewModel.ExitReason.CallRevisionChanged,
+            "binding" => MainViewModel.ExitReason.ConversationBindingChanged,
+            "validator-binding" => MainViewModel.ExitReason.ValidatorBindingChanged,
+            _ => MainViewModel.ExitReason.Disposed,
+        });
     }
 
     [Theory]

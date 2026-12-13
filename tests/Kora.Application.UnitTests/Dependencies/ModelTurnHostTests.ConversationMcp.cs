@@ -402,6 +402,11 @@ public sealed partial class ModelTurnHostTests
         const string input = """{"kind":"resource","identity":"data://item","arguments":"{}"}""";
         (await invocation.InvokeAsync(input, Token)).Outcome.Should().Be(CapabilityOutcome.Succeeded);
         (await invocation.InvokeAsync(input, Token)).Outcome.Should().Be(CapabilityOutcome.Denied);
+        await invocation.JoinAsync();
+        (await invocation.ValidateAsync(Token)).Should().BeTrue();
+        await using var joinedBeforeUse = tool.Bind(turn, () => true, _ => Task.CompletedTask);
+        await joinedBeforeUse.JoinAsync();
+        (await joinedBeforeUse.InvokeAsync(input, Token)).Outcome.Should().Be(CapabilityOutcome.Denied);
         approvals.Revoke();
         Func<Task> revoked = async () => await invocation.ValidateAsync(Token);
         await revoked.Should().ThrowAsync<InvalidOperationException>();

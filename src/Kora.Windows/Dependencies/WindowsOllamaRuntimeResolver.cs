@@ -31,7 +31,7 @@ public sealed partial class WindowsOllamaRuntimeResolver : IProviderCapabilityCa
     public async Task<WindowsOllamaModelReceipt?> ResolveAsync(ModelProviderSelection selection,
         ProviderProfileTuple profile, CancellationToken cancellationToken)
     {
-        var receipt = await ObserveAdmittedAsync(cancellationToken).ConfigureAwait(false);
+        var receipt = await ObserveAdmittedAsync(models.ReadAsync, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return receipt is not null && ProviderProfileRules.Resolve(profile, receipt.Catalogue, time.GetUtcNow())?.Selection == selection
             ? receipt : null;
@@ -41,7 +41,7 @@ public sealed partial class WindowsOllamaRuntimeResolver : IProviderCapabilityCa
     {
         var installed = await installation.ObserveAsync(cancellationToken).ConfigureAwait(false);
         var receipt = installed == LocalProviderInstallation.Installed
-            ? await ObserveAdmittedAsync(cancellationToken).ConfigureAwait(false) : null;
+            ? await ObserveAdmittedAsync(models.ReadMetadataAsync, cancellationToken).ConfigureAwait(false) : null;
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
         return new(installed, new[] { ProviderService.Local, ProviderService.Copilot, ProviderService.Claude, ProviderService.Codex }
@@ -62,10 +62,11 @@ public sealed partial class WindowsOllamaRuntimeResolver : IProviderCapabilityCa
             expected.Catalogue.ValidUntil, () => expected.IsCurrent(time.GetUtcNow()) && admitted(), revoked);
     }
 
-    private async Task<WindowsOllamaModelReceipt?> ObserveAdmittedAsync(CancellationToken token)
+    private async Task<WindowsOllamaModelReceipt?> ObserveAdmittedAsync(
+        Func<CancellationToken, Task<WindowsOllamaModelReceipt?>> read, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var receipt = await models.ReadAsync(token).ConfigureAwait(false);
+        var receipt = await read(token).ConfigureAwait(false);
         if (receipt is null || !receipt.IsCurrent(time.GetUtcNow())
             || await installation.ObserveAsync(token).ConfigureAwait(false) != LocalProviderInstallation.Installed)
         {
@@ -75,7 +76,7 @@ public sealed partial class WindowsOllamaRuntimeResolver : IProviderCapabilityCa
         var current = await observe(receipt.Runtime, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (!current || !receipt.IsCurrent(time.GetUtcNow())
-            || !ReferenceEquals(receipt, await models.ReadAsync(token).ConfigureAwait(false)))
+            || !ReferenceEquals(receipt, await read(token).ConfigureAwait(false)))
         {
             Unavailable(logger, "process-identity-unconfirmed");
             return null;

@@ -61,15 +61,16 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
             if (account is null) { return new(ModelTurnOutcome.Unavailable); }
             using var accountCancellation = CancellationTokenSource.CreateLinkedTokenSource(token, account.Revocation);
             token = accountCancellation.Token;
-            await using var renewal = HostedLeaseRenewal.Start(turnLifetime, () => account.Catalogue.ValidUntil,
+            await using var renewal = HostedLeaseRenewal.Start(turnLifetime, () => account.LeaseExpiresAt,
                 ct => accounts.RenewAsync(account, ct), time, exception => LeaseRenewalFailed(logger, exception.GetType().Name), token);
-            var model = ProviderProfileRules.Resolve(profile, account.Catalogue, time.GetUtcNow());
+            var metadata = account.CaptureMetadata();
+            var model = ProviderProfileRules.Resolve(profile, metadata.Catalogue, time.GetUtcNow());
             if (model?.Selection != provenance.Selection) { return new(ModelTurnOutcome.Unavailable); }
             var inputLimit = model.Context.Single(option => option.Id == profile.Context).InputTokenLimit;
-            if (inputLimit is null || !account.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
+            if (inputLimit is null || !metadata.OutputLimits.TryGetValue(profile.Model, out var modelOutputLimit))
             { return new(ModelTurnOutcome.Unavailable); }
             var outputLimit = TurnOutputLimit(modelOutputLimit, context);
-            inputLimit = TurnInputLimit(account, profile, inputLimit.Value, context);
+            inputLimit = TurnInputLimit(metadata, profile, inputLimit.Value, context);
             var http = create();
             try
             {
@@ -148,10 +149,10 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
     /// the reply size it captured, never above the model's advertised context window; every other turn keeps the
     /// profile's ceiling.
     /// </summary>
-    private static int TurnInputLimit(ClaudeAccount account, ProviderProfileTuple profile, int profileCeiling,
+    private static int TurnInputLimit(ClaudeAccount.MetadataSnapshot metadata, ProviderProfileTuple profile, int profileCeiling,
         ModelContextEnvelope context) =>
         Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context)
-            && account.InputLimits.TryGetValue(profile.Model, out var advertised)
+            && metadata.InputLimits.TryGetValue(profile.Model, out var advertised)
             ? Math.Min(advertised, Math.Max(profileCeiling, ModelToolProtocol.ClaudeConversationRequestInputUtf8BytesFor(
                 ModelToolProtocol.TurnOutputUtf8Bytes(context.Constraints))))
             : profileCeiling;

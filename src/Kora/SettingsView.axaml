@@ -656,6 +656,23 @@
               </Grid>
             </Border>
 
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.enter-submits" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding EnterSubmitsPrompt}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="Enter sends the message" Classes="settings-title" />
+                <StackPanel Grid.Row="1">
+                  <TextBlock Text="Press Enter to send and Shift+Enter to add a new line. Turn this off to use Enter for a new line. Ctrl+Enter still sends."
+                             Classes="settings-description" TextWrapping="Wrap" />
+                </StackPanel>
+                <CheckBox x:Name="EnterSubmitsToggle" Grid.Row="1" Grid.Column="1" Content="Send with Enter"
+                          IsChecked="{Binding EnterSubmitsPrompt, Mode=OneWay}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          controls:SettingApply.OnCommand="{Binding EnableEnterSubmitsCommand}"
+                          controls:SettingApply.OffCommand="{Binding DisableEnterSubmitsCommand}"
+                          AutomationProperties.Name="Enter sends the message" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Enter sends the message"
+                                               ResetCommand="{Binding ResetEnterSubmitsCommand}"
+                                               IsEnabled="{Binding CanChangePromptSubmission}" />
+              </Grid>
+            </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.submission-defaults" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Sending while an answer is running" Classes="settings-title" />
@@ -1858,7 +1875,7 @@
           </StackPanel>
       </controls:SettingsPage>
 
-      <controls:SettingsPage Header="Providers">
+      <controls:SettingsPage x:Name="ProvidersTab" Header="Providers">
           <StackPanel controls:SettingsSearch.Id="settings.providers.default-mode settings.providers.default-service settings.providers.profile settings.providers.model settings.providers.reasoning settings.providers.context" Margin="30,4,30,30" Spacing="16">
             <controls:SettingsSearch.Value>
               <MultiBinding StringFormat="{}{0} {1} {2} {3} {4}">
@@ -2042,12 +2059,11 @@
             </Grid>
             <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} picks the on-device service if Ollama is installed; otherwise no service is chosen. Your saved choice is never replaced automatically.'}"
                        Classes="settings-description" TextWrapping="Wrap" />
-            <ComboBox ItemsSource="{Binding ProviderServiceChoices}" SelectedItem="{Binding SelectedProviderServiceChoice}" Width="300" HorizontalAlignment="Left"
-                      DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
-                      controls:SettingApply.Command="{Binding SaveProviderServiceCommand}"
-                      AutomationProperties.Name="Default AI service" />
-            <TextBlock Text="Choose a service, then a model. The model is saved as your default straight away, with the service's default thinking level and conversation size unless you choose others below. Pinned models stay at the top here and in the chat window."
+            <TextBlock Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="Choose a model to make its service and model your app default together. If it needs a thinking level or conversation size, choose those below before anything is saved. Pinning only changes where a model appears."
                        Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ProviderDefaultPolicyStatus}" Classes="settings-description" TextWrapping="Wrap"
+                       IsVisible="{Binding ProviderDefaultPolicyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="Use Refresh in this setting’s menu to check the service again. It doesn’t download models or run anything. Online model lists need a signed-in account."
                        Classes="settings-description" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ProviderProfileDraftStatus}" Classes="settings-description" TextWrapping="Wrap"
@@ -2058,12 +2074,12 @@
             <Button Content="Review AI service suggestion" Command="{Binding ReviewProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
             <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
             <TextBlock Text="Model" FontWeight="SemiBold" />
-            <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models" MaxWidth="400" HorizontalAlignment="Left"
-                     IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models for the selected service" />
+            <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search all models" MaxWidth="400" HorizontalAlignment="Left"
+                     IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models across all services" />
             <!-- The page scrolls, so the list takes its full height instead of an inner scroll region that cuts rows. -->
-            <controls:ModelPickerList x:Name="ProviderModelPicker" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
+            <controls:ModelPickerList x:Name="ProviderModelPicker" SettingsPresentation="True" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
                 IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
-                AutomationProperties.Name="Models for the selected service" />
+                AutomationProperties.Name="Models across all services" />
             <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
                        IsVisible="{Binding ProviderModelPinStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="Thinking level" FontWeight="SemiBold" IsVisible="{Binding SelectedProviderProfileModel, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -2078,7 +2094,6 @@
                        IsVisible="{Binding ProviderContextLimitText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Text="These are defaults for the whole app. Changing them doesn’t sign in, send data or download a model."
                        Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
             <Button Content="Review pending service change" Click="OnReviewHandoffClicked"
                     AutomationProperties.Name="Review pending AI service change" />
             <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Available only when {0} has a service change ready for your review. Opening the review does not send data or run a request.'}"

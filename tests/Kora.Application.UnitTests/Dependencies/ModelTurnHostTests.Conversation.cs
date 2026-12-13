@@ -264,12 +264,15 @@ public sealed partial class ModelTurnHostTests
 
         internal SessionConversationService ConversationService(Kora.Application.Dependencies.IModelTurnAdmission host,
             bool enabledLogger = true, Kora.Application.Dependencies.IModelTurnExecution? execution = null, bool cancellationAuditAvailable = true,
-            ICopilotConversationToolAdmission? copilotToolAdmission = null, IHostInteractionStore? interactions = null)
+            ICopilotConversationToolAdmission? copilotToolAdmission = null, IHostInteractionStore? interactions = null,
+            SessionInstructionScopeBroker? instructionScopes = null,
+            Kora.Application.Tools.ConversationMetadataTool? metadataTool = null)
         {
             var workspace = new SessionWorkspaceService(this, new(this), this, NullLogger<SessionWorkspaceService>.Instance);
             return new(this, this, workspace, this, host, Time, enabledLogger ? this : NullLogger<SessionConversationService>.Instance,
                 execution, cancellationAuditAvailable ? CancelAudit : null, interactions: interactions,
-                copilotToolAdmission: copilotToolAdmission);
+                copilotToolAdmission: copilotToolAdmission, sessionInstructionScopes: instructionScopes,
+                metadataTool: metadataTool);
         }
         public ValueTask<ConversationDraftSnapshot> ReadConversationDraftAsync(HostId<SessionIdentity> session, CancellationToken token) =>
             ValueTask.FromResult(new ConversationDraftSnapshot(Session, conversationDraft ?? new(session, 0, null)));
@@ -290,7 +293,10 @@ public sealed partial class ModelTurnHostTests
             admitted().Should().BeTrue();
             Request = request;
             var task = new HostTaskRecord(request, new(1), HostTaskState.IntentRecorded);
-            var message = new ConversationMessage(request, generation, HistoryMessages.Values.Select(item => item.Sequence).DefaultIfEmpty().Max() + 1,
+            var sequence = NativeRetrySupported
+                ? PendingRecords.Values.Select(item => item.Message.Sequence).DefaultIfEmpty().Max() + 1
+                : HistoryMessages.Values.Select(item => item.Sequence).DefaultIfEmpty().Max() + 1;
+            var message = new ConversationMessage(request, generation, sequence,
                 1, Time.Now, body, null, null);
             Task = new(task, Session.Generation, "host", true, null);
             Retained = message;

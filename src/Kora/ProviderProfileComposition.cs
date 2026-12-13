@@ -14,7 +14,10 @@ internal static class ProviderProfileComposition
 {
     internal static void Configure(IServiceCollection services)
     {
-        services.AddSingleton<ProviderProfileConfigurationService>();
+        services.AddSingleton(provider => new ProviderProfileConfigurationService(provider.GetRequiredService<IProviderProfilePreferences>(),
+            provider.GetRequiredService<IProviderCapabilityCatalogue>(), provider.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),
+            provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>(), provider.GetRequiredService<TimeProvider>(),
+            (previous, catalogue) => provider.GetRequiredService<WindowsOllamaModelSource>().UpgradeLegacyThinking(previous, catalogue)));
         services.AddSingleton<SessionProviderProfileConfigurationService>();
         services.AddSingleton<ISessionProviderProfileStore>(provider => provider.GetRequiredService<WindowsSqliteHostInteractionStore>());
         services.AddSingleton<IProviderCredentialStore, WindowsCredentialManagerStore>();
@@ -39,7 +42,11 @@ internal static class ProviderProfileComposition
         services.AddSingleton<ClaudeModelProviderFactory>();
         services.AddSingleton<HostedModelProviderFactory>();
         services.AddSingleton<CopilotProviderCatalogue>();
-        services.AddSingleton<IProviderCapabilityCatalogue, HostedProviderCatalogue>();
+        services.AddSingleton<HostedProviderCatalogue>();
+        services.AddSingleton(provider => new ProviderCatalogueRefreshService(provider.GetRequiredService<HostedProviderCatalogue>(),
+            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ProviderCatalogueRefreshService>>()));
+        services.AddSingleton<IProviderCapabilityCatalogue>(provider => provider.GetRequiredService<ProviderCatalogueRefreshService>());
+        services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(provider => provider.GetRequiredService<ProviderCatalogueRefreshService>());
         services.AddSingleton<CopilotModelProviderFactory>();
         services.AddSingleton<OllamaModelProviderFactory>();
         services.AddSingleton<ILocalProviderInstallationObservation, WindowsOllamaInstallationObservation>();

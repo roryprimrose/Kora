@@ -4,6 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Automation;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -12,6 +16,10 @@ using Kora.Application.Configuration;
 using Kora.Application.Voice;
 using Kora.Core.Communication;
 using Kora.Core.Voice;
+using Kora.Core.Providers;
+using Kora.Core.Dependencies;
+using Kora.Core.Hosting;
+using Kora.Application.Hosting;
 using Kora.Controls;
 using Kora.Windows.Storage;
 
@@ -22,6 +30,135 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SettingsChoiceLoadingTests
 {
+    [Fact]
+    public async Task ActualSettingsModelRowsSwitchProvidersAfterPinningAndCachePublicationWithoutIncidentalDefaultWrites()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await using var admission = new AudioControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var preferences = new BrowserPreferences();
+            var source = new BrowserCatalogue(f.Time);
+            await using var cache = new ProviderCatalogueRefreshService(source, f.Time, NullLogger<ProviderCatalogueRefreshService>.Instance);
+            cache.BindAdmission(static () => new(true, new(true, true)), static _ => true);
+            var configuration = new ProviderProfileConfigurationService(preferences, cache, admission, f.Audit, f.Time);
+            await f.InitializeAsync(null, providerProfileConfiguration: configuration);
+            f.Main.LocalModelsEnabled = true;
+            f.Main.HostedModelsEnabled = true;
+            await f.Main.PreferenceUpdate;
+            f.Main.BindPinnedModels(new(new LocalPinnedModelPreferences(f), NullLogger<PinnedModelService>.Instance));
+            f.Main.BindProviderCatalogueLifecycle(cache);
+            await cache.StartAsync(f.Token);
+            (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+            var calls = source.Calls;
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                window.Activate();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                window.View.ShowFilter("settings.providers");
+                await window.View.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                source.Calls.Should().Be(calls, "opening Settings reads the cache, not the provider");
+                preferences.Writes.Should().Be(0);
+                preferences.Value!.Service.Should().Be(ProviderService.Unset);
+                window.FindControl<ComboBox>("ProviderServiceSelector").Should().BeNull();
+                var picker = window.FindControl<ModelPickerList>("ProviderModelPicker")!;
+                Button Row(ProviderService service) => picker.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("model-row")
+                    && button.DataContext is Kora.Application.Presentation.ChatModelRow row && row.Service == service);
+                var writes = 0;
+                foreach (var service in new[] { ProviderService.Copilot, ProviderService.Local, ProviderService.Copilot, ProviderService.Local })
+                {
+                    var matchingPins = picker.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Where(button =>
+                        button.IsEffectivelyVisible && button.Classes.Contains("model-pin")
+                        && button.DataContext is Kora.Application.Presentation.ChatModelRow row && row.Service == service).ToArray();
+                    matchingPins.Should().ContainSingle("service " + service + ", writes " + writes + ", groups "
+                        + string.Join("; ", f.Main.ProviderModelGroups.Select(group => group.Title + ": " + group.Rows.Count + " " + group.Status))
+                        + ", execution " + f.Main.CanObserveChatModelExecution + "/" + f.Main.LocalModelsEnabled + "/" + f.Main.HostedModelsEnabled
+                        + ", cache " + string.Join("; ", cache.Get().Observation.Catalogues.Select(item => item.Service + ":" + item.Status))
+                        + ", status " + f.Main.ProviderProfileConfigurationStatus);
+                    var pin = matchingPins.Single();
+                    pin.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Primitives.ToggleButton.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    preferences.Writes.Should().Be(writes);
+                    source.Revision++;
+                    await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                        () => cache.RefreshAsync(service, static () => true, f.Token));
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    preferences.Writes.Should().Be(writes, "cache publication and pin rebinding cannot apply a setting");
+                    var row = Row(service);
+                    row.Focus().Should().BeTrue();
+                    window.KeyPress(Key.Space, Avalonia.Input.RawInputModifiers.None, PhysicalKey.Space, " ");
+                    window.KeyRelease(Key.Space, Avalonia.Input.RawInputModifiers.None, PhysicalKey.Space, " ");
+                    await window.View.ProviderModelOperation;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    preferences.Writes.Should().Be(++writes, f.Main.ProviderProfileDraftStatus + " / " + f.Main.ResponseTitle + " / " + f.Main.ResponseBody);
+                    preferences.Value.Service.Should().Be(service);
+                    preferences.Value.For(service)!.ModelBinding.Should().Be(Kora.Testing.TestModelBindings.For("same-model"));
+                    (f.Main.LocalModelsEnabled, f.Main.HostedModelsEnabled).Should().Be((true, true));
+                }
+                f.Main.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Status.Should().Contain("Sign in under Accounts");
+                f.Main.ProviderModelGroups.Single(group => group.Service == ProviderService.Codex).Status.Should().Contain("Not supported");
+                f.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(row =>
+                    row.Service == ProviderService.Local || row.Service == ProviderService.Copilot);
+                source.ClaudeSignedIn = true;
+                await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                    () => cache.RefreshAsync(ProviderService.Claude, static () => true, f.Token));
+                Dispatcher.UIThread.RunJobs();
+                f.Main.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Rows.Should()
+                    .ContainSingle().Which.Enabled.Should().BeTrue("the account owner's newly published current metadata enables the row");
+                preferences.Writes.Should().Be(writes, "sign-in metadata never selects the service");
+                f.Main.ProviderServiceChoices.Should().HaveCount(5, "canonical service/reset and typed routes remain available internally");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private sealed class BrowserPreferences : IProviderProfilePreferences
+    {
+        public ProviderProfilePreferences? Value { get; private set; } = new(ProviderService.Unset, []);
+        public int Writes { get; private set; }
+        public ProviderProfilePreferences? Load() => Value;
+        public ProviderProfilePreferences? ReadBack() => Value;
+        public void BeginWrite() { }
+        public void Save(ProviderProfilePreferences preferences) { Value = preferences; Writes++; }
+        public void ConfirmWrite() { }
+    }
+
+    private sealed class BrowserCatalogue(TimeProvider time) : IProviderCapabilityRefresh
+    {
+        internal int Calls { get; private set; }
+        internal long Revision { get; set; } = 1;
+        internal bool ClaudeSignedIn { get; set; }
+        public Task<ProviderCatalogueObservation> RefreshAsync(ProviderService service, Func<bool> admitted, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            admitted().Should().BeTrue();
+            Calls++;
+            var now = time.GetUtcNow();
+            return Task.FromResult(new ProviderCatalogueObservation(LocalProviderInstallation.Installed,
+                Enum.GetValues<ProviderService>().Where(item => item != ProviderService.Unset).Select(item =>
+                {
+                    var status = item is ProviderService.Local or ProviderService.Copilot || item == ProviderService.Claude && ClaudeSignedIn ? ProviderCatalogueStatus.Current
+                        : item == ProviderService.Claude ? ProviderCatalogueStatus.AuthenticationRequired : ProviderCatalogueStatus.Unavailable;
+                    var selection = ModelProviderSelection.OllamaCandidate with
+                    { Provider = item switch { ProviderService.Local => ModelProviderIdentity.Ollama, ProviderService.Claude => ModelProviderIdentity.Claude,
+                        _ => ModelProviderIdentity.Copilot }, Revision = new(Revision) };
+                    return new ProviderCapabilityCatalogue(item, status, status == ProviderCatalogueStatus.Current ? new("account") : null,
+                        new(Revision), now.AddMinutes(-1), now.AddMinutes(10), status != ProviderCatalogueStatus.Current ? [] :
+                        [new(new("same-model"), "Same model name", selection, [new(new("effort"), "Provider managed", true)],
+                            [new(new("context"), "Provider managed", true)], Kora.Testing.TestModelBindings.For("same-model"))]);
+                }).ToArray()));
+        }
+    }
+
     [Fact]
     public async Task Showing_settings_loads_caption_choices_and_shows_saved_mode_and_placement()
     {

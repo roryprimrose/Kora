@@ -29,6 +29,8 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
             saved.Desired.Context.Should().BeNull();
             saved.Held.Should().BeFalse();
             saved.Revision.Should().Be(1);
+            source.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.AllowEligibleHistory);
+            saved.HostedProcessing.Should().Be(expected.HostedProcessing);
         }
         (await f.Store.ReadProviderProfile(source.Session.SessionId, f.Token)).Should().BeEquivalentTo(source);
         f.Count("host_tasks").Should().Be(sourceTasks + 1);
@@ -125,7 +127,9 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
         using (var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request))
         {
             await f.Store.RecordControlIntentAsync(f.Request, f.Token);
-            source = await f.Store.CommitProviderProfile(f.Request, initial, new(model: tuple.Model, binding: tuple), static () => true, f.Token);
+            source = await f.Store.CommitProviderProfile(f.Request, initial,
+                new SessionProviderProfileUpdate(new(model: tuple.Model, binding: tuple),
+                    SessionHostedProcessingAuthorization.AllowEligibleHistory), static () => true, null, f.Token);
         }
         f.Request = InteractionStorageFixture.NewRequest();
         await f.AdmitAsync(newSession: true);

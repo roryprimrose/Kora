@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using AwesomeAssertions;
 using Kora.Core.Diagnostics;
 using Kora.Windows.IntegrationTests.Audio;
@@ -8,6 +10,148 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed partial class WindowsSqliteEvidenceSinkTests
 {
+    [WindowsFact]
+    public void Segmented_readmission_collects_identities_in_each_original_read_only_validation()
+    {
+        using var paths = new OwnedStorageFixture();
+        var first = Bootstrap() with { EvidenceId = new(Guid.Parse("00000000-0000-0000-0000-000000000001")) };
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(first);
+        using (var seed = SmallSegmentStore(paths))
+        {
+            seed.Initialize();
+            seed.WriteDiagnostic(first with
+            {
+                EvidenceId = new(Guid.Parse("00000000-0000-0000-0000-000000000002")),
+            });
+        }
+
+        for (var admission = 0; admission < 2; admission++)
+        {
+            using var store = SmallSegmentStore(paths);
+            store.Initialize();
+            var counts = store.ReadSegments(set => set.Segments
+                .Select(segment => segment.Sink.PersistedReadOnlyValidationCount).ToArray(),
+                TestContext.Current.CancellationToken);
+            counts.Should().HaveCount(3).And.OnlyContain(count => count == 1,
+                "each segment collects identities on its original validated read; active writer admission is separate");
+            store.Initialize();
+            store.ReadSegments(set => set.Segments.Select(segment => segment.Sink.PersistedReadOnlyValidationCount),
+                TestContext.Current.CancellationToken).Should().Equal(counts);
+        }
+    }
+
+    [WindowsFact]
+    public void Fused_admission_rejects_duplicate_identities_across_segments_and_releases_all_pins()
+    {
+        using var paths = new OwnedStorageFixture();
+        var seed = Bootstrap();
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(seed);
+        using (var store = SmallSegmentStore(paths)) { store.Initialize(); }
+        var children = new AdmissionChildPaths(Path.Combine(paths.LocalRoot,
+            WindowsSegmentedEvidenceSink.PartitionName, "Artifacts"), paths.RoamingRoot);
+        var active = new WindowsSqliteEvidenceSink(children, "segment-000000",
+            null, null, null, null, null, maximumPages: 256);
+        active.WriteDiagnostic(seed);
+        var before = SnapshotRecoveryFiles(paths);
+
+        using (var store = SmallSegmentStore(paths))
+        {
+            var initialize = () => store.Initialize();
+            initialize.Should().Throw<InvalidDataException>().WithMessage("*ambiguous across registered segments*");
+            initialize.Should().Throw<IOException>();
+            var write = () => store.WriteDiagnostic(Bootstrap());
+            write.Should().Throw<IOException>();
+        }
+
+        AssertRecoveryFilesUnchanged(before, paths);
+        foreach (var path in before.Keys)
+        {
+            using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+    }
+
+    [WindowsFact]
+    public void Fused_admission_rejects_duplicate_identities_across_tables_before_cutover()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = Listen();
+        using var host = HostActivity.BeginRoot(Request(), HostActivityLayer.Application, HostOperation.Request);
+        var diagnostic = Diagnostic(host);
+        var sink = new WindowsSqliteEvidenceSink(paths);
+        sink.WriteDiagnostic(diagnostic);
+        var now = DateTimeOffset.UtcNow;
+        sink.WriteActivity(new(diagnostic.EvidenceId, TraceSnapshot.Capture(host.Activity)!, host.Request,
+            now, now, HostOperationOutcome.Completed, []));
+        var before = SnapshotRecoveryFiles(paths);
+
+        using (var store = SmallSegmentStore(paths))
+        {
+            var initialize = () => store.Initialize();
+            initialize.Should().Throw<InvalidDataException>().WithMessage("*ambiguous across record types*");
+            initialize.Should().Throw<IOException>().WithMessage("*previously failed*");
+        }
+
+        AssertRecoveryFilesUnchanged(before, paths);
+        Directory.Exists(Path.Combine(paths.LocalRoot, WindowsSegmentedEvidenceSink.PartitionName)).Should().BeFalse();
+        using var writer = new FileStream(DatabasePath(paths), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fused_identity_visitor_failure_or_cancellation_releases_the_original_connection_and_lease(bool cancel)
+    {
+        using var paths = new OwnedStorageFixture();
+        var sink = new WindowsSqliteEvidenceSink(paths);
+        sink.WriteDiagnostic(Bootstrap());
+        var before = SnapshotRecoveryFiles(paths);
+        using var cancellation = new CancellationTokenSource();
+        var leasePath = Path.Combine(Path.GetDirectoryName(DatabasePath(paths))!, "operation.lock");
+        var failure = new IOException("Synthetic identity visitor failure.");
+        var collect = () => sink.ReadSegmentState(initialAdmission: true, _ =>
+        {
+            var competing = () =>
+            {
+                using var lease = new FileStream(leasePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            };
+            competing.Should().Throw<IOException>();
+            if (cancel) { cancellation.Cancel(); }
+            else { throw failure; }
+        }, cancellation.Token);
+
+        if (cancel)
+        {
+            collect.Should().Throw<OperationCanceledException>().Which.CancellationToken.Should().Be(cancellation.Token);
+        }
+        else { collect.Should().Throw<IOException>().Which.Should().BeSameAs(failure); }
+        AssertRecoveryFilesUnchanged(before, paths);
+        foreach (var path in before.Keys)
+        {
+            using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+    }
+
+    [WindowsFact]
+    public void Fused_identity_collection_rechecks_file_permissions_after_the_visitor()
+    {
+        using var paths = new OwnedStorageFixture();
+        var sink = new WindowsSqliteEvidenceSink(paths);
+        sink.WriteDiagnostic(Bootstrap());
+        var before = File.ReadAllBytes(DatabasePath(paths));
+        var file = new FileInfo(DatabasePath(paths));
+        var collect = () => sink.ReadSegmentState(initialAdmission: true, _ =>
+        {
+            var acl = file.GetAccessControl();
+            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                FileSystemRights.Read, AccessControlType.Allow));
+            file.SetAccessControl(acl);
+        }, TestContext.Current.CancellationToken);
+
+        collect.Should().Throw<UnauthorizedAccessException>();
+        File.ReadAllBytes(DatabasePath(paths)).Should().Equal(before);
+        using var writer = new FileStream(DatabasePath(paths), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
     [WindowsFact]
     public void Segmented_legacy_cutover_and_readmission_use_initial_integrity_budget_not_query_budget()
     {
@@ -199,4 +343,11 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
 
     private static WindowsSegmentedEvidenceSink AdmissionStore(OwnedStorageFixture paths, TimeProvider clock) =>
         new(paths, null, null, null, null, maximumPages: 256, rotationPages: 128, integrityTimeProvider: clock);
+
+    private sealed class AdmissionChildPaths(string localRoot, string roamingRoot)
+        : Kora.Core.Dependencies.IApplicationDataPaths
+    {
+        public string LocalRoot { get; } = localRoot;
+        public string RoamingRoot { get; } = roamingRoot;
+    }
 }

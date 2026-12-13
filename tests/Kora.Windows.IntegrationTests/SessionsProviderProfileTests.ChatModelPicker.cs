@@ -14,6 +14,83 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsProviderProfileTests
 {
+    [Fact]
+    public async Task Reopened_native_model_menus_read_cached_rows_without_fetch_or_checking_flash()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+        var prefs = new LocalProviderProfilePreferences(f.Paths);
+        prefs.Save(new(ProviderService.Local,
+            [new(ProviderService.Local, new("account"), new(1), new("model"), new("effort"), new("window"))]));
+        var appBytes = prefs.Load()!.Serialize();
+        var source = new CachedPickerSource(new Catalogue(f.Time));
+        await using var cache = new ProviderCatalogueRefreshService(source, f.Time, NullLogger<ProviderCatalogueRefreshService>.Instance);
+        cache.BindAdmission(static () => new(true, new(true, false)), static _ => true);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.Changed += (_, _) => { if (cache.Get().Generation == 1) { ready.TrySetResult(); } };
+        await cache.StartAsync(f.Token);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+        var app = new ProviderProfileConfigurationService(prefs, cache, admission, new Audit(), f.Time);
+        var profiles = new SessionProviderProfileConfigurationService(workspace, f.Store, prefs, cache, f.Time,
+            NullLogger<SessionProviderProfileConfigurationService>.Instance, app);
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+        try
+        {
+            await viewer.RefreshAsync();
+            await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == f.Request.SessionId));
+            await viewer.OpenChatModelsAsync();
+            var label = viewer.ModelChipLabel;
+            var rows = viewer.ChatModelGroups.SelectMany(group => group.Rows).Select(row => row.Label).ToArray();
+            viewer.CloseChatModels();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            source.Before = () => { entered.TrySetResult(); return release.Task; };
+            using var root = Kora.Core.Diagnostics.HostActivity.BeginRoot(Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.LocalUi),
+                Kora.Core.Diagnostics.HostActivityLayer.Desktop, Kora.Core.Diagnostics.HostOperation.Request);
+            var refreshing = cache.RefreshAsync(ProviderService.Local, static () => true, f.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+            try
+            {
+                for (var opening = 0; opening < 3; opening++)
+                {
+                    access.ControlRevision++;
+                    await viewer.OpenChatModelsAsync();
+                    viewer.ModelChipLabel.Should().Be(label);
+                    viewer.ChatModelGroups.SelectMany(group => group.Rows).Select(row => row.Label).Should().Equal(rows);
+                    source.Calls.Should().Be(2);
+                    viewer.CloseChatModels();
+                }
+            }
+            finally { release.SetResult(); await refreshing; }
+            await viewer.OpenChatModelsAsync();
+            await viewer.ApplyChatModelAsync(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Local)
+                .Rows.Single(row => string.Equals(row.Model?.Id.Value, "model-next", StringComparison.Ordinal)));
+            (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Desired.Model!.Value.Should().Be("model-next");
+            prefs.Load()!.Serialize().Should().Be(appBytes);
+            source.Calls.Should().Be(2);
+        }
+        finally { viewer.Close(); }
+    }
+
+    private sealed class CachedPickerSource(IProviderCapabilityCatalogue catalogue) : IProviderCapabilityRefresh
+    {
+        internal Func<Task>? Before { get; set; }
+        internal int Calls { get; private set; }
+        public async Task<ProviderCatalogueObservation> RefreshAsync(ProviderService service, Func<bool> admitted, CancellationToken token)
+        {
+            Calls++;
+            if (Before is { } before) { await before(); }
+            return await catalogue.ObserveAsync(token);
+        }
+    }
+
     [Theory]
     [InlineData("composer")]
     [InlineData("session")]
@@ -114,14 +191,14 @@ public sealed partial class SessionsProviderProfileTests
 
         viewer.ComposerBody = "Keep this message";
         await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
-        viewer.ConversationStatus.Should().Be("No AI model is on or available for this session, so I couldn't answer your message. "
-            + "Open Settings > Models to turn one on or check its setup. Your message is still here.");
+        viewer.ConversationStatus.Should().Be("I couldn't answer because no AI service is selected. "
+            + "Choose a service in Settings, Providers. Nothing was sent. Your message is still here.");
         viewer.ComposerBody.Should().Be("Keep this message");
         viewer.ConversationStatusFeedback.Should().NotBeNull();
         var feedback = viewer.ConversationStatusFeedback!;
         feedback.IsCurrent.Should().BeTrue();
         feedback.Actions.Should().ContainSingle().Which.Should().Be(new Kora.Application.ViewModels.ResponseAction(
-            Kora.Application.ViewModels.ResponseActionKind.OpenSettings, "Open Settings > Models", "settings.models"));
+            Kora.Application.ViewModels.ResponseActionKind.OpenSettings, "Open Providers", "settings.providers"));
         viewer.ComposerBody = "Changed message";
         feedback.IsCurrent.Should().BeFalse();
 
@@ -148,6 +225,72 @@ public sealed partial class SessionsProviderProfileTests
         viewer.ChatModelStatus.Should().Be("That choice isn't available because Claude isn't available to me yet. Choose another service.");
         (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(picked.Revision);
         prefs.Load()!.Serialize().Should().Be(appBytes);
+    }
+
+    [Fact]
+    public async Task SignedInCopilotWithoutASavedModelNamesTheMissingChoiceAndAllowsAnExplicitPick()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+        var prefs = new LocalProviderProfilePreferences(f.Paths);
+        prefs.Save(new(ProviderService.Copilot, []));
+        var catalogue = new CopilotChatCatalogue(f.Time);
+        var app = new ProviderProfileConfigurationService(prefs, catalogue, admission, new Audit(), f.Time);
+        var profiles = new SessionProviderProfileConfigurationService(workspace, f.Store, prefs, catalogue, f.Time,
+            NullLogger<SessionProviderProfileConfigurationService>.Instance, app);
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+        await viewer.RefreshAsync();
+        await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == f.Request.SessionId));
+        var saved = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
+        var appBytes = prefs.Load()!.Serialize();
+        viewer.ComposerBody = "Keep this message";
+
+        await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
+
+        viewer.ConversationStatus.Should().Be("I couldn't answer because no default GitHub Copilot model is saved. "
+            + "Choose a GitHub Copilot model in Settings, Providers. Say 'what Copilot models are available' to hear them. "
+            + "Nothing was sent. Your message is still here.");
+        viewer.ConversationStatusFeedback!.Actions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.providers");
+        viewer.ComposerBody.Should().Be("Keep this message");
+        viewer.ConversationMessages.Should().BeEmpty();
+        (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Revision.Should().Be(saved.Revision);
+
+        var observations = catalogue.Observations;
+        await viewer.OpenChatModelsAsync();
+        catalogue.Observations.Should().BeGreaterThan(observations);
+        var copilot = viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Copilot);
+        var row = copilot.Rows.Single(item => item.Model is not null);
+        row.Enabled.Should().BeTrue();
+        await viewer.ApplyChatModelAsync(row);
+
+        viewer.ModelChipLabel.Should().Contain("Copilot").And.Contain("Synthetic Copilot model");
+        (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Desired.Service.Should().Be(ProviderService.Copilot);
+        prefs.Load()!.Serialize().Should().Be(appBytes);
+        viewer.ComposerBody.Should().Be("Keep this message");
+        viewer.Close();
+    }
+
+    internal sealed class CopilotChatCatalogue(TimeProvider time) : IProviderCapabilityCatalogue
+    {
+        internal int Observations { get; private set; }
+        public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
+        {
+            Observations++;
+            var baseline = await new Catalogue(time).ObserveAsync(cancellationToken);
+            return new(baseline.Installation, baseline.Catalogues.Select(current => current.Service != ProviderService.Copilot ? current
+                : new ProviderCapabilityCatalogue(ProviderService.Copilot, ProviderCatalogueStatus.Current, new("account"),
+                    new(1), time.GetUtcNow().AddMinutes(-1), time.GetUtcNow().AddHours(1),
+                    [new(new("copilot-model"), "Synthetic Copilot model", Kora.Core.Dependencies.ModelProviderSelection.CopilotCandidate,
+                        [new(new("effort"), "Provider default", true)], [new(new("window"), "Provider default", true)],
+                        Kora.Testing.TestModelBindings.For("copilot-model"))])).ToArray());
+        }
     }
 
     [Fact]
@@ -256,11 +399,22 @@ public sealed partial class SessionsProviderProfileTests
 
         viewer.ChatModelStatus.Should().StartWith("That choice isn't available because this session uses on-device models only.");
         (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(before.Revision);
+
+        new LocalProviderProfilePreferences(f.Paths).Save(new(ProviderService.Claude, []));
+        viewer.ComposerBody = "Keep this message";
+        await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
+        viewer.ConversationStatus.Should().StartWith("I couldn't answer because this session uses on-device models only. ")
+            .And.EndWith("Nothing was sent. Your message is still here.");
+        viewer.ConversationStatusFeedback!.Actions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.providers");
+        viewer.ComposerBody.Should().Be("Keep this message");
+        viewer.ConversationMessages.Should().BeEmpty();
+        (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(before.Revision);
         viewer.Close();
     }
 
     private sealed class OnDeviceOnlyModes : ISessionProviderModeSource
     {
+        public bool CanAuthorizeHostedProcessing(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session) => false;
         public Kora.Core.Dependencies.ModelProviderMode Observe(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session) =>
             Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
     }

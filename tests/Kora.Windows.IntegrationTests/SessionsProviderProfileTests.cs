@@ -105,7 +105,9 @@ public sealed partial class SessionsProviderProfileTests
         {
             command.CommandText = "SELECT payload FROM session_provider_profile WHERE session_id=$session;";
             command.Parameters.AddWithValue("$session", session.Value.ToString("D"));
-            ((string)command.ExecuteScalar()!).Should().Be(expected.Serialize());
+            var stored = SessionProviderProfileUpdate.Parse((string)command.ExecuteScalar()!);
+            stored.Desired.Serialize().Should().Be(expected.Serialize());
+            stored.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.ExistingSessionMode);
         }
         using (var connection = f.OpenRaw())
         using (var command = connection.CreateCommand())

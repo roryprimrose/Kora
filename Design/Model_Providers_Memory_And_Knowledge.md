@@ -211,11 +211,68 @@ be raised by selecting a larger provider context.
 Catalogue refresh occurs on sign-in/account change, explicit refresh,
 adapter/runtime update, provider expiry guidance, and an availability rejection
 that indicates catalogue drift. Refresh is read-only: it never silently changes
-a saved selection. A missing, retired, no-longer-entitled, stale, partially
-described, or internally inconsistent choice is **Unavailable**. Kora shows the
-saved and effective states and requires a new explicit selection; it does not
+a saved selection. A previously chosen model that is missing, retired,
+no-longer-entitled, stale, partially described, or internally inconsistent is
+**Unavailable**. Kora shows the saved and effective states and requires a new
+explicit selection; it does not
 substitute a nearby model, reasoning level, context size, service, or local
 provider.
+
+Providers and session model menus read one shared process-local metadata snapshot.
+Opening a page or menu never fetches models, starts a refresh or joins background
+catalogue work. Initial loading runs asynchronously independently of the menus;
+the host-owned `IHostedService` then refreshes eligible services every 15 minutes
+with `PeriodicTimer` and `TimeProvider`. The desktop explicitly starts it after
+ownership is bound and stops it before service disposal; registration alone is
+not startup. There is no persisted cache or interval setting.
+
+Private ownership, unlocked presentation and confirmed model off switches gate
+background reads. Account/sign-in/out, rejection and eligibility changes promptly
+invalidate or revalidate the affected metadata. Held initial loading resumes on
+eligible host events, without waiting for a timer or menu. Refresh uses only
+existing approved credentials and metadata endpoints, never sign-in prompts,
+ambient credentials, inference, downloads or model-choice writes.
+
+Rows and current choices remain visible during refresh. Complete results publish
+atomically, without changing preference revisions. A transient failure keeps an
+unchanged, still-valid account-bound list selectable and displays the failed
+refresh; it never extends its deadline or claims fresh success. Expired, revoked
+or disabled metadata cannot supply selection authority. Historical rows are
+display-only and private closure clears them. Manual Refresh joins the same
+serialized owner rather than creating competing discovery.
+
+When an actual current chat composer becomes visible and usable, it reads cached models
+asynchronously without delaying window presentation. If neither its session nor
+its selected application service has a model choice, it saves an eligible initial
+choice for that session only through the audited native session writer. It first
+uses an allowed saved service default; otherwise it uses the first eligible exact
+model ID in ordinal order, with advertised default options or deterministic exact
+options. An unset service considers Local, Copilot, Claude and Codex in that order;
+an existing selected service is retained. Model off switches and the session's
+on-device-only policy still apply. Existing valid or unavailable explicit choices
+are never replaced, and application defaults are never rewritten. Selection
+doesn't send a request. Hide, privacy, session, account/catalogue or permission
+changes invalidate in-flight selection; Send joins the current check before using
+the same authoritative session choice.
+
+The native scheduler and its runner share passive-observation admission: a held
+or unconfirmed attempt does not consume the visible chat's preparation. Readiness
+is published after the owned work has quiesced, rather than inferred from a task
+that is still completing its notifications. Current visible chats react to
+confirmed model-setting changes, published metadata and released admission without
+a picker, focus change or expansion; hidden chats do not inspect or choose models.
+Send joins the current native preparation; picker opening does not. The catalogue
+timer does not schedule native choice writes. Native picks obtain fresh exact-session
+admission on the actual gesture, not by retaining authority from a closed menu.
+
+Application transition preparation reversibly pauses and joins catalogue work
+before account-quiescence checks. Refused/cancelled exit or restart and abandoned
+handoff resume the same worker. Only final host shutdown cancels and joins both
+timer and I/O permanently. Harmless metadata publication retains captured account
+leases and original turn provenance; per-send validation compares the captured
+model semantics with current account-bound metadata. Account/runtime loss,
+incompatible model changes and lease expiry still fail closed. Metadata is never
+authentication, permission, egress or session authority.
 
 ### Application defaults and per-service selections
 
@@ -248,6 +305,17 @@ are never settings values.
 
 [Settings > Providers](../src/Kora/SettingsWindow.axaml) and [exact typed/current-name activated commands](../src/Kora.Application/Configuration/ProviderProfileCommand.cs) use [one audited workflow](../src/Kora.Application/Configuration/ProviderProfileConfigurationService.cs).
 They expose discovery/status, explicit desired-service selection, complete exact tuple save, app-service reset and selected-service tuple reset.
+
+The native Settings browser lists all cached services with one global pinned
+section and independently collapsible service sections. It has no service
+filter or interactive Unset row. Model activation saves the service and
+complete tuple atomically through this same writer, after required options
+are chosen. Its captured display snapshot is provenance, not authority:
+current account, model binding, lease, original source, host and saved-state
+checks still govern the commit. Unrelated catalogue revision churn does not
+invalidate an otherwise unchanged model-bound choice. Browsing and metadata
+publication never save, clear or replace a preference. Exact typed service,
+field, reset and separately reviewed suggestion routes keep their semantics.
 
 Individual app field edits use the same current saved complete tuple, host-issued preview and audited writer, not a sparse preference or second authority. Exact typed/current-name activated setters bind the ID/account/catalogue; separate `confirm settings.providers.profile <host-issued-id>` or native confirmation saves the reviewed whole tuple. Cancel writes nothing; no field-only reset exists.
 
@@ -504,10 +572,9 @@ confirmation step is removed, and only for this native route.
   field explicit. The **App default** row sets service and clears dependents;
   **Use app defaults for this session** clears all four fields.
 - **Scope.** Session only. The picker never writes app defaults, never creates a
-  request-only choice and never changes `settings.providers.default-mode`. Hosted rows in
-  a session restricted to on-device processing are disabled with that reason and
-  name the existing mode control as recovery (see
-  [on-device-only chats](#on-device-only-sessions)).
+  request-only choice and never changes `settings.providers.default-mode`.
+  Expanding a seeded session's processing requires the inline exact model/history
+  review below; unknown mode and independent host restrictions remain blocked.
 - **Timing.** Admitted or running turns keep their captured profile; the pick
   affects the next admission. The chip shows the saved policy for the next turn,
   and each response keeps its own provenance.
@@ -628,16 +695,20 @@ turn admission already refused hosted dispatch.
   reports the session's seeded session policy mode, otherwise the device mode its
   next turn would be seeded with. The
   [conversation host](../src/Kora.Application/Dependencies/ModelTurnHost.ConversationRoute.cs)
-  supplies it. `LocalOnly` and an unconfirmed mode (`Unknown`) restrict the session
+  supplies it, combining the stored processing decision with the unchanged live
+  policy anchor. Only a confirmed seeded default may be lifted. Without that
+  explicit decision, `LocalOnly` and an unconfirmed mode (`Unknown`) restrict the session
   to on-device models; `LocalFirst` and `HostedPreferred` do not. This is
   presentation only and grants nothing.
 - **One verdict.** Inspection records the restriction on the session draft and
   reports an online effective service as the typed `OnDeviceOnly` reason, ahead
   of that service's own state. The picker, chip, "Which model is this session
   using?", the pick rules, the MS3 phrases and the MS5 session tools all use it.
-- **Picker.** Online groups stay listed. Their rows and **App default** row are
-  disabled, marked **Unavailable**, carry the reason in their accessible name
-  and offer no detail view. Pins still work because pins select nothing. An
+- **Picker.** Online groups stay listed. A deliberate available online choice may
+  open an inline service/model/options/history review that authorizes this exact
+  session to use online models with eligible earlier USER messages. Use and
+  Cancel are separate actions; selection sends nothing. Unknown mode or an
+  independent host restriction keeps rows disabled with the reason. Pins still work because pins select nothing. An
   online group's status names that service's own problem first, such as a
   missing sign-in, then the session's restriction, so its advice is never circular
   ([group status](../src/Kora.Application/Presentation/ModelSelectionText.cs)). Every
@@ -646,19 +717,27 @@ turn admission already refused hosted dispatch.
   (such as Copilot advisories or a Claude retirement date; a Copilot "planned
   deprecation date" sentence is shown as "Retiring on" and a local long date) and any unavailable
   reason, so screen readers hear what the row shows.
-- **Voice and typed.** "Use {service}" and online model picks are refused with
-  the reason. Model names consider only on-device matches, so a name shared with
-  an online model needs no qualifier, and an online-only match explains the
-  restriction. Spoken service and model lists add that the session can't use online
-  services. Resetting to app defaults stays available and says when the app
-  default is an online service the session can't use.
+- **Voice and typed.** Explicit online picks use the same processing review and
+  history disclosure, with original-channel readback and separate confirmation.
+  Unknown mode, independent policy and protected-call restrictions cannot be
+  bypassed by confirming through another channel. Resetting app defaults remains
+  available and does not create processing authorization.
 - **Fence.** A native pick or a confirmed change that names an online service
   re-observes the mode before and inside the audited commit, so a session that
   became on-device only after the readback keeps its model. Clearing overrides
   is never blocked.
-- **Recovery.** Choose an on-device model, or change the AI service mode in
-  Settings and start a new session: a seeded session keeps its mode until Kora
-  restarts.
+- **Recovery.** Choose an on-device model, or review an available online model
+  within this same session. No new session or global mode change is required.
+- **Persistence.** The private profile's schema-3 wrapper stores desired choices
+  and `SessionHostedProcessingAuthorization` together under one audited revision.
+  Legacy schema-1/2 payloads retain exact bytes and existing-mode semantics.
+  The processing field is not inside copyable `SessionProviderOverrides`:
+  copying preserves destination authorization, and initial preparation cannot
+  grant it. Later model choices and reset preserve the session's decision.
+- **Turns.** Future-choice revisions do not revoke admitted turns. Captured
+  account/model bindings and the original live policy anchor remain authoritative,
+  including during hosted history validation. Actual policy, privacy, session,
+  account, permission, source or nonheld-store loss still refuses continuation.
 - **Settings.** The shared picker in Settings > Providers edits app defaults,
   which aren't tied to a session, so its rows are not greyed.
 - **Exact commands.** The exact `providers.session.*` commands and the Sessions

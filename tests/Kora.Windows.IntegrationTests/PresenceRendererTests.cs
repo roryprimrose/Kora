@@ -19,6 +19,81 @@ public sealed partial class PresenceRendererTests
 {
     private static readonly int[] DensityLevels = [25, 100, 200];
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ComposerBorderSharesPresenceTransitionsWithoutFocusOrPresenceVisibility(bool light)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var scheduler = new RecordingScheduler();
+            using var presence = new PresenceControl(scheduler) { IsPresentationEligible = true, Height = 360 };
+            var input = new TextBox();
+            var other = new Button { Content = "Other control" };
+            using var border = new PresenceBorder(scheduler)
+            {
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+                Child = new StackPanel { Children = { input, other } },
+            };
+            var window = new Window
+            {
+                Width = 560, Height = 690,
+                RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark,
+                Content = new StackPanel { Children = { presence, border } },
+            };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                scheduler.Advance(TimeSpan.FromSeconds(1));
+                foreach (var state in new[] { AssistantState.Listening, AssistantState.Calculating,
+                    AssistantState.Waiting, AssistantState.Executing, AssistantState.Success,
+                    AssistantState.Failure, AssistantState.Information })
+                {
+                    HeadlessSession.SetActivation(window, true);
+                    input.Focus().Should().BeTrue();
+                    var previous = ((ISolidColorBrush)border.BorderBrush!).Color;
+                    presence.State = state;
+                    border.State = state;
+                    ((ISolidColorBrush)border.BorderBrush!).Color.Should().Be(previous);
+                    scheduler.Advance(PresenceRenderLoop.ActiveInterval);
+                    var expected = presence.CurrentFrame.Color.ForTheme(light);
+                    ((ISolidColorBrush)border.BorderBrush!).Color.Should()
+                        .Be(Color.FromRgb(expected.Red, expected.Green, expected.Blue));
+                    other.Focus().Should().BeTrue();
+                    HeadlessSession.SetActivation(window, false);
+                    scheduler.Advance(PresenceAnimation.ColorTransitionDuration);
+                    expected = new PresenceAnimation(state).Current.Color.ForTheme(light);
+                    ((ISolidColorBrush)border.BorderBrush!).Color.Should()
+                        .Be(Color.FromRgb(expected.Red, expected.Green, expected.Blue));
+                    border.BorderThickness.Should().Be(new Thickness(1));
+                }
+
+                presence.IsPresenceVisible = false;
+                border.State = AssistantState.Failure;
+                scheduler.Advance(TimeSpan.FromSeconds(1));
+                presence.CurrentFrame.Opacity.Should().Be(0);
+                var failure = new PresenceAnimation(AssistantState.Failure).Current.Color.ForTheme(light);
+                ((ISolidColorBrush)border.BorderBrush!).Color.Should()
+                    .Be(Color.FromRgb(failure.Red, failure.Green, failure.Blue));
+                window.RequestedThemeVariant = light ? ThemeVariant.Dark : ThemeVariant.Light;
+                failure = new PresenceAnimation(AssistantState.Failure).Current.Color.ForTheme(!light);
+                ((ISolidColorBrush)border.BorderBrush!).Color.Should()
+                    .Be(Color.FromRgb(failure.Red, failure.Green, failure.Blue));
+                scheduler.Advance(TimeSpan.FromSeconds(1));
+                scheduler.PendingCount.Should().Be(0, "a settled border must not keep an idle animation loop");
+                border.State = AssistantState.Waiting;
+                window.Close();
+                scheduler.PendingCount.Should().Be(0);
+                var retired = border.BorderBrush;
+                scheduler.InvokeRetired();
+                scheduler.Advance(TimeSpan.FromHours(1));
+                border.BorderBrush.Should().BeSameAs(retired);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public void UnknownWindowsMotionPreferenceSurfacesFailureRatherThanEnablingMotion()
     {

@@ -61,13 +61,28 @@ sign-in in Windows Credential Manager for your Windows account and shows
 **Signed in to GitHub as** your login. If you deny the request, the code expires,
 or your account has no Copilot access, nothing is saved.
 
-After signing in, choose **GitHub Copilot** under **Default service and model**,
-use **Refresh** in its actions menu, then choose a model; Kora saves it straight away. Enable
-**Allow hosted models** and choose the **Hosted preferred** provider mode; Local
-only never sends to a hosted service, and Local first uses Copilot only through a
-handoff after the local model is unavailable. In **Sessions**, select a
+After signing in, **Providers** and the session's model picker show the shared
+cached model list. Kora loads models in the background and checks enabled services
+every 15 minutes; opening a menu never refreshes them. Rows and your current
+choice stay visible during a check. Refresh does not sign in, replace a chosen
+model or send a message. A visible chat with no choice can select an eligible
+session-only default within its existing processing mode. Switching an existing
+on-device chat to Copilot requires the inline processing review described in
+[Choose this session's model](sessions-window.md#choose-this-sessions-model).
+**Refresh** stays in **Default service and model**'s
+actions menu (the gear icon on the right) when you want to check again.
+Choose **GitHub Copilot**, then a model; Kora saves it straight away. Enable
+**Allow online models** and choose the **Hosted preferred** provider mode; Local
+only starts new sessions on-device, and Local first uses Copilot through a
+handoff after the local model is unavailable unless you explicitly review a
+different processing choice for that chat. In **Sessions**, select a
 conversation, enter or dictate a message and choose **Submit**. A session
 override can supersede the app default.
+
+Sign-in and **Allow online models** do not select a model or change an existing
+session's on-device-only mode. If a chat cannot use its current choice, its message
+names the missing selection or restriction and links to **Providers**, rather
+than asking you to turn models on when they are already allowed.
 
 The exact command `sign in settings.providers.default-service` (typed or spoken) only opens
 this window for the desired service; every sign-in step still needs your clicks.
@@ -163,8 +178,9 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   Copilot use in every session. To also revoke Kora's access in GitHub, use
   **Open GitHub app authorizations** (https://github.com/settings/apps/authorizations);
   Kora cannot revoke it for you, because that needs a secret a desktop app can't keep.
-- **Models:** the signed-in account's model list stays current for up to an
-  hour, then Kora re-checks it automatically. Models show the display name
+- **Models:** Kora refreshes enabled services' model lists every 15 minutes.
+  A failed check is shown separately from a still-valid previous list; expired
+  or revoked choices are unavailable. Models show the display name
   GitHub publishes. When you choose a model, Kora uses **Provider default**
   (GitHub's own choice, shown in brackets) for thinking level and the standard
   context size unless you've already chosen others the model offers; you can

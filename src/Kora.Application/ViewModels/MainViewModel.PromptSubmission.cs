@@ -40,6 +40,9 @@ public sealed partial class MainViewModel
 
     public AsyncCommand ApplySendSubmissionCommand { get; private set; } = null!;
     public AsyncCommand ApplyVoiceSubmissionCommand { get; private set; } = null!;
+    public AsyncCommand EnableEnterSubmitsCommand { get; private set; } = null!;
+    public AsyncCommand DisableEnterSubmitsCommand { get; private set; } = null!;
+    public bool? EnterSubmitsPrompt => PromptSubmissionDefaults?.EnterSubmits;
 
     /// <summary>The confirmed device defaults; Queue when no preference owner is composed, null when the saved preference is unavailable.</summary>
     public PromptSubmissionDefaults? PromptSubmissionDefaults => promptSubmission is null
@@ -73,6 +76,8 @@ public sealed partial class MainViewModel
             (defaults, mode) => defaults with { Send = mode }), Failed);
         ApplyVoiceSubmissionCommand = new(() => ApplyPendingSubmissionAsync(ref pendingVoiceSubmission,
             (defaults, mode) => defaults with { Voice = mode }), Failed);
+        EnableEnterSubmitsCommand = new(() => SetEnterSubmitsAsync(true), Failed);
+        DisableEnterSubmitsCommand = new(() => SetEnterSubmitsAsync(false), Failed);
         NotifyPromptSubmissionChanged();
     }
 
@@ -89,10 +94,14 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanChangePromptSubmission));
         OnPropertyChanged(nameof(SelectedSendSubmission));
         OnPropertyChanged(nameof(SelectedVoiceSubmission));
+        OnPropertyChanged(nameof(EnterSubmitsPrompt));
     }
 
     private static PromptSubmissionChoice? Choice(PromptSubmissionMode? mode) =>
         PromptSubmissionChoices.FirstOrDefault(choice => choice.Mode == mode);
+
+    private Task SetEnterSubmitsAsync(bool enabled) => EnterSubmitsPrompt == enabled
+        ? Task.CompletedTask : SetPromptSubmissionAsync(defaults => defaults with { EnterSubmits = enabled });
 
     private Task ApplyPendingSubmissionAsync(ref PromptSubmissionMode? pending,
         Func<PromptSubmissionDefaults, PromptSubmissionMode, PromptSubmissionDefaults> change)

@@ -52,7 +52,7 @@ public sealed partial class WindowsSqliteConversationTests
         f.Reopen();
         await f.Store.InitializeAsync(f.Token);
 
-        UserVersion(f).Should().Be(HostInteractionSchema.Version).And.Be(23L);
+        UserVersion(f).Should().Be(HostInteractionSchema.Version);
         MessageTableSql(f).Should().Contain("BETWEEN 1 AND " + ConversationMessage.MaximumStorageUtf8Bytes);
         ReadMessageRows(f).Should().Equal(rows, "row identity, revisions and payload bytes are copied exactly");
         ReadRows(f, "SELECT rowid,* FROM conversation_answer_reviews ORDER BY rowid;").Should().Equal(reviewRows);

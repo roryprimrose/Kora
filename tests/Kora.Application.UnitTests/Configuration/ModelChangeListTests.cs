@@ -117,6 +117,7 @@ public sealed class ModelChangeListTests
     public async Task AnOnlineEntryChosenAfterTheChatBecameOnDeviceOnlyIsRefused()
     {
         await using var f = Listed(ProviderService.Copilot);
+        f.Modes.AllowHostedProcessingReview = false;
         var workflow = new ModelChangeWorkflow(f.Service, f.Profiles.Service);
         (await List(f, workflow)).Text.Should().Contain("1: Same inert label on GitHub Copilot.");
         f.Modes.Mode = Kora.Core.Dependencies.ModelProviderMode.LocalOnly;

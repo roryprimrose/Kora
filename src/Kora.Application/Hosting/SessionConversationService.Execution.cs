@@ -15,7 +15,8 @@ public sealed partial class SessionConversationService
         Func<bool> live, Func<CancellationToken, Task>? validateSource, CancellationToken token,
         Func<ModelTurnResult, ModelTurnResult>? resolveResponse = null, Action<ModelTurnProvenance>? onAdmitted = null,
         Action? terminalCommitted = null, bool joinCancelledResources = false,
-        LocalUnavailableContinuation? localHandoff = null, bool ordinaryActiveDeadline = false)
+        LocalUnavailableContinuation? localHandoff = null, bool ordinaryActiveDeadline = false,
+        ConversationAttemptResources? attemptResources = null)
     {
         var executor = execution
             ?? throw new InvalidOperationException("The admitted model host execution port is not composed.");
@@ -145,7 +146,13 @@ public sealed partial class SessionConversationService
                 if (runtime is not null) { await runtime.JoinConversationResourcesAsync(turn, CancellationToken.None).ConfigureAwait(false); }
                 else { await executor.WaitForQuiescenceAsync(CancellationToken.None).ConfigureAwait(false); }
             }
+            else
+            {
+                // The host still owns the unjoined provider; caller retirement cannot issue settlement proof.
+                attemptResources?.RetireWithoutSettlement();
+            }
             await running.JoinCancellationAsync().ConfigureAwait(false);
+            if (attemptResources is not null) { await attemptResources.JoinAsync().ConfigureAwait(false); }
             if (resolveResponse is not null && result.Outcome == ModelTurnOutcome.Succeeded)
             {
                 result = resolveResponse(result);
@@ -175,8 +182,31 @@ public sealed partial class SessionConversationService
                 }
                 catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
                 {
-                    answer = null;
-                    result = new(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, turn.Provenance);
+                    if (result.ProposedSessionTitle is not null)
+                    {
+                        var withoutTitle = result with { ProposedSessionTitle = null };
+                        try
+                        {
+                            answer = ConversationResponse.FromResult(withoutTitle, turn.Provenance, ModelTurnHost.AnswerLimit(turn.Context));
+                            (dispatched.Message with
+                            {
+                                Revision = 3, Outcome = withoutTitle.Outcome, Reason = withoutTitle.Reason,
+                                AssistantResponse = answer, Observations = withoutTitle.Observations,
+                                SubmittedContext = withoutTitle.SubmittedContext, ResourceLineage = withoutTitle.ResourceLineage,
+                            }).Validate();
+                            result = withoutTitle;
+                        }
+                        catch (Exception invalid) when (invalid is InvalidDataException or ConversationCredentialException)
+                        {
+                            answer = null;
+                            result = new(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, turn.Provenance);
+                        }
+                    }
+                    else
+                    {
+                        answer = null;
+                        result = new(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, turn.Provenance);
+                    }
                 }
             }
             if (validateSource is not null) { await validateSource(token).ConfigureAwait(false); }
@@ -198,7 +228,10 @@ public sealed partial class SessionConversationService
             var handoff = result.Outcome == ModelTurnOutcome.Unavailable && localHandoff is not null
                 ? await localHandoff(turn, context, RetainCurrent, token).ConfigureAwait(false) : null;
             var completed = handoff?.Source
-                ?? await conversations.CompleteConversationExecutionAsync(request, result, RetainCurrent, token).ConfigureAwait(false);
+                ?? (attemptResources is not null && conversations.SupportsConversationRetry
+                    ? await conversations.CompleteSettledConversationExecutionAsync(request, result,
+                        attemptResources.Proof(), RetainCurrent, token).ConfigureAwait(false)
+                    : await conversations.CompleteConversationExecutionAsync(request, result, RetainCurrent, token).ConfigureAwait(false));
             if (completed.Message.Outcome != result.Outcome || completed.Message.Reason != result.Reason
                 || completed.Message.AssistantResponse != answer || completed.Message.Observations != result.Observations
                 || completed.Message.SubmittedContext != result.SubmittedContext

@@ -5,6 +5,7 @@ using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Windows.Credentials;
 using Microsoft.Extensions.Logging;
+using System.Runtime.CompilerServices;
 
 namespace Kora.Windows.Dependencies;
 
@@ -31,6 +32,9 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
     private readonly Lock stateGate = new();
     private readonly ILogger<CopilotAccountBroker> logger;
     private Dictionary<ProviderProfileTuple, CopilotExecutionAccount> accounts = [];
+    private readonly ConditionalWeakTable<CopilotExecutionAccount, ProviderModelBinding> issuedAccounts = new();
+    private DateTimeOffset? accountValidUntil;
+    private bool catalogueRefreshing;
     private ProviderCapabilityCatalogue? catalogue;
     private CopilotDeploymentApproval? deployment;
     private DateTimeOffset? tokenExpiresAt;
@@ -69,8 +73,8 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
         lock (stateGate)
         {
             var now = time.GetUtcNow();
-            return !disposed && gate.CurrentCount != 0 && heldClient is null && deployment is { } current
-                && current.ExpiresAt > now && catalogue?.IsCurrent(now) == true ? catalogue : null;
+            return !disposed && (catalogueRefreshing || gate.CurrentCount != 0 && heldClient is null) && deployment is { } current
+                && current.ExpiresAt > now && accountValidUntil > now && catalogue?.IsCurrent(now) == true ? catalogue : null;
         }
     }
 
@@ -133,7 +137,8 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
     {
         lock (stateGate)
         {
-            if (!disposed && heldClient is null && approved is not null && ReferenceEquals(approved, deployment)
+            if (!disposed && (heldClient is null || catalogueRefreshing) && approved is not null && ReferenceEquals(approved, deployment)
+                && accountValidUntil > time.GetUtcNow()
                 && catalogue?.IsCurrent(time.GetUtcNow()) == true) { return catalogue; }
             if (catalogue is not null && heldClient is null) { RevokeCore(); }
             return null;
@@ -145,7 +150,13 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
         var current = await ObserveAsync(cancellationToken).ConfigureAwait(false);
         lock (stateGate)
         {
-            return current.IsCurrent(time.GetUtcNow()) && accounts.TryGetValue(profile, out var account) ? account : null;
+            if (!current.IsCurrent(time.GetUtcNow())) { return null; }
+            if (accounts.TryGetValue(profile, out var account)) { return account; }
+            return issuedAccounts.FirstOrDefault(item => item.Key.Profile == profile && item.Key.ExpiresAt > time.GetUtcNow()
+                && current.Account == profile.Account
+                && current.Models.Any(model => model.Id == profile.Model && model.Binding == item.Value
+                    && model.Reasoning.Any(option => option.Id == profile.Reasoning)
+                    && model.Context.Any(option => option.Id == profile.Context))).Key;
         }
     }
 
@@ -180,7 +191,8 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
         Changed();
     }
 
-    private void RevokeCore() { accounts = []; catalogue = null; deployment = null; tokenExpiresAt = null; }
+    private void RevokeCore()
+    { accounts = []; issuedAccounts.Clear(); catalogue = null; deployment = null; tokenExpiresAt = null; accountValidUntil = null; }
 
     /// <summary>
     /// Audited in-place revalidation for one running host turn: extends the same published accounts and catalogue by
@@ -193,33 +205,68 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
         lock (stateGate)
         {
             var now = time.GetUtcNow();
-            if (disposed || heldClient is not null || issuer is null || issuer.Activity!.IsStopped
+            if (disposed || heldClient is not null && !catalogueRefreshing || issuer is null || issuer.Activity!.IsStopped
                 || approved is null || !ReferenceEquals(approved, deployment) || approved.ExpiresAt <= now
                 || catalogue is not { } current || !current.IsCurrent(now)
-                || !accounts.Values.Any(item => ReferenceEquals(item, expected)))
+                || expected.ExpiresAt <= now
+                || !issuedAccounts.TryGetValue(expected, out var binding)
+                || !current.Models.Any(model => model.Id == expected.Profile.Model && model.Binding == binding))
             { return false; }
             var expires = Earliest(now.AddMinutes(5), approved.ExpiresAt, tokenExpiresAt - TimeSpan.FromMinutes(2));
-            if (expires <= current.ValidUntil) { return false; }
+            if (expires <= expected.ExpiresAt) { return false; }
             var requested = Audit("model.copilot.lease-renew", SecurityAuditInitiator.System, issuer);
+            var admittedEpoch = epoch;
             audit.Write(requested);
-            var previous = current.ValidUntil;
-            Extend(current, expires);
+            if (epoch != admittedEpoch || !ReferenceEquals(catalogue, current)
+                || !issuedAccounts.TryGetValue(expected, out _))
+            {
+                audit.Write(requested.WithOutcome(SecurityAuditOutcome.Denied));
+                return false;
+            }
+            var previous = accountValidUntil;
+            var deadlines = accounts.Values.Append(expected)
+                .Distinct<CopilotExecutionAccount>(ReferenceEqualityComparer.Instance)
+                .Select(account => (Account: account, ExpiresAt: account.ExpiresAt)).ToArray();
+            Extend(current, expires, expected);
+            var extended = catalogue;
             try { audit.Write(requested.WithOutcome(SecurityAuditOutcome.Succeeded)); }
             catch
             {
                 // An unconfirmed renewal receipt cannot extend authority.
-                Extend(catalogue!, previous);
+                if (epoch == admittedEpoch && ReferenceEquals(catalogue, extended))
+                {
+                    catalogue = current;
+                    accountValidUntil = previous;
+                }
+                foreach (var deadline in deadlines)
+                {
+                    if (deadline.Account.ExpiresAt == expires) { deadline.Account.Renew(deadline.ExpiresAt); }
+                }
                 throw;
             }
-            return true;
+            return epoch == admittedEpoch && issuedAccounts.TryGetValue(expected, out _);
         }
     }
 
-    private void Extend(ProviderCapabilityCatalogue current, DateTimeOffset expires)
+    private void Extend(ProviderCapabilityCatalogue current, DateTimeOffset expires, CopilotExecutionAccount expected)
     {
         catalogue = new(current.Service, current.Status, current.Account, current.Revision, current.ObservedAt,
-            expires, current.Models);
+            expires > current.ValidUntil ? expires : current.ValidUntil, current.Models);
+        accountValidUntil = expires;
         foreach (var account in accounts.Values) { account.Renew(expires); }
+        expected.Renew(expires);
+    }
+
+    internal async Task RefreshCatalogueFromOwnedHostAsync(Func<bool> admitted, CancellationToken token)
+    {
+        var issuer = HostActivity.RequireCurrent();
+        if (issuer.Request.Origin != RequestOrigin.HostSystem || issuer.Request.InvocationId is not null
+            || issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown || !admitted())
+        { throw new InvalidOperationException("Catalogue metadata refresh requires the current private owning host."); }
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2), time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
+        if (flow is not null && credentials.Read(ProviderCredentialSlot.GitHubCopilot) is { } saved)
+        { await AuthenticateStoredAsync(saved, Kind.CatalogueRefresh, admitted, linked.Token).ConfigureAwait(false); }
     }
 
     /// <summary>Explicit catalogue refresh with the saved sign-in; nothing happens when nobody is signed in.</summary>

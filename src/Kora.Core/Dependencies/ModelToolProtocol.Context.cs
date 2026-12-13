@@ -71,7 +71,8 @@ public static partial class ModelToolProtocol
             && (provenance.Selection.Provider != ModelProviderIdentity.Claude || !evidence.IsEmpty))
         { throw new InvalidDataException("Hosted clarification requires its explicit Claude operation without source evidence."); }
         return new(provenance, content.SystemPolicy, content.UserRequest, evidence, content.ToolMode,
-            ImmutableArray.CreateRange(wire.ToArray()), content.Constraints, content.McpTool, content.WebPages, content.OutputFormat);
+            ImmutableArray.CreateRange(wire.ToArray()), content.Constraints, content.McpTool, content.WebPages, content.OutputFormat)
+        { SessionTitleNonce = Conversation.ConversationTitleProposal.ReadNonce(content.SystemPolicy, provenance.Request) };
     }
 
     // References bind every descriptor field, not just IDs or schema versions.

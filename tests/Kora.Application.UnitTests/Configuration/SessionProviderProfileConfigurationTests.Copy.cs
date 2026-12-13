@@ -8,6 +8,21 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed partial class SessionProviderProfileConfigurationTests
 {
+    [Fact]
+    public async Task AnIncompleteCopiedChoiceCannotIgnoreAChangedInstallationObservation()
+    {
+        await using var f = new Fixture();
+        f.Profiles.Preferences.Value = new(ProviderService.Local, []);
+        f.SourceSnapshot = f.SourceSnapshot with { Desired = new(ProviderService.Codex) };
+        var proposal = await f.Copy();
+        f.Profiles.Catalogue.Installation = LocalProviderInstallation.Missing;
+        await f.Service.Invoking(owner => owner.Confirm(proposal, RequestOrigin.LocalUi, static () => true, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        f.Snapshot.Revision.Should().Be(0);
+        f.Snapshot.Desired.Serialize().Should().Be(Kora.Core.Providers.SessionProviderOverrides.Inherit.Serialize());
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
     [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(7)]

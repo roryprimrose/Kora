@@ -105,7 +105,8 @@ public sealed partial class SessionConversationService(
     internal Task<ConversationSubmissionReceipt> SubmitOriginalLocalAsync(SessionWorkspaceEntry target, string body,
         Func<bool> admitted, Func<CancellationToken, Task> validateSource, IEnumerable<ActivityLink> links,
         RequestOrigin origin, CancellationToken token) =>
-        SubmitCoreAsync(target, body, admitted, validateSource, links, origin, null, ModelTurnChoice.Local, token);
+        SubmitCoreAsync(target, body, admitted, validateSource, links, origin, null, ModelTurnChoice.Local, token,
+            requestSessionTitle: true);
 
     /// <summary>Host-only reviewed-source lifecycle; callbacks cannot confer authority or replace host validation.</summary>
     internal Task<ConversationSubmissionReceipt> SubmitReviewedContextAsync(SessionWorkspaceEntry target, string body,
@@ -114,7 +115,8 @@ public sealed partial class SessionConversationService(
         RequestOrigin origin, CancellationToken token, Action<ModelTurnProvenance>? onAdmitted = null,
         Func<ModelTurnResult, ModelTurnResult>? resolveResponse = null, PendingConversation? pending = null,
         bool joinCancelledResources = false, LocalRequestProfileReview? localRequestProfile = null,
-        Func<HostRequest, ModelContextEnvelope, Func<bool>, CancellationToken, Task>? authorizeSubmission = null)
+        Func<HostRequest, ModelContextEnvelope, Func<bool>, CancellationToken, Task>? authorizeSubmission = null,
+        bool requestSessionTitle = false)
     {
         ArgumentNullException.ThrowIfNull(createContext);
         ArgumentNullException.ThrowIfNull(validateSource);
@@ -129,7 +131,7 @@ public sealed partial class SessionConversationService(
         }
         return SubmitCoreAsync(target, body, admitted, validateSource, links, origin, Create, ModelTurnChoice.Local,
             token, onAdmitted, resolveResponse, pending: pending, joinCancelledResources: joinCancelledResources,
-            localRequestProfile: localRequestProfile, authorizeSubmission: authorizeSubmission);
+            localRequestProfile: localRequestProfile, authorizeSubmission: authorizeSubmission, requestSessionTitle: requestSessionTitle);
     }
 
     private async Task<ConversationSubmissionReceipt> SubmitCoreAsync(SessionWorkspaceEntry target, string body,
@@ -149,7 +151,7 @@ public sealed partial class SessionConversationService(
         Func<ModelTurn, Func<bool>, CancellationToken, Task<ModelTurnReason>>? prepareAdmitted = null,
         CopilotCustomizationRequest? copilotCustomization = null, ClaudeCustomizationRequest? claudeCustomization = null,
         Func<HostRequest, ModelContextEnvelope, Func<bool>, CancellationToken, Task>? authorizeSubmission = null,
-        Func<CancellationToken, ValueTask<bool>>? hostedSourceCurrent = null)
+        Func<CancellationToken, ValueTask<bool>>? hostedSourceCurrent = null, bool requestSessionTitle = false)
     {
         RequireOriginalSource(origin);
         using var lifecycle = EnterLifecycleSubmission(target, body, admitted);
@@ -211,12 +213,28 @@ public sealed partial class SessionConversationService(
             pending.OutputControlRevision = revision;
         }
         context.RequireCompleteInputLimit();
+        if (requestSessionTitle && prepareContext is null && actual.Metadata?.NameSource == SessionNameSource.FirstPrompt
+            && context.ToolMode is ModelToolMode.None or ModelToolMode.InteractiveConversation)
+        { context = ConversationTitleProposal.Request(context); }
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request, links);
         if (pending?.Output is not null) { pending.Cause = new(activity.Activity!.Context); }
         try
         {
             // Body + original task intent + requested audit have one physical commit. Saved drafts stay independent data.
-            var retained = pending?.ReadbackPermission is { } readbackPermission
+            ConversationSubmissionReceipt retained;
+            if (pending?.NativeRetry is { } nativeRetry)
+            {
+                var acceptedRetry = await conversations.RetainConversationRetryAsync(request, actual, nativeRetry.Path.Head,
+                    ConversationMessageReference.From(nativeRetry.Source), Live, token).ConfigureAwait(false);
+                retained = acceptedRetry.Receipt;
+                if (!acceptedRetry.NewlyCommitted)
+                { throw new ConversationSubmissionUnconfirmedException(request,
+                    new InvalidOperationException("The exact retry is already retained. Inspect it; no second execution is permitted.")); }
+                nativeRetry.Accepted = true;
+            }
+            else
+            {
+                retained = pending?.ReadbackPermission is { } readbackPermission
                 ? await conversations.RetainPermissionBoundConversationAsync(request, actual.Authority.Generation,
                     actual.Metadata?.Revision.Value ?? 0, body, pending.Predecessors, readbackPermission,
                     new(request, readbackPermission, "conversation.voice-readback", HostOperationEffect.BoundedWrite,
@@ -230,6 +248,7 @@ public sealed partial class SessionConversationService(
                     actual.Metadata?.Revision.Value ?? 0, body, pending.Predecessors, pending.Fresh?.Source, Live, token).ConfigureAwait(false)
                 : await conversations.RetainPendingConversationMessageAsync(request, actual.Authority.Generation,
                     actual.Metadata?.Revision.Value ?? 0, body, pending.Predecessors, Live, token).ConfigureAwait(false);
+            }
             retained.Message.Validate();
             if (retained.Message.Outcome is not null || retained.Message.Request != request
                 || retained.Message.Generation != actual.Authority.Generation
@@ -304,7 +323,7 @@ public sealed partial class SessionConversationService(
                         Failure(logger, exception.GetType().Name);
                         admission = new(new(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome));
                     }
-                    var reviewedProvider = pending?.Fresh?.Provider ?? pending?.Retry?.Provider;
+                    var reviewedProvider = pending?.NativeRetry?.Provider ?? pending?.Fresh?.Provider ?? pending?.Retry?.Provider;
                     if (admission.Turn is { } reviewedTurn && reviewedProvider is not null)
                     {
                         if (!reviewedProvider.Matches(reviewedTurn))
@@ -341,7 +360,9 @@ public sealed partial class SessionConversationService(
                     {
                         var waitReason = pending is null ? ModelTurnReason.None
                             : await AwaitPendingDispatchAsync(pending, retained, context, Live, token).ConfigureAwait(false);
-                        await using var mcp = waitReason == ModelTurnReason.None
+                        await using var attemptResources = waitReason == ModelTurnReason.None && turns is ModelTurnHost resourceHost
+                            ? new ConversationAttemptResources(resourceHost, admission.Turn) : null;
+                        var mcp = waitReason == ModelTurnReason.None
                             && admission.Turn.Context.Constraints?.Version == 3
                             && admission.Turn.Context.Tools.Any(tool => string.Equals(tool.Id,
                                 Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal))
@@ -350,6 +371,7 @@ public sealed partial class SessionConversationService(
                                 sourceToken => ((ModelTurnHost)turns).ValidateConversationPageSourceAsync(admission.Turn, sourceToken)) : null;
                         if (waitReason == ModelTurnReason.None)
                         {
+                            attemptResources?.OwnBinding(mcp);
                             var ordinaryQuestion = admission.Turn.Context.ToolMode == ModelToolMode.InteractiveConversation
                                 && (admission.Turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama
                                     || admission.Turn.Provenance.Selection.Provider is ModelProviderIdentity.Claude or ModelProviderIdentity.Copilot
@@ -358,26 +380,29 @@ public sealed partial class SessionConversationService(
                                     ? pending?.QuestionPresenter : null;
                             BindQuestionContinuation(admission.Turn, questionPresenter ?? ordinaryQuestion, Live);
                             bindWebPage?.Invoke(admission.Turn, Live);
-                            using var metadata = admission.Turn.Context.Constraints?.Version == 3
+                            var metadata = admission.Turn.Context.Constraints?.Version == 3
                                 && admission.Turn.Context.Tools.Any(tool => string.Equals(tool.Id,
                                     Kora.Core.Tools.SessionMetadataTool.Id, StringComparison.Ordinal))
                                 && metadataTool is not null && turns is ModelTurnHost
                                 ? metadataTool.Bind(admission.Turn, () => Live() && access.CanInspect) : null;
                             if (metadata is not null) { ((ModelTurnHost)turns).BindConversationMetadata(admission.Turn, metadata); }
-                            using var page = admission.Turn.Context.Constraints?.Version == 3
+                            attemptResources?.OwnBinding(metadata);
+                            var page = admission.Turn.Context.Constraints?.Version == 3
                                 && admission.Turn.Context.Tools.Any(tool => string.Equals(tool.Id,
                                     Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal))
                                 && conversationPageTool is not null && turns is ModelTurnHost
                                 ? conversationPageTool.Bind(admission.Turn, () => Live() && access.CanInspect,
                                     sourceToken => ((ModelTurnHost)turns).ValidateConversationPageSourceAsync(admission.Turn, sourceToken)) : null;
                             if (page is not null) { ((ModelTurnHost)turns).BindConversationPage(admission.Turn, page); }
+                            attemptResources?.OwnBinding(page);
                             if (mcp is not null) { ((ModelTurnHost)turns).BindConversationMcp(admission.Turn, mcp); }
-                            using var script = admission.Turn.Context.Constraints?.Version == 3
+                            var script = admission.Turn.Context.Constraints?.Version == 3
                                 && admission.Turn.Context.Tools.Any(tool => string.Equals(tool.Id,
                                     Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal))
                                 && conversationScriptTool is not null && turns is ModelTurnHost
                                 ? conversationScriptTool.Bind(admission.Turn, () => Live() && access.CanInspect) : null;
                             if (script is not null) { ((ModelTurnHost)turns).BindConversationScript(admission.Turn, script); }
+                            attemptResources?.OwnBinding(script);
                             admission.Turn.RetainLocalObservations = (createContext is null || retainAgentObservations) && prepareContext is null
                                 && !copilot && !claude;
                             if (pending?.Output is not null) { pending.OutputLifetime = admission.Turn.Lifetime; }
@@ -387,7 +412,7 @@ public sealed partial class SessionConversationService(
                             receipt = await ExecuteRetainedAsync(actual, retained, admission, context, Live, beforeRetain,
                                 token, resolveResponse, onAdmitted, terminalCommitted,
                                 pending is not null || joinCancelledResources || mcp is not null || script is not null, localHandoff,
-                                ordinaryActiveDeadline || pending is not null).ConfigureAwait(false);
+                                ordinaryActiveDeadline || pending is not null, attemptResources).ConfigureAwait(false);
                             activity.Complete(receipt.Message.Outcome == ModelTurnOutcome.Succeeded ? HostOperationOutcome.Completed
                                 : receipt.Message.Outcome == ModelTurnOutcome.Cancelled ? HostOperationOutcome.Cancelled
                                 : receipt.Message.Outcome == ModelTurnOutcome.Unknown ? HostOperationOutcome.Unknown : HostOperationOutcome.Failed);

@@ -20,6 +20,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             if (++count > SessionQueueLimits.MaximumPendingPerSession) { return false; }
             var taskId = new HostId<TaskIdentity>(Guid.Parse(reader.GetString(0)));
             var task = ReadTask(connection, taskId)!;
+            if (!ConversationTaskBlocks(connection, task)) { continue; }
             var message = ReadConversationMessage(connection, task.Request.RequestId);
             if (!CurrentConversationTask(connection, task, message, current.Generation)
                 || dispatch && (task.State == HostTaskState.DispatchRecorded || message!.Sequence < current.Sequence))
@@ -37,7 +38,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         && message.Revision == task.Revision.Value && message.ExpectedTaskState == task.State;
 
     private void RequirePendingConversationPredecessors(SqliteConnection connection, HostRequest request,
-        HostRevision generation, IReadOnlyList<HostRequest> predecessors)
+        HostRevision generation, IReadOnlyList<HostRequest> predecessors, IReadOnlySet<HostRequest>? retiring = null)
     {
         if (predecessors.Count > SessionQueueLimits.MaximumPendingPerSession
             || predecessors.Distinct().Count() != predecessors.Count
@@ -53,6 +54,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             var taskId = new HostId<TaskIdentity>(Guid.Parse(reader.GetString(0)));
             var task = ReadTask(connection, taskId)!;
+            if (!ConversationTaskBlocks(connection, task, retiring)) { continue; }
             var message = ReadConversationMessage(connection, task.Request.RequestId);
             if (!predecessors.Contains(task.Request) || !CurrentConversationTask(connection, task, message, generation))
             { throw new InvalidOperationException("Other live or Unknown work cannot become pending conversation authority."); }

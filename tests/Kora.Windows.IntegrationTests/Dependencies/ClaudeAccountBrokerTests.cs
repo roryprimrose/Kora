@@ -27,6 +27,36 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
     public void Dispose() => listener.Dispose();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task Owned_metadata_refresh_preserves_captured_account_and_does_not_renew_its_lease()
+    {
+        var clock = new CopilotAccountBrokerTests.FixedTime { Now = DateTimeOffset.UnixEpoch };
+        var f = new Fixture { Time = clock };
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await broker.SignInAsync(Fixture.Credential, static () => true, Token); }
+        var before = broker.ReadCurrent()!;
+        var profile = f.Profile(before);
+        var captured = (await broker.ResolveAsync(profile, Token))!;
+        var expiry = captured.LeaseExpiresAt;
+        clock.Now += TimeSpan.FromMinutes(15);
+        f.ModelsJson = Fixture.Page([Fixture.Model().Replace("Exact test model", "Renamed model", StringComparison.Ordinal)]);
+        using var refresh = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+        await broker.RefreshCatalogueFromOwnedHostAsync(static () => true, Token);
+        (await broker.CurrentAsync(captured, Token)).Should().BeTrue();
+        (await broker.ResolveAsync(profile, Token)).Should().BeSameAs(captured);
+        broker.IsLeaseCurrent(profile).Should().BeTrue();
+        (await broker.ResolveAsync(f.Profile(before), Token)).Should().BeNull("a new legacy tuple is not upgraded by metadata refresh");
+        captured.Revocation.IsCancellationRequested.Should().BeFalse();
+        captured.LeaseExpiresAt.Should().Be(expiry);
+        captured.CaptureMetadata().Catalogue.Models.Single().Label.Should().Be("Renamed model");
+        clock.Now = expiry.AddSeconds(-30);
+        (await broker.RenewAsync(captured, Token)).Should().BeTrue();
+        broker.Revoke();
+        (await broker.CurrentAsync(captured, Token)).Should().BeFalse();
+        captured.Revocation.IsCancellationRequested.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("voice")]
     [InlineData("privacy")]

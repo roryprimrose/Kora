@@ -372,7 +372,7 @@ public sealed partial class MainViewModelTests
         native.Calls.Should().Be(1);
         f.Voice.StartedPhrases.Should().Contain("Nova dismiss current response");
         await f.RunAsync("what can you do");
-        f.ViewModel.ResponseBody.Should().Contain(CurrentResponseCommand.Syntax);
+        f.ViewModel.ResponseBody.Should().Contain("Nova, open documentation").And.Contain("choose Commands");
     }
 
     [Theory]

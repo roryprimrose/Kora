@@ -139,7 +139,7 @@ public sealed partial class ModelTurnHostTests
         if (fault is "local") { f.ProfilePreferences.Value = new(ProviderService.Local, [Profile(ProviderService.Local)]); }
         if (fault is "catalogue") { f.ProfileCatalogue.Status = ProviderCatalogueStatus.Unavailable; }
         if (fault is "changed-observation") { f.ProfileCatalogue.AfterObservation = () => f.CanControl = false; }
-        await host.Invoking(value => value.PrepareClaudeHistoryInputBudgetAsync(context, Token))
+        await host.Invoking(value => value.PrepareClaudeHistoryInputBudgetAsync(context, static () => null, Token))
             .Should().ThrowAsync<InvalidOperationException>();
         runtime.Calls.Should().Be(0);
         runtime.Sends.Should().BeEmpty();
@@ -162,7 +162,7 @@ public sealed partial class ModelTurnHostTests
         var host = f.ClaudeProfiles(runtime, new(f, f.Time));
         var context = new HostedConversationHistoryContext(f.Request, "new question", f.Time.Now, f.Time.Now.AddMinutes(1),
             ModelToolMode.InteractiveConversation).Context;
-        var budget = await host.PrepareClaudeHistoryInputBudgetAsync(context, Token);
+        var budget = await host.PrepareClaudeHistoryInputBudgetAsync(context, static () => null, Token);
         if (fault is "private-before") { f.CanControl = false; }
         if (fault is "profile-before") { f.ProfilePreferences.Value = new(ProviderService.Unset, []); }
         if (fault is "session-before") { f.SessionProfileRevision++; }
@@ -355,6 +355,8 @@ public sealed partial class ModelTurnHostTests
         var anthropic = new ClaudeRuntime();
         var reviews = new HostedTransmissionReviewService(f, f.Time);
         var host = claude ? f.ClaudeProfiles(anthropic, reviews) : f.CopilotProfiles(copilot, reviews);
+        f.ProviderPreferences.Mode = ModelProviderMode.LocalOnly;
+        f.HostedProcessing = Kora.Core.Storage.SessionHostedProcessingAuthorization.AllowEligibleHistory;
         await using var service = f.ConversationService(host, execution: host);
         var receipt = await service.SubmitAsync(new(f.Session, null), "unchanged new question", () => true, Token);
         receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);

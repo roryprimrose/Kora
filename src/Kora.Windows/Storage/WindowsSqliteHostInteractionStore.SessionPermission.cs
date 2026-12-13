@@ -193,6 +193,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionPermissi
     {
         foreach (var item in after.Admissions.Where(item => !before.Admissions.Contains(item)))
         {
+            if (RequiresFreshRetryReview(connection, item.Proposal.Request, item.Proposal))
+            { RequireFreshRetryAdmission(after, item); }
             if (item.Proposal != after.Proposal || item.Policy != after.EffectivePermission)
             { throw new InvalidDataException("An invocation admission must bind the current exact proposal and session policy."); }
             var payload = HostInteractionCodec.Encode(item);

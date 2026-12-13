@@ -11,6 +11,36 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Feedback_navigation_hands_off_its_native_source_only_after_dispatch_admission(bool current)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var presenter = new SettingsNavigationFake();
+        main.BindSettingsSectionNavigation(presenter);
+        var action = new ResponseAction(ResponseActionKind.OpenSettings, "Open Models", "settings.models");
+        var feedback = new SettingsFeedbackActions([action], static () => true);
+        var handedOff = false;
+        var nativeCurrent = true;
+        f.Dispatcher.BeforeInvokeAsync = () =>
+        {
+            handedOff.Should().BeFalse("the source must stay presented through queued dispatch");
+            nativeCurrent = current;
+            return Task.CompletedTask;
+        };
+        presenter.AfterNavigate = () => handedOff.Should().BeTrue("handoff precedes synchronous native navigation");
+
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+            () => feedback.ExecuteAsync(main, action, () => nativeCurrent, navigating: () => handedOff = true));
+
+        handedOff.Should().Be(current);
+        presenter.Filters.Should().HaveCount(current ? 1 : 0);
+        f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(0);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Voluntary_exit_and_handoff_join_complete_native_feedback_before_closing(bool handoff)

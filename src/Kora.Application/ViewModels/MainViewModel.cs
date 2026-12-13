@@ -2481,7 +2481,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public async Task ExitAsync()
     {
-        if (voluntaryShutdownRunning || hostExitRequested) { return; }
+        if (voluntaryShutdownRunning || hostExitRequested)
+        {
+            ExitNotDispatched(logger, ExitPhase.Entry,
+                voluntaryShutdownRunning ? ExitReason.AlreadyClosing : ExitReason.AlreadyDispatched,
+                ExitOutcome.NotConfirmed, null);
+            return;
+        }
+        var evidence = new ExitAttemptEvidence();
         voluntaryShutdownRunning = true;
         quarantinedExitRequest = IsPrivacyPresentationHeld
             && HostActivity.Current is { Request: { Origin: RequestOrigin.LocalUi, InvocationId: null } request }
@@ -2490,28 +2497,57 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         var closeDispatched = false;
         try
         {
+            await pauseProviderCatalogue();
+            evidence.Phase = ExitPhase.BundledActions;
             if (bundledActionShutdown is not null) { await bundledActionShutdown(); }
-            if (ownedSkillAuthoringShutdown is not null && !await ownedSkillAuthoringShutdown()) { return; }
-            var conversationCurrent = await PrepareConversationShutdown();
+            evidence.Phase = ExitPhase.SkillAuthoring;
+            if (ownedSkillAuthoringShutdown is not null && !await ownedSkillAuthoringShutdown())
+            {
+                evidence.Reject(ExitReason.OwnerNotConfirmed,
+                    "Closing stopped while finishing skill editing. Review the current closing notice.");
+                return;
+            }
+            var conversationCurrent = await PrepareConversationShutdown(evidence);
             if (conversationCurrent is null) { return; }
-            using var submitted = await PrepareSubmittedWorkShutdown(Hosting.ApplicationLifecycleOperation.Exit, conversationCurrent);
+            using var submitted = await PrepareSubmittedWorkShutdown(Hosting.ApplicationLifecycleOperation.Exit, conversationCurrent, evidence);
             if (submitted is null) { return; }
-            if (customizationShutdown is not null && !await customizationShutdown()) { return; }
-            if (!RequireConversationShutdownCurrent(() => conversationCurrent() && submitted.IsCurrent)) { return; }
-            if (!await JoinSubmittedWorkShutdown(submitted)) { return; }
-            await CloseVoluntaryOperationsAsync();
-            if (!RequireConversationShutdownCurrent(conversationCurrent)) { return; }
+            ExitReason SourceCurrent()
+            {
+                var reason = evidence.ConversationCurrent();
+                if (reason != ExitReason.None) { return reason; }
+                return submitted.IsCurrent ? ExitReason.None : ExitReason.SubmittedWorkNotCurrent;
+            }
+            evidence.Phase = ExitPhase.EditorPreparation;
+            if (customizationShutdown is not null && !await customizationShutdown())
+            {
+                evidence.Reject(ExitReason.OwnerNotConfirmed,
+                    "Closing stopped while finishing definition editing. Review the current closing notice.");
+                return;
+            }
+            evidence.Phase = ExitPhase.BeforeWorkJoinValidation;
+            if (!RequireConversationShutdownCurrent(SourceCurrent, evidence)) { return; }
+            if (!await JoinSubmittedWorkShutdown(submitted, evidence)) { return; }
+            await CloseVoluntaryOperationsAsync(evidence);
+            evidence.Phase = ExitPhase.AfterOperationsValidation;
+            if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return; }
             ApplicationLog.Information(logger, "Kora exit was requested");
             hostExitRequested = true;
             lifecycleAdmissionClosed = true;
-            await JoinVoluntaryPreparationAsync();
+            await JoinVoluntaryPreparationAsync(evidence);
+            evidence.Phase = ExitPhase.WebDetails;
             RetireWebResultDetails();
+            evidence.Phase = ExitPhase.WebRetrieval;
             await StopWebPageRetrievalAsync();
+            evidence.Phase = ExitPhase.WebSummary;
             await StopWebSummary();
+            evidence.Phase = ExitPhase.ClipboardRetirement;
             ClearClipboardPreview();
+            evidence.Phase = ExitPhase.FileRetirement;
             ClearFilePreview();
+            evidence.Phase = ExitPhase.VoiceRetirement;
             HoldVoiceInput("Microphone closed · application exiting");
             textToSpeech.InvalidateOutput();
+            evidence.Phase = ExitPhase.AudioJoin;
             try
             {
                 await StopAudioAsync();
@@ -2520,17 +2556,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             {
                 ApplicationLog.Error(logger, exception, "Stopping audio during application exit");
             }
-            await JoinVolatileContextAsync();
-            if (!RequireConversationShutdownCurrent(() => conversationCurrent() && submitted.IsCurrent)) { return; }
+            await JoinVolatileContextAsync(evidence);
+            evidence.Phase = ExitPhase.FinalValidation;
+            if (!RequireConversationShutdownCurrent(SourceCurrent, evidence)) { return; }
+            evidence.Phase = ExitPhase.CloseDispatch;
             closeDispatched = true;
             WindowActionRequested?.Invoke(this, WindowAction.Close);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            evidence.Fail(exception);
+            throw;
+        }
+        catch (OutOfMemoryException exception)
+        {
+            evidence.Fail(exception);
+            throw;
         }
         finally
         {
             quarantinedExitRequest = null;
+            CompleteExitEvidence(evidence, closeDispatched);
             if (!closeDispatched)
             {
-                SetApplicationExitStatus("Closing did not finish because input, submitted work or a required review could not be confirmed. Review the current closing notice before asking to exit again.");
                 ApplicationLog.Information(logger, "Application exit did not complete; input or work admission remains unconfirmed");
             }
             if (!closeDispatched) { hostExitRequested = false; lifecycleAdmissionClosed = false; }
@@ -5221,25 +5269,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             case BuiltInAction.ShowHelp:
                 ShowInformation(
                     "Built-in commands are ready.",
-                    $"I can run {Commands.Count} built-in commands. Say “{AssistantName}, open documentation” and choose Commands for the full list. "
-                    + "Use “list capabilities” to see the available read-only actions, or “describe capability” followed by its ID. "
-                    + "Use “session help” for session information and controls. "
-                    + "Use “" + SessionDispositionReviewCommand.Syntax + "” to preview a change in private Sessions; confirm separately in the app or with “"
-                    + SessionDispositionReviewCommand.ConfirmSyntax + "” matching the open preview. "
-                    + "Use “mark answer reviewed” or “unmark answer reviewed” for the selected answer whose current Details you have reviewed. "
-                    + SessionQueueCancellationReviewCommand.Syntax + ". " + SessionQueueCancellationReviewCommand.Boundary + " "
-                    + "Use “list response window settings” to inspect saved visibility and keep-on-top choices; this does not reopen a response. "
-                    + $"Use “{AssistantName}, list assistant settings” for the displayed name and command prefix. "
-                    + NaturalAppearanceCommand.Syntax + " "
-                    + "You can also say “what is your name”, “call yourself <name>”, “change your name to <name>”, or “reset your name”. "
-                    + SettingsSectionCommand.Syntax + " "
-                    + CurrentResponseCommand.Syntax + " "
-                    + "Use “explain the clipboard” to review the exact clipboard source and request an on-device explanation; it is not sent to an online service. "
-                    + "Use “show spoken summary limits” to inspect the sentence and word limits for future speech; “list speech settings” shows exact set/reset syntax. "
-                    + "Use “open skill packages” to see the built-in skills in Customizations, or “open shared skill sources”; neither switches on or runs a skill. "
-                    + PreparedLocalSearchCommand.Syntax + " "
+                    "I can help with settings, conversations and queued work."
+                    + Environment.NewLine + Environment.NewLine
+                    + $"Try “{AssistantName}, open settings”, “{AssistantName}, show the queue”, or “{AssistantName}, what are you currently working on”."
+                    + Environment.NewLine + Environment.NewLine
+                    + "For model answers, send a request in a conversation. An unmatched request outside a conversation is not sent. "
                     + (!LocalModelsEnabled ? "On-device models are off; built-in commands remain available. " : string.Empty)
-                    + "For model answers, send a request in a conversation. An unmatched request outside a conversation is not sent.");
+                    + Environment.NewLine + Environment.NewLine
+                    + $"Say “{AssistantName}, open documentation” and choose Commands for the full list. "
+                    + "Use “session help” for conversation controls or “list capabilities” for read-only actions.");
                 break;
             case BuiltInAction.ShowVersion:
                 ShowInformation(
@@ -5412,6 +5450,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         voluntaryShutdownRunning = true;
         try
         {
+            await pauseProviderCatalogue();
             if (bundledActionShutdown is not null) { await bundledActionShutdown(); }
             if (ownedSkillAuthoringShutdown is not null && !await ownedSkillAuthoringShutdown()) { return; }
             var restartDispatched = false;

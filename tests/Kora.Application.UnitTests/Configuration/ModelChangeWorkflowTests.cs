@@ -10,6 +10,47 @@ namespace Kora.Application.UnitTests.Configuration;
 [Collection("Host tracing")]
 public sealed class ModelChangeWorkflowTests
 {
+    [Fact]
+    public async Task OnlineProcessingConfirmationDoesNotOutliveItsOriginalCallPolicy()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
+        f.Profiles.Catalogue.OnlyService = ProviderService.Copilot;
+        var workflow = Workflow(f);
+        await Review(f, workflow, new(ModelChangeKind.SessionModel, Name: "exact-model"), RequestOrigin.ActivatedVoice);
+
+        var result = await Confirm(f, workflow, RequestOrigin.ActivatedVoice, callOffset: 1);
+
+        result.Title.Should().Be("Model not changed.");
+        result.Text.Should().Contain("Online processing couldn't be confirmed for this input channel");
+        f.Snapshot.Revision.Should().Be(0);
+        f.Store.Tasks.Should().BeEmpty();
+        (await Confirm(f, workflow, RequestOrigin.ActivatedVoice)).Title.Should().Be("Nothing to confirm.");
+    }
+
+    [Theory]
+    [InlineData(RequestOrigin.LocalUi)]
+    [InlineData(RequestOrigin.ActivatedVoice)]
+    public async Task OnlineProcessingReviewNamesTheModelAndHistoryAndRequiresTheOriginalChannel(RequestOrigin origin)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Modes.Mode = Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
+        f.Profiles.Catalogue.OnlyService = ProviderService.Copilot;
+        var workflow = Workflow(f);
+        var command = new ModelChangeCommand(ModelChangeKind.SessionModel, Name: "exact-model");
+
+        var review = await Review(f, workflow, command, origin);
+        review.Text.Should().Contain("GitHub Copilot").And.Contain("earlier messages you wrote").And.Contain("Changing the model sends nothing");
+        f.Snapshot.Revision.Should().Be(0);
+        var wrong = origin == RequestOrigin.LocalUi ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+        (await Confirm(f, workflow, wrong)).Title.Should().Be("Model not changed.");
+        f.Snapshot.Revision.Should().Be(0);
+        await Review(f, workflow, command, origin);
+        (await Confirm(f, workflow, origin)).Title.Should().Be("Model changed.");
+        f.Snapshot.HostedProcessing.Should().Be(Kora.Core.Storage.SessionHostedProcessingAuthorization.AllowEligibleHistory);
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
     private const string Prompt = " Say 'confirm model change' to apply, or 'cancel model change'.";
     private const string Fake = "On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context";
 

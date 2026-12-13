@@ -182,6 +182,7 @@ public sealed partial class ModelTurnHostTests
     {
         internal ProviderCapabilityCatalogue? Value { get; set; }
         internal int Reads { get; private set; }
-        public ProviderCapabilityCatalogue? ReadCurrent() { Reads++; return Value; }
+        internal Action? AfterRead { get; set; }
+        public ProviderCapabilityCatalogue? ReadCurrent() { Reads++; AfterRead?.Invoke(); return Value; }
     }
 }

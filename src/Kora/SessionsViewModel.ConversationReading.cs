@@ -17,7 +17,8 @@ internal sealed partial class SessionsViewModel
     public bool HasConversationUpdates => ConversationReadingAvailable && conversationUpdates;
     public string ConversationUpdatesLabel => "New messages";
     public IReadOnlyList<ConversationMessage> ConversationUpdates =>
-        ConversationReadingAvailable && conversationPage is { Messages.Length: > 0 } ? completionMessages : [];
+        ConversationReadingAvailable && conversationPage is { Messages.Length: > 0 }
+            ? ActiveUpdates() : [];
     internal IEnumerable<ConversationMessage> ObservedConversationMessages => ConversationMessages.Concat(ConversationUpdates);
     internal long ConversationTailRevision => conversationTailRevision;
 

@@ -94,16 +94,25 @@ internal sealed partial class SessionsViewModel
 
     private Task RefreshProviders(ListReloadTrigger trigger) => RunAsync(async () =>
     {
-        ClearProviderReview();
         var target = RequireSelected().Authority;
+        var retained = providerDraft is not null && providerEpoch == selectionEpoch && providerDraft.Saved.Session == target;
+        if (!retained) { ClearProviderReview(); }
         providerEpoch = selectionEpoch;
         var epoch = providerEpoch;
         var reviewRevision = providerReviewRevision;
+        BeginChatModelCheck();
         var draft = await providers!.Inspect(target.SessionId, trigger.Origin,
             () => !closed && providerSurfaceOpen && access.CanInspect && providerReviewRevision == reviewRevision
                 && selectionEpoch == epoch && selected?.Authority == target, lifetime.Token);
         if (closed || !providerSurfaceOpen || providerReviewRevision != reviewRevision
             || selectionEpoch != epoch || selected?.Authority != target) { providers.Discard(draft); return; }
+        PublishProviderDraft(draft);
+        }, origin: trigger.Origin, activityLinks: trigger.Links);
+
+    private void PublishProviderDraft(SessionProviderDraft draft)
+    {
+        chatModelDraftRetired = false;
+        if (providerDraft is { } previous && !ReferenceEquals(previous, draft)) { providers!.Discard(previous); }
         providerDraft = draft;
         ProviderService = draft.EffectiveService;
         ProviderModel = null;
@@ -116,9 +125,10 @@ internal sealed partial class SessionsViewModel
             },
             draft.App, draft.Effective, draft.Status, catalogue = Provenance(draft),
             });
+        CaptureChatModelLabel();
         OnPropertyChanged(nameof(ProviderModels));
         NotifyProviderReview();
-        }, origin: trigger.Origin, activityLinks: trigger.Links);
+    }
 
     public Task ReviewProviderCopy() => RunAsync(async () =>
     {
@@ -197,6 +207,7 @@ internal sealed partial class SessionsViewModel
 
     public void ClearProviderReview()
     {
+        RetireChatModelCheck();
         CancelLocalRequestProfile();
         localRequestModel = null;
         localRequestReasoning = null;
@@ -225,6 +236,7 @@ internal sealed partial class SessionsViewModel
 
     private void NotifyProviderReview()
     {
+        NotifyHostedModelReview();
         NotifyLocalRequestProfile();
         OnPropertyChanged(nameof(ModelChipLabel));
         OnPropertyChanged(nameof(ProviderStatus));

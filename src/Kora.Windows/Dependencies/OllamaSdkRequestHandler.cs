@@ -9,7 +9,7 @@ namespace Kora.Windows.Dependencies;
 internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
     Func<byte[], int, CancellationToken, Task<HttpResponseMessage>> exchange,
     OllamaChatMessages.NativeRequest? nativeRequest = null, JsonElement? outputSchema = null,
-    int maximumInputUtf8Bytes = ModelContextEnvelope.MaximumInputUtf8Bytes) : HttpMessageHandler
+    int maximumInputUtf8Bytes = ModelContextEnvelope.MaximumInputUtf8Bytes, bool modelDefaultThinking = false) : HttpMessageHandler
 {
     private int sent;
 
@@ -31,7 +31,8 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
                 && !(outputSchema is not null && field.Name is "format"))
             || !string.Equals(root.GetProperty("model").GetString(), model, StringComparison.Ordinal)
             || root.GetProperty("stream").ValueKind != (streaming ? JsonValueKind.True : JsonValueKind.False)
-            || root.GetProperty("think").ValueKind != JsonValueKind.False
+            || (modelDefaultThinking ? root.TryGetProperty("think", out _) :
+                !root.TryGetProperty("think", out var thinking) || thinking.ValueKind != JsonValueKind.False)
             || root.GetProperty("messages").ValueKind != JsonValueKind.Array
             || root.TryGetProperty("options", out var options)
                 && (options.ValueKind != JsonValueKind.Object || options.EnumerateObject().Any())

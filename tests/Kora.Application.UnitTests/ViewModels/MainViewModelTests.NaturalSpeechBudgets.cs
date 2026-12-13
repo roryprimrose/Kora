@@ -29,7 +29,8 @@ public sealed partial class MainViewModelTests
         fixture.Voice.StartedPhrases.Should().Contain("Nova show spoken summary limits")
             .And.Contain("Kora show spoken summary limits").And.NotContain("Aria show spoken summary limits");
         await fixture.RunAsync("what can you do");
-        fixture.ViewModel.ResponseBody.Should().Contain("show spoken summary limits");
+        fixture.ViewModel.ResponseBody.Should().Contain("Nova, open documentation").And.Contain("choose Commands")
+            .And.NotContain("show spoken summary limits");
         fixture.TextToSpeech.ClearSpokenResponse();
         await fixture.RunAsync("show spoken summary limits");
         fixture.TextToSpeech.SpokenText.Should().BeNull();

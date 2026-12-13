@@ -21,6 +21,13 @@ public sealed partial class ModelTurnHost
 
     internal async Task<RetryProviderReview> ReviewRetryProviderAsync(SessionWorkspaceEntry target,
         ModelProviderSelection? expected, Func<bool> admitted, CancellationToken token)
+        => await ReviewRetryProviderCoreAsync(target, expected, admitted, false, token).ConfigureAwait(false);
+
+    internal Task<RetryProviderReview> ReviewCurrentRetryProviderAsync(SessionWorkspaceEntry target,
+        Func<bool> admitted, CancellationToken token) => ReviewRetryProviderCoreAsync(target, null, admitted, true, token);
+
+    private async Task<RetryProviderReview> ReviewRetryProviderCoreAsync(SessionWorkspaceEntry target,
+        ModelProviderSelection? expected, Func<bool> admitted, bool currentSelection, CancellationToken token)
     {
         var request = HostActivity.RequireCurrent().Request;
         if (request.SessionId != target.Authority.SessionId || request.InvocationId is not null
@@ -53,7 +60,8 @@ public sealed partial class ModelTurnHost
                 ?? throw new InvalidOperationException("Retry session provider authority is unavailable."))
                 .ReadProviderProfile(target.Authority.SessionId, token).ConfigureAwait(false);
             var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session.Desired, token).ConfigureAwait(false);
-            expected ??= resolved.Selection?.Provider == ModelProviderIdentity.Ollama ? resolved.Selection : null;
+            expected ??= currentSelection ? resolved.Selection
+                : resolved.Selection?.Provider == ModelProviderIdentity.Ollama ? resolved.Selection : null;
             if (expected is null || session.Held || session.Session != target.Authority || resolved.Selection != expected || !resolved.Current())
             { throw new InvalidOperationException("The original provider no longer matches the current session/account profile. Review current settings; no fallback."); }
             tuple = resolved.Tuple;

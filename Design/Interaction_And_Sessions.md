@@ -13,7 +13,91 @@ Related: [Architecture](Architecture.md), [Work Management](Work_Management.md),
 This is the canonical interaction/session contract. It replaces the former single-conversation, single-executor, memory-only-history direction.
 Windows login sessions, voice capture generations, provider/SDK conversations, and Kora work sessions are different identities; none substitutes for another.
 
-## Session model usage
+## Native retry from the active conversation
+
+An eligible, currently visible USER prompt offers **Retry**. Its inline review
+shows the unchanged prompt, current model/settings, included/omitted/ineligible
+history counts and the later messages leaving the active chat. **Cancel** changes
+nothing. **Retry message** consumes that review once, preserving independent
+unsent text and obtaining fresh normal session, privacy, provider and permission
+admission.
+
+An accepted attempt has a new request/task/turn and audited backward-only lineage.
+One bounded path fold supplies the native timeline and subsequent local/hosted
+model context. The model receives eligible history before the chosen prompt,
+never later messages as earlier context. All physical messages, original outcomes
+and audit remain privately inspectable. Retrying does not restore files, time or
+external effects, replay tool calls, answer old questions or renew old grants.
+Running/pending/question work is not hidden or implicitly stopped.
+
+Later request-only model reviews still use their exact reviewed model and options
+with the active history. Their tool-free boundary stays unchanged, and the next
+ordinary request returns to the chat's current model choice; retry does not turn a
+one-request choice into a saved override.
+
+The consolidated store adds bounded retry-link and complete-attempt settlement
+tables after schema 24. The existing **100 total physical messages** includes
+inactive attempts; no pruning or capacity increase is introduced. Retention and
+disposition inventory the auxiliary rows. Their idle guards use the same exact
+settled/retired occupancy classification as pending admission and dispatch, without
+changing original Unknown task/audit bytes or the standalone legacy task guard.
+
+Only the actual owner may issue complete-I/O proof after provider termination,
+accepted callback drain and physical tool-binding closure. Read-only validation
+leases remain live through the final source, grant, account and session checks,
+then dispose after terminal retention; they cannot admit another tool call.
+A logical timeout, task status,
+global idle observation or old log is not this proof. Retry-root consequential
+invocations require a fresh exact review, independently revalidated against
+authoritative root lineage at consumption/dispatch. Ordinary later Sends do not
+inherit that restriction merely because the session has retry history.
+
+A running stop-and-delete review anticipates only its original request's
+authenticated terminal settlement, bound to the exact execution, run, generation
+and terminal revision. A settlement already present at review stays byte-bound;
+unrelated or changed rows still invalidate the inventory.
+
+Legacy recovery is deliberately limited: the existing exact bare-text
+**NeverDispatched** expiry proof can support a new native attempt. An old
+persisted dispatched timeout has no retrospectively recoverable complete-I/O
+proof. It remains explicitly unavailable, with its original Details/Audit
+inspection; inspecting it does not promise to unlock retry. Missing owning
+external-effect receipts are not replaced by model success, script exit or a
+worker acknowledgement.
+
+## New automatic chat titles
+
+New automatic chats commit fixed default metadata and `session.title.placeholder`
+with their authority in one transaction. Only that authenticated current metadata
+binding can become `session.title.provisional`, using the first valid sent prompt's
+first line, then `session.title.generated`, using optional metadata from the same
+already-admitted ordinary answer. All pre-change sessions, including unnamed
+records, and every explicit manual name remain protected. Names are labels, not
+authority; a same-text manual rename also ends automatic naming.
+
+Built-in commands obtain interim names after their replies are retained, without
+changing revision-bearing command reviews or calling a model. Refused unsent
+input and drafts do not name a chat. Generated proposals are private answer
+metadata, never separate prompts or history rows. Missing or rejected proposals
+keep the genuine answer and interim title. No browse, model-ready notification,
+cache tick or title-only request starts inference.
+
+The [conversation owner](../src/Kora.Application/Hosting/SessionConversationService.SessionTitles.cs)
+joins idle name commits and fences dispatch, lifecycle, stop/delete, privacy and
+exact source revisions. Final names never mutate a running or queued turn's
+target. Installed instructions can rebind only across a verified automatic label
+transition with their original bytes, enable epoch and admission unchanged;
+manual changes and revocation retain ordinary retirement semantics. Metadata
+bookkeeping does not renew meaningful session activity.
+
+The answer is retained and published before optional promotion waits for its own
+submission's acceptance-admission release. A synchronously completing provider
+cannot block that release by waiting for its own title. Later user work keeps
+priority: if it owns admission first, the nonblocking name guard keeps the
+retained candidate without renaming its target. Caller retirement and shutdown
+join the optional worker without starting another model request.
+
+##  Session model usage
 
 The [separately reviewed exact metadata answer](../docs/model-session-discovery.md#review-one-content-free-session-metadata-answer)
 uses the original caller's admitted local conversation. Both primary and management
@@ -2012,6 +2096,27 @@ Background progress remains in its session; eligible notifications follow proact
 App exit/restart/power preparation coordinates all sessions, not just the selected one.
 
 ## Inactivity, Done, Resume, and Delete
+
+The primary Sessions sidebar exposes its existing Active/All/Done filter
+without opening Search. All presents stable Active then Done groups within
+the loaded bounded page; the same session projection owns native and spoken
+positions. Group headings are decorations, not selectable rows. Existing
+page ordering applies within each lifecycle group.
+
+The selected conversation's menu offers Mark done, Resume and Delete.
+Done/Resume show an inline exact-target review, including the intentional
+target-only unsent-input retirement when text is present. Cancel preserves
+input. A Done conversation remains readable with its composer disabled and a
+visible explicit Resume action. Expanded Done-only browsing selects the most
+recently used Done row without creating an Active replacement; an empty Done
+page stays empty. Active and compact automatic-selection behavior is unchanged.
+
+Delete reuses the authoritative disposition preview, complete inventory and
+separate original-native confirmation in the primary window. Native gesture,
+selection, generation, metadata, input, private and presentation lifetimes
+cannot retarget a review. Live or uncertain work is refused rather than
+automatically cancelled. The existing worker, policy, storage, audit and
+independent retention domains are unchanged.
 
 The bounded native **Stop this conversation's running work, then delete this conversation** operation combines existing actions without claiming atomic rollback.
 A single-use exact-source review discloses the target, unsent/pending input, owned running work and existing disposition inventory.

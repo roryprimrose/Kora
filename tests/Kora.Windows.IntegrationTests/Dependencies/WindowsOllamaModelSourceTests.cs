@@ -12,10 +12,74 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 
 public sealed class WindowsOllamaModelSourceTests
 {
+    [Theory]
+    [InlineData("verified")]
+    [InlineData("new-off")]
+    [InlineData("schema-one")]
+    [InlineData("digest")]
+    [InlineData("account")]
+    [InlineData("context")]
+    [InlineData("expired")]
+    [InlineData("revoked")]
+    public async Task Only_the_closed_legacy_binding_under_the_same_live_receipt_can_upgrade(string condition)
+    {
+        using var f = new Fixture();
+        var receipt = (await f.Source.ReadAsync(Token))!;
+        var catalogue = receipt.Catalogue;
+        var model = catalogue.Models.Single();
+        model.Reasoning.Select(option => option.Id.Value).Should().Equal("default", "off");
+        ProviderProfileRules.Prefill(model.Reasoning, null)!.Id.Value.Should().Be("default");
+        var digest = condition is "digest" ? OtherDigest : receipt.Digests[Model];
+        var legacy = ProviderModelBinding.Compute(ProviderService.Local, catalogue.Account!, model.Id,
+            [new(new("off"), "Off", false)], [new(new("bounded"), "Host bounded", true)], ["digest=" + digest.ToUpperInvariant()]);
+        var previous = condition is "schema-one"
+            ? new ProviderProfileTuple(ProviderService.Local, catalogue.Account!, catalogue.Revision, model.Id, new("off"), new("bounded"))
+            : new ProviderProfileTuple(ProviderService.Local, condition is "account" ? new("other") : catalogue.Account!, default,
+                model.Id, new("off"), new(condition is "context" ? "other" : "bounded"),
+                condition is "new-off" ? model.Binding : legacy, ProviderModelBinding.Presentation(model));
+        if (condition is "expired") { f.Time.Now = f.Time.Now.AddHours(2); }
+        if (condition is "revoked") { f.Source.Dispose(); }
+        var upgraded = f.Source.UpgradeLegacyThinking(previous, catalogue);
+        if (condition is not "verified") { upgraded.Should().BeNull(); return; }
+        upgraded!.Reasoning.Value.Should().Be("default");
+        upgraded.Model.Should().Be(previous.Model);
+        upgraded.Account.Should().Be(previous.Account);
+        upgraded.Context.Should().Be(previous.Context);
+        upgraded.ModelBinding.Should().Be(model.Binding);
+        f.Source.UpgradeLegacyThinking(upgraded, catalogue).Should().BeNull();
+        var clone = new ProviderCapabilityCatalogue(catalogue.Service, catalogue.Status, catalogue.Account, catalogue.Revision,
+            catalogue.ObservedAt, catalogue.ValidUntil, catalogue.Models);
+        f.Source.UpgradeLegacyThinking(previous, clone).Should().BeNull();
+    }
+
     internal const string Model = "deterministic-fake:one";
     internal const string OtherModel = "deterministic-fake:two";
     private const string OtherDigest = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Metadata_checks_keep_the_authoritative_unexpired_receipt_without_renewal_or_clone()
+    {
+        using var f = new Fixture();
+        var changes = 0;
+        f.Source.Changed += (_, _) => changes++;
+        var first = (await f.Source.ReadMetadataAsync(Token))!;
+        var expiry = first.Catalogue.ValidUntil;
+        var finds = f.Runtime.Finds;
+        f.Source.ReadCurrent().Should().BeSameAs(first);
+        f.Runtime.Finds.Should().Be(finds);
+        f.Time.Now += TimeSpan.FromMinutes(51);
+        var metadata = (await ((IWindowsOllamaModelSource)f.Source).ReadMetadataAsync(Token))!;
+        metadata.Should().BeSameAs(first);
+        metadata.Catalogue.Should().BeSameAs(first.Catalogue);
+        metadata.Catalogue.ValidUntil.Should().Be(expiry);
+        changes.Should().Be(1);
+        var execution = (await f.Source.ReadAsync(Token))!;
+        execution.Should().NotBeSameAs(first);
+        f.Source.ReadCurrent().Should().BeSameAs(execution);
+        first.Revoked.IsCancellationRequested.Should().BeFalse();
+        changes.Should().Be(2);
+    }
 
     [Fact]
     public async Task The_running_runtime_and_its_installed_models_issue_one_stable_receipt()

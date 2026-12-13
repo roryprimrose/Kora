@@ -40,7 +40,9 @@ internal sealed partial class SessionsViewModel
         if (!HasSessionListPage) { await RefreshAsync(); }
         if (closed || selected is not null || !HasSessionListPage) { return; }
         // Creation is bounded: once the loaded page holds an Active chat, no further chat is created.
-        if (!listSearchMode && access.CanControl && sessions is { } page && !page.Records.Any(entry => entry.Authority.IsActive))
+        var browsingDone = anyLifecycle && sessionFilter == SessionListFilter.Done;
+        if (!browsingDone && !listSearchMode && access.CanControl && sessions is { } page
+            && !page.Records.Any(entry => entry.Authority.IsActive))
         {
             await NewChatAsync(trigger);
             return;

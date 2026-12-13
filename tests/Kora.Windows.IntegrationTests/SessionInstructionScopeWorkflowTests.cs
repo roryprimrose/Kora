@@ -273,7 +273,7 @@ public sealed class SessionInstructionScopeWorkflowTests
         {
             using var wire = JsonDocument.Parse(context);
             Contexts.Add(wire.RootElement.GetRawText());
-            var guided = wire.RootElement.GetProperty("Evidence").GetArrayLength() != 0;
+            var guided = SessionsConversationTests.AssertLocalContextEvidence(wire.RootElement, provenance);
             if (guided) { wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0); }
             Guidance.Add(guided);
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection,

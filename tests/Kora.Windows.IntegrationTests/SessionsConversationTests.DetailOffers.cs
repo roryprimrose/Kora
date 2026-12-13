@@ -965,7 +965,7 @@ public sealed partial class SessionsConversationTests
         {
             Calls++;
             using var envelope = JsonDocument.Parse(context);
-            envelope.RootElement.GetProperty("Evidence").EnumerateArray().Should().BeEmpty();
+            AssertLocalContextEvidence(envelope.RootElement, provenance).Should().BeFalse();
             foreach (var property in envelope.RootElement.EnumerateObject())
             {
                 if (!property.NameEquals("SystemPolicy"))
@@ -974,4 +974,44 @@ public sealed partial class SessionsConversationTests
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection, new(Body, null)));
         }
     }
+
+    internal static bool AssertLocalContextEvidence(JsonElement root, ModelTurnProvenance provenance)
+        {
+            var policy = root.GetProperty("SystemPolicy").GetString()!;
+            var guided = policy.StartsWith(ScopedInstructionUseBroker.Policy, StringComparison.Ordinal)
+                || policy.StartsWith(LocalConversationPathContext.InstructionPolicy, StringComparison.Ordinal);
+            var evidence = root.GetProperty("Evidence").EnumerateArray().ToArray();
+            var history = guided ? evidence[..^1] : evidence;
+            if (guided)
+            {
+                evidence.Should().NotBeEmpty();
+                root.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.None);
+                root.GetProperty("Tools").GetArrayLength().Should().Be(0);
+            }
+            var ids = new HashSet<Guid>();
+            foreach (var item in evidence)
+            {
+                item.GetProperty("Request").Deserialize<HostRequest>().Should().Be(provenance.Request);
+                item.GetProperty("Disclosure").GetInt32().Should().Be((int)ModelEvidenceDisclosure.LocalOnly);
+                item.GetProperty("Revision").GetProperty("Value").GetInt64().Should().BePositive();
+                ids.Add(item.GetProperty("Id").GetProperty("Value").GetGuid()).Should().BeTrue();
+            }
+            var positions = new List<(long Sequence, string Role)>();
+            foreach (var item in history)
+            {
+                using var content = JsonDocument.Parse(item.GetProperty("Content").GetString()!);
+                var message = content.RootElement;
+                message.EnumerateObject().Select(property => property.Name).Should().Equal("Role", "Sequence", "Body");
+                var role = message.GetProperty("Role").GetString()!;
+                role.Should().BeOneOf("USER", "ASSISTANT");
+                var sequence = message.GetProperty("Sequence").GetInt64();
+                sequence.Should().BePositive();
+                message.GetProperty("Body").GetString().Should().NotBeNullOrWhiteSpace();
+                positions.Should().NotContain((sequence, role));
+                positions.Add((sequence, role));
+            }
+            positions.Should().Equal(positions.OrderBy(item => item.Sequence).ThenBy(item =>
+                string.Equals(item.Role, "USER", StringComparison.Ordinal) ? 0 : 1));
+            return guided;
+        }
 }

@@ -1,5 +1,8 @@
 using AwesomeAssertions;
+using Kora.Core.Dependencies;
 using Kora.Setup;
+using Kora.Windows.Audio;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -12,15 +15,16 @@ public sealed class InstallerOptionalSetupTests
     }
 
     [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, true)]
-    [InlineData(true, true, true)]
-    public async Task OnlyTheExplicitSelectionIsPassedAfterNativeApply(bool powerShell, bool inference, bool kokoro)
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, true, true, true)]
+    public async Task OnlyTheExplicitSelectionIsPassedAfterNativeApply(bool powerShell, bool inference, bool kokoro, bool copilot)
     {
         var optional = new RecordingSetup();
         var session = new InstallerSession(new RecordingEngine(), optional);
-        var selection = new OptionalComponents(powerShell, inference, kokoro);
+        var selection = new OptionalComponents(powerShell, inference, kokoro, copilot);
         session.Detected(0, false);
         session.Start(SetupAction.Install, true, selection);
         optional.Calls.Should().Be(0);
@@ -36,6 +40,39 @@ public sealed class InstallerOptionalSetupTests
         session.Phase.Should().Be(SetupPhase.Succeeded);
         session.ExitCode.Should().Be(0);
         session.CanLaunchOnClose.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CopilotUsesTheExistingSetupServiceOnlyAfterApplyAndPreservesVerificationFailure(bool fails)
+    {
+        var copilot = new RecordingCopilot { Fails = fails };
+        var optional = new OptionalComponentSetup(NullLogger<KokoroTextToSpeechProvider>.Instance, copilot, () => false);
+        await optional.PrepareAsync(new OptionalComponents(), new Progress<string>(), TestContext.Current.CancellationToken);
+        copilot.Calls.Should().Be(0);
+        var session = new InstallerSession(new RecordingEngine(), optional);
+        session.Detected(0, false);
+        session.Start(SetupAction.Install, true, new OptionalComponents(Copilot: true));
+        session.Planned(0);
+        copilot.Calls.Should().Be(0);
+        session.Applied(0, false);
+        await session.PrepareOptionalAsync(TestContext.Current.CancellationToken);
+        copilot.Calls.Should().Be(1);
+        session.Phase.Should().Be(fails ? SetupPhase.Failed : SetupPhase.Succeeded);
+        session.CanLaunchOnClose.Should().Be(!fails);
+        if (fails) { session.Status.Should().Contain("Kora remains installed").And.Contain("CLI verification failed"); }
+    }
+
+    [Fact]
+    public async Task ElevatedOptionalSetupCannotInstallCopilot()
+    {
+        var copilot = new RecordingCopilot();
+        var optional = new OptionalComponentSetup(NullLogger<KokoroTextToSpeechProvider>.Instance, copilot, () => true);
+        var prepare = () => optional.PrepareAsync(new OptionalComponents(Copilot: true),
+            new Progress<string>(), TestContext.Current.CancellationToken);
+        await prepare.Should().ThrowAsync<InvalidOperationException>().WithMessage("*non-elevated setup*");
+        copilot.Calls.Should().Be(0);
     }
 
     [Fact]
@@ -195,6 +232,23 @@ public sealed class InstallerOptionalSetupTests
                 throw Failure;
             }
 
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingCopilot : ICopilotCliSetup
+    {
+        public int Calls { get; private set; }
+        public bool Fails { get; init; }
+        public string TaskId => "copilot.cli";
+        public string TaskName => "GitHub Copilot CLI";
+        public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException("Optional preparation must use the shared install-and-verify operation.");
+        public Task InstallAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Calls++;
+            if (Fails) { throw new InvalidOperationException("CLI verification failed."); }
             return Task.CompletedTask;
         }
     }

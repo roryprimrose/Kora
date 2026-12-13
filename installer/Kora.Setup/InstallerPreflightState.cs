@@ -41,7 +41,7 @@ public sealed class InstallerPreflightState(
             InstallerLog.PreflightFailed(logger, exception);
             var failure = new InstallerDependencyStatus(InstallerDependencyState.Failed, exception.Message);
             var startup = new InstallerStartupStatus(InstallerStartupState.Failed, exception.Message);
-            Result = new(failure, failure, failure, startup, startup);
+            Result = new(failure, failure, failure, failure, failure, startup, startup);
             IsComplete = true;
         }
         finally

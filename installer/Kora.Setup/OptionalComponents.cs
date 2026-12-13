@@ -1,6 +1,7 @@
 namespace Kora.Setup;
 
-public sealed record OptionalComponents(bool PowerShell = false, bool LocalInference = false, bool Kokoro = false)
+public sealed record OptionalComponents(bool PowerShell = false, bool LocalInference = false, bool Kokoro = false,
+    bool Copilot = false)
 {
     private readonly IReadOnlyList<SpeechComponentInstallChoice> speech = [];
 
@@ -14,10 +15,11 @@ public sealed record OptionalComponents(bool PowerShell = false, bool LocalInfer
         }
     }
 
-    public bool Any => PowerShell || LocalInference || Kokoro || Speech.Count != 0;
+    public bool Any => PowerShell || LocalInference || Kokoro || Copilot || Speech.Count != 0;
 
     public bool Equals(OptionalComponents? other) => other is not null
         && PowerShell == other.PowerShell && LocalInference == other.LocalInference && Kokoro == other.Kokoro
+        && Copilot == other.Copilot
         && Speech.SequenceEqual(other.Speech);
 
     public override int GetHashCode()
@@ -26,6 +28,7 @@ public sealed record OptionalComponents(bool PowerShell = false, bool LocalInfer
         hash.Add(PowerShell);
         hash.Add(LocalInference);
         hash.Add(Kokoro);
+        hash.Add(Copilot);
         foreach (var choice in Speech) { hash.Add(choice); }
         return hash.ToHashCode();
     }

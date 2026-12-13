@@ -10,10 +10,17 @@ namespace Kora.Setup;
 internal sealed class WindowsInstallerPreflight(
     ILogger<WindowsInstallerPreflight> logger,
     ILogger<KokoroTextToSpeechProvider> kokoroLogger, string productVersion,
+    Func<CopilotRuntimeStatus> inspectCopilot,
     Func<InstallScope, string?>? relatedProductVersion = null) : IInstallerPreflight
 {
     public async Task<InstallerPreflightResult> ProbeAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var winget = InspectAsync("Windows Package Manager", () => Task.FromResult(InspectWinget(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft", "WindowsApps", "winget.exe"))), cancellationToken);
+        var copilot = InspectAsync("GitHub Copilot CLI",
+            () => Task.FromResult(DescribeCopilot(inspectCopilot())), cancellationToken);
         var powerShell = InspectAsync("PowerShell", async () =>
         {
             var result = await new WindowsPowerShellSetupService().ProbeAsync(cancellationToken);
@@ -59,8 +66,35 @@ internal sealed class WindowsInstallerPreflight(
         }, cancellationToken), cancellationToken);
         var currentUserStartup = InspectStartupAsync(InstallScope.CurrentUser, cancellationToken);
         var allUsersStartup = InspectStartupAsync(InstallScope.AllUsers, cancellationToken);
-        await Task.WhenAll(powerShell, ollama, kokoro, currentUserStartup, allUsersStartup);
-        return new(await powerShell, await ollama, await kokoro, await currentUserStartup, await allUsersStartup);
+        await Task.WhenAll(powerShell, ollama, kokoro, copilot, winget, currentUserStartup, allUsersStartup);
+        return new(await powerShell, await ollama, await kokoro, await copilot, await winget,
+            await currentUserStartup, await allUsersStartup);
+    }
+
+    internal static InstallerDependencyStatus DescribeCopilot(CopilotRuntimeStatus status) => new(status.State switch
+    {
+        CopilotRuntimeState.Ready => InstallerDependencyState.Installed,
+        CopilotRuntimeState.NotInstalled => InstallerDependencyState.Missing,
+        CopilotRuntimeState.Unsupported when status.UpdatablePath is not null => InstallerDependencyState.UpdateRequired,
+        CopilotRuntimeState.Unsupported or CopilotRuntimeState.Untrusted => InstallerDependencyState.Incompatible,
+        _ => throw new InvalidDataException("GitHub Copilot CLI inspection returned an unknown state."),
+    }, status.Message);
+
+    internal static InstallerDependencyStatus InspectWinget(string executable)
+    {
+        const string recovery = "Install or repair App Installer through Windows, then choose Check dependencies again.";
+        try
+        {
+            var attributes = File.GetAttributes(executable);
+            return !attributes.HasFlag(FileAttributes.Directory)
+                ? new(InstallerDependencyState.Installed,
+                    "The current user's winget executable was found. Package source, network and policy access are checked only during approved installation.")
+                : new(InstallerDependencyState.Failed, "The winget path is a directory, not an executable. " + recovery);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new(InstallerDependencyState.Missing, "The current user's winget executable was not found. " + recovery);
+        }
     }
 
     private async Task<InstallerStartupStatus> InspectStartupAsync(InstallScope scope, CancellationToken cancellationToken)

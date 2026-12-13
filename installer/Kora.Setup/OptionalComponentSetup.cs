@@ -7,7 +7,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Kora.Setup;
 
-internal sealed class OptionalComponentSetup(ILogger<KokoroTextToSpeechProvider> logger) : IOptionalComponentSetup
+internal sealed class OptionalComponentSetup(ILogger<KokoroTextToSpeechProvider> logger,
+    ICopilotCliSetup copilot, Func<bool>? isElevated = null) : IOptionalComponentSetup
 {
     public async Task PrepareAsync(OptionalComponents components, IProgress<string> progress,
         CancellationToken cancellationToken)
@@ -15,8 +16,7 @@ internal sealed class OptionalComponentSetup(ILogger<KokoroTextToSpeechProvider>
         ArgumentNullException.ThrowIfNull(components);
         ArgumentNullException.ThrowIfNull(progress);
         // Burn's engine elevates separately. Per-user assets must belong to the interactive BA user.
-        using var identity = WindowsIdentity.GetCurrent();
-        if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+        if ((isElevated ?? IsElevated)())
         {
             throw new InvalidOperationException(
                 "Optional components require non-elevated setup. Close setup and run it normally, not as administrator.");
@@ -27,6 +27,13 @@ internal sealed class OptionalComponentSetup(ILogger<KokoroTextToSpeechProvider>
             progress.Report("Installing or reusing PowerShell 7 for this user (Microsoft; MIT).");
             await new WindowsPowerShellSetupService().InstallAsync(cancellationToken);
             progress.Report("PowerShell 7 verified.");
+        }
+
+        if (components.Copilot)
+        {
+            progress.Report("Installing, updating or reusing the GitHub Copilot CLI for this user.");
+            await copilot.InstallAsync(cancellationToken);
+            progress.Report("GitHub Copilot CLI verified. Sign in later in Kora; no account access or requests were started.");
         }
 
         if (components.LocalInference)
@@ -63,5 +70,11 @@ internal sealed class OptionalComponentSetup(ILogger<KokoroTextToSpeechProvider>
             await choice.PrepareAsync(progress, cancellationToken);
             progress.Report("Exact speech input data verified. Runtime selection, microphone consent and personal profiles are unchanged.");
         }
+    }
+
+    private static bool IsElevated()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 }

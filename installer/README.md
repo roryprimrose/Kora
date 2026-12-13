@@ -406,8 +406,9 @@ elevation-free clean-machine/runtime-private distribution.
 
 All currently implemented, independently installable optional capabilities
 are represented in setup. Only actionable preparation/verification choices
-have checkboxes, which start **unchecked**; installed PowerShell appears as
-a read-only, reused dependency rather than an installation choice.
+have checkboxes, which start **unchecked**; installed PowerShell and verified
+supported Copilot CLI installations appear as read-only, reused dependencies
+rather than installation choices.
 
 Before Install/Repair is enabled, independent read-only preflight checks run:
 
@@ -415,6 +416,18 @@ Before Install/Repair is enabled, independent read-only preflight checks run:
   or update required, using its authoritative detection conditions.
 - PowerShell reuses the existing bounded no-profile version probe, with telemetry
   and update checks disabled for that child process only.
+- Copilot CLI inspection reuses the app's fixed-location, GitHub publisher
+  signature and supported-version checks without executing the CLI, creating
+  private runtime storage or retaining an execution approval. Only a verified
+  older supported-family CLI is offered its own stable update command.
+- Windows Package Manager inspection checks the current user's WindowsApps
+  `winget.exe` presence without execution. Missing or unverifiable winget blocks
+  fresh PowerShell/Ollama/Copilot installation before approval, with App Installer
+  recovery shown inline. It does not block Kora-only installation, model/voice
+  preparation using an existing runtime, or a verified Copilot self-update.
+  Detection does not prove package-source, network or policy access; these may
+  still fail during approved preparation. Setup never installs winget or changes
+  its sources. Use **Check dependencies again** after repairing App Installer.
 - Ollama inspection uses only local version/model-metadata GETs, with no
   redirect/proxy, service startup, pull or inference. A stopped installed
   executable, missing model, detected pinned digest, mismatch and unknown
@@ -440,6 +453,7 @@ Ollama model. Uninstall does not wait for optional checks or prepare components.
 | Selection | Preparation | User scope and consent |
 |---|---|---|
 | PowerShell 7 | Reuse a verified 7.4+ installation or install `Microsoft.PowerShell` via winget; re-run the no-profile version probe. | Current user; Microsoft/MIT; requires Windows Package Manager. No script execution grant. |
+| GitHub Copilot CLI | Reuse a verified supported CLI, install `GitHub.Copilot` via winget, or run the verified older 1.x executable's `update stable`; recheck publisher and supported version after preparation. | Current user; GitHub licence terms; download size follows the available release. Sign-in remains a separate action in Kora. No account access, request execution or provider preference changes. |
 | Local inference | Reuse a healthy Ollama endpoint/runtime or install the app's pinned `Ollama.Ollama` 0.35.1; obtain `qwen3:1.7b`, verify the app's pinned digest, and complete functional inference. | Current user; Ollama/MIT, model/Apache-2.0. Fresh download about 2.94 GB before overhead. No cloud fallback. |
 | Kokoro neural speech | Download the existing pinned model and all voices through the app's SHA-256/size-checked downloader; load the model and verify a non-empty voice set. | `IApplicationDataPaths` release user partition; about 229 MB, GitHub KokoroSharpBinaries v2.0.0. No voice playback or microphone capture. |
 

@@ -82,8 +82,8 @@ These are capability/setup requirements, not a waiver of release acceptance.
 For example, the product must still implement and prove the required A2 local
 adapter even though an individual user may decline to install or use its model.
 The [WiX/Burn installer](../installer/README.md) offers unchecked PowerShell,
-Ollama/pinned Qwen model, and Kokoro model/voice preparation using the existing
-app services, after native prerequisite/application installation. Optional
+GitHub Copilot CLI, Ollama/pinned Qwen model, and Kokoro model/voice preparation
+using the existing app services, after native prerequisite/application installation. Optional
 work runs for the non-elevated interactive user; failure/cancellation retains
 Kora and reports incomplete preparation. OS speech resources, accounts and
 experimental/unimplemented adapters remain outside this installer slice.
@@ -99,6 +99,15 @@ It does not start Ollama, run inference, load Kokoro, obtain assets or change
 provider preferences merely by opening setup. A detected asset record is not
 accepted as a fresh content/functional check; selected preparation revalidates
 after native apply.
+Copilot CLI inspection checks the publisher and supported version without
+executing it or creating private runtime storage/approval. Installation uses
+the current user's winget package; a verified older supported-family CLI can
+update itself. Account sign-in and request approval remain separate in Kora.
+Preflight checks the user's winget executable without running it. Missing or
+unverifiable winget blocks fresh PowerShell/Ollama/Copilot installation, with
+App Installer recovery shown before approval; Kora-only installation and
+preparation that does not need winget remain available. Package-source, network
+and policy access are not established by executable presence.
 Successful install/repair also offers a default-on **Start Kora when setup
 closes** option. It requests one non-elevated interactive launch after
 quiescent closure, with scope/version EXE/DLL coherence checks. Failure,
@@ -111,7 +120,7 @@ configuration, ownership/host eligibility or storage/native admission.
 Setup is deterministic host functionality, available without a configured model or skill.
 It owns a versioned dependency catalogue, probes, scoped setup actions, readiness records, cancellation, and recovery.
 The [source-backed dependency inventory](Dependency_Catalogue.md) distinguishes
-current PowerShell/Ollama/speech/Kokoro requirements, bundled and launch
+current PowerShell/Copilot CLI/Ollama/speech/Kokoro requirements, bundled and launch
 dependencies, experimental wake candidates and future provider/connector/viewer
 requirements. It is a design inventory, not the implemented executable catalogue.
 The catalogue defines supported versions/platforms, trusted sources, verification, installation scope, health probes, resource estimates, and removal ownership.

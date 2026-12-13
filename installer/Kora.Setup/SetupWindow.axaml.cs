@@ -45,9 +45,11 @@ public sealed partial class SetupWindow : Window
         WireDetails(PowerShellDisclosure, PowerShellDetails);
         WireDetails(InferenceDisclosure, InferenceDetails);
         WireDetails(KokoroDisclosure, KokoroDetails);
+        WireDetails(CopilotDisclosure, CopilotDetails);
         ExpandSelectedOption(PowerShellOption, PowerShellDisclosure);
         ExpandSelectedOption(InferenceOption, InferenceDisclosure);
         ExpandSelectedOption(KokoroOption, KokoroDisclosure);
+        ExpandSelectedOption(CopilotOption, CopilotDisclosure);
         CurrentUserScope.IsCheckedChanged += (_, _) => SelectScope(InstallScope.CurrentUser, CurrentUserScope.IsChecked);
         AllUsersScope.IsCheckedChanged += (_, _) => SelectScope(InstallScope.AllUsers, AllUsersScope.IsChecked);
         ActionButton.Click += (_, _) => Start(PrimaryAction);
@@ -111,7 +113,7 @@ public sealed partial class SetupWindow : Window
     {
         var selection = action == SetupAction.Uninstall ? new OptionalComponents()
             : new OptionalComponents(PowerShellOption.IsChecked == true,
-                InferenceOption.IsChecked == true, KokoroOption.IsChecked == true)
+                InferenceOption.IsChecked == true, KokoroOption.IsChecked == true, CopilotOption.IsChecked == true)
                 { Speech = Array.AsReadOnly(speechChoices.Where(choice => choice.Selected).ToArray()) };
         try
         {
@@ -275,15 +277,16 @@ public sealed partial class SetupWindow : Window
         DotNetStatus.Text = $".NET: {session.DotNetRuntime.Summary}";
         VCStatus.Text = $"Visual C++: {session.VCRuntime.Summary}";
         RuntimeDetails.Text = $"{session.DotNetRuntime.Display}\n{session.VCRuntime.Display}";
+        WingetStatus.Text = $"Windows Package Manager: {preflight.Result.Winget.Display}";
         CurrentUserScope.IsChecked = session.Scope == InstallScope.CurrentUser;
         AllUsersScope.IsChecked = session.Scope == InstallScope.AllUsers;
         CurrentUserScope.IsEnabled = !closeRequested && session.CanChooseScope;
         AllUsersScope.IsEnabled = !closeRequested && session.CanChooseScope;
         UpdateOption(PowerShellOption, PowerShellAvailable, PowerShellStatus, PowerShellDetail, "PowerShell 7",
-            preflight.Result.PowerShell, preflight.Result.PowerShell.State == InstallerDependencyState.UpdateRequired
+            preflight.Result.PowerShellPreparation, preflight.Result.PowerShell.State == InstallerDependencyState.UpdateRequired
                 ? "Update PowerShell 7 (7.4+)" : "Install PowerShell 7 (7.4+)");
         UpdateOption(InferenceOption, InferenceAvailable, InferenceStatus, InferenceDetail, "Local inference",
-            preflight.Result.Ollama, preflight.Result.Ollama.State switch
+            preflight.Result.OllamaPreparation, preflight.Result.Ollama.State switch
             {
                 InstallerDependencyState.Detected => "Verify existing Ollama and pinned qwen3:1.7b",
                 InstallerDependencyState.NotRunning => "Start existing Ollama; prepare/verify qwen3:1.7b",
@@ -297,6 +300,9 @@ public sealed partial class SetupWindow : Window
                 InstallerDependencyState.NeedsPreparation => "Repair/prepare Kokoro model and all voices",
                 _ => "Install Kokoro model and all voice assets",
             });
+        UpdateOption(CopilotOption, CopilotAvailable, CopilotStatus, CopilotDetail, "GitHub Copilot CLI",
+            preflight.Result.CopilotPreparation, preflight.Result.Copilot.State == InstallerDependencyState.UpdateRequired
+                ? "Update GitHub Copilot CLI" : "Install GitHub Copilot CLI");
         CloseButton.IsEnabled = !closeRequested && (session.CanClose ||
             ((session.CanCancelOptional || session.CanCancelShutdown) && !optionalCancellation.IsCancellationRequested));
         CloseButton.Content = session.CanCancelShutdown ? "Cancel shutdown wait"
@@ -327,7 +333,8 @@ public sealed partial class SetupWindow : Window
         if (!preflight.IsComplete || !status.CanPrepare) { option.IsChecked = false; }
         available.IsVisible = !option.IsVisible;
         available.Text = name;
-        statusLabel.Text = status.Summary;
+        statusLabel.Text = status.State is InstallerDependencyState.Incompatible or InstallerDependencyState.Failed
+            ? status.Display : status.Summary;
         detail.Text = status.Detail;
     }
 }

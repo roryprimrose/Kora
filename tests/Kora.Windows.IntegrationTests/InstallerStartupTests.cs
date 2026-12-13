@@ -55,7 +55,7 @@ public sealed class InstallerStartupTests
     {
         var missing = new InstallerDependencyStatus(InstallerDependencyState.Missing, "Missing");
         var unknown = new InstallerStartupStatus(state, "Unknown registration");
-        var result = new InstallerPreflightResult(missing, missing, missing, unknown, unknown);
+        var result = new InstallerPreflightResult(missing, missing, missing, missing, missing, unknown, unknown);
         foreach (var enabled in new[] { false, true })
         {
             var approve = () => result.ValidateSelection(new OptionalComponents(), InstallScope.CurrentUser, enabled);
@@ -69,7 +69,7 @@ public sealed class InstallerStartupTests
         var missing = new InstallerDependencyStatus(InstallerDependencyState.Missing, "Missing");
         var user = new InstallerStartupStatus(InstallerStartupState.NotRegistered, "Absent user registration");
         var machine = new InstallerStartupStatus(InstallerStartupState.DisabledByWindows, "Disabled machine registration");
-        var result = new InstallerPreflightResult(missing, missing, missing, user, machine);
+        var result = new InstallerPreflightResult(missing, missing, missing, missing, missing, user, machine);
         result.StartupFor(InstallScope.CurrentUser).DefaultEnabled.Should().BeFalse();
         result.StartupFor(InstallScope.AllUsers).DefaultEnabled.Should().BeFalse();
         result.ValidateSelection(new OptionalComponents(), InstallScope.AllUsers, startAtLogin: false);

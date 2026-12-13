@@ -438,7 +438,7 @@ public sealed class MarkdownStrikethroughTests
     private sealed class TestClipboard : IDetailClipboard
     {
         public int Writes { get; private set; }
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment)
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource)
         {
             Writes++;
             return Task.CompletedTask;

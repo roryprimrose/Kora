@@ -606,7 +606,8 @@ public sealed partial class DetailWindowController : IDisposable
         DetailCopyRepresentation representation = DetailCopyRepresentation.ActiveView) =>
         _ = await CopyCoreAsync(reference, generation, confirmed, selectionStart, selectionLength, representation);
 
-    private sealed record PreparedDetailCopy(DetailViewerState State, IDetailView View, string Text, string? Html, bool Rendered);
+    private sealed record PreparedDetailCopy(DetailViewerState State, IDetailView View, string Text, string? Html,
+        string? Markdown, bool Rendered);
 
     private PreparedDetailCopy? PrepareCopy(DetailContentReference reference, long generation, bool confirmed,
         int? selectionStart, int selectionLength, DetailCopyRepresentation representation, out DetailCopyRefusal refusal)
@@ -643,6 +644,7 @@ public sealed partial class DetailWindowController : IDisposable
         var rendered = representation == DetailCopyRepresentation.ActiveView
             && !state.IsSource && state.RenderState == DetailRenderState.Rendered
             && state.Content?.Kind is DetailContentKind.Markdown or DetailContentKind.StaticHtml;
+        var markdown = selectionStart is null && rendered && state.Content?.Kind == DetailContentKind.Markdown ? source : null;
         if (selectionStart is null && rendered) { source = state.ActiveText; }
         string? html = null;
         if (rendered)
@@ -658,7 +660,7 @@ public sealed partial class DetailWindowController : IDisposable
             }
             else if (selectionStart is null) { html = entry.Document.ClipboardHtml; }
         }
-        return new(state, entry.View, source!, html, rendered);
+        return new(state, entry.View, source!, html, markdown, rendered);
     }
 
     internal DetailCopyMetadata? InspectCopy(DetailContentReference reference, long generation,
@@ -692,7 +694,7 @@ public sealed partial class DetailWindowController : IDisposable
                 state.ReportStatus("Copy blocked: the spoken review, focus, selection or permission changed. Request a new review.");
                 return new(DetailCopyOutcome.Refused, DetailCopyRefusal.ReviewChanged);
             }
-            await clipboard.WriteAsync(prepared.View, prepared.Text, html);
+            await clipboard.WriteAsync(prepared.View, prepared.Text, html, prepared.Markdown);
             if (state.Generation == generation && state.Content is not null && CanAccess(state.Content))
             {
                 var format = state.Content.Kind == DetailContentKind.StaticHtml ? "static HTML" : "Markdown";
@@ -701,13 +703,14 @@ public sealed partial class DetailWindowController : IDisposable
                         ? $"Complete rendered {format} copied as semantic Unicode plain text outside {AssistantNameDisplay.Current.Name}."
                         : $"Exact source copied as Unicode plain text outside {AssistantNameDisplay.Current.Name}.")
                         + (html is null ? string.Empty : $" Supported {format} formatting included as sanitized HTML.")
+                        + (prepared.Markdown is null ? string.Empty : " Original Markdown included for compatible editors.")
                     : $"Selected text copied as Unicode plain text outside {AssistantNameDisplay.Current.Name}."
                         + (html is null ? string.Empty : " Supported selected Markdown formatting included as sanitized HTML."));
             }
             return new(DetailCopyOutcome.Copied);
         }
         catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
-            or IOException or ExternalException)
+            or IOException or ExternalException or System.Text.EncoderFallbackException)
         {
             // No exception message or source text enters logs.
             ClipboardFailure(logger, reference.ItemId.Value, reference.Revision, NativeDetailProfile.Name);

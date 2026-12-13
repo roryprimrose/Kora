@@ -190,7 +190,7 @@ public sealed class CurrentResponseNativeTests
 
     private sealed class NoClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource) =>
             throw new InvalidOperationException("Current response actions must never write the clipboard.");
     }
 

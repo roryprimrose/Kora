@@ -242,6 +242,12 @@ profiles retain their labelled source fallback without active links.
 
 Where copying is already authorized, **Copy all** copies the complete active view. Rendered Markdown supplies semantic plain text and inert HTML together, including all list items, code, table cells and visible link destinations, not just the visible or searched portion ([copy route](../src/Kora/DetailWindowController.cs)).
 
+It also includes the complete original Markdown in the same clipboard update.
+Editors that support Markdown clipboard data can use it; other applications can
+still paste plain text or supported formatting. Original Markdown keeps its
+characters, tabs and line breaks. It is source text, not permission to open links
+or run anything.
+
 **Show match in reader** only reveals the current literal Find occurrence. It does not copy; a subsequent **Copy all** still copies the complete active view, not that selected occurrence.
 
 Choose **Copy original text** for the complete original Markdown with unchanged tabs and line breaks, without changing your view. Copy all in **Original text**, plain-text content or source fallback also copies unchanged source only. **Copy selection** still copies only the exact selected text, with escaped preformatted HTML for rendered Markdown ([native interaction](../tests/Kora.Windows.IntegrationTests/DetailCopyNativeTests.cs)).

@@ -131,7 +131,7 @@ public sealed partial class SessionsConversationTests
     private sealed class ReaderRetirementClipboard : IDetailClipboard
     {
         internal int Writes { get; private set; }
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment)
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource)
         {
             Writes++;
             return Task.CompletedTask;

@@ -304,7 +304,9 @@ public sealed partial class SessionsConversationTests
                     operation = readOnly ? model.SubmitReadOnlyWithClarificationAsync()
                         : model.SubmitConversationWithClarificationAsync();
                 }
-                var state = await displayed.Task.WaitAsync(f.Token);
+                await (await Task.WhenAny(displayed.Task, operation).WaitAsync(f.Token));
+                displayed.Task.IsCompletedSuccessfully.Should().BeTrue(model.ConversationStatus);
+                var state = await displayed.Task;
                 var question = state.Question;
                 model.CanRead.Should().BeTrue("the dispatched question must not occupy the management UI");
                 model.ComposerBody.Should().BeEmpty("the original request was already retained and dispatched");

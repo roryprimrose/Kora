@@ -80,7 +80,7 @@ public sealed class WindowsSqliteSessionCommandTests
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var command = SessionCommand.Parse($"session done {fixture.Request.SessionId.Value:D} 1", "Kora")!;
         var blocked = () => service.ExecuteCommandAsync(command, RequestOrigin.LocalUi, () => true, fixture.Token);
-        await blocked.Should().ThrowAsync<InvalidOperationException>().WithMessage("*unresolved questions*");
+        await blocked.Should().ThrowAsync<InvalidOperationException>().WithMessage("*blocked*unresolved*work/questions*");
         (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token))
             .Single(question => question.Key.QuestionId == pending.Question!.Key.QuestionId).Status.Should().Be(QuestionStatus.Pending);
         var system = () => service.ExecuteCommandAsync(command, RequestOrigin.HostSystem, () => true, fixture.Token);

@@ -349,6 +349,27 @@ show its recorded outcome, but reading them does not make it retryable. An exact
 older request that expired before it was ever dispatched is a separate supported
 case. All stored attempts count toward the chat's existing capacity.
 
+## Choose a model for one unsent message
+
+Enter your message in the conversation in front. Say or type
+`Use <model> for this request only`. To distinguish services or options, use
+`Use <model> from Claude with <effort> effort and <size> context for this request only`.
+Use names from the model picker; on-device, Copilot and Claude are supported.
+Several matching models or options require a more specific choice.
+
+Kora shows the complete unchanged message, destination, model, effort, context and
+expiry in the existing message review. A spoken request also reads back the model
+and destination, not the message text. Choose **Confirm and submit reviewed message once** or say or
+type `confirm request model` within one minute to send once. Use **Cancel** or
+`cancel request model` to keep editing without sending. The review's
+**Cancel review; keep unsent message** button also cancels it. Edits, a changed
+conversation or hiding the window invalidate the review.
+
+App and session model settings stay unchanged; the next message uses the normal
+settings. Existing provider, privacy and sending checks still apply. The command
+does not refresh providers, sign in, enable an unavailable model, or change an
+on-device-only session to online processing. See [request-only commands](commands.md#choose-a-model-for-one-unsent-message).
+
 ## Review a failed request for a new attempt
 
 With the conversation open, select the exact failed USER request and choose

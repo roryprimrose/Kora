@@ -153,4 +153,12 @@ internal sealed partial class SessionsPresentationOwner
 
     private void OnForegroundRequestSubmitted(ConversationSubmissionReceipt receipt) =>
         model.PresentOriginalRequestSubmission(receipt);
+
+    private Task ExecuteRequestOnlyModelAsync(Kora.Application.Configuration.ModelChangeCommand command,
+        Kora.Core.Hosting.RequestOrigin origin, Func<bool> admitted,
+        Func<string, Func<bool>, CancellationToken, Task>? readback, CancellationToken token)
+    {
+        var foreground = CaptureForegroundSourceEligibility();
+        return model.ExecuteRequestOnlyModelAsync(command, origin, () => admitted() && foreground(), readback, token);
+    }
 }

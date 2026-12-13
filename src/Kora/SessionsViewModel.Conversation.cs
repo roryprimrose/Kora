@@ -152,7 +152,7 @@ internal sealed partial class SessionsViewModel
         internal string Label { get; } = label;
         internal Func<bool> SourceCurrent { get; } = source;
     }
-    private sealed class ConversationRecoveryException(string message) : InvalidOperationException(message);
+    private sealed class ConversationRecoveryException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
     public bool ShowsConversationStatus => conversationStatus.Length != 0
         && !string.Equals(conversationStatus, routineConversationStatus, StringComparison.Ordinal);
     private void SetRoutineConversationStatus(string routine) => conversationStatus = routineConversationStatus = routine;

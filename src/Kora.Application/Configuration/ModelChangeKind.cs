@@ -13,4 +13,7 @@ public enum ModelChangeKind
     Cancel,
     ReviewSuggestion,
     ChooseListed,
+    RequestOnly,
+    RequestConfirm,
+    RequestCancel,
 }

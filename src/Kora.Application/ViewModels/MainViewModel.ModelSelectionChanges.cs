@@ -9,6 +9,10 @@ namespace Kora.Application.ViewModels;
 public sealed partial class MainViewModel
 {
     private ModelChangeWorkflow? modelChanges;
+    public delegate Task RequestOnlyModelCommandHandler(ModelChangeCommand command, RequestOrigin origin,
+        Func<bool> admitted, Func<string, Func<bool>, CancellationToken, Task>? readback, CancellationToken token);
+    private RequestOnlyModelCommandHandler? requestOnlyModelCommands;
+    public void BindRequestOnlyModelCommands(RequestOnlyModelCommandHandler? handler) => requestOnlyModelCommands = handler;
 
     /// <summary>"This chat" is the chat in front; a spoken request can also address the last selected chat. Never the app default.</summary>
     private ForegroundConversationTarget? ChatTarget(RequestOrigin origin) =>
@@ -20,6 +24,25 @@ public sealed partial class MainViewModel
         CancellationToken token = default)
     {
         if (disposed) { return; }
+        if (command.IsRequestOnly)
+        {
+            modelChanges?.Retire();
+            var inputOrigin = OriginalOrigin(initiator);
+            var current = CaptureConfigurationControlEligibility(inputOrigin);
+            if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand)
+                || foregroundConversationTarget is not { IsCurrent: true } || requestOnlyModelCommands is not { } handler)
+            {
+                ShowInformation("Request-only model not selected.",
+                    "Open a conversation and enter your message before choosing a model for this request only. Nothing was sent.");
+                return;
+            }
+            await handler(command, inputOrigin, () => !disposed && current()
+                && (inputOrigin != RequestOrigin.ActivatedVoice || !IsProtectedCall),
+                inputOrigin == RequestOrigin.ActivatedVoice
+                    ? (text, eligible, cancellation) => SpeakExactQuestionAsync(text, eligible, cancellation)
+                    : null, token);
+            return;
+        }
         var workflow = modelChanges ??= new(sessionProviderConfiguration, providerProfileConfiguration, pinnedModels);
         var origin = OriginalOrigin(initiator);
         var remainsEligible = CaptureConfigurationControlEligibility(origin);

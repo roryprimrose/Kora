@@ -280,7 +280,7 @@ public sealed partial class DetailContentView : UserControl
             var selection = operation == DetailCopyVoiceCommand.Operation.Selection;
             if (selection && !reader.IsVisible)
             {
-                state.ReportStatus("Use Continuous text or Exact source to select a range before copying.");
+                state.ReportStatus("Use Plain text or Original text to select a range before copying.");
                 return null;
             }
             int? start = selection ? Math.Min(reader.SelectionStart, reader.SelectionEnd) : null;
@@ -504,7 +504,7 @@ public sealed partial class DetailContentView : UserControl
             {
                 if (!reader.IsVisible)
                 {
-                    state.ReportStatus("Use Continuous text or Exact source to select a range before copying.");
+                    state.ReportStatus("Use Plain text or Original text to select a range before copying.");
                     return;
                 }
                 var start = Math.Min(reader.SelectionStart, reader.SelectionEnd);
@@ -587,7 +587,7 @@ public sealed partial class DetailContentView : UserControl
     private void BlockAutomaticCopy(object? sender, RoutedEventArgs eventArgs)
     {
         eventArgs.Handled = true;
-        state.ReportStatus("Automatic copy is disabled. Use native Copy all, Copy selection or Copy source with the disclosure gate.");
+        state.ReportStatus("Automatic copy is disabled. Use native Copy all, Copy selection or Copy original text with the disclosure gate.");
     }
 
     private void BlockClipboardRead(object? sender, RoutedEventArgs eventArgs)

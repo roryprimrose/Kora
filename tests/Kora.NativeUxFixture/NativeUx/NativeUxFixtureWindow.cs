@@ -207,7 +207,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             var window = new Window { Title = "Maintenance", Content = new MaintenanceView { DataContext = session.CreateMaintenance() } };
             // Network checks cannot be enabled in this run, even accidentally through UI Automation.
             var consent = window.GetLogicalDescendants().OfType<CheckBox>().Single(box =>
-                Avalonia.Automation.AutomationProperties.GetName(box) is "Enable GitHub update checks at startup and periodically");
+                Avalonia.Automation.AutomationProperties.GetName(box) is "Check for updates on GitHub at startup and regularly");
             consent.IsEnabled = false;
             window.Show(this);
             window.Activate();

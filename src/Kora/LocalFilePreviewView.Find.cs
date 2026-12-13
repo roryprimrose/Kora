@@ -76,7 +76,7 @@ internal sealed partial class LocalFilePreviewView
         findPrevious.IsEnabled = false;
         actions.Children.Add(findNext);
         actions.Children.Add(findPrevious);
-        var clear = new Button { Content = "Clear literal Find" };
+        var clear = new Button { Content = "Clear Find" };
         clear.Click += (_, _) => ClearFind(clearQuery: true);
         actions.Children.Add(clear);
         var panel = new StackPanel { Spacing = 4 };

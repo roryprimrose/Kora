@@ -74,7 +74,7 @@ internal sealed partial class ClipboardPreviewView
         findPrevious = Action("Find previous", SnapshotFindDirection.Previous);
         findNext.IsEnabled = false;
         findPrevious.IsEnabled = false;
-        var clear = new Button { Content = "Clear literal Find" };
+        var clear = new Button { Content = "Clear Find" };
         AutomationProperties.SetName(clear, "Clear clipboard literal Find query and match");
         clear.Click += (_, _) =>
         {

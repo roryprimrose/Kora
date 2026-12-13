@@ -359,7 +359,7 @@ profiles; app inclusion still does not connect or authorize execution
 
 In **Customizations > Skills**, type in the filter to find built-in, Kora and profile skills by name or source.
 
-In **Shared profile skills (read only)**, first explicitly **List selected source**, then use **Search** with **All / Instruction-compatible / Instruction-incompatible**. Matching covers admitted declared name, metadata-qualified source ID/name/version identity when the name is valid, and valid declared description, across at most 32 snapshots from that exact source. Missing metadata is not guessed; files/roots, path-fallback IDs, SKILL.md bodies, manifests and helpers are not searched ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs)).
+In **Shared skills**, first explicitly **Show contents**, then use **Search** with **All / Instruction-compatible / Instruction-incompatible**. Matching covers admitted declared name, metadata-qualified source ID/name/version identity when the name is valid, and valid declared description, across at most 32 snapshots from that exact source. Missing metadata is not guessed; files/roots, path-fallback IDs, SKILL.md bodies, manifests and helpers are not searched ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs)).
 
 Queries are literal ordinal-ignore-case substrings: spaces are significant, with no trimming, wildcards, ranges or Unicode normalization. The bound is 256 UTF-16 units / 512 strict UTF-8 bytes; malformed Unicode, controls, directional/format characters and line/paragraph separators are explicitly rejected. Rejection empties results/selection rather than falling back to All. Typing or changing the filter only edits the draft; click Search to apply it. **Clear** restores empty/All without opening another result ([shared query validation](../src/Kora.Core/Context/LiteralMetadataQuery.cs), [native search](../src/Kora/SharedSkillSourcesView.axaml.cs)).
 
@@ -367,21 +367,21 @@ All includes incompatible/unavailable rows. Shared compatibility is structural i
 
 ### Inspect shared profile skills locally
 
-Open **Customizations > Skills**, then **Shared profile skills (read only)**.
-Choose **Choose and register profile root (read only)** and select an exact
+Open **Customizations > Skills**, then **Shared skills**.
+Choose **Add a folder (read only)...** and select an exact
 bounded local directory below your Windows profile, such as `.agents\skills`.
 Kora resolves the profile through Windows Known Folder APIs, not environment
 variables or a typed/model-supplied profile override. It never scans the whole
-profile. Select a registered root and choose **List selected source**.
+profile. Select a registered root and choose **Show contents**.
 
 Review every compatible or unavailable package with its source ID/file,
 declared name/version, exact SHA-256 byte digest, immutable inert SKILL.md text,
 tool references, additional uninspected entries and reasons.
-**Recheck selected revision** labels a changed live revision stale without
+**Check for changes** labels a changed live revision stale without
 changing the displayed old snapshot; list again for a new review.
 
 To stop Kora reading one source, select its registered metadata and choose
-**Withdraw local read consent**. Review and confirm the exact source ID,
+**Stop reading this folder**. Review and confirm the exact source ID,
 profile-relative root and directory identity in the native **Unregister source**
 confirmation. This removes only Kora's registration and local inspection
 snapshots, not your shared files. Existing volatile shared-skill reviews,
@@ -412,7 +412,7 @@ Withdrawal cancels in-flight inspection/recheck and clears text/hex snapshots
 immediately; late results cannot redisplay a removed source. A write, read-back,
 audit or admission failure does not prove rollback: the removal may already be
 saved. Read authority and the view remain closed after an unconfirmed mutation
-until **Refresh registrations** freshly observes valid saved state (or the
+until **Refresh** freshly observes valid saved state (or the
 host's audit/session evidence boundary is recovered). No successful receipt is
 claimed on failure.
 For the attempted source, refreshing does not revive its old identity in the
@@ -444,7 +444,7 @@ The separate `owned skill workflow` family supports the [complete native ordered
 Then use `review <id> <version>`, separately `enable`, explicitly `invoke`, independent `approve-step`/`deny-step` while an exact native step review is pending, `status`, `cancel`, or `close`.
 Native Save still has two distinct confirmations. Only the six original read-only observations are admitted, without a model, implicit steps, scripts, external effects or partial success ([exact command grammar](../src/Kora.Application/Skills/ObservationWorkflowCommand.cs)).
 
-For a compatible single-file skill with no declared tools, select **Review selected instruction-only use**.
+For a compatible single-file skill with no declared tools, select **Review using this instruction**.
 Review its complete inert instructions, source and version, then separately choose **Enable exact reviewed revision**.
 Refresh and explicitly select one existing Active conversation, enter your original request, choose **Review exact invocation** and confirm the exact skill/request/target.
 Only a retained answer or a truthful unavailable/failure/cancelled outcome completes use
@@ -509,7 +509,7 @@ Hiding/minimizing the workbench or leaving this review clears its source/confirm
 
 This is a separate operation from instruction-only use. It supports a registered, single-file declarative `SKILL.md` that declares only `allowed-tools: network.get_web_page`. Scripts, additional files, unresolved references and other tool declarations remain unavailable. Kora does not supply a new bundled page skill; choose and review your own compatible source explicitly ([host workflow](../src/Kora.Application/Skills/ReviewedToolSkillInvocationWorkflow.cs)).
 
-In the shared-source inspector, select **Review selected one-tool use**. Refresh existing Active conversations and select exactly one target. Enter the unchanged original request, the first explicit public page URL and optionally a distinct second URL. Choose **Review exact target and tool revision**, inspect the finite sources and budgets, separately enable that revision, then **Review exact invocation** and confirm. Loading instructions or enabling a revision is not page permission ([review controller](../src/Kora/SharedSkillInvocationController.ToolSkills.cs)).
+In the shared-source inspector, select **Review using this with one tool**. Refresh existing Active conversations and select exactly one target. Enter the unchanged original request, the first explicit public page URL and optionally a distinct second URL. Choose **Review exact target and tool revision**, inspect the finite sources and budgets, separately enable that revision, then **Review exact invocation** and confirm. Loading instructions or enabling a revision is not page permission ([review controller](../src/Kora/SharedSkillInvocationController.ToolSkills.cs)).
 
 Typed input and current-name activated voice use the distinct `tool skill` commands:
 

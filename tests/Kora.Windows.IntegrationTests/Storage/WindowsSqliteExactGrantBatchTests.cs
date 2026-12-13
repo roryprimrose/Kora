@@ -61,9 +61,9 @@ public sealed class WindowsSqliteExactGrantBatchTests
                 window.Show();
                 await state.RefreshAsync(f.Token);
                 var list = window.GetVisualDescendants().OfType<ListBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Permission grants: exact operation grants and URI rules", StringComparison.Ordinal));
+                    string.Equals(AutomationProperties.GetName(item), "Permissions: action permissions and web address rules", StringComparison.Ordinal));
                 list.SelectionMode.Should().Be(SelectionMode.Multiple);
-                AutomationProperties.GetName(list).Should().Be("Permission grants: exact operation grants and URI rules");
+                AutomationProperties.GetName(list).Should().Be("Permissions: action permissions and web address rules");
                 list.SelectedItems!.Add(state.PermissionRows[0]);
                 list.SelectedItems.Add(state.PermissionRows[1]);
                 await state.PreviewBatchAsync(f.Token);

@@ -219,7 +219,12 @@ public sealed partial class SessionsConversationTests
 
     private sealed class HandoffCatalogue(InteractionStorageFixture fixture) : IProviderCapabilityCatalogue
     {
-        internal static ProviderProfileTuple Local { get; } = CopilotCatalogue.Profile with { Service = ProviderService.Local };
+        internal static ProviderProfileTuple Local { get; } = CopilotCatalogue.Profile with
+        {
+            Service = ProviderService.Local,
+            Reasoning = new("off"),
+            Context = new("bounded"),
+        };
         internal Func<CancellationToken, Task>? BeforeObservation { get; set; }
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
         {

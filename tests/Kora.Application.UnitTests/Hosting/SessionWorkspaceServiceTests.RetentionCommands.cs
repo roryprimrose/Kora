@@ -213,7 +213,7 @@ public sealed partial class SessionWorkspaceServiceTests
                 token.Should().Be(fixture.Token);
                 fixture.TaskWrites.Should().BeEmpty();
                 text.Should().Contain(named ? "Exact target" : "Unnamed session").And.Contain(id.ToString("D"))
-                    .And.Contain(keep ? "Keep this session" : "Use ordinary retention")
+                    .And.Contain(keep ? "Keep this session" : "Use normal retention")
                     .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(before.State.ArchiveDue))
                     .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(before.State.DeleteDue));
                 HostActivity.Current!.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);

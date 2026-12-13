@@ -338,7 +338,7 @@ channel means no write. The host retains original voice classification even
 after typed/native confirmation. A generic "yes" does not confirm.
 
 Alternatively use **Review setting suggestion...** on an exact answer in
-Workbench/Chat window and its separate **Confirm exact setting change** or
+Workbench/Chat window and its separate **Apply setting change** or
 **Cancel setting review** buttons. This changes only one existing cap through
 the shared audited settings service; it never speaks/replays the current answer,
 reruns a model, installs a provider or grants model write authority.
@@ -347,7 +347,7 @@ See [the full review and recovery rules](settings-appearance-and-voice.md#review
 **One retained Reset suggestion**
 
 The complete model answer may be exactly `reset <exact registered ID>`, for example `reset settings.speech-audio.output.playback-volume`.
-It remains inert: choose **Review setting suggestion...**, inspect the host-resolved current/default outcome and scope, then separately **Confirm exact setting change** or **Cancel setting review** ([Reset contract](setting-proposals.md#propose-one-reset)).
+It remains inert: choose **Review setting suggestion...**, inspect the host-resolved current/default outcome and scope, then separately **Apply setting change** or **Cancel setting review** ([Reset contract](setting-proposals.md#propose-one-reset)).
 
 Existing speech-limit, volume, Windows-rate and response-mode review/confirm/cancel commands also handle Reset from their exact retained source. The exact per-setting commands above additionally handle supported appearance, detail, quiet-hours, capture and check-in Reset suggestions ([review owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs)).
 No model-supplied default, generic setting write, batch, channel override or model undo authority is admitted ([channel and recovery rules](setting-proposals.md#activated-voice-and-mandatory-exceptions)).

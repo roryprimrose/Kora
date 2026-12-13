@@ -73,7 +73,7 @@ public sealed partial class NativeUxFixtureContractTests
                 var selection = state.Selected;
                 var inspection = state.Inspection;
                 var list = window.GetLogicalDescendants().OfType<ListBox>().Single(item =>
-                    string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Permission grants: exact operation grants and URI rules", StringComparison.Ordinal));
+                    string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Permissions: action permissions and web address rules", StringComparison.Ordinal));
                 list.Items.Count.Should().Be(records.Length);
                 var inspected = window.FindControl<TextBox>("ExactInspection")!;
                 var inspectionPeer = ControlAutomationPeer.CreatePeerForElement(inspected)!;
@@ -181,7 +181,7 @@ public sealed partial class NativeUxFixtureContractTests
             window.IsVisible.Should().BeFalse();
             var view = window.Content.Should().BeOfType<ExactGrantsView>().Which;
             view.Content.Should().BeOfType<ScrollViewer>().Which.Content.Should().BeOfType<Border>().Which.Child.Should().BeOfType<Grid>();
-            window.Title.Should().Be("Permission grants");
+            window.Title.Should().Be("Permissions");
             window.Close();
             return Task.CompletedTask;
         });

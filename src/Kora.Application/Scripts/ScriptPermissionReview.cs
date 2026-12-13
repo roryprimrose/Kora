@@ -91,7 +91,7 @@ public sealed class ScriptPermissionReview
         return new(CreateProposal(request, binding), [binding], [], AccessSource,
             Describe(access) + ":\n" + access.Resource.Target, _ => AccessText(scriptName, access),
             script?.ContentDigest, "The script wants to " + InterpretAccess(access) + ". " + AccessRisk(access.Resource.Kind)
-                + " The exact resource is shown in Review exact record.");
+                + " The exact resource is shown in Review details.");
     }
 
     /// <summary>The bindings whose grants decide this resource.</summary>
@@ -118,7 +118,7 @@ public sealed class ScriptPermissionReview
         if (found.Resources.Any(item => item.Resource.Kind == ScriptResourceKind.WebAddress))
         { text += " " + AccessRisk(ScriptResourceKind.WebAddress); }
         return text + " Scripts cannot use files or folders directly. I cannot tell everything this script will do from these checks."
-            + " Anything it works out while running is checked when used. The full script is on screen in Review exact record.";
+            + " Anything it works out while running is checked when used. The full script is on screen in Review details.";
     }
 
     private static string InterpretAccess(ScriptAccessRequest access)
@@ -157,7 +157,7 @@ public sealed class ScriptPermissionReview
         Func<ScriptAccessRequest, ScriptPermissionState> state)
     {
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"Review the script \"{identity.Name}\" before it runs. Choose Review exact record to see the whole script.\n");
+        text.Append(CultureInfo.InvariantCulture, $"Review the script \"{identity.Name}\" before it runs. Choose Review details to see the whole script.\n");
         if (identity.ModelPurpose is { } purpose)
         {
             text.Append(CultureInfo.InvariantCulture,
@@ -195,7 +195,7 @@ public sealed class ScriptPermissionReview
             ? "If you allow it, the program runs with your normal Windows account access, so it can do anything you can.\n"
             : "Allowing a website covers every page on it.\n";
         return text + "Allow once covers only this use. Allow in this session lasts until this conversation ends. "
-            + "Always allow and Never last until you remove them in Permission grants. Cancel stops the script.";
+            + "Always allow and Never last until you remove them in Permissions. Cancel stops the script.";
     }
 
     private static string Describe(ScriptAccessRequest access)

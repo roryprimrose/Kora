@@ -83,6 +83,8 @@ internal static class Program
                 new(InstallerDependencyState.Installed, "Sample PowerShell 7.5 installation, available without new downloads."),
                 new(InstallerDependencyState.Detected, "Sample running Ollama and matching qwen3:1.7b digest; inference not tested."),
                 new(InstallerDependencyState.Missing, "Sample missing Kokoro model/voices, about 229 MB."),
+                new(InstallerDependencyState.Missing, "Sample missing GitHub Copilot CLI. Sign-in remains a separate action in Kora."),
+                new(InstallerDependencyState.Installed, "Sample Windows Package Manager executable; source/network access not tested."),
                 new(InstallerStartupState.NotRegistered, "Sample no per-user startup entry."),
                 new(InstallerStartupState.DisabledByWindows, "Sample machine startup disabled in Windows Startup apps.")));
         }

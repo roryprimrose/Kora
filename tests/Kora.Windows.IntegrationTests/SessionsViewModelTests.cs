@@ -145,7 +145,7 @@ public sealed partial class SessionsViewModelTests
         var source = Read("SessionsManagementView.axaml");
         var document = XDocument.Parse(source);
         source.Should().Contain("DynamicResource").And.Contain("AutomationProperties.Name")
-            .And.Contain("Mark selected ID _Done").And.Contain("Explicitly res_ume selected ID");
+            .And.Contain("Mark _Done").And.Contain("Res_ume session");
         document.Descendants().Should().NotContain(element =>
             element.Name.LocalName == "WebView" || element.Name.LocalName == "SelectableTextBlock");
         var memoryBatchDetail = document.Descendants().Single(element => element.Name.LocalName is "TextBox"
@@ -203,9 +203,9 @@ public sealed partial class SessionsViewModelTests
         conversationQuery.Attribute("MaxLength").Should().BeNull("shared lexical validation rejects invalid queries instead of UI truncation");
         conversationQuery.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanReadConversation}");
         source.Should().Contain("MemoryDraft, Mode=TwoWay").And.Contain("CanEditMemory")
-            .And.Contain("selection is passive").And.Contain("Review exact content: accept")
-            .And.Contain("Admit reviewed revision").And.Contain("not forensic erasure");
-        source.Should().Contain("_Propose new memory in chosen scope").And.Contain("CanProposeMemory")
+            .And.Contain("selection is passive").And.Contain("Accept content")
+            .And.Contain("Turn on this version").And.Contain("not forensic erasure");
+        source.Should().Contain("_Add memory").And.Contain("CanProposeMemory")
             .And.Contain("DeviceProfileMemory, Mode=TwoWay")
             .And.Contain("no review, admission, recall or transmission");
         document.Descendants().Single(element => element.Name.LocalName is "TextBox"
@@ -227,7 +227,7 @@ public sealed partial class SessionsViewModelTests
         Read("DesktopSessionWorkspaceAccess.cs").Should().Contain("IsCapabilityAdmissionOpen").And.Contain("IsHandoffRecoveryRequired")
             .And.Contain("CanRevealPrivatePresentation").And.Contain("ControlRevision");
         Read("DesktopSessionWorkspaceAccess.cs").Should().Contain("OnPrivacyClosure").And.Contain("AdmissionRevision");
-        source.Should().NotContain("Enqueue local version").And.Contain("Confirm clear displayed pending queue");
+        source.Should().NotContain("Enqueue local version").And.Contain("Clear the queue shown");
         code.Should().Contain("model.RefreshWorkAsync").And.NotContain("model.DispatchQueueAsync")
             .And.Contain("ClearHistorySearch.Click += (_, _) => { model.ClearHistorySearchInputs(); HistoryQuery.Focus(); }");
         Read("SessionsPresentationOwner.cs").Should().Contain("model.Close()")

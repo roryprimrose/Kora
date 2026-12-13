@@ -185,7 +185,7 @@ public sealed partial class SessionsConversationTests
                 Dispatcher.UIThread.RunJobs();
                 var scope = window.GetVisualDescendants().OfType<CheckBox>().Single(item =>
                     string.Equals(item.Content as string,
-                        "Device profile: explicitly manage memories for later conversations on this Windows profile",
+                        "Keep memories for all sessions on this Windows account",
                         StringComparison.Ordinal));
                 scope.IsEnabled.Should().BeTrue();
                 scope.IsChecked.Should().Be(profileMode);

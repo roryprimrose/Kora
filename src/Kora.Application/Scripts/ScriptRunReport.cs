@@ -29,7 +29,7 @@ public sealed record ScriptRunReport(string Name, ScriptRunResult Result)
             var text = new StringBuilder();
             text.Append(Result.Outcome switch
             {
-                ScriptRunOutcome.Declined => "You chose not to run it, or it's set to Never in Permission grants.",
+                ScriptRunOutcome.Declined => "You chose not to run it, or it's set to Never in Permissions.",
                 ScriptRunOutcome.Invalid => "PowerShell found these mistakes:",
                 ScriptRunOutcome.Cancelled => "Anything it changed before it stopped stays changed.",
                 ScriptRunOutcome.TimedOut => "Anything it changed before it stopped stays changed.",

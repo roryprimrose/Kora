@@ -68,7 +68,7 @@ The explanation names the exact built-in read and safe preview destination, obse
 It does not read the clipboard, ask a model, use a grant or run the action ([policy owner](../src/Kora.Application/Interaction/HostAuthorizationService.Explanation.cs)).
 
 This is a **read snapshot**, not permission to execute later.
-Choose **Return to same approval** to recheck those facts without changing the pending question.
+Choose **Back to approval** to recheck those facts without changing the pending question.
 Or say **Kora, return to same approval**. Asking why never approves the read; spoken approval still needs the full fresh approval readback and an exact approval phrase.
 These explanation phrases require assistant-name activation and are not accepted inside automatic approval reply windows ([phrases](../src/Kora.Core/Commands/SpokenApprovalReply.cs)).
 Changed or unavailable evidence invalidates the explanation; it never switches to a newer action.

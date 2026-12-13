@@ -27,7 +27,7 @@ This changes only the device-local Kora registration. It never downloads, instal
 
 **Revoke one inspected exact grant by voice**
 
-Open **Permission grants**, select exactly one active exact operation grant and
+Open **Permissions**, select exactly one active exact operation grant and
 choose **Inspect**. Say **Kora, grant revocation review** to hear that inspected
 record's identity, action, destination binding, holder, scope and lifetime.
 Separately say **Kora, grant revocation confirm** to revoke only that unchanged
@@ -43,7 +43,7 @@ channel; revocation denies future consumes, not already-running effects
 
 **Revoke a selected exact grant batch by voice**
 
-In **Permission grants**, select the exact rows to revoke. Say **Kora, grant batch revocation review**. Kora previews the complete frozen selection and speaks its count, scope counts and action kinds, never grant identifiers, paths, servers or resources. Separately say **Kora, grant batch revocation confirm**, or **Kora, grant batch revocation cancel** ([batch review](../src/Kora.Application/Interaction/ExactGrantsViewModel.cs)).
+In **Permissions**, select the exact rows to revoke. Say **Kora, grant batch revocation review**. Kora previews the complete frozen selection and speaks its count, scope counts and action kinds, never grant identifiers, paths, servers or resources. Separately say **Kora, grant batch revocation confirm**, or **Kora, grant batch revocation cancel** ([batch review](../src/Kora.Application/Interaction/ExactGrantsViewModel.cs)).
 
 **Remove script file-access rules**
 
@@ -65,7 +65,7 @@ Complete permitted playback, unchanged selection and current privacy, ownership 
 
 **Read the inspected grant's history by voice**
 
-Open **Permission grants**, select one exact grant and choose **Inspect**. Say `grant history read` after the current assistant name to read its first history page with the filters currently set. Say `grant history next` to read the next page of that same snapshot ([history owner](../src/Kora.Application/Interaction/ExactGrantsViewModel.History.cs)).
+Open **Permissions**, select one exact grant and choose **Inspect**. Say `grant history read` after the current assistant name to read its first history page with the filters currently set. Say `grant history next` to read the next page of that same snapshot ([history owner](../src/Kora.Application/Interaction/ExactGrantsViewModel.History.cs)).
 
 Kora speaks each entry's time, recorded outcome and scope kind, plus the number of entries and whether more history remains. Full details stay on screen; resource content, paths, addresses, request text and long identifiers are not spoken.
 
@@ -130,7 +130,7 @@ and compact response's **Ctrl+Shift+S**. It does not change a pending question
 or approval target, create a conversation, resume a session or call a model.
 Done/resume are explicit selected-ID native actions, not inferred from words
 in history or from selecting a row.
-The separate **Session management** workspace offers **Create empty Active session** and **Rename
+The separate **Session management** workspace offers **Create session** and **Rename
 selected ID** with bounded durable names and optimistic revisions. These are
 also available through the bounded exact commands below, but not model tools. A name never selects authority,
 and the selected window never redirects global commands. Creation grants no
@@ -149,7 +149,7 @@ Use `confirm session disposition selected` separately for the same open review, 
 
 The complete native preview displays the exact ID, label, generation, metadata revision, inventory counts and the existing logical scope, retained tombstone/provenance and exclusions. Opening the preview speaks no private inventory and sends nothing to a model ([shared preview](../src/Kora/SessionsViewModel.cs), [routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
 
-Review removes nothing. Separately choose **Confirm logical disposition**, or use `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching the already-open preview. Original typed input and current-name activated voice share the same single-use confirmation. Before a spoken confirmation commits, Kora reads the conversation name, every inventory count and the logical scope/exclusions through the speech/privacy policy. Forbidden or interrupted readback refuses the spoken route. Protected calls refuse command confirmation; changes to source, selection, preview, name, consent or private ownership prevent stale execution. Typed confirmation uses the already-displayed review without speech. Audit retains the actual input channel, never relabels voice as native UI, and contains no conversation content. `session delete` and model deletion tools remain unavailable ([one-shot confirmation](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs)).
+Review removes nothing. Separately choose **Confirm removal**, or use `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching the already-open preview. Original typed input and current-name activated voice share the same single-use confirmation. Before a spoken confirmation commits, Kora reads the conversation name, every inventory count and the logical scope/exclusions through the speech/privacy policy. Forbidden or interrupted readback refuses the spoken route. Protected calls refuse command confirmation; changes to source, selection, preview, name, consent or private ownership prevent stale execution. Typed confirmation uses the already-displayed review without speech. Audit retains the actual input channel, never relabels voice as native UI, and contains no conversation content. `session delete` and model deletion tools remain unavailable ([one-shot confirmation](../src/Kora.Application/Hosting/SessionWorkspaceService.Disposition.cs)).
 
 Stale generations/revisions, lost private/native ownership, busy or unbound presentation, cancellation and replaced previews require a fresh review. Review navigation preserves unsent input; the command never saves, submits or discards it ([native launch](../src/Kora/SessionsWindowController.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.DispositionReview.cs)).
 

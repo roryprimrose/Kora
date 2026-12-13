@@ -32,7 +32,7 @@ public sealed class ConversationExecutionUiContractTests
                 var maximum = window.GetVisualDescendants().OfType<ComboBox>().Single(control =>
                     ReferenceEquals(control.ItemsSource, fixture.Main.ConversationExecutionLimits));
                 var cog = window.GetVisualDescendants().OfType<SettingActionsButton>().Single(control =>
-                    control.SettingName is "Ordinary conversation execution maximum");
+                    control.SettingName is "Conversations working at once");
                 var refresh = ((MenuFlyout)cog.Flyout!).Items.OfType<MenuItem>().Single(option => option.Header is "Refresh");
                 var status = fixture.Main.ConversationExecutionStatus;
                 var demand = fixture.Main.SelectedConversationExecutionLimit;
@@ -40,9 +40,9 @@ public sealed class ConversationExecutionUiContractTests
                 window.UpdateLayout();
 
                 ControlAutomationPeer.CreatePeerForElement(cog)!.GetName()
-                    .Should().Be("Ordinary conversation execution maximum actions");
+                    .Should().Be("Conversations working at once actions");
                 ControlAutomationPeer.CreatePeerForElement(refresh)!.GetName()
-                    .Should().Be("Refresh ordinary conversation execution maximum");
+                    .Should().Be("Refresh conversations working at once");
                 refresh.Header.Should().Be("Refresh");
                 refresh.Command.Should().BeSameAs(fixture.Main.RefreshConversationExecutionCommand);
                 maximum.IsEffectivelyEnabled.Should().BeFalse();

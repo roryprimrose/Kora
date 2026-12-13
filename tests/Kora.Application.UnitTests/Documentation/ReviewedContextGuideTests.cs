@@ -24,7 +24,7 @@ public sealed class ReviewedContextGuideTests
             .And.Contain("reply to latest answer <body>").And.Contain("confirm answer reply")
             .And.Contain("cancel answer reply").And.Contain("older answer").And.Contain("never reads, writes or clears")
             .And.Contain("silently sending the follow-up alone");
-        page.Markdown.Should().Contain("Context submitted for this answer").And.Contain("Unknown")
+        page.Markdown.Should().Contain("What Kora used for this answer").And.Contain("Unknown")
             .And.Contain("Complete original capture does not mean all current sources are retained or usable")
             .And.Contain("Unknown / not recorded").And.Contain("no instruction file, catalogue or body is read");
         page.Markdown.Should().Contain("context answer open").And.Contain("context history 1,3")

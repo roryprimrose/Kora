@@ -131,7 +131,7 @@ public sealed partial class NativeQuestionWindowContractTests
                 async (text, eligible, token) =>
                 {
                     text.Should().NotContain(source).And.NotContain(@"C:\Private").And.NotContain("private model purpose")
-                        .And.NotContain(identity.ContentDigest).And.Contain("Review exact record")
+                        .And.NotContain(identity.ContentDigest).And.Contain("Review details")
                         .And.Contain("approve once, approve for session, deny").And.NotContain("approve always");
                     eligible().Should().BeTrue();
                     factory.OpenCount.Should().Be(0);

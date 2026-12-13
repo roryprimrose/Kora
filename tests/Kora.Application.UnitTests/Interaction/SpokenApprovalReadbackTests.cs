@@ -172,11 +172,11 @@ public sealed class SpokenApprovalReadbackTests
         {
             readback.Text.Should().Be("I found no program or website requests in this script."
                 + " Scripts cannot use files or folders directly. I cannot tell everything this script will do from these checks."
-                + " Anything it works out while running is checked when used. The full script is on screen in Review exact record.");
+                + " Anything it works out while running is checked when used. The full script is on screen in Review details.");
         }
         var speech = SpokenApprovalReadback.ReplyWindowText(question, readback);
         speech.Should().NotContain(source).And.NotContain(@"C:\Private").And.NotContain("Untrusted model purpose")
-            .And.NotContain(identity.ContentDigest).And.Contain("Review exact record")
+            .And.NotContain(identity.ContentDigest).And.Contain("Review details")
             .And.Contain("approve once, approve for session, deny").And.NotContain("approve always")
             .And.Contain("Never remains available on screen");
         if (kind is "program" or "access-program")

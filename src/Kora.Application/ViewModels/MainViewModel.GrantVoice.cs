@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
     private async Task ExecuteGrantVoiceCommandAsync(GrantVoiceCommand command, string input, SecurityAuditInitiator initiator)
     {
         const string refused = "Grant revocation refused. Inspect exactly one active grant in the open private permission view, review, then separately confirm. For a selected batch, use grant batch revocation review.";
-        const string historyRefused = "Grant history could not be read by voice. Open Permission grants and inspect one exact grant, then say grant history read when speech is permitted.";
+        const string historyRefused = "Grant history could not be read by voice. Open Permissions and inspect one exact grant, then say grant history read when speech is permitted.";
         var history = command.Action is GrantVoiceCommand.Operation.HistoryRead or GrantVoiceCommand.Operation.HistoryNext;
         var eligible = CaptureExactVoiceControlEligibility(input, initiator);
         var binding = Interlocked.Read(ref grantVoiceBinding);

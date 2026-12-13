@@ -61,7 +61,7 @@ public sealed class DetailWindowContractTests
         Named(document, "RenderedViewport").Attribute("Grid.Row")!.Value.Should().Be("3");
         Named(document, "MermaidContent").Parent!.Attribute("Grid.Row")!.Value.Should().Be("2");
         Named(document, "MermaidContent").Parent!.Attribute("MaxHeight")!.Value.Should().Be("300");
-        Named(document, "ReadingTextToggle").Attribute("Content")!.Value.Should().Contain("selection/search");
+        Named(document, "ReadingTextToggle").Attribute("Content")!.Value.Should().Contain("select and search");
         // Native MaxLength would silently shorten the query; the host rejects it visibly.
         Named(document, "SearchInput").Attribute("MaxLength").Should().BeNull();
         Named(document, "FindSpan").Parent!.Name.LocalName.Should().Be("ScrollViewer");

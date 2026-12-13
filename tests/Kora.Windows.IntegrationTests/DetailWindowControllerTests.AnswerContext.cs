@@ -30,7 +30,7 @@ public sealed partial class DetailWindowControllerTests
             var content = recorded ? RecordedContextContent(message, SubmittedHistoryAvailability.RetainedRevision)
                 : new AdmittedDetailContent(AnswerContextInspection.Reference(message), DetailContentKind.PlainText,
                     DetailContentOrigin.RetainedAnswerContext, DetailSensitivity.DisclosureConfirmationRequired,
-                    "Context submitted for this answer", "Unknown historical metadata", AnswerContextInspection.Describe(message),
+                    "What Kora used for this answer", "Unknown historical metadata", AnswerContextInspection.Describe(message),
                     conversationMessage: message);
             var live = true;
             var state = new DetailViewerState(content, () => live);
@@ -238,7 +238,7 @@ public sealed partial class DetailWindowControllerTests
         ImmutableArray<SubmittedHistoryAvailability> states = [availability];
         return new(AnswerContextInspection.Reference(message, states), DetailContentKind.PlainText,
             DetailContentOrigin.RetainedAnswerContext, DetailSensitivity.DisclosureConfirmationRequired,
-            "Context submitted for this answer", "Host-recorded historical metadata", AnswerContextInspection.Describe(message, states),
+            "What Kora used for this answer", "Host-recorded historical metadata", AnswerContextInspection.Describe(message, states),
             conversationMessage: message, contextAvailability: states);
     }
 }

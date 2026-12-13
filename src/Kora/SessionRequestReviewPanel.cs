@@ -64,7 +64,7 @@ internal sealed class SessionRequestReviewPanel : StackPanel
         pendingBody.Bind(TextBox.TextProperty, new Binding(nameof(MainViewModel.PendingClearReviewText)));
         pending.Children.Add(pendingBody);
         var pendingButtons = new WrapPanel();
-        var clear = new Button { Name = "ConfirmPendingOnlyClear", Content = "Confirm clear pending only" };
+        var clear = new Button { Name = "ConfirmPendingOnlyClear", Content = "Clear waiting requests" };
         var discard = new Button { Name = "CancelPendingOnlyClear", Content = "Cancel pending-only review" };
         BindDecision(clear, confirmed: true, pendingOnly: true);
         BindDecision(discard, confirmed: false, pendingOnly: true);

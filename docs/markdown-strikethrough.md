@@ -28,9 +28,9 @@ Offline code highlighting remains a separate bounded annotation of unchanged
 code source. Its plain-code fallback does not remove wording labels elsewhere
 in the view, and neither annotation enables another Markdown profile.
 
-Open the existing Details view explicitly. Use **Exact source** to inspect the
+Open the existing Details view explicitly. Use **Original text** to inspect the
 unchanged original text, including delimiters, Unicode and line endings.
-**Continuous text** reads the labelled projection. Literal Find searches only
+**Plain text** reads the labelled projection. Literal Find searches only
 the selected projection; changing projections resets its match count and cursor.
 The original item, revision and content digest do not change.
 

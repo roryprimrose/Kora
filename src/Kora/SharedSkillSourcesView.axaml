@@ -7,27 +7,27 @@
     Foreground="{DynamicResource KoraForegroundBrush}">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" RowSpacing="10">
-    <TextBlock Text="Registration permits only local reading within its limits. Compatible single-file, no-tool instructions need a separate reviewed on-device run. Registration does not automatically enable or run anything, disclose data outside the device, approve actions, edit sources or make their content trusted."
+    <TextBlock Text="Adding a folder only lets Kora read the instructions in it, on this device. It doesn't run anything, share data, approve actions or change your files. Using an instruction needs its own review and runs on this device."
                TextWrapping="Wrap" />
     <WrapPanel Grid.Row="1" ItemSpacing="10">
-      <Button x:Name="RegisterSource" Content="Choose and register profile root (read only)" />
-      <Button x:Name="RefreshSources" Content="Refresh registrations" />
-      <Button x:Name="UnregisterSource" Content="Withdraw local read consent"
+      <Button x:Name="RegisterSource" Content="Add a folder (read only)..." />
+      <Button x:Name="RefreshSources" Content="Refresh" />
+      <Button x:Name="UnregisterSource" Content="Stop reading this folder"
               AutomationProperties.Name="Unregister the exact selected source without changing shared files" />
       <Button x:Name="CloseInspection" Content="Return to conversation"
               AutomationProperties.Name="Close shared skill inspection without unregistering, enabling or invoking a source" />
     </WrapPanel>
     <WrapPanel Grid.Row="2" ItemSpacing="10">
       <ComboBox x:Name="SourceSelector" MinWidth="280" MaxWidth="640" AutomationProperties.Name="Registered exact shared profile roots" />
-      <Button x:Name="DiscoverSource" Content="List selected source" />
-      <Button x:Name="VerifyRevision" Content="Recheck selected revision" />
-      <Button x:Name="ReviewInstructionUse" Content="Review selected instruction-only use" />
-      <Button x:Name="ReviewToolUse" Content="Review selected one-tool use" />
+      <Button x:Name="DiscoverSource" Content="Show contents" />
+      <Button x:Name="VerifyRevision" Content="Check for changes" />
+      <Button x:Name="ReviewInstructionUse" Content="Review using this instruction" />
+      <Button x:Name="ReviewToolUse" Content="Review using this with one tool" />
     </WrapPanel>
     <controls:NamedTextBlock x:Name="SharedStatus" Grid.Row="3" TextWrapping="Wrap"
                             AutomationProperties.Name="Source availability and immutable revision status" />
     <StackPanel Grid.Row="4" Spacing="6">
-      <TextBlock Text="Search only this allowed source's declared names, metadata IDs and valid declared descriptions. Match a literal substring using case-insensitive ordinal comparison; input is not trimmed. Paths and instruction bodies are not searched." TextWrapping="Wrap" />
+      <TextBlock Text="Searches the names, IDs and descriptions in this folder, ignoring capitals. It doesn't search file paths or instruction text." TextWrapping="Wrap" />
       <WrapPanel Orientation="Horizontal">
         <TextBox x:Name="SharedQuery" MinWidth="280" IsUndoEnabled="False" AutomationProperties.Name="Shared metadata query, at most 256 UTF-16 units and 512 UTF-8 bytes" />
         <ComboBox x:Name="SharedFilter" AutomationProperties.Name="Instruction-only compatibility filter; all invocation unavailable" />
@@ -49,7 +49,7 @@
                               AutomationProperties.Name="Exact source-qualified identity, digest and compatibility" />
       <controls:IdentityMetadataFindPane x:Name="IdentityFind" Grid.Row="1"
                                        AutomationProperties.Name="Find in selected displayed shared identity metadata only" />
-      <Expander x:Name="UninspectedDisclosure" Grid.Row="2" Header="Additional entries (names only; incompatible, no contents read)">
+      <Expander x:Name="UninspectedDisclosure" Grid.Row="2" Header="Other items (names only; these can't be used and aren't read)">
         <TextBox x:Name="UninspectedEntries" IsReadOnly="True" AcceptsReturn="True" IsUndoEnabled="False"
                  MaxHeight="140" FontFamily="Consolas" TextWrapping="NoWrap"
                  AutomationProperties.Name="Uninspected additional entry paths, not a dependency closure" />

@@ -25,7 +25,7 @@ public sealed partial class DetailViewerTests
         };
         var content = new AdmittedDetailContent(Kora.Core.Conversation.AnswerContextInspection.Reference(message),
             DetailContentKind.PlainText, DetailContentOrigin.RetainedAnswerContext,
-            DetailSensitivity.DisclosureConfirmationRequired, "Context submitted for this answer",
+            DetailSensitivity.DisclosureConfirmationRequired, "What Kora used for this answer",
             "Private historical metadata", Kora.Core.Conversation.AnswerContextInspection.Describe(message),
             conversationMessage: message);
         var state = new DetailViewerState(content, () => true);

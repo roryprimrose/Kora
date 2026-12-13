@@ -143,7 +143,7 @@ public sealed class DetailReaderWrappingTests
                 var peer = ControlAutomationPeer.CreatePeerForElement(toggle)!;
                 peer.GetAutomationControlType().Should().Be(AutomationControlType.CheckBox);
                 peer.GetName().Should().Be("Wrap reader text");
-                peer.GetHelpText().Should().Contain("Not a saved preference");
+                peer.GetHelpText().Should().Contain("isn't saved");
                 var provider = peer.GetProvider<IToggleProvider>()!;
                 provider.Should().NotBeNull();
                 provider.Toggle();

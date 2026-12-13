@@ -64,7 +64,7 @@ internal sealed partial class SharedSkillSourcesView
         }
         var dialog = new Window
         {
-            Title = "Withdraw local read consent", Width = 640, SizeToContent = SizeToContent.Height,
+            Title = "Stop reading this folder", Width = 640, SizeToContent = SizeToContent.Height,
             CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel,
         };
         confirm.Click += (_, _) => dialog.Close(true);

@@ -179,11 +179,14 @@ public sealed partial class SessionsViewModelTests
             }
             if (create)
             {
+                model.SelectedSessionRecord.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+                (await f.Store.ReadMetadataAsync(model.SelectedSessionRecord.Authority.SessionId, f.Token))
+                    .Should().Be(model.SelectedSessionRecord);
                 using var connection = f.OpenRaw();
                 using var query = connection.CreateCommand();
                 query.CommandText = """
                     SELECT envelope FROM security_audit_events
-                    WHERE json_extract(envelope,'$.Audit.ActionId')='session.create.named';
+                    WHERE json_extract(envelope,'$.Audit.ActionId')='session.title.placeholder';
                     """;
                 using var rows = query.ExecuteReader();
                 var count = 0;

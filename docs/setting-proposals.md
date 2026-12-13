@@ -21,8 +21,8 @@ set settings.sessions.execution.active-deadline-minutes to 10
 set settings.speech-audio.output.playback-volume to 0
 ```
 
-In the original Active conversation, choose **Inspect setting suggestions...**. Both native conversation sizes show the complete original answer and an initially unselected member list. Choose exactly one ID, then **Review this one chosen setting**.
-Read its authoritative current/proposed/default values, saved/default provenance, scope and effects. Review saves nothing; **Confirm exact setting change** is a separate original-user action ([native workflow](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs)).
+In the original Active conversation, choose **Inspect setting suggestions...**. Both native conversation sizes show the complete original answer and an initially unselected member list. Choose exactly one ID, then **Review this setting change**.
+Read its authoritative current/proposed/default values, saved/default provenance, scope and effects. Review saves nothing; **Apply setting change** is a separate original-user action ([native workflow](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs)).
 
 That selection consumes the collection chooser. To consider another member, deliberately inspect the same original answer again, choose that member, review fresh authoritative values and separately confirm. Nothing selects or applies the next member.
 A confirmation never covers all members, creates model authority, or establishes a cross-store transaction. Earlier confirmed effects remain; there is no batch retry or rollback ([native effect regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SettingSuggestionCollection.cs)).
@@ -169,7 +169,7 @@ Existing review-channel restrictions and uncertain-write recovery remain unchang
 
 1. In Sessions or its compact conversation, choose **Inspect setting suggestions...**
    on the exact retained successful answer. The supported IDs and bounds are
-   listed beside the review. Opening or reading that list saves nothing. For a collection, inspect the complete source, choose one member and then choose **Review this one chosen setting**.
+   listed beside the review. Opening or reading that list saves nothing. For a collection, inspect the complete source, choose one member and then choose **Review this setting change**.
 2. Inspect the exact current/proposed value, saved/default provenance, units,
    shared device-local scope and effects. Speech limits show **both** caps and
    preserve the companion cap. Volume shows desired/effective percentages and
@@ -192,7 +192,7 @@ Existing review-channel restrictions and uncertain-write recovery remain unchang
    False/reset follows Windows and cannot enable motion against Windows reduced
    motion. Speech sizing and brief colour and visibility transitions remain independent.
    Response timeout changes only the existing inactivity hide delay. Always show, presence timeout, questions, approvals and response action links retain their existing visibility behavior ([visibility rules](settings-appearance-and-voice.md#independent-visibility-timeouts)).
-3. Separately choose **Confirm exact setting change** to consume this review
+3. Separately choose **Apply setting change** to consume this review
    once through the same validated, audited writer as the existing controls.
    Or choose **Cancel setting review**; no new write is requested.
 

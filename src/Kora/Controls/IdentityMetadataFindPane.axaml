@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Kora.Controls">
   <StackPanel Spacing="6">
-    <TextBlock Text="Find only in the selected displayed identity metadata. After operations, clear catalogue search then explicitly select a package to admit Find again. Literal, case/space-sensitive; no wrap or count. No live validity, integrity, authority or invocation claim." TextWrapping="Wrap" />
+    <TextBlock Text="Find text in the selected details, matching capitals and spaces exactly. After a change, clear the catalogue search and select a package to search again." TextWrapping="Wrap" />
     <WrapPanel>
       <TextBox x:Name="IdentityFindQuery" MinWidth="220" IsUndoEnabled="False"
                AutomationProperties.Name="Private identity Find query; one line, at most 256 UTF-16 units and 512 UTF-8 bytes; Enter finds first" />

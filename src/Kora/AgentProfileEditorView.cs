@@ -53,7 +53,8 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
         panel.Children.Add(new TextBlock
         {
             Text = "Author an inert local text profile: reference-free v1 with optional existing observation tools, "
-                + "or v4 declaring exact owned instruction IDs and existing observation tools. Conversational generation remains tool-free v1. "
+                + "or v4 declaring exact owned instruction IDs and existing observation tools. New conversational drafts are tool-free v1; "
+                + "refining an inspected v1 original keeps its existing tools and call budget. "
                 + "Saving never resolves, enables or invokes references or grants tool authority. "
                 + "Create new files or explicitly edit the same inspected original under the private owned-agent directory.",
             TextWrapping = TextWrapping.Wrap,

@@ -183,6 +183,39 @@ public sealed class OwnedAgentProfileDocumentTests
         propose.Should().Throw<InvalidDataException>();
     }
 
+    [Theory]
+    [InlineData(ReadOnlyCapabilityCatalog.Version)]
+    [InlineData(ReadOnlyCapabilityCatalog.List + "," + ReadOnlyCapabilityCatalog.Readiness)]
+    public void ExistingObservationRefinementChangesOnlyDescriptionAndLiteralGuidance(string tools)
+    {
+        var source = Source.Replace("tools: none", "tools: " + tools, StringComparison.Ordinal)
+            .Replace("maximum-calls: 0", "maximum-calls: 3", StringComparison.Ordinal);
+        const string body = "  Short guidance e\u0301\U0001f642\r\n---\ntools: invented\n";
+        var answer = JsonSerializer.Serialize(new { description = "Refined role", body });
+        var proposed = OwnedAgentProfileDocument.ParseRefinementProposal("example", source, answer);
+        proposed.Document.Body.Should().Be(body);
+        proposed.Document.Metadata["description"].Should().Be("Refined role");
+        proposed.Document.Metadata.Where(field => !string.Equals(field.Key, "description", StringComparison.Ordinal))
+            .Should().Equal(OwnedAgentProfileDocument.Parse("example", source).Document.Metadata.Where(field =>
+                !string.Equals(field.Key, "description", StringComparison.Ordinal)));
+        proposed.Profile.Tools.Should().Equal(tools.Split(','));
+        proposed.Profile.RequestedCalls.Should().Be(3);
+        proposed.Profile.References.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("v4")]
+    public void ExistingRefinementRequiresACompleteReferenceFreeV1Draft(string format)
+    {
+        var source = format.Length == 0 ? "" : Source.Replace("kora-agent-format: 1", "kora-agent-format: 4", StringComparison.Ordinal)
+            .Replace("references: none", "references: disk.kora-profile.instruction.example", StringComparison.Ordinal)
+            .Replace("tools: none", "tools: application.get_version", StringComparison.Ordinal)
+            .Replace("maximum-calls: 0", "maximum-calls: 1", StringComparison.Ordinal);
+        Action propose = () => OwnedAgentProfileDocument.ProposeRefinement("example", source, "Role", "Guidance");
+        propose.Should().Throw<InvalidDataException>();
+    }
+
     [Fact]
     public void VersionFourOriginalCanBeAuthoredWithoutResolvingEnablingOrInvokingReferences()
     {

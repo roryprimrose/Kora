@@ -40,6 +40,7 @@ public sealed class AgentProfileOriginalRefinementTests
     [InlineData("uncertain-save")]
     [InlineData("original-tool")]
     [InlineData("draft-tool")]
+    [InlineData("draft-budget")]
     [InlineData("empty-draft")]
     [InlineData("original-v4")]
     [InlineData("before-source")]
@@ -111,7 +112,7 @@ public sealed class AgentProfileOriginalRefinementTests
             var destination = await files.PrepareNew("example", f.Token);
             var source = OwnedAgentProfileDocument.ProposeToolFree("example", "", "Original role", "Complete original guidance").Document.Text
                 .Replace("maximum-input-bytes: 16000", "maximum-input-bytes: 12000", StringComparison.Ordinal);
-            if (scenario is "original-tool")
+            if (scenario is "original-tool" or "voice-save" or "late-source" or "draft-budget")
             { source = ToolSource(source); }
             if (scenario is "original-v4")
             {
@@ -141,6 +142,8 @@ public sealed class AgentProfileOriginalRefinementTests
             await controller.ActiveOperation.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
             editor.NameInput.IsReadOnly.Should().BeTrue();
             if (scenario is "draft-tool") { editor.Source.Text = ToolSource(source); }
+            if (scenario is "draft-budget")
+            { editor.Source.Text = source.Replace("maximum-calls: 1", "maximum-calls: 2", StringComparison.Ordinal); }
             if (scenario is "empty-draft") { editor.Source.Text = string.Empty; }
             const string critique = "  Make only this guidance shorter e\u0301\U0001f642.  ";
             if (scenario is "native-save") { editor.DescriptionRequest.Text = critique; }
@@ -163,7 +166,7 @@ public sealed class AgentProfileOriginalRefinementTests
             if (scenario is "native-save" || voice)
             { Click(editor, "Ask Kora: review local authoring disclosure"); generating = controller.ActiveOperation; }
             else { generating = Run("agent author ask"); }
-            if (scenario is "original-tool" or "draft-tool" or "empty-draft" or "original-v4" or "before-source" or "before-missing")
+            if (scenario is "draft-tool" or "draft-budget" or "empty-draft" or "original-v4" or "before-source" or "before-missing")
             {
                 await generating.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
                 next.Task.IsCompleted.Should().BeFalse();
@@ -246,7 +249,7 @@ public sealed class AgentProfileOriginalRefinementTests
                     { Click(comparison, scenario is "reject" ? "Reject proposal" : "Use proposed draft"); }
                     await generating.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
                     if (scenario is "final-owner") { store.AfterRead = null; owner--; }
-                    if (scenario is "save" or "native-save" or "voice-save" or "cancel-save" or "uncertain-save")
+                    if (scenario is "save" or "native-save" or "voice-save" or "original-tool" or "cancel-save" or "uncertain-save")
                     {
                         var proposed = OwnedAgentProfileDocument.Parse("example", editor.Source.Text!);
                         foreach (var field in OwnedAgentProfileDocument.Parse("example", source).Document.Metadata.Where(field =>

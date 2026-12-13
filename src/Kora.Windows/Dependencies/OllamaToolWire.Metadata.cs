@@ -9,7 +9,7 @@ internal static partial class OllamaToolWire
     // This walker preserves the native envelope's fields until validation. Canonical admission is still Core-owned.
     private static JsonDocument ReadJson(byte[] bytes) => ReadJson(bytes, ModelToolProtocol.MaximumOutputUtf8Bytes);
 
-    private static JsonDocument ReadJson(byte[] bytes, int maximumBytes)
+    internal static JsonDocument ReadJson(byte[] bytes, int maximumBytes)
     {
         if (bytes.Length == 0 || bytes.Length > maximumBytes)
         { throw new InvalidDataException("The native JSON envelope exceeds the complete output bound."); }

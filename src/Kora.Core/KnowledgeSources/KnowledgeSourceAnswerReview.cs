@@ -45,8 +45,8 @@ public sealed class KnowledgeSourceAnswerReview
         Sources = Array.AsReadOnly(inputs);
         if (!LocalFileRetrievalPolicy.TryQuery(question, out _)
             || search.Outcome != LocalFileSearchOutcome.Matched
-            || search.Mode != LocalFileRetrievalMode.LexicalLines
-            || !string.Equals(search.PolicyVersion, LocalFileRetrievalPolicy.Version, StringComparison.Ordinal)
+            || !LocalFileRetrievalPolicy.TryVersion(search.Mode, out var policyVersion)
+            || !string.Equals(search.PolicyVersion, policyVersion, StringComparison.Ordinal)
             || search.Citations.Count is < 1 or > LocalFileRetrievalPolicy.MaximumCitations
             || search.MatchingChunks < search.Citations.Count
             || search.Truncated != (search.MatchingChunks > search.Citations.Count)
@@ -57,7 +57,7 @@ public sealed class KnowledgeSourceAnswerReview
         var bytes = 0;
         foreach (var citation in search.Citations)
         {
-            _ = ResolveCitation(citation);
+            _ = SourceFor(citation).Revision.ResolveCitation(citation, search.Mode);
             bytes += Encoding.UTF8.GetByteCount(citation.Excerpt);
             if (!spans.Add((citation.Source, citation.Start, citation.Length))
                 || bytes > LocalFileRetrievalPolicy.MaximumExcerptUtf8Bytes)
@@ -98,7 +98,7 @@ public sealed class KnowledgeSourceAnswerReview
     }
 
     public LocalFileCitationSpan ResolveCitation(LocalFileCitation citation) =>
-        SourceFor(citation).Revision.ResolveCitation(citation);
+        SourceFor(citation).Revision.ResolveCitation(citation, Search.Mode);
 
     public string DescribeCitation(LocalFileCitation citation)
     {

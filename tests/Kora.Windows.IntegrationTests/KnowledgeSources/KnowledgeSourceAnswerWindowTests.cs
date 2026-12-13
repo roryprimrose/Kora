@@ -530,6 +530,61 @@ public sealed class KnowledgeSourceAnswerWindowTests
         string.Equals(AutomationProperties.GetName(item), "Question about the selected sources", StringComparison.Ordinal));
     private static TextBlock Status(Control window) => window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
         string.Equals(AutomationProperties.GetName(item), "Answer status", StringComparison.Ordinal));
+    [Fact]
+    public Task SemanticSearchRequiresItsOwnNativeConfirmationAndStillRequiresSeparateAnswerConsent() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            using var host = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await host.InitializeAsync();
+            host.Main.BindClipboardOwnershipGate(static () => true);
+            var embeddings = new EmbeddingFixture();
+            var f = new Fixture(embeddings: embeddings);
+            var window = new KnowledgeSourcesWindow(host.Main, f.Manager, answers: f.Workflow);
+            window.Show();
+            window.UpdateLayout();
+            try
+            {
+                await Press(window, "Reload list");
+                window.GetVisualDescendants().OfType<ListBox>().Single(item =>
+                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources", StringComparison.Ordinal)).SelectedIndex = 0;
+                Question(window).Text = "installation";
+                await Press(window, "Load installed embedding model choices");
+                var picker = window.GetVisualDescendants().OfType<ComboBox>().Single(item =>
+                    string.Equals(AutomationProperties.GetName(item), "Local embedding model for Markdown search", StringComparison.Ordinal));
+                picker.SelectedIndex = 0;
+                embeddings.Calls.Should().Be(0);
+                f.Context.Should().BeNull();
+                await Press(window, "Find excerpts");
+                embeddings.Calls.Should().Be(0);
+                await Press(window, "Find similar excerpts locally");
+                embeddings.Calls.Should().Be(2);
+                embeddings.Disposed.Should().BeTrue();
+                f.Context.Should().BeNull();
+                Status(window).Text.Should().Contain("alpha FIRST retained");
+                await Press(window, "Get answer");
+                f.Context!.UserRequest.Should().Be("installation");
+                f.Context.Evidence.Should().ContainSingle().Which.Content.Should().Be("alpha FIRST retained");
+                f.OriginalReads.Should().Be(0);
+            }
+            finally { await window.StopAsync(); }
+        });
+
+    private sealed class EmbeddingFixture : ILocalMarkdownEmbeddings, ILocalMarkdownEmbeddingSession
+    {
+        private readonly LocalMarkdownEmbeddingModel model = new("synthetic-local-embedding", new string('a', 64));
+        internal int Calls;
+        internal bool Disposed;
+        public Task<IReadOnlyList<LocalMarkdownEmbeddingModel>> ListAsync(CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<LocalMarkdownEmbeddingModel>>([model]);
+        public Task<ILocalMarkdownEmbeddingSession> OpenAsync(LocalMarkdownEmbeddingModel selected,
+            Func<CancellationToken, Task> validateSource, CancellationToken token) =>
+            Task.FromResult<ILocalMarkdownEmbeddingSession>(this);
+        public Task<ReadOnlyMemory<float>> GenerateAsync(string text, CancellationToken token)
+        { Calls++; return Task.FromResult<ReadOnlyMemory<float>>(new float[] { 1, 0 }); }
+        public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
+    }
+
     private static async Task Press(Control window, string caption)
     {
         window.UpdateLayout();
@@ -556,7 +611,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
         internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal Fixture(bool multipleFiles = false)
+        internal Fixture(bool multipleFiles = false, ILocalMarkdownEmbeddings? embeddings = null)
         {
             Sources = Enumerable.Range(0, 2).Select(index =>
             {
@@ -581,7 +636,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
             }).ToArray();
             Manager = new(this, this, this, TimeProvider.System);
             Workflow = new(Manager, new LocalFileLexicalRetrieval(), LocalSourceUsePolicy.Instance, this, this,
-                TimeProvider.System, NullLogger<KnowledgeSourceAnswerWorkflow>.Instance);
+                TimeProvider.System, NullLogger<KnowledgeSourceAnswerWorkflow>.Instance, embeddings: embeddings);
         }
         public Task<IKnowledgeSourceSelection> InspectSourceAsync(string selectedPath, KnowledgeSourceScope scope, CancellationToken cancellationToken)
         {

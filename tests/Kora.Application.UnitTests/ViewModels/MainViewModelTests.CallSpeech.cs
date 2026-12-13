@@ -541,15 +541,8 @@ public sealed partial class MainViewModelTests
         await f.TextToSpeech.SpeakStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         f.TextToSpeech.RemainSpeakingOnStop = !stopThrows;
         if (stopThrows) { f.TextToSpeech.StopException = new IOException("Synthetic unconfirmed stop"); }
-        var reported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        f.ViewModel.PropertyChanged += (_, args) =>
-        {
-            if (string.Equals(args.PropertyName, nameof(f.ViewModel.CallSpeechStatus), StringComparison.Ordinal)
-                && f.ViewModel.CallSpeechStatus.Contains("resource release is unconfirmed", StringComparison.Ordinal))
-            { reported.TrySetResult(); }
-        };
-        f.ViewModel.CancelCallSpeechCommand.Execute(null);
-        await reported.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        var cancelling = f.ViewModel.CancelCallSpeechCommand.ExecuteAsync();
+        await FluentActions.Awaiting(() => cancelling).Should().ThrowAsync<InvalidOperationException>();
         await playing;
         f.ViewModel.StopSpeechCommand.CanExecute(null).Should().BeTrue();
         f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "speech.call-once", StringComparison.Ordinal)

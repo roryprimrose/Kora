@@ -21,6 +21,7 @@ internal static class ProviderProfileComposition
         services.AddSingleton<IWindowsOllamaRuntimeObservation, WindowsOllamaRuntimeObservation>();
         services.AddSingleton<WindowsOllamaModelSource>();
         services.AddSingleton<IWindowsOllamaModelSource>(provider => provider.GetRequiredService<WindowsOllamaModelSource>());
+        services.AddSingleton<Kora.Core.KnowledgeSources.ILocalMarkdownEmbeddings, WindowsMarkdownEmbeddings>();
         services.AddSingleton<WindowsOllamaRuntimeResolver>();
         services.AddSingleton<CopilotRuntimeLocator>();
         services.AddSingleton<ICopilotDeploymentApprovalSource>(provider => provider.GetRequiredService<CopilotRuntimeLocator>());

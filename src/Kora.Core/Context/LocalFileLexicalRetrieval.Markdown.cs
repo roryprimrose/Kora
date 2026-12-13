@@ -2,6 +2,32 @@ namespace Kora.Core.Context;
 
 public sealed partial class LocalFileLexicalRetrieval
 {
+    public static IReadOnlyList<LocalFileCitation> MarkdownCandidates(LocalFileRevision file,
+        string displayIdentity, string query, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (!LocalFileRetrievalPolicy.IsMarkdown(file.Review.Metadata.CanonicalPath)
+            || !LocalFileRetrievalPolicy.TryQuery(query, out var terms))
+        { throw new InvalidDataException("A Markdown source and a bounded question are required."); }
+        var candidates = new List<LocalFileCitation>();
+        foreach (var chunk in MarkdownChunks(file.Text, token))
+        {
+            var frequencies = LocalFileRetrievalPolicy.Tokens(TokenText(file.Text, chunk), token)
+                .Where(terms.Contains).GroupBy(word => word, StringComparer.Ordinal).ToArray();
+            var start = Location(file.Text, chunk.Start);
+            var end = Location(file.Text, chunk.Start + chunk.Length);
+            candidates.Add(new(file.Reference, displayIdentity, chunk.Start, chunk.Length,
+                start.Line, start.Column, end.Line, end.Column, chunk.Heading,
+                file.Text.Substring(chunk.Start, chunk.Length), frequencies.Length,
+                frequencies.Sum(group => Math.Min(group.Count(), LocalFileRetrievalPolicy.MaximumTermFrequency)))
+            { IsStructuralFragment = chunk.Fragment, HeadingContext = chunk.HeadingContext });
+            if (candidates.Count > MarkdownHybridRetrieval.MaximumCandidates)
+            { throw new InvalidDataException("The Markdown source exceeds the semantic candidate limit."); }
+        }
+        token.ThrowIfCancellationRequested();
+        return candidates.AsReadOnly();
+    }
+
     private sealed record SourceLine(int Start, int ContentEnd, int End);
     private sealed record Section(int Start, int End, int Lines, LocalFileHeadingContext? Heading, bool Incomplete);
 

@@ -7611,6 +7611,8 @@ public sealed partial class MainViewModelTests : IDisposable
 
         public Action? BeforeSpeak { get; set; }
 
+        public Func<Task>? BeforeSpeakAsync { get; set; }
+
         public Exception? StopException { get; set; }
 
         public Action? BeforeStop { get; set; }
@@ -7674,6 +7676,7 @@ public sealed partial class MainViewModelTests : IDisposable
             SpeakCalls++;
             var generation = Interlocked.Read(ref outputGeneration);
             BeforeSpeak?.Invoke();
+            if (BeforeSpeakAsync is { } beforeSpeak) { await beforeSpeak(); }
             if (generation != Interlocked.Read(ref outputGeneration)) { throw new OperationCanceledException(); }
             if (SpeakException is not null)
             {

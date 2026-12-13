@@ -1374,6 +1374,34 @@ handle.
 
 ### Markdown and Images
 
+The optional native named-source **Find similar excerpts locally** operation now
+builds `markdown-structure-v2` candidates in memory over one or two explicitly
+selected Markdown-only retained revisions. It uses a separately selected
+installed embedding model after explicit source/question processing disclosure,
+then reciprocal-rank fusion (`markdown-hybrid-rrf-v1`) with lexical candidates.
+Saved lexical indexes and their schema remain unchanged. The source-owned
+operation joins actual model completion and disposes vectors before returning
+exact structural citations for the existing separate answer review/confirmation.
+At most 256 candidates, 4,096 dimensions, bounded native responses and a two-minute
+deadline apply; oversized sets fail rather than searching a partial corpus.
+
+The Windows adapter binds the selected issued catalogue choice, model digest,
+owned runtime process and executable, and revalidates source access and runtime
+around each physical request. Local GGUF/embedding metadata is required; remote
+model metadata, redirects, incompatible dimensions and failed complete-input
+requests refuse without fallback. Native embedding requests disable truncation.
+Model/parser/ranking changes cannot reuse incompatible vectors because no vectors
+survive an operation. Per-request trusted audit records contain no source text,
+query, vectors or model-supplied authority.
+
+This is bounded implementation, not measured retrieval-quality or performance
+qualification. Exact-token chunk/context budgeting remains unavailable without
+verified tokenizer assets and model pairing; existing character/byte admission
+limits are retained, not relabelled. Ordinary lexical, conversation-linked and
+voice retrieval are unchanged. No PDF, DOCX, XLSX, asset loading, OCR, image
+understanding, persisted semantic index, download/start or cloud processing is
+introduced. See [the complete native interaction](../docs/knowledge-sources.md#optional-markdown-search-by-meaning).
+
 Markdown extraction preserves headings, lists, tables, code fences, links,
 image references, and human-meaningful locations. Structure-aware chunking
 uses section boundaries with bounded overlap rather than arbitrary prompt-size

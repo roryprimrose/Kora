@@ -3,6 +3,7 @@
 Keep a private copy of a small folder of text files, then search it or ask questions about it. Open **Customizations** from the left rail and choose **Knowledge sources**,
 the last type in the list under **Prompts**.
 Managing and searching sources doesn't need voice, AI or a network connection.
+The optional Markdown search by meaning below uses a separately selected AI model on this PC.
 Adding a folder doesn't give AI access to it; AI only uses a source when you ask a question about it.
 
 The knowledge sources manager fills the Customizations page while that type is selected. A knowledge source command opens the same page.
@@ -80,6 +81,41 @@ Answers include links to the excerpts they used. Choose **Show source** to see a
 If something goes wrong, Kora says no answer was saved. Your question may already be in the **Local context** conversation, so check it before trying again.
 
 Refreshing, turning off or removing the source, or closing the page, stops any answer in progress. Removing a source doesn't delete conversations that used it.
+
+### Optional Markdown search by meaning
+
+Ordinary **Search** and **Find excerpts** still match words without using AI.
+For Markdown-only sources, you can separately choose a local embedding model
+(a model that compares the meaning of text) to find relevant sections even when
+your question uses different words.
+
+1. Select one or two ready sources containing only `.md` or `.markdown` files and enter your question.
+2. Choose **Load installed embedding model choices**, then select an installed embedding model.
+   Loading choices reads local model information, not your question or files. Text-only and cloud models cannot perform this search.
+3. Check the disclosure beside the model picker. Choose **Find similar excerpts locally** to let that model process
+   your question and all sections of the selected saved sources on this PC.
+   This happens **before excerpt review**, including sections you might later leave out of the answer.
+4. Review the exact excerpts, optionally choose only some of them, then choose **Get answer** separately.
+   Searching by meaning does not create an answer or save a conversation.
+
+Kora combines word matches and meaning matches. Similarity is not proof that a
+section answers your question. Headings, code fences, image references, authored
+alt text and nearby text stay tied to their original saved locations; no image
+is opened, fetched or interpreted.
+
+This search processes at most 256 sections, each bounded to 2,048 characters and
+128 lines, with a two-minute operation limit. Cancellation stops new work and
+waits for outstanding work to finish. Oversized sources are refused, not partially
+searched. The existing eight-excerpt and byte limits still apply.
+Exact model-token budgeting is unavailable without a verified tokenizer pairing;
+character and byte limits are not labelled as token counts. A model that cannot
+accept a complete section fails the search rather than silently truncating it.
+
+Vectors exist only for this search and are discarded when it finishes or stops.
+There is no saved vector index, background processing, model download/start or
+cloud fallback. A changed model or source invalidates the operation. If semantic
+search cannot finish, use **Find excerpts** for model-free word matching.
+The separate conversation-linked and voice **Find excerpts** routes remain word-based.
 
 ## Keep one documentation revision with a conversation
 

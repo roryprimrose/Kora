@@ -21,8 +21,8 @@ public sealed class LocalSourceUsePolicy : ILocalFileModelUsePolicy, IWebResultM
         ArgumentNullException.ThrowIfNull(excerpts);
         cancellationToken.ThrowIfCancellationRequested();
         if (!LocalFileRetrievalPolicy.TryQuery(question, out _) || excerpts.Outcome != LocalFileSearchOutcome.Matched
-            || excerpts.Mode != LocalFileRetrievalMode.LexicalLines
-            || !string.Equals(excerpts.PolicyVersion, LocalFileRetrievalPolicy.Version, StringComparison.Ordinal)
+            || !LocalFileRetrievalPolicy.TryVersion(excerpts.Mode, out var version)
+            || !string.Equals(excerpts.PolicyVersion, version, StringComparison.Ordinal)
             || excerpts.Citations.Count is < 1 or > LocalFileRetrievalPolicy.MaximumCitations
             || excerpts.MatchingChunks < excerpts.Citations.Count)
         { return Task.FromResult(LocalFileModelUseDecision.Denied); }

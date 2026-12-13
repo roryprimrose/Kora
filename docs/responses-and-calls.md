@@ -311,6 +311,16 @@ Typing a command while a prompt review is open still closes that prompt on the f
 
 ## Reviewed earlier conversation context
 
+Changing a conversation's model keeps any unsent message unchanged and sends
+nothing. When you later send an ordinary on-device message, Kora includes recent
+eligible USER and ASSISTANT messages from that conversation's active path, even
+if you have never used Retry. Earlier messages are included whole, within the
+input limit. If some context is left out, the completion notice says how much
+was too large or unavailable. Use **Review earlier messages for a follow-up**
+to choose earlier context explicitly. Online services retain their separate
+history eligibility and send-approval rules; local-only content is not made
+eligible for an online service by changing the model.
+
 In Sessions, explicitly read the selected conversation, then choose **Review earlier messages for a follow-up**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review follow-up**. Read the complete review before separately confirming one local-only tool-free follow-up ([native workflow](../src/Kora/SessionsViewModel.HistoryContext.cs)).
 
 By voice, say the configured activation name followed by `context follow-up open`.
@@ -331,7 +341,7 @@ Only selected messages from that exact conversation are admitted, in original or
 
 The review expires after 60 seconds. Editing the new request or selection, closing review, privacy/control loss, changed or deleted source, or a changed conversation invalidates the operation. Successful admitted local execution retains a genuine ASSISTANT answer separately; unavailable runtime returns an explicit HOST failure without a provider call. Unknown commits remain held for inspection, never automatic retry ([review and submission](../src/Kora.Application/Hosting/SessionConversationService.History.cs)).
 
-Ordinary **Submit** remains unchanged: it does not implicitly include history, memory or attachments. This opt-in operation adds no tools, hosted transfer, saved drafts or memory creation ([ordinary submission policy](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+This explicit follow-up operation includes only the messages you select, with no memory or attachments. It adds no tools, hosted transfer, saved drafts or memory creation. Ordinary on-device Send uses the bounded active-path continuity described above; dedicated command and reviewed-source operations retain their separate context rules ([ordinary submission policy](../src/Kora.Application/Hosting/SessionConversationService.cs)).
 
 ## Return focus to a pending question
 

@@ -23,6 +23,50 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OrdinaryOnDeviceSendContinuesWithoutRetryAndShowsContextLeftOut(bool inputLimit)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new NativeRetryAdapter { TimeoutSecond = false, UnavailableSecond = !inputLimit };
+            await using var composed = new Composition(f, adapter: adapter);
+            var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
+            var earlier = inputLimit ? 10 : 2;
+            for (var index = 0; index < earlier; index++)
+            { await composed.Conversation.SubmitAsync(target, "Earlier question " + index, static () => true, f.Token); }
+            if (!inputLimit)
+            {
+                var pending = await composed.Conversation.ReadPendingConversationAsync(target, static () => true, f.Token);
+                pending.Paused.Should().BeTrue();
+                await composed.Conversation.ResumePendingConversationAsync(target, pending.Revision, static () => true, f.Token);
+            }
+            await composed.Model.RefreshAsync();
+            await composed.Model.SelectAsync(composed.Model.Sessions.Single());
+            composed.Model.ComposerBody = "Continue only when I send this";
+            await composed.Model.ReadConversationAsync();
+            composed.Model.CanSubmitConversation.Should().BeTrue("the next send is admitted: " + composed.Model.ConversationStatus);
+            adapter.Calls.Should().Be(earlier);
+            composed.Model.ComposerBody.Should().Be("Continue only when I send this");
+            await composed.Model.SubmitConversationAsync();
+            adapter.Calls.Should().Be(earlier + 1, "the native submission status is: " + composed.Model.ConversationStatus);
+            adapter.Inputs[^1].Should().Contain("Earlier question " + (earlier - 1))
+                .And.Contain("Continue only when I send this");
+            composed.Model.ConversationStatus.Should().Contain("Some earlier context was left out")
+                .And.Contain("Review earlier messages for a follow-up");
+            composed.Model.ShowsConversationStatus.Should().BeTrue();
+            composed.Model.ConversationStatus.Should().Contain(inputLimit ? "0 unavailable messages" : "1 unavailable messages");
+            composed.Model.ComposerBody.Should().BeEmpty();
+            f.Count("conversation_retry_links").Should().Be(0);
+            f.Count("conversation_messages").Should().Be(earlier + 1);
+            composed.Model.Close();
+        });
+    }
+
     [Fact]
     public async Task NativeDeadlineWaitsForPhysicalProviderSettlementBeforeAFreshRetryCanRun()
     {
@@ -580,6 +624,7 @@ public sealed partial class SessionsConversationTests
     {
         internal int Calls { get; private set; }
         internal bool TimeoutSecond { get; init; } = true;
+        internal bool UnavailableSecond { get; init; }
         internal List<string> Inputs { get; } = [];
         internal bool HoldFirst { get; init; }
         internal TaskCompletionSource CancellationObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -599,6 +644,7 @@ public sealed partial class SessionsConversationTests
             }
             using var wire = JsonDocument.Parse(context);
             var prompt = wire.RootElement.GetProperty("UserRequest").GetString()!;
+            if (Calls == 2 && UnavailableSecond) { return new(ModelTurnOutcome.Unavailable, provenance.Selection); }
             return Calls == 2 && TimeoutSecond
                 ? new ModelProviderReply(ModelTurnOutcome.TimedOut, provenance.Selection, Reason: ModelTurnReason.DeadlineExceeded)
                 : new(ModelTurnOutcome.Succeeded, provenance.Selection, new("answer for " + prompt, null));

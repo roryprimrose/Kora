@@ -38,8 +38,12 @@ public sealed partial class SessionConversationService
         if (SupportsNativeRetry)
         {
             var path = await ReadActivePathAsync(target, admitted, token).ConfigureAwait(false);
-            if (path is { Links.Length: > 0 }
-                && await ResolveRouteAsync(target.Authority.SessionId, token).ConfigureAwait(false) == ConversationProviderRoute.Local)
+            if (path is not null && (path.Links.Length > 0
+                    || path.Active.Length > 0 && pending?.Fresh is null && pending?.Retry is null
+                        && !Kora.Core.Tools.ProviderSettingsTools.IsExplicitRequest(body)
+                        && !Kora.Core.Tools.MaintenanceTools.IsExplicitRequest(body))
+                && (localAnswer
+                    || await ResolveRouteAsync(target.Authority.SessionId, token).ConfigureAwait(false) == ConversationProviderRoute.Local))
             {
                 return await SubmitActivePathAsync(target, body, admitted, beforeRetain, links, origin, pending, path,
                     token, localAnswer ? ModelToolMode.None : ModelToolMode.InteractiveConversation, localRequestProfile).ConfigureAwait(false);

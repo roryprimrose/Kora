@@ -183,6 +183,14 @@ internal sealed partial class SessionsViewModel
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
     {
         var terminal = TerminalConversationStatus(receipt) + suffix;
+        if (receipt.HistoryUsage is { } history && (history.Omitted > 0 || history.Ineligible > 0))
+        {
+            conversationStatus = terminal + " Some earlier context was left out: "
+                + history.Omitted.ToString(System.Globalization.CultureInfo.InvariantCulture) + " messages to fit the input limit and "
+                + history.Ineligible.ToString(System.Globalization.CultureInfo.InvariantCulture) + " unavailable messages. "
+                + "Use Review earlier messages for a follow-up to choose the context explicitly.";
+            return;
+        }
         if (receipt.Message.AssistantResponse is null) { conversationStatus = terminal; }
         else { SetRoutineConversationStatus(terminal); }
     }

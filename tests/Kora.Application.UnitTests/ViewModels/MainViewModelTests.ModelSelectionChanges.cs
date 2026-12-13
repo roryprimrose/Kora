@@ -10,6 +10,32 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task RequestOnlyReviewRetiresPersistentModelReviewWithoutApplyingItsSettings()
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        await f.RunAsync("use on-device for this session");
+        f.ViewModel.ResponseTitle.Should().Be("Confirm model change");
+        var invoked = false;
+        f.ViewModel.BindRequestOnlyModelCommands((command, _, eligible, _, _) =>
+        {
+            command.Kind.Should().Be(ModelChangeKind.RequestOnly);
+            eligible().Should().BeTrue();
+            invoked = true;
+            return Task.CompletedTask;
+        });
+
+        await f.RunAsync("use exact-model for this request only");
+        invoked.Should().BeTrue();
+        await f.RunAsync("confirm model change");
+
+        f.ViewModel.ResponseTitle.Should().Be("Nothing to confirm.");
+        policy.Snapshot.Revision.Should().Be(0);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(true, false, SecurityAuditInitiator.TypedCommand)]
     [InlineData(false, true, SecurityAuditInitiator.LocalUser)]

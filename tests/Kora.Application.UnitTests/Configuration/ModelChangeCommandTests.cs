@@ -10,6 +10,9 @@ public sealed class ModelChangeCommandTests
     [InlineData("Use Sonnet from Copilot for this request only", ProviderService.Copilot, "sonnet", null, null)]
     [InlineData("Kora, use Qwen with model default effort for this request only.", null, "qwen", "model default", null)]
     [InlineData("use Qwen from on-device with off effort and managed context for this request only", ProviderService.Local, "qwen", "off", "managed")]
+    [InlineData("use Qwen with high for this request only", null, "qwen", "high", null)]
+    [InlineData("use Qwen with high effort and large for this request only", null, "qwen", "high effort and large", null)]
+    [InlineData("use Qwen from unknown for this request only", null, "qwen from unknown", null, null)]
     public void RequestOnlyPhrasesNeverBecomePersistentChanges(string text, ProviderService? service, string name, string? effort, string? context)
     {
         ModelChangeCommand.Parse(text, "Kora").Should().Be(

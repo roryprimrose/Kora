@@ -345,7 +345,7 @@ public sealed class CodeHighlightingTests
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "code-highlighting", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("**Plain code**").And.Contain("**Exact source**")
+        guide.Should().Contain("**Plain code**").And.Contain("**Original text**")
             .And.Contain("32 KiB UTF-8").And.Contain("100 ms")
             .And.Contain("No code is executed").And.Contain("does not introduce a standalone file-opening route")
             .And.Contain("not installed screen-reader or accessibility qualification");

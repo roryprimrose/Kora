@@ -48,8 +48,8 @@ public sealed partial class AllWorkWindowTests
                     "Canonical session ID ascending", "Canonical session ID descending",
                     "Observed rows first (category only)", "Session name ascending (Ordinal; unnamed last)",
                     "Session name descending (Ordinal; unnamed last)");
-                AllWorkViewModel.OrderScope.Should().Contain("no global ordering").And.Contain("not ready, allowed, succeeded")
-                    .And.Contain("currentness").And.Contain("raw Next are unchanged");
+                AllWorkViewModel.OrderScope.Should().Contain("only the results on this page").And.Contain("doesn't mean the work is ready, allowed or finished")
+                                    .And.Contain("doesn't search again or change your filters");
                 model.Order = SessionWorkOverviewPageOrder.SessionNameAscending;
                 model.ClearOrder();
                 held.Reads.Should().Be(0);

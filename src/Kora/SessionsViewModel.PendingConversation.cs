@@ -264,7 +264,7 @@ internal sealed partial class SessionsViewModel
     });
     public Task ResumePendingConversationAsync() => ChangePendingConversationAsync(async (target, live) =>
     {
-        if (pendingConversation is not { } snapshot) { throw new InvalidOperationException("Refresh submitted work before resuming."); }
+        if (pendingConversation is not { } snapshot) { throw new InvalidOperationException("Choose Refresh before resuming."); }
         await conversation!.ResumePendingConversationAsync(target, snapshot.Revision, live, lifetime.Token);
     });
     public Task HoldConversationDispatchAsync() => ChangeManualDispatchAsync(ConversationDispatchHoldReason.OriginalUser);

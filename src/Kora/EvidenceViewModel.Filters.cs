@@ -173,7 +173,7 @@ internal sealed partial class EvidenceViewModel
     {
         filterRevision++;
         readCancellation?.Cancel();
-        Clear("Filters changed. Search / refresh starts a fresh bounded snapshot; previous results and selection were cleared.");
+        Clear("Filters changed. Search starts a fresh bounded snapshot; previous results and selection were cleared.");
     }
 
     private EvidenceQuery CreateQuery() => new()

@@ -68,8 +68,8 @@ public sealed class SessionsListPageOrderTests
                 ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("loaded session page only")
                     .And.Contain("Source").And.Contain("NameDescending").And.Contain("never global");
                 ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Contain("without reading or changing selection");
-                model.ListPageOrderScope.Should().Contain("not the ordinary session list").And.Contain("unnamed last")
-                    .And.Contain("canonical session ID").And.Contain("Next keeps the original scan");
+                model.ListPageOrderScope.Should().Contain("not your full session list").And.Contain("Unnamed sessions are listed last")
+                                    .And.Contain("same name are ordered by ID").And.Contain("Next page continues in the original order");
                 var notified = false;
                 void Reenter(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
                 {

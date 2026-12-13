@@ -463,7 +463,7 @@ public sealed class SkillMetadataSearchWindowTests
                 ((Action)(() => window.SetCatalogue(newCatalogue))).Should().Throw<InvalidOperationException>();
                 Click(window, "SearchSharedPackages");
                 window.FindControl<TextBlock>("SharedSearchStatus")!.Text.Should()
-                    .Be("No current catalogue is available for inspection. Choose List selected source for the selected registered source first.");
+                    .Be("No current catalogue is available for inspection. Choose Show contents for the selected registered source first.");
                 AssertReset(window);
             }
             finally { window.Close(); }

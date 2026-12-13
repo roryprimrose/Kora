@@ -699,18 +699,18 @@
             </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.routing-advice" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding RoutingAdviceStatus}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Local voice destination advice" Classes="settings-title" />
+                <TextBlock Text="Suggest where voice requests go" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding RoutingAdviceStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="When you make a voice request and no session is open, let an on-device model suggest which session it belongs in, or whether it’s a one-off question. It sees only your request and the list of active sessions. Without a clear match, voice destination timing decides. You always confirm the session before anything is sent."
+                  <TextBlock Text="When you make a voice request with no session open, an on-device model suggests which session it belongs to, or whether it’s a one-off question. It sees only your request and your list of active sessions. If it isn’t sure, the Where voice requests go setting decides. You always confirm before anything is sent."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <CheckBox Grid.Row="1" Grid.Column="1" Content="Suggest a session for voice requests"
                           IsChecked="{Binding IsRoutingAdviceEnabled, Mode=OneWay}" IsEnabled="{Binding CanChangeRoutingAdvice}"
                           controls:SettingApply.OnCommand="{Binding EnableRoutingAdviceCommand}"
                           controls:SettingApply.OffCommand="{Binding DisableRoutingAdviceCommand}"
-                          AutomationProperties.Name="Local voice destination advice" />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Local voice destination advice"
+                          AutomationProperties.Name="Suggest where voice requests go" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Suggest where voice requests go"
                                                ResetCommand="{Binding ResetRoutingAdviceCommand}"
                                                IsEnabled="{Binding CanChangeRoutingAdvice}" />
               </Grid>
@@ -725,9 +725,9 @@
                 </MultiBinding>
               </controls:SettingsSearch.Value>
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Voice destination timing" Classes="settings-title" />
+                <TextBlock Text="Where voice requests go" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Where a voice request goes when no session is open. Soon after your last session it goes there. After a longer gap it starts a new session, unless the request clearly belongs to an existing one. One-off questions go where you choose. You always confirm before anything is sent."
+                  <TextBlock Text="When no session is open, a voice request made soon after your last session continues it. After a longer gap, it starts a new session unless it clearly belongs to an existing one. One-off questions go where you choose. You always confirm before anything is sent."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
@@ -745,7 +745,7 @@
                             IsEnabled="{Binding CanChangeVoiceRouting}" controls:SettingApply.Command="{Binding SaveVoiceRoutingCommand}"
                             AutomationProperties.Name="One-off questions go to" />
                 </StackPanel>
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Voice destination timing"
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Where voice requests go"
                                                ResetCommand="{Binding ResetVoiceRoutingCommand}"
                                                IsEnabled="{Binding CanChangeVoiceRouting}" />
               </Grid>
@@ -895,11 +895,12 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Setup">
               <StackPanel Spacing="8">
-                <TextBlock Text="Local speech setup comparison" Classes="settings-title" />
+                <TextBlock Text="Compare speech recognition setups" Classes="settings-title" />
                 <TextBlock Text="{Binding SpeechComparisonDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
                 <TextBox Text="{Binding SpeechComparisonPhrase}" MaxLength="256"
-                         AutomationProperties.Name="Inert expected comparison phrase" />
-                <Button Content="Start / review local comparison" Command="{Binding ReviewSpeechComparisonCommand}" />
+                         PlaceholderText="Phrase you’ll say during the test"
+                         AutomationProperties.Name="Phrase you’ll say during the test" />
+                <Button Content="Start comparison" Command="{Binding ReviewSpeechComparisonCommand}" />
                 <TextBlock Text="{Binding SpeechComparisonProfiles}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding SpeechComparisonStatus}" TextWrapping="Wrap"
                            AutomationProperties.Name="{Binding SpeechComparisonStatus}" />
@@ -1339,7 +1340,7 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.output.muted-output-fallback" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding FallbackToVisualWhenOutputMuted}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Earlier muted-speaker preference" Classes="settings-title" />
+                <TextBlock Text="Old muted-speaker setting (no longer used)" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
                       Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='This setting no longer does anything. If speech is muted or unavailable, {0} always shows the full response on screen.'}"
@@ -1348,10 +1349,10 @@
                 </StackPanel>
                 <CheckBox Grid.Row="1"
                     Grid.Column="1"
-                    Content="Previously saved preference"
+                    Content="Saved value (has no effect)"
                     IsChecked="{Binding FallbackToVisualWhenOutputMuted}"
                     />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Earlier muted-speaker preference"
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Old muted-speaker setting (no longer used)"
                                                ResetCommand="{Binding ResetMutedOutputFallbackCommand}" />
               </Grid>
             </Border>
@@ -1367,23 +1368,23 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.execution.execution-maximum" controls:SettingsSearch.Group="Execution" controls:SettingsSearch.Value="{Binding SelectedConversationExecutionLimit.Value}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
-                <TextBlock Text="Independent ordinary conversations" Classes="settings-title" />
+                <TextBlock Text="Conversations working at once" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="How many ordinary conversations can work at the same time. This does not start any work."
+                  <TextBlock Text="The most conversations that can work at the same time. Changing this doesn’t start any work."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ConversationExecutionLimits}"
                             SelectedItem="{Binding SelectedConversationExecutionLimit}" DisplayMemberBinding="{Binding Value}"
                             IsEnabled="{Binding CanChangeConversationExecution}" controls:SettingApply.Command="{Binding ApplyConversationExecutionCommand}"
-                            AutomationProperties.Name="Ordinary conversations at the same time" />
+                            AutomationProperties.Name="Conversations working at once" />
                   <TextBlock Text="{Binding ConversationExecutionStatus}" Classes="settings-description" TextWrapping="Wrap"
                              AutomationProperties.Name="{Binding ConversationExecutionStatus}" />
                 </StackPanel>
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Ordinary conversation execution maximum" IsEnabled="{Binding CanChangeConversationExecution}">
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Conversations working at once" IsEnabled="{Binding CanChangeConversationExecution}">
                   <controls:SettingActionsButton.Flyout>
                     <MenuFlyout>
-                      <MenuItem Header="Refresh" Command="{Binding RefreshConversationExecutionCommand}" IsEnabled="{Binding CanChangeConversationExecution}" AutomationProperties.Name="Refresh ordinary conversation execution maximum" />
+                      <MenuItem Header="Refresh" Command="{Binding RefreshConversationExecutionCommand}" IsEnabled="{Binding CanChangeConversationExecution}" AutomationProperties.Name="Refresh conversations working at once" />
                     </MenuFlyout>
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
@@ -1410,7 +1411,7 @@
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Default permission level for new sessions" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Applies to new sessions; existing sessions keep their own level. Approve all skips {0}’s own approval prompts. Sign-in, microphone permission and hard limits still apply.'}"
+                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='What new sessions can do without asking you. Review all asks before every action you haven’t allowed. Model review lets a separate AI check decide. Approve all lets {0} act without asking, but sign-in, microphone permission and built-in safety limits still apply. Existing sessions keep their own level.'}"
                       Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding NewSessionPermissionChoices}"
@@ -1821,7 +1822,7 @@
                 <TextBlock Text="Longest reply the on-device model can write" Classes="settings-title" TextWrapping="Wrap" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
-                      Text="How much the on-device model can write in one reply, including any script it offers to run. A script can use up to half of it, and up to a quarter comes back from running the script. Extra large works like Large because more wouldn't fit in the model's memory. Larger sizes make on-device answers slower. A change applies from your next message."
+                      Text="Larger replies take longer. If the model offers to run a script, the script and its results share this space. Extra large works like Large, because more won't fit in the model's memory. Changes apply from your next message."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>

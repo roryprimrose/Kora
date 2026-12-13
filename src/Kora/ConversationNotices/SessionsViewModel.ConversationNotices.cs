@@ -138,9 +138,9 @@ internal sealed partial class SessionsViewModel
             NoticeVoiceCommand.Operation.Quiet when CanChangeRoutineQuiet =>
                 "Quiet routine Work and Maintenance notices for this run, across sessions. Required questions, failures and work are unchanged; no backlog replay.",
             NoticeVoiceCommand.Operation.ClearQuiet when CanChangeRoutineQuiet =>
-                "Turn routine quiet off for this run, across sessions. Future new notices only; no muted backlog replay.",
+                "Unmute routine notices for this run, across sessions. Future new notices only; no muted backlog replay.",
             NoticeVoiceCommand.Operation.EnableCompletion when CanEnableCompletionNotices =>
-                "Enable completion voice notices for this run. " + CompletionNoticeDisclosure,
+                "Speak when work finishes, until Kora closes. " + CompletionNoticeDisclosure,
             NoticeVoiceCommand.Operation.DisableCompletion when CanDisableCompletionNotices =>
                 "Turn off completion voice notices for this run. Visual notices remain; no replay.",
             _ => null,
@@ -291,6 +291,6 @@ internal sealed partial class SessionsViewModel
         + "\nObserved status: " + notice.Event.Type + "; delivery: " + notice.Reason
         + "\nOriginal expiry: " + LocalTimeDisplay.Format(notice.Event.ExpiresAt)
         + "\nInspection only. The selected conversation, work selection and voice target are unchanged. "
-        + "Read the exact task in Work for its retained status; use Answer exact question only after this review to open the existing canonical Questions window. "
+        + "Read the exact task in Work for its retained status; use Answer question only after this review to open the existing canonical Questions window. "
         + "No answer, approval, dispatch, retry, speech or deadline extension is authorised by a notice.";
 }

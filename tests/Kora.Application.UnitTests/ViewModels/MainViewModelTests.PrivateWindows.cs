@@ -29,8 +29,8 @@ public sealed partial class MainViewModelTests
 
         f.ViewModel.ResponseTitle.Should().Be("Customizations can't open right now.");
         f.ViewModel.ResponseBody.Should().Contain(expected);
-        f.ViewModel.ReportUnavailable("Permission grants can't open right now.", "Choose the session again.");
-        f.ViewModel.ResponseTitle.Should().Be("Permission grants can't open right now.");
+        f.ViewModel.ReportUnavailable("Permissions can't open right now.", "Choose the session again.");
+        f.ViewModel.ResponseTitle.Should().Be("Permissions can't open right now.");
         f.ViewModel.ResponseBody.Should().Be("Choose the session again.");
     }
 }

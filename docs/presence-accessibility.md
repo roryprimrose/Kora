@@ -82,9 +82,9 @@ Choose **Settings > Appearance > Reduced motion**, or say **"Kora, use reduced m
 
 The saved choice reloads at startup. Model suggestions remain inert until separate native review/confirmation. [Single-change undo](settings.md#undo-the-last-registered-settings-change) also supports typed/current-name voice review and separate confirmation; voice requires complete policy-permitted setting/current/prior readback. Unknown Windows motion state still hides presence ([recovery](../src/Kora/MainWindow.Motion.cs)).
 
-## Submitted activity and recovery
+## Work in progress and recovery
 
-Use tray **Submitted activity** for a body-free observation across submitted conversations. Typed or already-activated **what are you currently working on** and **show task progress** include the same observation. This is separate from the particle animation, setup, previews and listening ([shared status](../src/Kora.Application/ViewModels/MainViewModel.Activity.cs)).
+Use tray **Work in progress** for a body-free observation across submitted conversations. Typed or already-activated **what are you currently working on** and **show task progress** include the same observation. This is separate from the particle animation, setup, previews and listening ([shared status](../src/Kora.Application/ViewModels/MainViewModel.Activity.cs)).
 
 Busy and waiting are distinct from accepted cancellation. Cancelling does not mean the resources have joined. Retiring includes withdrawn authority or terminal work still owned. Held conversations and application holds do not imply execution stopped. Unavailable or unconfirmed release or terminal retention never means idle; zero current owners does not resolve retained Unknown or Interrupted records ([ownership projection](../src/Kora.Application/Hosting/SessionConversationService.Activity.cs)).
 

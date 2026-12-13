@@ -24,7 +24,7 @@ The index does not need links in the answer. It is unavailable in Exact source, 
 
 ## Inspect context submitted for a retained answer
 
-Select one exact retained ASSISTANT answer in Sessions or the conversation pane, then choose **Context submitted for this answer**. The private native Details view shows historical host metadata, not a new answer or source-body recall ([native route](../src/Kora/ConversationPresentation.axaml), [inspection owner](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
+Select one exact retained ASSISTANT answer in Sessions or the conversation pane, then choose **What Kora used for this answer**. The private native Details view shows historical host metadata, not a new answer or source-body recall ([native route](../src/Kora/ConversationPresentation.axaml), [inspection owner](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
 
 The supported subset is one explicitly reviewed same-session history, **Session memory** or **Device-profile memory** request that completed successfully through a qualified local adapter. It shows original host-admitted local model/reasoning/context option IDs, locality, handoff time, complete canonical byte count and ordered content-free source references; identity/revision bindings stay internal ([record](../src/Kora.Core/Conversation/SubmittedAnswerContext.cs)).
 
@@ -53,7 +53,7 @@ After it finishes, choose **Review another question on this exact snapshot** to 
 
 ## Answer from a retained session attachment
 
-In **Sessions**, select the exact Active conversation and choose **Answer from this session's retained attachment**. The existing native source viewer opens only that session's already retained immutable text/Markdown copy; it never opens a picker or the original live file ([native route](../src/Kora/SessionsViewModel.AttachmentAnswer.cs)).
+In **Sessions**, select the exact Active conversation and choose **Ask about an attachment**. The existing native source viewer opens only that session's already retained immutable text/Markdown copy; it never opens a picker or the original live file ([native route](../src/Kora/SessionsViewModel.AttachmentAnswer.cs)).
 
 Enter a bounded lexical question, choose **Review exact evidence for this question**, and inspect the complete admitted excerpts and question. Separately choose **Consent once: answer locally and retain in this conversation**. Saving or reading an attachment is not permission to send it to a model; source-use policy and qualified local runtime independently admit the turn ([review workflow](../src/Kora.Application/Hosting/SessionAttachmentAnswerWorkflow.cs)).
 
@@ -72,7 +72,7 @@ The [shared local-use risk policy](privacy-safety-and-logs.md#reviewed-local-sou
 ## Export one exact retained answer
 
 In the conversation, choose **Export exact answer...** on the particular retained final ASSISTANT answer. Select a **new** local `.txt`, `.md` or `.markdown` destination.
-This action is separate from **Context submitted for this answer** in the primary conversation pane, Chat window and Sessions: inspecting historical metadata does not select export content or confirm a write.
+This action is separate from **What Kora used for this answer** in the primary conversation pane, Chat window and Sessions: inspecting historical metadata does not select export content or confirm a write.
 Review the complete original answer, conversation/result identity, exact destination, UTF-8/no-BOM format and retention warning. Separately choose **Confirm this one new-file export** ([native review](../src/Kora/ExactAnswerExportWindow.cs)).
 
 In a small window or with enlarged text, scroll the destination/retention area
@@ -124,7 +124,7 @@ Required questions/options and exact security-sensitive readback keep their
 existing mandatory bounds and privacy gates, not ordinary-summary truncation.
 See [the exact counting contract](settings-appearance-and-voice.md#spoken-summary-limits).
 
-The independently stored **Earlier muted-speaker preference** remains
+The independently stored **Old muted-speaker setting (no longer used)** remains
 outside the delivered mode registry. Its default and storage are unchanged;
 it cannot suppress mandatory complete visual recovery for missing, muted,
 zero-volume, unavailable or failed output. The original response remains available,
@@ -179,7 +179,7 @@ cells. **Return to inspected cell** goes back to that exact cell even after
 sorting or reset. This is read-only native text, not speech or copying; reopening
 starts without an inspected row ([row inspection](../src/Kora/NativeTableControl.Inspection.cs)).
 
-**Continuous text** and **Exact source** retain their existing selection and
+**Plain text** and **Original text** retain their existing selection and
 literal Find behavior. No table action copies content or grants clipboard
 access. Closing or retiring the original result retires its navigation too.
 An unavailable table profile still shows the complete source, not an incomplete
@@ -189,7 +189,7 @@ table; these controls do not enable an unqualified profile.
 
 Use **Find first**, **Next** or **Previous** in Details, then choose **Show match
 in reader** to select and reveal that exact occurrence with its surrounding text.
-A rendered result switches to **Continuous text**; **Exact source** stays in its
+A rendered result switches to **Plain text**; **Original text** stays in its
 original projection. Find does not wrap at either end.
 
 The button is unavailable after query edits, Cancel/Clear, projection changes or
@@ -200,7 +200,7 @@ Closing or losing access clears the reader and its selection.
 
 ### Wrap or horizontally scroll Details text
 
-In plain-text Details, **Continuous text**, **Exact source** or a labelled source
+In plain-text Details, **Plain text**, **Original text** or a labelled source
 fallback, clear **Wrap reader text** to inspect long aligned lines using horizontal
 scrolling. Check it again to fit the reader width. Tab to the checkbox and press
 Space, or use its native toggle automation. Structured Markdown and its separate
@@ -244,9 +244,9 @@ Where copying is already authorized, **Copy all** copies the complete active vie
 
 **Show match in reader** only reveals the current literal Find occurrence. It does not copy; a subsequent **Copy all** still copies the complete active view, not that selected occurrence.
 
-Choose **Copy source** for the complete original Markdown with unchanged tabs and line breaks, without changing your view. Copy all in **Exact source**, plain-text content or source fallback also copies unchanged source only. **Copy selection** still copies only the exact selected text, with escaped preformatted HTML for rendered Markdown ([native interaction](../tests/Kora.Windows.IntegrationTests/DetailCopyNativeTests.cs)).
+Choose **Copy original text** for the complete original Markdown with unchanged tabs and line breaks, without changing your view. Copy all in **Original text**, plain-text content or source fallback also copies unchanged source only. **Copy selection** still copies only the exact selected text, with escaped preformatted HTML for rendered Markdown ([native interaction](../tests/Kora.Windows.IntegrationTests/DetailCopyNativeTests.cs)).
 
-Headings, emphasis, lists, quotes, code and already-available tables can retain formatting. Link destinations stay visible inert text; images and remote resources are never fetched or included. **Exact source**, plain-text content and unavailable/unsupported renderers keep plain-text-only copying ([serializer](../src/Kora/NativeDetailRenderer.Clipboard.cs)).
+Headings, emphasis, lists, quotes, code and already-available tables can retain formatting. Link destinations stay visible inert text; images and remote resources are never fetched or included. **Original text**, plain-text content and unavailable/unsupported renderers keep plain-text-only copying ([serializer](../src/Kora/NativeDetailRenderer.Clipboard.cs)).
 
 Existing private-content confirmation, privacy and source-access checks still apply. Copying discloses content outside Kora, including to other applications and clipboard history/sync. A failed write reports failure rather than retrying or claiming success. Current-response and retained conversation Details still do not acquire Copy permission ([permission boundary](../src/Kora.Application/Presentation/DetailViewerState.cs), [copy controller](../src/Kora/DetailWindowController.cs)).
 
@@ -291,7 +291,7 @@ Voice review requires existing call-time activation permission and the same curr
 
 ## Read one retained assistant answer
 
-In Sessions or the compact conversation, explicitly read a conversation page, select a row with a retained **ASSISTANT** answer, then choose **Read selected ASSISTANT answer once** or request `read selected answer`. Selection alone never speaks ([native selection and cancellation](../src/Kora/SessionsViewModel.AnswerRead.cs)).
+In Sessions or the compact conversation, explicitly read a conversation page, select a row with a retained **ASSISTANT** answer, then choose **Read selected answer aloud** or request `read selected answer`. Selection alone never speaks ([native selection and cancellation](../src/Kora/SessionsViewModel.AnswerRead.cs)).
 
 The host reads only that exact assistant body, not its original USER message or separate HOST status. It re-reads the retained record and revision under the same session/privacy/retention authority immediately before playback; a missing or changed source never falls back to the latest/current answer ([source workflow](../src/Kora.Application/Hosting/SessionAnswerReadWorkflow.cs)).
 
@@ -305,7 +305,7 @@ Typing a command while a prompt review is open still closes that prompt on the f
 
 ## Reviewed earlier conversation context
 
-In Sessions, explicitly read the selected conversation, then choose **Review earlier messages for a follow-up**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review complete selection and request**. Read the complete review before separately confirming one local-only tool-free follow-up ([native workflow](../src/Kora/SessionsViewModel.HistoryContext.cs)).
+In Sessions, explicitly read the selected conversation, then choose **Review earlier messages for a follow-up**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review follow-up**. Read the complete review before separately confirming one local-only tool-free follow-up ([native workflow](../src/Kora/SessionsViewModel.HistoryContext.cs)).
 
 By voice, say the configured activation name followed by `context follow-up open`.
 The numbered earlier-message selection opens without taking focus. Use
@@ -390,7 +390,7 @@ No choice is preselected
 ([local admission](../src/Kora.Core/Dependencies/ModelToolProtocol.Forms.cs),
 [field contract](../src/Kora.Core/Interaction/QuestionField.cs)).
 
-Edit fields with keyboard/mouse or choose **Speak field** for the exact displayed field when voice readiness permits. Spoken entry changes only that field; it does not submit. **Review exact record** shows the whole current draft; further edits invalidate the review. Choose **Submit answer** to validate and submit all required fields together. Partial, invalid or over-limit answers are refused, not shortened ([native question controls](../src/Kora/QuestionWindow.axaml.cs)).
+Edit fields with keyboard/mouse or choose **Speak field** for the exact displayed field when voice readiness permits. Spoken entry changes only that field; it does not submit. **Review details** shows the whole current draft; further edits invalidate the review. Choose **Submit answer** to validate and submit all required fields together. Partial, invalid or over-limit answers are refused, not shortened ([native question controls](../src/Kora/QuestionWindow.axaml.cs)).
 
 Alternatively, say **Kora, submit answer** for the single current visible model-question form. Kora reads every field label and complete current value through the speech/privacy policy, then submits only that unchanged draft. Forbidden or incomplete readback, edits, expiry, changed ownership and protected-call restrictions refuse the spoken route. Voice submissions retain their voice answer channel; field entry alone never submits ([exact form route](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoiceCommands.cs)).
 
@@ -418,7 +418,7 @@ allowing zero selections also accept **none**.
 The original turn's fixed 15-second deadline is not renewed by opening,
 reviewing or drafting an answer. Only a fresh submitted answer for the same
 session, generation, task and question revision can resume that turn, once.
-**Refresh running work** and **Cancel this running conversation task** inspect
+**Refresh** and **Stop the running answer** inspect
 and cancel that exact turn in Sessions or its Chat window, including while
 the clarification is pending. Cancellation acceptance is not terminal success:
 the host joins the question/voice/provider work before retaining a cancelled
@@ -440,8 +440,8 @@ unconfirmed for inspection; no successful retention is inferred.
 
 ## Cancel an exact running conversation
 
-In Sessions, **Refresh running work** observes only the selected exact active conversation.
-When an admitted turn is running, its actual task appears beside **Cancel this running conversation task**.
+In Sessions, **Refresh** observes only the selected exact active conversation.
+When an admitted turn is running, its actual task appears beside **Stop the running answer**.
 This separate control remains available during submission; it does not select work by message text or cancel another session
 ([native controls](../src/Kora/SessionsWindow.axaml), [presentation](../src/Kora/SessionsViewModel.ConversationCancellation.cs)).
 
@@ -701,9 +701,9 @@ timing still require separately approved acceptance.
 ## Reviewed session memory conversation
 
 In **Sessions > Session memories**, explicitly list the exact active session, select one to sixteen enabled reviewed memories in the conversation subset, and enter a request. Selection reads metadata only.
-**Review selected memory and request** shows every complete value, classification, session scope and request; it does not authorize model use ([native route](../src/Kora/SessionsViewModel.MemoryContext.cs)).
+**Review memories and question** shows every complete value, classification, session scope and request; it does not authorize model use ([native route](../src/Kora/SessionsViewModel.MemoryContext.cs)).
 
-**Confirm ONE local-only tool-free turn** separately authorizes that exact reviewed request. The full serialized input must fit 32768 UTF-8 bytes; nothing is truncated. Reviews expire after two minutes.
+**Get answer (on this device, no tools)** separately authorizes that exact reviewed request. The full serialized input must fit 32768 UTF-8 bytes; nothing is truncated. Reviews expire after two minutes.
 A genuine final answer is displayed as ASSISTANT and retained through the existing conversation path; unavailable or denied HOST status is not an answer. Unqualified providers remain unavailable ([workflow](../src/Kora.Application/Memory/SessionMemoryContext.cs), [submission](../src/Kora.Application/Hosting/SessionConversationService.MemoryContext.cs)).
 
 Changed, disabled, forgotten, foreign, stale or unreviewed memory cannot be used. Memory management, private-access loss, navigation, cancellation and expiry retire pending review/use and clear its source bodies; late provider results cannot become a successful answer.

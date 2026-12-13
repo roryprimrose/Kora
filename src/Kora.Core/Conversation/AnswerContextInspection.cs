@@ -22,7 +22,7 @@ public static class AnswerContextInspection
         message.Validate();
         if (message.AssistantResponse is null)
         { throw new InvalidOperationException("Select one exact retained successful ASSISTANT answer."); }
-        var text = new StringBuilder("Context submitted for this answer\n\n");
+        var text = new StringBuilder("What Kora used for this answer\n\n");
         if (message.SubmittedContext is not { } context)
         {
             return text.Append("Unknown / not recorded. This legacy or unsupported answer has no host-recorded canonical context handoff metadata. "

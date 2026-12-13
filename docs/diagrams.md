@@ -62,7 +62,7 @@ source access or privacy closure cancels the work and clears its display.
 
 The exact selected block is displayed with the diagram or labelled fallback;
 the complete admitted document stays available in the existing Details reader.
-**Exact source**, literal **Find**, **Copy exact source** and selection copy
+**Original text**, literal **Find**, **Copy exact source** and selection copy
 continue to use that document and its existing disclosure gate. Diagram text
 does not become an alternate clipboard, export, search or authorization route.
 Retained conversation Details retain their existing copy prohibition.

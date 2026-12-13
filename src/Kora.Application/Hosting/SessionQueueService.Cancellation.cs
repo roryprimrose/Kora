@@ -44,7 +44,7 @@ public sealed partial class SessionQueueService
         var preview = new SessionQueueCancelReview(Guid.NewGuid(), snapshot, entries, admissionRevision, time.GetUtcNow())
             { ReviewOrigin = origin };
         var result = new SessionCommandResult("reviewed",
-            "Review every selected pending ID in dispatch order. Cancel these pending entries only requires separate exact confirmation. "
+            "Review every selected pending ID in dispatch order. Cancel these requests requires separate exact confirmation. "
             + "Unselected work and dependents remain; dependents of cancelled prerequisites block under existing policy, not an automatic cascade. "
             + "No dispatch, pause change, deadline/activity renewal, running-work termination or history deletion.")
         { Queue = snapshot, QueueCancelReview = preview };

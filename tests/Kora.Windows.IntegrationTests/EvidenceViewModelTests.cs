@@ -239,10 +239,10 @@ public sealed class EvidenceViewModelTests
         var source = Read("EvidenceView.axaml");
         var document = XDocument.Parse(source);
         source.Should().Contain("DynamicResource").And.Contain("AutomationProperties.Name")
-            .And.Contain("Raw evidence stays local. Exception reporting requires a separate public-content review.")
+            .And.Contain("Records stay on this device. Before an exception is reported, you review exactly what will be shared.")
             .And.NotContain("WebView").And.NotContain("SelectableTextBlock").And.NotContain("MaxLength");
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "TextBox", StringComparison.Ordinal)).Should().HaveCount(25);
-        source.Should().Contain("Advanced filters (optional)").And.Contain("Both time edges are inclusive");
+        source.Should().Contain("Advanced filters (optional)").And.Contain("Times include both ends");
         foreach (var binding in new[] { nameof(EvidenceViewModel.RequestFilter), nameof(EvidenceViewModel.InvocationFilter),
             nameof(EvidenceViewModel.ApprovalFilter), nameof(EvidenceViewModel.CorrelationFilter),
             nameof(EvidenceViewModel.FromFilter), nameof(EvidenceViewModel.UntilFilter),
@@ -269,7 +269,7 @@ public sealed class EvidenceViewModelTests
         }
         Read("EvidenceView.axaml.cs").Should().Contain("RoutingStrategies.Tunnel")
             .And.Contain("CopyingToClipboard").And.Contain("CuttingToClipboard").And.NotContain("Clipboard.");
-        Read("SystemTrayController.cs").Should().Contain("Evidence & diagnostics");
+        Read("SystemTrayController.cs").Should().Contain("new NativeMenuItem(\"Diagnostics\")");
         Read("Program.cs").Should().Contain("new WindowsSegmentedEvidenceReader(provider.GetRequiredService<WindowsSegmentedEvidenceSink>())");
         Read("App.axaml.cs").Should().Contain("evidenceWindow?.Dispose()");
         Read("DesktopEvidenceAccess.cs").Should().Contain("IsReady").And.Contain("IsHandoffRecoveryRequired")

@@ -7,19 +7,19 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
     <WrapPanel>
-      <Button x:Name="RefreshPage" Content="_Search / refresh metadata" IsEnabled="{Binding CanSearch}" />
-      <Button x:Name="NextPage" Content="_Next bounded page" IsEnabled="{Binding CanNext}" />
-      <Button x:Name="CancelRead" Content="_Cancel read" IsEnabled="{Binding CanCancel}" />
-      <CheckBox Content="Include _removed slots (provenance only)" IsChecked="{Binding IncludeRemoved, Mode=TwoWay}"
+      <Button x:Name="RefreshPage" Content="_Search" IsEnabled="{Binding CanSearch}" />
+      <Button x:Name="NextPage" Content="_Next page" IsEnabled="{Binding CanNext}" />
+      <Button x:Name="CancelRead" Content="_Stop loading" IsEnabled="{Binding CanCancel}" />
+      <CheckBox Content="Include _removed attachments" IsChecked="{Binding IncludeRemoved, Mode=TwoWay}"
                 IsEnabled="{Binding CanEdit}" />
-      <Button x:Name="ClearQuery" Content="Clear _query (Browse)" IsEnabled="{Binding CanEdit}" />
+      <Button x:Name="ClearQuery" Content="Clear _search" IsEnabled="{Binding CanEdit}" />
     </WrapPanel>
     <ScrollViewer Grid.Row="1" MaxHeight="380" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Spacing="6">
       <WrapPanel>
         <ComboBox x:Name="AttachmentPageOrder" ItemsSource="{Binding PageOrders}" SelectedItem="{Binding PageOrder, Mode=TwoWay}"
                   IsEnabled="{Binding CanOrderPage}" AutomationProperties.Name="Order this loaded page: Source order, retained byte count ascending or descending (unknown last); metadata only; no read" />
-        <Button x:Name="ClearAttachmentPageOrder" Content="Clear _order (Source order)" IsEnabled="{Binding CanOrderPage}"
+        <Button x:Name="ClearAttachmentPageOrder" Content="Clear s_orting" IsEnabled="{Binding CanOrderPage}"
                 AutomationProperties.Name="Clear loaded-page order to Source order without a read; retires selection, details, Find and open readiness" />
       </WrapPanel>
       <controls:NamedTextBlock x:Name="AttachmentPageOrderDisclosure" Text="{Binding PageOrderHint}" TextWrapping="Wrap" />
@@ -39,10 +39,10 @@
         <ComboBox x:Name="AttachmentCopyStatus" ItemsSource="{Binding CopyStatuses}" SelectedItem="{Binding CopyStatus, Mode=TwoWay}"
                   IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Exact copy status: Any, Confirmed, Held or Unavailable; changing performs no read" />
         <TextBox x:Name="AttachmentMinimumBytes" Text="{Binding MinimumBytesText, Mode=TwoWay}" Width="200"
-                 PlaceholderText="Minimum stored bytes (Any)" IsEnabled="{Binding CanEdit}"
+                 PlaceholderText="Smallest size in bytes (optional)" IsEnabled="{Binding CanEdit}"
                  AutomationProperties.Name="Inclusive minimum retained stored bytes; empty means Any; unsigned invariant digits only; typing performs no read" />
         <TextBox x:Name="AttachmentMaximumBytes" Text="{Binding MaximumBytesText, Mode=TwoWay}" Width="200"
-                 PlaceholderText="Maximum stored bytes (Any)" IsEnabled="{Binding CanEdit}"
+                 PlaceholderText="Largest size in bytes (optional)" IsEnabled="{Binding CanEdit}"
                  AutomationProperties.Name="Inclusive maximum retained stored bytes; empty means Any; unsigned invariant digits only; typing performs no read" />
       </WrapPanel>
       <controls:NamedTextBlock Text="{Binding CopyAndBytesHint}" TextWrapping="Wrap" />
@@ -73,12 +73,12 @@
       </controls:ScrollableListBox>
       <ScrollViewer x:Name="MetadataDetailsPane" Grid.Column="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel x:Name="MetadataFindPanel" Spacing="6">
-        <controls:NamedTextBlock Text="Find only in selected displayed metadata: exact case/spaces, one nonoverlapping match, no wrap. Enter: First; F3: Next; Shift+F3: Previous; Escape: Clear. No file/body/clipboard read or copy." TextWrapping="Wrap" />
+        <controls:NamedTextBlock Text="Find text in the selected details, matching capitals and spaces exactly. Enter: first match. F3: next. Shift+F3: previous. Escape: clear. Find doesn't open or copy files." TextWrapping="Wrap" />
         <controls:NamedTextBlock x:Name="MetadataFindSpan" Text="{Binding MetadataFindMatch}" TextWrapping="Wrap"
                                 IsVisible="{Binding HasMetadataFindMatch}" Focusable="True"
                                 AutomationProperties.Name="Exact inert selected metadata literal match" />
         <TextBox x:Name="MetadataFindQuery" Text="{Binding MetadataFindQuery, Mode=TwoWay}"
-                 PlaceholderText="Private one-line Find"
+                 PlaceholderText="Find in details"
                  AcceptsReturn="False" IsUndoEnabled="False" IsEnabled="{Binding CanFindMetadata}"
                  AutomationProperties.Name="Private one-line case-sensitive literal Find in selected displayed metadata only; typing performs no read" />
         <WrapPanel>
@@ -99,7 +99,7 @@
       </ScrollViewer>
     </Grid>
     <WrapPanel Grid.Row="4">
-      <Button x:Name="OpenExact" Content="Open exact _session/attachment" IsEnabled="{Binding CanNavigate}"
+      <Button x:Name="OpenExact" Content="Open _attachment in its session" IsEnabled="{Binding CanNavigate}"
               AutomationProperties.Name="Re-resolve original exact session and attachment; no resume, replacement retarget or new consent" />
       <Button x:Name="CloseView" Content="_Close" />
     </WrapPanel>

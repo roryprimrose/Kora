@@ -65,7 +65,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
             {
                 PresentationLost?.Invoke(this, EventArgs.Empty);
                 ClearPrivateContent();
-                Report("Shared inspection presentation ended. Private registrations, catalogue and source text were cleared; explicitly Refresh registrations.");
+                Report("Shared inspection presentation ended. Private registrations, catalogue and source text were cleared; choose Refresh.");
             }
         };
         this.FindControl<Button>("CloseInspection")!.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
@@ -146,7 +146,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         selector.ItemsSource = sources.Select((source, index) => $"Shared skill source {index + 1} | {JsonSerializer.Serialize(source.ProfileRelativeRoot)} | {source.Id:N}").ToArray();
         selector.SelectedIndex = -1;
         ClearCatalogue();
-        Report("Registrations loaded without reading any packages. Select a source and choose List selected source.");
+        Report("Registrations loaded without reading any packages. Select a source and choose Show contents.");
     }
 
     internal void SetCatalogue(SharedSkillCatalogue value)
@@ -198,7 +198,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         this.FindControl<TextBlock>("SharedSearchStatus")!.Text = string.Empty;
         this.FindControl<ComboBox>("SharedPackageSelector")!.ItemsSource = Array.Empty<string>();
         ClearSelection();
-        Report("No current catalogue is available for inspection. Choose a registered source, then choose List selected source to read it.");
+        Report("No current catalogue is available for inspection. Choose a registered source, then choose Show contents to read it.");
     }
 
     private void ClearSelection()
@@ -259,7 +259,7 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         if (catalogue is null)
         {
             ClearCatalogue();
-            this.FindControl<TextBlock>("SharedSearchStatus")!.Text = "No current catalogue is available for inspection. Choose List selected source for the selected registered source first.";
+            this.FindControl<TextBlock>("SharedSearchStatus")!.Text = "No current catalogue is available for inspection. Choose Show contents for the selected registered source first.";
             return;
         }
         var selected = SelectedPackage;

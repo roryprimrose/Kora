@@ -46,7 +46,7 @@ internal sealed partial class StaticHtmlDetailRenderer(
         if (!available)
         {
             return Fallback(content, "Unavailable",
-                "static-html-v1 rendering is unavailable. Use Exact source to read the complete original text; nothing was rendered or truncated.");
+                "static-html-v1 rendering is unavailable. Use Original text to read the complete original text; nothing was rendered or truncated.");
         }
         var document = StaticHtmlParser.Parse(content.Source, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

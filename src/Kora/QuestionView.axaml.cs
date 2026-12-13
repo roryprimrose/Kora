@@ -187,7 +187,7 @@ internal sealed partial class QuestionView : UserControl, INativeQuestionPresent
         Required<Button>("SaveDraft").IsVisible = !state.IsForm;
         var scriptSource = record.Spec.SourceId.StartsWith("script-", StringComparison.Ordinal);
         Required<Button>("SubmitAnswer").Content = scriptSource ? "_Save choice"
-            : state.IsApproval ? "_Approve exact operation" : "_Submit answer";
+            : state.IsApproval ? "_Approve" : "_Submit answer";
         if (scriptSource) { Required<Button>("CancelQuestion").Content = "_Cancel run"; }
         Required<Button>("SubmitAnswer").Click += async (_, _) => await RunInteractionAsync(state.SubmitAsync);
         Required<Button>("CancelQuestion").Click += async (_, _) => await RunInteractionAsync(state.CancelAsync);

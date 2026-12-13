@@ -16,7 +16,7 @@ Kora recall it automatically or enable a model.
 3. Choose **ResponsePreference**, **WorkflowPreference**, **ExplicitFact** or
    **Decision**, and enter one small exact value. For example:
    **ResponsePreference**, `Prefer short explicit examples`.
-4. Select **Propose new memory in chosen scope**. The candidate is volatile;
+4. Select **Add memory**. The candidate is volatile;
    proposing does not save it, accept it or use it.
 5. Select the proposed row and **Inspect**. Read the entire value,
    classification and **DeviceProfile** scope. Accept its review only if all
@@ -34,10 +34,10 @@ choosing a permitted label is not proof that a value contains no secrets.
 
 The [native copy review](../src/Kora/MemoryProfile/SessionsViewModel.SessionMemoryCopy.cs) completes a separate scope-change operation, not a move or automatic promotion:
 
-1. Select the original **Active** conversation. Leave **Device profile** unchecked, explicitly **List**, select ONE enabled admitted Session memory, and **Inspect exact memory**.
-2. Select **Keep for later sessions in this device profile**. Read the complete current source value, original classification and lineage, and the independent scope/lifetime disclosure.
+1. Select the original **Active** conversation. Leave **Device profile** unchecked, explicitly **List**, select ONE enabled admitted Session memory, and **View memory**.
+2. Select **Keep for all sessions on this Windows account**. Read the complete current source value, original classification and lineage, and the independent scope/lifetime disclosure.
 3. Choose a **fresh classification** for this copy. No classification is preselected or inherited. Treat the original as lower-trust candidate content; the same forbidden-content and size rules above apply.
-4. Select **Propose NEW unadmitted profile copy**. Read the complete new candidate, classification and DeviceProfile scope. This creates a fresh identity and lineage, not a durable value or permission.
+4. Select **Propose copy**. Read the complete new candidate, classification and DeviceProfile scope. This creates a fresh identity and lineage, not a durable value or permission.
 5. Select **Accept complete copy review**, then separately **Admit NEW profile memory**, or **Cancel scope copy**. Acceptance alone saves no value.
 6. Check **Device profile**, explicitly **List**, select the new row and **Inspect**. The new record can be reopened after restart. Its later one-shot local use still requires the separate review and confirmation below.
 
@@ -110,7 +110,7 @@ conversation history.
 ## Inspect context submitted for a retained answer
 
 Select the exact successful retained **ASSISTANT** answer and choose
-**Context submitted for this answer**. For this explicit profile-only operation,
+**What Kora used for this answer**. For this explicit profile-only operation,
 the native inspector shows the ordered content-free memory references actually
 included in the canonical envelope handed to the admitted local adapter.
 It does not prove provider delivery, processing or reasoning. Merely reviewing
@@ -150,14 +150,14 @@ the exact current revision before acting:
 
 In **Sessions > Memories**, choose the Session or Device-profile scope and
 explicitly **List**. Tab into the content-free inventory and use the arrow
-keys to select one enabled memory. Select **Inspect exact memory** with Enter.
+keys to select one enabled memory. Select **View memory** with Enter.
 Focus moves to the read-only **Exact memory inspection or retained mutation
 result** field, at the beginning of the complete value, classification, source
 scope and lineage. Use normal text navigation to read the entire result.
 Reading or pressing Enter in that field does not disable or admit anything.
 
-Shift+Tab passes **Forget exact memory** to **Disable admitted memory**.
-Deliberately press Enter on **Disable admitted memory**. Focus returns to the
+Shift+Tab passes **Forget memory** to **Turn off memory**.
+Deliberately press Enter on **Turn off memory**. Focus returns to the
 same read-only field with the authoritative result: check the exact memory
 identity, scope, new revision and **Disabled** retention state. Disabled keeps
 the admitted value but closes use; it does not renew retention, consent or

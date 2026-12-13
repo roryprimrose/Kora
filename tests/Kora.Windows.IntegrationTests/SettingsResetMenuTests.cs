@@ -42,7 +42,7 @@ public sealed class SettingsResetMenuTests
         { "RefreshPlaybackVolumeCommand", "Kora playback volume", "CanChangePlaybackVolumeNative", "Refresh volume" },
         { "RefreshWindowsSpeechRateCommand", "Windows voice speed", "CanInspectWindowsSpeechRateNative", "Refresh voice speed" },
         { "RefreshResponseModeCommand", "Device-default response mode", "CanChangeResponseMode", "Refresh response mode" },
-        { "RefreshConversationExecutionCommand", "Ordinary conversation execution maximum", "CanChangeConversationExecution", "Refresh ordinary conversation execution maximum" },
+        { "RefreshConversationExecutionCommand", "Conversations working at once", "CanChangeConversationExecution", "Refresh conversations working at once" },
         { "RefreshSpeechTextCommand", "Speech captions", "CanChangeSpeechText", "Refresh captions" },
         { "RefreshSessionRetentionCommand", "Session inactivity retention", "CanChangeSessionRetentionNative", "Refresh archive and deletion settings" },
         { "RefreshOrdinaryDeadlineCommand", "Ordinary turn check-in interval", "CanChangeOrdinaryDeadlineNative", "Refresh ordinary turn check-in interval" },
@@ -222,7 +222,7 @@ public sealed class SettingsResetMenuTests
             .Should().Be(68);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
-                ["Ordinary turn check-in interval", "Ordinary conversation execution maximum",
+                ["Ordinary turn check-in interval", "Conversations working at once",
                     "Quiet hours", "Detailed result offers"]);
         foreach (var binding in bindings)
         {

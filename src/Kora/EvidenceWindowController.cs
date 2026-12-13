@@ -104,7 +104,7 @@ internal sealed class EvidenceWindowController(
         OpenFailureFeedback = null;
         if (disposed || !access.CanInspect || !admitted())
         {
-            return "Evidence can't open right now. Make sure your PC is unlocked and you're not in a call, then try again.";
+            return "Diagnostics can't open right now. Make sure your PC is unlocked and you're not in a call, then try again.";
         }
         if (view is null)
         {
@@ -149,9 +149,9 @@ internal sealed class EvidenceWindowController(
                     () => !disposed && admitted() && access.CanInspect && main.CanRevealPrivatePresentation
                         && revision == windowRevision && ReferenceEquals(OpenFailureFeedback, feedback));
                 OpenFailureFeedback = feedback;
-                return $"Evidence cannot open because {AssistantNameDisplay.Current.Name} could not read Reading text size. Check that setting before opening Evidence again.";
+                return $"Diagnostics can't open because {AssistantNameDisplay.Current.Name} could not read Reading text size. Check that setting before opening Diagnostics again.";
             }
-            if (!admitted()) { CloseView(); return "Evidence stopped opening because something changed. Try again."; }
+            if (!admitted()) { CloseView(); return "Diagnostics stopped opening because something changed. Try again."; }
             viewOwner.Closed += OnOwnerClosed;
             windowRevision++;
             if (presentWorkbench is not null) { presentWorkbench(view); }
@@ -160,12 +160,12 @@ internal sealed class EvidenceWindowController(
         else if (presentWorkbench is not null) { presentWorkbench(view); }
         if (view is not { } target || viewOwner is null || disposed || !admitted())
         {
-            return "Evidence stopped opening because something changed. Try again.";
+            return "Diagnostics stopped opening because something changed. Try again.";
         }
         viewOwner.Activate();
         viewOwner.UpdateLayout();
         if (!target.IsNativePresented)
-        { return "Evidence couldn't be shown. Try opening it again."; }
+        { return "Diagnostics couldn't be shown. Try opening it again."; }
         return null;
     }
 
@@ -223,7 +223,7 @@ internal sealed class EvidenceWindowController(
     private void ReportOpenFailure(string detail)
     {
         var feedback = OpenFailureFeedback;
-        main.ReportHostInteractionFailure("Evidence", detail, feedback?.Actions,
+        main.ReportHostInteractionFailure("Diagnostics", detail, feedback?.Actions,
             feedback is null ? null : () => feedback.IsCurrent);
     }
 

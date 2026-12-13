@@ -60,7 +60,7 @@ public sealed class SpeechComparisonNativeUiTests
             var controls = window.GetVisualDescendants().ToArray();
             var phrase = controls.OfType<TextBox>().Single(box =>
                 string.Equals(ControlAutomationPeer.CreatePeerForElement(box)!.GetName(),
-                    "Inert expected comparison phrase", StringComparison.Ordinal));
+                    "Phrase you’ll say during the test", StringComparison.Ordinal));
             phrase.Text = "Kora confirm operation";
             Dispatcher.UIThread.RunJobs();
             fixture.Main.SpeechComparisonPhrase.Should().Be("Kora confirm operation");

@@ -137,7 +137,7 @@ public sealed partial class ExactGrantsViewModel
                             + ", recorded outcome " + row.Audit.Outcome.ToString().ToLowerInvariant()
                             + ", scope " + scope + "."))
                         + (page.Next is null ? " No more pages in this snapshot." : " More history remains to scan. Say grant history next.")
-                        + " Retained history is not proof of execution or complete use history. Full details are in Permission grants.";
+                        + " Retained history is not proof of execution or complete use history. Full details are in Permissions.";
                 await speak(summary, Admitted, linked.Token);
                 if (!Admitted()) { throw new InvalidOperationException("Exact history changed during spoken presentation."); }
             }

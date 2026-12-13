@@ -32,7 +32,7 @@ internal sealed partial class SessionsViewModel
             + "the instruction is pinned for this task, not installed as conversation policy.\n\n"
             + "COMPLETE PINNED INSTRUCTION\n" + review.InstructionText
             + "\n\nCOMPLETE ORIGINAL REQUEST\n" + review.Body
-        : "No current instruction-use review. Refresh enabled owned instructions, select one and review the complete source and request. "
+        : "No current instruction-use review. Choose Refresh instructions, select one and review the complete source and request. "
             + "Ordinary Submit remains unchanged and does not use this selection.";
 
     public Task RefreshInstructionsAsync() => RunConversationAsync((_, _) =>

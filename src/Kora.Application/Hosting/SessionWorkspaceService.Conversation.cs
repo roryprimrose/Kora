@@ -113,7 +113,7 @@ public sealed partial class SessionWorkspaceService
                 : observation is not null ? DetailContentOrigin.RetainedLocalObservation
                 : assistant ? DetailContentOrigin.RetainedAssistant : DetailContentOrigin.RetainedConversation,
             DetailSensitivity.DisclosureConfirmationRequired,
-            submittedContext ? "Context submitted for this answer"
+            submittedContext ? "What Kora used for this answer"
                 : observation is not null ? "Observed " + observation.CapabilityId
                 : assistant ? "Retained complete ASSISTANT answer" : "Retained original USER message",
             observation is not null ? "Original local host observation at " + LocalTimeDisplay.Format(observation.ObservedAt)

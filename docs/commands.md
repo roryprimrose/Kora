@@ -247,7 +247,7 @@ hold** performs the same operation. A turn already dispatching or running
 continues unchanged; pending requests are neither cancelled nor discarded.
 Original FIFO and source/context authorization expiry remain in force.
 Resume clears only the deliberate manual hold; failure/cancellation recovery
-has its separate **Resume held dispatch** control. Neither is action approval,
+has its separate **Resume after a problem** control. Neither is action approval,
 authority renewal, replay, Resume Done or a new conversation.
 The [command owner](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)
 revalidates original input/channel and exact host-owned target before changing
@@ -304,7 +304,7 @@ This opens/focuses the **same native Evidence window** and prepares only
 even if they restrict or conflict with the trace. A new window keeps its usual
 defaults. Old rows, Details/selection, Find, actions and next-page cursors retire,
 including a pending page; preparation does not search, scan, read or count.
-Click **Search / refresh** separately to query the existing bounded retained
+Click **Search** separately to query the existing bounded retained
 reader. **Next page** remains a separate action over that exact snapshot.
 
 `evidence trace help` returns constant syntax/disclosure only; it reads no
@@ -473,7 +473,7 @@ question status or security preview.
 
 Use `read selected answer`, optionally with the current assistant-name prefix when typed, or `Kora, read selected answer` through activated voice. First explicitly select a retained ASSISTANT answer in the open Sessions or compact conversation ([exact reserved grammar](../src/Kora.Application/Voice/ResponseReadCommand.cs)).
 
-Missing/stale selection clarifies without using the current response or sending anything to a model. It uses the same one-shot operation as **Read selected ASSISTANT answer once** ([workflow and source checks](../src/Kora.Application/Hosting/SessionAnswerReadWorkflow.cs)).
+Missing/stale selection clarifies without using the current response or sending anything to a model. It uses the same one-shot operation as **Read selected answer aloud** ([workflow and source checks](../src/Kora.Application/Hosting/SessionAnswerReadWorkflow.cs)).
 
 It does not read USER text, drafts, questions or HOST/audit status, change speech settings, shorten an over-cap answer or bypass Text only/protected calls. Cancel, close or source/channel retirement prevents queued replay ([playback guide](responses-and-calls.md#read-one-retained-assistant-answer)).
 
@@ -579,7 +579,7 @@ Both decisions retain the original input channel and exact target. Expiry, repla
 ## Open existing skill reviews
 
 - `open skill packages` / `show skill package review` - **Customizations**, on the **Skills** type, where built-in skills are listed
-- `open shared skill sources` / `show shared skill sources` - **Shared profile skills (read only)** review
+- `open shared skill sources` / `show shared skill sources` - **Shared skills** review
 
 Use exactly one phrase, ignoring case, optionally prefixed by the current assistant name for typing; activated voice requires that prefix. Outer spaces are accepted; punctuation, extra words, selectors, paths, controls and input over 1,024 UTF-8 bytes are not. Reserved malformed input clarifies, without selecting another surface ([grammar](../src/Kora.Application/Skills/SkillReviewCommand.cs)).
 

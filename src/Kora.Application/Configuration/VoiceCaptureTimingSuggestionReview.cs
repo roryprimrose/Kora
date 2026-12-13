@@ -69,7 +69,7 @@ public sealed class VoiceCaptureTimingSuggestionReview : IDisposable
                 : "Set preserves all companion fields. ")
             + "Scope: shared device-local, future eligible captures only; an in-flight capture keeps its snapshot. "
             + "Saved intent is not profile readiness or microphone consent. Nothing has changed or opened the microphone. "
-            + $"Confirm exact setting change separately in the current {(readback is null ? "native surface" : "original-user review")}, or Cancel. Review expires in 60 seconds."
+            + $"Apply setting change separately in the current {(readback is null ? "native surface" : "original-user review")}, or Cancel. Review expires in 60 seconds."
         : string.Empty;
 
     public static async Task<VoiceCaptureTimingSuggestionReview> ReviewAsync(

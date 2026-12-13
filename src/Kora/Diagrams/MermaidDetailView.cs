@@ -38,7 +38,7 @@ internal sealed class MermaidDetailView : StackPanel, IAsyncDisposable
         {
             session.Cancel();
             preview.Children.Clear();
-            status.Text = "Diagram cancellation requested; the worker stays owned until it finishes. Exact source remains available.";
+            status.Text = "Diagram cancellation requested; the worker stays owned until it finishes. Original text remains available.";
         };
         diagrams.SelectionChanged += (_, _) =>
         {
@@ -83,7 +83,7 @@ internal sealed class MermaidDetailView : StackPanel, IAsyncDisposable
             if (retired || !admitted()) { Retire(); return; }
             if (result is null)
             {
-                status.Text = "Diagram cancelled and the worker has finished; no late diagram published. Exact source remains available.";
+                status.Text = "Diagram cancelled and the worker has finished; no late diagram published. Original text remains available.";
                 return;
             }
             status.Text = result.Failure == MermaidFailure.None

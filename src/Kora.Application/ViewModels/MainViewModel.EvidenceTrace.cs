@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
                 }
                 Transcript = "Evidence trace filter prepared in the focused native Evidence viewer. "
                     + "All other filters and the selected source remain unchanged and AND-composed. "
-                    + "Use Search / refresh separately; nothing was read or scanned. Correlation is not authority.";
+                    + "Use Search separately; nothing was read or scanned. Correlation is not authority.";
             });
         }
         catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException

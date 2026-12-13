@@ -264,7 +264,7 @@
             <DataTemplate>
               <Button Name="OpenScreenshot" Padding="2" Margin="0,0,6,6" Background="Transparent" ToolTip.Tip="{Binding ToolTip}"
                   AutomationProperties.Name="{Binding Label}"
-                  AutomationProperties.HelpText="Open this retained screenshot in the Workbench Details view">
+                  AutomationProperties.HelpText="Open this screenshot in Details">
                 <Image Source="{Binding Image}" Width="160" Stretch="Uniform" />
               </Button>
             </DataTemplate>
@@ -359,7 +359,7 @@
                 <Separator />
                 <Button x:Name="NextSessions" Content="Next page" IsEnabled="{Binding CanNext}" />
                 <Separator />
-                <Button Content="Permission grants..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"
+                <Button Content="Permissions..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"
                     AutomationProperties.Name="Open Always permissions and grants for the exact selected session" />
                 <Button x:Name="ManageSessions" Content="Session management..." />
               </StackPanel>
@@ -386,7 +386,7 @@
       <controls:ScrollableListBox Grid.Row="3" x:Name="SessionList" ItemsSource="{Binding Sessions}"
           SelectedItem="{Binding SelectedSessionRecord, Mode=OneWay}" IsEnabled="{Binding CanRead}"
           AutomationProperties.Name="Presented session page; spoken positions count from the top, last means last on this page"
-          AutomationProperties.HelpText="Positions refer to this loaded page, not all saved sessions. Background work does not reorder this list.">
+          AutomationProperties.HelpText="Positions are for this page only. Background work doesn't reorder this list.">
         <ListBox.Styles>
           <Style Selector="ListBoxItem">
             <Setter Property="AutomationProperties.Name" Value="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}" />
@@ -627,7 +627,7 @@
             <controls:ScrollableListBox Grid.Row="2" x:Name="ActivityList" ItemsSource="{Binding HistoryRecords}"
                 SelectedItem="{Binding SelectedHistoryRecord, Mode=OneWay}"
                 AutomationProperties.Name="Inert retained activity for the selected session; never grants or answers"
-                AutomationProperties.HelpText="Retained host records: questions, answers, work and decisions. Historical records are read-only, never approval controls.">
+                AutomationProperties.HelpText="A record of questions, answers, work and decisions in this session. Past records are read-only; you can't approve anything here.">
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Border Padding="10" Margin="0,0,0,6" Background="{DynamicResource KoraSurfaceAltBrush}" CornerRadius="8">
@@ -728,21 +728,21 @@
                         AutomationProperties.Name="Review all: ask before every action without a grant">
                       <StackPanel Spacing="1">
                         <TextBlock Text="Review all" />
-                        <TextBlock Text="Ask before every action without a grant" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="Ask before every action you haven't already allowed" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                       </StackPanel>
                     </Button>
                     <Button x:Name="PermissionModelReview" Tag="1" Click="OnPermissionLevel"
                         AutomationProperties.Name="Model review: a separate reviewer decides, otherwise ask">
                       <StackPanel Spacing="1">
                         <TextBlock Text="Model review" />
-                        <TextBlock Text="A separate reviewer decides; uncertain actions still ask" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="A separate AI check decides; Kora still asks when it's unsure" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                       </StackPanel>
                     </Button>
                     <Button x:Name="PermissionApproveAll" Tag="2" Click="OnPermissionLevel"
                         AutomationProperties.Name="Approve all: run eligible actions without asking">
                       <StackPanel Spacing="1">
                         <TextBlock Text="Approve all" />
-                        <TextBlock Text="Run eligible actions without asking; mandatory protections remain" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="Run actions without asking. Sign-in, microphone permission and built-in safety limits still apply." Classes="muted" FontSize="11" TextWrapping="Wrap" />
                       </StackPanel>
                     </Button>
                   </StackPanel>
@@ -846,7 +846,7 @@
           <Button x:Name="ShowChatPane" Content="Conversation" IsVisible="False" Click="OnShowChatPane"
               AutomationProperties.Name="Return to conversation without changing or submitting its unsent message" />
           <Button x:Name="ExpandSessionDetails" Content="Expand details" IsEnabled="False"
-              AutomationProperties.HelpText="Give Details the available reading width while keeping the conversation and composer visible. Activate again to restore the previous split. Does not reread or submit content." />
+              AutomationProperties.HelpText="Gives Details more room while keeping the conversation and message box visible. Choose again to go back." />
           <Button x:Name="BackToConversation" Content="Back to conversation" IsEnabled="False"
               AutomationProperties.Name="Return focus to this exact originating message without hiding Details" />
           <Button x:Name="HideSessionDetails" Content="Hide details"

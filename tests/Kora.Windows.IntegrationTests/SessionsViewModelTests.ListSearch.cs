@@ -104,7 +104,7 @@ public sealed partial class SessionsViewModelTests
         source.Should().Contain("ListSearchKinds").And.Contain("Browse").And.Contain("NameSubstring")
             .And.Contain("whole-name ordinal case-sensitive ExactName").And.Contain("canonical lowercase exact immutable ID")
             .And.Contain("CanNextListSearch").And.Contain("including after zero matches")
-            .And.Contain("CanCancelListSearch").And.Contain("Clear metadata search")
+            .And.Contain("CanCancelListSearch").And.Contain("Clear search")
             .And.Contain("metadata-search scope across pages").And.Contain("HistoryQuery");
         var code = Read("SessionsManagementView.axaml.cs");
         code.Should().Contain("SearchList.Click +=").And.Contain("model.SearchListAsync(next: true)")

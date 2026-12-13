@@ -4,8 +4,8 @@ AI analysis requires both source-use policy admission and a qualified local
 model. If either is unavailable or refuses the request, no answer is claimed.
 You can still [inspect diagnostic records directly](privacy-safety-and-logs.md#read-only-evidence-inspection).
 
-Open **Evidence**, select **Log**, and explicitly **Search / refresh**.
-Expand **Ask about this exact evidence**, enter an original question (at most
+Open **Diagnostics**, select **Log**, and explicitly **Search**.
+Expand **Ask about this record**, enter an original question (at most
 256 characters / 512 UTF-8 bytes), then choose **Review complete page and question**.
 Inspect the complete immutable page, its stable record citations, question and
 local-use disclosure. This step does not request a model or create a conversation.
@@ -56,7 +56,7 @@ are available.
 
 ## Separately export one evidence page
 
-In the workbench **Evidence** view, explicitly search a permitted bounded page and choose **Review
+In the workbench **Diagnostics** view, explicitly search a permitted bounded page and choose **Review
 page export**. Choose a **new** local fixed-drive `.json` destination outside
 Kora/protected storage. The separate native review shows every UTF-8 JSON byte,
 record/source/gap provenance, the exact destination and independent retention.

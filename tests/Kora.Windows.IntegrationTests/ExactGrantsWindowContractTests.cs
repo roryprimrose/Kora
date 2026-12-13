@@ -30,14 +30,14 @@ public sealed class ExactGrantsWindowContractTests
                 attribute.Value.Contains("{Binding " + binding, StringComparison.Ordinal)));
             control.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
-        source.Should().Contain("legacy named-action preferences")
-            .And.Contain("unknown").And.Contain("does not stop or roll back")
-            .And.Contain("exact displayed ID and revision");
+        source.Should().Contain("not that it applies right now")
+            .And.Contain("doesn't stop or undo anything already running")
+            .And.Contain("I've checked this permission and want to revoke only this one.");
         var status = document.Descendants().Single(element =>
             string.Equals(element.Attribute("Text")?.Value, "{Binding Message}", StringComparison.Ordinal));
         status.Attribute("AutomationProperties.LiveSetting")!.Value.Should().Be("Polite");
         document.Descendants().Single(element =>
-            string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permission grants: exact operation grants and URI rules", StringComparison.Ordinal))
+            string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permissions: action permissions and web address rules", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
             .Should().HaveCount(18).And.Contain(element => (string?)element.Attribute("Command") == "{Binding RevokeFileAccessRuleCommand}")
@@ -45,9 +45,9 @@ public sealed class ExactGrantsWindowContractTests
         document.Descendants().Single(element =>
             string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryRows}", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
-        source.Should().Contain("SelectionMode=\"Multiple\"").And.Contain("EVERY displayed exact batch ID")
+        source.Should().Contain("SelectionMode=\"Multiple\"").And.Contain("I've checked every permission listed")
             .And.Contain("SelectionChanged=\"OnSelectionChanged\"");
-        source.Should().Contain("Stored status (not applicability)").And.Contain("correlation only")
+        source.Should().Contain("Saved status").And.Contain("correlation only")
             .And.Contain("Any by default").And.NotContain("Watermark=");
         Read("App.ExactGrants.cs").Should().Contain("IExactGrantStore").And.Contain("ExactGrantControlAdmission");
         Read("SettingsView.axaml").Should().NotContain("Permission grants...").And.NotContain("InspectNetworkPermissionGrants")

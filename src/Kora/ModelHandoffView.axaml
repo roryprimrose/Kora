@@ -3,14 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20">
     <StackPanel Spacing="8">
-      <TextBlock Text="Review the original user's exact handoff request - on-device and temporary" FontSize="20" />
+      <TextBlock Text="Review what Kora will share with the on-device model" FontSize="20" />
       <TextBlock x:Name="Status" TextWrapping="Wrap"
                  AutomationProperties.Name="Typed handoff outcome and closed gate disclosure" />
     </StackPanel>
     <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12">
       <ComboBox x:Name="Offers" MinWidth="160" MaxWidth="410" SelectedIndex="-1"
                 AutomationProperties.Name="Choose an exact host-issued pending offer, not a session target" />
-      <Button x:Name="Inspect" Content="Read complete exact envelope" IsEnabled="False" />
+      <Button x:Name="Inspect" Content="Show full details" IsEnabled="False" />
     </WrapPanel>
     <ScrollViewer Grid.Row="2">
       <StackPanel Spacing="12">
@@ -24,7 +24,7 @@
     </ScrollViewer>
     <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
       <Button x:Name="Remove" Content="Remove selected evidence" IsEnabled="False" />
-      <Button x:Name="Approve" Content="Approve this exact context only" IsEnabled="False" />
+      <Button x:Name="Approve" Content="Allow this information" IsEnabled="False" />
       <Button x:Name="Decline" Content="Decline" IsEnabled="False" />
       <Button x:Name="Cancel" Content="Cancel" IsEnabled="False" />
     </WrapPanel>

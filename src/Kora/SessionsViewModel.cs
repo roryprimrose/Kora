@@ -646,7 +646,7 @@ internal sealed partial class SessionsViewModel(
     public Task NextAsync() => RunAsync(async () =>
     {
         if (!await ProtectComposerAsync()) { return; }
-        if (listSearchMode) { throw new InvalidOperationException("Use Next metadata search or Refresh the ordinary list."); }
+        if (listSearchMode) { throw new InvalidOperationException("Use Next page or Refresh the ordinary list."); }
         var after = sessions?.Next ?? throw new InvalidOperationException("Open the list before requesting a next page.");
         var page = await service.ReadListAsync(after, 25, lifetime.Token);
         if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
@@ -872,7 +872,7 @@ internal sealed partial class SessionsViewModel(
         {
             text.Append(page.Status).AppendLine().AppendLine(Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(page)));
         }
-        else { text.AppendLine("Evidence not queried. Use Read selected evidence."); }
+        else { text.AppendLine("Records not loaded yet. Choose Show selected records."); }
         text.AppendLine(DurableVersionQuery.StorageDisclosure);
         Detail = text.ToString();
     }

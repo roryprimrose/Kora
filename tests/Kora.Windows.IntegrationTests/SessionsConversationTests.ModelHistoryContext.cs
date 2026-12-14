@@ -248,14 +248,37 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "earlier original private message";
                 await model.SubmitConversationAsync();
                 model.ConversationStatus.Should().Be("Kora answered your message.");
+                var earlier = await f.Store.ReadConversationMessageAsync(f.Request.SessionId,
+                    transport.Requests[0].Provenance.Request.RequestId, f.Token);
                 var target = (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token));
                 const string question = " \r\n unchanged original question e\u0301? \t";
                 composed.Audit.ExpectedOrigin = origin;
                 var original = await composed.Conversation.SubmitAsync(target, question, static () => true, f.Token, origin: origin);
                 original.Message.AssistantResponse!.Body.Should().Be(NativeHistoryAdvisory);
                 transport.Requests.Should().HaveCount(2);
-                transport.Requests[1].Context.SystemPolicy.Should().Contain(ModelHistoryContextProposal.ModelPolicy);
-                transport.Requests[1].Context.Evidence.Should().BeEmpty();
+                var initial = transport.Requests[1];
+                initial.Provenance.Request.Should().Be(original.Message.Request);
+                initial.Provenance.Request.Origin.Should().Be(origin);
+                initial.Context.UserRequest.Should().Be(question);
+                initial.Context.SystemPolicy.Should().Contain(ModelHistoryContextProposal.ModelPolicy)
+                    .And.Contain(LocalConversationPathContext.Policy);
+                initial.Context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
+                using (var wire = JsonDocument.Parse(ModelToolProtocol.SerializeRequest(initial)))
+                { AssertLocalContextEvidence(wire.RootElement.GetProperty("context"), initial.Provenance).Should().BeFalse(); }
+                earlier.Request.SessionId.Should().Be(original.Message.Request.SessionId);
+                earlier.Sequence.Should().Be(1).And.BeLessThan(original.Message.Sequence);
+                initial.Context.Evidence.Should().HaveCount(2).And.OnlyContain(item =>
+                    item.Request == original.Message.Request && item.Revision.Value == earlier.Revision
+                    && item.Disclosure == ModelEvidenceDisclosure.LocalOnly);
+                initial.Context.Evidence.Select(item => item.Id).Should().OnlyHaveUniqueItems();
+                initial.Context.Evidence.Select(item => item.Content).Should().Equal(
+                    JsonSerializer.Serialize(new { Role = "USER", earlier.Sequence, Body = earlier.Body }),
+                    JsonSerializer.Serialize(new { Role = "ASSISTANT", earlier.Sequence, Body = earlier.AssistantResponse!.Body }));
+                earlier.Body.Should().Be("earlier original private message");
+                earlier.AssistantResponse!.Body.Should().Be(transport.EarlierAnswer);
+                initial.Context.Wire.Length.Should().BeLessThanOrEqualTo(
+                    initial.Context.Constraints?.InputUtf8Bytes ?? ModelContextEnvelope.MaximumInputUtf8Bytes);
+                ModelToolProtocol.SerializeRequest(initial).Length.Should().BeLessThanOrEqualTo(initial.Budget.InputUtf8Bytes);
                 await model.ReadConversationAsync();
                 var previous = model.ConversationMessages.ToArray();
                 model.ComposerBody = " \r\n unrelated unsent composer e\u0301 \t ";
@@ -339,7 +362,14 @@ public sealed partial class SessionsConversationTests
                     request.Context.ToolMode.Should().Be(ModelToolMode.None);
                     request.Context.Tools.Should().BeEmpty();
                     request.Context.Evidence.Should().ContainSingle();
+                    request.Context.Evidence[0].Request.Should().Be(request.Provenance.Request);
+                    request.Context.Evidence[0].Revision.Value.Should().Be(chosen.Selection.Message.Revision);
                     request.Context.Evidence[0].Disclosure.Should().Be(ModelEvidenceDisclosure.LocalOnly);
+                    chosen.Selection.Message.Should().Be(earlier);
+                    chosen.Selection.Role.Should().Be(ConversationHistoryRole.Assistant);
+                    chosen.Sequence.Should().BeLessThan(source.Sequence);
+                    request.Context.Evidence[0].Content.Should().Be(JsonSerializer.Serialize(new
+                    { Role = "ASSISTANT", chosen.Sequence, Body = chosen.Body }));
                     using var evidence = JsonDocument.Parse(request.Context.Evidence[0].Content);
                     evidence.RootElement.GetProperty("Body").GetString().Should().Be(chosen.Body);
                     request.Context.Evidence[0].Content.Should().NotContain(NativeHistoryAdvisory);

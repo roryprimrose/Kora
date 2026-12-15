@@ -40,6 +40,31 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DesktopBootstrapIntegrationTests
 {
+    [Fact]
+    public Task Recovery_completes_desktop_startup_with_Settings_and_without_external_work() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            await using var fixture = new BootstrapFixture();
+            fixture.Ownership.HoldStartupRecovery();
+            fixture.BuildProvider();
+            fixture.StartDesktop();
+            await fixture.RunWindowStartupAsync();
+
+            fixture.Ownership.IsReady.Should().BeTrue();
+            fixture.Ownership.IsCapabilityAdmissionOpen.Should().BeFalse();
+            fixture.Main.IsStartupRecoveryHeld.Should().BeTrue();
+            fixture.Main.CanRevealPrivatePresentation.Should().BeTrue();
+            fixture.Main.StartupRecoveryMessage.Should().Contain("No earlier work was replayed");
+            fixture.Main.CanInstallLocalModel.Should().BeFalse();
+            fixture.Main.CanInstallPowerShell.Should().BeFalse();
+            fixture.Main.CanInstallCopilotCli.Should().BeFalse();
+            fixture.Voice.StartCalls.Should().Be(0);
+            fixture.ForbiddenNetworkCalls.Should().Be(0);
+            fixture.PowerShell.ForbiddenCalls.Should().Be(0);
+            await fixture.StopDesktopAsync();
+        });
+
     [Theory]
     [InlineData("{\"Version\":1,\"RequireAssistantNameForVoiceApproval\":true,\"AlwaysAllowedActions\":[\"LockMachine\"]}")]
     [InlineData("{malformed legacy approvals")]

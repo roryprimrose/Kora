@@ -67,6 +67,7 @@ public sealed partial class WindowsInstanceCoordinator : IInstanceCoordinator, I
     public string? FailureReason { get; private set; }
 
     public InstanceBuildIdentity BuildIdentity => original.Identity.Build;
+    public bool RequiresStartupRecovery => continuity.RequiresRecovery;
 #if DEBUG
     public IDebugRecoveryWorkTracker DebugRecovery => continuity.DebugRecovery;
     public bool RecoveredDebugOwner => continuity.DebugRecovery.Recovered;
@@ -100,7 +101,7 @@ public sealed partial class WindowsInstanceCoordinator : IInstanceCoordinator, I
 #if DEBUG
             if (!DebugOwnerRecovery.AcquireForRecovery(startupGate, StartupTimeout))
 #else
-            if (!Acquire(startupGate, StartupTimeout, allowAbandoned: false))
+            if (!Acquire(startupGate, StartupTimeout, allowAbandoned: true))
 #endif
             {
                 return Deny("Another lifecycle transition is pending. Try again after it finishes.");
@@ -111,7 +112,7 @@ public sealed partial class WindowsInstanceCoordinator : IInstanceCoordinator, I
 #if DEBUG
                 if (DebugOwnerRecovery.AcquireForRecovery(owner, TimeSpan.Zero))
 #else
-                if (Acquire(owner, TimeSpan.Zero, allowAbandoned: false))
+                if (Acquire(owner, TimeSpan.Zero, allowAbandoned: true))
 #endif
                 {
                     ownsMutex = true;
@@ -763,7 +764,7 @@ public sealed partial class WindowsInstanceCoordinator : IInstanceCoordinator, I
     {
         lock (sync)
         {
-            if (!ownsMutex || pending is not null || restartRequested || installerShutdownPending || exitPending || !prompt.IsEligible())
+            if (!ownsMutex || continuity.RequiresRecovery || pending is not null || restartRequested || installerShutdownPending || exitPending || !prompt.IsEligible())
             {
                 throw new InvalidOperationException("Another lifecycle transition is pending or the session is ineligible.");
             }

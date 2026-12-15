@@ -91,9 +91,9 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         {
             if (SetProperty(ref selectedSpeechCaptionOption, value))
             {
-                SelectedSpeechCaptionChoice = CurrentSpeechCaptionChoice();
                 OnPropertyChanged(nameof(SelectedSpeechCaptionOptionChoice));
                 OnPropertyChanged(nameof(SpeechCaptionOptionChoices));
+                SelectedSpeechCaptionChoice = CurrentSpeechCaptionChoice();
                 OnPropertyChanged(nameof(IsCaptionDelaySelected));
             }
         }

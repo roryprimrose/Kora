@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
     public bool IsSystemMicrophoneAvailable => systemDefaultMicrophone is not null;
     public bool CanUseTrayMicrophoneRecovery => IsCallMutationHostEligible;
 
-    public string TrayInputStatus => applicationExitStatus ?? (!IsCallMutationHostEligible
+    public string TrayInputStatus => applicationExitStatus ?? StartupRecoveryMessage ?? (!IsCallMutationHostEligible
         ? "Microphone input is unavailable. Use the unlocked window that owns this app instance; private access must be confirmed first."
         : !microphoneCatalogCurrent
             ? "Microphone input is unavailable. Use Refresh from the microphone setting's menu in Settings > Speech & audio."
@@ -103,11 +103,13 @@ public sealed partial class MainViewModel
 
     public bool IsPrivacyPresentationHeld => Volatile.Read(ref privacyPresentationHeld) != 0;
 
-    private bool IsHostInputEligible => !auditEvidenceUnavailable && !lifecycleAdmissionClosed && !IsPrivacyPresentationHeld
+    private bool IsLocalPresentationEligible => !auditEvidenceUnavailable && !lifecycleAdmissionClosed && !IsPrivacyPresentationHeld
         && sessionController.IsCurrentSessionUnlocked()
         && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked;
 
-    public bool CanRevealPrivatePresentation => !disposed && IsHostInputEligible && callOwnershipEligible();
+    private bool IsHostInputEligible => !IsStartupRecoveryHeld && IsLocalPresentationEligible;
+
+    public bool CanRevealPrivatePresentation => !disposed && IsLocalPresentationEligible && callOwnershipEligible();
 
     public void ReportPrivateWindowUnavailable(string window, bool ownsInstance) =>
         ShowFailure($"{window} can't open right now.", !ownsInstance

@@ -211,11 +211,19 @@ flag, selects that partition. Coordination alone uses the shared device-local
 non-sensitive dirty bit (no sessions, identities, tickets or grants), cleared
 only after verified clean disposal. It persists when the final mutex handle
 vanishes after a crash: mutex disappearance cannot prove orphaned workers or
-remote effects stopped. Release crash/uncertain disposal therefore blocks takeover and
-return pending explicit manual reconciliation/removal of that marker; it never
-authorises killing or automatic recovery.
+remote effects stopped. Crash/uncertain disposal blocks overlapping assistant execution and automatic
+return, but does not permanently block opening the application. After acquiring
+the lifecycle and owner mutexes, a manual launch can open Settings in restricted
+recovery. It retains an exclusive handle to the original, ACL-validated one-byte
+marker and preserves its bytes across exit and repeated launches. This is not a
+clean-exit receipt: listening, requests, tools, setup, handoff, automatic retention
+and task recovery remain held. Independent local appearance preferences remain
+usable; the persistent Settings notice explains the held operations. No previous
+work is replayed, declared stopped, or marked complete. Malformed/inaccessible
+markers and installer reservations still fail explicitly.
 
-Automatic recovery is compiled only under `#if DEBUG`. A Debug owner also writes
+Automatic recovery of assistant execution is compiled only under `#if DEBUG`.
+A Debug owner also writes
 a restricted, versioned `unclean-owner.debug-recovery` record with its PID,
 process creation time, Windows session and bounded outstanding external-work
 count. Atomic publication and a checksum reject partial or corrupted records.
@@ -231,10 +239,12 @@ verification, installers, an owned Ollama server, model download or verification
 inference. A hold is released only after verified completion; disposing an
 incomplete hold preserves uncertainty and closes further external-work admission.
 An owned server retains its hold until its process has actually stopped. Live
-owners, outstanding/uncertain work, unsupported/corrupted records and legacy
-dirty bits without a recovery record still require explicit reconciliation.
-Reconciliation must account for both files named in the Debug blocker. No new
-recovery types, tracking hooks or automatic-recovery branches compile into Release.
+owners and unsupported/corrupted records still block startup. A valid dead owner
+with outstanding work, or a legacy dirty bit without a recovery record, may
+open only the restricted Settings recovery described above; its evidence remains
+unchanged and execution stays unavailable. The Debug identity records and external-work
+tracking hooks remain Debug-only; Release can open only restricted Settings recovery
+for a validated legacy marker, not automatically resume assistant execution.
 No crash-triggered relaunch, task replay, force-kill of unrelated processes or
 automatic return acceptance is introduced.
 

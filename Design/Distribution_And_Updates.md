@@ -1093,13 +1093,21 @@ decisions must be explicit.
 
 The approved [local speech-input lifecycle](Speech_Input.md#optional-installation-and-runtime-lifecycle)
 extends this direction to future qualified wake/VAD/ASR and optional verifier
-assets: offer explicit unchecked preparation at install time or the same
+assets: offer explicitly approved preparation at install time or the same
 approved setup later through Settings. The [shared setup contract](Environment_Setup.md#optional-local-speech-component-lifecycle)
 owns catalogue identity, user-scoped assets and readiness, not duplicated Burn
 download/validation rules. The [shared lifecycle service](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs)
 and [Burn choice binding](../installer/Kora.Setup/SpeechComponentInstallChoice.cs)
-are implemented with an [empty production catalogue](../src/Kora.Core/Dependencies/SpeechComponentCatalogue.cs);
-there is no production optional speech-input choice before exact qualification.
+use the [Windows preparation catalogue](../src/Kora.Windows/Audio/HandsFreeSetupCatalogue.cs)
+for the existing Kora-name speech data; the portable catalogue has no platform
+offers. **Prepare speech data for Kora (recommended)** is optional and selected
+by default, with a persistent opt-out across dependency rechecks. Install/Repair
+approves the displayed exact selection for that setup run. After native apply,
+a fresh shared review must match the frozen component/storage/native/runtime
+snapshot; prerequisite installation time does not age that transaction review.
+The original host request, shared expiry/integrity/cancellation rules and
+one-attempt limit remain authoritative. Unknown or changed data is not adopted
+or silently overwritten, and a Kora-only path remains available.
 Model acquisition never selects a provider or grants microphone/learning
 consent. MSI still owns application/adapters/native payload; optional model
 selection does not remove bundled loader or shared-runtime prerequisites.

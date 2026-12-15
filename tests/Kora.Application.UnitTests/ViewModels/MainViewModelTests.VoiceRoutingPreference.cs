@@ -10,6 +10,49 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
+    public async Task RoutingRowsUseConfirmedCompanionsAndPreserveUnrelatedDrafts()
+    {
+        var f = await ReplyHostAsync();
+        await using var setting = new VoiceRoutingConfigurationServiceTests.Fixture();
+        var model = f.ViewModel;
+        model.BindVoiceRoutingConfiguration(setting.Service);
+        model.BindVoiceRoutingNativeLifetime(static () => true);
+        model.SelectedVoiceContinuationMinutes = 10;
+        model.SelectedVoiceFreshStartMinutes = 120;
+        model.SelectedOneOffDestination = MainViewModel.OneOffDestinationChoices[1];
+        await model.SaveVoiceRoutingCommand.ExecuteAsync();
+        model.SelectedOneOffDestination = MainViewModel.OneOffDestinationChoices[2];
+        model.SelectedVoiceContinuationMinutes = 40;
+        model.SelectedVoiceFreshStartMinutes = 90;
+        await model.SaveVoiceRoutingTimesCommand.ExecuteAsync();
+        model.CaptureVoiceRoutingPreferences().Should().Be(new VoiceRoutingPreferences(40, 90, OneOffDestination.QuickQuestions));
+        model.SelectedOneOffDestination.Value.Should().Be(OneOffDestination.LastChat);
+        model.SelectedVoiceContinuationMinutes = 99;
+        model.SelectedVoiceFreshStartMinutes = 100;
+        await model.SaveOneOffDestinationCommand.ExecuteAsync();
+        model.CaptureVoiceRoutingPreferences().Should().Be(new VoiceRoutingPreferences(40, 90, OneOffDestination.LastChat));
+        model.SelectedVoiceContinuationMinutes.Should().Be(99);
+        await model.ResetVoiceRoutingTimesCommand.ExecuteAsync();
+        model.CaptureVoiceRoutingPreferences().Should().Be(new VoiceRoutingPreferences(30, 60, OneOffDestination.LastChat));
+        model.SelectedVoiceContinuationMinutes = 1;
+        model.SelectedVoiceFreshStartMinutes = 2;
+        await model.ResetOneOffDestinationCommand.ExecuteAsync();
+        model.CaptureVoiceRoutingPreferences().Should().Be(VoiceRoutingPreferences.Default);
+        model.SelectedVoiceFreshStartMinutes.Should().Be(2);
+        setting.Store.Writes.Should().Be(5);
+        model.SelectedVoiceContinuationMinutes = 90;
+        model.SelectedVoiceFreshStartMinutes = 60;
+        await model.SaveVoiceRoutingTimesCommand.ExecuteAsync();
+        setting.Store.Writes.Should().Be(5);
+        model.ResponseTitle.Should().Be("Voice routing setting not saved.");
+        model.BindVoiceRoutingNativeLifetime(static () => false);
+        await model.ResetOneOffDestinationCommand.ExecuteAsync();
+        setting.Store.Writes.Should().Be(5);
+        f.Voice.StartCalls.Should().Be(0);
+        await model.DisposeAsync();
+    }
+
+    [Fact]
     public async Task VoiceRoutingSettingsSaveResetAndCaptureOnlyConfirmedValues()
     {
         var f = await ReplyHostAsync();

@@ -321,6 +321,7 @@ public sealed class WindowsSpeechComponentStoreTests : IDisposable
             .Should().ThrowAsync<InvalidOperationException>();
         fixture.Download.Calls.Should().Be(0);
         choice.Selected = true;
+        choice.Approve();
         await choice.PrepareAsync(fixture.Progress, CancellationToken.None);
         application.AuditLog.Requests.Should().OnlyContain(request => request.SessionId.Value == originalSession);
         application.AuditLog.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Succeeded);
@@ -345,6 +346,65 @@ public sealed class WindowsSpeechComponentStoreTests : IDisposable
         selection.Should().NotBe(new OptionalComponents());
     }
 
+    [Fact]
+    public async Task InstallerReusesIntactManagedDataWithoutAnotherDownload()
+    {
+        var fixture = new Fixture();
+        var application = new SpeechComponentSetupFixture();
+        using (Begin())
+        {
+            await fixture.Prepare(await fixture.Store.InspectAsync(fixture.Component, TestContext.Current.CancellationToken));
+        }
+        var downloads = fixture.Download.Calls;
+        SpeechComponentInstallChoice choice;
+        using (Begin())
+        {
+            choice = (await SpeechComponentInstallChoice.InspectAsync(application.Create(fixture.Store), () => true,
+                TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+        }
+        choice.Selected = true;
+        choice.Approve();
+        await choice.PrepareAsync(fixture.Progress, TestContext.Current.CancellationToken);
+        fixture.Download.Calls.Should().Be(downloads);
+        application.RuntimeAdapter.Checks.Should().Be(1);
+        application.AuditLog.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task InstallerCancellationJoinsIgnoringTransferAndCannotPublishOrReplayItsApproval()
+    {
+        var fixture = new Fixture();
+        var application = new SpeechComponentSetupFixture();
+        fixture.Download.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        SpeechComponentInstallChoice choice;
+        using (Begin())
+        {
+            choice = (await SpeechComponentInstallChoice.InspectAsync(application.Create(fixture.Store), () => true,
+                TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+        }
+        choice.Selected = true;
+        choice.Approve();
+        using var cancellation = new CancellationTokenSource();
+        var prepare = choice.PrepareAsync(fixture.Progress, cancellation.Token);
+        try
+        {
+            await fixture.Download.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            cancellation.Cancel();
+            prepare.IsCompleted.Should().BeFalse();
+            application.RuntimeAdapter.Releases.Should().Be(0);
+        }
+        finally { fixture.Download.Hold.TrySetResult(); }
+        await FluentActions.Awaiting(() => prepare).Should().ThrowAsync<OperationCanceledException>();
+        application.RuntimeAdapter.Releases.Should().Be(application.RuntimeAdapter.Leases).And.Be(1);
+        fixture.Files.Releases.Should().Be(fixture.Files.Leases);
+        fixture.Files.Directories.Should().NotContain(fixture.FinalPath);
+        application.AuditLog.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Cancelled);
+        application.AuditLog.Events.Should().NotContain(entry => entry.Outcome == SecurityAuditOutcome.Succeeded);
+        await FluentActions.Awaiting(() => choice.PrepareAsync(fixture.Progress, TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<InvalidOperationException>();
+        fixture.Download.Calls.Should().Be(1);
+    }
+
     private static HostActivity Begin() =>
         HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
 
@@ -367,10 +427,14 @@ public sealed class WindowsSpeechComponentStoreTests : IDisposable
         internal int Calls { get; private set; }
         internal Exception? Failure { get; set; }
         internal Action? AfterDownload { get; set; }
+        internal TaskCompletionSource? Hold { get; set; }
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task DownloadAsync(SpeechComponentAsset asset, Stream destination, CancellationToken cancellationToken)
         {
             Calls++;
             await destination.WriteAsync(Bytes, cancellationToken);
+            Entered.TrySetResult();
+            if (Hold is not null) { await Hold.Task.ConfigureAwait(false); }
             if (Failure is { } failure) { throw failure; }
             AfterDownload?.Invoke();
         }

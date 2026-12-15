@@ -632,9 +632,7 @@ public sealed partial class CustomizationWindowTests
             using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access,
                 NullLogger<SessionsViewModel>.Instance);
             sessions.Bind();
-            using var allWork = new AllWorkWindowController(f.Main, f.Sessions, f.Access,
-                NullLogger<AllWorkViewModel>.Instance, sessions);
-            using var navigation = new WorkspaceSurfaceCommandController(f.Main, f.Access, allWork, sessions);
+            using var navigation = new WorkspaceSurfaceCommandController(f.Main, f.Access, sessions);
             navigation.BindManagement(settings, controller);
             navigation.Bind();
             var nextReview = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);

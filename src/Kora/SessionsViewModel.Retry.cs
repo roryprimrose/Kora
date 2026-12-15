@@ -14,6 +14,13 @@ internal sealed partial class SessionsViewModel
     private ConversationPathSnapshot? visibleUpdatePath;
     private IReadOnlyList<ConversationMessage> visibleUpdates = [];
 
+    public IReadOnlyList<ConversationMessage> DisplayedConversationMessages =>
+        ConversationReadingAvailable && HasContentSearch && SelectedContentOccurrence is not null
+            && conversationPage is { } page && ReferenceEquals(page, locatedContentPage)
+                ? page.Messages : ConversationMessages;
+    public bool HasDisplayedConversationContent => selected is not null
+        && (DisplayedConversationMessages.Count != 0 || KoraEntries.Count != 0);
+
     private IReadOnlyList<ConversationMessage> ActiveMessages()
     {
         IReadOnlyList<ConversationMessage> raw = conversationPage is { Messages.Length: > 0 } page

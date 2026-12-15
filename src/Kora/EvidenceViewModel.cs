@@ -2,6 +2,7 @@ using System.Text;
 
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
@@ -24,6 +25,68 @@ internal sealed partial class EvidenceViewModel(
     private bool closed;
     private int filterRevision;
     private CancellationTokenSource? readCancellation;
+    private DiagnosticIssueContext? issue;
+    private Func<bool>? issueAdmission;
+    private int issueFilterRevision;
+    private bool issueChoice;
+    private bool firstPresentation;
+
+    public bool HasIssueChoice => issue?.ChoiceQuery is not null;
+    public bool CanSwitchIssue => CanQuery && HasIssueChoice && IsIssueCurrent();
+    public string IssueSwitchLabel => issueChoice ? "View setup records" : "View listening-choice details";
+    public string IssueScopeDescription => issue is null ? string.Empty : issueChoice
+        ? "Listening-choice records: typed diagnostic audit projection, not a committed interaction receipt."
+        : "Setup records: diagnostics for this automatic-listening attempt.";
+
+    internal Task ReadIssueAsync(DiagnosticIssueContext context, Func<bool> admitted,
+        CancellationToken openingToken = default) =>
+        ReadIssueScopeAsync(context, context.PreferChoice, admitted, openingToken);
+
+    public Task SwitchIssueAsync() => CanSwitchIssue && issue is { } context && issueAdmission is { } admitted
+        ? ReadIssueScopeAsync(context, !issueChoice, admitted) : Task.CompletedTask;
+
+    private async Task ReadIssueScopeAsync(DiagnosticIssueContext context, bool choice, Func<bool> admitted,
+        CancellationToken openingToken = default)
+    {
+        openingToken.ThrowIfCancellationRequested();
+        if (!CanQuery || !context.IsCurrent || !admitted()
+            || HostActivity.Current?.Request is not { Origin: RequestOrigin.LocalUi, InvocationId: null })
+        { throw new InvalidOperationException("Issue records require the current original native request and private presentation."); }
+        var target = choice ? context.ChoiceQuery
+            ?? throw new InvalidOperationException("No listening-choice request was observed for this issue.") : context.SetupQuery;
+        ClearAdvancedFilters();
+        Source = target.Source;
+        SafeText = string.Empty;
+        SessionFilter = target.SessionId!.Value.Value.ToString("D");
+        RequestFilter = target.RequestId!.Value.Value.ToString("D");
+        TaskFilter = string.Empty;
+        TraceFilter = target.TraceId!;
+        SpanFilter = string.Empty;
+        ActionIdFilter = target.ActionId ?? string.Empty;
+        issue = context;
+        issueChoice = choice;
+        issueAdmission = admitted;
+        issueFilterRevision = filterRevision;
+        await RunAsync(() => target, next: false, admitted: IsIssueCurrent, issueRead: true,
+            operationCancellation: openingToken);
+    }
+
+    private bool IsIssueCurrent() => issue is { IsCurrent: true } && issueAdmission?.Invoke() == true
+        && issueFilterRevision == filterRevision;
+
+    internal void RefreshIssueAdmission()
+    {
+        if (issue is not null && !IsIssueCurrent()) { RetirePresentation(); }
+    }
+
+    internal void IssueNavigationFailed(Exception exception)
+    {
+        Failure(logger, exception.GetType().Name);
+        filterRevision++;
+        readCancellation?.Cancel();
+        Clear("Diagnostics could not read the related records. No complete outcome was confirmed. You can keep typing.");
+        Notify();
+    }
 
     public static IReadOnlyList<EvidenceSource> Sources { get; } = Enum.GetValues<EvidenceSource>();
     public string Status => status;
@@ -96,9 +159,16 @@ internal sealed partial class EvidenceViewModel(
         return completed;
     }
 
-    public Task NextAsync() => RunAsync(() => currentQuery
-        ?? throw new InvalidOperationException("Search before requesting a next page."), next: true,
-        requestSubject: inspectedRequest);
+    public Task NextAsync()
+    {
+        if (issue is not null
+            && HostActivity.Current?.Request is not { Origin: RequestOrigin.LocalUi, InvocationId: null })
+        { throw new InvalidOperationException("Issue continuation requires a fresh original native request."); }
+        return RunAsync(() => currentQuery
+            ?? throw new InvalidOperationException("Search before requesting a next page."), next: true,
+            requestSubject: inspectedRequest, admitted: issue is null ? null : IsIssueCurrent,
+            issueRead: issue is not null);
+    }
 
     public Task ReadRequestAsync() => RunAsync(() =>
     {
@@ -162,14 +232,15 @@ internal sealed partial class EvidenceViewModel(
     }
 
     private async Task RunAsync(Func<EvidenceQuery> create, bool next, EvidenceRecord? requestSubject = null,
-        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? admitted = null)
+        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? admitted = null, bool issueRead = false,
+        CancellationToken operationCancellation = default)
     {
         if (busy || closed) { return; }
         var cause = HostActivity.Current;
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), viewer.SessionId,
             viewer.TaskId, origin), HostActivityLayer.Desktop, HostOperation.Evidence,
             cause is null ? null : [new(cause.Activity!.Context)]);
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, operationCancellation);
         readCancellation = cancellation;
         var revision = filterRevision;
         busy = true;
@@ -181,7 +252,7 @@ internal sealed partial class EvidenceViewModel(
             { throw new InvalidOperationException("Evidence inspection is denied by host ownership, original input or privacy."); }
             var target = create();
             var cursor = next ? page?.Cursor ?? throw new InvalidOperationException("No continuation page is available.") : null;
-            Clear("Reading a bounded evidence snapshot.");
+            Clear("Reading a bounded evidence snapshot.", preserveIssue: issueRead);
             Notify();
             var result = await query.QueryAsync(target, cursor, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
@@ -198,6 +269,15 @@ internal sealed partial class EvidenceViewModel(
                     ? "An included source could not be read. A complete or empty result is not confirmed. Verify source access, then start a fresh search. "
                     : result.Cursor is not null ? "More pages are available. " : "End of this filtered snapshot. ")
                 + result.Disclosure;
+            if (issueRead)
+            {
+                status = IssueScopeDescription + " " + (result.Status == EvidencePageStatus.Available
+                    ? status
+                    : $"{result.Status}: {result.Records.Count} records. The related records are missing or incomplete; a complete outcome is not confirmed. "
+                        + (result.Cursor is null ? string.Empty : "Next page continues only this scope. ") + result.Disclosure);
+                if (result.Records.Count == 0)
+                { status += " No related records were returned for this exact scope; its outcome is not established by an empty page."; }
+            }
             activity.Complete(sourceFailed ? HostOperationOutcome.Failed : HostOperationOutcome.Completed);
         }
         catch (OperationCanceledException)
@@ -271,11 +351,25 @@ internal sealed partial class EvidenceViewModel(
 
     internal void RefreshPresentationAdmission()
     {
-        if (!closed) { Notify(); }
+        if (!closed && canInspect())
+        {
+            if (!firstPresentation)
+            {
+                firstPresentation = true;
+                if (page is null)
+                { status = "Choose a source and Search to read diagnostic records. A link from an issue opens only that issue's records."; }
+            }
+            Notify();
+        }
     }
 
-    private void Clear(string message)
+    private void Clear(string message, bool preserveIssue = false)
     {
+        if (!preserveIssue)
+        {
+            issue = null;
+            issueAdmission = null;
+        }
         problemReportRevision++;
         RetireExport();
         RetireEvidenceAnswer();
@@ -301,6 +395,10 @@ internal sealed partial class EvidenceViewModel(
         OnPropertyChanged(nameof(CanReadActivity));
         OnPropertyChanged(nameof(CanReportException));
         OnPropertyChanged(nameof(RequestSummary));
+        OnPropertyChanged(nameof(HasIssueChoice));
+        OnPropertyChanged(nameof(CanSwitchIssue));
+        OnPropertyChanged(nameof(IssueSwitchLabel));
+        OnPropertyChanged(nameof(IssueScopeDescription));
         NotifyFind();
         NotifyEvidenceAnswer();
         OnPropertyChanged(nameof(CanExportPage));

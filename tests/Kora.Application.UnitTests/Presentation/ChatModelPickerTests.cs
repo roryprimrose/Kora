@@ -249,7 +249,7 @@ public sealed class ChatModelPickerTests
 
         var groups = ChatModelPicker.Build(draft, null, pins, new());
 
-        const string Mode = " Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.";
+        const string Mode = " Choose an online model in this chat's model picker. Independent host restrictions still apply.";
         groups[0].Status.Should().StartWith("On-device (Ollama) isn't available because Ollama isn't installed");
         // A listable service names only the chat's restriction; a service with its own problem names that first, so the
         // advice is neither circular nor hides a missing sign-in.
@@ -300,14 +300,14 @@ public sealed class ChatModelPickerTests
     {
         var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, null, new());
 
-        groups.Select(group => group.Title).Should().Equal("On-device (Ollama) · On this device", "GitHub Copilot · Online",
+        groups.Select(group => group.Title).Should().Equal("On-device (Ollama)", "GitHub Copilot · Online",
             "Claude · Online", "Codex · Online");
         groups[0].Status.Should().Be("On-device (Ollama) isn't available because Ollama isn't installed or couldn't be confirmed. "
             + "Open Settings, Readiness and choose Install from the on-device AI model's actions menu when offered. Review and confirm the installation separately.");
         groups[0].Rows.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row =>
             row.Model == null && !row.Enabled && row.Label == "App default · unavailable: Ollama isn't installed or couldn't be confirmed");
         groups[1].Status.Should().BeNull();
-        groups[1].Rows[0].Label.Should().Be("App default · unavailable: no default GitHub Copilot model is saved");
+        groups[1].Rows[0].Label.Should().Be("App default · unavailable: no default model is saved");
         groups[1].Rows[1].Should().Match<ChatModelRow>(row => row.Label == "GPT Five" && row.Notice == "Retiring soon"
             && row.Badges == "0.33×" && !row.IsCurrent && row.Enabled);
         groups[2].Rows.Should().HaveCount(3);
@@ -377,6 +377,30 @@ public sealed class ChatModelPickerTests
             app, observation, local, RequestOrigin.LocalUi, static () => true, 1, ProviderSelectionAvailability.Available, Now);
 
         ChatModelPicker.ChipLabel(draft).Should().Be("On-device · Qwen · High");
+    }
+
+    [Fact]
+    public void OnDeviceMissingDefaultKeepsProviderIdentityAndUnavailableStateWithoutRepeatingThem()
+    {
+        var observation = new ProviderCatalogueObservation(LocalProviderInstallation.Installed,
+        [
+            new(ProviderService.Local, ProviderCatalogueStatus.Current, new("account"), new(1), Now.AddMinutes(-1), Now.AddMinutes(1),
+                [Model(ModelProviderIdentity.Ollama, 1, "Qwen")]),
+            .. Observation().Catalogues.Where(catalogue => catalogue.Service != ProviderService.Local),
+        ]);
+        var draft = new SessionProviderDraft(new(new(new(Guid.NewGuid()), new(1), true), 0, SessionProviderOverrides.Inherit, false),
+            new(ProviderService.Local, []), observation, null, RequestOrigin.LocalUi, static () => true,
+            1, ProviderSelectionAvailability.NoSavedChoice, Now);
+
+        var local = ChatModelPicker.Build(draft, null, null, new()).Single(group => group.Service == ProviderService.Local);
+
+        local.Title.Should().Be("On-device (Ollama)");
+        local.Status.Should().BeNull();
+        var appDefault = local.Defaults.Should().ContainSingle().Which;
+        appDefault.Label.Should().Be("App default · unavailable: no default model is saved");
+        appDefault.AccessibleName.Should().Be(appDefault.Label);
+        appDefault.Enabled.Should().BeFalse();
+        local.Other.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.Label == "Qwen" && row.Enabled);
     }
 
     [Theory]

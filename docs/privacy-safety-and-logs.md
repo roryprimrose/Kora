@@ -629,6 +629,32 @@ repair. Process-interruption tests do not guarantee physical power-loss recovery
 There is still no durable conversation/history UI or general task executor.
 ### Read-only Evidence inspection
 
+If **Listen for "Kora"** could not be turned on, choose **Open diagnostics**
+in its error message in **Settings > Speech & audio**. The link opens that
+attempt's records directly. Its cog menu also offers **View diagnostic records**,
+and a current failure response may offer **Open diagnostics**. These controls open the
+existing Diagnostics view and read the records for that attempt; you do not
+need to enter search text or IDs.
+
+When Kora observed the separate listening-choice request, its diagnostic audit
+records open first. **View setup records** shows the original setup's logs,
+including any recorded errors. **View listening-choice details** returns to the
+choice records. The diagnostic audit projection is not a committed interaction
+receipt. Each scope has separate pages; **Next page** stays in the scope shown.
+Missing or incomplete records are reported, not replaced with unrelated logs.
+Changing a filter leaves the issue view and clears its results.
+
+Newer listening-choice failures can identify the check that rejected the change.
+An unconfirmed review or runtime failure still means the exact cause is unknown;
+older generic failure records cannot establish it. Diagnostic codes contain no
+spoken text, microphone names or saved setting values.
+
+Opening these records does not retry setup, change listening permission, start
+the microphone or send anything elsewhere. Records clear when private app
+access or their original issue is no longer available. If Diagnostics cannot
+open, one **Open diagnostics** link can reopen the same issue; another failed
+opening reports that the view is unavailable rather than repeating the link.
+
 Use `prepare evidence trace <trace-id>` to open/focus this same native inspector
 and prepare only its exact **Trace correlation filter**; activated voice requires
 the current assistant-name prefix. The value is exactly 32 lowercase ASCII hex

@@ -255,18 +255,21 @@ public sealed partial class MainViewModelTests
     public async Task ExistingQualifiedWakeActivationCapturesTheExactQuestionWithoutOpeningAReplyTurn(
         string name, string transcript, bool accepted)
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = [name] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = CreateHandsFreeFixture(stage, value => decorated = value);
         await using var voice = decorated!;
-        f.NamePreferences.Name = name;
+        await f.ViewModel.SetAssistantNameAsync(name);
+        f.ViewModel.AssistantName.Should().Be(name);
         f.ViewModel.BindCallOwnershipGate(static () => true);
         using var source = new DetailsOfferTestSource();
         await using var offers = new DetailsOfferService(source.Store, source.Time);
         f.ViewModel.BindDetailsOfferPriority(static () => true);
         f.ViewModel.BindDetailsOffers(offers, () => () => true, (_, _) => Task.FromResult(true));
         await f.ViewModel.InitializeAsync();
-        var cycle = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        f.ViewModel.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var cycle = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         try
         {
             f.ViewModel.PresentDetailsOffer(source.Request);
@@ -274,7 +277,8 @@ public sealed partial class MainViewModelTests
             cycle.Wake.SetResult(new(cycle.Binding.Generation, 12, true));
             await cycle.CaptureStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
             cycle.Result.SetResult(new(transcript, 1, cycle.Binding.Generation));
-            await Task.WhenAny(voice.Completion, stage.NextAsync());
+            await Task.WhenAny(voice.Completion, stage.NextAsync())
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             if (!accepted) { f.ViewModel.RetireDetailsOffer(); }
             await f.ViewModel.DetailsOfferOperation;
             source.Store.Completed.Should().Equal(accepted);

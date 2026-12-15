@@ -32,7 +32,7 @@ internal sealed partial class SessionsWindowController(
     RemainingWorkManagement? workManagement = null,
     Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null,
     SessionScreenshotReader? screenshots = null) : IDisposable, ISessionDispositionReviewPresenter,
-    ISessionQueueCancellationReviewPresenter
+    ISessionQueueCancellationReviewPresenter, IAsyncDisposable
 {
     private SessionsWindow? window;
     private SessionsManagementView? managementView;
@@ -47,6 +47,7 @@ internal sealed partial class SessionsWindowController(
     internal SessionRoutingPresentationLease? RetainRoutingPresentation() => presentation?.RetainRoutingPresentation();
     private bool disposed;
     private long evidenceSelectionEpoch;
+    private Task retiredStopAll = Task.CompletedTask;
 
     private MainViewModel.EvidenceConversationCapture? CaptureEvidenceConversation()
     {
@@ -296,7 +297,6 @@ internal sealed partial class SessionsWindowController(
         return () => !disposed && ReferenceEquals(model, originalModel)
             && ReferenceEquals(presentation, originalPresentation) && source();
     }
-    internal Action? OpenAllWork { get; set; }
     internal Func<Task>? JoinPickerOpenersAsync { get; set; }
     internal Func<bool>? PickerOpenersQuiescent { get; set; }
     internal Action? RetirePickerOpeners { get; set; }
@@ -481,6 +481,17 @@ internal sealed partial class SessionsWindowController(
         service.SessionMetadataChanging += OnDictationSourceChanging;
     }
 
+    internal void Open(Func<bool> admitted)
+    {
+        if (!admitted())
+        {
+            main.ReportPrivateWindowUnavailable("Sessions", true);
+            return;
+        }
+        Open();
+        if (!admitted()) { presentation?.Revoke(); }
+    }
+
     internal void Open()
     {
         if (disposed || !access.CanInspect)
@@ -500,7 +511,6 @@ internal sealed partial class SessionsWindowController(
                 opened.BindListSearchVoice(main);
                 managementView = opened;
                 managementOwner = primary;
-                opened.AllWorkRequested += (_, _) => OpenAllWork?.Invoke();
                 opened.NewRequestRequested += (_, _) => OpenNewRequest?.Invoke();
                 opened.CompactConversationRequested += (_, _) => OpenCompact();
                 opened.CloseRequested += (_, _) => main.ShowSessions();
@@ -525,7 +535,6 @@ internal sealed partial class SessionsWindowController(
             EnsurePresentation();
             var opened = new SessionsWindow(model!, presentation);
             ((SessionsManagementView)opened.Content!).BindListSearchVoice(main);
-            opened.AllWorkRequested += (_, _) => OpenAllWork?.Invoke();
             opened.NewRequestRequested += (_, _) => OpenNewRequest?.Invoke();
             opened.CompactConversationRequested += (_, _) => OpenCompact();
             opened.FindControl<Button>("RetainedAttachments")!.IsVisible = OpenRetainedAttachments is not null;
@@ -692,6 +701,7 @@ internal sealed partial class SessionsWindowController(
         if (detailPresentation is not null) { model.BindDetailPresentation(detailPresentation); }
         if (main.PinnedModels is { } pinned) { model.BindPinnedModels(pinned); }
         model.BindDictation(main.ComposerDictation);
+        model.BindStopAll(main.StopAllWorkAsync);
         model.BindPromptSubmissionDefaults(() => main.PromptSubmissionDefaults);
         model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions, main,
             main.RunChatCommandAsync);
@@ -789,6 +799,7 @@ internal sealed partial class SessionsWindowController(
     private void ReleaseUnusedPresentation()
     {
         if (window is not null || compact is not null || interaction is not null) { return; }
+        if (model is not null) { retiredStopAll = Task.WhenAll(retiredStopAll, model.StopAllOperation); }
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
         AssistantNameDisplay.Current.PropertyChanged -= OnAssistantNameFeedbackChanged;
         main.BindChatReplyRecorder(null);
@@ -823,6 +834,27 @@ internal sealed partial class SessionsWindowController(
         }
         if (!target.CanRead) { throw new InvalidOperationException("Sessions is busy; retry passive navigation when idle."); }
         await target.SelectExactAsync(session, admitted, token);
+    }
+
+    internal Func<Task<bool>> CapturePendingRequestNavigation(RequestOrigin origin, Func<bool> admitted)
+    {
+        var state = model;
+        var surface = interaction;
+        bool Current() => !disposed && admitted() && access.CanInspect && access.CanControl
+            && main.CanRevealPrivatePresentation && ReferenceEquals(model, state)
+            && ReferenceEquals(interaction, surface);
+        var navigate = state?.CapturePendingRequestNavigation(Current, origin);
+        return async () =>
+        {
+            if (navigate is null || !Current())
+            {
+                main.ReportHostInteractionFailure("Open Sessions to check its current questions and permission requests.");
+                return false;
+            }
+            var opened = await navigate();
+            if (opened && Current()) { surface?.ShowSessions(surface.IsExpanded); }
+            return opened;
+        };
     }
 
     internal async Task OpenRetentionReviewAsync(SessionRetentionReview review, Func<bool> admitted, CancellationToken token)
@@ -938,7 +970,6 @@ internal sealed partial class SessionsWindowController(
         main.BindSessionInstructionScopes(null, null);
         Volatile.Write(ref dispositionOwnerOpen, 0);
         Interlocked.Increment(ref dispositionOwnerEpoch);
-        OpenAllWork = null;
         OpenNewRequest = null;
         CreateInteraction = null;
         ReviewOriginalMessageReuse = null;
@@ -960,10 +991,19 @@ internal sealed partial class SessionsWindowController(
         SynchronizePermissionGrants = null;
         OpenPermissionGrants = null;
         CloseManagementView();
+        if (model is not null) { retiredStopAll = Task.WhenAll(retiredStopAll, model.StopAllOperation); }
         window = null;
         compact = null;
         interaction = null;
         model = null;
         presentation = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+#pragma warning disable VSTHRD003 // Joins only the exact Stop All operations retained by this owner.
+        await retiredStopAll;
+#pragma warning restore VSTHRD003
     }
 }

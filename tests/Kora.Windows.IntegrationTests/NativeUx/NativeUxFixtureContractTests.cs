@@ -78,13 +78,13 @@ public sealed partial class NativeUxFixtureContractTests
     }
 
     [Fact]
-    public void All_work_mode_requires_its_exact_separate_flag()
+    public void Retired_all_work_mode_is_rejected_and_remaining_modes_stay_isolated()
     {
         NativeUxFixtureHost.TryGetScratchParent(
-            ["--launch-native-fixtures", "--scratch-parent", Path.GetTempPath(), "--all-work-fixture"], out _).Should().BeTrue();
+            ["--launch-native-fixtures", "--scratch-parent", Path.GetTempPath(), "--all-work-fixture"], out _).Should().BeFalse();
         NativeUxFixtureHost.TryGetScratchParent(
             ["--launch-native-fixtures", "--scratch-parent", Path.GetTempPath(), "--all-work-fixture", "--exact-grants-fixture"], out _).Should().BeFalse();
-        var mixed = () => new NativeUxFixtureSession(Path.GetTempPath(), exactGrants: true, allWork: true);
+        var mixed = () => new NativeUxFixtureSession(Path.GetTempPath(), exactGrants: true, listOverflow: true);
         mixed.Should().Throw<ArgumentException>();
     }
 

@@ -16,11 +16,12 @@ public sealed partial class MainViewModelTests
     [InlineData(" ")]
     public async Task TrustedWakeNameRouteReviewsLongestActiveNameAfterJoinAndConfirmsOriginalVoiceBody(string separator)
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = ["Nova"] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = CreateHandsFreeFixture(stage, value => decorated = value);
         await using var voice = decorated!;
-        f.NamePreferences.Name = "Nova";
+        await f.ViewModel.SetAssistantNameAsync("Nova");
+        f.ViewModel.AssistantName.Should().Be("Nova");
         var admission = new RequestAdmission();
         var store = BindRequestCommands(f, admission);
         await store.RenameSessionAsync(new(new(Guid.NewGuid()), store.Session.Authority.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi),
@@ -35,7 +36,9 @@ public sealed partial class MainViewModelTests
             return Task.FromResult<Kora.Application.Hosting.SessionRouting.SessionRoutingReceipt?>(null);
         });
         await f.ViewModel.InitializeAsync();
-        var first = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        f.ViewModel.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var first = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         first.HoldClose = true;
         const string body = "  Original e\u0301\r\nbody -- data  ";
         first.Wake.SetResult(new(first.Binding.Generation, 12, true));
@@ -47,7 +50,7 @@ public sealed partial class MainViewModelTests
             admission.DefaultCalls.Should().Be(0);
         }
         finally { first.ReleaseClose.TrySetResult(); }
-        await stage.NextAsync();
+        await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         f.ViewModel.ResponseTitle.Should().Be("Review conversation request.");
         f.ViewModel.ResponseBody.Should().Contain("Conversation: Build plan").And.Contain(body.Trim())
             .And.Contain("ActivatedVoice").And.Contain("60 seconds");

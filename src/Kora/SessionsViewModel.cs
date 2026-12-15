@@ -52,7 +52,8 @@ internal sealed partial class SessionsViewModel(
     SessionRetentionApplyService? retentionApply = null,
     RemainingWorkManagement? workManagement = null,
     Kora.KnowledgeSources.SessionKnowledgeSourceController? knowledgeSources = null,
-    SessionScreenshotReader? screenshots = null) : ObservableObject
+    SessionScreenshotReader? screenshots = null,
+    TimeProvider? contentSearchTime = null) : ObservableObject
 {
     private readonly HostRequest viewer = HostRequest.Create(RequestOrigin.LocalUi);
     private readonly CancellationTokenSource lifetime = new();
@@ -113,7 +114,7 @@ internal sealed partial class SessionsViewModel(
         get => sessionFilter;
         set
         {
-            if (!CanRead || !Enum.IsDefined(value)) { return; }
+            if (!CanRead || HasContentSearch || !Enum.IsDefined(value)) { return; }
             var searching = listSearchMode;
             InvalidateListSearch();
             sessionFilter = value;
@@ -129,7 +130,7 @@ internal sealed partial class SessionsViewModel(
         : sessions is null ? []
         : [.. sessions.Records.Where(record => sessionFilter == SessionListFilter.All
             || record.Authority.IsActive == (sessionFilter == SessionListFilter.Active))];
-    public IReadOnlyList<SessionWorkspaceEntry> Sessions => sessionFilter == SessionListFilter.All
+    public IReadOnlyList<SessionWorkspaceEntry> Sessions => HasContentSearch ? ContentSessionRecords : sessionFilter == SessionListFilter.All
         ? [.. FilteredSessions.OrderByDescending(record => record.Authority.IsActive)] : FilteredSessions;
     public SessionWorkspaceEntry? SelectedSessionRecord => selected;
 
@@ -450,7 +451,7 @@ internal sealed partial class SessionsViewModel(
         status = history.Disposed ? "This session was deleted, so its content isn't shown." : string.Empty;
     }, passive: true);
     public bool CanRead => !busy && !protectingComposer && !closed && access.CanInspect;
-    public bool CanNext => CanRead && !listSearchMode && sessions?.Next is not null;
+    public bool CanNext => CanRead && !HasContentSearch && !listSearchMode && sessions?.Next is not null;
     public bool CanNextQuestions => CanRead && questions?.Next is not null;
     public bool CanNextTasks => CanRead && tasks?.Next is not null;
     public bool CanEvidence => CanRead && selected is not null;
@@ -628,6 +629,8 @@ internal sealed partial class SessionsViewModel(
 
     public Task RefreshAsync() => RunAsync(async () =>
     {
+        ClearContentSearch();
+        contentSearchUsed = false;
         LeaveListSearch();
         ObserveListChanges();
         var retained = selected?.Authority.SessionId;
@@ -704,12 +707,15 @@ internal sealed partial class SessionsViewModel(
             {
                 throw new OperationCanceledException("The overview source, exact metadata or generation changed.");
             }
-            LeaveListSearch();
+            if (!HasContentSearch) { LeaveListSearch(); }
             ClearSelection();
-            sessionFilter = SessionListFilter.All;
-            sessions = new(page.Records, null);
+            if (!HasContentSearch)
+            {
+                sessionFilter = SessionListFilter.All;
+                sessions = new(page.Records, null);
+            }
             selected = record;
-            RequestListReload();
+            if (!HasContentSearch) { RequestListReload(); }
             nameDraft = record.Metadata?.Name.Value ?? string.Empty;
             historySessionId = session.Value.ToString("D");
             questions = observedQuestions;
@@ -1121,6 +1127,7 @@ internal sealed partial class SessionsViewModel(
             NotifyAttention();
             OnPropertyChanged(nameof(Sessions));
             OnPropertyChanged(nameof(SelectedSessionRecord));
+            OnPropertyChanged(nameof(SelectedListSession));
             OnPropertyChanged(nameof(InteractionTarget));
             OnPropertyChanged(nameof(TaskRecords));
             OnPropertyChanged(nameof(CanInspectTask));

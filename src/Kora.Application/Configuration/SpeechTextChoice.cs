@@ -21,6 +21,7 @@ public sealed class SpeechTextChoice
     public SpeechCaptionValue? CaptionValue { get; }
     public string Label => CaptionValue is SpeechCaptionValue.Placement placement
         ? Presentation.SettingsText.CaptionPlacement(placement.Value)
+        : CaptionValue is SpeechCaptionValue.WordEmphasis emphasis ? emphasis.Enabled ? "On" : "Off"
         : CaptionValue is { } value ? value.Label : Mode switch
     {
         SpeechTextMode.Off => "Off",

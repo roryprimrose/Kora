@@ -1,8 +1,12 @@
 using AwesomeAssertions;
 
+using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Application.Voice;
 using Kora.Core.Dependencies;
+using Kora.Core.Hosting;
 using Kora.Core.Voice;
 using Kora.Testing;
 
@@ -12,6 +16,72 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task WakeWordOnCannotClearAManualStopThatArrivedDuringVerification()
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        model.BindVoiceOwnershipGate(static () => true);
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        wake.Runtime.VerificationGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var originalProfile = configuration.Get();
+        var turningOn = model.TurnWakeWordOnCommand.ExecuteAsync();
+        try
+        {
+            await wake.Runtime.VerificationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await model.DisableListeningFromTrayAsync();
+            wake.Runtime.VerificationGate.SetResult();
+            await turningOn;
+
+            model.IsVoiceEnabled.Should().BeFalse();
+            wake.Stage.OpenCount.Should().Be(0);
+            wake.Fixture.Voice.StartCalls.Should().Be(0);
+            configuration.Get().Revision.Should().Be(originalProfile.Revision);
+            configuration.Get().Desired.Should().Be(originalProfile.Desired);
+            wake.Fixture.InputPreferences.Value.Should().BeNull();
+            model.IsWakeWordOn.Should().BeFalse();
+            model.ResponseTitle.Should().NotBe("Automatic listening started.");
+            await model.DetectMicrophonesAsync();
+            model.IsVoiceEnabled.Should().BeFalse("metadata refresh cannot release the manual stop");
+            await model.SetVoiceConsentAsync(true);
+            model.IsVoiceEnabled.Should().BeFalse("the stop is still held; permission is not a new explicit listening recovery");
+        }
+        finally
+        {
+            wake.Runtime.VerificationGate.TrySetResult();
+            try { await turningOn; }
+            finally { model.Dispose(); }
+        }
+    }
+
+    [Fact]
+    public async Task WakeWordOnCommitsItsOwnProfileOnceAndStartsOnlyWithItsOriginalPermission()
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        model.BindVoiceOwnershipGate(static () => true);
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        var originalRevision = configuration.Get().Revision;
+        try
+        {
+            await model.TurnWakeWordOnCommand.ExecuteAsync();
+            configuration.Get().Revision.Should().Be(originalRevision + 1);
+            configuration.Get().Desired.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
+            wake.Stage.OpenCount.Should().Be(1);
+            model.ListeningStatus.Should().Be("Wake listening - local name detection only");
+            model.IsPushToTalkVisible.Should().BeFalse();
+        }
+        finally { model.Dispose(); }
+    }
+
     [Fact]
     public async Task WakeWordDownloadsMissingDataOnceThenSwitchesOnAndOffAndRemovesData()
     {
@@ -26,7 +96,7 @@ public sealed partial class MainViewModelTests
         BindWakeWordSettings(model);
         model.IsWakeWordAvailable.Should().BeTrue();
         model.WakeWordDescription.Should().Contain("Say \"Kora\"").And.Contain("about 1 MB");
-        model.WakeWordStatus.Should().Be("Off.");
+        model.WakeWordStatus.Should().StartWith("Off.");
         model.CanRemoveWakeWordData.Should().BeTrue();
 
         await model.TurnWakeWordOnCommand.ExecuteAsync();
@@ -34,7 +104,7 @@ public sealed partial class MainViewModelTests
         wake.Data.Store.Prepares.Should().Be(1);
         model.IsWakeWordOn.Should().BeTrue();
         model.HasWakeWordFailure.Should().BeFalse();
-        model.WakeWordStatus.Should().Be("On.");
+        model.WakeWordStatus.Should().Contain("Allow listening on this device");
         model.CanRemoveWakeWordData.Should().BeFalse("data in use is never removed");
         await model.RemoveWakeWordDataCommand.ExecuteAsync();
         wake.Data.Store.Removals.Should().Be(0);
@@ -76,21 +146,22 @@ public sealed partial class MainViewModelTests
         changeableDuringDownload.Should().BeFalse();
         model.IsWakeWordOn.Should().BeFalse();
         model.HasWakeWordFailure.Should().BeTrue();
-        model.WakeWordStatus.Should().Contain("couldn't download or check the speech data");
+        model.WakeWordStatus.Should().Contain("couldn't finish preparing the speech data").And.NotContain("download");
 
         wake.Data.Store.WriteFailure = null;
         wake.Data.Store.InspectionFailure = new IOException("Fixture inspection failure.");
         await model.TurnWakeWordOnCommand.ExecuteAsync();
         wake.Data.Store.Prepares.Should().Be(0, "unreadable data is neither assumed ready nor downloaded over");
         model.IsWakeWordOn.Should().BeFalse();
-        model.WakeWordStatus.Should().Contain("couldn't download or check the speech data");
+        model.WakeWordStatus.Should().Contain("couldn't check the speech data");
         wake.Data.Store.InspectionFailure = null;
         wake.Fixture.InputPreferences.WriteFailure = new IOException("Fixture preference failure.");
         await model.TurnWakeWordOnCommand.ExecuteAsync();
         wake.Data.Store.Prepares.Should().Be(1);
         model.IsWakeWordOn.Should().BeFalse();
         model.HasWakeWordFailure.Should().BeTrue();
-        model.WakeWordStatus.Should().Be("Kora couldn't turn on the wake word. Your speech input wasn't changed.");
+        model.WakeWordStatus.Should().StartWith("Speech data passed its checks, but Kora couldn't confirm automatic listening.")
+            .And.NotContain("download").And.Contain("diagnostic records aren't available");
 
         wake.Data.Store.State = new(false, false, SpeechComponentOwnership.Missing, "missing");
         await model.RemoveWakeWordDataCommand.ExecuteAsync();
@@ -99,45 +170,244 @@ public sealed partial class MainViewModelTests
         model.Dispose();
     }
 
-    [Fact]
-    public async Task WakeWordStartupCheckVerifiesSavedDataAndKeepsTheSettingOnWhenTheCheckFails()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Wake_failure_diagnostics_capture_both_exact_requests_and_retire_on_a_new_operation(bool retire)
     {
         var wake = CreateWakeWordFixture();
         await using var configuration = wake.Fixture.InputConfiguration!;
         await using var voice = wake.Voice();
-        await wake.Fixture.ViewModel.InitializeAsync();
-        var model = wake.Fixture.ViewModel;
-        model.StartWakeWordStartupCheck();
-        await model.WakeWordStartupCheck;
-        wake.Data.Store.Inspections.Should().Be(0, "nothing is checked while the wake word is off");
+        await using var model = wake.Fixture.ViewModel;
+        await model.InitializeAsync();
         BindWakeWordSettings(model);
+        Kora.Application.Presentation.DiagnosticIssueContext? issue = null;
+        model.DiagnosticsRequested += request =>
+        {
+            request.IsCurrent.Should().BeTrue();
+            issue = request.Issue;
+            return Task.FromResult(true);
+        };
+        wake.Fixture.InputPreferences.WriteFailure = new IOException("Fixture saved choice failure.");
         await model.TurnWakeWordOnCommand.ExecuteAsync();
-        model.BindSpeechComponentNativeLifetime(() => false);
+        model.WakeWordStatus.Should().Contain("Speech data passed its checks").And.NotContain("download");
+        model.CanViewWakeWordDiagnostics.Should().BeTrue();
+        var prepares = wake.Data.Store.Prepares;
+        await model.ViewWakeWordDiagnosticsCommand.ExecuteAsync();
+        issue.Should().NotBeNull();
+        issue!.SetupQuery.Source.Should().Be(Kora.Core.Diagnostics.EvidenceSource.Log);
+        issue.ChoiceQuery.Should().NotBeNull();
+        issue.ChoiceQuery!.Source.Should().Be(Kora.Core.Diagnostics.EvidenceSource.Audit);
+        issue.ChoiceQuery.ActionId.Should().Be("configuration.speech-input-profile");
+        issue.ChoiceQuery.RequestId.Should().NotBe(issue.SetupQuery.RequestId);
+        issue.ChoiceQuery.TraceId.Should().NotBe(issue.SetupQuery.TraceId);
+        issue.PreferChoice.Should().BeTrue();
+        if (retire) { await model.TurnWakeWordOnCommand.ExecuteAsync(); }
+        issue.IsCurrent.Should().Be(!retire);
+        wake.Data.Store.Prepares.Should().Be(prepares);
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Preparation_failure_has_only_its_original_scope_and_no_false_ready_or_choice_claim()
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        Kora.Application.Presentation.DiagnosticIssueContext? issue = null;
+        model.DiagnosticsRequested += request => { issue = request.Issue; return Task.FromResult(true); };
+        wake.Data.Store.WriteFailure = new IOException("Fixture preparation failure.");
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+        await model.ViewWakeWordDiagnosticsCommand.ExecuteAsync();
+        issue.Should().NotBeNull();
+        issue!.ChoiceQuery.Should().BeNull();
+        issue.PreferChoice.Should().BeFalse();
+        model.WakeWordStatus.Should().Contain("couldn't finish preparing").And.NotContain("passed its checks");
+        model.IsWakeWordOn.Should().BeFalse();
+        wake.Fixture.InputPreferences.Value.Should().BeNull();
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("current", 1)]
+    [InlineData("replacement", 0)]
+    [InlineData("native", 0)]
+    [InlineData("voice", 0)]
+    [InlineData("privacy", 0)]
+    public async Task Wake_failure_inline_link_reads_only_its_current_issue_without_retrying_setup(string loss, int reads)
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        DiagnosticIssueContext? opened = null;
+        var calls = 0;
+        model.DiagnosticsRequested += request =>
+        {
+            request.IsCurrent.Should().BeTrue();
+            opened = request.Issue;
+            calls++;
+            return Task.FromResult(true);
+        };
+        wake.Fixture.InputPreferences.WriteFailure = new IOException("Fixture preference failure.");
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
         var inspections = wake.Data.Store.Inspections;
+        var prepares = wake.Data.Store.Prepares;
+        var feedback = model.WakeWordStatusFeedback!;
+        feedback.Should().NotBeNull();
+        model.BindSpeechComponentNativeLifetime(static () => true);
+        model.WakeWordStatusFeedback.Should().BeSameAs(feedback,
+            "an unchanged issue frame must survive Settings lifetime notifications during admitted native navigation");
+        var action = feedback.Actions.Should().ContainSingle().Which;
+        action.Kind.Should().Be(Kora.Application.ViewModels.ResponseActionKind.OpenDiagnostics);
+        action.Label.Should().Be("Open diagnostics");
+        action.DiagnosticIssue.Should().NotBeNull();
+        model.WakeWordStatus.Should().Contain("Speech data passed its checks").And.NotContain("actions menu");
+        wake.Data.Store.Inspections.Should().Be(inspections, "reading feedback is inert");
+        wake.Data.Store.Prepares.Should().Be(prepares);
+        if (loss is "replacement") { await model.TurnWakeWordOnCommand.ExecuteAsync(); }
+        if (loss is "privacy") { wake.Fixture.Session.IsUnlocked = false; }
+        inspections = wake.Data.Store.Inspections;
+        prepares = wake.Data.Store.Prepares;
+        await HostRequestRunner.RunAsync(loss is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi,
+            () => feedback.ExecuteAsync(model, action, () => loss is not "native"));
+        calls.Should().Be(reads);
+        if (reads > 0) { opened.Should().BeSameAs(action.DiagnosticIssue); }
+        wake.Data.Store.Inspections.Should().Be(inspections);
+        wake.Data.Store.Prepares.Should().Be(prepares);
+        model.IsWakeWordOn.Should().BeFalse();
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+    }
 
+    [Fact]
+    public async Task WakeWordStartupCheckVerifiesColdSavedIntentBeforeOpeningAndRetainsIntentAfterFailure()
+    {
+        var wake = CreateWakeWordFixture(SpeechInputProfileCatalogue.NativeWakeSelection);
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        wake.Runtime.VerificationGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.BindVoiceOwnershipGate(static () => true);
+        configuration.Get().Effective.Should().BeNull("saved intent is not current-host verification");
+        model.IsWakeWordOn.Should().BeTrue();
+        model.IsWakeWordAvailable.Should().BeTrue("the setup offer must not require capture verification");
+        var refreshed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (string.Equals(args.PropertyName, nameof(model.IsBusy), StringComparison.Ordinal) && !model.IsBusy) { refreshed.TrySetResult(); }
+        }
+        model.PropertyChanged += Changed;
         model.StartWakeWordStartupCheck();
-        await model.WakeWordStartupCheck;
+        var initialization = model.InitializeAsync();
+        try
+        {
+            await Task.WhenAll(refreshed.Task, wake.Runtime.VerificationStarted.Task)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            initialization.IsCompleted.Should().BeFalse();
+            wake.Stage.OpenCount.Should().Be(0);
+            wake.Data.Store.Prepares.Should().Be(0);
+            model.WakeWordStatus.Should().Be("Checking speech data...");
+            wake.Runtime.VerificationGate.SetResult();
+            await initialization;
+            wake.Stage.OpenCount.Should().Be(1, "verified startup has an available fake microphone");
+            var capture = await wake.Stage.NextAsync()
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            capture.Binding.Profile.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
+            model.ListeningStatus.Should().Be("Wake listening - local name detection only");
+            model.IsPushToTalkVisible.Should().BeFalse();
+            model.StartWakeWordStartupCheck();
+            await model.WakeWordStartupCheck;
+            wake.Data.RuntimeAdapter.Checks.Should().Be(1, "startup verification has one owned operation");
+            wake.Data.Store.Prepares.Should().Be(0);
+        }
+        finally
+        {
+            wake.Runtime.VerificationGate.TrySetResult();
+            try { await initialization; }
+            finally
+            {
+                model.PropertyChanged -= Changed;
+                model.Dispose();
+            }
+        }
 
-        wake.Data.Store.Inspections.Should().BeGreaterThan(inspections);
-        model.HasWakeWordFailure.Should().BeFalse();
-        model.WakeWordStatus.Should().Be("On.");
-        wake.Data.Store.State = new(false, false, SpeechComponentOwnership.Missing, "missing");
+        var failed = CreateWakeWordFixture(SpeechInputProfileCatalogue.NativeWakeSelection);
+        await using var failedConfiguration = failed.Fixture.InputConfiguration!;
+        await using var failedVoice = failed.Voice();
+        failed.Fixture.VoiceConsent.Consent = true;
+        failed.Fixture.ViewModel.BindVoiceOwnershipGate(static () => true);
+        failed.Data.RuntimeAdapter.Functional = SpeechComponentFunctionalEvidence.NotChecked;
+        await failed.Fixture.ViewModel.InitializeAsync();
+        failed.Fixture.ViewModel.IsWakeWordOn.Should().BeTrue("failure retains saved intent, not capture authority");
+        failed.Fixture.ViewModel.HasWakeWordFailure.Should().BeTrue();
+        failed.Fixture.ViewModel.WakeWordStatus.Should().Be(failed.Fixture.ViewModel.WakeWordStartupFailure);
+        failed.Stage.OpenCount.Should().Be(0);
+        failed.Data.Store.Prepares.Should().Be(0);
+        failed.Fixture.InputPreferences.Value.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
+        failed.Fixture.ViewModel.Dispose();
+    }
 
-        model.StartWakeWordStartupCheck();
-        await model.WakeWordStartupCheck;
-
-        model.IsWakeWordOn.Should().BeTrue("a failed check never turns the setting off");
-        model.HasWakeWordFailure.Should().BeTrue();
-        model.WakeWordStatus.Should().Be(model.WakeWordStartupFailure);
-        wake.Data.Store.Prepares.Should().Be(1, "the startup check never downloads");
-        wake.Fixture.Voice.StartCalls.Should().Be(0, "the startup check never opens the microphone");
-        model.Dispose();
-
-        var plain = new Fixture();
-        plain.ViewModel.StartWakeWordStartupCheck();
-        await plain.ViewModel.WakeWordStartupCheck;
-        plain.ViewModel.HasWakeWordFailure.Should().BeFalse();
-        plain.ViewModel.Dispose();
+    [Theory]
+    [InlineData("consent")]
+    [InlineData("ownership")]
+    [InlineData("name")]
+    [InlineData("off")]
+    public async Task WakeWordStartupVerificationCannotRenewChangedInputAuthority(string change)
+    {
+        var wake = CreateWakeWordFixture(SpeechInputProfileCatalogue.NativeWakeSelection);
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        model.BindVoiceOwnershipGate(static () => true);
+        BindWakeWordSettings(model);
+        wake.Runtime.VerificationGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (string.Equals(args.PropertyName, nameof(model.IsBusy), StringComparison.Ordinal) && !model.IsBusy) { refreshed.TrySetResult(); }
+        }
+        model.PropertyChanged += Changed;
+        var initialization = model.InitializeAsync();
+        try
+        {
+            await Task.WhenAll(refreshed.Task, wake.Runtime.VerificationStarted.Task)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            switch (change)
+            {
+                case "consent": await model.SetVoiceConsentAsync(false); break;
+                case "ownership": model.BindVoiceOwnershipGate(static () => false); break;
+                case "name": await model.SetAssistantNameAsync("Nova"); break;
+                case "off": await model.TurnWakeWordOffCommand.ExecuteAsync(); break;
+            }
+            wake.Runtime.VerificationGate.SetResult();
+            await initialization;
+            wake.Stage.OpenCount.Should().Be(0);
+            wake.Fixture.Voice.StartCalls.Should().Be(0);
+            wake.Data.Store.Prepares.Should().Be(0);
+            if (string.Equals(change, "off", StringComparison.Ordinal))
+            {
+                model.IsWakeWordOn.Should().BeFalse();
+                wake.Fixture.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
+            }
+            else { wake.Fixture.InputPreferences.Value.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection); }
+        }
+        finally
+        {
+            wake.Runtime.VerificationGate.TrySetResult();
+            try { await initialization; }
+            finally
+            {
+                model.PropertyChanged -= Changed;
+                model.Dispose();
+            }
+        }
     }
 
     [Fact]
@@ -152,7 +422,7 @@ public sealed partial class MainViewModelTests
         await model.SetAssistantNameAsync("Nova");
         model.IsWakeWordAvailable.Should().BeFalse();
         model.CanChangeWakeWord.Should().BeFalse();
-        model.WakeWordStatus.Should().Be("Only works when the assistant name is Kora.");
+        model.WakeWordStatus.Should().Contain("currently supports only Kora");
         await model.TurnWakeWordOffCommand.ExecuteAsync();
         model.Dispose();
 
@@ -160,8 +430,8 @@ public sealed partial class MainViewModelTests
         plain.ViewModel.IsWakeWordAvailable.Should().BeFalse();
         plain.ViewModel.IsWakeWordOn.Should().BeFalse();
         plain.ViewModel.CanRemoveWakeWordData.Should().BeFalse();
-        plain.ViewModel.WakeWordDescription.Should().Be("Wake word isn't available on this PC. Use the microphone button or a microphone shortcut instead.");
-        plain.ViewModel.WakeWordStatus.Should().Be("Not available.");
+        plain.ViewModel.WakeWordDescription.Should().Contain("not offered by this Kora installation");
+        plain.ViewModel.WakeWordStatus.Should().Contain("does not offer the required automatic-listening setup");
         await plain.ViewModel.RemoveWakeWordDataCommand.ExecuteAsync();
         plain.ViewModel.Dispose();
     }
@@ -185,7 +455,7 @@ public sealed partial class MainViewModelTests
         if (blocker is "locked") { fixture.Session.IsUnlocked = false; }
         fixture.ViewModel.IsWakeWordOn.Should().BeFalse();
         fixture.ViewModel.IsWakeWordAvailable.Should().BeFalse("this runtime offers no wake profile");
-        fixture.ViewModel.WakeWordStatus.Should().Be("Not available right now.");
+        fixture.ViewModel.WakeWordStatus.Should().Contain("cannot confirm");
         fixture.ViewModel.CanRemoveWakeWordData.Should().Be(blocker is "unavailable");
         await fixture.ViewModel.RemoveWakeWordDataCommand.ExecuteAsync();
         data.Store.Removals.Should().Be(blocker is "unavailable" ? 1 : 0);
@@ -198,13 +468,58 @@ public sealed partial class MainViewModelTests
         model.BindSpeechComponentNativeLifetime(() => true);
     }
 
-    private static (Fixture Fixture, SpeechComponentSetupFixture Data, Func<HandsFreeVoiceRecognitionService> Voice) CreateWakeWordFixture()
+    private static (Fixture Fixture, SpeechComponentSetupFixture Data, Func<HandsFreeVoiceRecognitionService> Voice,
+        HandsFreeStage Stage, WakeWordRuntime Runtime) CreateWakeWordFixture(SpeechInputSelection? initialSpeechInput = null)
     {
         var data = new SpeechComponentSetupFixture();
-        var stage = new HandsFreeStage { SupportedNames = [SpeechInputProfileCatalogue.WakeName] };
+        if (initialSpeechInput is not null)
+        {
+            data.Store.State = new(true, true, SpeechComponentOwnership.Managed, "verified")
+            { ExactBytes = 72, Inventory = "Exact fixture inventory." };
+        }
+        var runtime = new WakeWordRuntime(data.RuntimeAdapter);
+        var service = new SpeechComponentSetupService(new([data.Component]), data.Store, runtime,
+            data.AuditLog, data.Logger, data.Time);
+        var stage = new HandsFreeStage
+        {
+            SupportedNames = [SpeechInputProfileCatalogue.WakeName],
+            Verified = () => runtime.Verified && data.RuntimeAdapter.Leases == data.RuntimeAdapter.Releases,
+        };
         HandsFreeVoiceRecognitionService? voice = null;
-        var fixture = new Fixture(enableSpeechInput: true, speechComponentSetup: data.Service, voiceDecorator: native =>
-            voice = new HandsFreeVoiceRecognitionService(native, stage, NullLogger<HandsFreeVoiceRecognitionService>.Instance));
-        return (fixture, data, () => voice!);
+        var fixture = new Fixture(enableSpeechInput: true, speechComponentSetup: service, voiceDecorator: native =>
+            voice = new HandsFreeVoiceRecognitionService(native, stage, NullLogger<HandsFreeVoiceRecognitionService>.Instance),
+            initialSpeechInput: initialSpeechInput);
+        fixture.Voice.Microphones = [new("wake-test-mic", "Headset")];
+        fixture.Voice.DefaultMicrophoneId = "wake-test-mic";
+        fixture.VoiceConsent.Consent = false;
+        return (fixture, data, () => voice!, stage, runtime);
+    }
+
+    private sealed class WakeWordRuntime(ISpeechComponentRuntime inner) : ISpeechComponentRuntime
+    {
+        internal bool Verified { get; private set; }
+        internal TaskCompletionSource? VerificationGate { get; set; }
+        internal TaskCompletionSource VerificationStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public SpeechComponentRuntimeObservation Observe(SpeechComponentDefinition component) => inner.Observe(component);
+        public void HoldUnavailable(SpeechComponentDefinition component)
+        {
+            Verified = false;
+            inner.HoldUnavailable(component);
+        }
+        public ValueTask<SpeechComponentMutationAdmission> TryAcquireExclusiveAsync(
+            SpeechComponentDefinition component, CancellationToken cancellationToken)
+        {
+            Verified = false;
+            return inner.TryAcquireExclusiveAsync(component, cancellationToken);
+        }
+        public async Task<SpeechComponentRuntimeObservation> VerifyAsync(
+            SpeechComponentDefinition component, CancellationToken cancellationToken)
+        {
+            VerificationStarted.TrySetResult();
+            if (VerificationGate is { } pending) { await pending.Task.WaitAsync(cancellationToken); }
+            var result = await inner.VerifyAsync(component, cancellationToken);
+            Verified = result.Functional == SpeechComponentFunctionalEvidence.Verified;
+            return result;
+        }
     }
 }

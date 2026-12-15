@@ -7,6 +7,89 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
+    public async Task Settings_microphone_selection_retires_only_the_resolved_setup_notice_without_enabling_listening()
+    {
+        var f = CreateVoicePrivacyFixture();
+        f.AudioPreferences.MicrophoneId = "missing";
+        await f.ViewModel.InitializeAsync();
+        f.ViewModel.ResponseTitle.Should().Be("The selected microphone is unavailable.");
+        var speech = f.TextToSpeech.SpeakCalls;
+        f.WindowActions.Clear();
+
+        f.ViewModel.MicrophoneChoice = f.ViewModel.MicrophoneChoices.Single(choice =>
+            string.Equals(choice.Device.Id, "mic", StringComparison.Ordinal));
+
+        f.AudioPreferences.MicrophoneId.Should().Be("mic");
+        f.ViewModel.IsMicrophoneUnavailable.Should().BeFalse();
+        f.ViewModel.ResponseTitle.Should().BeEmpty();
+        f.ViewModel.ResponseBody.Should().BeEmpty();
+        f.ViewModel.ResponseActions.Should().BeEmpty();
+        f.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        f.ViewModel.IsListening.Should().BeFalse();
+        f.VoiceConsent.Consent.Should().BeTrue();
+        f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(speech);
+        f.WindowActions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Settings_microphone_selection_preserves_an_unrelated_current_failure()
+    {
+        var f = CreateVoicePrivacyFixture();
+        f.AudioPreferences.MicrophoneId = "missing";
+        await f.ViewModel.InitializeAsync();
+        f.ViewModel.ReportHostInteractionFailure("Independent current failure");
+        var title = f.ViewModel.ResponseTitle;
+        var body = f.ViewModel.ResponseBody;
+
+        f.ViewModel.MicrophoneChoice = f.ViewModel.MicrophoneChoices.Single(choice =>
+            string.Equals(choice.Device.Id, "mic", StringComparison.Ordinal));
+
+        f.AudioPreferences.MicrophoneId.Should().Be("mic");
+        f.ViewModel.ResponseTitle.Should().Be(title);
+        f.ViewModel.ResponseBody.Should().Be(body);
+        f.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Settings_microphone_selection_keeps_unresolved_speech_setup_visible()
+    {
+        var f = CreateVoicePrivacyFixture();
+        f.AudioPreferences.MicrophoneId = "missing";
+        f.Preferences.VoiceId = "missing-voice";
+        await f.ViewModel.InitializeAsync();
+        f.ViewModel.ResponseBody.Should().Contain("Choose an available microphone");
+
+        f.ViewModel.MicrophoneChoice = f.ViewModel.MicrophoneChoices.Single(choice =>
+            string.Equals(choice.Device.Id, "mic", StringComparison.Ordinal));
+
+        f.AudioPreferences.MicrophoneId.Should().Be("mic");
+        f.ViewModel.ResponseTitle.Should().Be("Speech output is unavailable.");
+        f.ViewModel.ResponseBody.Should().NotContain("Choose an available microphone");
+        f.ViewModel.ResponseBody.Should().Contain("Open the affected speech provider or voice setting");
+        f.ViewModel.ResponseActions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.speech-audio.output.voice");
+        f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Settings_microphone_selection_save_failure_is_not_cleared_as_recovered()
+    {
+        var f = CreateVoicePrivacyFixture();
+        f.AudioPreferences.MicrophoneId = "missing";
+        await f.ViewModel.InitializeAsync();
+        f.AudioPreferences.MicrophoneSaveException = new IOException("synthetic");
+
+        f.ViewModel.MicrophoneChoice = f.ViewModel.MicrophoneChoices.Single(choice =>
+            string.Equals(choice.Device.Id, "mic", StringComparison.Ordinal));
+
+        f.AudioPreferences.MicrophoneId.Should().Be("missing");
+        f.ViewModel.IsMicrophoneUnavailable.Should().BeTrue();
+        f.ViewModel.ResponseTitle.Should().Be("The microphone preference could not be saved.");
+        f.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Settings_microphone_choices_describe_each_device_and_the_system_default()
     {
         var f = CreateVoicePrivacyFixture();

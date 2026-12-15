@@ -10,7 +10,12 @@
   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
   <Grid x:Name="EvidenceLayoutRoot" Margin="24" MinWidth="780" MinHeight="620"
         RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="12">
-    <TextBlock Text="Diagnostics: records Kora has saved on this device" FontSize="20" FontWeight="SemiBold" />
+    <StackPanel Spacing="6">
+      <TextBlock Text="Diagnostics: records Kora has saved on this device" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding IssueScopeDescription}" TextWrapping="Wrap" />
+      <Button x:Name="IssueScope" Content="{Binding IssueSwitchLabel}" IsVisible="{Binding HasIssueChoice}"
+              IsEnabled="{Binding CanSwitchIssue}" AutomationProperties.Name="{Binding IssueSwitchLabel}" />
+    </StackPanel>
     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10">
       <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding Source}" MinWidth="130"
                 AutomationProperties.Name="Evidence source" />

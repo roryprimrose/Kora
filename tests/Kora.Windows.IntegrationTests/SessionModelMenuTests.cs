@@ -13,9 +13,13 @@ using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Presentation;
 using Kora.Application.Voice;
+using Kora.Controls;
 using Kora.Core.Auditing;
+using Kora.Core.Dependencies;
+using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
+using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 using Kora.Windows.Storage;
 
@@ -28,10 +32,9 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SessionModelMenuTests
 {
     [Theory]
-    [InlineData("confirm")]
-    [InlineData("cancel")]
-    [InlineData("privacy")]
-    public async Task OnlineSwitchUsesInlineExactReviewAndKeepsTheSameChatAndComposer(string decision)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeOnlineRowOrDetailApplyCommitsOneAuditedChatDecisionWithoutSending(bool detail)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -67,41 +70,40 @@ public sealed class SessionModelMenuTests
                 var chip = view.FindControl<ToggleButton>("ModelChip")!;
                 chip.IsChecked = true;
                 await view.Operation;
-                await model.ApplyChatModelAsync(model.ChatModelGroups.Single(group => group.Service == ProviderService.Copilot)
-                    .Rows.Single(row => row.Model is not null));
+                var group = model.ChatModelGroups.Single(item => item.Service == ProviderService.Copilot);
+                group.Title.Should().Be("GitHub Copilot · Online");
+                var row = group.Rows.Single(item => item.Model is not null);
+                var picker = view.FindControl<ModelPickerList>("ChatModelGroupList")!;
+                if (detail)
+                {
+                    picker.RaiseEvent(new ModelPickerRowEventArgs(ModelPickerList.DetailsRequestedEvent, row));
+                    model.IsChatModelDetailOpen.Should().BeTrue();
+                    model.ChatModelDetailTitle.Should().Be("GitHub Copilot · Synthetic Copilot model");
+                    (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Revision.Should().Be(before.Revision);
+                    view.FindControl<Button>("ChatDetailApply")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                }
+                else { picker.RaiseEvent(new ModelPickerRowEventArgs(ModelPickerList.RowInvokedEvent, row)); }
+                await view.Operation;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                model.IsHostedModelReviewOpen.Should().BeTrue();
-                view.FindControl<TextBlock>("HostedModelReviewDescription")!.Text.Should()
-                    .Contain("This chat: GitHub Copilot").And.Contain("Synthetic Copilot model")
-                    .And.Contain("Effort: Provider default").And.Contain("Context: Provider default")
-                    .And.Contain("earlier messages you wrote").And.Contain("Changing the model sends nothing");
-                (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Revision.Should().Be(before.Revision);
-                model.ModelChipLabel.Should().StartWith("On-device");
-
-                if (decision is "cancel")
-                {
-                    view.FindControl<Button>("CancelHostedModel")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                }
-                else
-                {
-                    if (decision is "privacy") { access.ControlRevision++; }
-                    view.FindControl<Button>("ConfirmHostedModel")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                    await view.Operation;
-                }
                 var after = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
                 after.Session.Should().Be(before.Session);
-                after.Revision.Should().Be(before.Revision + (decision is "confirm" ? 1 : 0));
-                after.HostedProcessing.Should().Be(decision is "confirm"
-                    ? SessionHostedProcessingAuthorization.AllowEligibleHistory : SessionHostedProcessingAuthorization.ExistingSessionMode);
-                if (decision is "privacy")
-                { model.ComposerBody.Should().BeEmpty("private-source retirement keeps its existing content-clearing boundary"); }
-                else { model.ComposerBody.Should().Be("Keep this unsent message"); }
+                after.Revision.Should().Be(before.Revision + 1, model.Status);
+                after.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.AllowEligibleHistory);
+                after.Desired.Service.Should().Be(ProviderService.Copilot);
+                (after.Desired.Model!.Value, after.Desired.Reasoning!.Value, after.Desired.Context!.Value)
+                    .Should().Be(("copilot-model", "effort", "window"));
+                ProviderAuditReceipts(f).Should().Equal(
+                    (SecurityAuditOutcome.Requested, (long?)null),
+                    (SecurityAuditOutcome.Requested, (long?)after.Revision),
+                    (SecurityAuditOutcome.Succeeded, (long?)after.Revision));
+                model.ComposerBody.Should().Be("Keep this unsent message");
                 preferences.Load()!.Serialize().Should().Be(appBytes);
                 f.Count("conversation_messages").Should().Be(0);
                 model.ConversationMessages.Should().BeEmpty();
-                if (decision is "confirm")
-                { model.ModelChipLabel.Should().Contain("Synthetic Copilot model"); }
+                model.ModelChipLabel.Should().Contain("GitHub Copilot").And.Contain("Synthetic Copilot model");
+                model.ChatModelStatus.Should().BeNull();
+                chip.IsChecked.Should().BeFalse("the original choice completes without another confirmation");
             }
             finally { window.Close(); model.Close(); }
         });
@@ -109,8 +111,145 @@ public sealed class SessionModelMenuTests
 
     private sealed class SeededLocalMode : ISessionProviderModeSource
     {
-        public Kora.Core.Dependencies.ModelProviderMode Observe(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session) =>
-            Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
+        internal ModelProviderMode Mode { get; set; } = ModelProviderMode.LocalOnly;
+        public ModelProviderMode Observe(HostId<SessionIdentity> session) => Mode;
+    }
+
+    [Theory]
+    [InlineData("private")]
+    [InlineData("popup")]
+    [InlineData("account")]
+    [InlineData("model")]
+    [InlineData("mode")]
+    [InlineData("off-before")]
+    [InlineData("off-during")]
+    public async Task NativeOnlineChoiceCannotCommitAfterAuthorityOrExecutionChanges(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+            await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+            var preferences = new LocalProviderProfilePreferences(f.Paths);
+            preferences.Save(new(ProviderService.Local,
+                [new(ProviderService.Local, new("account"), new(1), new("model"), new("effort"), new("window"))]));
+            var appBytes = preferences.Load()!.Serialize();
+            var catalogue = new ChangingOnlineCatalogue(f.Time);
+            var app = new ProviderProfileConfigurationService(preferences, catalogue, admission, new Audit(), f.Time);
+            var mode = new SeededLocalMode();
+            var profiles = new SessionProviderProfileConfigurationService(workspace, f.Store, preferences, catalogue, f.Time,
+                NullLogger<SessionProviderProfileConfigurationService>.Instance, app, mode);
+            var sink = new WindowsSqliteEvidenceSink(f.Paths);
+            sink.Initialize();
+            var model = new SessionsViewModel(workspace,
+                new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+            await using var settings = boundary.StartsWith("off-", StringComparison.Ordinal)
+                ? new NativeUxFixtureSession(Path.GetFullPath(".")) : null;
+            if (settings is not null)
+            {
+                await settings.InitializeAsync();
+                settings.Main.HostedModelsEnabled = true;
+                await settings.Main.PreferenceUpdate;
+                model.BindChatCommands(_ => false, _ => throw new InvalidOperationException("No command is expected."),
+                    feedbackModel: settings.Main);
+            }
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                model.ComposerBody = "Keep this unsent message";
+                await model.OpenChatModelsAsync();
+                var row = model.ChatModelGroups.Single(group => group.Service == ProviderService.Copilot)
+                    .Rows.Single(item => item.Model is not null);
+                var before = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
+                if (boundary is "off-before")
+                {
+                    settings!.Main.HostedModelsEnabled = false;
+                    await settings.Main.PreferenceUpdate;
+                }
+                else
+                {
+                    catalogue.BeforeObservation = async () =>
+                    {
+                        switch (boundary)
+                        {
+                            case "private": access.ControlRevision++; break;
+                            case "popup": model.CloseChatModels(); break;
+                            case "account": catalogue.Account = new("changed-account"); break;
+                            case "model": catalogue.OfferModel = false; break;
+                            case "mode": mode.Mode = ModelProviderMode.Unknown; break;
+                            case "off-during":
+                                settings!.Main.HostedModelsEnabled = false;
+                                await settings.Main.PreferenceUpdate;
+                                break;
+                        }
+                    };
+                }
+
+                await model.ApplyChatModelAsync(row);
+
+                var after = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
+                after.Should().BeEquivalentTo(before);
+                after.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.ExistingSessionMode);
+                ProviderAuditReceipts(f).Should().NotContain(receipt => receipt.Outcome == SecurityAuditOutcome.Succeeded);
+                preferences.Load()!.Serialize().Should().Be(appBytes);
+                f.Count("conversation_messages").Should().Be(0);
+                model.ConversationMessages.Should().BeEmpty();
+                model.ChatModelStatus.Should().NotBeNullOrWhiteSpace();
+                if (boundary is "off-before")
+                { model.ComposerBody.Should().Be("Keep this unsent message"); }
+                else
+                {
+                    if (boundary is "private")
+                    { model.ComposerBody.Should().BeEmpty("private-source retirement still clears private content"); }
+                    else { model.HasUnsentMessages.Should().BeTrue("presentation retirement must retain exact-session unsent text"); }
+                    await model.RefreshAsync();
+                    await model.SelectAsync(model.Sessions.Single(entry => entry.Authority.SessionId == before.Session.SessionId));
+                    if (boundary is "private")
+                    { model.ComposerBody.Should().BeEmpty("a new private-control epoch cannot restore retired private text"); }
+                    else { model.ComposerBody.Should().Be("Keep this unsent message"); }
+                }
+            }
+            finally { model.Close(); }
+        });
+    }
+
+    private sealed class ChangingOnlineCatalogue(TimeProvider time) : IProviderCapabilityCatalogue
+    {
+        internal Func<Task>? BeforeObservation { get; set; }
+        internal ProviderAccountId Account { get; set; } = new("account");
+        internal bool OfferModel { get; set; } = true;
+        public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken token)
+        {
+            if (BeforeObservation is { } before)
+            {
+                BeforeObservation = null;
+                await before();
+            }
+            var current = await new SessionsProviderProfileTests.CopilotChatCatalogue(time).ObserveAsync(token);
+            return new(current.Installation, current.Catalogues.Select(service => service.Service != ProviderService.Copilot ? service
+                : new ProviderCapabilityCatalogue(service.Service, service.Status, Account, service.Revision,
+                    service.ObservedAt, service.ValidUntil, OfferModel ? service.Models : [])).ToArray());
+        }
+    }
+
+    private static IReadOnlyList<(SecurityAuditOutcome Outcome, long? PolicyRevision)> ProviderAuditReceipts(InteractionStorageFixture fixture)
+    {
+        using var connection = fixture.OpenRaw();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT json_extract(a.envelope,'$.Audit.Outcome'),json_extract(c.value,'$.Revision')
+            FROM security_audit_events a
+            LEFT JOIN json_each(a.envelope,'$.Changes') c ON json_extract(c.value,'$.Kind')='session-provider-profile'
+            WHERE json_extract(a.envelope,'$.Audit.ActionId')='session.provider-profile' ORDER BY a.sequence;
+            """;
+        using var reader = command.ExecuteReader();
+        var receipts = new List<(SecurityAuditOutcome Outcome, long? PolicyRevision)>();
+        while (reader.Read()) { receipts.Add(((SecurityAuditOutcome)reader.GetInt32(0), reader.IsDBNull(1) ? null : reader.GetInt64(1))); }
+        return receipts;
     }
 
     [Theory]

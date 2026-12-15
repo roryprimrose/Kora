@@ -13,24 +13,35 @@ Use Preview to test speech; it does not open the microphone.
 
 ## Wake word
 
-Turn on **Settings > Speech & audio > Listen for "Kora"** to start a voice
+Beside **Microphone** in **Settings > Speech & audio**, allow microphone use with
+**Allow listening on this device**, then turn on **Listen for "Kora"** to start a voice
 command by saying **Kora** instead of holding push-to-talk. The first time,
 Kora downloads about 12 MB of speech data (PocketSphinx speech recognition and
-Silero voice detection) into your private Kora data folder. After that, Kora
-listens for its name whenever **Listening** is on and listening is allowed on
-this device. Everything is processed on this PC; audio is never sent anywhere.
+Silero voice detection) into your private Kora data folder, after the setup
+disclosure and consent. The same control checks the data and starts automatic
+name listening when permission and the current microphone, name and app checks
+pass. There is no separate readiness-only **Listening** switch. Permission
+alone does not start automatic listening. Everything is processed on this PC;
+audio is never sent anywhere.
 
 - The wake word only works while the assistant name is **Kora**.
 - Each time Kora starts with the setting on, it checks the speech data first.
-  If the check fails, saying "Kora" doesn't start listening and the setting says
-  why; turn it off and on again to check again. Push-to-talk still works.
+  Downloaded data is not yet verified for the new running app. Automatic capture
+  waits for that check. If it fails, the saved choice stays selected but the
+  microphone does not open; the setting explains recovery. Turn it off and on
+  again to check again. Push-to-talk still works when its own checks pass.
 - Saying the name is not permission. Destination review, model availability,
   permissions and privacy still apply, and each answer or approval needs a new
   activation. Wake accuracy hasn't been measured.
 - Turning the setting off switches back to push-to-talk only. To delete the
   downloaded data, turn the setting off, then choose **Remove downloaded speech
   data** in the setting's actions menu.
-- The installer also offers the speech data download, unchecked.
+- If listening is stopped for this run, the selected setting reports that it is
+  paused rather than claiming the microphone is listening. Turn it off and on
+  to request a fresh, checked start.
+- The installer offers optional speech data preparation, selected by default.
+  Clear the option to skip it. **Install** or **Repair** approves the selected
+  data preparation, not microphone permission or automatic listening.
 - The [Automatic voice replies setting](settings.md#conversational-voice-replies)
   is a different feature, on by default: eligible clarification questions and
   voice-originated send reviews and eligible approval cards can open one bounded

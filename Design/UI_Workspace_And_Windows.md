@@ -21,8 +21,12 @@ Settings stays clean, simple to understand and simple to change. A setting is
 changed in place with an inline control, such as a dropdown, toggle, slider or
 text field. Secondary actions, such as refresh, reset or opening related Windows
 settings, belong in that setting's actions (cog) menu. A cog belongs to one
-setting and holds only actions on that setting. Every setting row has a cog,
-and its reset returns that setting to its default. A page with no settings, such
+setting row and holds only actions on that row. Each row has one public setting
+ID, including a row with several related inputs. Copy Setting ID copies that ID
+directly. A row's reset restores all its inputs through the existing admitted
+operation, preserving other rows. Independent capture timings, summary limits
+and caption options have separate rows; ordered routing thresholds and
+archive/deletion limits stay paired. A page with no settings, such
 as Readiness, has no cog; it re-checks when shown and offers an explicit
 **Refresh** button instead.
 
@@ -31,6 +35,28 @@ explicitly confirmed that implementation. Existing confirmed review/confirm
 flows are unchanged; this rule applies to new or redesigned Settings controls.
 The [inline microphone choice](Interaction_Fallback.md#delivered-inline-settings-microphone-choice---2026-11-29)
 is the reference example.
+
+Speech & audio places **Microphone**, **Allow listening on this device** and one
+**Listen for "Kora"** control together. Permission alone does not mean the
+microphone is listening. The automatic-listening control uses the existing
+speech-data preparation and audited profile-selection routes, with any first
+download disclosed before consent; it adds no Settings button or window. Its
+visible status distinguishes Off, checking data, starting, actual name listening
+and a specific unavailable/recovery outcome. Saved wake intent is not verified
+capture: startup joins current-host verification before automatic admission, and
+failed verification opens no microphone or substitute profile. Unsupported
+configured names are explained, never silently replaced by Kora. With automatic
+listening off, explicit push-to-talk remains the fallback under its existing
+permission and lifecycle gates. The old wake-word, component and input-profile IDs
+are not compatibility aliases for the automatic-listening row. Its current ID
+is `settings.speech-audio.input.automatic-listening`; resetting it uses the
+existing Off action, without changing permission, the assistant name or downloaded
+data. No setting, name, geometry or visibility change replays a request
+or grants new authority.
+
+Providers contains account and model workflows rather than ordinary setting
+rows. Its mode and profile cogs retain Refresh and Copy Setting ID, but no Reset.
+The underlying command-owned reset operations are unchanged.
 
 When Settings is narrow, its section list sits above the results and each
 setting's control sits below its title and description, beside its cog. Wider
@@ -317,6 +343,9 @@ primary window, not another top-level window:
   Both caption modes and the current list row use the verified metadata receipt.
   The session microphone is push-to-talk, visible only while wake-word listening is
   off ([W6](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  It is also hidden while another input owner is actively listening. A button's
+  own active hold or tap capture retains its visible control until release or
+  tap-to-stop, including its existing cancellation and privacy boundaries.
   Message-box text starting with `/` or the assistant name runs as a Kora command and
   Kora's reply is retained in that session after the messages sent before it
   ([W9](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
@@ -358,6 +387,11 @@ Restoration revalidates work-area fit without reading session bodies, restarting
 capture, replaying work or restoring approval. Legacy X/Y position remains the
 fallback when no new placement is saved. Malformed or unavailable saved state
 is reported and is not overwritten by a default.
+Mode switches restore each mode's own observed position as well as its size,
+even before a preference read completes. Fit uses the destination display's
+current work area and scaling, not the outgoing mode's monitor or delayed
+native window-scaling notification. If that display is disconnected, the
+rectangle is fitted onto a connected display.
 
 The production desktop now hosts Settings, embedded Help, exact Permissions,
 Audit/Evidence, unified Customizations and Work/Attention as native controls in the same expanded shell. Each view
@@ -705,15 +739,14 @@ control is shown as fixed text. **Apply** stays unavailable until each control
 whose current value is unsupported has an explicit choice. **Back** returns
 without effect.
 
-**Apply.** A row activation or detail-view **Apply** commits directly unless it
-expands a seeded session's processing to online. That case stays inside this
-popup and names **This chat**, the exact service/model/options and the effect on
-eligible earlier USER messages, with **Use this model in this chat** and **Cancel**.
-No new window, automatic send or app-default mutation is introduced; stale or
-withdrawn reviews cannot apply. The chip
-updates from the committed readback, not optimistically. Failure, drift or a
-held outcome keeps the popup open with the reason. A running turn keeps its own
-response provenance.
+**Apply.** A row activation or detail-view **Apply** commits directly. Choosing an
+online model also supplies this exact chat's processing decision for eligible
+earlier USER messages, including messages previously processed locally;
+local/unknown-source ASSISTANT answers and protected sources remain excluded.
+No second confirmation, new window, automatic send or app-default mutation is
+introduced; stale or withdrawn choices cannot apply. The chip updates from the
+committed readback, not optimistically. Failure, drift or a held outcome keeps
+the popup open with the reason. A running turn keeps its own response provenance.
 
 **Keyboard and screen readers.** The popup is a grouped list with group
 headings. Typing goes to search; Up/Down move; Enter applies; Right or the
@@ -780,11 +813,20 @@ This surface is metadata observation, not original-file access, retained-byte in
 
 ### Delivered Bounded Passive All Work / Attention Overview - 2026-10-11
 
-The [Work/Attention view](../src/Kora/AllWorkView.axaml) retains lifecycle, name/exact-session navigation, observed task state, Needs answer, loaded-page ordering and Find in displayed metadata. It observes bounded independent per-session snapshots; omissions, changed/unavailable sources and output bounds remain explicit, not an all-clear or atomic global inventory.
+The separate Work/Attention panel, standalone window and panel-only controls are
+retired. The independently consumed [query service](../src/Kora.Application/Hosting/SessionWorkspaceService.WorkOverview.cs)
+keeps full source validation, bounds, omissions and truthful unavailable status.
+Sessions retains selected task/queue inspection and reviewed **Stop all work**.
 
-Raw retained task/request correlation queries, authority/queue/count ranges and technical availability/content query widgets are removed. Source identity and status remain visible where useful, and [query service](../src/Kora.Application/Hosting/SessionWorkspaceService.WorkOverview.cs) validation remains mandatory even for excluded rows.
-
-Selecting a row does not answer a question, choose a voice target, dispatch/resume work, grant permission or renew activity. Exact navigation repeats current source/private admission; opening/typing/order/Find do not create background work.
+Compact and expanded conversations reuse the live session request indicator.
+Questions and permission requests in other sessions take priority over completed
+reply/failure notices; their existing session badges remain. **Open next
+conversation** and explicit typed/current-name-activated **open next request**
+capture an exact original live target and repeat private/control/lifetime checks
+through asynchronous lookup. They never substitute another request after
+retirement, answer/approve, resume work, start audio or speak private prompt
+details. Each session keeps its own unsent text. The original question owns full
+review, authentication, spoken readback and input-channel restrictions.
 
 ### Delivered Native Exact-Session Retention Controls - 2026-10-10
 
@@ -1048,12 +1090,23 @@ Question/definition editing drafts retain their own explicit contracts. Existing
 |   Done | deletion due   |----------------------------------------|
 |-------------------------| Session work: running task + queue     |
 | 2/2 execution slots     | [Status] [Pause dispatch] [Cancel...]  |
-| [All work] [Questions]  |----------------------------------------|
+| [Open next request]     |----------------------------------------|
 | [Settings] [Grants]     | Message Deployment notes...     [Send] |
 +-------------------------+----------------------------------------+
 ```
 
 ### Session List
+
+In expanded Sessions, **Search and filter sessions** filters all accessible Active and Done
+conversations as the user types, after a 150 ms coalescing delay. It matches
+retained user messages, model answers, commands and Kora reply titles/bodies
+using shared whole-word OR matching, NFC and invariant case. Search reads every
+metadata/content continuation, never just the visible page. It never
+selects/creates/resumes a session, sends text or activates speech. Selecting a
+matching conversation loads exact retained occurrences; **Previous match** / **Next match** and
+Match N of M locate the original text without tail snapping. Clear preserves
+the prior lifecycle filter, the selected conversation and its per-session
+unsent message.
 
 Show stable identity through accessible title/ID references; titles are editable and may collide without merging sessions.
 Rows show Active/Done separately from queued/running/waiting/blocked/failed/interrupted/unknown work.

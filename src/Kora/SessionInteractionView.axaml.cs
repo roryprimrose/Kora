@@ -107,32 +107,9 @@ internal sealed partial class SessionInteractionView : UserControl
             ScheduleChatModelPreparation();
         };
         NextSessions.Click += async (_, _) => await Run(model => model.NextAsync());
-        SearchSessionNames.Click += async (_, _) => await Run(model => model.SearchSessionNamesAsync());
-        NextSessionNameSearch.Click += async (_, _) => await Run(model => model.SearchSessionNamesAsync(next: true));
-        ClearSessionNameSearch.Click += (_, _) =>
-        {
-            if (DataContext is SessionsViewModel model) { model.ClearListSearch(); SessionNameQuery.Focus(); }
-        };
-        CancelSessionNameSearch.Click += (_, _) =>
-        {
-            if (DataContext is SessionsViewModel model) { model.CancelListSearch(); }
-        };
+        BindContentSearch();
         ConfirmNativeRetry.Click += async (_, _) => await Run(current => current.ConfirmNativeRetryAsync());
         CancelNativeRetry.Click += (_, _) => (DataContext as SessionsViewModel)?.CancelNativeRetry();
-        SessionNameQuery.KeyDown += async (_, args) =>
-        {
-            if (DataContext is not SessionsViewModel model) { return; }
-            if (args.Key == Key.Enter && model.CanSearchSessionNames)
-            {
-                args.Handled = true;
-                await Run(current => current.SearchSessionNamesAsync());
-            }
-            else if (args.Key == Key.Escape)
-            {
-                args.Handled = true;
-                model.ClearListSearch();
-            }
-        };
         NextConversation.Click += async (_, _) => await Run(model => model.ReadConversationAsync(next: true));
         NewConversationUpdates.Click += async (_, _) =>
         {
@@ -156,8 +133,17 @@ internal sealed partial class SessionInteractionView : UserControl
         SessionList.SelectionChanged += async (_, args) =>
         {
             if (args.AddedItems.Count == 1 && args.AddedItems[0] is SessionWorkspaceEntry entry
-                && DataContext is SessionsViewModel selectedModel && selectedModel.SelectedSessionRecord != entry)
-            { await Run(model => SelectAndLoadAsync(model, entry)); }
+                && DataContext is SessionsViewModel selectedModel
+                && (selectedModel.SelectedSessionRecord != entry
+                    || selectedModel.HasContentSearch && selectedModel.SelectedContentOccurrence is null))
+            {
+                if (selectedModel.HasContentSearch)
+                {
+                    await Run(model => model.OpenContentSessionAsync(entry));
+                    RevealContentOccurrence();
+                }
+                else { await Run(model => SelectAndLoadAsync(model, entry)); }
+            }
         };
         ActivityList.SelectionChanged += (_, args) =>
         {
@@ -815,21 +801,10 @@ internal sealed partial class SessionInteractionView : UserControl
         Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
     private async void OnChatModelRefresh(object? sender, RoutedEventArgs args) => await Run(model => model.RefreshChatModelsAsync());
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
-    private async void OnConfirmHostedModel(object? sender, RoutedEventArgs args)
-    {
-        await Run(model => model.ConfirmHostedModelAsync());
-        CloseModelMenuAfterApply();
-    }
-
-    private void OnCancelHostedModel(object? sender, RoutedEventArgs args) =>
-        (DataContext as SessionsViewModel)?.CancelHostedModelReview();
-
     // A refused or incomplete pick keeps the popup open with its reason or detail view.
     private void CloseModelMenuAfterApply()
     {
-        if (DataContext is SessionsViewModel { ChatModelStatus: null, IsChatModelDetailOpen: false, IsHostedModelReviewOpen: false })
+        if (DataContext is SessionsViewModel { ChatModelStatus: null, IsChatModelDetailOpen: false })
         { ModelChip.IsChecked = false; }
     }
 

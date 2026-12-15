@@ -21,6 +21,17 @@ commands, speech, local previews and manual editors work without a model.
 Typed commands and visual responses remain available when microphone or speech
 components are unavailable.
 
+## During installation
+
+**Prepare speech data for Kora (recommended)** is optional and selected by
+default. It downloads about 12 MB from GitHub after you choose **Install** or
+**Repair**, then stores and checks it privately for your Windows user. Intact
+data is reused without downloading it again. Clear the option to skip it;
+**Check dependencies again** keeps your choice. If you skip it or preparation
+fails, Kora remains installed and you can prepare the data later with
+**Listen for "Kora"** in **Settings > Speech & audio**. Preparing data does not
+grant microphone permission or turn on automatic listening.
+
 ## First launch
 
 Kora performs a readiness check and discovers:

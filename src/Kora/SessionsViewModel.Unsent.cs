@@ -165,6 +165,7 @@ internal sealed partial class SessionsViewModel
     {
 #pragma warning disable VSTHRD003 // Joins only store work this model started, so the owner can release the store.
         await ListReloadOperation;
+        await JoinContentSearchAsync();
         // The close save's caller already observed and reported its outcome; this join only waits for the store release.
         await closeSaves.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
 #pragma warning restore VSTHRD003

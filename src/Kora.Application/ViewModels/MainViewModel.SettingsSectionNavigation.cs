@@ -66,16 +66,22 @@ public sealed partial class MainViewModel
         ArgumentNullException.ThrowIfNull(sourceCurrent);
         if (!HostActivity.HasScope)
         {
-            Transcript = "Settings were not opened. Use the link in the current visible message in the unlocked app.";
+            Transcript = action.Kind == ResponseActionKind.OpenDiagnostics
+                ? "Diagnostics did not open. Use the link in the current visible message in the unlocked app."
+                : "Settings were not opened. Use the link in the current visible message in the unlocked app.";
             return Task.CompletedTask;
         }
         var request = HostActivity.RequireCurrent().Request;
         if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null)
         {
-            Transcript = "Settings were not opened. Use the link in the current visible message in the unlocked app.";
+            Transcript = action.Kind == ResponseActionKind.OpenDiagnostics
+                ? "Diagnostics did not open. Use the link in the current visible message in the unlocked app."
+                : "Settings were not opened. Use the link in the current visible message in the unlocked app.";
             return Task.CompletedTask;
         }
-        return ExecuteSettingsFeedbackCoreAsync(action, sourceCurrent, navigating, token);
+        return action.Kind == ResponseActionKind.OpenDiagnostics && action.IsDiagnosticNavigation
+            ? ExecuteDiagnosticsFeedbackAsync(action, sourceCurrent, navigating, token)
+            : ExecuteSettingsFeedbackCoreAsync(action, sourceCurrent, navigating, token);
     }
 
     private async Task ExecuteSettingsFeedbackCoreAsync(ResponseAction action, Func<bool> sourceCurrent,

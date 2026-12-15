@@ -120,14 +120,17 @@ public sealed partial class MainViewModelTests
     [InlineData("Nova explains this design")]
     public async Task AdmittedNondefaultWakeCompletesNormalConversationWithUnmodifiedVoiceBodyAfterPhysicalJoin(string body)
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = ["Nova"] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = CreateHandsFreeFixture(stage, value => decorated = value);
         await using var voice = decorated!;
-        f.NamePreferences.Name = "Nova";
+        await f.ViewModel.SetAssistantNameAsync("Nova");
+        f.ViewModel.AssistantName.Should().Be("Nova");
         await using var conversation = new WakeConversation(f, () => voice.IsCaptureQuiescent);
         await f.ViewModel.InitializeAsync();
-        var first = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        f.ViewModel.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var first = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         first.Binding.AssistantName.Should().Be("Nova");
         first.HoldClose = true;
         first.Wake.SetResult(new(first.Binding.Generation, 12, true));
@@ -151,7 +154,7 @@ public sealed partial class MainViewModelTests
 
 
         conversation.Adapter.Release.SetResult();
-        await stage.NextAsync();
+        await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         conversation.RouteCalls.Should().Be(1);
         conversation.Store.RequestRetentions.Should().Be(1);
         conversation.Store.RequestMessage!.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
@@ -172,21 +175,24 @@ public sealed partial class MainViewModelTests
     [Fact]
     public async Task RoutedWakeTurnOutlivesItsRoutingReviewWindowOnItsOwnTurnClock()
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = ["Nova"] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = CreateHandsFreeFixture(stage, value => decorated = value);
         await using var voice = decorated!;
-        f.NamePreferences.Name = "Nova";
+        await f.ViewModel.SetAssistantNameAsync("Nova");
+        f.ViewModel.AssistantName.Should().Be("Nova");
         await using var conversation = new WakeConversation(f, () => voice.IsCaptureQuiescent);
         await f.ViewModel.InitializeAsync();
-        var first = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        f.ViewModel.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var first = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         first.Wake.SetResult(new(first.Binding.Generation, 12, true));
         first.Result.SetResult(new("compare these plans", 1, first.Binding.Generation));
         await conversation.Adapter.Entered.Task.WaitAsync(TestContext.Current.CancellationToken);
         // The accepted routed turn runs past its 15-second context and the 60-second routing review window.
         conversation.Clock.Now += TimeSpan.FromMinutes(2);
         conversation.Adapter.Release.SetResult();
-        await stage.NextAsync();
+        await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         conversation.Store.RequestMessage!.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         conversation.Store.RequestMessage.AssistantResponse!.Body.Should().Be(WakeAnswerAdapter.Answer);
         conversation.Store.TaskResult!.Task.State.Should().Be(HostTaskState.Succeeded);
@@ -199,17 +205,20 @@ public sealed partial class MainViewModelTests
     [Fact]
     public async Task NativeActivationDoesNotQualifyAnUnavailableModelOrFallBackToLegacyInference()
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = ["Nova"] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = CreateHandsFreeFixture(stage, value => decorated = value);
         await using var voice = decorated!;
-        f.NamePreferences.Name = "Nova";
+        await f.ViewModel.SetAssistantNameAsync("Nova");
+        f.ViewModel.AssistantName.Should().Be("Nova");
         await using var conversation = new WakeConversation(f, () => voice.IsCaptureQuiescent, qualified: false);
         await f.ViewModel.InitializeAsync();
-        var first = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        f.ViewModel.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var first = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         first.Wake.SetResult(new(first.Binding.Generation, 12, true));
         first.Result.SetResult(new("compare these plans", 1, first.Binding.Generation));
-        await stage.NextAsync();
+        await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         conversation.Store.RequestMessage!.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
         conversation.Store.RequestMessage.Reason.Should().Be(ModelTurnReason.QualificationPending);
         conversation.Store.RequestMessage.AssistantResponse.Should().BeNull();
@@ -296,11 +305,12 @@ public sealed partial class MainViewModelTests
     [InlineData("Nova", "disable listening")]
     public async Task NativeWakeKeepsExactDisableListeningPriorityWithoutConversationOrModelWork(string name, string command)
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = [name] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = CreateHandsFreeFixture(stage, value => decorated = value);
         await using var voice = decorated!;
-        f.NamePreferences.Name = name;
+        await f.ViewModel.SetAssistantNameAsync(name);
+        f.ViewModel.AssistantName.Should().Be(name);
         var routes = 0;
         f.ViewModel.BindSessionRouting((_, _, _) =>
         {
@@ -308,7 +318,9 @@ public sealed partial class MainViewModelTests
             return Task.FromResult<SessionRoutingReceipt?>(null);
         });
         await f.ViewModel.InitializeAsync();
-        var first = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        f.ViewModel.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var first = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         first.Wake.SetResult(new(first.Binding.Generation, 12, true));
         first.Result.SetResult(new(command, 1, first.Binding.Generation));
         await voice.Completion;
@@ -334,11 +346,12 @@ public sealed partial class MainViewModelTests
     [InlineData("retired-capture")]
     public async Task QueuedNativeUtteranceCannotReachRoutingAfterItsOriginalHostSourceChanges(string change)
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = ["Nova"] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = CreateHandsFreeFixture(stage, value => decorated = value);
         await using var voice = decorated!;
-        f.NamePreferences.Name = "Nova";
+        await f.ViewModel.SetAssistantNameAsync("Nova");
+        f.ViewModel.AssistantName.Should().Be("Nova");
         f.Voice.Microphones = [new("mic", "Headset"), new("other", "Other")];
         var store = new SessionCommandStore(f);
         var target = new ForegroundConversationTarget(store.Session, static () => true);
@@ -357,7 +370,9 @@ public sealed partial class MainViewModelTests
             return Task.FromResult<SessionRoutingReceipt?>(null);
         });
         await f.ViewModel.InitializeAsync();
-        var first = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        f.ViewModel.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var first = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         first.Wake.SetResult(new(first.Binding.Generation, 12, true));
         first.Result.SetResult(new("compare these plans", 1, first.Binding.Generation));
         await queued.Task.WaitAsync(TestContext.Current.CancellationToken);

@@ -40,7 +40,6 @@ public sealed partial class App : Avalonia.Application
     private PromptParameterController? promptParameters;
     private SessionsWindowController? sessionsWindow;
     private NewRequestWindowController? newRequestWindow;
-    private AllWorkWindowController? allWorkWindow;
     private WorkspaceSurfaceCommandController? workspaceSurfaceCommands;
     private ClipboardPreviewWindowController? clipboardWindow;
     private CopilotAccountWindowController? copilotAccountWindow;
@@ -373,18 +372,9 @@ public sealed partial class App : Avalonia.Application
             sessionsWindow.OpenPermissionGrants = (target, admitted) => exactGrants?.Open(target, admitted);
             sessionsWindow.SynchronizePermissionGrants = () => exactGrants?.SynchronizeSessionAdmission();
             sessionsWindow.ReviewOriginalMessageReuse = newRequestWindow.ReviewOriginalReuseAsync;
-            allWorkWindow = new AllWorkWindowController(viewModel,
-                Services.GetRequiredService<SessionWorkspaceService>(),
-                Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>(),
-                Services.GetRequiredService<ILogger<AllWorkViewModel>>(), sessionsWindow);
-            allWorkWindow.Bind();
-            allWorkWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
-                view => responseWindow.ShowHostedView(WorkbenchActivity.Work, view));
-            responseWindow.OpenWork = allWorkWindow.Open;
-            sessionsWindow.OpenAllWork = allWorkWindow.Open;
             workspaceSurfaceCommands = new(viewModel,
                 Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>(),
-                allWorkWindow, sessionsWindow);
+                sessionsWindow);
             workspaceSurfaceCommands.Bind();
             workspaceSurfaceCommands.BindManagement(settingsWindow, customizations, evidenceWindow);
             BindPickerOpeners(viewModel);
@@ -632,8 +622,6 @@ public sealed partial class App : Avalonia.Application
         sharedSkillSources = null;
         workspaceSurfaceCommands?.Dispose();
         workspaceSurfaceCommands = null;
-        allWorkWindow?.Dispose();
-        allWorkWindow = null;
         sessionRouting?.Dispose();
         sessionRouting = null;
         sessionsWindow?.Dispose();

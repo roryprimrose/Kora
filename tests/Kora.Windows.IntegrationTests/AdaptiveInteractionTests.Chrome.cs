@@ -86,7 +86,7 @@ public sealed partial class AdaptiveInteractionTests
             f.Native.Main.CommandText = "Unsent resized input";
             var saved = new MemoryPlacement();
             var area = new PixelRect(0, 0, 1920, 1080);
-            var window = new ResponseWindow(f.Native.Main, null, null, () => area, saved);
+            var window = new ResponseWindow(f.Native.Main, null, null, _ => (area, 1), saved);
             try
             {
                 window.ShowResponse();
@@ -187,7 +187,7 @@ public sealed partial class AdaptiveInteractionTests
                 await window.PlacementOperation;
             }
 
-            var restored = new ResponseWindow(f.Native.Main, null, null, () => area, saved);
+            var restored = new ResponseWindow(f.Native.Main, null, null, _ => (area, 1), saved);
             try
             {
                 restored.ShowResponse();
@@ -319,6 +319,95 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
+    public async Task Mode_switch_restores_each_monitors_placement_before_native_scaling_catches_up_and_rehomes_a_removed_display()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            f.Native.Main.CommandText = "Unsent multi-display input";
+            var left = new PixelRect(-1920, -100, 1920, 1440);
+            var right = new PixelRect(0, 0, 2560, 1440);
+            var leftConnected = true;
+            var saved = new MemoryPlacement
+            {
+                Value = new(new(-1700, 20, 560, 650, 1.5), new(200, 100, 1120, 820, 1), false),
+            };
+            var window = new ResponseWindow(f.Native.Main, null, null,
+                point => leftConnected && left.Contains(point) ? (left, 1.5) : (right, 1), saved);
+            try
+            {
+                window.ShowResponse();
+                await window.PlacementOperation;
+                window.Position.Should().Be(new PixelPoint(-1700, 20));
+                window.SetRenderScaling(1.5);
+                window.ShowSessions(true, activate: false);
+                window.Position.Should().Be(new PixelPoint(200, 100));
+                window.Width.Should().Be(1120);
+                window.SetRenderScaling(1);
+                window.Position = new(400, 200);
+
+                window.ShowSessions(false, activate: false);
+
+                window.Position.Should().Be(new PixelPoint(-1700, 20));
+                window.Width.Should().Be(560);
+                window.Height.Should().Be(650);
+                window.SetRenderScaling(1.5);
+                window.Position.Should().Be(new PixelPoint(-1700, 20));
+                CompactResponseWorkingAreaTests.AssertCompactFrameFillsViewport(window);
+                window.ShowSessions(true, activate: false);
+                window.Position.Should().Be(new PixelPoint(400, 200));
+                window.SetRenderScaling(1);
+                leftConnected = false;
+
+                window.ShowSessions(false, activate: false);
+
+                window.Position.Should().Be(new PixelPoint(0, 20));
+                right.Contains(new PixelRect(window.Position, new PixelSize(560, 650))).Should().BeTrue();
+                window.HideResponse();
+                await window.PlacementOperation;
+                saved.Value!.Compact!.X.Should().Be(0);
+                saved.Value.Expanded!.X.Should().Be(400);
+                f.Native.Main.CommandText.Should().Be("Unsent multi-display input");
+                f.Native.Voice.StartCalls.Should().Be(0);
+                f.Admission.Calls.Should().Be(0);
+            }
+            finally
+            {
+                window.Close();
+                await window.PlacementOperation;
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Mode_switch_preserves_observed_placement_even_without_a_loaded_preference()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var window = new ResponseWindow(f.Native.Main, null, null,
+                _ => (new PixelRect(-1920, 0, 3840, 1440), 1));
+            try
+            {
+                window.ShowResponse();
+                window.Position = new(-1700, 40);
+                window.ShowSessions(true, activate: false);
+                window.Position = new(100, 80);
+
+                window.ShowSessions(false, activate: false);
+
+                window.Position.Should().Be(new PixelPoint(-1700, 40));
+                window.ShowSessions(true, activate: false);
+                window.Position.Should().Be(new PixelPoint(100, 80));
+                f.Admission.Calls.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task Placement_readback_preserves_separate_mode_bounds_and_normal_restore_rectangle()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -329,7 +418,7 @@ public sealed partial class AdaptiveInteractionTests
             {
                 Value = new(new(30, 40, 500, 600, 1), new(100, 50, 1280, 820, 1), false),
             };
-            var window = new ResponseWindow(f.Native.Main, null, null, () => new PixelRect(0, 0, 1920, 1080), saved);
+            var window = new ResponseWindow(f.Native.Main, null, null, _ => (new PixelRect(0, 0, 1920, 1080), 1), saved);
             try
             {
                 window.ShowResponse();
@@ -375,7 +464,7 @@ public sealed partial class AdaptiveInteractionTests
             {
                 Value = new(new(-250, 800, 860, 720, scale), null, false),
             };
-            var window = new ResponseWindow(f.Native.Main, null, null, () => area, saved);
+            var window = new ResponseWindow(f.Native.Main, null, null, _ => (area, scale), saved);
             try
             {
                 window.SetRenderScaling(scale);
@@ -391,7 +480,8 @@ public sealed partial class AdaptiveInteractionTests
                 window.Height = 650;
                 AssertCompactGeometry();
 
-                window.SetRenderScaling(2);
+                scale = 2;
+                window.SetRenderScaling(scale);
                 window.Height.Should().Be(600);
                 window.Position.Should().Be(new PixelPoint(-1680, -200));
                 AssertCompactGeometry();
@@ -459,7 +549,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Initialize();
             using var preferences = new DelayedPlacement();
             var window = new ResponseWindow(f.Native.Main, null, null,
-                () => new PixelRect(0, 0, 1920, 1080), preferences);
+                _ => (new PixelRect(0, 0, 1920, 1080), 1), preferences);
             try
             {
                 window.ShowResponse();

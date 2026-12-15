@@ -49,6 +49,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.SpeechInputResourceChoices.Select(choice => choice.Label)
             .Should().Equal("Let Windows manage resources", "Use the processor (CPU)");
         fixture.ViewModel.SelectedSpeechInputProfile = SpeechInputProfileCatalogue.NativeWakeProfile;
+        fixture.ViewModel.SelectedSpeechInputResource = SpeechInputResource.WindowsManaged;
         using (var monitor = fixture.ViewModel.Monitor())
         {
             fixture.ViewModel.SelectedSpeechInputResourceChoice = fixture.ViewModel.SpeechInputResourceChoices[1];
@@ -539,6 +540,32 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task ManualInputIntentNeverBecomesAutomaticListeningWhenReadinessIsEnabled()
+    {
+        var stage = new HandsFreeStage { SupportedNames = ["Kora"] };
+        HandsFreeVoiceRecognitionService? decorated = null;
+        var fixture = new Fixture(enableSpeechInput: true, voiceDecorator: native =>
+            decorated = new(native, stage, NullLogger<HandsFreeVoiceRecognitionService>.Instance));
+        await using var voice = decorated!;
+        await using var configuration = fixture.InputConfiguration!;
+        fixture.VoiceConsent.Consent = true;
+        fixture.Voice.Microphones = [new("manual-test-mic", "Headset")];
+        fixture.Voice.DefaultMicrophoneId = "manual-test-mic";
+        fixture.ViewModel.BindVoiceOwnershipGate(static () => true);
+        await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
+
+        fixture.ViewModel.ResponseTitle.Should().Be("Automatic listening is off.");
+        fixture.ViewModel.IsWakeWordOn.Should().BeFalse();
+        fixture.ViewModel.IsPushToTalkVisible.Should().BeTrue();
+        fixture.InputPreferences.Value.Should().BeNull("readiness must not write a wake profile");
+        stage.OpenCount.Should().Be(0);
+        fixture.Voice.StartCalls.Should().Be(0);
+        fixture.ViewModel.Dispose();
+    }
+
+    [Fact]
     public async Task Unqualified_adapter_keeps_existing_fallback_truthful_and_does_not_open_audio()
     {
         var stage = new HandsFreeStage { IsAvailable = false };
@@ -547,8 +574,11 @@ public sealed partial class MainViewModelTests
         await using var voice = decorated!;
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
-        fixture.ViewModel.ListeningStatus.Should().Contain("Push-to-talk ready");
-        fixture.ViewModel.TrayInputStatus.Should().Contain("wake word off");
+        fixture.ViewModel.ResponseTitle.Should().Be("Automatic listening is unavailable.");
+        fixture.ViewModel.ListeningStatus.Should().Contain("automatic-listening setup");
+        fixture.ViewModel.IsPushToTalkVisible.Should().BeTrue();
+        fixture.InputPreferences.Value.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
+        fixture.ViewModel.CanPushToTalk.Should().BeTrue();
         fixture.ViewModel.BindVoiceOwnershipGate(static () => true);
         stage.OpenCount.Should().Be(0);
         fixture.ViewModel.Dispose();
@@ -558,13 +588,18 @@ public sealed partial class MainViewModelTests
         Action<HandsFreeVoiceRecognitionService> created, bool enableProfile = true,
         DetailPresentationConfigurationService? detailPresentationConfiguration = null)
     {
+        if (stage is HandsFreeStage fixtureStage)
+        {
+            fixtureStage.SupportedNames = [SpeechInputProfileCatalogue.WakeName, .. fixtureStage.SupportedNames];
+        }
         var fixture = new Fixture(enableSpeechInput: enableProfile, voiceDecorator: native =>
         {
             var voice = new HandsFreeVoiceRecognitionService(native, stage,
                 NullLogger<HandsFreeVoiceRecognitionService>.Instance);
             created(voice);
             return voice;
-        }, detailPresentationConfiguration: detailPresentationConfiguration);
+        }, detailPresentationConfiguration: detailPresentationConfiguration,
+            initialSpeechInput: enableProfile ? SpeechInputProfileCatalogue.NativeWakeSelection : null);
         fixture.VoiceConsent.Consent = true;
         fixture.Voice.Microphones = [new MicrophoneDevice("mic", "Headset")];
         fixture.Voice.DefaultMicrophoneId = "mic";
@@ -577,9 +612,11 @@ public sealed partial class MainViewModelTests
         public bool SupportsSpeechInterruption(string assistantName, SpeechInputSelection selection) => InterruptionAvailable;
         public Task<IHandsFreeAudioSession> OpenSpeechInterruptionAsync(HandsFreeAudioBinding binding, CancellationToken cancellationToken) =>
             OpenAsync(binding, cancellationToken);
-        public IReadOnlyList<string> SupportedNames { get; init; } = [];
+        public IReadOnlyList<string> SupportedNames { get; set; } = [];
+        internal Func<bool>? Verified { get; init; }
         public bool SupportsProfile(string assistantName, SpeechInputSelection selection) =>
-            SupportedNames.Contains(assistantName, StringComparer.Ordinal) && selection == SpeechInputProfileCatalogue.NativeWakeSelection;
+            (Verified?.Invoke() ?? true) && SupportedNames.Contains(assistantName, StringComparer.Ordinal)
+                && selection == SpeechInputProfileCatalogue.NativeWakeSelection;
         public Task<IAsyncDisposable> PrepareProfileAsync(string assistantName, SpeechInputSelection selection, CancellationToken cancellationToken) =>
             Task.FromResult<IAsyncDisposable>(new PreparedProfile());
         private sealed class PreparedProfile : IAsyncDisposable
@@ -587,14 +624,19 @@ public sealed partial class MainViewModelTests
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
         private readonly Channel<HandsFreeSession> openings = Channel.CreateUnbounded<HandsFreeSession>();
-        public bool IsAvailable { get; init; } = true;
+        internal TaskCompletionSource? OpeningGate { get; init; }
+        internal TaskCompletionSource OpeningStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly bool available = true;
+        public bool IsAvailable { get => available && (Verified?.Invoke() ?? true); init => available = value; }
         public int OpenCount { get; private set; }
-        public Task<IHandsFreeAudioSession> OpenAsync(HandsFreeAudioBinding binding, CancellationToken cancellationToken)
+        public async Task<IHandsFreeAudioSession> OpenAsync(HandsFreeAudioBinding binding, CancellationToken cancellationToken)
         {
             OpenCount++;
             var opened = new HandsFreeSession(binding);
             openings.Writer.TryWrite(opened).Should().BeTrue();
-            return Task.FromResult<IHandsFreeAudioSession>(opened);
+            OpeningStarted.TrySetResult();
+            if (OpeningGate is { } pending) { await pending.Task.WaitAsync(TestContext.Current.CancellationToken); }
+            return opened;
         }
         public async Task<HandsFreeSession> NextAsync() => await openings.Reader.ReadAsync(TestContext.Current.CancellationToken);
     }

@@ -63,11 +63,45 @@ internal sealed class EvidenceWindowController(
         main.PrivacyClosureRequested += OnPrivacyClosure;
         main.EvidenceTracePreparationRequested += PrepareTraceAsync;
         main.EvidenceVoiceRequested += PrepareEvidenceVoiceAsync;
+        main.DiagnosticsRequested += OpenDiagnosticsAsync;
     }
 
     internal void Open()
     {
         if (Open(static () => true) is { } failure) { ReportOpenFailure(failure); }
+    }
+
+    private async Task<bool> OpenDiagnosticsAsync(DiagnosticNavigationRequest request)
+    {
+        if (!request.IsCurrent) { return false; }
+        if (getWorkbench is null || presentWorkbench is null)
+        {
+            ReportOpenFailure("Diagnostics is not available in this app view. No related records were read.",
+                request.Issue, offerRecovery: false);
+            return false;
+        }
+        var failure = Open(() => request.IsCurrent);
+        if (failure is not null)
+        {
+            ReportOpenFailure(failure, request.Issue, request.OfferRecovery);
+            return false;
+        }
+        if (!request.IsCurrent || view is not { DataContext: EvidenceViewModel model } target)
+        { return false; }
+        if (request.Issue is not { } issue) { return true; }
+        var revision = windowRevision;
+        var control = workspaceAccess.ControlRevision;
+        var native = target.CapturePresentation();
+        bool Current() => !disposed && issue.IsCurrent && native() && revision == windowRevision
+            && control == workspaceAccess.ControlRevision && access.CanInspect && main.CanRevealPrivatePresentation
+            && ReferenceEquals(view, target) && target.IsBoundTo(model);
+        await model.ReadIssueAsync(issue, Current, request.Token);
+        if (request.Token.IsCancellationRequested || !Current())
+        {
+            model.RetirePresentation();
+            return false;
+        }
+        return true;
     }
 
     internal PickerOpenerTarget? CaptureExportPicker()
@@ -104,7 +138,7 @@ internal sealed class EvidenceWindowController(
         OpenFailureFeedback = null;
         if (disposed || !access.CanInspect || !admitted())
         {
-            return "Diagnostics can't open right now. Make sure your PC is unlocked and you're not in a call, then try again.";
+            return "Diagnostics needs access to the current unlocked app. No records were read.";
         }
         if (view is null)
         {
@@ -151,7 +185,7 @@ internal sealed class EvidenceWindowController(
                 OpenFailureFeedback = feedback;
                 return $"Diagnostics can't open because {AssistantNameDisplay.Current.Name} could not read Reading text size. Check that setting before opening Diagnostics again.";
             }
-            if (!admitted()) { CloseView(); return "Diagnostics stopped opening because something changed. Try again."; }
+            if (!admitted()) { CloseView(); return "Diagnostics did not open because the request or app access changed. No records were read."; }
             viewOwner.Closed += OnOwnerClosed;
             windowRevision++;
             if (presentWorkbench is not null) { presentWorkbench(view); }
@@ -160,12 +194,14 @@ internal sealed class EvidenceWindowController(
         else if (presentWorkbench is not null) { presentWorkbench(view); }
         if (view is not { } target || viewOwner is null || disposed || !admitted())
         {
-            return "Diagnostics stopped opening because something changed. Try again.";
+            return "Diagnostics did not open because the request or app access changed. No records were read.";
         }
         viewOwner.Activate();
         viewOwner.UpdateLayout();
+        target.RefreshPresentation();
         if (!target.IsNativePresented)
-        { return "Diagnostics couldn't be shown. Try opening it again."; }
+        { return "Diagnostics couldn't be shown in this window. No records were read."; }
+        if (target.DataContext is EvidenceViewModel presented) { presented.RefreshPresentationAdmission(); }
         return null;
     }
 
@@ -220,9 +256,15 @@ internal sealed class EvidenceWindowController(
             () => Presented() && filters == model.FilterRevision && ReferenceEquals(page, model.ResultText));
     }
 
-    private void ReportOpenFailure(string detail)
+    private void ReportOpenFailure(string detail, DiagnosticIssueContext? issue = null, bool offerRecovery = true)
     {
         var feedback = OpenFailureFeedback;
+        if (feedback is null && offerRecovery && !disposed && access.CanInspect && main.CanRevealPrivatePresentation
+            && (issue?.IsCurrent ?? true))
+        {
+            feedback = new([ResponseAction.Diagnostics(issue)],
+                () => !disposed && access.CanInspect && main.CanRevealPrivatePresentation && (issue?.IsCurrent ?? true));
+        }
         main.ReportHostInteractionFailure("Diagnostics", detail, feedback?.Actions,
             feedback is null ? null : () => feedback.IsCurrent);
     }
@@ -313,6 +355,7 @@ internal sealed class EvidenceWindowController(
         main.PrivacyClosureRequested -= OnPrivacyClosure;
         main.EvidenceTracePreparationRequested -= PrepareTraceAsync;
         main.EvidenceVoiceRequested -= PrepareEvidenceVoiceAsync;
+        main.DiagnosticsRequested -= OpenDiagnosticsAsync;
         CloseView();
     }
 }

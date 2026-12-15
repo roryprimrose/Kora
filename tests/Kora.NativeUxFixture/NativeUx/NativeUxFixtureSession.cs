@@ -60,7 +60,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
     private readonly Func<IAppearancePreferences, IAppearancePreferences>? appearancePreferencesFactory;
 
     internal NativeUxFixtureSession(string scratchParent, bool silentCaption = false, bool listOverflow = false,
-        bool exactGrants = false, bool allWork = false, bool bufferedEvidence = false,
+        bool exactGrants = false, bool bufferedEvidence = false,
         ISqliteTransactionCheckpoint? evidenceCheckpoint = null,
         IHostInteractionTransactionCheckpoint? interactionCheckpoint = null, bool syntheticVoice = false,
         TimeProvider? timeProvider = null,
@@ -73,9 +73,9 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         SelectEvidenceDelivery(ref bufferedEvidence);
         CapturePhaseObserver();
         using var ownedStorage = BeginPhase(NativeFixturePhase.OwnedStorage);
-        if ((silentCaption ? 1 : 0) + (listOverflow ? 1 : 0) + (exactGrants ? 1 : 0) + (allWork ? 1 : 0) + (syntheticVoice ? 1 : 0) > 1)
+        if ((silentCaption ? 1 : 0) + (listOverflow ? 1 : 0) + (exactGrants ? 1 : 0) + (syntheticVoice ? 1 : 0) > 1)
         {
-            throw new ArgumentException("Synthetic caption, list-overflow, exact-grants, all-work and voice fixture modes are separate.");
+            throw new ArgumentException("Synthetic caption, list-overflow, exact-grants and voice fixture modes are separate.");
         }
         if (!NativeUxFixtureHost.IsLocalScratchParent(scratchParent))
         {
@@ -87,7 +87,6 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         SilentSpeech = silentCaption ? new SilentCaptionSpeech() : null;
         ListOverflow = listOverflow;
         ExactGrants = exactGrants;
-        AllWork = allWork;
         if (Directory.Exists(LocalRoot) || File.Exists(LocalRoot))
         {
             throw new IOException("The fresh native UX scratch path already exists.");
@@ -358,7 +357,6 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         initialized = true;
         if (ListOverflow) { await InitializeListOverflowAsync(); }
         if (ExactGrants) { await InitializeExactGrantsAsync(); }
-        if (AllWork) { await InitializeAllWorkAsync(); }
         startup.Complete(HostOperationOutcome.Completed);
     }
 

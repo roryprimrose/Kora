@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Media;
 using System.ComponentModel;
 
 using Kora.Application.Hosting;
@@ -186,7 +189,9 @@ public sealed class FeedbackActionsView : WrapPanel, IDisposable
         {
             Children.Add(new TextBlock
             {
-                Text = "Settings links cannot open because this view is not connected to its host. No safe opening is available here.",
+                Text = Feedback?.Actions.Any(action => action.Kind == ResponseActionKind.OpenDiagnostics) == true
+                    ? "The diagnostic link cannot open because this view is not connected to its host. No safe opening is available here."
+                    : "Settings links cannot open because this view is not connected to its host. No safe opening is available here.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
             return;
@@ -202,7 +207,15 @@ public sealed class FeedbackActionsView : WrapPanel, IDisposable
         renderedFeedback = feedback;
         if (feedback is null) { return; }
         var failureBinding = ReportFailure;
-        Action<Exception> reportFailure = failureBinding ?? (_ => model.ShowSettingsFeedbackFailure());
+        Action<Exception> reportFailure = failureBinding ?? (_ =>
+        {
+            if (feedback.Actions.Any(action => action.Kind == ResponseActionKind.OpenDiagnostics))
+            {
+                model.ReportHostInteractionFailure("Diagnostics",
+                    "Diagnostics could not be opened from this link. No related records were confirmed. You can keep typing.");
+            }
+            else { model.ShowSettingsFeedbackFailure(); }
+        });
         var revision = bindingRevision;
         var window = TopLevel.GetTopLevel(this) as Window;
         if (window is null) { ShowFailure(); return; }
@@ -213,7 +226,18 @@ public sealed class FeedbackActionsView : WrapPanel, IDisposable
         lifetime.ActivationChanged += OnActivationChanged;
         foreach (var action in feedback.Actions)
         {
-            var link = new HyperlinkButton { Content = action.Label, Margin = new(0, 0, 8, 0), Padding = new(0) };
+            var link = new HyperlinkButton
+            {
+                Content = new TextBlock { Text = action.Label, TextWrapping = TextWrapping.Wrap },
+                Margin = new(0, 0, 8, 0),
+                Padding = new(0),
+                BorderThickness = new(0),
+                MinHeight = 0,
+                MinWidth = 0,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Top,
+            };
+            link.Bind(TemplatedControl.FontSizeProperty, this.GetObservable(TextElement.FontSizeProperty));
             bool Current() => attached && bindingRevision == revision && ReferenceEquals(Model, model)
                 && ReferenceEquals(renderedFeedback, feedback) && ReferenceEquals(Feedback, direct)
                 && ReferenceEquals(Entry, entry) && ReferenceEquals(FeedbackFactory, factory)
@@ -296,7 +320,9 @@ public sealed class FeedbackActionsView : WrapPanel, IDisposable
         Children.Clear();
         Children.Add(new TextBlock
         {
-            Text = "Settings could not be opened. Use a link from the current visible message after its review and app access are available.",
+            Text = (renderedFeedback ?? Feedback)?.Actions.Any(action => action.Kind == ResponseActionKind.OpenDiagnostics) == true
+                ? "Diagnostics could not be opened from this link. No related records were confirmed."
+                : "Settings could not be opened. Use a link from the current visible message after its review and app access are available.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
     }

@@ -33,37 +33,40 @@ public sealed partial class MainViewModelTests
     [Fact]
     public async Task PhaseB_displayed_startup_failure_follows_rename_and_clears_after_a_successful_check()
     {
-        var wake = CreateWakeWordFixture();
+        var wake = CreateWakeWordFixture(Kora.Core.Voice.SpeechInputProfileCatalogue.NativeWakeSelection);
         await using var configuration = wake.Fixture.InputConfiguration!;
         await using var voice = wake.Voice();
         var model = wake.Fixture.ViewModel;
-        await model.InitializeAsync();
-        BindWakeWordSettings(model);
-        await model.TurnWakeWordOnCommand.ExecuteAsync();
         wake.Data.Store.State = new(false, false, SpeechComponentOwnership.Missing, "missing");
-        model.StartWakeWordStartupCheck();
+        await model.InitializeAsync();
         await model.WakeWordStartupCheck;
+        BindWakeWordSettings(model);
+        model.IsWakeWordOn.Should().BeTrue("the failed startup retains saved intent, not capture authority");
         model.HasWakeWordFailure.Should().BeTrue();
         var changed = new List<string?>();
         model.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
 
         await model.SetAssistantNameAsync("Nova");
 
-        model.WakeWordStatus.Should().StartWith("Nova couldn't").And.Contain("saying \"Kora\"");
+        model.WakeWordStatus.Should().Contain("currently supports only Kora").And.Contain("Your name has not been changed.");
+        model.WakeWordStartupFailure.Should().StartWith("Nova couldn't").And.Contain("saying \"Kora\"");
         model.HasWakeWordFailure.Should().BeTrue();
         changed.Should().Contain(nameof(MainViewModel.WakeWordStatus));
 
         await model.SetAssistantNameAsync("Kora");
+        model.WakeWordStatus.Should().Be(model.WakeWordStartupFailure).And.StartWith("Kora couldn't");
         wake.Data.Store.State = new(true, true, SpeechComponentOwnership.Managed, "verified")
         { ExactBytes = 72, Inventory = "Exact fixture inventory." };
-        model.StartWakeWordStartupCheck();
-        await model.WakeWordStartupCheck;
+        await model.TurnWakeWordOffCommand.ExecuteAsync();
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
 
         model.HasWakeWordFailure.Should().BeFalse();
-        model.WakeWordStatus.Should().Be("On.");
+        model.IsWakeWordOn.Should().BeTrue();
+        model.WakeWordStatus.Should().Contain("Allow listening on this device");
+        model.HasVoiceConsent.Should().BeFalse();
         await model.TurnWakeWordOffCommand.ExecuteAsync();
-        model.WakeWordStatus.Should().Be("Off.");
-        wake.Data.Store.Prepares.Should().Be(1);
+        model.WakeWordStatus.Should().StartWith("Off.");
+        wake.Data.Store.Prepares.Should().Be(0);
         wake.Fixture.Voice.StartCalls.Should().Be(0);
         model.Dispose();
     }

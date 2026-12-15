@@ -573,8 +573,10 @@ confirmation step is removed, and only for this native route.
   **Use app defaults for this session** clears all four fields.
 - **Scope.** Session only. The picker never writes app defaults, never creates a
   request-only choice and never changes `settings.providers.default-mode`.
-  Expanding a seeded session's processing requires the inline exact model/history
-  review below; unknown mode and independent host restrictions remain blocked.
+  A deliberate online row activation or detail-view **Apply** also supplies this
+  exact chat's eligible USER-history processing decision, without a second
+  confirmation ([decision](Decision_Register.md#native-model-selection-confirms-this-chats-online-processing---2026-12-13)).
+  Unknown mode and independent host restrictions remain blocked.
 - **Timing.** Admitted or running turns keep their captured profile; the pick
   affects the next admission. The chip shows the saved policy for the next turn,
   and each response keeps its own provenance.
@@ -704,10 +706,12 @@ turn admission already refused hosted dispatch.
   reports an online effective service as the typed `OnDeviceOnly` reason, ahead
   of that service's own state. The picker, chip, "Which model is this session
   using?", the pick rules, the MS3 phrases and the MS5 session tools all use it.
-- **Picker.** Online groups stay listed. A deliberate available online choice may
-  open an inline service/model/options/history review that authorizes this exact
-  session to use online models with eligible earlier USER messages. Use and
-  Cancel are separate actions; selection sends nothing. Unknown mode or an
+- **Picker.** Online groups stay listed with their service identity and **Online**
+  label. Deliberate row activation or detail-view **Apply** authorizes this exact
+  session to use the chosen online model with eligible earlier USER messages,
+  including messages previously processed locally, without another prompt.
+  Local/unknown-source ASSISTANT answers and protected sources stay excluded;
+  selection sends nothing. Unknown mode or an
   independent host restriction keeps rows disabled with the reason. Pins still work because pins select nothing. An
   online group's status names that service's own problem first, such as a
   missing sign-in, then the session's restriction, so its advice is never circular
@@ -717,7 +721,7 @@ turn admission already refused hosted dispatch.
   (such as Copilot advisories or a Claude retirement date; a Copilot "planned
   deprecation date" sentence is shown as "Retiring on" and a local long date) and any unavailable
   reason, so screen readers hear what the row shows.
-- **Voice and typed.** Explicit online picks use the same processing review and
+- **Voice and typed.** Explicit online picks keep the processing review and
   history disclosure, with original-channel readback and separate confirmation.
   Unknown mode, independent policy and protected-call restrictions cannot be
   bypassed by confirming through another channel. Resetting app defaults remains
@@ -726,7 +730,7 @@ turn admission already refused hosted dispatch.
   re-observes the mode before and inside the audited commit, so a session that
   became on-device only after the readback keeps its model. Clearing overrides
   is never blocked.
-- **Recovery.** Choose an on-device model, or review an available online model
+- **Recovery.** Choose an on-device model, or choose an available online model
   within this same session. No new session or global mode change is required.
 - **Persistence.** The private profile's schema-3 wrapper stores desired choices
   and `SessionHostedProcessingAuthorization` together under one audited revision.

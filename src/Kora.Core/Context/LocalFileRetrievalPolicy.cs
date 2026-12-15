@@ -61,9 +61,16 @@ public static class LocalFileRetrievalPolicy
 
     // Oversized source words are skipped whole, never indexed as a matching prefix/suffix.
     internal static IEnumerable<string> Tokens(string text, CancellationToken token)
+        => TokenSpans(text, token).Select(word => word.Value);
+
+    internal readonly record struct LexicalToken(string Value, int Start, int Length);
+
+    internal static IEnumerable<LexicalToken> TokenSpans(string text, CancellationToken token)
     {
         var word = new StringBuilder(MaximumTermCharacters);
         var oversize = false;
+        var offset = 0;
+        var start = 0;
         foreach (var rune in text.EnumerateRunes())
         {
             token.ThrowIfCancellationRequested();
@@ -73,19 +80,23 @@ public static class LocalFileRetrievalPolicy
                     or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark);
             if (continuation)
             {
+                if (word.Length == 0 && !oversize) { start = offset; }
                 if (!oversize && word.Length + rune.Utf16SequenceLength <= MaximumTermCharacters) { word.Append(rune); }
                 else { oversize = true; }
             }
             else if (word.Length != 0 || oversize)
             {
-                yield return oversize ? string.Empty : word.ToString().Normalize(NormalizationForm.FormC).ToUpperInvariant();
+                yield return new(oversize ? string.Empty : word.ToString().Normalize(NormalizationForm.FormC).ToUpperInvariant(),
+                    start, offset - start);
                 word.Clear();
                 oversize = false;
             }
+            offset += rune.Utf16SequenceLength;
         }
         if (word.Length != 0 || oversize)
         {
-            yield return oversize ? string.Empty : word.ToString().Normalize(NormalizationForm.FormC).ToUpperInvariant();
+            yield return new(oversize ? string.Empty : word.ToString().Normalize(NormalizationForm.FormC).ToUpperInvariant(),
+                start, offset - start);
         }
     }
 }

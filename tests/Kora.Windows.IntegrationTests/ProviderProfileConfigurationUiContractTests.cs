@@ -50,8 +50,6 @@ public sealed class ProviderProfileConfigurationUiContractTests
         foreach (var (command, enabled) in new[]
         {
             ("RefreshProviderProfileCommand", "CanChangeProviderProfile"),
-            ("ResetProviderServiceCommand", "CanChangeProviderProfile"),
-            ("ResetProviderProfileCommand", "CanChangeProviderProfile"),
         })
         {
             var matches = controls.Where(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal)).ToArray();
@@ -66,6 +64,11 @@ public sealed class ProviderProfileConfigurationUiContractTests
                 refresh.Ancestors().Single(control => control.Name.LocalName is "SettingActionsButton")
                     .Attribute("SettingName")!.Value.Should().Be("Default service and model");
             }
+            controls.SelectMany(control => control.Attributes()).Should().NotContain(attribute =>
+                string.Equals(attribute.Value, "{Binding ResetProviderModeCommand}", StringComparison.Ordinal)
+                    || string.Equals(attribute.Value, "{Binding ResetProviderServiceCommand}", StringComparison.Ordinal)
+                    || string.Equals(attribute.Value, "{Binding ResetProviderProfileCommand}", StringComparison.Ordinal)
+                    || string.Equals(attribute.Value, "{Binding ResetPinnedModelsCommand}", StringComparison.Ordinal));
         }
         controls.Any(control => string.Equals(control.Attribute("Text")?.Value, "{Binding ProviderProfileConfigurationStatus}", StringComparison.Ordinal)).Should().BeTrue();
         foreach (var (action, click, status) in new[]

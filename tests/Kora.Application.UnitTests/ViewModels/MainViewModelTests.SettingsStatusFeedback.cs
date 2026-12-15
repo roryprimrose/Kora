@@ -357,25 +357,24 @@ public sealed partial class MainViewModelTests
     [InlineData("native")]
     public async Task Wake_word_startup_failure_feedback_is_inert_and_retires_after_an_explicit_setting_change(string loss)
     {
-        var wake = CreateWakeWordFixture();
+        var wake = CreateWakeWordFixture(Kora.Core.Voice.SpeechInputProfileCatalogue.NativeWakeSelection);
         var f = wake.Fixture;
         await using var configuration = f.InputConfiguration!;
         await using var voice = wake.Voice();
         await using var main = f.ViewModel;
-        await main.InitializeAsync();
-        BindWakeWordSettings(main);
-        main.WakeWordStatusFeedback.Should().BeNull();
-        await main.TurnWakeWordOnCommand.ExecuteAsync();
         main.WakeWordStatusFeedback.Should().BeNull();
         wake.Data.Store.State = new(false, false, SpeechComponentOwnership.Missing, "missing");
-        main.StartWakeWordStartupCheck();
+        await main.InitializeAsync();
         await main.WakeWordStartupCheck;
+        BindWakeWordSettings(main);
+        main.IsWakeWordOn.Should().BeTrue("failed verification retains the saved choice, not capture authority");
+        main.HasWakeWordFailure.Should().BeTrue();
         var presenter = new SettingsNavigationFake();
         main.BindSettingsSectionNavigation(presenter);
         var inspections = wake.Data.Store.Inspections;
         var prepares = wake.Data.Store.Prepares;
         var feedback = ReadInertStatusFeedback(f, () => main.WakeWordStatusFeedback,
-            "Open wake-word settings", "settings.speech-audio.input.wake-word");
+            "Open automatic listening settings", "settings.speech-audio.input.automatic-listening");
         wake.Data.Store.Inspections.Should().Be(inspections);
         wake.Data.Store.Prepares.Should().Be(prepares);
         if (loss is "recovered")
@@ -387,7 +386,7 @@ public sealed partial class MainViewModelTests
         await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => feedback.ExecuteAsync(main, feedback.Actions.Single(), () => loss is not "native"));
 
-        presenter.Filters.Should().Equal(loss is "current" ? ["settings.speech-audio.input.wake-word"] : Array.Empty<string>());
+        presenter.Filters.Should().Equal(loss is "current" ? ["settings.speech-audio.input.automatic-listening"] : Array.Empty<string>());
         f.Voice.StartCalls.Should().Be(0);
     }
 

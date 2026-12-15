@@ -11,6 +11,85 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("current", 1)]
+    [InlineData("source", 0)]
+    [InlineData("native", 0)]
+    [InlineData("copy", 0)]
+    [InlineData("voice", 0)]
+    [InlineData("closed", 0)]
+    [InlineData("replaced", 0)]
+    public async Task Diagnostic_links_require_the_exact_current_native_frame_without_granting_other_effects(string loss, int opens)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var current = true;
+        var issue = CreateDiagnosticIssue(() => current);
+        var action = ResponseAction.Diagnostics(issue);
+        main.ReportHostInteractionFailure("Diagnostics", "The view did not open.", [action], () => issue.IsCurrent);
+        var feedback = main.ResponseFeedback!;
+        var calls = 0;
+        main.DiagnosticsRequested += request =>
+        {
+            request.Issue.Should().BeSameAs(issue);
+            request.IsCurrent.Should().BeTrue();
+            calls++;
+            return Task.FromResult(true);
+        };
+        if (loss is "source") { current = false; }
+        if (loss is "closed") { f.Session.IsUnlocked = false; }
+        if (loss is "replaced") { main.ReportHostInteractionFailure("A different issue.", []); }
+        await HostRequestRunner.RunAsync(loss is "voice" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi,
+            () => feedback.ExecuteAsync(main, loss is "copy" ? action with { } : action,
+                () => loss is not "native", TestContext.Current.CancellationToken));
+        calls.Should().Be(opens);
+        f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Replaced_opening_failure_keeps_original_issue_and_never_retains_its_executable_link()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var issue = CreateDiagnosticIssue(static () => true);
+        var calls = 0;
+        main.DiagnosticsRequested += request =>
+        {
+            request.Issue.Should().BeSameAs(issue);
+            calls++;
+            main.ReportHostInteractionFailure("Diagnostics", "The view did not open.",
+                [ResponseAction.Diagnostics(request.Issue)], () => issue.IsCurrent);
+            return Task.FromResult(false);
+        };
+        main.ReportHostInteractionFailure("Original issue", "Automatic listening was not confirmed.",
+            [ResponseAction.Diagnostics(issue)], () => issue.IsCurrent);
+        var first = main.ResponseFeedback!;
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+            () => first.ExecuteAsync(main, first.Actions.Single()));
+        first.IsCurrent.Should().BeFalse();
+        var recovery = main.ResponseFeedback!;
+        recovery.IsCurrent.Should().BeTrue();
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+            () => recovery.ExecuteAsync(main, recovery.Actions.Single()));
+        calls.Should().Be(2);
+        main.SettingsRequested += (_, _) => main.ReportHostInteractionFailure("Diagnostics", "The view did not open.",
+            [ResponseAction.Diagnostics(issue)]);
+        var reply = await main.RunChatCommandAsync("open settings");
+        main.ResponseActions.Should().ContainSingle().Which.Kind.Should().Be(ResponseActionKind.OpenDiagnostics);
+        reply.Actions.Should().BeEmpty("volatile diagnostic filter context is not a retained Settings link");
+    }
+
+    private static DiagnosticIssueContext CreateDiagnosticIssue(Func<bool> current)
+    {
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        var setup = DiagnosticIssueContext.Scope.Capture()!;
+        using var child = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        return new(setup, DiagnosticIssueContext.Scope.Capture(), preferChoice: true, current);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Feedback_navigation_hands_off_its_native_source_only_after_dispatch_admission(bool current)

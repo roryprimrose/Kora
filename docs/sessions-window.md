@@ -711,34 +711,40 @@ Search returns chronological retained messages, not generated summaries. Enter s
 
 The bounded reader validates original identity, revision and snapshot continuity. Queries use whole lexical words, not executable instructions; results never add model context, resume work or establish execution authority ([reader](../src/Kora.Application/Hosting/SessionWorkspaceService.ConversationSearch.cs)).
 
-## Find a message across conversations
+## Find content across conversations
 
-In **Sessions / Session management**, expand **Search conversation content**.
-Enter ordinary words and choose **Search content** (or Enter). Typing alone
-reads nothing. The existing lexical matching rules search original USER text
-and separately retained ASSISTANT answers, not names, drafts or HOST metadata.
-Results show the observed conversation name, source role and retained text.
-Duplicate names do not choose identity.
+In expanded **Sessions**, choose **Search and filter sessions** and type in
+**Search all conversations**. The list filters automatically after a short pause.
+Search includes all accessible retained Active and Done conversations, not just
+the current list page. It searches saved messages, model answers, commands, and
+Kora's reply titles and text. It does not search conversation names, unsent
+messages, permission decisions or diagnostic records.
 
-Choose a result and press Enter or **Open message**. Kora
-rechecks the original conversation, retained message and sequence snapshot,
-opens its owning conversation at that exact message, and scrolls/focuses the
-matching USER or ASSISTANT text. It never substitutes the current last message.
-The complete original text and existing deliberate Details, reply, read and
-reuse actions remain available under their original permissions; opening a
-match does not execute, speak, copy, submit or resume anything.
+Search matches whole words, ignoring case. Any entered word can match; it is
+not a phrase or partial-word search. Enter up to 32 words, no more than 256
+characters or 512 UTF-8 bytes, with no word longer than 64 characters. Invalid
+text keeps a red border and an explanation until you fix or clear it.
 
-Each page returns at most 25 matches from at most eight bounded source reads.
-**More matches** continues across messages and conversations; an empty
-page can still have Next. This is a bounded observation of retained sources,
-not an atomic global snapshot or semantic ranking. New messages appear only
-after a fresh search. Stale, deleted, expired, renamed or privacy-revoked
-matches cannot open a replacement. No retention clock or stored history changes.
+Select a matching conversation. Kora checks the original saved source, shows
+**Match 1 of N**, and highlights and focuses the first occurrence. Use
+**Next match** and **Previous match**, or F3 and Shift+F3, to move through every
+occurrence in that conversation. The first and last matches disable the
+corresponding direction. A located model answer shows its complete original
+text, rather than treating formatted Markdown positions as original offsets.
+Commands and replies can match even when the conversation has no messages.
 
-**Clear search** or Escape clears the transient query,
-matches and continuation and cancels pending search/navigation. Closing or
-private-ownership loss clears them too. Query text and matches are not saved,
-logged, added to model context or sent to a provider/network.
+Typing does not switch or open a conversation. Selecting another conversation
+keeps each conversation's unsent message separate. **Clear**, **Cancel**, Escape
+in the search box, or collapsing the search clears its temporary query and
+matches, without changing the selected conversation or choosing another one.
+Clear restores your previous Active/All/Done filter. Closing Sessions or losing
+private access clears the search too.
+
+If a saved source changes or disappears, Kora clears stale matches and explains
+how to search again; it never opens a replacement message. If a read fails, that
+is shown as a failed search, not "no matches". Search does not send or speak
+text, resume work, approve questions, change history or renew retention. Query
+text and matches are not saved, logged or added to model context.
 
 ## Search retained assistant answers
 
@@ -778,16 +784,16 @@ a message. An existing choice is kept even if it is unavailable.
 
 The model chip beside the permission chip shows **Service · Model · Effort** for the session's next message, **Choose a model** when a choice is still needed, or **Model unavailable** when an existing choice or service can't be used, with the reason in its tooltip. Choose it to see every AI service with its current models; no manual refresh is needed. Keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Each service shows an **App default** row, and models show cost multipliers, the provider's notices (such as retirement), **App default** and **Current**. A service that can't list models says why, for example that you need to sign in.
 
-Choosing a row changes this session immediately, except when an online choice needs the processing review below. **App default** uses that service's default model from Settings. A model keeps this session's effort and context size when it offers the same options, and otherwise uses its only option or the service's default, such as **Provider default (Medium)**. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this session** clears this session's choices, and the optional **Refresh** rereads the model lists. Apart from the initial missing-choice selection above, Kora never substitutes another model or changes your chosen options.
+Choosing a row changes this session immediately. **App default** uses that service's default model from Settings. A model keeps this session's effort and context size when it offers the same options, and otherwise uses its only option or the service's default, such as **Provider default (Medium)**. Otherwise the detail view opens: choose **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use app defaults for this session** clears this session's choices, and the optional **Refresh** rereads the model lists. Apart from the initial missing-choice selection above, Kora never substitutes another model or changes your chosen options.
 
 Use the pin button on a model to keep it under **Pinned** at the top of its service; the remaining models are under **Other models**, which you can expand or collapse (it stays open while you search). Pins are saved on this computer only, are shared with **Settings > Providers** and the `Pin`/`Unpin` phrases, and never change which model a session uses. A pinned model that a service no longer offers stays under **Pinned** as **Unavailable**, can't be chosen, and can be unpinned. If the saved pins can't be read, the picker says so and offers **Reset pinned models**; nothing else changes ([pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs)).
 
 Screen readers hear each row's model name together with its badges, the provider's notice and, when it can't be chosen, why.
 
 You can switch an existing session from an on-device model to an online model
-without starting another session. When this expands processing beyond the
-session's initial mode, an inline review names the service, model, effort and
-context size. Choose **Use this model in this chat**, or **Cancel**.
+without starting another session. Choosing an online model, or choosing **Apply**
+in its detail view, also allows online processing for this chat without a second
+confirmation. The picker identifies the AI service and model.
 Future sends may include eligible earlier messages you wrote, including messages
 previously processed only on this device. Local-model answers and protected
 sources stay excluded. Changing the model sends nothing, keeps your unsent

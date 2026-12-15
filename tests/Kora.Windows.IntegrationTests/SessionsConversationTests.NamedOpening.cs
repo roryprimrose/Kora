@@ -345,7 +345,6 @@ public sealed partial class SessionsConversationTests
         internal TaskCompletionSource HistoryJoined { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private ResponseWindowController? responses;
         private SessionConversationService? passiveReader;
-        private AllWorkWindowController? all;
         private WorkspaceSurfaceCommandController? commands;
         private EventHandler? openingObservation;
         private readonly AudioControlAdmission replyAdmission;
@@ -403,8 +402,7 @@ public sealed partial class SessionsConversationTests
             Controller.CreateInteraction = (model, owner) =>
                 Window = responses.PrepareSessions(model, owner, Controller.Open);
             Controller.Bind();
-            all = new(Native.Main, Composed.Workspace, Composed.Access, NullLogger<AllWorkViewModel>.Instance, Controller);
-            commands = new(Native.Main, Composed.Access, all, Controller);
+            commands = new(Native.Main, Composed.Access, Controller);
             commands.Bind();
             await Controller.ShowInteractionAsync(true, static () => true);
             await Model.SelectAsync(Model.Sessions.Single(row => row.Authority.SessionId == other.Authority.SessionId));
@@ -454,7 +452,6 @@ public sealed partial class SessionsConversationTests
             if (Window is not null) { Window.LayoutUpdated -= openingObservation; }
             var presented = Window?.SessionView.DataContext as SessionsViewModel;
             commands?.Dispose();
-            all?.Dispose();
             Controller?.Dispose();
             if (Controller is not null && !Controller.NamedConversationOperation.IsCompleted)
             { await Controller.NamedConversationOperation; }

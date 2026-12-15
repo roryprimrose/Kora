@@ -52,6 +52,8 @@ public sealed partial class MainViewModel
             ? "The microphone is off because the selected microphone is unavailable. Choose an available microphone in Settings > Speech & audio."
         : ActiveHandsFreeVoiceStatus is { } handsFreeStatus
             ? handsFreeStatus
+        : AutomaticListeningStatus is { } automaticStatus
+            ? automaticStatus
         : IsListening && voiceRecognition.IsListening
             ? "Push-to-talk capture active"
         : IsVoiceEnabled
@@ -451,6 +453,7 @@ public sealed partial class MainViewModel
 
     private void OnCaptureStateChanged(object? sender, VoiceCaptureStateChangedEventArgs eventArgs)
     {
+        uiDispatcher.Post(() => OnPropertyChanged(nameof(IsPushToTalkVisible)));
         if (sessionRoutingVoiceReply is not null) { return; }
         if (eventArgs.IsListening)
         {
@@ -600,12 +603,18 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanChangePlaybackVolume));
         OnPropertyChanged(nameof(CanChangePlaybackVolumeNative));
         OnPropertyChanged(nameof(IsMicrophoneUnavailable));
+        OnPropertyChanged(nameof(WakeWordStatus));
+        OnPropertyChanged(nameof(WakeWordDescription));
+        OnPropertyChanged(nameof(IsWakeWordAvailable));
+        OnPropertyChanged(nameof(CanChangeWakeWord));
         ToggleListeningCommand.NotifyCanExecuteChanged();
         BeginPushToTalkCommand.NotifyCanExecuteChanged();
     }
 
     private void HoldVoiceInput(string reason, WindowsSessionState? sessionState = null, bool restoreOnUnlock = false)
     {
+        automaticListeningStarting = false;
+        automaticListeningRecovery = null;
         Interlocked.Exchange(ref explicitVoiceActivationRevision, -1);
         completionNotices?.Retire();
         if (disposed) { RetireHandsFreeVoiceBinding(); }
@@ -692,13 +701,14 @@ public sealed partial class MainViewModel
     private async Task RestoreVoiceAfterUnlockAsync(long revision, Task closure, Func<HostActivity> beginRecovery)
     {
         using var activity = beginRecovery();
+        var startupRevision = ObserveVoiceStartupRevision();
         try
         {
 #pragma warning disable VSTHRD003 // Await the owned native privacy transition asynchronously after returning to the dispatcher.
             await closure;
 #pragma warning restore VSTHRD003
             if (revision != Interlocked.Read(ref automaticUnlockRecoveryRevision)
-                || revision != Interlocked.Read(ref voiceRecoveryRevision) || disposed || lifecycleAdmissionClosed)
+                || startupRevision != ObserveVoiceStartupRevision() || disposed || lifecycleAdmissionClosed)
             {
                 activity.Complete(HostOperationOutcome.Cancelled);
                 return;
@@ -719,11 +729,31 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(IsPrivacyPresentationHeld));
             NotifyVoiceEnablementChanged();
             ApplicationLog.Information(logger, "Previously enabled voice readiness was restored after Windows unlock");
-            await StartHandsFreeVoiceAsync();
-            activity.Complete(HostOperationOutcome.Completed);
+            var started = await StartHandsFreeVoiceAsync();
+            if (disposed || startupRevision != ObserveVoiceStartupRevision())
+            {
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return;
+            }
+            if (IsWakeWordOn && !started.Started)
+            {
+                var recovery = started.Recovery;
+                SetListeningPauseReason(recovery);
+                automaticListeningRecovery = recovery;
+                NotifyVoiceEnablementChanged();
+                ShowInformation("Automatic listening is unavailable.", recovery,
+                    actions: [new(ResponseActionKind.OpenSettings, "Review automatic listening", "settings.speech-audio.input.automatic-listening")]);
+                activity.Complete(HostOperationOutcome.Failed);
+            }
+            else { activity.Complete(HostOperationOutcome.Completed); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            if (disposed || startupRevision != ObserveVoiceStartupRevision())
+            {
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return;
+            }
             HoldVoiceInput("Microphone closed · unlock recovery failed; use Enable listening");
             ApplicationLog.Error(logger, exception, "Restoring voice readiness after Windows unlock");
             ShowFailure("Voice recovery needs attention.", "The cause is unknown. No safe recovery is currently available from this message.");
@@ -992,7 +1022,7 @@ public sealed partial class MainViewModel
                         : "Speech recognition could not start for an unknown reason. Review the speech-input profile in Settings; typed commands remain available.",
                     actions: [exception is ArgumentOutOfRangeException
                         ? new(ResponseActionKind.OpenSettings, "Open microphone settings", "settings.speech-audio.input.device")
-                        : new(ResponseActionKind.OpenSettings, "Open speech-input profile", "settings.speech-audio.input.profile")]);
+                        : new(ResponseActionKind.OpenSettings, "Open automatic listening settings", "settings.speech-audio.input.automatic-listening")]);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

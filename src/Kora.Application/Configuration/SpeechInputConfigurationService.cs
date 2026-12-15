@@ -1,4 +1,5 @@
 ﻿using Kora.Application.Communication;
+using Kora.Application.Diagnostics;
 using Kora.Application.Voice;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
@@ -10,6 +11,18 @@ namespace Kora.Application.Configuration;
 
 public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
 {
+    internal enum SelectionFailureBoundary
+    {
+        None, InitialState, SavedPreferenceRead, RequestAdmission, ReviewAdmission, Availability,
+        Review, ReviewRevalidation, NativeProfileAdmission, RuntimeRetirement,
+    }
+
+    internal enum SelectionRejection
+    {
+        Unconfirmed, ConfigurationRevisionChanged, HostAdmissionChanged, SavedPreferenceChanged,
+        AssistantNameChanged, ProfileUnavailable, RuntimeGenerationChanged, PolicyAdmissionChanged, NativeNameUnavailable,
+    }
+
     private readonly Lock gate = new();
     private readonly SemaphoreSlim operation = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
@@ -87,7 +100,8 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
     public async Task<bool> SelectAsync(SpeechInputSelection selection, long expectedRevision, long callRevision,
         RequestOrigin originalOrigin, SecurityAuditInitiator initiator, CallCommunicationPolicy policy,
         Func<bool> eligible, CancellationToken cancellationToken,
-        Func<SpeechInputProfileReview, CancellationToken, Task<bool>>? review = null)
+        Func<SpeechInputProfileReview, CancellationToken, Task<bool>>? review = null,
+        Action<HostRequest>? selectionRequestObserved = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         selection.Validate();
@@ -108,6 +122,17 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
         var auditTerminal = false;
         var writeStarted = false;
         var retirementAttempted = false;
+        var failureBoundary = SelectionFailureBoundary.InitialState;
+        var rejection = SelectionRejection.Unconfirmed;
+        var failureRecorded = false;
+        void RecordSelectionFailure(Exception exception)
+        {
+            if (!failureRecorded && failureBoundary != SelectionFailureBoundary.None)
+            {
+                SelectionRejected(failureBoundary, rejection, exception.GetType().Name);
+                failureRecorded = true;
+            }
+        }
         void CompletePendingAudit(SecurityAuditOutcome outcome, string reason)
         {
             if (operationAudit is null || auditTerminal || auditContinuation is null) { return; }
@@ -125,7 +150,9 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
             bool NameCurrent() => names?.Get() == nameState;
             lock (gate)
             {
-                if (expectedRevision != state.Revision || !eligible())
+                rejection = expectedRevision != state.Revision ? SelectionRejection.ConfigurationRevisionChanged
+                    : !eligible() ? SelectionRejection.HostAdmissionChanged : SelectionRejection.Unconfirmed;
+                if (rejection != SelectionRejection.Unconfirmed)
                 {
                     throw new InvalidOperationException("Speech-input selection is stale or host admission changed.");
                 }
@@ -134,13 +161,21 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
                 reviewedState = Get();
             }
             var nextGeneration = new SpeechInputGeneration(checked(previousGeneration.Number + 1), selection);
+            failureBoundary = SelectionFailureBoundary.SavedPreferenceRead;
             if (await Task.Run(preferences.Load, cancellationToken).ConfigureAwait(false) != previous)
             {
+                rejection = SelectionRejection.SavedPreferenceChanged;
                 throw new InvalidDataException("Saved speech-input preference changed; restart/repair before selecting again.");
             }
+            failureBoundary = SelectionFailureBoundary.RequestAdmission;
             var accepted = await admission.RunObservedAsync(originalOrigin, eligible, async token =>
             {
                 var request = HostActivity.RequireCurrent().Request;
+                try { selectionRequestObserved?.Invoke(request); }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    ApplicationLog.Error(logger, exception, "Observing the speech-input diagnostic scope");
+                }
                 operationAudit = new(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
                     "configuration.speech-input-profile", SecurityAuditOutcome.Requested,
                     request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : initiator,
@@ -149,16 +184,21 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
                 auditLog.Write(operationAudit);
                 try
                 {
+                    failureBoundary = SelectionFailureBoundary.ReviewAdmission;
                     if (review is not null && policy.CheckMutation(request.Origin, callRevision, eligible) is not null)
                     {
+                        failureBoundary = SelectionFailureBoundary.None;
                         return nextGeneration;
                     }
                     if (review is not null)
                     {
+                        failureBoundary = SelectionFailureBoundary.Availability;
                         if (UnavailableReason(selection) is { } unavailable)
                         {
+                            rejection = SelectionRejection.ProfileUnavailable;
                             throw new InvalidOperationException(unavailable);
                         }
+                        failureBoundary = SelectionFailureBoundary.Review;
                         if (!await review(new(reviewedState, nextGeneration, request.Origin) { AssistantName = nameState?.Name }, token).ConfigureAwait(false))
                         {
                             throw new OperationCanceledException("Speech-input review was cancelled; no preference changed.");
@@ -166,23 +206,39 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
                         token.ThrowIfCancellationRequested();
                         lock (gate)
                         {
-                            if (!NameCurrent() || UnavailableReason(selection) is not null || state.Revision != expectedRevision || runtime.ProfileGeneration != previousGeneration
-                                || policy.CheckMutation(request.Origin, callRevision, eligible) is not null
-                                || preferences.Load() != previous)
+                            failureBoundary = SelectionFailureBoundary.ReviewRevalidation;
+                            rejection = ReviewedSelectionRejection();
+                            if (rejection != SelectionRejection.Unconfirmed)
                             {
                                 throw new InvalidOperationException("The reviewed speech-input selection or host admission changed. Inspect and review again.");
+                            }
+
+                            SelectionRejection ReviewedSelectionRejection()
+                            {
+                                if (!NameCurrent()) { return SelectionRejection.AssistantNameChanged; }
+                                if (UnavailableReason(selection) is not null) { return SelectionRejection.ProfileUnavailable; }
+                                if (state.Revision != expectedRevision) { return SelectionRejection.ConfigurationRevisionChanged; }
+                                if (runtime.ProfileGeneration != previousGeneration) { return SelectionRejection.RuntimeGenerationChanged; }
+                                if (policy.CheckMutation(request.Origin, callRevision, eligible) is not null)
+                                { return SelectionRejection.PolicyAdmissionChanged; }
+                                return preferences.Load() != previous ? SelectionRejection.SavedPreferenceChanged : SelectionRejection.Unconfirmed;
                             }
                         }
                     }
                     retirementAttempted = true;
-                    if (selection.ProfileId is SpeechInputProfileCatalogue.NativeWakeProfileId
-                        && (nameState?.Name is null || UnavailableReason(selection) is not null))
+                    failureBoundary = SelectionFailureBoundary.NativeProfileAdmission;
+                    if (selection.ProfileId is SpeechInputProfileCatalogue.NativeWakeProfileId)
                     {
-                        throw new InvalidOperationException("The exact configured name and installed native wake profile are unavailable.");
+                        rejection = nameState?.Name is null ? SelectionRejection.NativeNameUnavailable
+                            : UnavailableReason(selection) is not null ? SelectionRejection.ProfileUnavailable : SelectionRejection.Unconfirmed;
+                        if (rejection != SelectionRejection.Unconfirmed)
+                        { throw new InvalidOperationException("The exact configured name and installed native wake profile are unavailable."); }
                     }
+                    failureBoundary = SelectionFailureBoundary.RuntimeRetirement;
                     retirement = nameState?.Name is { } name
                         ? await runtime.RetireProfileAsync(selection, name, token).ConfigureAwait(false)
                         : await runtime.RetireProfileAsync(token).ConfigureAwait(false);
+                    failureBoundary = SelectionFailureBoundary.None;
                     return nextGeneration;
                 }
                 catch (OperationCanceledException)
@@ -193,8 +249,9 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
                 {
-                    auditLog.Write(operationAudit.WithOutcome(SecurityAuditOutcome.Failed, "profile-selection-unconfirmed"));
+                    auditLog.Write(operationAudit.WithOutcome(SecurityAuditOutcome.Failed, SelectionReason(failureBoundary, rejection)));
                     auditTerminal = true;
+                    RecordSelectionFailure(exception);
                     throw;
                 }
             }, (request, _, next) =>
@@ -296,9 +353,11 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
             if (retirementAttempted)
             { HoldUnavailable("The speech-input change failed or its saved outcome could not be confirmed. No new capture is enabled. Check the saved choice and audit records; use typed or on-screen input.", writeStarted); }
             SelectionFailed(exception);
+            RecordSelectionFailure(exception);
             CompletePendingAudit(SecurityAuditOutcome.Failed, "input-or-evidence-unavailable");
             throw;
         }
+
         finally
         {
             try
@@ -308,6 +367,27 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
             finally { operation.Release(); }
         }
     }
+
+    private static string SelectionReason(SelectionFailureBoundary boundary, SelectionRejection rejection) => rejection switch
+    {
+        SelectionRejection.ConfigurationRevisionChanged => "profile-configuration-revision-changed",
+        SelectionRejection.HostAdmissionChanged => "profile-host-admission-changed",
+        SelectionRejection.SavedPreferenceChanged => "profile-saved-preference-changed",
+        SelectionRejection.AssistantNameChanged => "profile-assistant-name-changed",
+        SelectionRejection.ProfileUnavailable => "profile-unavailable",
+        SelectionRejection.RuntimeGenerationChanged => "profile-runtime-generation-changed",
+        SelectionRejection.PolicyAdmissionChanged => "profile-policy-admission-changed",
+        SelectionRejection.NativeNameUnavailable => "profile-native-name-unavailable",
+        _ => boundary switch
+        {
+            SelectionFailureBoundary.Availability => "profile-availability-unconfirmed",
+            SelectionFailureBoundary.Review => "profile-review-unconfirmed",
+            SelectionFailureBoundary.ReviewRevalidation => "profile-review-revalidation-unconfirmed",
+            SelectionFailureBoundary.NativeProfileAdmission => "profile-native-admission-unconfirmed",
+            SelectionFailureBoundary.RuntimeRetirement => "profile-retirement-unconfirmed",
+            _ => "profile-selection-unconfirmed",
+        },
+    };
 
     private void HoldUnavailable(string reason, bool writeStarted)
     {

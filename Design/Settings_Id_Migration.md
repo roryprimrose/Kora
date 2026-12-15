@@ -1,11 +1,19 @@
 # Settings ID migration
 
 The [configuration contract](User_Configuration.md#searchable-settings-in-the-workbench) defines the current
-Settings namespace. This table records the hard rename, including removed
+Settings namespace. This historical table records the earlier namespace rename, including removed
 compatibility aliases. Old IDs no longer navigate or execute commands; this is
 not an alias registry. Preference files and stored value formats are unchanged.
 
-| Previous ID or alias | Current ID |
+Current visual rows now expose one ID each. Automatic listening uses
+`settings.speech-audio.input.automatic-listening`; paired routing times use
+`settings.speech-audio.input.voice-routing-times`; paired inactivity limits use
+`settings.sessions.retention.inactive-sessions`. Independent inputs have their
+own rows. Older public UI IDs are not retained as aliases. This is not a storage
+migration: command input identifiers, profile keys and audit identities retain
+their own contracts, including command IDs that no longer identify a UI row.
+
+| Previous ID or alias | ID after the historical namespace rename |
 | --- | --- |
 | `startup.logon` | `settings.appearance.startup.autostart` |
 | `startup.presentation` | `settings.appearance.startup.presentation` |

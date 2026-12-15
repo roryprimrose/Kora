@@ -156,26 +156,54 @@ Metadata-only inspection also excludes the separately retained ASSISTANT body fr
 
 Shared Details marks retained sources as historical, not current execution authority. Context inspection remains metadata-only with **Back to conversation** targeting its exact answer; the separate terminal-notice result reader shows that notice's exact retained answer and uses **Back to notice**. Neither route substitutes the other source or renews its private-reader lifetime ([source separation regressions](../tests/Kora.Application.UnitTests/Hosting/SessionWorkspaceServiceTests.ConversationDetails.cs), [notice-result contract](Proactive_Interaction.md#explicit-terminal-result-reading)).
 
-## Cross-conversation content search and exact message opening
+## Cross-conversation content search and exact match navigation
 
 The [native content search owner](../src/Kora/SessionsViewModel.ContentSearch.cs)
-completes ordinary query -> bounded retained USER/ASSISTANT matches -> deliberate
-selection -> exact owning-conversation message placement and matched-field
-scroll/focus. This supports the approved independent-conversation/readable-result
+completes as-typed query -> matching accessible retained sessions -> deliberate
+selection -> exact occurrence count and previous/next matched-field scroll/focus.
+This supports the approved independent-conversation/readable-result
 outcomes; storage permission, source validation and native presentation belong to
 the host, not a model, tool or semantic-search extension.
 
-It composes existing metadata browse, exact-session lexical search, exact retained
-detail revalidation and passive session navigation. Continuations retain original
-source generation, sequence ceiling and head revision internally. Names remain
-labels; copied/equal rows are not native selections. Every opening revalidates
-the message and snapshot without substituting a newer record. Existing message
-actions retain original source authority and unsent session buffers are unchanged.
+Typing coalesces for 150 ms, then scans every retained metadata continuation
+across Active and Done sessions, regardless of the previous lifecycle filter.
+It searches retained USER messages, ASSISTANT answer bodies, and Kora command
+text/reply titles/reply bodies. Whole lexical words use shared OR matching, NFC
+normalization and invariant case; original UTF-16 offsets remain authoritative.
+Unsent composer text, permission decisions, audit, diagnostics and session names
+are not search fields. No eight-read, 25-match or current-list-page limit can
+truncate the filtered set or selected session's occurrence count.
+
+Only one physical content reader runs at a time. An edited query cancels the
+old epoch and joins its read before the latest coalesced query can use that reader.
+Global state retains metadata and minimal source locators; complete original
+occurrences belong only to the explicitly selected session. This is a bounded
+observation of separately validated sources, not an atomic global snapshot or
+a duplicate global content index.
+
+Selection composes exact-session lexical continuations, retained detail or
+command revalidation and passive session navigation. Continuations retain source
+generation, sequence ceiling and head revision internally. Names remain labels;
+copied/equal rows are not native selections. Each occurrence rechecks its source
+without substituting a newer record. Leading and command-only entries have
+their own anchors. The located field displays complete inert original text,
+including assistant source whose ordinary Markdown presentation transforms it.
+Highlight and focus target that original span, not transformed display offsets;
+viewport restoration cannot snap it to the latest message.
+
+Typing, cancelling and clearing never select, create, resume or switch a session.
+Clear restores the previous lifecycle filter without automatic chat selection.
+Deliberate selection preserves each session's unsent composer. Existing message
+actions retain their original permissions; filtering or selecting never sends
+text, activates voice/model activity or approves a pending request.
 
 Queries/results are volatile. Explicit clear/edit/close/privacy/source retirement
 fences late reads; bounds, empty-page continuation and unavailable states are
-truthful. No new schema, index, model/provider/network action, clipboard authority,
-retention renewal or history write is introduced. See the [user operation](../docs/sessions-window.md#find-a-message-across-conversations)
+truthful; read errors clear results with an explicit unavailable explanation,
+never a successful empty corpus. No new schema, model/provider/network action,
+clipboard authority, retention renewal or history write is introduced. Search
+is volatile private presentation state, not a new retention domain or authority
+to transmit retained text. See the [user operation](../docs/sessions-window.md#find-content-across-conversations)
 and [native/storage regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ContentSearch.cs).
 
 ## Conversation Input Realignment

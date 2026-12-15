@@ -21,8 +21,6 @@ public sealed class SettingActionsButton : Button
 
     public static readonly StyledProperty<ICommand?> ResetCommandProperty =
         AvaloniaProperty.Register<SettingActionsButton, ICommand?>(nameof(ResetCommand));
-    public static readonly StyledProperty<string> SettingIdsProperty =
-        AvaloniaProperty.Register<SettingActionsButton, string>(nameof(SettingIds), string.Empty);
     public static readonly StyledProperty<bool> CanCopySettingIdProperty =
         AvaloniaProperty.Register<SettingActionsButton, bool>(nameof(CanCopySettingId), true);
 
@@ -58,7 +56,7 @@ public sealed class SettingActionsButton : Button
         VerticalAlignment = VerticalAlignment.Top;
         HorizontalContentAlignment = HorizontalAlignment.Center;
         VerticalContentAlignment = VerticalAlignment.Center;
-        resetItem = new MenuItem { Header = "Reset setting" };
+        resetItem = new MenuItem { Header = "Reset setting", IsVisible = false };
         resetItem.Bind(IsEnabledProperty, new Binding(nameof(IsEffectivelyEnabled)) { Source = this });
         Flyout = new MenuFlyout { Items = { resetItem } };
     }
@@ -75,43 +73,28 @@ public sealed class SettingActionsButton : Button
         set => SetValue(ResetCommandProperty, value);
     }
 
-    public string SettingIds
-    {
-        get => GetValue(SettingIdsProperty);
-        set => SetValue(SettingIdsProperty, value);
-    }
-
     public bool CanCopySettingId
     {
         get => GetValue(CanCopySettingIdProperty);
         set => SetValue(CanCopySettingIdProperty, value);
     }
 
-    internal void BindSettingIdCopy(IReadOnlyList<string> ids, Func<string, Task> copy, Action<Exception> reportFailure)
+    internal void BindSettingIdCopy(string id, Func<string, Task> copy, Action<Exception> reportFailure)
     {
         if (Flyout is not MenuFlyout menu)
         { throw new InvalidOperationException("Setting ID copy requires the existing settings action menu."); }
-        if (ids.Count == 0 || ids.Any(string.IsNullOrWhiteSpace))
-        { throw new ArgumentException("Setting ID copy requires exact individual IDs.", nameof(ids)); }
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        if (id.Any(char.IsWhiteSpace))
+        { throw new ArgumentException("Setting ID copy requires one exact row ID.", nameof(id)); }
         if (copyIdItem is not null) { menu.Items.Remove(copyIdItem); }
         if (copyIdSeparator is not null) { menu.Items.Remove(copyIdSeparator); }
         copyIdItem = new MenuItem { Header = "Copy Setting ID" };
         AutomationProperties.SetName(copyIdItem, $"Copy Setting ID for {SettingName}");
-        if (ids.Count == 1) { copyIdItem.Command = CreateCopy(ids[0]); }
-        else
-        {
-            foreach (var id in ids)
-            {
-                var item = new MenuItem { Header = id, Command = CreateCopy(id) };
-                AutomationProperties.SetName(item, "Copy Setting ID " + id);
-                copyIdItem.Items.Add(item);
-            }
-        }
+        copyIdItem.Command = new AsyncCommand(() => copy(id), reportFailure);
         copyIdSeparator = new Separator();
         menu.Items.Add(copyIdSeparator);
         menu.Items.Add(copyIdItem);
 
-        AsyncCommand CreateCopy(string id) => new(() => copy(id), reportFailure);
     }
 
     protected override Type StyleKeyOverride => typeof(Button);
@@ -129,6 +112,7 @@ public sealed class SettingActionsButton : Button
         else if (change.Property == ResetCommandProperty)
         {
             resetItem.Command = ResetCommand;
+            resetItem.IsVisible = ResetCommand is not null;
         }
         else if (change.Property == FlyoutProperty)
         {

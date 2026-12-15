@@ -23,6 +23,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
     internal bool IsNativePresented => lifetime.IsPresented;
     internal bool IsBoundTo(EvidenceViewModel model) => ReferenceEquals(Volatile.Read(ref boundModel), model);
     internal Func<bool> CapturePresentation() => lifetime.Capture();
+    internal void RefreshPresentation() => lifetime.Refresh();
     private bool IsActive => lifetime.IsActive;
 
     public EvidenceView() => throw new InvalidOperationException("Evidence requires an explicit host-owned view.");
@@ -103,7 +104,8 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         ClearLiteral.Click += (_, _) => { if (model.EnsureFindAdmission()) { model.ClearFind(); } };
         lifetime.ActivationChanged += (_, _) => { model.EnsureFindAdmission(); UpdateTypography(); };
         Search.Click += async (_, _) => await model.SearchAsync();
-        Next.Click += async (_, _) => await model.NextAsync();
+        IssueScope.Click += async (_, _) => await RunIssueOperationAsync(model.SwitchIssueAsync);
+        Next.Click += async (_, _) => await RunIssueOperationAsync(model.NextAsync);
         ClearAdvanced.Click += (_, _) => model.ClearAdvancedFilters();
         Trace.Click += async (_, _) => await model.ReadTraceAsync();
         ExceptionReportWindow? reportWindow = null;
@@ -176,8 +178,21 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.CanFind), StringComparison.Ordinal)) { UpdateTypography(); }
         }
 
+        async Task RunIssueOperationAsync(Func<Task> operation)
+        {
+            try
+            {
+                await Kora.Application.Hosting.HostRequestRunner.RunAsync(Kora.Core.Hosting.RequestOrigin.LocalUi,
+                    () => typographyHost is null ? operation() : typographyHost.RunNativeSettingsFeedbackOperationAsync(operation));
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            { model.IssueNavigationFailed(exception); }
+        }
+
         void OnPreferenceChanged(object? sender, PropertyChangedEventArgs args)
         {
+            lifetime.Refresh();
+            model.RefreshIssueAdmission();
             if (string.Equals(args.PropertyName, nameof(MainViewModel.ReaderTextScalePercent), StringComparison.Ordinal)) { UpdateTypography(); }
         }
 

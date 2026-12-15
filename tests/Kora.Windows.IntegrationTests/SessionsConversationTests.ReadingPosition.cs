@@ -19,6 +19,58 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public Task ContentSearchRevealsExactHistoricalTextWithoutTailSnapAfterResizeOrNext() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var body = string.Concat(Enumerable.Repeat("earlier original line\n", 60))
+                + "needle original location\n" + string.Concat(Enumerable.Repeat("middle original line\n", 60))
+                + "needle next location\n" + string.Concat(Enumerable.Repeat("later original line\n", 60));
+            await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, body);
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
+            var interaction = new SessionInteractionView { DataContext = composed.Model };
+            var window = ReadingWindow(interaction);
+            window.Show();
+            try
+            {
+                await RunContentSearch(composed.Model, clock, "needle");
+                interaction.FindControl<ListBox>("SessionList")!.SelectedItem = composed.Model.Sessions.Single();
+                await interaction.Operation;
+                ReadingLayout(window);
+                var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;
+                void ExactSpanVisible()
+                {
+                    var match = composed.Model.SelectedContentOccurrence!;
+                    var text = interaction.GetVisualDescendants().OfType<ContentSearchText>()
+                        .Single(control => ReferenceEquals(control.CurrentMatch, match));
+                    var rectangle = text.TextLayout.HitTestTextRange(match.Span.Start, match.Span.Length).First();
+                    var point = text.TranslatePoint(rectangle.TopLeft, scroll)!.Value;
+                    point.Y.Should().BeGreaterThanOrEqualTo(0);
+                    point.Y.Should().BeLessThan(scroll.Viewport.Height);
+                    (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeGreaterThan(200);
+                    text.IsFocused.Should().BeTrue();
+                }
+                ExactSpanVisible();
+                window.Width = 1000;
+                ReadingLayout(window);
+                ExactSpanVisible();
+                await ClickContent(interaction, "NextContentMatch");
+                ReadingLayout(window);
+                composed.Model.ContentMatchPosition.Should().Be("Match 2 of 2");
+                ExactSpanVisible();
+                await ClickContent(interaction, "PreviousContentMatch");
+                ReadingLayout(window);
+                composed.Model.ContentMatchPosition.Should().Be("Match 1 of 2");
+                ExactSpanVisible();
+                composed.Model.ConversationMessages.Single().Body.Should().Be(body);
+            }
+            finally { composed.Model.Close(); await composed.Model.JoinStoreWorkAsync(); window.Close(); }
+        });
+
     [Theory]
     [InlineData(0, true, true)]
     [InlineData(23, true, true)]

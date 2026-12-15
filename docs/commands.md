@@ -80,16 +80,18 @@ hidden; **All settings** remains available when nothing matches. Clearing search
 restores the categories. Filtering preserves unsaved edits and
 does not apply settings or start any setup operation.
 
-Choose a setting's cog, then **Copy Setting ID**, to copy just its ID. If the
-cog covers several options, choose one ID from that submenu. A collection-valued
+Choose a setting's cog, then **Copy Setting ID**, to copy its row's ID directly.
+A row with related inputs still has one ID. A collection-valued
 setting has its own ID; you do not need to choose an item inside the collection.
 Category-only refresh menus have no individual setting ID.
 
 Paste a copied ID into **Search settings** to show just that setting result.
 Exact IDs ignore case and surrounding spaces, clear a conflicting category
 selection and do not match similarly named IDs or mentions in other descriptions.
-Related fields may share one review/save panel, but have distinct IDs; a specific
-capture-timing or caption option selects its existing editor without saving it.
+Capture timings, summary limits and caption options have separate rows.
+Routing times and archive/deletion limits each share one row and one row ID.
+Old UI IDs no longer navigate; exact input commands keep their own identifiers.
+Providers cogs offer Refresh and Copy Setting ID, not Reset.
 
 In a session's message box, start with your assistant name, for example `Kora, show setting settings.speech-audio.output.windows-rate`:
 
@@ -164,9 +166,9 @@ limits are described in [Customizations](customizations.md).
 ## Stop all submitted work
 
 Type `stop all work`, or explicitly activate voice and say
-`Kora, stop all work` using your current assistant name. **All Work > Stop all
-work…** starts the same operation. The host shows all affected submitted work
-across conversations, not merely the overview's loaded page or selection.
+`Kora, stop all work` using your current assistant name. **Sessions > Stop all
+work...** starts the same operation. The host shows all affected submitted work
+across conversations, not merely the selected session or visible page.
 Review alone does not stop anything. Confirm separately using the original
 input channel, or cancel to release only this review's hold.
 
@@ -389,7 +391,8 @@ their input authority to this command. A missing match never creates New or
 opens the foreground conversation as a fallback. Further metadata-search pages
 remain available in Sessions when the bounded lookup has more results.
 
-- `open all work` - Bounded All work / attention overview
+- `open all work` - Compatibility route to Sessions management; the separate overview has been removed
+- `open next request` - Open the exact current question or permission request in another conversation; never answer or approve it
 - `open compact conversation`, `collapse conversation` - Original compact interaction in the primary response window; shared session selection/input remain intact
 - `open sessions`, `show sessions`, `show me the current sessions`, `expand conversation` - Expand that same window into a bounded session list and selected conversation/activity
 - `select the top session`, `select the first session`, `select the third session`, `select the last session` - Select one exact row from the displayed session page; first through twenty-fifth supported
@@ -404,10 +407,10 @@ session route; an older current response does not override that selection.
 Use `open current response details` to request that exact current response
 manually, independently of the offer preference.
 
-Activated voice requires the current available assistant name, for example `Kora, open all work`. Renaming replaces that prefix in the recognition grammar.
+Activated voice requires the current available assistant name, for example `Kora, open next request`. Renaming replaces that prefix in the recognition grammar.
 These phrases accept no extra words, body queries or trailing punctuation; malformed reserved navigation input is refused, not sent to a model.
 
-Opening activates the same controller/window as tray and UI. It does not create/select/resume a session, discard a dirty buffer, reload a saved draft, submit work, answer a question or confirm an approval.
+Opening activates the same controller/window as tray and UI. The explicit next-request command selects its original session; other opening commands do not implicitly choose one. None creates/resumes a session, discards unsent text, submits work, answers a question or confirms an approval.
 No selection means no conversation target, not a new conversation. Expanded Sessions
 loads a bounded metadata page when none is present, initially filtered to Active.
 It never loads conversation bodies automatically. All work opening still reads

@@ -25,8 +25,13 @@ speech data downloaded and checked, and your permission to listen; Kora checks
 the data again each time it starts. Wake accuracy isn't measured, and wake
 doesn't work while Kora is playing sound. Built-in skills need PowerShell
 prepared for them and your approval for each action. Forgetting the PowerShell
-registration turns built-in skills off. Setting things up never starts
-listening, answering or an action.
+registration turns built-in skills off. Preparing speech data alone never
+starts capture. **Listen for "Kora"**, beside **Microphone** and **Allow listening
+on this device**, is the single automatic-listening control. With permission,
+turning it on checks its data and starts name listening only when all checks
+pass. Its status says whether Kora is checking, starting, listening, paused or
+needs setup. Permission alone does not mean the microphone is listening.
+Push-to-talk remains available when automatic listening is off.
 
 Open Settings by:
 
@@ -40,6 +45,10 @@ Enter a whole leading path such as `settings.appearance.presence` to show that
 section only. `settings.readiness` opens Readiness. Old IDs no longer work;
 your saved preferences are unchanged. Use **Copy Setting ID** in a setting's
 cog menu to get its current ID.
+
+Click a section row to show only its settings and expand its subsections.
+Clicking the row again keeps it expanded. Use the arrow to collapse or expand
+the section without changing the selected settings.
 
 Only one Settings window opens at a time. Its title includes the running version.
 
@@ -106,9 +115,9 @@ Unknown activity times or unreadable settings keep the last selected session and
 the review says why. Every proposal still needs acknowledgment. Saved values
 use the same audited atomic storage; corrupt or unconfirmed values leave these
 rules unavailable. See [untargeted requests](session-routing.md#untargeted-requests).
-Their setting IDs, from the card's **Copy Setting ID**, are
-`settings.speech-audio.input.continue-last-chat`, `settings.speech-audio.input.new-chat-after` and
-`settings.speech-audio.input.one-off`.
+The two times share the row ID `settings.speech-audio.input.voice-routing-times`.
+The separate destination row uses `settings.speech-audio.input.one-off`.
+Use each row's **Copy Setting ID** action. Resetting either row preserves the other.
 
 ## Compact controls
 

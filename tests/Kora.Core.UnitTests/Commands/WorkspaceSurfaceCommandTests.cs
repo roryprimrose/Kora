@@ -68,6 +68,7 @@ public sealed partial class WorkspaceSurfaceCommandTests
 
     [Theory]
     [InlineData("open all work", WorkspaceSurfaceTarget.AllWork)]
+    [InlineData("open next request", WorkspaceSurfaceTarget.NextPendingRequest)]
     [InlineData("open compact conversation", WorkspaceSurfaceTarget.CompactConversation)]
     [InlineData("collapse conversation", WorkspaceSurfaceTarget.CompactConversation)]
     [InlineData("open sessions", WorkspaceSurfaceTarget.Sessions)]

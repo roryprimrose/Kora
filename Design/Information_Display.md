@@ -484,6 +484,52 @@ full clipboard answering and real native acceptance remain unavailable/open.
 
 ### Delivered Bounded Native Evidence Inspection
 
+#### Contextual automatic-listening diagnostics
+
+The **Listen for "Kora"** error's inline **Open diagnostics** link opens the
+exact current issue directly, at the same text size and line height as the
+setting's body. Its cog's **View diagnostic records** remains a secondary route.
+These and a current failure response's **Open diagnostics** are explicit native reads in the
+existing workbench, not external links or setup retries. The host retains only
+volatile filter identities for the original setup request and, if actually
+observed, its distinct profile-selection request. These identities are not
+viewer authority and never become retained command-reply links.
+
+For a failed profile choice with an observed request, the first page reads its
+exact session/request/trace from **Audit**, constrained to
+`configuration.speech-input-profile`. It is labelled a **typed diagnostic audit
+projection**, not a committed interaction receipt. **View setup records**
+separately reads the original session/request/trace from **Log**, including
+preparation and failure observations. **View listening-choice details** returns
+to the other scope. A failure before an observed profile request has only its
+setup scope. No graph discovery, cross-session related-record fallback or
+combined result page is introduced.
+
+New pre-persistence profile-selection failures identify only the directly
+observed boundary and, when established by a returned predicate, its fixed
+rejection code. The source-generated diagnostic records typed boundary/rejection
+and exception type, never rendered exception text, names, devices or preference
+values. The corresponding child terminal audit reason distinguishes a proved
+changed name, profile availability, configuration revision, runtime generation,
+policy admission or saved preference. Unknown review, admission or retirement
+failures stay explicitly unconfirmed. These codes neither change a gate nor
+establish why a lower-level runtime failed; older generic records are not
+reclassified or treated as complete explanations.
+
+Every read uses fresh uninvoked native LocalUi viewer authority. Each scope has
+its own existing 50-record/64-KiB page, immutable snapshot and signed Next;
+switching scopes starts a fresh read, never another scope's continuation.
+Manual filter/source changes, private/native/ownership loss and original issue
+revision changes retire results, selection, Find and cursors and suppress late
+publication while the physical read joins. Missing, partial or unavailable
+records do not broaden the query or establish success. A failed native opening
+preserves the original issue for one explicit recovery link, not the later
+opening failure or an endless retry loop. Opening records grants no capture,
+setting change, model use, clipboard, export, upload or report submission.
+
+This contextual operation does not change the separate **prepare evidence
+trace** command below: that remains no-read and preserves other AND filters.
+
 #### Exact request outcomes and causal diagnostics
 
 An explicitly read conversation also offers **Read this request's audit** for one actual retained message.

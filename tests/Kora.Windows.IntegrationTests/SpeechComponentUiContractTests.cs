@@ -24,7 +24,7 @@ public sealed class SpeechComponentUiContractTests
         File.ReadAllText(Path.Combine(root, "src", "Kora", "SettingsWindowController.cs"))
             .Should().Contain("BindSpeechComponentNativeLifetime");
         File.ReadAllText(Path.Combine(root, "installer", "Kora.Setup", "SetupWindow.axaml.cs"))
-            .Should().Contain("SpeechComponentInstallChoice.InspectAsync").And.Contain("IsChecked = false")
+            .Should().Contain("SpeechComponentInstallChoice.InspectAsync").And.Contain("choice.Approve()")
             .And.Contain("speechChoices.Where(choice => choice.Selected)");
         File.ReadAllText(Path.Combine(root, "installer", "Kora.Setup", "OptionalComponentSetup.cs"))
             .Should().Contain("choice.PrepareAsync").And.NotContain("new SpeechComponentDefinition");

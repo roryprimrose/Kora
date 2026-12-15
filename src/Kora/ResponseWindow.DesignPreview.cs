@@ -23,7 +23,7 @@ public sealed partial class ResponseWindow
         responseTimeoutTimer = new DispatcherTimer();
         positionSaveTimer = new DispatcherTimer();
         responseInactivity = new(TimeProvider.System);
-        getWorkingArea = static () => null;
+        getWorkingArea = static _ => null;
         InitializeComponent();
         DataContext = new DesignPreviewData();
     }

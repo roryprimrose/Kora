@@ -11,7 +11,6 @@ internal enum WorkbenchActivity
     ObservationEditor,
     Attachments,
     Settings,
-    Work,
     Audit,
     Permissions,
     Customizations,

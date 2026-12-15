@@ -69,6 +69,98 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
     public AsyncCommand ToggleSpeechCaptionPinCommand { get; }
     public AsyncCommand SaveSpeechCaptionOptionCommand { get; }
     public AsyncCommand ResetSpeechCaptionOptionCommand { get; }
+    public AsyncCommand SaveCaptionPlacementCommand { get; }
+    public AsyncCommand ResetCaptionPlacementCommand { get; }
+    public AsyncCommand SaveCaptionDelayCommand { get; }
+    public AsyncCommand ResetCaptionDelayCommand { get; }
+    public AsyncCommand SaveCaptionEmphasisCommand { get; }
+    public AsyncCommand ResetCaptionEmphasisCommand { get; }
+    private readonly Dictionary<SpeechCaptionOption, SpeechCaptionValue?> captionRowDrafts = [];
+    private bool synchronizingCaptionRows;
+    public IReadOnlyList<SpeechTextChoice> CaptionPlacementChoices => CaptionRowChoices(SpeechCaptionOption.Placement);
+    public IReadOnlyList<SpeechTextChoice> CaptionEmphasisChoices => CaptionRowChoices(SpeechCaptionOption.WordEmphasis);
+    public SpeechTextChoice? SelectedCaptionPlacementChoice
+    {
+        get => CaptionRowChoice(SpeechCaptionOption.Placement);
+        set => SetCaptionRowChoice(SpeechCaptionOption.Placement, value);
+    }
+    public SpeechTextChoice? SelectedCaptionEmphasisChoice
+    {
+        get => CaptionRowChoice(SpeechCaptionOption.WordEmphasis);
+        set => SetCaptionRowChoice(SpeechCaptionOption.WordEmphasis, value);
+    }
+    public int? CaptionRowDelaySeconds
+    {
+        get => CaptionRowValue(SpeechCaptionOption.DismissalDelay) is SpeechCaptionValue.Delay delay
+            ? delay.Seconds : null;
+        set => SetCaptionRowValue(SpeechCaptionOption.DismissalDelay, value is { } seconds
+            ? new SpeechCaptionValue.Delay(seconds)
+            : null);
+    }
+
+    private SpeechTextChoice[] CaptionRowChoices(SpeechCaptionOption option) =>
+        speechTextConfiguration?.CaptionChoices.Where(choice => choice.CaptionValue!.Option == option).ToArray() ?? [];
+
+    private SpeechCaptionValue? CaptionRowValue(SpeechCaptionOption option)
+    {
+        if (!captionRowDrafts.TryGetValue(option, out var value)
+            && speechTextConfiguration?.Get().EffectiveCaptionOptions is { } saved)
+        {
+            value = option switch
+            {
+                SpeechCaptionOption.Placement => new SpeechCaptionValue.Placement(saved.Placement),
+                SpeechCaptionOption.DismissalDelay => new SpeechCaptionValue.Delay(saved.DismissalDelaySeconds),
+                _ => new SpeechCaptionValue.WordEmphasis(saved.WordEmphasis),
+            };
+        }
+        return value;
+    }
+
+    private SpeechTextChoice? CaptionRowChoice(SpeechCaptionOption option) =>
+        CaptionRowChoices(option).FirstOrDefault(choice => choice.CaptionValue == CaptionRowValue(option));
+
+    private void SetCaptionRowChoice(SpeechCaptionOption option, SpeechTextChoice? choice)
+    {
+        if (choice?.CaptionValue is { } value && value.Option != option)
+        { throw new ArgumentException("The caption choice belongs to another setting.", nameof(choice)); }
+        SetCaptionRowValue(option, choice?.CaptionValue);
+    }
+
+    private long captionRowDraftRevision;
+
+    private void SetCaptionRowValue(SpeechCaptionOption option, SpeechCaptionValue? value)
+    {
+        if (synchronizingCaptionRows) { return; }
+        captionRowDrafts[option] = value;
+        captionRowDraftRevision = checked(captionRowDraftRevision + 1);
+        NotifyCaptionRows();
+    }
+
+    private void NotifyCaptionRows()
+    {
+        synchronizingCaptionRows = true;
+        try
+        {
+            OnPropertyChanged(nameof(CaptionPlacementChoices));
+            OnPropertyChanged(nameof(CaptionEmphasisChoices));
+            OnPropertyChanged(nameof(SelectedCaptionPlacementChoice));
+            OnPropertyChanged(nameof(SelectedCaptionEmphasisChoice));
+            OnPropertyChanged(nameof(CaptionRowDelaySeconds));
+        }
+        finally { synchronizingCaptionRows = false; }
+    }
+
+    private Task RunNativeCaptionRowAsync(SpeechCaptionOption option, AppearanceCommandOperation operation)
+    {
+        var revision = captionRowDraftRevision;
+        var current = CapturePreferenceEligibility(SecurityAuditInitiator.LocalUser);
+        var value = operation == AppearanceCommandOperation.Set
+            ? CaptionRowValue(option) ?? throw new InvalidOperationException("Choose a valid value for this caption setting before saving.")
+            : null;
+        return ExecuteSpeechTextCommandAsync(new(operation, CaptionOption: option, CaptionValue: value),
+            SecurityAuditInitiator.LocalUser, null, () => current() && revision == captionRowDraftRevision, CancellationToken.None);
+    }
+
     public IReadOnlyList<SpeechCaptionOptionChoice> SpeechCaptionOptionsList { get; } =
     [
         new(SpeechCaptionOption.Placement, "Position on screen"),
@@ -258,6 +350,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         SelectedSpeechCaptionChoice = CurrentSpeechCaptionChoice();
         OnPropertyChanged(nameof(SavedCaptionDelaySeconds));
         OnPropertyChanged(nameof(SpeechCaptionPlacement));
+        NotifyCaptionRows();
     }
 
     // The value dropdown shows the saved value of the selected caption option rather than an empty placeholder.
@@ -274,11 +367,16 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
     }
 
     private Task RunNativeSpeechTextAsync(AppearanceCommandOperation operation) =>
-        ExecuteSpeechTextCommandAsync(new(operation), SecurityAuditInitiator.LocalUser,
-            operation == AppearanceCommandOperation.Set ? SelectedSpeechTextChoice : null);
+        ExecuteSpeechTextCommandAsync(new(operation, Value: operation == AppearanceCommandOperation.Set
+            ? SelectedSpeechTextChoice?.Mode ?? throw new InvalidOperationException("Choose a valid caption mode before saving.")
+            : null), SecurityAuditInitiator.LocalUser);
 
-    internal async Task ExecuteSpeechTextCommandAsync(SpeechTextCommand command, SecurityAuditInitiator initiator,
-        SpeechTextChoice? nativeChoice = null, CancellationToken cancellationToken = default)
+    internal Task ExecuteSpeechTextCommandAsync(SpeechTextCommand command, SecurityAuditInitiator initiator,
+        SpeechTextChoice? nativeChoice = null, CancellationToken cancellationToken = default) =>
+        ExecuteSpeechTextCommandAsync(command, initiator, nativeChoice, null, cancellationToken);
+
+    private async Task ExecuteSpeechTextCommandAsync(SpeechTextCommand command, SecurityAuditInitiator initiator,
+        SpeechTextChoice? nativeChoice, Func<bool>? nativeCurrent, CancellationToken cancellationToken)
     {
         if (command.IsPinControl)
         {
@@ -302,14 +400,15 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         }
         var service = speechTextConfiguration!;
         var origin = OriginalOrigin(initiator);
-        var eligible = CaptureAudioControlEligibility(origin);
+        var admitted = CaptureAudioControlEligibility(origin);
+        bool Eligible() => admitted() && (nativeCurrent?.Invoke() ?? true);
         var presentationEligible = CapturePreferenceEligibility(initiator);
         var callRevision = CallPolicyRevision;
         speechTextControlActive = true;
         OnPropertyChanged(nameof(CanChangeSpeechText));
         try
         {
-            if (nativeChoice is null) { await service.RefreshAsync(origin, eligible, cancellationToken); }
+            if (nativeChoice is null) { await service.RefreshAsync(origin, Eligible, cancellationToken); }
             var outcome = "observed";
             if (command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset)
             {
@@ -325,10 +424,15 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
                 var choice = nativeChoice ?? (command.CaptionOption is null
                     ? service.Choices.Single(item => item.Mode == mode)
                     : service.CaptionChoices.Single(item => item.CaptionValue == captionValue));
-                outcome = await service.SelectAsync(choice, callRevision, origin, initiator, communicationPolicy, eligible, cancellationToken)
+                outcome = await service.SelectAsync(choice, callRevision, origin, initiator, communicationPolicy, Eligible, cancellationToken)
                     ? "saved" : "denied";
+                if (string.Equals(outcome, "saved", StringComparison.Ordinal))
+                {
+                    await service.RefreshAsync(origin, Eligible, cancellationToken);
+                    if (command.CaptionOption is { } changedOption) { captionRowDrafts.Remove(changedOption); }
+                }
             }
-            if (!eligible()) { throw new InvalidOperationException("Speech-text presentation admission changed."); }
+            if (!Eligible()) { throw new InvalidOperationException("Speech-text presentation admission changed."); }
             var captionState = service.Get(outcome) with { PinControl = new(IsSpeechCaptionPinned, IsSpeechCaptionVisible) };
             var result = command.CaptionOption is { } option
                 ? SpeechTextState.Serialize(captionState, option) : SpeechTextState.Serialize(captionState);

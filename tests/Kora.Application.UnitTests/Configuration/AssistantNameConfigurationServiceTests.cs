@@ -322,6 +322,230 @@ public sealed class AssistantNameConfigurationServiceTests(ITestOutputHelper out
         fixture.Preferences.Writes.Should().Be(1);
     }
 
+    [Fact]
+    public async Task ConcurrentColdReadsUseTheInstalledWinnerWithoutPublishingAnOlderRead()
+    {
+        using var fixture = new Fixture();
+        var firstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseFirst = new ManualResetEventSlim();
+        var reads = 0;
+        var notifications = new List<AssistantNameConfigurationState>();
+        fixture.Service.Changed += (_, _) => notifications.Add(fixture.Service.Get());
+        fixture.Preferences.AfterRead = () =>
+        {
+            if (Interlocked.Increment(ref reads) == 1)
+            {
+                firstRead.TrySetResult();
+                if (!releaseFirst.Wait(TimeSpan.FromSeconds(10)))
+                { throw new InvalidOperationException("The first preference read was not released."); }
+            }
+        };
+        var first = Task.Factory.StartNew(fixture.Service.Get, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Task<AssistantNameConfigurationState>? second = null;
+        AssistantNameConfigurationState? winner = null;
+        try
+        {
+            await firstRead.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            fixture.Preferences.Name = "Nova";
+            second = Task.Factory.StartNew(fixture.Service.Get, CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            winner = await second.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            releaseFirst.Set();
+            try { await first; }
+            finally
+            {
+                if (second is not null) { await second; }
+            }
+        }
+        (await first).Should().BeSameAs(winner);
+        var installed = winner ?? throw new InvalidOperationException("The second name read did not return.");
+        installed.Name.Should().Be("Nova");
+        installed.Revision.Should().Be(1);
+        notifications.Should().Equal(installed);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReloadCannotOverwriteANameCommittedWhileItsPreferenceReadWasPending()
+    {
+        using var fixture = new Fixture();
+        var original = fixture.Service.Get();
+        var proposal = fixture.Propose("Nova");
+        fixture.Preferences.Name = "Atlas";
+        var readStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseRead = new ManualResetEventSlim();
+        fixture.Preferences.AfterRead = () =>
+        {
+            readStarted.TrySetResult();
+            if (!releaseRead.Wait(TimeSpan.FromSeconds(10)))
+            { throw new InvalidOperationException("The reload preference read was not released."); }
+        };
+        var notifications = new List<AssistantNameConfigurationState>();
+        fixture.Service.Changed += (_, _) => notifications.Add(fixture.Service.Get());
+        var reload = Task.Factory.StartNew(fixture.Service.Reload, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Task<AssistantNameApplyResult>? apply = null;
+        AssistantNameApplyResult? result = null;
+        Exception? reloadFailure;
+        try
+        {
+            await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            fixture.Preferences.AfterRead = null;
+            apply = Task.Factory.StartNew(() => fixture.ApplyAsync(proposal), CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+            result = await apply.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            releaseRead.Set();
+            try { reloadFailure = await Record.ExceptionAsync(() => reload); }
+            finally
+            {
+                if (apply is not null) { await apply; }
+            }
+        }
+        result!.Succeeded.Should().BeTrue();
+        reloadFailure.Should().BeOfType<InvalidOperationException>()
+            .Which.Message.Should().Contain("changed while preferences were read");
+        fixture.Service.Get().Name.Should().Be("Nova");
+        fixture.Service.Get().Revision.Should().Be(original.Revision + 1);
+        notifications.Should().Equal(fixture.Service.Get());
+        fixture.Preferences.Writes.Should().Be(1);
+        fixture.Audit.Events.Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task ThrowingSubscriberPublishesUnavailableSuccessorAndReleasesMutationOwnership()
+    {
+        using var fixture = new Fixture(Logger);
+        var original = fixture.Service.Get();
+        var expected = new InvalidOperationException("fixture subscriber failure");
+        var throwOnce = true;
+        var notifications = new List<AssistantNameConfigurationState>();
+        fixture.Service.Changed += (_, _) =>
+        {
+            notifications.Add(fixture.Service.Get());
+            if (throwOnce)
+            {
+                throwOnce = false;
+                throw expected;
+            }
+        };
+        var failure = await Record.ExceptionAsync(() => fixture.ApplyAsync(fixture.Propose("Nova")));
+
+        failure.Should().BeSameAs(expected);
+        notifications.Select(item => item.Name).Should().Equal("Nova", null);
+        notifications.Select(item => item.Revision).Should().Equal(original.Revision + 1, original.Revision + 2);
+        fixture.Service.Get().IsAvailable.Should().BeFalse();
+        fixture.Preferences.Name.Should().Be("Nova");
+        fixture.Preferences.Writes.Should().Be(1);
+        fixture.Audit.Events.Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+
+        fixture.Service.Reload();
+        fixture.Service.Get().Name.Should().Be("Nova");
+        (await fixture.ApplyAsync(fixture.Propose("Atlas"))).Succeeded.Should().BeTrue();
+        fixture.Service.Get().Name.Should().Be("Atlas");
+        fixture.Preferences.Writes.Should().Be(2);
+        notifications.Select(item => item.Revision).Should().Equal(
+            original.Revision + 1, original.Revision + 2, original.Revision + 3, original.Revision + 4);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadNotificationFailureReleasesPublicationOwnership(bool cold)
+    {
+        using var fixture = new Fixture();
+        if (!cold) { _ = fixture.Service.Get(); }
+        fixture.Preferences.Name = "Nova";
+        var expected = new InvalidOperationException("fixture read subscriber failure");
+        var throwOnce = true;
+        fixture.Service.Changed += (_, _) =>
+        {
+            if (throwOnce)
+            {
+                throwOnce = false;
+                throw expected;
+            }
+        };
+        Action read = () =>
+        {
+            if (cold) { _ = fixture.Service.Get(); }
+            else { fixture.Service.Reload(); }
+        };
+        Record.Exception(read).Should().BeSameAs(expected);
+        var installed = fixture.Service.Get();
+        installed.Name.Should().Be("Nova");
+        fixture.Service.Reload();
+        fixture.Service.Get().Should().BeSameAs(installed);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Audit.Events.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("load")]
+    [InlineData("save")]
+    [InlineData("audit")]
+    [InlineData("eligibility")]
+    public async Task PreferenceAuditAndPolicyCallbacksDoNotHoldTheNameStateLock(string callback)
+    {
+        using var fixture = new Fixture();
+        _ = fixture.Service.Get();
+        var proposal = fixture.Propose("Nova");
+        var readers = new List<(Task<AssistantNameConfigurationState> Work, ManualResetEventSlim Completed)>();
+        var inspectedDuringCallback = new List<bool>();
+        void Inspect()
+        {
+            var completed = new ManualResetEventSlim();
+            var reader = Task.Factory.StartNew(() =>
+            {
+                try { return fixture.Service.Get(); }
+                finally { completed.Set(); }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            readers.Add((reader, completed));
+            inspectedDuringCallback.Add(completed.Wait(TimeSpan.FromSeconds(5)));
+        }
+        if (callback is "load") { fixture.Preferences.AfterRead = Inspect; }
+        if (callback is "save") { fixture.Preferences.AfterWrite = Inspect; }
+        if (callback is "audit")
+        {
+            fixture.Audit.BeforeWrite = audit =>
+            {
+                if (audit.Outcome == SecurityAuditOutcome.Succeeded) { Inspect(); }
+            };
+        }
+        try
+        {
+            if (callback is "load") { fixture.Service.Reload(); }
+            else
+            {
+                var result = await fixture.Service.ApplyAsync(proposal, fixture.Policy, () =>
+                {
+                    if (callback is "eligibility") { Inspect(); }
+                    return true;
+                }, static () => Task.CompletedTask, TestContext.Current.CancellationToken);
+                result.Succeeded.Should().BeTrue();
+            }
+        }
+        finally
+        {
+            try { await Task.WhenAll(readers.Select(reader => reader.Work)); }
+            finally
+            {
+                foreach (var reader in readers) { reader.Completed.Dispose(); }
+            }
+        }
+        inspectedDuringCallback.Should().NotBeEmpty().And.OnlyContain(completed => completed);
+        fixture.Service.Get().Name.Should().Be(callback is "load" ? "Kora" : "Nova");
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly ILogger<AssistantNameConfigurationService> logger;
@@ -366,9 +590,16 @@ public sealed class AssistantNameConfigurationServiceTests(ITestOutputHelper out
         public string? Name { get; set; }
         public Exception? LoadFailure { get; set; }
         public Exception? SaveFailure { get; set; }
+        public Action? AfterRead { get; set; }
         public Action? AfterWrite { get; set; }
         public int Writes { get; private set; }
-        public string? LoadName() => LoadFailure is { } failure ? throw failure : Name;
+        public string? LoadName()
+        {
+            if (LoadFailure is { } failure) { throw failure; }
+            var name = Name;
+            AfterRead?.Invoke();
+            return name;
+        }
         public void SaveName(string name)
         {
             if (SaveFailure is not null) { throw SaveFailure; }
@@ -383,9 +614,11 @@ public sealed class AssistantNameConfigurationServiceTests(ITestOutputHelper out
     {
         public List<SecurityAuditEvent> Events { get; } = [];
         public Action? BeforeRequested { get; set; }
+        public Action<SecurityAuditEvent>? BeforeWrite { get; set; }
         public SecurityAuditOutcome? FailureOutcome { get; set; }
         public void Write(SecurityAuditEvent audit)
         {
+            BeforeWrite?.Invoke(audit);
             if (audit.Outcome == FailureOutcome) { throw new InvalidOperationException("audit unavailable"); }
             Events.Add(audit);
             if (audit.Outcome == SecurityAuditOutcome.Requested) { BeforeRequested?.Invoke(); }

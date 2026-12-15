@@ -142,7 +142,8 @@ public sealed partial class MainViewModel
         capture.State = state;
         capture.Title = title;
         capture.Body = body;
-        capture.Actions = actions is null ? [] : Array.AsReadOnly(actions.ToArray());
+        capture.Actions = actions is null ? []
+            : Array.AsReadOnly(actions.Where(action => action.Kind == ResponseActionKind.OpenSettings).ToArray());
     }
 
     private void ReportSettingsCommandFeedback(string body, string path)

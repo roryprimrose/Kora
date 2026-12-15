@@ -24,32 +24,13 @@ Search, Next, Cancel and Clear issue no control intent, renew no meaningful acti
 
 ### All Work selected metadata literal Find
 
-The native [All Work guide](../docs/windows-and-tray.md#all-work--attention-overview)
-provides Ctrl+F / First / Next / Previous / Clear over exactly the immutable
-displayed selected-row details projection. The explicit row admission captures
-that string and its existing selection/page/control epoch; binding getters are
-cached and do not construct Find state, scan or perform I/O. Existing selection
-retirement hooks also retire Find, including future ordering/query controls that
-retire selection. It does not depend on outstanding ordering or query-preparation
-implementations.
-
-The shared `AdmittedMetadataFindState` opts into the authoritative
-`SnapshotLiteralFind.FindCounted` nonoverlapping policy. Counts and selected
-ordinal are complete only within that exact captured metadata string; boundary
-navigation does not wrap or claim a displayed match. Native focus must be
-acknowledged and remain admitted; failure clears the match and navigation.
-Unavailable rows admit only their displayed safe projection, never former
-observed metadata. No additional fields, bodies, source paths or other rows are
-retrieved. Query edits/Clear are read-free; source/private/control/page/selection
-retirement and close erase query, capture, match, counts and navigation.
-
-Find is native-only presentation, not current task/session selection, identity,
-ownership, permission, execution or clipboard authority. No query/capture/count
-or match is sent to Main response, transcript, speech, logs, activities or baggage.
-The consumed implementation contracts are the existing bounded row admission,
-selection retirement, shared literal validation/scanner and native focus controls;
-unrelated provider, installed/hardware or retired experiment qualification is
-not a prerequisite.
+The separate All Work UI and its selected-metadata Find binding are retired.
+Shared admitted metadata Find and snapshot literal-scanning contracts remain for
+their independent consumers. Expanded Sessions instead searches admitted retained
+conversation content and locates exact occurrences under its
+[conversation/search contract](Interaction_And_Sessions.md).
+Neither search nor match navigation grants answer, approval, execution, speech,
+clipboard or model-source authority.
 
 ## Delivered deterministic local-version queue
 
@@ -65,38 +46,34 @@ Existing pending entries retain exact-set review and separate atomic confirmatio
 
 ### Delivered passive cross-session work observation - 2026-10-11
 
-The [Work/Attention view](../src/Kora/AllWorkView.axaml) retains lifecycle, name/exact-session navigation, observed task state, Needs answer, loaded-page ordering and Find in displayed metadata. It is hosted in the shared workbench and observes bounded independent snapshots, not an atomic global inventory or all-clear.
+The separate Work/Attention UI is retired. The independently consumed
+`SessionWorkspaceService.ReadWorkOverviewAsync` and its domain/storage contracts
+remain bounded independent observations, never an atomic global inventory or
+all-clear. Source validation, explicit omissions, unavailable/output-bound rows
+and passive-read restrictions remain unchanged.
 
-Raw task/request correlation predicates and authority/queue/count-range widgets are removed. Displayed provenance, explicit omissions/unavailable/output-bound status and full consumed-source validation remain mandatory. Browsing neither dispatches/resumes work, answers a question, changes voice focus nor renews activity.
+Sessions retains authoritative selected-session task/queue inspection and
+reviewed cancellation. Its **Stop all work** control delegates to the same host
+review, separate original-channel confirmation and actual resource joins;
+closing the UI withdraws presentation, not ownership of an accepted join.
 
 ### Waiting-question overview through typed and activated voice requests
 
-The approved concurrent-conversation outcome includes **show sessions needing an
-answer**, optionally activated by the current assistant name. This host-owned
-operation opens/reuses native All work and completes one actual bounded
-`SessionWorkspaceService.ReadWorkOverviewAsync` observation. It is not a tool,
-MCP operation or skill: private presentation, source admission and original input
-currency remain host responsibilities.
+The current conversation shows live questions and permission requests in other
+sessions, ahead of nonblocking completion/failure notices. Deliberate native
+navigation and typed/current-name-activated **open next request** share the
+exact-target route. It captures the original live question/presenter, request
+currency, access and source identity before deferred lookup; replacement,
+expiry, selection or private/control changes refuse rather than retarget.
+Each session keeps its own unsent text. Navigation never answers, approves,
+resumes, speaks private content or starts capture; full original authentication,
+review/readback and channel rules remain with the question.
 
-The fresh query is Needs answer only, first page, all stored lifecycles, no
-carried-over name/exact-ID or task-state predicates. Native Needs answer plus
-Refresh remains equivalent; ordinary open all work stays read-free. No saved
-filter or new technical predicate is introduced.
-
-The original host request/channel and deferred causal continuation survive UI
-dispatch and the read. Changed input, name, call, privacy, ownership, source,
-filters or window retire publication, page/selection and Find authority.
-Cancellation/close own and join the original returned read task, including
-noncooperative storage. The existing ten-second authority deadline is not
-renewed and is not a physical-shutdown guarantee. Failed, busy, disposed or
-withdrawn readers never report completed navigation as a completed observation.
-
-Waiting groups retain explicit unavailable/output-bound rows, omitted question
-counts, source scope and Next status, including zero-match pages with Next.
-No page or end-of-observation proves nobody is waiting. The operation never
-answers/retargets a question, consumes a review, submits composer text, dispatches,
-resumes, grants, renews activity or invokes a provider. See the
-[user guide](../docs/waiting-questions.md) for the complete interaction.
+The retired **show sessions needing an answer** overview request stays reserved
+and gives Sessions guidance, not a false saved-work read or model fallback.
+**open all work** is compatibility navigation to Sessions management. Existing
+shared metadata voice contracts are not silently relabelled content search.
+See the [user guide](../docs/waiting-questions.md).
 
 ## Delivered native authority observation
 

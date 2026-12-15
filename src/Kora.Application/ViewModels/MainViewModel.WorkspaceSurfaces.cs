@@ -335,8 +335,8 @@ public sealed partial class MainViewModel
             if (navigation.Outcome != WorkspaceSurfaceNavigationOutcome.Completed)
             {
                 ReportHostInteractionFailure(navigation.Outcome == WorkspaceSurfaceNavigationOutcome.Cancelled
-                    ? "Access to waiting questions changed. Open Needs answer and choose Refresh to check the current questions."
-                    : $"{AssistantName} couldn't check waiting questions. Open Needs answer and choose Refresh to check their current state.");
+                    ? "Access to waiting requests changed. Open Sessions to check its current questions and permission requests."
+                    : "The separate work overview has been removed. In Sessions, choose Open next conversation beside a waiting request, or ask to open next request. No saved-session overview was read.");
             }
         }
         catch

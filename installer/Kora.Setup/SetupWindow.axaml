@@ -51,11 +51,11 @@
         </StackPanel>
         <StackPanel x:Name="OptionalPanel" Spacing="10">
         <TextBlock Text="Optional components" FontWeight="SemiBold" />
-        <TextBlock Text="Prepared only for this Windows user. Select an option to see details."
+        <TextBlock Text="Prepared only for this Windows user. Speech data is recommended and selected by default; clear it to skip. Other components start unselected."
                    FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource KoraMutedForegroundBrush}" />
         <TextBlock x:Name="WingetStatus" FontSize="12" TextWrapping="Wrap" />
         <StackPanel x:Name="SpeechComponentOptions" Spacing="6">
-          <TextBlock Text="No qualified optional speech-input components are offered by this release."
+          <TextBlock Text="Setup checks speech data before offering preparation. No speech data is downloaded until you approve Install or Repair."
                      FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Spacing="4">

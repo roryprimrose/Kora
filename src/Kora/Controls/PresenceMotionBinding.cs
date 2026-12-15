@@ -4,11 +4,15 @@ using Kora.Core.Configuration;
 namespace Kora.Controls;
 
 internal sealed class PresenceMotionBinding(
-    PresenceControl presence,
+    Action<bool> setMotionEnabled,
     IMotionPreferenceSource source,
     Action<Action> dispatch,
     Action<Exception> reportFailure) : IDisposable
 {
+    internal PresenceMotionBinding(PresenceControl presence, IMotionPreferenceSource source,
+        Action<Action> dispatch, Action<Exception> reportFailure)
+        : this(enabled => presence.IsMotionEnabled = enabled, source, dispatch, reportFailure) { }
+
     private IDisposable? subscription;
     private SubscriptionGeneration? generation;
     private bool eligible;
@@ -28,7 +32,7 @@ internal sealed class PresenceMotionBinding(
         if (disposed || failed) { return; }
         if (eligible == value)
         {
-            if (!value) { presence.IsMotionEnabled = false; }
+            if (!value) { setMotionEnabled(false); }
             return;
         }
         eligible = value;
@@ -71,7 +75,7 @@ internal sealed class PresenceMotionBinding(
             var preference = source.Read();
             if (IsCurrent(admittedGeneration, admittedRevision))
             {
-                presence.IsMotionEnabled = ReducedMotionSettings.IsMotionEnabled(reducedMotion, preference);
+                setMotionEnabled(ReducedMotionSettings.IsMotionEnabled(reducedMotion, preference));
             }
         }
         catch (InvalidOperationException exception)
@@ -94,7 +98,7 @@ internal sealed class PresenceMotionBinding(
     private void RetireSubscription()
     {
         Volatile.Write(ref generation, null);
-        presence.IsMotionEnabled = false;
+        setMotionEnabled(false);
         var retired = subscription;
         subscription = null;
         retired?.Dispose();

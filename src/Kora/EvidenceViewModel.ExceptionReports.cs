@@ -17,8 +17,10 @@ internal sealed partial class EvidenceViewModel
         OnPropertyChanged(nameof(CanReportException));
     }
 
-    public bool CanReportException => CanQuery && problemReports is not null
-        && page?.Status == EvidencePageStatus.Available && selected is { ContentOmitted: false, ExceptionReport: not null };
+    internal bool OffersExceptionReport(EvidenceRecord record) => problemReports is not null
+        && page?.Status == EvidencePageStatus.Available && record is { ContentOmitted: false, ExceptionReport: not null };
+
+    public bool CanReportException => CanQuery && selected is not null && OffersExceptionReport(selected);
 
     internal ExceptionReportViewModel PrepareExceptionReport()
     {

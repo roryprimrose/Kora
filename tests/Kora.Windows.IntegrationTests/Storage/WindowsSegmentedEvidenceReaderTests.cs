@@ -9,6 +9,7 @@ using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.Storage;
 
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 
 namespace Kora.Windows.IntegrationTests.Storage;
 
@@ -16,6 +17,140 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class WindowsSegmentedEvidenceReaderTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [WindowsFact]
+    public async Task Active_scan_deadline_refuses_the_page_and_releases_the_store_for_subsequent_writes()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var legacy = new WindowsSqliteEvidenceSink(paths);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(paths, Seed(legacy, 1)[0], 512);
+        using var store = new WindowsSegmentedEvidenceSink(paths);
+        store.Initialize();
+        var log = new QueryLogger();
+        var query = new EvidenceQuery { Source = EvidenceSource.Log, Severity = EvidenceSeverity.Error };
+        using (var inspection = Root())
+        {
+            var reader = new WindowsSegmentedEvidenceReader((read, token) => store.ReadSegments(read, token),
+                new ScanDeadlineClock(), log);
+            var search = async () => await reader.ReadAsync(query, null, inspection.Request, DateTimeOffset.UtcNow, Token);
+            var failure = await search.Should().ThrowAsync<SqliteException>();
+            failure.Which.SqliteErrorCode.Should().Be(SQLitePCL.raw.SQLITE_INTERRUPT);
+            var fields = log.Events.Should().ContainSingle().Which;
+            fields.Keys.Should().BeEquivalentTo(["Phase", "SqliteCode", "SqliteExtendedCode", "{OriginalFormat}"]);
+            fields["Phase"]!.ToString().Should().Be("Execute");
+            fields["SqliteCode"].Should().Be(failure.Which.SqliteErrorCode);
+            fields["SqliteExtendedCode"].Should().Be(failure.Which.SqliteExtendedErrorCode);
+        }
+        using (var producer = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            store.WriteDiagnostic(Diagnostic(producer) with { Level = "Critical" });
+        }
+        using var retry = Root();
+        var result = await new WindowsSegmentedEvidenceReader(store, log)
+            .ReadAsync(query, null, retry.Request, DateTimeOffset.UtcNow, Token);
+        result.Candidates.Should().ContainSingle().Which.Record.Level.Should().Be("Critical");
+        log.Events.Should().ContainSingle();
+    }
+
+    private sealed class ScanDeadlineClock : TimeProvider
+    {
+        private long ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => ticks += TimeSpan.FromSeconds(5).Ticks;
+    }
+
+    private sealed class QueryLogger : ILogger<WindowsSegmentedEvidenceReader>
+    {
+        internal List<Dictionary<string, object?>> Events { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            exception.Should().BeNull();
+            eventId.Id.Should().Be(216);
+            Events.Add(((IEnumerable<KeyValuePair<string, object?>>)(object)state!).ToDictionary(StringComparer.Ordinal));
+        }
+    }
+
+    [WindowsFact]
+    public async Task Later_segment_validation_does_not_consume_an_idle_readers_scan_budget()
+    {
+        using var first = new OwnedStorageFixture();
+        using var second = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var legacy = new WindowsSqliteEvidenceSink(first);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(first, Seed(legacy, 1)[0], 512);
+        var clock = new ProgressClock();
+        var active = new WindowsSqliteEvidenceSink(second, timeProvider: new ValidationClock(clock));
+        using (var writer = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            active.WriteDiagnostic(Diagnostic(writer) with { Level = "Error" });
+        }
+        clock.Elapsed = TimeSpan.Zero;
+        var reader = new WindowsSegmentedEvidenceReader((read, _) =>
+            read(new("store", 2, [new("legacy", 0, legacy), new("active", 0, active)])), clock);
+        using var inspection = Root();
+        var page = await WindowsDailyEvidenceReaderTests.Service(reader).QueryAsync(
+            new() { Source = EvidenceSource.Log, Severity = EvidenceSeverity.Error }, null, Token);
+        clock.Elapsed.Should().BeGreaterThan(RestrictedSqliteDatabase.DefaultProgressTimeout);
+        page.Records.Should().ContainSingle().Which.Level.Should().Be("Error");
+        page.Cursor.Should().BeNull();
+    }
+
+    private sealed class ProgressClock : TimeProvider
+    {
+        public TimeSpan Elapsed { get; set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Elapsed.Ticks;
+    }
+
+    private sealed class ValidationClock(ProgressClock clock) : TimeProvider
+    {
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp()
+        {
+            clock.Elapsed += TimeSpan.FromSeconds(1);
+            return clock.GetTimestamp();
+        }
+    }
+
+    [WindowsFact]
+    public async Task Any_time_error_search_continues_past_an_empty_scan_across_saved_segments()
+    {
+        using var first = new OwnedStorageFixture();
+        using var second = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var clock = new Clock();
+        var legacy = new WindowsSqliteEvidenceSink(first, timeProvider: clock);
+        var active = new WindowsSqliteEvidenceSink(second, timeProvider: clock);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(first, Seed(legacy, 1)[0], 2050);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(second, Seed(active, 1)[0], 2050);
+        clock.Now = clock.Now.AddDays(1);
+        DiagnosticEnvelope critical;
+        using (var producer = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            critical = Diagnostic(producer) with { Level = "Critical" };
+            active.WriteDiagnostic(critical);
+        }
+        var reader = Reader(new("store", 2, [new("legacy", 0, legacy), new("active", 0, active)]));
+        var service = WindowsDailyEvidenceReaderTests.Service(reader);
+        using var inspection = Root();
+        var query = new EvidenceQuery { Source = EvidenceSource.Log, Severity = EvidenceSeverity.Error };
+        var initial = await service.QueryAsync(query, null, Token);
+        initial.Status.Should().Be(EvidencePageStatus.ScanLimitReached);
+        initial.Records.Should().BeEmpty();
+        initial.Cursor.Should().NotBeNull();
+        Seed(active, 1);
+        var next = await service.QueryAsync(query, initial.Cursor, Token);
+        next.Status.Should().Be(EvidencePageStatus.Available);
+        next.Records.Should().ContainSingle().Which.Reference.Id.Should().Be(critical.EvidenceId);
+        next.Cursor.Should().BeNull();
+    }
 
     [Theory]
     [InlineData(1)]
@@ -403,7 +538,7 @@ public sealed class WindowsSegmentedEvidenceReaderTests
 
     private sealed class Clock : TimeProvider
     {
-        internal DateTimeOffset Now { get; } = new(2026, 10, 7, 0, 0, 0, TimeSpan.Zero);
+        internal DateTimeOffset Now { get; set; } = new(2026, 10, 7, 0, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
     }
 }

@@ -60,7 +60,8 @@ public sealed partial class MainViewModelTests
         f.ViewModel.Transcript.Should().Contain("did not confirm");
         acknowledged = true;
         await f.RunAsync(EvidencePrepare);
-        f.ViewModel.Transcript.Should().Contain("filter prepared").And.Contain("AND-composed")
+        f.ViewModel.Transcript.Should().Contain("filter prepared").And.Contain("other filters still apply")
+            .And.Contain("Clear filters").And.Contain("Nothing was read")
             .And.NotContain(PreparedEvidenceTrace);
         await f.RaiseActivatedTranscriptAsync("Nova, " + EvidencePrepare, 1);
         requests.Should().HaveCount(3).And.OnlyContain(request => !request.IsCurrent);

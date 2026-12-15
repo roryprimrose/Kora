@@ -157,8 +157,33 @@ effect/provider scheduler.
 
 ## Committed authority audit inspection
 
-In **Evidence (read-only)**, select a typed audit record and choose **Read
-request outcomes** to read that exact original host request and audit
+Open **Activity history** in the workbench or **Tray > Help > Diagnostics**.
+During a protected call you can still select **Activity history** in the sidebar
+or type `open activity history` in chat. If private windows are hidden, choose
+**Show Kora** in the tray before opening Activity history.
+To leave Activity history, choose **Sessions** or another pane on the workbench
+rail. Opening or returning to Activity history doesn't read records.
+Choose the **Audit** tab for requests,
+decisions and recorded outcomes, or **Logs** for app events, warnings and errors.
+Switching tabs clears filters. Choose **When** and optionally a **Result**
+or **Minimum level**. For example, **Warning** includes Warning, Error and
+Critical. **Any level** includes all levels. To narrow the search, enter part of a recorded action name
+(such as `conversation`) or text from a log message or saved value. Choose
+**Search**. The **X** inside the search box clears the text and all filters
+without reading records, even when the box is empty.
+While a search is running, the status says **Searching saved activity on this
+device**. A moving bar appears beside it unless motion is reduced in Kora or Windows.
+It shows that the search is active, not how much time remains.
+
+Times are local. Results follow saved order, not newest first. Even a page
+with no matches may have a **Next page**. A partial search can't tell you
+that nothing happened. Select a row to see the recorded result and any
+known explanation. **View raw data** shows the original page, including
+identifiers, read-only. Activity history doesn't support export. **Ctrl+F**
+opens Find in that raw page only. No new search runs.
+For one conversation message, choose **Show audit record** on that message.
+
+Follow **Request outcomes** on an audit record to read that exact original host request and audit
 correlation. The fresh read stays in its source and original session, without
 the search filters; **Next page** continues the bounded snapshot. The summary
 separates committed interaction audit from diagnostic audit copies and shows
@@ -167,8 +192,13 @@ evidence, not success or proof that work is still running. Select an event to
 read its exact outcome/reason and retention state. Missing or unavailable
 evidence is not replaced with another request.
 
-**Show related diagnostics** separately reads the selected activity in the
-original session. Select its span, then **Open selected record** to follow a
+**Supporting diagnostics** separately reads events linked to the same operation
+in the original session. The heading identifies the record you followed.
+**Back to results** or **Alt+Left** returns to the original search page and
+selected event without another read. It doesn't refresh older results.
+If private access or the selected session changes, start a new search.
+
+For technical connections, follow **Linked record** on the event to inspect a
 recorded parent or explicit causal link. Missing/foreign segments stay
 unavailable; expired-but-present evidence is labelled. Diagnostic correlation
 never becomes audit, approval or execution authority. Legacy uncorrelated
@@ -176,73 +206,14 @@ diagnostics cannot select a host request. Privacy closure and filter changes
 retire these views. No retry, execution, grant renewal, copy/export or retention
 change occurs.
 
-Native Evidence's optional inclusive **Retained due UTC from / until** filters
-match only admitted retained `EvidenceRecord.DueUtc`, independently of existing
-commit/observation time bounds and AND with every other predicate
-([query](../src/Kora.Core/Diagnostics/EvidenceQuery.cs)).
-Only empty means Any; [canonical UTC parsing](../src/Kora.Core/Storage/OptionalCanonicalUtc.cs)
-requires `yyyy-MM-ddTHH:mm:ss.fffffff+00:00`, without trimming, repair or offset
-normalization. Malformed, whitespace, noncanonical, overflowing or reversed
-bounds fail before reading. Missing DueUtc is UNKNOWN, not a match for any
-constrained range; DailyLog contributes no due metadata.
-
-Due is a retained metadata deadline, not proof of physical deletion, current
-expiry, policy, authority or retention permission. Full source/record/provenance
-validation and existing bounded scan, page-byte, timeout, private/source and
-cancellation fences remain. Both bounds bind the complete versioned semantic
-digest/authenticated cursor; [native edits, Clear and Escape](../src/Kora/EvidenceViewModel.Filters.cs)
-read nothing and retire rows, selection/detail, continuation and stale callbacks.
-No body/path read, schema, retention write/prune/expiry/lifecycle, audit-write,
-logging/capture, device/provider/model/egress or qualification change is added
-([owner contract and deterministic tests](../Design/Information_Display.md#delivered-bounded-native-evidence-inspection)).
-
-Native Evidence's **Observed trace parent** selector offers **Any / Root / Child**.
-Root means a valid retained trace with null parent span ID; Child means a valid
-retained nonnull parent ID. A missing trace is unknown, never an observed root
-or child. The choice composes with every other filter, including exact Parent
-Span ID; Root with an exact parent ID has no matches. Full trace validation
-precedes exclusion, and Next is bound to the complete versioned query
-([predicate](../src/Kora.Core/Diagnostics/EvidenceQuery.cs), [query admission](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs)).
-Editing, Clear advanced and Escape read nothing and retire results, selection,
-detail and continuation, including late callbacks. These are diagnostic
-observations, not complete traces, causality, current session, identity,
-authority, approval or ownership. Existing privacy/source/retention limits
-remain; no new read authority, storage schema, tags/baggage or model/device/
-provider path is added ([native contract](../Design/Information_Display.md#delivered-bounded-native-evidence-inspection)).
-
-Native Evidence also offers exact diagnostic Event name (max 128 characters)
-and Exception type (max 256), plus inclusive positive audit-sequence From/Until
-bounds. Empty means Any. Names are case-sensitive bounded plain text without
-surrounding whitespace or controls; sequences are canonical positive 64-bit
-decimal integers with ordered bounds. Missing metadata never matches a set
-predicate. All filters compose with AND; edits clear results/selection and cancel
-old reads without starting a new one. Clear advanced resets these fields.
-Event/exception name filters do not expose exception messages, sensitive
-properties, user content or omitted bodies. Newly captured diagnostics can
+Newly captured diagnostics can
 include bounded normalised method stacks for [reviewed problem reports](problem-reports.md),
 without source paths, line numbers or argument values. Sequence is committed ordering
 metadata only, never authority, completeness, freshness, replay position or
 permission. Existing source distinctions, validation and page budgets remain.
 
-Native Evidence also offers exact trace source, activity operation name,
-ActivityKind and trace flags (None/Recorded), with visible Any choices. Trace
-source version offers Any/Absent/Present/Exact: Absent requires an existing trace
-with null version; an unknown/null trace never matches a set trace predicate.
-Exact version requires text; all other version choices require empty text.
-Source/version/name are case-sensitive, at most 128 characters, valid plain
-Unicode without surrounding whitespace or controls. These filters compose with
-all existing filters using AND, bind Next page, and reset with Clear advanced or
-close. Edits read nothing and retire old results/selection. Complete retained
-trace validation precedes filtering. Trace metadata is untrusted diagnostic
-correlation, not session selection, identity, intent, permission, approval or
-authority. No baggage, tags, user content, paths, credentials or omitted content
-is searched or restored. AuthorityAudit does not fabricate activity metadata.
-Installed accessibility qualification remains separate from deterministic tests.
-
-In **Evidence (read-only)**, select **AuthorityAudit** to inspect committed typed
-interaction-store security audit rows. This is a separate source from the
-diagnostic **Audit** projection and daily mirrors. **All** remains SQLite
-evidence-only; **CombinedLog** remains ordinary diagnostics-only.
+In **Activity history**, select **Audit** (`AuthorityAudit`) to inspect committed typed
+interaction-store security audit rows. This excludes diagnostic copies and daily files.
 Only this store's committed events are included; settings/effect events from
 other storage or logging paths are not imported or represented as atomic
 interaction commits.
@@ -629,14 +600,15 @@ repair. Process-interruption tests do not guarantee physical power-loss recovery
 There is still no durable conversation/history UI or general task executor.
 ### Read-only Evidence inspection
 
-Use `prepare evidence trace <trace-id>` to open/focus this same native inspector
-and prepare only its exact **Trace correlation filter**; activated voice requires
+Use `prepare evidence trace <trace-id>` to focus the **Activity history** search
+box and limit the search to that trace. **Prepared trace** shows that this
+limit is active. The **X** in the search box removes it. Activated voice requires
 the current assistant-name prefix. The value is exactly 32 lowercase ASCII hex
 characters, nonzero, without trimming or repair; no GUID, span/header, URI or
 inferred trace is accepted. `evidence trace help` is constant, with no current
 trace/source/metadata read ([command details](commands.md#prepare-an-exact-evidence-trace-filter)).
 
-**Every other filter and the selected source remain unchanged and AND-composed.**
+The selected source and other filters still apply.
 Preparation retires the old page, selection/details, Find, actions and continuation
 and cancels pending pages. It does not read, scan, count or run maintenance.
 Exact native value/focus acknowledgment is required; stale/unavailable admission
@@ -648,27 +620,9 @@ baggage, and cannot promote ordinary logs to the dedicated AuthorityAudit path.
 No source capture, model/provider/network, copy/export/persistence or session
 activity renewal is added.
 
-**Tray > Help > Diagnostics** opens a native read-only inspector for actual
-SQLite diagnostic, typed audit, completed span and explicit link records.
-**DailyLog** additionally inspects existing daily diagnostic JSON independently;
-**All** still selects SQLite only and does not count mirrored file copies.
-Explicit **CombinedLog** opt-in selects only SQLite ordinary logs and independent
-DailyLog ordinary records. It does not change the default or include database
-audit/span/link records or file audit mirrors. The pair is independently captured,
-not an atomic cross-sink snapshot: SQLite records are ordered by commit time/ID,
-then daily records by exact daily name/byte offset. Overlapping IDs, text,
-timestamps and trace IDs do not deduplicate records or establish causality.
-Each citation keeps its original source/provenance; time filters use database
-commit time for SQLite and observation time for daily records. Read selected
-trace in CombinedLog remains combined ordinary diagnostics, not a merged graph.
-Both sources are re-admitted/verified on every page, even before or after the
-source boundary. An included source failure discards the combined content and
-reports its status; it cannot fall back to a working source or claim empty
-success. Restore original access/source availability and explicitly search
-again. Expired/evicted/malformed/foreign/tampered cursors never silently restart
-or renew expiry; appends/new days do not widen either captured half.
-Choose a source, optionally enter safe text or session/task/trace correlation
-filters, then select **Search**. **Next page** continues that exact
+**Tray > Help > Diagnostics** opens **Activity history**. Choose **Audit**
+or **Logs**, optionally enter words and select **Search**. Daily files and
+combined file/database searches aren't available here. **Next page** continues that exact
 snapshot; later records do not silently extend it. Each page includes stable
 `kora-evidence` citations and at most 50 records / 64 KiB of serialized output,
 including metadata. A record too large for one page is explicitly marked
@@ -726,51 +680,14 @@ restore it. These controls do not change typed audit authority or source
 availability. [Contract and tests](../Design/Information_Display.md#delivered-bounded-native-evidence-inspection)
 are bounded automated evidence, not installed accessibility qualification.
 
-Expand **Advanced filters (optional)** for exact request, invocation, approval
-and audit-correlation GUIDs, **From / Until** times, severity and typed audit
-outcome. Blank fields are unset. GUIDs require nonempty hyphenated form without
-surrounding whitespace. Times require ISO `yyyy-MM-ddTHH:mm:ss` with optional
-1-7 fractional digits and `Z` or an explicit `+/-HH:mm` offset, normalized to
-UTC. **Both bounds are inclusive**: equal bounds select that exact instant.
-SQLite/AuthorityAudit compare commit time; DailyLog compares observation time;
-CombinedLog does not turn these into an atomic timeline. An ordinary log's
-audit correlation does not promote it into committed authority.
-
-Severity supports **All, Log, Audit, DailyLog, CombinedLog**; typed audit outcome
-supports **All, Audit, AuthorityAudit** only. Unsupported combinations show an
-explicit error with recovery, not a misleading empty success. **Clear advanced
-filters** resets all optional fields and typed choices to unset without a read.
-Malformed identifiers/times, reversed ranges and undefined choices do not
-default or fall back. Editing any filter clears results, selection and Next,
+Editing any filter clears results, selection and Next,
 cancels an in-flight read and requires a fresh **Search**; old/late
 results cannot return. Next continues the exact immutable query. These rules
 are exercised by [native typed-filter and real-reader tests](../tests/Kora.Windows.IntegrationTests/EvidenceAdvancedFilterTests.cs)
 and [signed-cursor tests](../tests/Kora.Application.UnitTests/Diagnostics/DurableEvidenceQueryTests.cs).
 
-The basic **Span ID** field beside **Trace ID** uses the existing exact W3C
-predicate: empty means Any; otherwise exactly 16 lowercase hexadecimal
-characters, not all zero. No trimming, case folding, partial match or repair.
-It composes with all other filters using AND and is correlation only, never
-identity or audit authority. Editing/emptying performs no read and retires
-results, selection, Next and late callbacks. **Clear advanced filters**
-preserves both basic W3C fields; empty either explicitly to unset it. Close
-clears both. Zero matches mean only absence in the filtered admitted snapshot.
-This adds no ParentSpanId filter, navigation, persistence, export, clipboard,
-model/tool/speech route or filter-value telemetry.
-
-The same [native parser](../src/Kora/EvidenceViewModel.Filters.cs) also exposes **Event ID**, **Category** and **Audit action ID**. Only empty text unsets these three fields; whitespace-only/surrounding whitespace, controls, invalid Unicode and over-limit values fail without a read.
-Event ID is canonical invariant signed 32-bit decimal, including zero, negatives and both integer bounds; no `+`, leading zeros, rounding or overflow fallback.
-
-Category (maximum 256 characters) and action ID (maximum 128) compare exact ordinal, case-sensitive text, not rendered results. Category means diagnostic category for Log/Audit/DailyLog/CombinedLog, activity source for Span/Link, and typed audit-category name for AuthorityAudit.
-Action ID is audit correlation, not identity, permission or audit authority, and imposes no domain action-name syntax on query text
-([SQLite projection/matching](../src/Kora.Windows/Storage/WindowsSqliteEvidenceReader.cs), [Daily matching](../src/Kora.Windows/Storage/WindowsDailyEvidenceReader.cs), [authority projection](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Inspection.cs)).
-
-Event ID supports All/Log/Audit/DailyLog/CombinedLog; action ID supports All/Audit/AuthorityAudit. All remains heterogeneous SQLite-only filtering; CombinedLog cannot accept action ID because DailyLog has none. Category cannot target unavailable Session/Conversation sources. An exact citation under All narrows field support to its cited source.
-Unsupported combinations use explicit recovery before reading; unchanged direct query text rules, scan budgets and 50-record/64-KiB bounds remain enforced
-([query admission](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs), [compatibility/cursor tests](../tests/Kora.Application.UnitTests/Diagnostics/DurableEvidenceQueryTests.cs), [native/real-reader tests](../tests/Kora.Windows.IntegrationTests/EvidenceAdvancedFilterTests.cs)).
-
-Select a record to inspect parent/link status; **View related records** shows
-its retained correlated records and **Open selected record** follows an
+Use the links on each event. **Follow this trace** shows
+its retained correlated records and **Linked record** follows an
 available cited span. Session/task IDs and traces are filters, not permission.
 `ExpiredButPresent` means a due record remains readable, not that it was
 deleted. `MissingOrRemoved` cannot distinguish an unrecorded segment from
@@ -789,7 +706,8 @@ browser handoff each require explicit native input and current host/network
 admission. Kora never posts an issue; GitHub authentication and final Create
 remain in the user's browser.
 
-DailyLog reads only exact Kora daily names from the supplied application-data
+The separate internal DailyLog reader isn't an Activity history source option.
+It reads only exact Kora daily names from the supplied application-data
 Logs directory; it accepts no path, creates no file and repairs no permissions.
 It checks current-user source ownership/access, rejects redirected paths, and
 verifies opened file identity and captured-prefix hashes before presenting a
@@ -883,10 +801,8 @@ exporting or asking questions over evidence never extends its retention.
 The future audit configuration flow must preview the affected range and require
 confirmation before shortening existing due dates.
 
-The delivered bounded native inspector lists, reads and searches actual
-SQLite Logs, Audit, spans and links, independent DailyLog diagnostics, or opt-in
-CombinedLog ordinary diagnostics,
-without using a model. A future explicit
+Activity history searches committed audit records and diagnostic logs and
+follows recorded connections without using a model. A future explicit
 Ask Evidence action would reason over a
 bounded selected set, with links to every supporting record and observed facts
 separated from inference. Local reasoning is preferred; sending selected

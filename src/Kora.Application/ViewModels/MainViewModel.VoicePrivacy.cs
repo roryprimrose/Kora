@@ -109,6 +109,24 @@ public sealed partial class MainViewModel
 
     public bool CanRevealPrivatePresentation => !disposed && IsHostInputEligible && callOwnershipEligible();
 
+    internal string ActivityHistoryAccessFailure()
+    {
+        if (disposed || lifecycleAdmissionClosed)
+        { return $"{AssistantName} is closing. Open Activity history from the workbench the next time you start the app."; }
+        if (auditEvidenceUnavailable)
+        { return $"{AssistantName} couldn't confirm a required audit record. Activity history must stay closed until audit recording is available."; }
+        var session = privacyObservation.Current.SessionState;
+        if (session == WindowsSessionState.Locked)
+        { return "Windows reports this session is locked. Unlock it, then open Activity history from the workbench."; }
+        if (session == WindowsSessionState.Disconnected)
+        { return "Windows reports this session is disconnected. Reconnect to it, then open Activity history from the workbench."; }
+        if (session != WindowsSessionState.Unlocked || !sessionController.IsCurrentSessionUnlocked())
+        { return $"{AssistantName} can't confirm that this Windows session is active and unlocked. Return to the active desktop, then open Activity history from the workbench."; }
+        if (IsPrivacyPresentationHeld)
+        { return $"Private windows are hidden. Choose Show {AssistantName} from the tray, then open Activity history from the workbench."; }
+        return $"{AssistantName} couldn't confirm access to private records. Open Activity history from the workbench in the app that owns this session.";
+    }
+
     public void ReportPrivateWindowUnavailable(string window, bool ownsInstance) =>
         ShowFailure($"{window} can't open right now.", !ownsInstance
             ? $"{AssistantName} hasn't confirmed ownership of this app instance. Use the instance that owns the session; private windows stay closed until ownership is confirmed."

@@ -9,6 +9,25 @@ namespace Kora.Core.UnitTests.Diagnostics;
 public sealed class EvidenceMetadataPredicateTests
 {
     [Fact]
+    public void Minimum_level_accepts_only_canonical_diagnostics_at_or_above_the_threshold()
+    {
+        var record = new EvidenceRecord(new(EvidenceSource.Log, new(Guid.NewGuid())), null, null,
+            EvidenceSegmentStatus.Present, null, null, null, null, null, null, null, null,
+            new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), null, null, []);
+        string[] levels = ["Trace", "Debug", "Information", "Warning", "Error", "Critical"];
+        for (var index = 0; index < levels.Length; index++)
+        {
+            var query = new EvidenceQuery { Severity = Enum.Parse<EvidenceSeverity>(levels[index]) };
+            levels.Where(level => query.MatchesRetainedMetadata(record with { Level = level })).Should().Equal(levels.Skip(index));
+            foreach (var invalid in new[] { null, "ERROR", " Error", "4", "Critical,Error", "Unknown" })
+            {
+                query.MatchesRetainedMetadata(record with { Level = invalid }).Should().BeFalse();
+            }
+        }
+        new EvidenceQuery().MatchesRetainedMetadata(record).Should().BeTrue();
+    }
+
+    [Fact]
     public void ExactDiagnosticNamesAndInclusiveSequenceBoundsComposeWithEveryRetainedPredicate()
     {
         var record = new EvidenceRecord(new(EvidenceSource.Audit, new(Guid.NewGuid())), null, null,

@@ -49,6 +49,8 @@ public sealed partial class EvidenceLiteralFindTests
                 var text = viewer.ResultText;
                 var records = viewer.Records;
                 viewer.Select(records[0]);
+                window.FindControl<Expander>("RawData")!.IsExpanded = true;
+                window.UpdateLayout();
                 window.FindControl<TextBox>("LiteralQuery")!.Text = "aaa";
                 Click(window, "FindFirst");
                 var span = viewer.FindSelection;

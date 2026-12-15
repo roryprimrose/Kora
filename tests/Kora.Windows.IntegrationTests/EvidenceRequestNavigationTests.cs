@@ -267,6 +267,10 @@ public sealed class EvidenceRequestNavigationTests
             viewer.RequestSummary.Should().NotContain("Evidence of the request is saved.");
             viewer.CanReadRequest.Should().BeFalse();
             viewer.CanReadActivity.Should().BeFalse();
+            viewer.IsLinked.Should().BeFalse();
+            access.CanInspect = true;
+            viewer.BackToResults().Should().BeNull();
+            viewer.Records.Should().BeEmpty();
             reader.Calls.Should().Be(2);
             viewer.Close();
         }

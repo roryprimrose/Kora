@@ -56,6 +56,33 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseTitle.Should().Be(title);
     }
 
+    [Theory]
+    [InlineData("open activity history", WorkspaceSurfaceTarget.ActivityHistory)]
+    [InlineData("show today's denied actions", WorkspaceSurfaceTarget.TodaysDeniedActions)]
+    [InlineData("show recent diagnostics", WorkspaceSurfaceTarget.RecentDiagnostics)]
+    [InlineData("show audit history", WorkspaceSurfaceTarget.AuditHistory)]
+    public async Task Activity_chat_commands_keep_only_a_marker_and_lose_admission_with_the_original_input(
+        string phrase, WorkspaceSurfaceTarget target)
+    {
+        var fixture = new Fixture();
+        var live = true;
+        var opened = false;
+        fixture.ViewModel.WorkspaceSurfaceRequested += navigation =>
+        {
+            navigation.Target.Should().Be(target);
+            navigation.IsAdmitted().Should().BeTrue();
+            opened = true;
+            live = false;
+            navigation.IsAdmitted().Should().BeFalse();
+            return Task.CompletedTask;
+        };
+        var result = await fixture.ViewModel.RunChatCommandAsync(phrase, () => live);
+        opened.Should().BeTrue();
+        result.IsCommand.Should().BeTrue();
+        result.Retention.Should().Be(KoraEntryRetention.Marker);
+        fixture.ViewModel.IsChatCommand(phrase + " in a story").Should().BeFalse();
+    }
+
     public static TheoryData<string, bool> UnprefixedBuiltInCommands
     {
         get

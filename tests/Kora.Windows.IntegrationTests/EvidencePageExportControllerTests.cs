@@ -125,7 +125,8 @@ public sealed class EvidencePageExportControllerTests
             model.CanExportPage.Should().BeTrue();
             try
             {
-                hosted.FindControl<Button>("ExportPage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                hosted.FindControl<Button>("ExportPage").Should().BeNull();
+                var operation = model.ExportPageAsync(owner);
                 var review = owner.OwnedWindows.OfType<EvidencePageExportWindow>().Single();
                 writer.Destination.Calls.Should().Be(0);
                 var confirm = FindButton(review, "ConfirmEvidencePageExport");
@@ -150,6 +151,7 @@ public sealed class EvidencePageExportControllerTests
                 writer.Destination.Disposals.Should().Be(0);
                 writer.Destination.Release.SetResult();
                 await shutdown.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+                await operation;
                 controller.CaptureShutdownEligibility()().Should().BeTrue();
                 writer.Destination.Disposals.Should().Be(1);
                 model.CanExportPage.Should().BeFalse();

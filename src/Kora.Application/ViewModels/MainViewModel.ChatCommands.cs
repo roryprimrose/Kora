@@ -1,7 +1,9 @@
 using Kora.Application.Hosting;
 using Kora.Core;
+using Kora.Core.Commands;
 using Kora.Core.Configuration;
 using Kora.Core.Conversation;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Voice;
 
@@ -15,6 +17,7 @@ public sealed partial class MainViewModel
     private sealed class ChatCommandCapture(bool releaseUnmatched, bool keptInChat)
     {
         internal Func<bool> SourceCurrent { get; init; } = static () => true;
+        internal ManualCallInput? TypedActivityOpening { get; init; }
         internal bool ReleaseUnmatched { get; } = releaseUnmatched;
         internal bool KeptInChat { get; } = keptInChat;
         internal bool IsMessage { get; set; }
@@ -43,7 +46,10 @@ public sealed partial class MainViewModel
         var trimmed = text.TrimStart();
         if (string.IsNullOrWhiteSpace(trimmed)) { return false; }
         if (IsPrefixedChatCommand(trimmed)
-            || commandRouter.Match(trimmed, AssistantName).IsMatch) { return true; }
+            || commandRouter.Match(trimmed, AssistantName).IsMatch
+            || WorkspaceSurfaceCommand.Parse(trimmed, AssistantName)?.Target is WorkspaceSurfaceTarget.ActivityHistory
+                or WorkspaceSurfaceTarget.TodaysDeniedActions or WorkspaceSurfaceTarget.RecentDiagnostics
+                or WorkspaceSurfaceTarget.AuditHistory) { return true; }
         return artifactCommandRouter.Match(trimmed, AssistantName).Invocation is { Request.Length: 0 } invocation
             && bundledPromptSources.Any(source => source.Matches(invocation.Artifact));
     }
@@ -72,13 +78,28 @@ public sealed partial class MainViewModel
     public Task<ChatCommandResult> RunChatCommandAsync(string text) =>
         RunChatCommandAsync(text, static () => true);
 
-    public async Task<ChatCommandResult> RunChatCommandAsync(string text, Func<bool> sourceCurrent)
+    public Task<ChatCommandResult> RunChatCommandAsync(string text, Func<bool> sourceCurrent) =>
+        RunChatCommandAsync(text, sourceCurrent, null);
+
+    internal Func<Task<ChatCommandResult>> CaptureComposerCommand(string text, Func<bool> sourceCurrent, bool dictated)
+    {
+        // Capture before the chat entry and command runner establish their own LocalUi roots.
+        var opening = !dictated && WorkspaceSurfaceCommand.Parse(text.TrimStart(), AssistantName)?.Target == WorkspaceSurfaceTarget.ActivityHistory
+            && (!HostActivity.HasScope || HostActivity.Current is
+                { Outcome: HostOperationOutcome.Unknown, Activity.IsStopped: false, Request: { Origin: RequestOrigin.LocalUi, InvocationId: null } })
+            && CanRevealPrivatePresentation
+            ? CaptureManualCallInput(RequestOrigin.LocalUi, CallPolicyRevision) : null;
+        return () => RunChatCommandAsync(text, sourceCurrent, opening);
+    }
+
+    private async Task<ChatCommandResult> RunChatCommandAsync(string text, Func<bool> sourceCurrent, ManualCallInput? opening)
     {
         ArgumentNullException.ThrowIfNull(sourceCurrent);
         if (!IsChatCommand(text)) { return ChatCommandResult.NotACommand; }
         if (!sourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
         if (!CanRunTypedText(text)) { throw new InvalidOperationException($"{AssistantName} is busy. The command was not run."); }
-        var capture = new ChatCommandCapture(releaseUnmatched: true, keptInChat: true) { SourceCurrent = sourceCurrent };
+        var capture = new ChatCommandCapture(releaseUnmatched: true, keptInChat: true)
+        { SourceCurrent = sourceCurrent, TypedActivityOpening = opening };
         chatCommandCapture.Value = capture;
         try { await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => ExecuteTypedTextAsync(text)); }
         finally { chatCommandCapture.Value = null; }

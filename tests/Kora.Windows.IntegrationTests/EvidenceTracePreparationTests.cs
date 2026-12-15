@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 using AwesomeAssertions;
@@ -41,13 +42,16 @@ public sealed class EvidenceTracePreparationTests
             f.Opens.Should().Be(1);
             model.TraceFilter.Should().Be(Trace,
                 "native active={0}, visible={1}, focused={2}, status={3}", opened.IsActive, opened.IsVisible,
-                opened.FindControl<TextBox>("TraceId")!.IsFocused, f.Native.Main.Transcript);
+                opened.FindControl<TextBox>("SearchText")!.IsFocused, f.Native.Main.Transcript);
             OtherFilters(model).Should().Equal(filters);
-            var trace = opened.FindControl<TextBox>("TraceId")!;
-            trace.Text.Should().Be(Trace);
-            trace.IsFocused.Should().BeTrue();
-            AutomationProperties.GetName(trace).Should().Be("Trace correlation filter");
-            f.Native.Main.Transcript.Should().Contain("filter prepared").And.Contain("AND-composed")
+            var search = opened.FindControl<TextBox>("SearchText")!;
+            search.Text.Should().Be(model.SafeText);
+            search.IsFocused.Should().BeTrue();
+            AutomationProperties.GetName(search).Should().Be(model.SearchLabel);
+            var scope = opened.FindControl<TextBlock>("Scope")!;
+            scope.IsEffectivelyVisible.Should().BeTrue();
+            scope.Text.Should().Contain("Prepared trace").And.Contain("conversation").And.NotContain(Trace);
+            f.Native.Main.Transcript.Should().Contain("filter prepared").And.Contain("other filters still apply")
                 .And.NotContain(Trace);
             f.Reader.Calls.Should().Be(0);
             Activity.Current.Should().BeSameAs(activity);
@@ -80,7 +84,9 @@ public sealed class EvidenceTracePreparationTests
             f.Reader.Calls.Should().Be(0);
             f.Native.Main.Transcript.Should().Contain("filter prepared",
                 "native active={0}, visible={1}, focused={2}, trace={3}", f.Window.IsActive, f.Window.IsVisible,
-                f.Window.FindControl<TextBox>("TraceId")!.IsFocused, model.TraceFilter);
+                f.Window.FindControl<TextBox>("SearchText")!.IsFocused, model.TraceFilter);
+            f.Window.FindControl<TextBlock>("Scope")!.Text.Should().Contain("Prepared trace")
+                .And.Contain("diagnostics").And.Contain("Logs").And.NotContain(Trace);
             await model.SearchAsync();
             f.Reader.Calls.Should().Be(1);
             f.Reader.Queries[0].TraceId.Should().Be(Trace);
@@ -91,6 +97,15 @@ public sealed class EvidenceTracePreparationTests
             f.Reader.Calls.Should().Be(2);
             f.Reader.Checkpoints[1].Should().NotBeNull();
             f.Reader.Queries[1].Should().Be(f.Reader.Queries[0]);
+            f.Window.FindControl<Button>("ResetFilters")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Reader.Calls.Should().Be(2);
+            f.Window.FindControl<TextBox>("SearchText")!.IsFocused.Should().BeTrue();
+            f.Window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex.Should().Be(1);
+            model.TraceFilter.Should().BeEmpty();
+            model.HasSearchScope.Should().BeFalse();
+            model.Source.Should().Be(EvidenceSource.Log);
+            model.Records.Should().BeEmpty();
+            model.CanNext.Should().BeFalse();
         });
     }
 
@@ -148,6 +163,7 @@ public sealed class EvidenceTracePreparationTests
             f.Controller.Open();
             var window = f.Window!;
             var model = (EvidenceViewModel)window.DataContext!;
+            model.Source = EvidenceSource.All;
             model.TraceFilter = OtherTrace;
             f.Native.Main.CommandText = Command;
             var preparation = f.Native.Main.RunTypedCommand.ExecuteAsync();
@@ -180,7 +196,7 @@ public sealed class EvidenceTracePreparationTests
             f.Controller.Open();
             var window = f.Window!;
             var model = (EvidenceViewModel)window.DataContext!;
-            window.FindControl<TextBox>("TraceId")!.IsEnabled = false;
+            window.FindControl<TextBox>("SearchText")!.IsEnabled = false;
             await f.Run(Command);
             f.Native.Main.Transcript.Should().Contain("did not confirm");
             model.TraceFilter.Should().BeEmpty();
@@ -211,7 +227,8 @@ public sealed class EvidenceTracePreparationTests
             f.Controller.Open();
             var window = f.Window!;
             var model = (EvidenceViewModel)window.DataContext!;
-            window.FindControl<TextBox>("TraceId")!.GotFocus += (_, _) =>
+            model.Source = EvidenceSource.All;
+            window.FindControl<TextBox>("SearchText")!.GotFocus += (_, _) =>
             {
                 switch (boundary)
                 {

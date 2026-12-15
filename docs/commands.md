@@ -298,11 +298,12 @@ not all zero. It is not a GUID, span ID, traceparent header, URI or link.
 There is no trimming, case folding, punctuation repair or inferred context
 ([exact parser](../src/Kora.Core/Commands/EvidenceTraceCommand.cs)).
 
-This opens/focuses the **same native Evidence window** and prepares only
-**Trace correlation filter**, with exact native value and focus confirmation.
-**All other filters and the selected source remain unchanged and AND-composed**,
-even if they restrict or conflict with the trace. A new window keeps its usual
-defaults. Old rows, Details/selection, Find, actions and next-page cursors retire,
+This opens **Activity history**, focuses the search box and shows **Prepared trace**.
+The trace ID stays out of the search box. The selected source and other filters
+still apply. If Activity history wasn't open, this searches saved diagnostics
+and audit copies, not committed audit decisions. The **X** in the search box removes the
+trace and returns that combined database search to **Logs**.
+Old rows, Details/selection, Find, actions and next-page cursors retire,
 including a pending page; preparation does not search, scan, read or count.
 Click **Search** separately to query the existing bounded retained
 reader. **Next page** remains a separate action over that exact snapshot.
@@ -426,6 +427,7 @@ disclose the session list to a model.
 See [expanded interaction](sessions-window.md#expand-and-collapse-the-interaction-window).
 
 Native composition and original/current private ownership, input, call/privacy epochs and compact source must remain admitted through queued opening; otherwise initiate a fresh command. Protected calls refuse these routes.
+To open the private **Activity history** pane during a protected call, select it in the sidebar or type `open activity history` or `show activity history` in chat. Opening reads no records. This does not enable spoken or dictated commands or searches by command during a call.
 Model navigation is explicitly unavailable: these window-focus actions are not added to bootstrap or the six read-only model descriptors.
 See [native windows](sessions-window.md#workspace-surface-navigation) and the [deterministic evidence](../Design/UI_Workspace_And_Windows.md#workspace-surface-command-evidence).
 

@@ -2,6 +2,8 @@ using System.Text;
 
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
+using Kora.Core.Auditing;
+using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
@@ -10,8 +12,11 @@ using Microsoft.Extensions.Logging;
 namespace Kora;
 
 internal sealed partial class EvidenceViewModel(
-    DurableEvidenceQuery query, Func<bool> canInspect, ILogger<EvidenceViewModel> logger) : ObservableObject
+    DurableEvidenceQuery query, Func<bool> canInspect, ILogger<EvidenceViewModel> logger,
+    TimeProvider? clock = null, EvidenceSource initialSource = EvidenceSource.All,
+    Func<long>? accessRevision = null) : ObservableObject
 {
+    private enum SearchStage { Admission, Filters, Read, Display }
     private readonly HostRequest viewer = HostRequest.Create(RequestOrigin.LocalUi);
     private readonly CancellationTokenSource lifetime = new();
     private EvidencePage? page;
@@ -25,11 +30,23 @@ internal sealed partial class EvidenceViewModel(
     private int filterRevision;
     private CancellationTokenSource? readCancellation;
 
-    public static IReadOnlyList<EvidenceSource> Sources { get; } = Enum.GetValues<EvidenceSource>();
     public string Status => status;
+    public string ActivityStatus => page is not null && currentQuery is not null
+        ? ActivityDisplay.PageSummary(page, currentQuery, IsLinked)
+        : string.Equals(status, EvidencePage.StorageDisclosure, StringComparison.Ordinal)
+            ? "Choose Search to read saved records. Opening Activity history doesn't read them."
+            : status;
+    public string SelectionDetails => selected is not null ? ActivityDisplay.Explanation(selected)
+        : inspectedRequest is not null ? RequestSummary
+        : Records.Count == 0 ? string.Empty : "Select a record for details.";
+    public bool HasPage => page is not null;
+    public bool HasSelection => selected is not null;
+    public bool ShowPageQuestion => HasEvidenceAnswers && currentQuery?.Source == EvidenceSource.Log
+        && page?.Status == EvidencePageStatus.Available;
     public string ResultText => resultText;
     public IReadOnlyList<EvidenceRecord> Records => page?.Records ?? [];
     public IReadOnlyList<EvidenceSegment> Segments => selected?.RelatedSegments ?? [];
+    public bool IsSearching { get; private set; }
     public bool CanQuery => !busy && !closed && canInspect();
     public bool CanNext => CanQuery && page?.Cursor is not null;
     public bool CanReadTrace => CanQuery && (selected?.Trace is not null || selected?.AuthorityProvenance is not null);
@@ -60,35 +77,46 @@ internal sealed partial class EvidenceViewModel(
         }
         else
         {
-            ClearAdvancedFilters();
-            Source = EvidenceSource.Log;
-            SafeText = string.Empty;
+            ResetSearch(EvidenceSource.Log);
             SessionFilter = session.Value.ToString("D");
-            TaskFilter = string.Empty;
-            TraceFilter = string.Empty;
-            SpanFilter = string.Empty;
             voiceLogSelection = selectionCurrent;
+            sessionCurrent = selectionCurrent;
             await RunAsync(CreateQuery, next: false, origin: RequestOrigin.ActivatedVoice, admitted: admitted);
         }
         return admitted() && IsVoiceLogPage(session) && page is not null
             && !HasUnavailableSource(page, EvidenceSource.Log);
     }
 
-    internal async Task<bool> ReadAuditHistoryAsync(RequestOrigin origin, Func<bool> admitted)
+    internal async Task<bool> ReadHistoryAsync(WorkspaceSurfaceTarget operation, RequestOrigin origin,
+        Func<bool> admitted, HostId<SessionIdentity>? session, Func<bool>? selectionCurrent)
     {
-        if (!CanQuery || !admitted() || HostActivity.Current?.Request.Origin != origin)
-        { throw new InvalidOperationException("Audit history requires the original idle user request and private view admission."); }
-        ClearAdvancedFilters();
-        Source = EvidenceSource.AuthorityAudit;
-        SafeText = string.Empty;
-        SessionFilter = string.Empty;
-        TaskFilter = string.Empty;
-        TraceFilter = string.Empty;
-        SpanFilter = string.Empty;
+        if (!CanQuery || !admitted() || HostActivity.Current?.Request is not { InvocationId: null } request
+            || request.Origin != origin || !EvidenceReadAdmission.IsAllowed(request,
+                operation == WorkspaceSurfaceTarget.RecentDiagnostics ? EvidenceSource.Log : EvidenceSource.AuthorityAudit))
+        { throw new InvalidOperationException("Activity history requires the original idle user request and private view admission."); }
+        switch (operation)
+        {
+            case WorkspaceSurfaceTarget.RecentDiagnostics when session is { } target:
+                ResetSearch(EvidenceSource.Log);
+                SessionFilter = target.Value.ToString("D");
+                sessionCurrent = selectionCurrent;
+                Period = LastHour;
+                break;
+            case WorkspaceSurfaceTarget.TodaysDeniedActions:
+                ResetSearch(EvidenceSource.AuthorityAudit);
+                Period = Today;
+                AuditOutcome = SecurityAuditOutcome.Denied;
+                break;
+            case WorkspaceSurfaceTarget.AuditHistory:
+                ResetSearch(EvidenceSource.AuthorityAudit);
+                break;
+            default: throw new InvalidOperationException("An exact admitted history request and scope are required.");
+        }
         await RunAsync(CreateQuery, next: false, origin: origin, admitted: admitted);
-        var completed = admitted() && currentQuery?.Source == EvidenceSource.AuthorityAudit
-            && page is not null && !HasUnavailableSource(page, EvidenceSource.AuthorityAudit);
-        if (completed)
+        var completed = admitted() && currentQuery?.Source == Source
+            && page is { Status: EvidencePageStatus.Available or EvidencePageStatus.ScanLimitReached or EvidencePageStatus.Partial }
+            && !HasUnavailableSource(page, Source);
+        if (completed && operation == WorkspaceSurfaceTarget.AuditHistory)
         {
             status = "Showing the application's committed authority audit, one native page at a time. This does not speak automatically, disclose content to a model or approve an operation. " + status;
             Notify();
@@ -113,7 +141,7 @@ internal sealed partial class EvidenceViewModel(
             RequestId = selected.Host.RequestId,
             CorrelationId = selected.Audit!.CorrelationId,
         };
-    }, next: false, requestSubject: selected);
+    }, next: false, requestSubject: selected, link: LinkedView.Request);
 
     public Task ReadActivityAsync() => RunAsync(() => new()
     {
@@ -123,7 +151,7 @@ internal sealed partial class EvidenceViewModel(
         TraceId = selected.Trace?.TraceId ?? selected.AuthorityProvenance?.TraceId
             ?? throw new InvalidOperationException("Select retained activity correlation."),
         SpanId = selected.Trace?.SpanId ?? selected.AuthorityProvenance?.SpanId,
-    }, next: false);
+    }, next: false, link: LinkedView.Diagnostics);
 
     public Task ReadTraceAsync() => RunAsync(() => new()
     {
@@ -133,7 +161,7 @@ internal sealed partial class EvidenceViewModel(
         TraceId = selected?.Trace?.TraceId ?? selected?.AuthorityProvenance?.TraceId
             ?? throw new InvalidOperationException("Select a record with trace correlation."),
         SessionId = currentQuery?.SessionId ?? selected?.Host?.SessionId,
-    }, next: false);
+    }, next: false, link: LinkedView.Trace);
 
     public Task NavigateAsync(EvidenceSegment segment) => RunAsync(() =>
     {
@@ -147,7 +175,7 @@ internal sealed partial class EvidenceViewModel(
             Record = segment.Record ?? throw new InvalidOperationException("This segment is missing or removed; no retained record can be opened."),
             SessionId = currentQuery?.SessionId ?? selected?.Host?.SessionId,
         };
-    }, next: false);
+    }, next: false, link: LinkedView.Segment);
 
     public void Select(EvidenceRecord? record)
     {
@@ -162,7 +190,7 @@ internal sealed partial class EvidenceViewModel(
     }
 
     private async Task RunAsync(Func<EvidenceQuery> create, bool next, EvidenceRecord? requestSubject = null,
-        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? admitted = null)
+        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? admitted = null, LinkedView? link = null)
     {
         if (busy || closed) { return; }
         var cause = HostActivity.Current;
@@ -172,20 +200,36 @@ internal sealed partial class EvidenceViewModel(
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         readCancellation = cancellation;
         var revision = filterRevision;
+        var stage = SearchStage.Admission;
+        EvidenceQuery? target = null;
         busy = true;
         ClearFind();
         Notify();
         try
         {
-            if (!canInspect() || admitted?.Invoke() == false)
+            if (link is null && !next) { pageAccessRevision = accessRevision?.Invoke(); }
+            if (!canInspect() || admitted?.Invoke() == false || !ScopeCurrent())
             { throw new InvalidOperationException("Evidence inspection is denied by host ownership, original input or privacy."); }
-            var target = create();
+            if (link is not null && selected is not null && page is not null && currentQuery is not null)
+            {
+                results ??= new(currentQuery, page, selected, status, resultText);
+                relationship = ActivityDisplay.Relationship(link.Value, selected);
+            }
+            else if (!next) { ForgetResults(); }
+            stage = SearchStage.Filters;
+            target = create();
+            DurableEvidenceQuery.Validate(target);
             var cursor = next ? page?.Cursor ?? throw new InvalidOperationException("No continuation page is available.") : null;
-            Clear("Reading a bounded evidence snapshot.");
-            Notify();
-            var result = await query.QueryAsync(target, cursor, cancellation.Token);
+            stage = SearchStage.Display;
             cancellation.Token.ThrowIfCancellationRequested();
-            if (closed || revision != filterRevision || !canInspect() || admitted?.Invoke() == false)
+            ClearPage("Searching saved activity on this device.");
+            IsSearching = true;
+            Notify();
+            stage = SearchStage.Read;
+            var result = await query.QueryAsync(target, cursor, cancellation.Token);
+            stage = SearchStage.Display;
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (closed || revision != filterRevision || !canInspect() || admitted?.Invoke() == false || !ScopeCurrent())
             { throw new OperationCanceledException("Evidence presentation retired."); }
             currentQuery = target;
             page = result;
@@ -208,38 +252,56 @@ internal sealed partial class EvidenceViewModel(
             }
             activity.Complete(HostOperationOutcome.Cancelled);
         }
-        catch (NotSupportedException)
-        {
-            if (closed || revision == filterRevision)
-            {
-                Clear("Unsupported filter for this source. Event ID and severity require All, Log, Audit, DailyLog or CombinedLog; action ID and audit outcome require All, Audit or AuthorityAudit. Category requires a retained evidence source. Clear the unsupported filter or select its source, then search again.");
-            }
-            Failure(logger, nameof(NotSupportedException));
-            activity.Complete(HostOperationOutcome.Failed);
-        }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             if (closed || revision == filterRevision)
             {
-                Clear("The Evidence search failed. Its cause is not established by this message.\n"
-                    + "Check the fields: nonzero hyphenated GUIDs; nonzero lowercase W3C trace IDs (32 hex characters) and span IDs (16); timestamps with Z or an explicit offset; standard signed 32-bit event IDs; and positive ordered 64-bit audit sequence bounds.\n"
-                    + "Category, action, event-name, exception-type and trace metadata text must fit its limits and contain no surrounding spaces, control or format characters.\n"
-                    + "Due bounds must be ordered and use UTC yyyy-MM-ddTHH:mm:ss.fffffff+00:00. Only empty means Any. Trace source version requires text with Exact; Any, Absent and Present require an empty field.\n"
-                    + "Verify the ranges, defined kind/flags choices and private storage access before a fresh search. No empty result or replacement database is confirmed.");
+                if (closed || stage == SearchStage.Admission || !canInspect() || !ScopeCurrent())
+                { Clear("Search failed because private access or the session changed. Reopen Activity history from the unlocked app."); }
+                else { ClearPage(DescribeFailure(exception)); }
             }
-            Failure(logger, exception.GetType().Name);
+            SearchFailure(logger, stage, target?.Source ?? Source, next, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally
         {
+            IsSearching = false;
             busy = false;
             readCancellation = null;
             if (closed) { lifetime.Dispose(); }
             Notify();
         }
+
+        string DescribeFailure(Exception failure)
+        {
+            var recovery = results is null ? "Choose Search to start a fresh search." : "Choose Back to results to return to the saved page.";
+            if (stage == SearchStage.Filters)
+            {
+                if (failure is NotSupportedException) { return "Unsupported filter for this source. Use the X to clear filters or switch tabs, then search again."; }
+                if (results is not null) { return "Opening the linked record failed. " + recovery; }
+                return "Search failed. " + FilterHelp(failure, target);
+            }
+            if (stage == SearchStage.Display) { return "Displaying the page failed. No results are shown. " + recovery; }
+            var problem = failure switch
+            {
+                UnauthorizedAccessException => "Access to saved activity was denied. Check your account's storage permissions.",
+                InvalidDataException when next => "The previous page or its continuation couldn't be verified.",
+                InvalidDataException or System.Text.Json.JsonException => "Kora couldn't verify the saved activity. No results are shown.",
+                IOException or System.Data.Common.DbException => "Kora couldn't read the activity store. Check that local storage is accessible.",
+                TimeoutException => "Reading saved activity took too long.",
+                _ => "Kora couldn't read this page. The cause is unknown.",
+            };
+            var subject = target?.Source switch
+            {
+                EvidenceSource.Log => "Logs",
+                EvidenceSource.AuthorityAudit => "Audit",
+                _ => "The Evidence",
+            };
+            return $"{subject} search failed. {problem} {recovery}";
+        }
     }
 
-    private static bool HasUnavailableSource(EvidencePage result, EvidenceSource? requestedSource) =>
+    internal static bool HasUnavailableSource(EvidencePage result, EvidenceSource? requestedSource) =>
         result.Status == EvidencePageStatus.Unavailable
         || result.UnavailableSources.Any(source => requestedSource != EvidenceSource.All
             || source is not (EvidenceSource.Session or EvidenceSource.Conversation));
@@ -271,12 +333,22 @@ internal sealed partial class EvidenceViewModel(
 
     internal void RefreshPresentationAdmission()
     {
-        if (!closed) { Notify(); }
+        if (closed) { return; }
+        if (page is null && !busy && canInspect()) { status = EvidencePage.StorageDisclosure; }
+        Notify();
     }
 
     private void Clear(string message)
     {
+        ForgetResults();
+        ClearPage(message);
+    }
+
+    private void ClearPage(string message)
+    {
+        IsSearching = false;
         problemReportRevision++;
+        rawDataOpen = false;
         RetireExport();
         RetireEvidenceAnswer();
         page = null;
@@ -290,7 +362,14 @@ internal sealed partial class EvidenceViewModel(
 
     private void Notify()
     {
+        NotifyNavigation();
         OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(ActivityStatus));
+        OnPropertyChanged(nameof(IsSearching));
+        OnPropertyChanged(nameof(SelectionDetails));
+        OnPropertyChanged(nameof(HasPage));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(ShowPageQuestion));
         OnPropertyChanged(nameof(ResultText));
         OnPropertyChanged(nameof(Records));
         OnPropertyChanged(nameof(Segments));

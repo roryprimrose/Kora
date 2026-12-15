@@ -80,6 +80,7 @@ public sealed class EvidenceTraceCommandTests
         EvidenceTraceCommand.Parse("evidence trace help", name)!.IsHelp.Should().BeTrue();
         EvidenceTraceCommand.Parse("evidence trace invalid", name)!.IsValid.Should().BeFalse();
         EvidenceTraceCommand.DiscoveryPhrases.Should().Equal("prepare evidence trace", "evidence trace help");
-        EvidenceTraceCommand.Syntax.Should().Contain("AND-composed").And.Contain("untrusted diagnostic data");
+        EvidenceTraceCommand.Syntax.Should().Contain("other filters still apply").And.Contain("Clear filters")
+            .And.Contain("untrusted diagnostic data");
     }
 }

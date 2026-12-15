@@ -618,6 +618,28 @@ public sealed partial class DurableEvidenceQueryTests
     }
 
     [Fact]
+    public async Task Minimum_level_rejects_nonmatching_reader_results_on_initial_and_continued_reads()
+    {
+        using var listener = Listen();
+        var fixture = new Fixture();
+        using var host = Root();
+        var query = new EvidenceQuery { Source = EvidenceSource.Log, Severity = EvidenceSeverity.Warning, Limit = 1 };
+        var token = TestContext.Current.CancellationToken;
+        fixture.Reader.Batch = Batch(1);
+        var invalid = async () => await fixture.Service.QueryAsync(query, null, token);
+        await invalid.Should().ThrowAsync<InvalidDataException>();
+        fixture.Reader.Batch = Batch(0) with
+        {
+            HasMore = true, ScanLimitReached = true, ScannedThrough = new(1, EvidenceSource.Log, Guid.NewGuid().ToString("D"), -1),
+        };
+        var first = await fixture.Service.QueryAsync(query, null, token);
+        first.Cursor.Should().NotBeNull();
+        fixture.Reader.Batch = Batch(1);
+        var continued = async () => await fixture.Service.QueryAsync(query, first.Cursor, token);
+        await continued.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Fact]
     public void Filters_preserve_typed_correlation_and_allow_plain_unicode_without_SQL_interpretation()
     {
         var query = new EvidenceQuery

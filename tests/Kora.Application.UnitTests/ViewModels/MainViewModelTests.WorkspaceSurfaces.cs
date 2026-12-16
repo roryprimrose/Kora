@@ -2,6 +2,7 @@
 
 using Kora.Application.Hosting;
 using Kora.Application.Hosting.SessionRouting;
+using Kora.Application.ViewModels;
 using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
@@ -751,6 +752,95 @@ public sealed partial class MainViewModelTests
         opened.IsAdmitted().Should().BeFalse();
         live = true;
         opened.IsAdmitted().Should().BeFalse();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("original", true)]
+    [InlineData("replaced", false)]
+    [InlineData("completed", false)]
+    [InlineData("stopped", false)]
+    public async Task ComposerActivityOpeningRequiresOriginalLiveHostInput(string boundary, bool allowed)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        var navigation = new List<WorkspaceSurfaceNavigation>();
+        f.ViewModel.WorkspaceSurfaceRequested += request => { navigation.Add(request); return Task.CompletedTask; };
+        using var scope = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        switch (boundary)
+        {
+            case "replaced": System.Diagnostics.Activity.Current = null; break;
+            case "completed": scope.Complete(HostOperationOutcome.Completed); break;
+            case "stopped":
+                // Stop in a copied execution context so this input still holds the stopped ambient activity.
+                await Task.Run(() => scope.Activity!.Stop(), TestContext.Current.CancellationToken);
+                break;
+        }
+        var live = true;
+        var send = f.ViewModel.CaptureComposerCommand("open activity history", () => live, dictated: false);
+        System.Diagnostics.Activity.Current = scope.Activity;
+        var result = await send();
+        result.IsCommand.Should().BeTrue();
+        result.Retention.Should().Be(Kora.Core.Conversation.KoraEntryRetention.Marker);
+        if (allowed)
+        {
+            var opened = navigation.Should().ContainSingle().Which;
+            opened.Target.Should().Be(WorkspaceSurfaceTarget.ActivityHistory);
+            opened.Origin.Should().Be(RequestOrigin.LocalUi);
+            opened.IsAdmitted().Should().BeTrue();
+            live = false;
+            opened.IsAdmitted().Should().BeFalse();
+            live = true;
+            opened.IsAdmitted().Should().BeFalse();
+        }
+        else
+        {
+            navigation.Should().BeEmpty();
+        }
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ComposerActivityOpeningCannotAcquirePrivateAccessAfterCapture()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        var calls = 0;
+        f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
+        f.Session.IsUnlocked = false;
+        var send = f.ViewModel.CaptureComposerCommand("open activity history", static () => true, dictated: false);
+        f.Session.IsUnlocked = true;
+        await send();
+        calls.Should().Be(0);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ComposerOrdinaryTextDoesNotOpenAWorkspaceSurface()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var calls = 0;
+        f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
+        var result = await f.ViewModel.CaptureComposerCommand("ordinary conversation text", static () => true, dictated: false)();
+        result.Should().BeSameAs(ChatCommandResult.NotACommand);
+        calls.Should().Be(0);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TypedActivityOpeningOutsideChatUsesOrdinaryAdmissionWithoutReadingRecords()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        WorkspaceSurfaceNavigation? opened = null;
+        f.ViewModel.WorkspaceSurfaceRequested += request => { opened = request; return Task.CompletedTask; };
+        await f.RunAsync("open activity history");
+        opened.Should().NotBeNull();
+        opened!.Target.Should().Be(WorkspaceSurfaceTarget.ActivityHistory);
+        opened.Origin.Should().Be(RequestOrigin.LocalUi);
+        opened.IsAdmitted().Should().BeTrue();
         f.HostStore.Records.Should().BeEmpty();
     }
 

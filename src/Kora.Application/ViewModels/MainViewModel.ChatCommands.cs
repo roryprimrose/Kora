@@ -85,8 +85,9 @@ public sealed partial class MainViewModel
     {
         // Capture before the chat entry and command runner establish their own LocalUi roots.
         var opening = !dictated && WorkspaceSurfaceCommand.Parse(text.TrimStart(), AssistantName)?.Target == WorkspaceSurfaceTarget.ActivityHistory
-            && (!HostActivity.HasScope || HostActivity.Current is
-                { Outcome: HostOperationOutcome.Unknown, Activity.IsStopped: false, Request: { Origin: RequestOrigin.LocalUi, InvocationId: null } })
+            && (!HostActivity.HasScope || HostActivity.Current is { Outcome: HostOperationOutcome.Unknown } current
+                // Current guarantees a non-null Activity; every host scope owns a non-null Request.
+                && !current.Activity!.IsStopped && current.Request.Origin == RequestOrigin.LocalUi && current.Request.InvocationId is null)
             && CanRevealPrivatePresentation
             ? CaptureManualCallInput(RequestOrigin.LocalUi, CallPolicyRevision) : null;
         return () => RunChatCommandAsync(text, sourceCurrent, opening);

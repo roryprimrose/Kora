@@ -145,9 +145,9 @@
                   <TextBlock Text="Make reading text larger or smaller, from 75% to 200%. Applies to responses, files, clipboard content and captions. Menus and buttons keep their size."
                              TextWrapping="Wrap" Classes="settings-description" />
                 </StackPanel>
-                <controls:WholeNumberUpDown Grid.Row="1" Grid.Column="1" Value="{Binding ReaderTextScalePercent}" Minimum="{Binding ReaderTextScaleMinimum}" Maximum="{Binding ReaderTextScaleMaximum}" Increment="1"
-                               FormatString="0"
-                               AutomationProperties.Name="Reading text size percentage" />
+                <controls:SettingsSlider Grid.Row="1" Grid.Column="1" Value="{Binding ReaderTextScalePercent}"
+                    Minimum="{Binding ReaderTextScaleMinimum}" Maximum="{Binding ReaderTextScaleMaximum}"
+                    Label="Reading text size" Unit="%" IsLabelVisible="False" AutomationProperties.Name="Reading text size percentage" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Reading text size"
                                                ResetCommand="{Binding ResetReaderTextScaleCommand}" />
               </Grid>
@@ -195,17 +195,13 @@
                   <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ResponseVisibilityOptions}"
                             SelectedItem="{Binding SelectedResponseVisibility}" DisplayMemberBinding="{Binding Name}"
                             AutomationProperties.Name="Response visibility" />
-                  <Grid ColumnDefinitions="*,120" ColumnSpacing="12" IsEnabled="{Binding !IsResponseAlwaysVisible}">
-                    <TextBlock Text="Hide after (seconds)" VerticalAlignment="Center" Classes="settings-description" />
-                    <controls:WholeNumberUpDown Grid.Column="1" HorizontalAlignment="Stretch"
+                  <controls:SettingsSlider IsEnabled="{Binding !IsResponseAlwaysVisible}"
+                        Label="Hide after" Unit="seconds"
                         AutomationProperties.Name="Response timeout in seconds"
                         AutomationProperties.HelpText="Seconds without activity before Chat window responses hide. Only used with Hide when idle."
                         Value="{Binding ResponseTimeoutSeconds}"
                         Minimum="{Binding Source={x:Static configuration:ResponseWindowSettings.MinimumTimeoutSeconds}}"
-                        Maximum="{Binding Source={x:Static configuration:ResponseWindowSettings.MaximumTimeoutSeconds}}"
-                        Increment="1"
-                        FormatString="0" />
-                  </Grid>
+                        Maximum="{Binding Source={x:Static configuration:ResponseWindowSettings.MaximumTimeoutSeconds}}" />
                 </StackPanel>
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Response visibility"
                                                ResetCommand="{Binding ResetResponseVisibilityCommand}" />
@@ -337,16 +333,14 @@
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
-                <controls:WholeNumberUpDown Grid.Row="1"
+                <controls:SettingsSlider Grid.Row="1"
                     Grid.Column="1"
+                    Label="Presence timeout" Unit="seconds" IsLabelVisible="False"
                     AutomationProperties.Name="Presence timeout in seconds"
                     AutomationProperties.HelpText="Seconds without activity before the presence hides."
                     Value="{Binding PresenceTimeoutSeconds}"
                     Minimum="{Binding Source={x:Static configuration:PresenceSettings.MinimumTimeoutSeconds}}"
-                    Maximum="{Binding Source={x:Static configuration:PresenceSettings.MaximumTimeoutSeconds}}"
-                    Increment="1"
-                    FormatString="0"
-                    />
+                    Maximum="{Binding Source={x:Static configuration:PresenceSettings.MaximumTimeoutSeconds}}" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Presence timeout"
                                                ResetCommand="{Binding ResetPresenceTimeoutCommand}" />
               </Grid>
@@ -1023,8 +1017,8 @@
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <TextBlock Text="Maximum sentences (1-3)" Classes="settings-description" />
                   <ComboBox ItemsSource="{Binding SummarySentenceChoices}" SelectedItem="{Binding SelectedSummarySentences}" PlaceholderText="Saved limit unavailable" />
-                  <TextBlock Text="Maximum words (1-80)" Classes="settings-description" />
-                  <ComboBox ItemsSource="{Binding SummaryWordChoices}" SelectedItem="{Binding SelectedSummaryWords}" PlaceholderText="Saved limit unavailable" />
+                  <controls:SettingsSlider Label="Maximum words (1-80)" Unit="words"
+                      Minimum="1" Maximum="{x:Static configuration:SpokenSummaryLimits.MaximumWords}" Value="{Binding SelectedSummaryWords}" />
                   <TextBlock Text="{Binding SpeechSettingStatus}" TextWrapping="Wrap" Classes="settings-description" />
                 </StackPanel>
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Spoken summary limits">
@@ -1080,7 +1074,7 @@
                   <TextBlock Text="{Binding PlaybackVolumeStatus}" TextWrapping="Wrap" Classes="settings-description" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <controls:SettingsNumberField IsLabelVisible="False" Label="Volume" Unit="%" Value="{Binding SelectedPlaybackVolume}" SavedValue="{Binding SavedPlaybackVolume}"
+                  <controls:SettingsSlider IsLabelVisible="False" Label="Volume" Unit="%" Value="{Binding SelectedPlaybackVolume}"
                       Minimum="0" Maximum="{x:Static configuration:PlaybackVolume.MaximumPercent}"
                       ApplyCommand="{Binding SavePlaybackVolumeCommand}" IsEnabled="{Binding CanChangePlaybackVolumeNative}" />
                 </StackPanel>
@@ -1240,8 +1234,8 @@
                       IsVisible="{Binding !IsCaptionDelaySelected}"
                       controls:SettingApply.Command="{Binding SaveSpeechCaptionOptionCommand}"
                       PlaceholderText="Choose a caption option" AutomationProperties.Name="Speech caption option value" />
-                  <controls:SettingsNumberField Label="Keep captions after speech" Unit="seconds" IsVisible="{Binding IsCaptionDelaySelected}"
-                      Value="{Binding CaptionDelaySeconds}" SavedValue="{Binding SavedCaptionDelaySeconds}"
+                  <controls:SettingsSlider Label="Keep captions after speech" Unit="seconds" IsVisible="{Binding IsCaptionDelaySelected}"
+                      Value="{Binding CaptionDelaySeconds}"
                       Minimum="{x:Static voice:SpeechCaptionOptions.MinimumDelaySeconds}" Maximum="{x:Static voice:SpeechCaptionOptions.MaximumDelaySeconds}"
                       ApplyCommand="{Binding SaveSpeechCaptionOptionCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
                   <local:CaptionDisplaySelector x:Name="CaptionDisplaySelector" />
@@ -1451,8 +1445,8 @@
                   <TextBlock Text="{Binding OrdinaryDeadlineStatus}" Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <controls:SettingsNumberField IsLabelVisible="False" x:Name="OrdinaryDeadlineField" Label="Check-in interval" Unit="minutes"
-                      Value="{Binding SelectedOrdinaryDeadlineMinutes}" SavedValue="{Binding SavedOrdinaryDeadlineMinutes}"
+                  <controls:SettingsSlider IsLabelVisible="False" x:Name="OrdinaryDeadlineField" Label="Check-in interval" Unit="minutes"
+                      Value="{Binding SelectedOrdinaryDeadlineMinutes}"
                       Minimum="{x:Static configuration:OrdinaryTurnDeadline.MinimumMinutes}" Maximum="{x:Static configuration:OrdinaryTurnDeadline.MaximumMinutes}"
                       ApplyCommand="{Binding SaveOrdinaryDeadlineCommand}" IsEnabled="{Binding CanChangeOrdinaryDeadlineNative}" />
                 </StackPanel>
@@ -1751,6 +1745,7 @@
                       Classes="settings-description" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
                 <CheckBox Grid.Row="1" Grid.Column="1" Name="CallVoiceActivationVoiceEnablement" Content="Allow voice to turn it on"
+                    IsEnabled="{Binding CanInspectCallVoiceActivationVoiceEnablement}"
                     IsChecked="{Binding IsCallVoiceActivationVoiceEnablementOn, Mode=OneWay}"
                     Click="OnCallVoiceActivationVoiceEnablementClick"
                     AutomationProperties.Name="Allow voice to turn on voice activation during calls, changed by clicking only" />

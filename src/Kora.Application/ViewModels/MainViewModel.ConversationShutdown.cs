@@ -8,6 +8,8 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private const string RecoveryExitInputUnavailable =
+        "Closing stopped because recovery input ownership could not be verified. No hidden input was discarded.";
     private Func<Task<bool>>? conversationShutdown;
     private Func<bool>? conversationShutdownCurrent;
     private Func<Func<bool>>? retiredConversationShutdown;
@@ -18,7 +20,7 @@ public sealed partial class MainViewModel
     private bool voluntaryShutdownRunning;
     private ApplicationLifecycleShutdown? handoffSubmittedWork;
 
-    public bool CanReviewApplicationExit => IsPrivacyPresentationHeld && !disposed && !auditEvidenceUnavailable
+    public bool CanReviewApplicationExit => (IsPrivacyPresentationHeld || IsStartupRecoveryHeld) && !disposed && !auditEvidenceUnavailable
         && !lifecycleAdmissionClosed && !hostExitRequested
         && sessionController.IsCurrentSessionUnlocked()
         && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked && callOwnershipEligible()
@@ -49,8 +51,7 @@ public sealed partial class MainViewModel
             {
                 var detail = evidence is null ? "You chose to keep your requests running, so nothing was closed."
                     : "The requests review did not confirm that closing can continue. Review the current closing notice.";
-                evidence?.Reject(ExitReason.OwnerNotConfirmed, detail);
-                ShowInformation($"{AssistantName} didn't close.", detail);
+                RejectConversationShutdownOwner(evidence, detail);
             }
             return attempt;
         }
@@ -108,6 +109,12 @@ public sealed partial class MainViewModel
         { resumeProviderCatalogue(); conversationShutdownReleased?.Invoke(); }
     }
 
+    private void RejectConversationShutdownOwner(ExitAttemptEvidence? evidence, string detail)
+    {
+        evidence?.Reject(ExitReason.OwnerNotConfirmed, detail);
+        ShowInformation($"{AssistantName} didn't close.", detail);
+    }
+
     private async Task<Func<bool>?> PrepareConversationShutdown(ExitAttemptEvidence? evidence = null)
     {
         try
@@ -126,7 +133,12 @@ public sealed partial class MainViewModel
             }
             if (evidence is not null) { evidence.Phase = ExitPhase.ConversationAdmission; }
             var shutdown = conversationShutdown;
-            if (shutdown is null) { return static () => true; }
+            if (shutdown is null)
+            {
+                if (!IsStartupRecoveryHeld) { return static () => true; }
+                RejectConversationShutdownOwner(evidence, RecoveryExitInputUnavailable);
+                return null;
+            }
             var validation = conversationShutdownCurrent;
             var retired = retiredConversationShutdown;
             var heldExit = evidence is not null && CanReviewApplicationExit;
@@ -170,7 +182,8 @@ public sealed partial class MainViewModel
                 exitEvidence.Phase = ExitPhase.RetiredInputProof;
                 if (retired is null)
                 {
-                    const string detail = "It couldn't check unsent messages while your conversations are hidden. Show your conversations before closing again.";
+                    var detail = IsStartupRecoveryHeld ? RecoveryExitInputUnavailable
+                        : "It couldn't check unsent messages while your conversations are hidden. Show your conversations before closing again.";
                     exitEvidence.Reject(ExitReason.RetiredProofUnavailable, detail);
                     ShowInformation($"{AssistantName} didn't close.", detail);
                     return null;

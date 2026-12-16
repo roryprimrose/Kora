@@ -117,6 +117,7 @@ internal static class Program
                 }
                 else
                 {
+                    if (coordinator.RequiresStartupRecovery) { ownershipBridge.HoldStartupRecovery(); }
                     var safelyDisposed = false;
                     ServiceProvider? provider = null;
                     PresenceSwitchTimingCapture? presenceTiming = null;
@@ -179,21 +180,32 @@ internal static class Program
                             startupTimings.Mark(StartupPhase.DiagnosticRetentionPreparation);
                             DesktopLog.Information(startupLogger, "Starting Kora desktop host");
                             startupTimings.WriteTo(startupLogger);
-                            Task.Run(() => provider.GetRequiredService<DurableHostRecovery>()
-                                .RecoverAsync(CancellationToken.None)).GetAwaiter().GetResult();
-                            provider.GetRequiredService<SessionRetentionConfigurationService>().Observe();
-                            provider.GetRequiredService<ArtifactCatalogueReloadService>().Start();
-                            Task.Run(() => provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
-                                .ApplyRetentionAsync(() => provider.GetRequiredService<SessionRetentionConfigurationService>().Available,
-                                    static (_, _) => ValueTask.CompletedTask, CancellationToken.None).AsTask()).GetAwaiter().GetResult();
-                            Task.Run(() => provider.GetRequiredService<WindowsSqliteDiagnosticRetention>()
-                                .RunAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
-                            var auditObservation = auditConfiguration.GetObservation();
-                            var auditRetention = Task.Run(() => provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
-                                .PruneAuditPrefixAsync(() => auditConfiguration.IsCurrentObservation(auditObservation), CancellationToken.None).AsTask())
-                                .GetAwaiter().GetResult();
-                            DesktopLog.AuditRetentionCompleted(startupLogger, auditRetention.Removed,
-                                auditRetention.HasDueBacklog, auditRetention.ReferenceHeld);
+                            if (coordinator.RequiresStartupRecovery)
+                            {
+                                provider.GetRequiredService<ISecurityAuditLog>().Write(
+                                    new SecurityAuditEvent(startup.Request.RequestId.Value,
+                                        SecurityAuditCategory.ApplicationExecution, "instance.recovery-hold",
+                                        SecurityAuditOutcome.Unknown, SecurityAuditInitiator.System,
+                                        "application.current", reasonCode: "previous-external-work-unverified"));
+                            }
+                            else
+                            {
+                                Task.Run(() => provider.GetRequiredService<DurableHostRecovery>()
+                                    .RecoverAsync(CancellationToken.None)).GetAwaiter().GetResult();
+                                provider.GetRequiredService<SessionRetentionConfigurationService>().Observe();
+                                provider.GetRequiredService<ArtifactCatalogueReloadService>().Start();
+                                Task.Run(() => provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
+                                    .ApplyRetentionAsync(() => provider.GetRequiredService<SessionRetentionConfigurationService>().Available,
+                                        static (_, _) => ValueTask.CompletedTask, CancellationToken.None).AsTask()).GetAwaiter().GetResult();
+                                Task.Run(() => provider.GetRequiredService<WindowsSqliteDiagnosticRetention>()
+                                    .RunAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
+                                var auditObservation = auditConfiguration.GetObservation();
+                                var auditRetention = Task.Run(() => provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
+                                    .PruneAuditPrefixAsync(() => auditConfiguration.IsCurrentObservation(auditObservation), CancellationToken.None).AsTask())
+                                    .GetAwaiter().GetResult();
+                                DesktopLog.AuditRetentionCompleted(startupLogger, auditRetention.Removed,
+                                    auditRetention.HasDueBacklog, auditRetention.ReferenceHeld);
+                            }
                             startup.Complete(HostOperationOutcome.Completed);
                         }
                         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -941,6 +953,7 @@ internal static class Program
             // Presentation eligibility reuses one session-lock query per UI dispatcher turn; other consumers stay live.
             var session = DispatcherTurnSessionController.ForUiDispatcher(provider.GetRequiredService<ISessionController>());
             var main = ActivatorUtilities.CreateInstance<MainViewModel>(provider, session);
+            if (ownershipBridge.RequiresStartupRecovery) { main.HoldStartupRecovery(); }
             main.BindSessionPermissionDefaults(provider.GetRequiredService<SessionPermissionDefaultPreferences>());
             main.BindCallVoiceActivationVoiceEnablementPreferences(
                 provider.GetRequiredService<LocalCallVoiceActivationVoiceEnablementPreferences>());

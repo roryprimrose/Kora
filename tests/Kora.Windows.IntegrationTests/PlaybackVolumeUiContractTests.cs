@@ -46,7 +46,7 @@ public sealed class PlaybackVolumeUiContractTests
             controller.Navigate(SettingsSection.SpeechAudio, static () => true);
             var window = SettingsWindow(controller);
             window.UpdateLayout();
-            var field = window.GetVisualDescendants().OfType<SettingsNumberField>()
+            var field = window.GetVisualDescendants().OfType<SettingsSlider>()
                 .Single(item => string.Equals(item.Label, "Volume", StringComparison.Ordinal));
             field.IsEnabled.Should().BeTrue();
             field.ApplyCommand.Should().BeSameAs(f.Main.SavePlaybackVolumeCommand);
@@ -115,10 +115,9 @@ public sealed class PlaybackVolumeUiContractTests
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
         var selector = controls.Single(control =>
             string.Equals(control.Attribute("Value")?.Value, "{Binding SelectedPlaybackVolume}", StringComparison.Ordinal));
-        selector.Name.LocalName.Should().Be("SettingsNumberField");
+        selector.Name.LocalName.Should().Be("SettingsSlider");
         selector.Attribute("Minimum")!.Value.Should().Be("0");
         selector.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:PlaybackVolume.MaximumPercent}");
-        selector.Attribute("SavedValue")!.Value.Should().Be("{Binding SavedPlaybackVolume}");
         selector.Attribute("ApplyCommand")!.Value.Should().Be("{Binding SavePlaybackVolumeCommand}");
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangePlaybackVolumeNative}");
         foreach (var command in new[] { "ResetPlaybackVolumeCommand", "RefreshPlaybackVolumeCommand" })

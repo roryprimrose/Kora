@@ -32,6 +32,7 @@ using Kora.Windows.Presentation;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 using static Kora.NativeUxFixture.FixtureBoundaries;
 
@@ -40,6 +41,101 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DesktopBootstrapIntegrationTests
 {
+    [Fact]
+    public Task Recovery_completes_desktop_startup_with_Settings_and_without_external_work() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            await using var fixture = new BootstrapFixture();
+            ResponseWindow? workbench = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((window, _) => workbench = window);
+            fixture.Ownership.HoldStartupRecovery();
+            fixture.BuildProvider();
+            fixture.StartDesktop();
+            await fixture.RunWindowStartupAsync();
+
+            fixture.Ownership.IsReady.Should().BeTrue();
+            fixture.Ownership.IsCapabilityAdmissionOpen.Should().BeFalse();
+            fixture.Main.IsStartupRecoveryHeld.Should().BeTrue();
+            fixture.Main.CanRevealPrivatePresentation.Should().BeTrue();
+            fixture.Main.StartupRecoveryMessage.Should().Contain("No earlier work was replayed");
+            fixture.Main.CanInstallLocalModel.Should().BeFalse();
+            fixture.Main.CanInstallPowerShell.Should().BeFalse();
+            fixture.Main.CanInstallCopilotCli.Should().BeFalse();
+            workbench.Should().NotBeNull();
+            var settings = workbench!.PresentedHostedView.Should().BeOfType<SettingsView>().Which;
+            settings.IsNativePresented.Should().BeTrue();
+            settings.FindControl<CheckBox>("CallVoiceActivationVoiceEnablement")!.IsEffectivelyEnabled.Should().BeFalse();
+            fixture.Main.CanInspectCallVoiceActivationVoiceEnablement.Should().BeFalse();
+            fixture.Main.CallVoiceActivationVoiceEnablementStatus.Should().Contain("startup recovery");
+            await settings.CallVoiceActivationVoiceEnablementWork;
+            fixture.Main.ShowApplication();
+            fixture.Main.ShowSettings();
+            HeadlessSession.SetActivation(workbench, true);
+            Dispatcher.UIThread.RunJobs();
+            workbench.PresentedHostedView.Should().BeSameAs(settings);
+            settings.IsNativePresented.Should().BeTrue();
+            fixture.Main.ResponseTitle.Should().NotBe("The setting change could not be confirmed.");
+            fixture.Voice.StartCalls.Should().Be(0);
+            fixture.ForbiddenNetworkCalls.Should().Be(0);
+            fixture.PowerShell.ForbiddenCalls.Should().Be(0);
+            await fixture.StopDesktopAsync();
+        });
+
+    [Fact]
+    public Task Recovery_exit_joins_production_work_owners_without_revealing_hidden_presentation() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            await using var fixture = new BootstrapFixture();
+            fixture.Ownership.HoldStartupRecovery();
+            fixture.BuildProvider();
+            var provider = fixture.Provider;
+            var main = fixture.Main;
+            fixture.Ownership.BindCallbacks(_ => Task.CompletedTask, _ => Task.FromResult(true));
+            main.BindCallOwnershipGate(() => fixture.Ownership.IsPresentationAdmissionOpen,
+                () => fixture.Ownership.AdmissionRevision);
+            var access = provider.GetRequiredService<DesktopSessionWorkspaceAccess>();
+            access.Bind(main);
+            await main.InitializeAsync();
+            using var questions = new NativeQuestionHost(provider.GetRequiredService<WindowsSqliteHostInteractionStore>(),
+                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<NativeQuestionViewModel>>());
+            using var lifecycle = new ApplicationLifecycleController(main,
+                provider.GetRequiredService<SessionConversationService>(), provider.GetRequiredService<SessionQueueService>(),
+                questions, provider.GetRequiredService<HostTaskCoordinator>(),
+                new(provider.GetRequiredService<ILogger<NativeDetailRenderer>>()),
+                () => throw new InvalidOperationException("Empty recovery Exit must not open a private work review."));
+            main.BindConversationShutdown(
+                () => throw new InvalidOperationException("Hidden recovery input must not be presented."),
+                static () => true, () =>
+                {
+                    var admitted = access.CanReviewApplicationExit;
+                    var revision = access.ControlRevision;
+                    return () => admitted && revision == access.ControlRevision;
+                });
+            var shutdowns = 0;
+            using var desktop = new DesktopLifetimeController(main, () =>
+            {
+                access.CanInspect.Should().BeFalse();
+                access.CanControl.Should().BeFalse();
+                main.IsPrivacyPresentationHeld.Should().BeTrue();
+                shutdowns++;
+            }, provider.GetRequiredService<ILogger<DesktopLifetimeController>>());
+            main.CloseForObservedPrivacyEvent("Synthetic recovery privacy closure", hidePresentation: true);
+            await main.PrivacyClosureTask;
+            access.CanReviewApplicationExit.Should().BeFalse();
+
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, main.ExitAsync);
+
+            shutdowns.Should().Be(1);
+            main.IsPrivacyPresentationHeld.Should().BeTrue();
+            main.CanRevealPrivatePresentation.Should().BeFalse();
+            access.CanReviewApplicationExit.Should().BeFalse();
+            fixture.Voice.StartCalls.Should().Be(0);
+            fixture.ForbiddenNetworkCalls.Should().Be(0);
+            fixture.PowerShell.ForbiddenCalls.Should().Be(0);
+        });
+
     [Theory]
     [InlineData("{\"Version\":1,\"RequireAssistantNameForVoiceApproval\":true,\"AlwaysAllowedActions\":[\"LockMachine\"]}")]
     [InlineData("{malformed legacy approvals")]
@@ -226,6 +322,7 @@ public sealed class DesktopBootstrapIntegrationTests
 
         internal App App { get; } = new();
         internal ClassicDesktopStyleApplicationLifetime Lifetime { get; } = new();
+        internal ServiceProvider Provider => provider ?? throw new InvalidOperationException("Bootstrap provider is not built.");
         internal DesktopInstanceOwnershipBridge Ownership { get; } = new();
         internal FixtureVoice Voice { get; } = new();
         internal CallSource Calls { get; } = new();

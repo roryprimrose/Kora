@@ -36,7 +36,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    public bool CanInstallCopilotCli => !IsBusy && !IsCopilotCliSetupActive
+    public bool CanInstallCopilotCli => !IsStartupRecoveryHeld && !IsBusy && !IsCopilotCliSetupActive
         && !IsPowerShellSetupActive && !IsLocalModelSetupActive;
 
     public string CopilotCliSetupStatus

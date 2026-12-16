@@ -650,6 +650,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     [InlineData("initial-revision")]
     [InlineData("initial-host")]
     [InlineData("saved-before")]
+    [InlineData("review-admission")]
     [InlineData("availability")]
     [InlineData("availability-read")]
     [InlineData("review")]
@@ -669,6 +670,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
             "initial-revision" => (SelectionBoundary.InitialState, SelectionRejection.ConfigurationRevisionChanged, null),
             "initial-host" => (SelectionBoundary.InitialState, SelectionRejection.HostAdmissionChanged, null),
             "saved-before" => (SelectionBoundary.SavedPreferenceRead, SelectionRejection.SavedPreferenceChanged, null),
+            "review-admission" => (SelectionBoundary.ReviewAdmission, SelectionRejection.Unconfirmed, "profile-selection-unconfirmed"),
             "availability" => (SelectionBoundary.Availability, SelectionRejection.ProfileUnavailable, "profile-unavailable"),
             "availability-read" => (SelectionBoundary.Availability, SelectionRejection.Unconfirmed, "profile-availability-unconfirmed"),
             "review" => (SelectionBoundary.Review, SelectionRejection.Unconfirmed, "profile-review-unconfirmed"),
@@ -730,7 +732,12 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         }
         await FluentActions.Awaiting(() => fixture.Service.SelectAsync(selection, expectedRevision,
             fixture.Policy.Current.Revision, RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser, fixture.Policy,
-            () => { eligibilityCalls++; return fixture.Eligible; }, TestContext.Current.CancellationToken,
+            () =>
+            {
+                eligibilityCalls++;
+                return failure is "review-admission" && observed is not null
+                    ? throw new InvalidOperationException("Private fixture host gate detail.") : fixture.Eligible;
+            }, TestContext.Current.CancellationToken,
             failure is "native-name" or "native-read" ? null : Review, request =>
             {
                 observed = request;

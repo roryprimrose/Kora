@@ -6,6 +6,7 @@ using Kora.Application.Voice;
 using Kora.Application.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Platform;
 using Kora.Core.Voice;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -584,6 +585,198 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.Dispose();
     }
 
+    [Theory]
+    [InlineData("busy", "Another voice operation is using the microphone.")]
+    [InlineData("listening", "Another voice operation is using the microphone.")]
+    [InlineData("unbound", "automatic-listening setup")]
+    [InlineData("startup-failed", "couldn't check the wake word's speech data")]
+    [InlineData("no-profile", "automatic-listening setup")]
+    [InlineData("admission", "access or voice readiness changed")]
+    [InlineData("changed", "changed before its start could be confirmed")]
+    [InlineData("not-started", "Automatic listening did not start.")]
+    public async Task Automatic_listening_start_explains_each_start_it_could_not_confirm(string outcome, string recovery)
+    {
+        var stage = new HandsFreeStage { Closed = outcome is not "busy" };
+        HandsFreeVoiceRecognitionService? decorated = null;
+        var fixture = CreateHandsFreeFixture(stage, value => decorated = value);
+        await using var voice = decorated!;
+        var model = fixture.ViewModel;
+        await model.InitializeAsync();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        if (outcome is "busy") { await stage.NextAsync(); }
+        stage.Closed = outcome is "listening";
+        string? startingStatus = null;
+        ObserveAutomaticStart(model, starting: () =>
+        {
+            startingStatus = model.TrayInputStatus;
+            if (outcome is "changed")
+            {
+                var revision = typeof(MainViewModel).GetField("foregroundConversationRevision", flags)!;
+                revision.SetValue(model, (long)revision.GetValue(model)! + 1);
+            }
+            else if (outcome is "not-started") { stage.Closed = true; }
+        });
+        switch (outcome)
+        {
+            case "listening":
+                typeof(MainViewModel).GetField("isListening", flags)!.SetValue(model, true);
+                model.TrayInputStatus.Should().NotStartWith("Starting automatic").And.NotContain("automatic-listening setup");
+                model.ListeningStatus.Should().NotStartWith("Starting automatic").And.NotContain("automatic-listening setup");
+                break;
+            case "startup-failed": typeof(MainViewModel).GetField("wakeWordStartupFailed", flags)!.SetValue(model, true); break;
+            case "no-profile": voice.InitializeProfile(null); break;
+            case "unbound": typeof(MainViewModel).GetField("handsFreeVoice", flags)!.SetValue(model, null); break;
+            case "admission":
+                typeof(MainViewModel).GetField("microphoneCatalogCurrent", flags)!.SetValue(model, false);
+                var access = typeof(MainViewModel).GetProperty(nameof(model.MicrophoneAccessStatus))!;
+                var allowed = access.GetValue(model);
+                var recoveryField = typeof(MainViewModel).GetField("automaticListeningRecovery", flags)!;
+                recoveryField.SetValue(model, "Sentinel recovery");
+                model.ListeningStatus.Should().Be("Sentinel recovery");
+                access.SetValue(model, new MicrophoneAccessStatus(MicrophoneAccessState.Denied, "Synthetic"));
+                model.ListeningStatus.Should().NotBe("Sentinel recovery", "automatic status needs microphone access");
+                access.SetValue(model, allowed);
+                recoveryField.SetValue(model, null);
+                break;
+        }
+
+        var start = (Task)typeof(MainViewModel).GetMethod("StartHandsFreeVoiceAsync", flags)!.Invoke(model, [false])!;
+        await start;
+
+        var result = start.GetType().GetProperty("Result")!.GetValue(start)!;
+        ((string)result.GetType().GetProperty("Recovery")!.GetValue(result)!).Should().Contain(recovery);
+        startingStatus.Should().Be(outcome is "changed" or "not-started" ? "Starting automatic name listening..." : null);
+        if (outcome is "listening") { typeof(MainViewModel).GetField("isListening", flags)!.SetValue(model, false); }
+        model.Dispose();
+    }
+
+    [Theory]
+    [InlineData("announce", "Wake listening - local name detection only")]
+    [InlineData("announce-closed", "Listening for the configured assistant name.")]
+    [InlineData("transcript-closed", "Automatic name listening started.")]
+    public async Task Enabling_listening_announces_a_confirmed_automatic_start(string outcome, string body)
+    {
+        var stage = new HandsFreeStage { Closed = true };
+        HandsFreeVoiceRecognitionService? decorated = null;
+        var fixture = CreateHandsFreeFixture(stage, value => decorated = value);
+        await using var voice = decorated!;
+        var model = fixture.ViewModel;
+        await model.InitializeAsync();
+        stage.Closed = false;
+        await model.ToggleListeningCommand.ExecuteAsync();
+        var title = model.ResponseTitle;
+        ObserveAutomaticStart(model, finished: () =>
+        {
+            if (outcome is not "transcript-closed") { model.RetireCurrentResponseSpeech(); }
+            stage.Closed = outcome is not "announce";
+        });
+
+        await model.ToggleListeningCommand.ExecuteAsync();
+
+        stage.OpenCount.Should().Be(1);
+        if (outcome is "transcript-closed")
+        {
+            model.Transcript.Should().Be(body);
+            model.ResponseTitle.Should().Be(title);
+        }
+        else
+        {
+            model.ResponseTitle.Should().Be("Automatic listening started.");
+            model.ResponseBody.Should().Be(body);
+        }
+        model.Dispose();
+    }
+
+    [Theory]
+    [InlineData("argument")]
+    [InlineData("operation")]
+    public async Task A_start_failure_after_voice_setup_changed_is_not_reported_as_current(string failure)
+    {
+        var stage = new HandsFreeStage { Closed = true };
+        HandsFreeVoiceRecognitionService? decorated = null;
+        var fixture = CreateHandsFreeFixture(stage, value => decorated = value);
+        await using var voice = decorated!;
+        var model = fixture.ViewModel;
+        await model.InitializeAsync();
+        stage.Closed = false;
+        await model.ToggleListeningCommand.ExecuteAsync();
+        stage.OpenFailure = failure is "argument" ? new ArgumentOutOfRangeException(null, "Fixture microphone failure.")
+            : new InvalidOperationException("Fixture start failure.");
+        ObserveAutomaticStart(model, finished: () => BumpVoiceRecovery(model));
+
+        await model.ToggleListeningCommand.ExecuteAsync();
+
+        stage.OpenCount.Should().Be(1);
+        model.ResponseTitle.Should().NotBe("The selected microphone is unavailable.")
+            .And.NotBe("Automatic listening could not start.");
+        model.Dispose();
+    }
+
+    [Theory]
+    [InlineData("unavailable")]
+    [InlineData("changed")]
+    [InlineData("failed")]
+    public async Task Unlock_recovery_reports_automatic_listening_only_for_its_current_setup(string outcome)
+    {
+        var stage = new HandsFreeStage();
+        HandsFreeVoiceRecognitionService? decorated = null;
+        var fixture = CreateHandsFreeFixture(stage, value => decorated = value);
+        await using var voice = decorated!;
+        var model = fixture.ViewModel;
+        await model.InitializeAsync();
+        await stage.NextAsync();
+        PublishVoiceSession(fixture, WindowsSessionState.Locked);
+        await model.PrivacyClosureTask;
+        stage.Closed = outcome is "unavailable";
+        var restored = false;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (outcome is "unavailable" || restored || !model.IsVoiceEnabled
+                || !string.Equals(args.PropertyName, nameof(MainViewModel.TrayInputStatus), StringComparison.Ordinal))
+            { return; }
+            restored = true;
+            BumpVoiceRecovery(model);
+            if (outcome is "failed") { throw new InvalidOperationException("Fixture restore failure."); }
+        };
+
+        PublishVoiceSession(fixture, WindowsSessionState.Unlocked);
+        await model.VoiceUnlockRecoveryTask;
+
+        stage.OpenCount.Should().Be(1);
+        if (outcome is "unavailable")
+        {
+            model.ResponseTitle.Should().Be("Automatic listening is unavailable.");
+            model.ResponseBody.Should().Contain("automatic-listening setup");
+        }
+        else
+        {
+            restored.Should().BeTrue();
+            model.ResponseTitle.Should().NotBe("Automatic listening is unavailable.")
+                .And.NotBe("Voice recovery needs attention.");
+        }
+        model.Dispose();
+    }
+
+    private static void BumpVoiceRecovery(MainViewModel model)
+    {
+        var revision = typeof(MainViewModel).GetField("voiceRecoveryRevision", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        revision.SetValue(model, (long)revision.GetValue(model)! + 1);
+    }
+
+    // Runs the callbacks once when an automatic start begins and when it ends, while its outcome is still being decided.
+    private static void ObserveAutomaticStart(MainViewModel model, Action? starting = null, Action? finished = null)
+    {
+        var active = typeof(MainViewModel).GetField("automaticListeningStarting", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var phase = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (!string.Equals(args.PropertyName, nameof(MainViewModel.TrayInputStatus), StringComparison.Ordinal)) { return; }
+            var isStarting = (bool)active.GetValue(model)!;
+            if (phase == 0 && isStarting) { phase = 1; starting?.Invoke(); }
+            else if (phase == 1 && !isStarting) { phase = 2; finished?.Invoke(); }
+        };
+    }
+
     private static Fixture CreateHandsFreeFixture(IHandsFreeAudioStage stage,
         Action<HandsFreeVoiceRecognitionService> created, bool enableProfile = true,
         DetailPresentationConfigurationService? detailPresentationConfiguration = null)
@@ -627,11 +820,14 @@ public sealed partial class MainViewModelTests
         internal TaskCompletionSource? OpeningGate { get; init; }
         internal TaskCompletionSource OpeningStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly bool available = true;
-        public bool IsAvailable { get => available && (Verified?.Invoke() ?? true); init => available = value; }
+        internal bool Closed { get; set; }
+        internal Exception? OpenFailure { get; set; }
+        public bool IsAvailable { get => available && !Closed && (Verified?.Invoke() ?? true); init => available = value; }
         public int OpenCount { get; private set; }
         public async Task<IHandsFreeAudioSession> OpenAsync(HandsFreeAudioBinding binding, CancellationToken cancellationToken)
         {
             OpenCount++;
+            if (OpenFailure is { } failure) { throw failure; }
             var opened = new HandsFreeSession(binding);
             openings.Writer.TryWrite(opened).Should().BeTrue();
             OpeningStarted.TrySetResult();

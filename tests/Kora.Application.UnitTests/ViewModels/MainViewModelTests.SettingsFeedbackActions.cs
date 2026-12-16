@@ -79,6 +79,51 @@ public sealed partial class MainViewModelTests
         reply.Actions.Should().BeEmpty("volatile diagnostic filter context is not a retained Settings link");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Diagnostics_opening_failure_is_reported_only_while_its_source_is_still_current(bool current)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var issue = CreateDiagnosticIssue(static () => true);
+        main.DiagnosticsRequested += _ =>
+        {
+            if (!current) { f.Session.IsUnlocked = false; }
+            throw new InvalidOperationException("Synthetic diagnostics view failure.");
+        };
+
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+            () => main.ExecuteSettingsFeedbackActionAsync(ResponseAction.Diagnostics(issue), static () => true,
+                TestContext.Current.CancellationToken));
+
+        if (current)
+        {
+            main.ResponseTitle.Should().Be("Diagnostics");
+            main.ResponseBody.Should().Contain("Diagnostics could not finish opening.");
+        }
+        else { main.ResponseTitle.Should().NotBe("Diagnostics"); }
+        f.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Diagnostic_links_outside_a_local_request_or_without_navigation_never_open_diagnostics()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var calls = 0;
+        main.DiagnosticsRequested += _ => { calls++; return Task.FromResult(true); };
+
+        await main.ExecuteSettingsFeedbackActionAsync(ResponseAction.Diagnostics(), static () => true,
+            TestContext.Current.CancellationToken);
+        main.Transcript.Should().Be("Diagnostics did not open. Use the link in the current visible message in the unlocked app.");
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+            () => main.ExecuteSettingsFeedbackActionAsync(new ResponseAction(ResponseActionKind.OpenDiagnostics, "Open diagnostics"),
+                static () => true, TestContext.Current.CancellationToken));
+
+        calls.Should().Be(0);
+    }
+
     private static DiagnosticIssueContext CreateDiagnosticIssue(Func<bool> current)
     {
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),

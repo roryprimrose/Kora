@@ -23,7 +23,7 @@ public sealed partial class MainViewModel
     private long wakeWordOperationRevision;
     private DiagnosticIssueContext? wakeWordDiagnosticIssue;
     private SettingsFeedbackActions? wakeWordFailureFeedback;
-    private enum WakeWordSetupStage { InspectingData, PreparingData, VerifyingData, SelectingProfile, StartingListening }
+    private enum WakeWordSetupStage { InspectingData, PreparingData, VerifyingData, SelectingProfile }
 
     public AsyncCommand TurnWakeWordOnCommand { get; private set; } = null!;
     public AsyncCommand TurnWakeWordOffCommand { get; private set; } = null!;
@@ -78,7 +78,7 @@ public sealed partial class MainViewModel
             : wakeWordStartupFailed ? WakeWordStartupFailure
             : !HasVoiceConsent ? "The microphone is off. Turn on Allow listening on this device above to permit automatic listening."
             : ActiveHandsFreeVoiceStatus ?? AutomaticListeningStatus
-                ?? (speechInputConfiguration?.Get().Effective is null
+                ?? (speechInputConfiguration!.Get().Effective is null
                     ? WakeWordRecovery
                     : "Automatic listening is paused. Turn Listen for \"Kora\" off and on to resume; push-to-talk remains available."));
 
@@ -135,6 +135,7 @@ public sealed partial class MainViewModel
         var setupScope = DiagnosticIssueContext.Scope.Capture();
         DiagnosticIssueContext.Scope? choiceScope = null;
         var stage = WakeWordSetupStage.InspectingData;
+        var start = false;
         bool Current() => !disposed && operation == wakeWordOperationRevision && eligible()
             && assistantNameConfiguration.Get() == name
             && Interlocked.Read(ref voiceRecoveryRevision) == recovery
@@ -149,13 +150,17 @@ public sealed partial class MainViewModel
             var readiness = await InspectSpeechComponentAsync(data.Identity, CancellationToken.None);
             if (!Current()) { throw new InvalidOperationException("The original automatic-listening request was retired."); }
             if (!readiness.CanOffer) { throw new InvalidOperationException("The speech-data inspection did not confirm an available setup."); }
-            // Wake works only after its data is verified in this running Kora (D13), so data already on disk is verified again.
-            var present = readiness.Storage is { Verified: true };
+            // CanOffer requires storage, and wake works only after its data is verified in this running Kora (D13), so data already on disk is verified again.
+            var present = readiness.Storage!.Verified;
             stage = present ? WakeWordSetupStage.VerifyingData : WakeWordSetupStage.PreparingData;
             var plan = await ReviewSpeechComponentAsync(data.Identity,
                 present ? SpeechComponentOperation.Verify : SpeechComponentOperation.Prepare, CancellationToken.None);
             if (!Current()) { throw new InvalidOperationException("The original automatic-listening request was retired."); }
-            if (!present) { ShowWakeWordProgress(operation, "Preparing speech data..."); }
+            if (!present)
+            {
+                wakeWordMessage = "Preparing speech data...";
+                OnPropertyChanged(nameof(WakeWordStatus));
+            }
             await ApplySpeechComponentAsync(plan, consent: true, new Progress<string>(), CancellationToken.None);
             if (!Current() || service.Get().Revision != originalInput.Revision)
             { throw new InvalidOperationException("The automatic-listening setup request changed."); }
@@ -168,13 +173,8 @@ public sealed partial class MainViewModel
                 });
             if (!selected || !IsWakeWordOn) { throw new InvalidOperationException("The automatic-listening choice was not confirmed."); }
             EndWakeWordChange(operation, null, failed: false);
-            var committed = service.Get();
-            if (Current() && committed.Revision == checked(originalInput.Revision + 1)
-                && committed.Desired == SpeechInputProfileCatalogue.NativeWakeSelection && IsWakeWordOn && HasVoiceConsent)
-            {
-                stage = WakeWordSetupStage.StartingListening;
-                await StartListeningAsync(origin, callRevision, explicitListeningRecovery: true);
-            }
+            // A successful selection commits exactly the next revision, so an unchanged revision is still this wake-on choice.
+            start = Current() && service.Get().Revision == checked(originalInput.Revision + 1) && HasVoiceConsent;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or HttpRequestException or TimeoutException or OperationCanceledException)
@@ -184,8 +184,7 @@ public sealed partial class MainViewModel
                 WakeWordSetupStage.InspectingData => "Inspecting wake speech data",
                 WakeWordSetupStage.PreparingData => "Preparing wake speech data",
                 WakeWordSetupStage.VerifyingData => "Verifying wake speech data",
-                WakeWordSetupStage.SelectingProfile => "Confirming automatic listening",
-                _ => "Starting automatic listening",
+                _ => "Confirming automatic listening",
             });
             if (operation != wakeWordOperationRevision) { return; }
             if (setupScope is not null)
@@ -199,13 +198,14 @@ public sealed partial class MainViewModel
                 WakeWordSetupStage.InspectingData => $"{AssistantName} couldn't check the speech data. Automatic listening is not ready. Keep typing.",
                 WakeWordSetupStage.PreparingData => $"{AssistantName} couldn't finish preparing the speech data. Automatic listening is not ready. Keep typing.",
                 WakeWordSetupStage.VerifyingData => $"{AssistantName} couldn't confirm the speech data is ready. Keep typing.",
-                WakeWordSetupStage.SelectingProfile => $"Speech data passed its checks, but {AssistantName} couldn't confirm automatic listening. Keep typing.",
-                _ => $"The listening choice was saved, but {AssistantName} couldn't confirm that listening started. Keep typing.",
+                _ => $"Speech data passed its checks, but {AssistantName} couldn't confirm automatic listening. Keep typing.",
             };
             EndWakeWordChange(operation, message + (setupScope is null || DiagnosticsRequested is null
                 ? " Related diagnostic records aren't available in this app view."
                 : string.Empty), failed: true);
         }
+        // StartListeningAsync reports its own start failures, so it runs only after the setup is confirmed.
+        if (start) { await StartListeningAsync(origin, callRevision, explicitListeningRecovery: true); }
     }
 
     private async Task<bool> SelectWakeWordProfileForOriginalOnAsync(
@@ -302,7 +302,7 @@ public sealed partial class MainViewModel
             if (IsVoiceEnabled || voiceRecognition.IsListening) { await DisableListeningAsync(); }
             if (!voiceRecognition.IsCaptureQuiescent || voiceRecognition.IsListening)
             { throw new InvalidOperationException("The automatic-listening owner has not confirmed capture release."); }
-            await SelectWakeWordProfileAsync(on: false);
+            await SelectWakeWordOffProfileAsync();
             automaticListeningRecovery = null;
             EndWakeWordChange(operation, IsWakeWordOn ? "Automatic listening was stopped, but the saved choice could not be confirmed as off. Review Readiness before changing it again." : null,
                 failed: IsWakeWordOn);
@@ -337,10 +337,10 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task SelectWakeWordProfileAsync(bool on)
+    private async Task SelectWakeWordOffProfileAsync()
     {
-        SelectedSpeechInputProfile = on ? SpeechInputProfileCatalogue.NativeWakeProfile : SpeechInputProfileCatalogue.Profiles[0];
-        SelectedSpeechInputResource = on ? SpeechInputResource.Cpu : SpeechInputResource.WindowsManaged;
+        SelectedSpeechInputProfile = SpeechInputProfileCatalogue.Profiles[0];
+        SelectedSpeechInputResource = SpeechInputResource.WindowsManaged;
         SelectedSpeechInputResidency = SpeechInputResidency.CaptureLifetime;
         await ApplySpeechInputAsync();
     }
@@ -356,13 +356,6 @@ public sealed partial class MainViewModel
         wakeWordMessage = progress;
         NotifyWakeWord();
         return operation;
-    }
-
-    private void ShowWakeWordProgress(long operation, string progress)
-    {
-        if (operation != wakeWordOperationRevision) { return; }
-        wakeWordMessage = progress;
-        OnPropertyChanged(nameof(WakeWordStatus));
     }
 
     private void EndWakeWordChange(long operation, string? message, bool failed, bool startupFailure = false)

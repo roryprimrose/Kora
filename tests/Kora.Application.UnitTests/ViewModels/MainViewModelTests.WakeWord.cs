@@ -1,6 +1,9 @@
 using AwesomeAssertions;
 
+using System.Reflection;
+
 using Kora.Application.Dependencies;
+using Kora.Application.Configuration;
 using Kora.Application.Hosting;
 using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
@@ -460,6 +463,289 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.RemoveWakeWordDataCommand.ExecuteAsync();
         data.Store.Removals.Should().Be(blocker is "unavailable" ? 1 : 0);
         fixture.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData("inspect", "couldn't check the speech data")]
+    [InlineData("review", "couldn't finish preparing the speech data")]
+    [InlineData("reviewed", "couldn't finish preparing the speech data")]
+    [InlineData("verify", "couldn't confirm the speech data is ready")]
+    [InlineData("select", "Speech data passed its checks")]
+    public async Task Wake_on_reports_the_stage_that_lost_its_original_request(string loss, string expected)
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        var active = typeof(MainViewModel).GetField("speechInputActive", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var recovery = typeof(MainViewModel).GetField("voiceRecoveryRevision", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var inspections = 0;
+        wake.Data.Store.AfterInspect = () =>
+        {
+            inspections++;
+            if (loss is "inspect" && inspections == 1 || loss is "review" && inspections == 2)
+            { model.BindSpeechComponentNativeLifetime(static () => true); }
+            if (loss is "reviewed" && inspections == 2) { recovery.SetValue(model, (long)recovery.GetValue(model)! + 1); }
+        };
+        if (loss is "verify")
+        {
+            wake.Data.Store.State = new(true, true, SpeechComponentOwnership.Managed, "verified")
+            { ExactBytes = 72, Inventory = "Exact fixture inventory." };
+            wake.Data.RuntimeAdapter.Functional = SpeechComponentFunctionalEvidence.NotChecked;
+        }
+        if (loss is "select") { wake.Data.Store.AfterWrite = () => active.SetValue(model, true); }
+
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+
+        active.SetValue(model, false);
+        model.HasWakeWordFailure.Should().BeTrue();
+        model.WakeWordStatus.Should().Contain(expected);
+        model.IsWakeWordOn.Should().BeFalse();
+        wake.Fixture.InputPreferences.Value.Should().BeNull();
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Wake_on_retired_by_turning_off_during_its_check_leaves_only_the_newer_result()
+    {
+        var wake = CreateWakeWordFixture(SpeechInputProfileCatalogue.NativeWakeSelection);
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        model.IsWakeWordOn.Should().BeTrue();
+        Task? turningOff = null;
+        var inspections = 0;
+        wake.Data.Store.AfterInspect = () =>
+        {
+            if (++inspections == 2) { turningOff = model.TurnWakeWordOffCommand.ExecuteAsync(); }
+        };
+
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+        await turningOff!;
+
+        model.IsWakeWordOn.Should().BeFalse();
+        model.HasWakeWordFailure.Should().BeFalse();
+        model.WakeWordStatus.Should().StartWith("Off.");
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task WakeWordStartupCheckFailsVisiblyWhenThisInstallationOffersNoSpeechData()
+    {
+        var data = new SpeechComponentSetupFixture();
+        var service = new SpeechComponentSetupService(new([]), data.Store, data.RuntimeAdapter,
+            data.AuditLog, data.Logger, data.Time);
+        var fixture = new Fixture(enableSpeechInput: true, speechComponentSetup: service,
+            initialSpeechInput: SpeechInputProfileCatalogue.NativeWakeSelection);
+        await using var configuration = fixture.InputConfiguration!;
+        await fixture.ViewModel.InitializeAsync();
+
+        fixture.ViewModel.IsWakeWordOn.Should().BeTrue();
+        fixture.ViewModel.HasWakeWordFailure.Should().BeTrue();
+        fixture.ViewModel.WakeWordStatus.Should().Be(fixture.ViewModel.WakeWordStartupFailure);
+        data.Store.Inspections.Should().Be(0);
+        fixture.Voice.StartCalls.Should().Be(0);
+        fixture.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task WakeWordOffNeverClaimsOffWhenTheMicrophoneReleaseIsUnconfirmed()
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        var voice = wake.Voice();
+        var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        model.BindVoiceOwnershipGate(static () => true);
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+        var capture = await wake.Stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        capture.FailClose = true;
+
+        await model.TurnWakeWordOffCommand.ExecuteAsync();
+
+        model.HasWakeWordFailure.Should().BeTrue();
+        model.WakeWordStatus.Should().StartWith("The automatic-listening stop or saved choice could not be confirmed.");
+        model.IsWakeWordOn.Should().BeTrue();
+        model.Dispose();
+        var dispose = async () => await voice.DisposeAsync();
+        await dispose.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task WakeWordOffReportsAnUnconfirmedSavedChoiceWithoutClaimingOff()
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+        model.IsWakeWordOn.Should().BeTrue();
+        wake.Fixture.InputPreferences.WriteFailure = new IOException("Fixture preference failure.");
+
+        await model.TurnWakeWordOffCommand.ExecuteAsync();
+
+        model.HasWakeWordFailure.Should().BeTrue();
+        model.WakeWordStatus.Should().Contain("could not be confirmed");
+        model.IsWakeWordOn.Should().BeTrue();
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Wake_diagnostics_open_only_for_a_current_issue_while_both_settings_frames_are_current()
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        var calls = 0;
+        model.CanViewWakeWordDiagnostics.Should().BeFalse("no wake word issue has been recorded");
+        await model.ViewWakeWordDiagnosticsCommand.ExecuteAsync();
+        wake.Fixture.InputPreferences.WriteFailure = new IOException("Fixture saved choice failure.");
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+        model.CanViewWakeWordDiagnostics.Should().BeFalse("no diagnostics view is attached");
+        model.DiagnosticsRequested += _ => { calls++; return Task.FromResult(true); };
+        model.CanViewWakeWordDiagnostics.Should().BeTrue();
+        wake.Fixture.Session.IsUnlocked = false;
+        model.CanViewWakeWordDiagnostics.Should().BeFalse("private settings feedback is hidden while the session is locked");
+        wake.Fixture.Session.IsUnlocked = true;
+        var busy = typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsBusy))!;
+        busy.SetValue(model, true);
+        model.CanViewWakeWordDiagnostics.Should().BeFalse("Settings feedback waits for the current operation");
+        busy.SetValue(model, false);
+        model.CanViewWakeWordDiagnostics.Should().BeTrue();
+        model.BindSpeechInputNativeLifetime(static () => false);
+        await model.ViewWakeWordDiagnosticsCommand.ExecuteAsync();
+        model.BindSpeechInputNativeLifetime(static () => true);
+        model.BindSpeechComponentNativeLifetime(static () => false);
+        await model.ViewWakeWordDiagnosticsCommand.ExecuteAsync();
+        calls.Should().Be(0);
+        model.BindSpeechComponentNativeLifetime(static () => true);
+        await model.ViewWakeWordDiagnosticsCommand.ExecuteAsync();
+        calls.Should().Be(1);
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("access")]
+    [InlineData("revision")]
+    public async Task Wake_on_that_changes_after_its_choice_is_confirmed_never_opens_the_microphone(string change)
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        model.BindVoiceOwnershipGate(static () => true);
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        var state = typeof(SpeechInputConfigurationService).GetField("state", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var changed = false;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (changed || !string.Equals(args.PropertyName, nameof(model.IsWakeWordOn), StringComparison.Ordinal)
+                || !model.IsWakeWordOn) { return; }
+            changed = true;
+            if (change is "access") { wake.Fixture.Session.IsUnlocked = false; }
+            else { state.SetValue(configuration, configuration.Get() with { Revision = configuration.Get().Revision + 1 }); }
+        };
+
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+
+        changed.Should().BeTrue();
+        model.IsWakeWordOn.Should().BeTrue();
+        wake.Stage.OpenCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_unreadable_saved_speech_input_choice_never_reports_the_wake_word_as_on()
+    {
+        var fixture = new Fixture(enableSpeechInput: true,
+            initialSpeechInput: new("unknown-profile", SpeechInputResource.WindowsManaged, SpeechInputResidency.CaptureLifetime));
+        await using var configuration = fixture.InputConfiguration!;
+        await fixture.ViewModel.InitializeAsync();
+
+        configuration.Get().Desired.Should().BeNull();
+        fixture.ViewModel.IsWakeWordOn.Should().BeFalse();
+        fixture.ViewModel.Dispose();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Listening_never_starts_from_a_startup_check_that_outlived_its_voice_setup(bool dispose)
+    {
+        var wake = CreateWakeWordFixture(SpeechInputProfileCatalogue.NativeWakeSelection);
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        wake.Runtime.VerificationGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.BindVoiceOwnershipGate(static () => true);
+        var initialization = model.InitializeAsync();
+        await wake.Runtime.VerificationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var enable = (Task)typeof(MainViewModel).GetMethod("StartListeningAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(model, [null, 0L, true, true])!;
+        if (dispose) { model.Dispose(); }
+        else
+        {
+            var revision = typeof(MainViewModel).GetField("voiceRecoveryRevision", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            revision.SetValue(model, (long)revision.GetValue(model)! + 1);
+        }
+
+        wake.Runtime.VerificationGate.SetResult();
+        await initialization;
+        await enable;
+
+        wake.Stage.OpenCount.Should().Be(0);
+        wake.Fixture.Voice.StartCalls.Should().Be(0);
+        model.IsVoiceEnabled.Should().BeFalse();
+        model.ResponseTitle.Should().NotBe("Readiness changed.").And.NotBe("Listening cannot be enabled.");
+    }
+
+    [Fact]
+    public async Task Wake_status_follows_automatic_listening_while_it_starts_runs_and_closes()
+    {
+        var wake = CreateWakeWordFixture(SpeechInputProfileCatalogue.NativeWakeSelection);
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        model.BindVoiceOwnershipGate(static () => true);
+        var active = typeof(MainViewModel).GetField("automaticListeningStarting", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        string? starting = null;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (starting is null && (bool)active.GetValue(model)!
+                && string.Equals(args.PropertyName, nameof(MainViewModel.WakeWordStatus), StringComparison.Ordinal))
+            { starting = model.WakeWordStatus; }
+        };
+        const string paused = "Automatic listening is paused. Turn Listen for \"Kora\" off and on to resume; push-to-talk remains available.";
+
+        await model.InitializeAsync();
+
+        starting.Should().Be("Starting automatic name listening...");
+        voice.State.Should().Be(HandsFreeVoiceState.WakeListening);
+        model.WakeWordStatus.Should().Be("Wake listening - local name detection only");
+        wake.Stage.Closed = true;
+        model.WakeWordStatus.Should().Be(paused);
+        wake.Stage.Closed = false;
+        await model.ToggleListeningCommand.ExecuteAsync();
+        voice.State.Should().Be(HandsFreeVoiceState.Stopped);
+        model.WakeWordStatus.Should().Be(paused);
+        voice.InitializeProfile(null);
+        configuration.Get().Effective.Should().BeNull();
+        model.WakeWordStatus.Should().Contain("cannot confirm that its wake speech data is ready");
+        wake.Stage.OpenCount.Should().Be(1);
     }
 
     private static void BindWakeWordSettings(MainViewModel model)

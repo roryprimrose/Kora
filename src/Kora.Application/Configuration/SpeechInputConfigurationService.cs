@@ -368,10 +368,9 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
         }
     }
 
+    // The operation gate serializes revision changes and host-admission rejections precede the audited request, so neither reaches this reason.
     private static string SelectionReason(SelectionFailureBoundary boundary, SelectionRejection rejection) => rejection switch
     {
-        SelectionRejection.ConfigurationRevisionChanged => "profile-configuration-revision-changed",
-        SelectionRejection.HostAdmissionChanged => "profile-host-admission-changed",
         SelectionRejection.SavedPreferenceChanged => "profile-saved-preference-changed",
         SelectionRejection.AssistantNameChanged => "profile-assistant-name-changed",
         SelectionRejection.ProfileUnavailable => "profile-unavailable",

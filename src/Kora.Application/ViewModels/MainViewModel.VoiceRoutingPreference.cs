@@ -126,7 +126,7 @@ public sealed partial class MainViewModel
 
     private async Task SetVoiceRoutingRowAsync(bool times, bool reset)
     {
-        if (voiceRouting?.Get() is not { } current || !CanChangeVoiceRouting)
+        if (voiceRouting!.Get() is not { } current || !CanChangeVoiceRouting)
         {
             ShowFailure("Voice routing setting unavailable.", "Use the current unlocked owning Settings view with no pending approval.");
             return;

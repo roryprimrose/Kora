@@ -10,10 +10,10 @@ public sealed class DiagnosticIssueContext
     {
         internal static Scope? Capture()
         {
+            // HostActivity.Current is only the live ambient activity, so its Activity is present and not stopped.
             var current = HostActivity.Current;
-            return current is { Activity: { IsStopped: false } activity }
-                && current.Request is { Origin: RequestOrigin.LocalUi, InvocationId: null } request
-                    ? new(request.SessionId, request.RequestId, activity.TraceId.ToHexString()) : null;
+            return current?.Request is { Origin: RequestOrigin.LocalUi, InvocationId: null } request
+                ? new(request.SessionId, request.RequestId, current.Activity!.TraceId.ToHexString()) : null;
         }
 
         internal EvidenceQuery Query(bool choice) => new()

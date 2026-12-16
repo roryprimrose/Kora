@@ -9,8 +9,9 @@ public sealed partial class MainViewModel
     private HandsFreeVoiceRecognitionService? handsFreeVoice;
     private bool automaticListeningStarting;
     private string? automaticListeningRecovery;
-    private (long Recovery, long Name, long? Profile, long Owner) ObserveVoiceStartupRevision() =>
-        (Interlocked.Read(ref voiceRecoveryRevision), assistantNameConfiguration.Get().Revision,
+    private sealed record VoiceStartupRevision(long Recovery, long Name, long? Profile, long Owner);
+    private VoiceStartupRevision ObserveVoiceStartupRevision() =>
+        new(Interlocked.Read(ref voiceRecoveryRevision), assistantNameConfiguration.Get().Revision,
             speechInputConfiguration?.Get().Revision, Interlocked.Read(ref voiceOwnershipBindingRevision));
     private readonly record struct HandsFreeStartResult(HandsFreeVoiceState State, string Recovery)
     {
@@ -143,7 +144,7 @@ public sealed partial class MainViewModel
                 "Another voice operation is using the microphone. Finish that operation before turning Listen for \"Kora\" off and on to request automatic listening.");
         }
         if (wakeWordStartupFailed || runtime is null || !runtime.IsAmbientListeningAvailable
-            || speechInputConfiguration?.Get().Effective?.Selection != SpeechInputProfileCatalogue.NativeWakeSelection)
+            || speechInputConfiguration!.Get().Effective?.Selection != SpeechInputProfileCatalogue.NativeWakeSelection)
         {
             return new(HandsFreeVoiceState.Unavailable, WakeWordRecovery);
         }

@@ -71,6 +71,47 @@ public sealed partial class MainViewModelTests
         fixture.Voice.StartCalls.Should().Be(0);
     }
 
+    [Fact]
+    public async Task CaptionRowsHaveNoValuesWithoutConfigurationAndIgnoreTheirOwnRefreshEcho()
+    {
+        var missing = new Fixture();
+        await using (missing.OutputAdmission)
+        {
+            missing.ViewModel.CaptionPlacementChoices.Should().BeEmpty();
+            missing.ViewModel.SelectedCaptionPlacementChoice.Should().BeNull();
+            missing.ViewModel.CaptionRowDelaySeconds.Should().BeNull();
+            missing.ViewModel.Dispose();
+        }
+
+        var fixture = new Fixture(enableSpeechText: true);
+        await using var admission = fixture.OutputAdmission;
+        using var model = fixture.ViewModel;
+        await model.InitializeAsync();
+        await model.RefreshSpeechTextCommand.ExecuteAsync();
+        model.SelectedCaptionPlacementChoice!.CaptionValue.Should().Be(
+            new SpeechCaptionValue.Placement(SpeechCaptionOptions.Default.Placement));
+        model.SelectedCaptionPlacementChoice = null;
+        model.SelectedCaptionPlacementChoice.Should().BeNull();
+        model.CaptionRowDelaySeconds = null;
+        model.CaptionRowDelaySeconds.Should().BeNull();
+        var echoed = false;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (echoed || !string.Equals(args.PropertyName, nameof(model.CaptionPlacementChoices), StringComparison.Ordinal)) { return; }
+            echoed = true;
+            model.CaptionRowDelaySeconds = 30;
+        };
+
+        model.CaptionRowDelaySeconds = 12;
+
+        echoed.Should().BeTrue();
+        model.CaptionRowDelaySeconds.Should().Be(12, "a row refresh notification never becomes a draft edit");
+        model.SelectedSpeechTextChoice = null;
+        await FluentActions.Awaiting(() => model.SaveSpeechTextCommand.ExecuteAsync()).Should().ThrowAsync<InvalidOperationException>();
+        fixture.CaptionPreferences.Options.Should().BeNull();
+        fixture.CaptionPreferences.Mode.Should().BeNull();
+    }
+
     [Theory]
     [InlineData("unavailable")]
     [InlineData("owner")]
@@ -329,6 +370,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("show your window");
         fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
         fixture.ViewModel.SpeechCaptionPlacement.Should().BeNull();
+        fixture.ViewModel.CaptionRowDelaySeconds.Should().BeNull("an unconfirmed preference has no saved row value");
         fixture.TextToSpeech.SpokenText.Should().NotBeNull();
         fixture.TextToSpeech.CaptionPlaybackId.Should().BeNull();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();

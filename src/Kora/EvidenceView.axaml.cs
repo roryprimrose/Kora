@@ -97,6 +97,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         DataContext = model;
         lifetime = new(this, owner, admitted);
         lifetime.PresentationChanged += OnPresentationChanged;
+        BindAutomaticRefresh(model);
         owner.Closed += OnOwnerClosed;
         ExceptionReportWindow? reportWindow = null;
         Closed += (_, _) => reportWindow?.Close();
@@ -135,15 +136,17 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         {
             if (!ReferenceEquals(args.Source, HistoryTabs) || disposed || !IsBoundTo(model)) { return; }
             var audit = ReferenceEquals(HistoryTabs.SelectedItem, AuditTab);
-            if (audit != model.IsAudit) { model.ResetSearch(audit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log); }
+            if (audit != model.IsAudit) { model.SwitchHistory(audit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log); }
         };
         Back.Click += (_, _) => ReturnToResults();
         ResetFilters.Click += (_, args) =>
         {
             args.Handled = true;
-            model.ResetSearch(model.IsAudit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log);
+            model.SafeText = string.Empty;
             SearchText.Focus();
         };
+        RestoreFilters.Click += (_, _) => model.ResetSearch(model.IsAudit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log);
+        MoreScopes.Click += async (_, _) => await model.LoadScopesAsync();
         Search.Click += async (_, _) => await model.SearchAsync();
         SearchText.KeyDown += async (_, args) =>
         {

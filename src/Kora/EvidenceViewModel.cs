@@ -34,7 +34,7 @@ internal sealed partial class EvidenceViewModel(
     public string ActivityStatus => page is not null && currentQuery is not null
         ? ActivityDisplay.PageSummary(page, currentQuery, IsLinked)
         : string.Equals(status, EvidencePage.StorageDisclosure, StringComparison.Ordinal)
-            ? "Choose Search to read saved records. Opening Activity history doesn't read them."
+            ? "Loading recent activity on this device."
             : status;
     public string SelectionDetails => selected is not null ? ActivityDisplay.Explanation(selected)
         : inspectedRequest is not null ? RequestSummary
@@ -79,6 +79,7 @@ internal sealed partial class EvidenceViewModel(
         {
             ResetSearch(EvidenceSource.Log);
             SessionFilter = session.Value.ToString("D");
+            Period = Retained;
             voiceLogSelection = selectionCurrent;
             sessionCurrent = selectionCurrent;
             await RunAsync(CreateQuery, next: false, origin: RequestOrigin.ActivatedVoice, admitted: admitted);
@@ -146,6 +147,7 @@ internal sealed partial class EvidenceViewModel(
     public Task ReadActivityAsync() => RunAsync(() => new()
     {
         Source = EvidenceSource.All,
+        Order = EvidenceOrder.NewestFirst,
         SessionId = selected?.Host?.SessionId
             ?? throw new InvalidOperationException("Uncorrelated evidence cannot select a host request."),
         TraceId = selected.Trace?.TraceId ?? selected.AuthorityProvenance?.TraceId
@@ -155,6 +157,7 @@ internal sealed partial class EvidenceViewModel(
 
     public Task ReadTraceAsync() => RunAsync(() => new()
     {
+        Order = EvidenceOrder.NewestFirst,
         Source = currentQuery?.Source == EvidenceSource.CombinedLog ? EvidenceSource.CombinedLog
             : selected?.Reference.Source == EvidenceSource.AuthorityAudit ? EvidenceSource.AuthorityAudit
             : selected?.Reference.Source == EvidenceSource.DailyLog ? EvidenceSource.DailyLog : EvidenceSource.All,

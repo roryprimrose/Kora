@@ -3,11 +3,25 @@ using System.Diagnostics;
 using AwesomeAssertions;
 
 using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 
 namespace Kora.Core.UnitTests.Diagnostics;
 
 public sealed class EvidenceMetadataPredicateTests
 {
+    [Fact]
+    public void Application_scope_never_reclassifies_retained_session_records()
+    {
+        var record = new EvidenceRecord(new(EvidenceSource.Log, new(Guid.NewGuid())), null, null,
+            EvidenceSegmentStatus.Present, null, null, null, null, null, null, null, null,
+            new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), null, null, []);
+        var query = new EvidenceQuery { ApplicationOnly = true };
+        query.MatchesRetainedMetadata(record).Should().BeTrue();
+        var sessionRecord = record with { Host = HostRequest.Create(RequestOrigin.LocalUi) };
+        query.MatchesRetainedMetadata(sessionRecord).Should().BeFalse();
+        new EvidenceQuery().MatchesRetainedMetadata(sessionRecord).Should().BeTrue();
+    }
+
     [Fact]
     public void Minimum_level_accepts_only_canonical_diagnostics_at_or_above_the_threshold()
     {

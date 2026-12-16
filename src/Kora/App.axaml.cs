@@ -292,7 +292,8 @@ public sealed partial class App : Avalonia.Application
                 CreateEvidenceAnswers(), Services.GetRequiredService<TimeProvider>(),
                 Services.GetRequiredService<Kora.Application.Diagnostics.GitHubIssueReportWorkflow>(),
                 Services.GetRequiredService<Kora.Core.Hosting.IApplicationInfo>(),
-                motionSource: Services.GetRequiredService<Func<Kora.Core.Presentation.IMotionPreferenceSource>>()());
+                motionSource: Services.GetRequiredService<Func<Kora.Core.Presentation.IMotionPreferenceSource>>()(),
+                sessions: Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>());
             evidenceWindow.Bind();
             evidenceWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Audit, view));

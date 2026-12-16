@@ -92,11 +92,11 @@ public sealed partial class WindowsDailyEvidenceReader : IEvidenceReader
                     if (end - offset > MaximumLineBytes) { throw new ReadFailure(EvidencePageStatus.Corrupt); }
                     var position = new EvidencePosition(fileIndex, EvidenceSource.DailyLog, file.Name, offset);
                     var record = Parse(bytes.AsSpan(offset, end - offset), file, offset, ref unsupported, ref mirrors, ref gaps);
+                    if (query.Order == EvidenceOrder.NewestFirst && record is not null)
+                    { position = position with { CommittedTicks = record.ObservedUtc!.Value.UtcTicks }; }
                     lines++;
                     offset = end + 1;
-                    if (record is not null && (checkpoint?.After is not { } after
-                        || fileIndex > after.CommittedTicks || fileIndex == after.CommittedTicks && position.Ordinal > after.Ordinal)
-                        && Matches(record, query, request))
+                    if (record is not null && Matches(record, query, request))
                     {
                         candidates.Add(new(position, record));
                     }
@@ -121,6 +121,24 @@ public sealed partial class WindowsDailyEvidenceReader : IEvidenceReader
                 snapshot.Files.Sum(file => (long)file.Length), lines, unsupported, mirrors, gaps);
             var status = snapshot.Limited ? EvidencePageStatus.ScanLimitReached
                 : unsupported + mirrors + gaps > 0 ? EvidencePageStatus.Partial : (EvidencePageStatus?)null;
+            if (query.Order == EvidenceOrder.NewestFirst)
+            {
+                candidates = candidates.OrderByDescending(candidate => candidate.Position, EvidencePositionComparer.Instance).ToList();
+            }
+            if (checkpoint?.After is { } after)
+            {
+                if (query.Order == EvidenceOrder.NewestFirst)
+                {
+                    candidates = candidates.Where(candidate =>
+                        EvidencePositionComparer.Instance.Compare(candidate.Position, after) < 0).ToList();
+                }
+                else
+                {
+                    var index = candidates.FindIndex(candidate => candidate.Position == after);
+                    if (index < 0) { throw new ReadFailure(EvidencePageStatus.Changed); }
+                    candidates = candidates.Skip(index + 1).ToList();
+                }
+            }
             var selected = candidates.Take(query.Limit + 1).ToArray();
             return new(new(0, 0, 0, 0, DailySnapshotId: snapshot.Id), selected,
                 selected.LastOrDefault()?.Position ?? checkpoint?.After, candidates.Count > query.Limit,

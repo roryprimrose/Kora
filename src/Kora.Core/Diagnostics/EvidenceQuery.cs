@@ -12,6 +12,8 @@ public sealed record EvidenceQuery
 
     public EvidenceSource Source { get; init; } = EvidenceSource.All;
     public int Limit { get; init; } = 50;
+    public EvidenceOrder Order { get; init; }
+    public bool ApplicationOnly { get; init; }
     public EvidenceReference? Record { get; init; }
     public HostId<SessionIdentity>? SessionId { get; init; }
     public HostId<TaskIdentity>? TaskId { get; init; }
@@ -54,7 +56,8 @@ public sealed record EvidenceQuery
     public bool MatchesRetainedMetadata(EvidenceRecord record)
     {
         record.Trace?.Validate();
-        return (TraceParentKind switch
+        return (!ApplicationOnly || record.Host is null)
+        && (TraceParentKind switch
         {
             TraceParentKind.Any => true,
             TraceParentKind.ObservedRoot => record.Trace is { ParentSpanId: null },

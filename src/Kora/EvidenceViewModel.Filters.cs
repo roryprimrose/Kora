@@ -17,8 +17,12 @@ internal sealed partial class EvidenceViewModel
     private const string Today = "Today";
     private const string Retained = "Any time";
     private const string LastDay = "Last 24 hours";
-    public static IReadOnlyList<string> Periods { get; } = [Retained, LastHour, Today, LastDay];
-    private string period = Retained;
+    private const string LastQuarterHour = "Last 15 minutes";
+    private const string LastWeek = "Last 7 days";
+    private const string Custom = "Custom";
+    public static IReadOnlyList<string> Periods { get; } = [LastQuarterHour, LastHour, LastDay, Today, LastWeek, Retained, Custom];
+    private string period = initialSource == EvidenceSource.AuthorityAudit ? LastDay
+        : initialSource == EvidenceSource.Log ? LastHour : Retained;
     private string safeText = string.Empty;
     private string sessionFilter = string.Empty;
     private string taskFilter = string.Empty;
@@ -49,8 +53,14 @@ internal sealed partial class EvidenceViewModel
     private string exceptionTypeFilter = string.Empty;
     private string fromAuditSequenceFilter = string.Empty;
     private string untilAuditSequenceFilter = string.Empty;
-    private EvidenceSeverity? severity;
+    private EvidenceSeverity? severity = initialSource == EvidenceSource.Log ? EvidenceSeverity.Information : null;
     private SecurityAuditOutcome? auditOutcome;
+    private bool applicationOnly;
+    private DateTimeOffset? fromLocalDate;
+    private DateTimeOffset? untilLocalDate;
+    private TimeSpan? fromLocalTime;
+    private TimeSpan? untilLocalTime;
+    internal event EventHandler? FiltersChanged;
 
     public static IReadOnlyList<EvidenceSeverity> Severities { get; } = Enum.GetValues<EvidenceSeverity>();
     public static IReadOnlyList<SecurityAuditOutcome> AuditOutcomes { get; } = Enum.GetValues<SecurityAuditOutcome>();
@@ -107,10 +117,33 @@ internal sealed partial class EvidenceViewModel
                 UntilFilter = string.Empty;
             }
             ChangeFilter(ref period, value);
+            OnPropertyChanged(nameof(ShowCustomPeriod));
+        }
+    }
+    public bool ShowCustomPeriod => Period == Custom;
+    public DateTimeOffset? FromLocalDate { get => fromLocalDate; set => ChangeFilter(ref fromLocalDate, value); }
+    public DateTimeOffset? UntilLocalDate { get => untilLocalDate; set => ChangeFilter(ref untilLocalDate, value); }
+    public TimeSpan? FromLocalTime { get => fromLocalTime; set => ChangeFilter(ref fromLocalTime, value); }
+    public TimeSpan? UntilLocalTime { get => untilLocalTime; set => ChangeFilter(ref untilLocalTime, value); }
+    public bool ApplicationOnly
+    {
+        get => applicationOnly;
+        set
+        {
+            if (value) { SessionFilter = string.Empty; }
+            ChangeFilter(ref applicationOnly, value);
         }
     }
     public string SafeText { get => safeText; set => ChangeFilter(ref safeText, value); }
-    public string SessionFilter { get => sessionFilter; set => ChangeFilter(ref sessionFilter, value); }
+    public string SessionFilter
+    {
+        get => sessionFilter;
+        set
+        {
+            if (value.Length != 0) { ApplicationOnly = false; }
+            ChangeFilter(ref sessionFilter, value);
+        }
+    }
     public string TaskFilter { get => taskFilter; set => ChangeFilter(ref taskFilter, value); }
     public string TraceFilter { get => traceFilter; set => ChangeFilter(ref traceFilter, value); }
     public string SpanFilter { get => spanFilter; set => ChangeFilter(ref spanFilter, value); }
@@ -168,10 +201,19 @@ internal sealed partial class EvidenceViewModel
         TaskFilter = string.Empty;
         TraceFilter = string.Empty;
         SpanFilter = string.Empty;
-        Period = Retained;
+        ApplicationOnly = false;
+        Period = target == EvidenceSource.AuthorityAudit ? LastDay : LastHour;
         ClearAdvancedFilters();
+        Severity = target == EvidenceSource.Log ? EvidenceSeverity.Information : null;
         Source = target;
         Notify();
+    }
+
+    internal void SwitchHistory(EvidenceSource target)
+    {
+        Severity = target == EvidenceSource.Log ? EvidenceSeverity.Information : null;
+        AuditOutcome = null;
+        Source = target;
     }
 
     public void ClearAdvancedFilters()
@@ -215,6 +257,7 @@ internal sealed partial class EvidenceViewModel
         }
         OnPropertyChanged(name);
         Notify();
+        if (!closed) { FiltersChanged?.Invoke(this, EventArgs.Empty); }
     }
 
     internal int FilterRevision => filterRevision;
@@ -264,7 +307,7 @@ internal sealed partial class EvidenceViewModel
     {
         filterRevision++;
         readCancellation?.Cancel();
-        Clear("Filters changed. Choose Search to see updated results.");
+        Clear("Filters changed. Updating the displayed results.");
     }
 
     private EvidenceQuery CreateQuery()
@@ -274,17 +317,32 @@ internal sealed partial class EvidenceViewModel
         {
             Retained => Timestamp(FromFilter),
             LastHour => now.AddHours(-1),
+            LastQuarterHour => now.AddMinutes(-15),
             LastDay => now.AddDays(-1),
+            LastWeek => now.AddDays(-7),
+            Custom => LocalTimestamp(FromLocalDate, FromLocalTime),
             Today => new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(
                 TimeZoneInfo.ConvertTime(now, time.LocalTimeZone).Date, time.LocalTimeZone)),
             _ => throw new InvalidOperationException("Choose an available time range."),
         };
-        return CreateQuery(start, string.Equals(Period, Retained, StringComparison.Ordinal) ? Timestamp(UntilFilter) : now);
+        return CreateQuery(start, Period == Retained ? Timestamp(UntilFilter)
+            : Period == Custom ? LocalTimestamp(UntilLocalDate, UntilLocalTime) : now);
+    }
+
+    private DateTimeOffset? LocalTimestamp(DateTimeOffset? date, TimeSpan? clockTime)
+    {
+        if (date is null && clockTime is null) { return null; }
+        if (date is null) { throw new FilterFormatException("Choose a local date for the selected time."); }
+        var local = DateTime.SpecifyKind(date.Value.Date + (clockTime ?? TimeSpan.Zero), DateTimeKind.Unspecified);
+        if (time.LocalTimeZone.IsInvalidTime(local) || time.LocalTimeZone.IsAmbiguousTime(local))
+        { throw new FilterFormatException("This local time is skipped or repeated by a daylight-saving change. Choose an unambiguous time."); }
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, time.LocalTimeZone));
     }
 
     private EvidenceQuery CreateQuery(DateTimeOffset? start, DateTimeOffset? end) => new()
     {
-        Source = Source, Text = string.IsNullOrEmpty(SafeText) ? null : SafeText,
+        Source = Source, Order = EvidenceOrder.NewestFirst, ApplicationOnly = ApplicationOnly,
+        Text = string.IsNullOrEmpty(SafeText) ? null : SafeText,
         SessionId = Identity<SessionIdentity>(SessionFilter),
         TaskId = Identity<TaskIdentity>(TaskFilter),
         TraceId = string.IsNullOrEmpty(TraceFilter) ? null : TraceFilter,

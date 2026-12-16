@@ -101,7 +101,10 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 Segmented: new(SegmentedEvidenceSnapshot.CurrentVersion, set.StoreIdentity, set.InventoryGeneration,
                     readers.Select(reader => new EvidenceSegmentSnapshot(reader.View.Id, reader.View.AuditBase,
                         reader.Ceiling)).ToArray()));
-            var queue = new PriorityQueue<SegmentReader, EvidencePosition>(PositionComparer.Instance);
+            var comparer = query.Order == EvidenceOrder.NewestFirst
+                ? Comparer<EvidencePosition>.Create((left, right) => EvidencePositionComparer.Instance.Compare(right, left))
+                : (IComparer<EvidencePosition>)EvidencePositionComparer.Instance;
+            var queue = new PriorityQueue<SegmentReader, EvidencePosition>(comparer);
             // Validation of a later segment must not spend an earlier segment's scan budget.
             // Arm every connection before the first SELECT; never renew during the merge.
             foreach (var reader in readers)
@@ -119,7 +122,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
             var scannedThrough = checkpoint?.After;
             var scanned = 0;
             EvidenceSegment Resolve(string trace, string span) =>
-                ResolveSegment(readers, trace, span, query.SessionId, now, token);
+                ResolveSegment(readers, trace, span, query.SessionId, query.ApplicationOnly, now, token);
             while (queue.TryDequeue(out var reader, out var position))
             {
                 token.ThrowIfCancellationRequested();
@@ -153,7 +156,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
     }
 
     private static EvidenceSegment ResolveSegment(IReadOnlyList<SegmentReader> readers, string trace, string span,
-        HostId<SessionIdentity>? session, DateTimeOffset now, CancellationToken token)
+        HostId<SessionIdentity>? session, bool applicationOnly, DateTimeOffset now, CancellationToken token)
     {
         EvidencePosition? first = null;
         EvidenceSegment? found = null;
@@ -165,37 +168,24 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 SELECT evidence_id,due_utc,committed_utc FROM activity_spans
                 WHERE trace_id=$trace AND span_id=$span AND rowid<=$ceiling
                     AND ($session IS NULL OR session_id=$session)
+                    AND ($application=0 OR session_id IS NULL)
                 ORDER BY committed_utc,evidence_id LIMIT 1;
                 """;
             command.Parameters.AddWithValue("$trace", trace);
             command.Parameters.AddWithValue("$span", span);
             command.Parameters.AddWithValue("$ceiling", reader.Ceiling.Span);
             command.Parameters.AddWithValue("$session", session is { } identity ? identity.Value.ToString("D") : DBNull.Value);
+            command.Parameters.AddWithValue("$application", applicationOnly ? 1 : 0);
             using var rows = command.ExecuteReader();
             if (!rows.Read()) { continue; }
             var position = new EvidencePosition(rows.GetInt64(2), EvidenceSource.Span, rows.GetString(0), -1);
-            if (first is not null && PositionComparer.Instance.Compare(first, position) <= 0) { continue; }
+            if (first is not null && EvidencePositionComparer.Instance.Compare(first, position) <= 0) { continue; }
             first = position;
             found = new(trace, span,
                 rows.GetInt64(1) <= now.UtcTicks ? EvidenceSegmentStatus.ExpiredButPresent : EvidenceSegmentStatus.Present,
                 new(EvidenceSource.Span, new(Guid.ParseExact(position.Id, "D"))));
         }
         return found ?? new(trace, span, EvidenceSegmentStatus.MissingOrRemoved, null);
-    }
-
-    private sealed class PositionComparer : IComparer<EvidencePosition>
-    {
-        internal static readonly PositionComparer Instance = new();
-
-        public int Compare(EvidencePosition? x, EvidencePosition? y)
-        {
-            ArgumentNullException.ThrowIfNull(x);
-            ArgumentNullException.ThrowIfNull(y);
-            var comparison = x.CommittedTicks.CompareTo(y.CommittedTicks);
-            if (comparison == 0) { comparison = x.Source.CompareTo(y.Source); }
-            if (comparison == 0) { comparison = string.CompareOrdinal(x.Id, y.Id); }
-            return comparison == 0 ? x.Ordinal.CompareTo(y.Ordinal) : comparison;
-        }
     }
 
     private sealed class SegmentReader : IDisposable

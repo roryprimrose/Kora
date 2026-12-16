@@ -50,6 +50,12 @@
     <Grid x:Name="SearchRow" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
       <WrapPanel x:Name="SearchFilters">
         <StackPanel Spacing="4" Margin="0,0,10,6">
+          <TextBlock Text="Scope" />
+          <TextBox Text="{Binding ScopeSearch}" Watermark="Find an active or done session" MaxWidth="260" />
+          <ComboBox ItemsSource="{Binding ScopeChoices}" SelectedItem="{Binding SelectedScope}" MinWidth="200" MaxWidth="280" />
+          <Button x:Name="MoreScopes" Content="Load more sessions" IsVisible="{Binding CanLoadMoreScopes}" />
+        </StackPanel>
+        <StackPanel Spacing="4" Margin="0,0,10,6">
           <TextBlock Text="When" />
           <ComboBox x:Name="TimePeriod" ItemsSource="{Binding Periods}" SelectedItem="{Binding Period, Mode=TwoWay}"
                     MinWidth="144" AutomationProperties.Name="When, local time" />
@@ -71,14 +77,27 @@
                  ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="{Binding SearchLabel}">
           <TextBox.InnerRightContent>
             <Button x:Name="ResetFilters" Classes="compact-action" Content="&#xD7;" FontSize="18" Padding="0"
-                    ToolTip.Tip="Clear search text and all filters" AutomationProperties.Name="Clear search text and all filters" />
+                    ToolTip.Tip="Clear search text" AutomationProperties.Name="Clear search text" />
           </TextBox.InnerRightContent>
         </TextBox>
       </StackPanel>
       <StackPanel x:Name="SearchActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="8" Margin="10,0,0,6">
-        <Button x:Name="Search" Content="Search" IsEnabled="{Binding CanQuery}" AutomationProperties.Name="Search saved activity" />
+        <Button x:Name="Search" Content="Refresh" IsEnabled="{Binding CanQuery}" AutomationProperties.Name="Refresh saved activity" />
+        <Button x:Name="RestoreFilters" Content="Reset filters" IsEnabled="{Binding CanQuery}" />
       </StackPanel>
     </Grid>
+    <WrapPanel IsVisible="{Binding ShowCustomPeriod}">
+      <StackPanel Margin="0,0,12,6" Spacing="4">
+        <TextBlock Text="From, local date and time" />
+        <DatePicker SelectedDate="{Binding FromLocalDate}" />
+        <TimePicker SelectedTime="{Binding FromLocalTime}" />
+      </StackPanel>
+      <StackPanel Margin="0,0,12,6" Spacing="4">
+        <TextBlock Text="To, local date and time" />
+        <DatePicker SelectedDate="{Binding UntilLocalDate}" />
+        <TimePicker SelectedTime="{Binding UntilLocalTime}" />
+      </StackPanel>
+    </WrapPanel>
     </StackPanel>
     <Grid ColumnDefinitions="Auto,*">
       <ProgressBar x:Name="SearchProgress" Width="72" Height="4" Margin="0,0,10,0" VerticalAlignment="Center"
@@ -86,9 +105,9 @@
       <controls:NamedTextBlock x:Name="SearchStatus" Grid.Column="1" Text="{Binding ActivityStatus}" TextWrapping="Wrap"
                                AutomationProperties.Name="Search results" AutomationProperties.LiveSetting="Polite" />
     </Grid>
-    <Button x:Name="Next" Content="Next page" IsVisible="{Binding CanNext}" IsEnabled="{Binding CanNext}" />
+    <Button x:Name="Next" Content="Load older records" IsVisible="{Binding CanNext}" IsEnabled="{Binding CanNext}" />
     <controls:ScrollableListBox x:Name="Records" ItemsSource="{Binding Records}" MaxHeight="240"
-          IsVisible="{Binding HasPage}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Activity records in saved order" />
+          IsVisible="{Binding HasPage}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Activity records, newest first" />
     <StackPanel Spacing="6" IsVisible="{Binding HasPage}">
       <TextBlock Text="Selected event" IsVisible="{Binding HasSelection}" FontWeight="SemiBold" />
       <controls:NamedTextBlock x:Name="Details" Text="{Binding SelectionDetails}" TextWrapping="Wrap"

@@ -25,6 +25,28 @@ public sealed class WindowsCombinedEvidenceReaderTests
     [Theory]
     [InlineData(1)]
     [InlineData(7)]
+    public async Task Newest_pages_merge_sources_globally_and_keep_snapshot_positions_stable(int limit)
+    {
+        using var fixture = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var sink = new WindowsSqliteEvidenceSink(fixture, timeProvider: new Clock());
+        var envelopes = Seed(sink, 13);
+        WindowsDailyEvidenceReaderTests.Write(fixture, "kora-20261007.log", envelopes);
+        using var inspection = Root();
+        var actual = await Pages(Service(sink, fixture), Combined(limit) with { Order = EvidenceOrder.NewestFirst });
+        actual.Should().HaveCount(26);
+        actual.Select(record => record.Reference.Citation).Distinct(StringComparer.Ordinal).Should().HaveCount(26);
+        actual.Take(13).Should().OnlyContain(record => record.Reference.Source == EvidenceSource.DailyLog);
+        actual.Skip(13).Select(record => record.Reference.Id).Should().Equal(envelopes
+            .OrderByDescending(envelope => envelope.EvidenceId.Value.ToString("D"), StringComparer.Ordinal)
+            .Select(envelope => envelope.EvidenceId));
+        actual.Take(13).Select(record => record.DailyProvenance!.SourceEvidenceId).Should().Equal(envelopes.Reverse()
+            .Select(envelope => envelope.EvidenceId));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
     [InlineData(50)]
     public async Task Source_major_pages_keep_overlapping_ids_times_text_and_citations_distinct_without_writes(int limit)
     {

@@ -22,6 +22,51 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class WindowsSqliteEvidenceQueryTests
 {
     [WindowsFact]
+    public async Task Newest_snapshot_pages_exclude_new_arrivals_and_order_equal_times_without_duplicates()
+    {
+        using var fixture = new OwnedStorageFixture();
+        using var listener = Listen();
+        var clock = new Clock();
+        var sink = new WindowsSqliteEvidenceSink(fixture, timeProvider: clock);
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        var expected = new List<DiagnosticEnvelope>();
+        using (var producer = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            for (var index = 0; index < 7; index++)
+            {
+                var diagnostic = Diagnostic(producer, index);
+                expected.Add(diagnostic);
+                sink.WriteDiagnostic(diagnostic);
+            }
+        }
+        using var inspection = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Evidence);
+        var service = Service(sink, clock);
+        var query = new EvidenceQuery { Source = EvidenceSource.Log, Order = EvidenceOrder.NewestFirst, Limit = 2,
+            SessionId = request.SessionId };
+        var first = await service.QueryAsync(query, null, TestContext.Current.CancellationToken);
+        var records = first.Records.ToList();
+        using (var producer = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        { sink.WriteDiagnostic(Diagnostic(producer, 999)); }
+        var cursor = first.Cursor;
+        while (cursor is not null)
+        {
+            var next = await service.QueryAsync(query, cursor, TestContext.Current.CancellationToken);
+            records.AddRange(next.Records);
+            cursor = next.Cursor;
+        }
+        records.Select(record => record.Reference.Id).Should().Equal(expected
+            .OrderByDescending(item => item.EvidenceId.Value.ToString("D"), StringComparer.Ordinal).Select(item => item.EvidenceId));
+        records.Should().NotContain(record => record.EventId == 999);
+        var changed = () => service.QueryAsync(query with { Order = EvidenceOrder.OldestFirst }, first.Cursor,
+            TestContext.Current.CancellationToken).AsTask();
+        await changed.Should().ThrowAsync<InvalidDataException>();
+        var application = await service.QueryAsync(query with { SessionId = null, ApplicationOnly = true }, null,
+            TestContext.Current.CancellationToken);
+        application.Records.Should().BeEmpty();
+    }
+
+    [WindowsFact]
     public async Task Exception_signature_survives_durable_restart_and_reader_projection()
     {
         using var fixture = new OwnedStorageFixture();

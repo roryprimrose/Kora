@@ -20,7 +20,8 @@ internal sealed class EvidenceWindowController(
     ILogger<EvidenceViewModel> logger, ISessionWorkspaceAccess workspaceAccess,
     EvidenceAnswerWorkflow? answers = null, TimeProvider? time = null,
     GitHubIssueReportWorkflow? problemReports = null, Kora.Core.Hosting.IApplicationInfo? applicationInfo = null,
-    EvidencePageExportWindowController? exports = null, Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null) : IDisposable
+    EvidencePageExportWindowController? exports = null, Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null,
+    Kora.Application.Hosting.SessionWorkspaceService? sessions = null) : IDisposable
 {
     private EvidenceWindow? window;
     private EvidenceView? view;
@@ -69,6 +70,7 @@ internal sealed class EvidenceWindowController(
     internal void Open()
     {
         if (Open(static () => true) is { } failure) { ReportOpenFailure(failure); }
+        else { view?.RequestRefresh(); }
     }
 
     internal PickerOpenerTarget? CaptureExportPicker()
@@ -114,6 +116,7 @@ internal sealed class EvidenceWindowController(
                 && view?.IsNativePresented == true && model is not null && view.IsBoundTo(model), logger, time, initialSource,
                 () => workspaceAccess.ControlRevision);
             BindExports(model);
+            if (sessions is not null) { model.BindScopes(sessions); }
             if (problemReports is not null && applicationInfo is not null)
             {
                 model.BindProblemReporting(problemReports, signature => new(signature, applicationInfo.Version,

@@ -89,6 +89,12 @@ task inspection and **Stop all work**. Search conversation content using
 commands are not content-search commands; without their original admitted
 target they give guidance rather than running a different search or a model.
 
+Reading work does not select a conversation or allow work to run. If Kora can't
+read work, it says so rather than showing an empty list. Choose **Refresh** in
+the selected session to read its work again. Existing readers keep their
+complete-record limits, omitted results and page continuation; removing the
+panel does not remove these safeguards ([work observation contract](../Design/UI_Workspace_And_Windows.md#delivered-bounded-passive-all-work--attention-overview---2026-10-11)).
+
 <a id="search-the-session-list"></a>
 ## Search session metadata in Session management
 

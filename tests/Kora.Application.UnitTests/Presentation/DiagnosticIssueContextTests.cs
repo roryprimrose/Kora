@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using AwesomeAssertions;
 
 using Kora.Application.Presentation;
@@ -6,10 +8,22 @@ using Kora.Core.Hosting;
 
 namespace Kora.Application.UnitTests.Presentation;
 
-public sealed class DiagnosticIssueContextTests
+[Collection("Host tracing")]
+public sealed class DiagnosticIssueContextTests : IDisposable
 {
+    private readonly ActivityListener listener = new()
+    {
+        ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+        Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+    };
+
+    public DiagnosticIssueContextTests() => ActivitySource.AddActivityListener(listener);
+
+    public void Dispose() => listener.Dispose();
+
     [Theory]
     [InlineData("none")]
+    [InlineData("live")]
     [InlineData("stopped")]
     [InlineData("host")]
     [InlineData("invocation")]
@@ -28,6 +42,12 @@ public sealed class DiagnosticIssueContextTests
             return;
         }
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        if (scope is "live")
+        {
+            DiagnosticIssueContext.Scope.Capture().Should().Be(new DiagnosticIssueContext.Scope(
+                request.SessionId, request.RequestId, root.Activity!.TraceId.ToHexString()));
+            return;
+        }
         if (scope is "stopped") { root.Activity!.Stop(); }
 
         DiagnosticIssueContext.Scope.Capture().Should().BeNull();

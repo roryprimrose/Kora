@@ -72,11 +72,12 @@ public sealed partial class MainViewModelTests
     [Fact]
     public async Task NamedConversationWakeReplyHandsOverTheClosedOriginalCaptureWithoutAnotherCommand()
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = ["Kora"] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = new Fixture(enableSpeechInput: true, enableConversationalReplies: true,
             voiceDecorator: native => decorated = new HandsFreeVoiceRecognitionService(native, stage,
-                NullLogger<HandsFreeVoiceRecognitionService>.Instance));
+                NullLogger<HandsFreeVoiceRecognitionService>.Instance),
+            initialSpeechInput: SpeechInputProfileCatalogue.NativeWakeSelection);
         f.ConversationalPreferences.Value = true;
         f.ConversationalConfiguration!.Observe();
         f.VoiceConsent.Consent = true;
@@ -89,16 +90,19 @@ public sealed partial class MainViewModelTests
         main.WorkspaceSurfaceRequested += async navigation =>
             chosen = await navigation.VoiceChoice!("Exact page.", navigation.IsAdmitted, TestContext.Current.CancellationToken);
         await main.InitializeAsync();
-        var original = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        voice.State.Should().Be(HandsFreeVoiceState.WakeListening);
+        var original = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         f.TextToSpeech.BeforeSpeak = () =>
         {
             original.IsQuiescent.Should().BeTrue();
             f.Voice.EarlyTranscript = "conversation choice 2";
         };
         original.Wake.SetResult(new(original.Binding.Generation, 12, true));
-        await original.CaptureStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await original.CaptureStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         original.Result.SetResult(new("open conversation \"Planning\"", 1, original.Binding.Generation));
-        await Task.WhenAny(stage.NextAsync(), voice.Completion);
+        await Task.WhenAny(stage.NextAsync(), voice.Completion)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         chosen.Should().Be(2, main.Transcript);
         stage.OpenCount.Should().Be(2);
         f.Voice.StartCalls.Should().Be(1);
@@ -622,6 +626,7 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("open all work", WorkspaceSurfaceTarget.AllWork)]
+    [InlineData("open next request", WorkspaceSurfaceTarget.NextPendingRequest)]
     [InlineData("open compact conversation", WorkspaceSurfaceTarget.CompactConversation)]
     [InlineData("show me the current sessions", WorkspaceSurfaceTarget.Sessions)]
     [InlineData("select the third session", WorkspaceSurfaceTarget.SelectSession)]

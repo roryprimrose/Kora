@@ -173,15 +173,15 @@ public sealed class SettingsChoiceLoadingTests
             var view = controller.CurrentView!;
             view.ShowSection(Kora.Application.Presentation.SettingsSection.Responses);
             var mode = Choice(view, "Speech caption mode");
-            var placement = Choice(view, "Speech caption option value");
+            var placement = Choice(view, "Caption position");
             await WaitForChoicesAsync(mode, placement);
 
             mode.ItemCount.Should().Be(f.Main.SpeechTextChoices.Count).And.BePositive();
             mode.SelectedItem.Should().NotBeNull().And.BeSameAs(f.Main.SelectedSpeechTextChoice);
             f.Main.SelectedSpeechTextChoice!.Mode.Should().Be(SpeechTextMode.CurrentUtterance);
-            placement.ItemCount.Should().Be(f.Main.SpeechCaptionOptionChoices.Count).And.BePositive();
-            placement.SelectedItem.Should().NotBeNull().And.BeSameAs(f.Main.SelectedSpeechCaptionChoice);
-            f.Main.SelectedSpeechCaptionChoice!.CaptionValue.Should().Be(new SpeechCaptionValue.Placement(SpeechCaptionPlacement.TopLeft));
+            placement.ItemCount.Should().Be(f.Main.CaptionPlacementChoices.Count).And.BePositive();
+            placement.SelectedItem.Should().NotBeNull().And.BeSameAs(f.Main.SelectedCaptionPlacementChoice);
+            f.Main.SelectedCaptionPlacementChoice!.CaptionValue.Should().Be(new SpeechCaptionValue.Placement(SpeechCaptionPlacement.TopLeft));
             mode.IsDropDownOpen.Should().BeFalse();
             placement.IsDropDownOpen.Should().BeFalse();
         });

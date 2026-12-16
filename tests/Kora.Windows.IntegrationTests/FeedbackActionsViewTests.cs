@@ -1,7 +1,12 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application;
 using Kora.Application.Hosting;
@@ -19,6 +24,79 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class FeedbackActionsViewTests
 {
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(640, true)]
+    public async Task Response_recovery_link_stays_inside_its_alert_with_message_typography(int width, bool keyboard)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            var action = new ResponseAction(ResponseActionKind.OpenSettings,
+                "Review Allow voice to turn it on", "settings.calls.input.voice-activation-voice-enablement");
+            fixture.Main.ReportHostInteractionFailure("The setting change could not be confirmed.",
+                "The change to Allow voice to turn it on could not be confirmed. Review the setting before changing it again.",
+                [action]);
+            fixture.Main.CommandText = "Unsent fixture input";
+            var navigation = new FeedbackNavigation();
+            fixture.Main.BindSettingsSectionNavigation(navigation);
+            var window = new ResponseWindow(fixture.Main, null, null,
+                _ => (new PixelRect(0, 0, width, 800), 1));
+            try
+            {
+                window.ShowResponse();
+                HeadlessSession.SetActivation(window, true);
+                window.UpdateLayout();
+                using (window.CaptureRenderedFrame()) { }
+                var alert = window.FindControl<Border>("KoraStatusLine")!;
+                var body = window.FindControl<TextBlock>("ResponseBodyText")!;
+                var feedback = window.GetVisualDescendants().OfType<FeedbackActionsView>()
+                    .Single(view => ReferenceEquals(view.Feedback, fixture.Main.ResponseFeedback));
+                var link = feedback.Children.OfType<HyperlinkButton>().Should().ContainSingle().Subject;
+                link.GetVisualAncestors().Should().Contain(alert,
+                    "the recovery action belongs to the message inside the alert, not a separate activity row");
+                var label = link.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => string.Equals(text.Text, action.Label, StringComparison.Ordinal));
+                label.FontSize.Should().Be(body.FontSize);
+                label.FontFamily.Should().Be(body.FontFamily);
+                label.FontWeight.Should().Be(body.FontWeight);
+                label.TextLayout.TextLines[0].Height.Should().BeApproximately(body.TextLayout.TextLines[0].Height, 0.1);
+                label.TextWrapping.Should().Be(TextWrapping.Wrap);
+                label.TextTrimming.Should().Be(TextTrimming.None);
+                label.TextLayout.Height.Should().BeLessThanOrEqualTo(label.Bounds.Height + 0.5);
+                label.TextLayout.Width.Should().BeLessThanOrEqualTo(label.Bounds.Width + 0.5);
+                link.Bounds.Height.Should().BeApproximately(label.Bounds.Height, 0.5,
+                    "the link must not add oversized button padding or minimum height");
+                var linkBounds = new Rect(link.TranslatePoint(default, alert)!.Value, link.Bounds.Size);
+                new Rect(alert.Bounds.Size).Contains(linkBounds).Should().BeTrue();
+                var bodyBottom = body.TranslatePoint(new Point(0, body.Bounds.Height), alert)!.Value;
+                linkBounds.Left.Should().BeApproximately(bodyBottom.X, 0.5);
+                (linkBounds.Top - bodyBottom.Y).Should().BeApproximately(2, 0.5);
+                window.GetVisualDescendants().OfType<HyperlinkButton>()
+                    .Where(button => string.Equals(AutomationProperties.GetName(button), action.Label, StringComparison.Ordinal))
+                    .Should().ContainSingle();
+                AutomationProperties.GetName(link).Should().Be(action.Label);
+                link.Focusable.Should().BeTrue();
+                link.Focus().Should().BeTrue();
+                if (keyboard)
+                {
+                    window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                    window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                }
+                else { link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+                await feedback.WhenIdleAsync();
+                navigation.Filters.Should().Equal(action.SettingsPath!);
+                navigation.Origins.Should().Equal(RequestOrigin.LocalUi);
+                fixture.Main.CommandText.Should().Be("Unsent fixture input");
+                fixture.Voice.StartCalls.Should().Be(0);
+                alert.IsEffectivelyVisible.Should().BeTrue();
+                window.FindControl<Button>("DismissKoraStatus")!.IsEffectivelyVisible.Should().BeTrue();
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public async Task Exit_owns_the_tray_feedback_during_the_exact_menu_dismissal_delay()
     {
@@ -144,7 +222,7 @@ public sealed class FeedbackActionsViewTests
                 HeadlessSession.SetActivation(window, true);
                 window.UpdateLayout();
                 var button = view.Children.OfType<HyperlinkButton>().Single();
-                button.Content.Should().Be("Review microphone");
+                button.Content.Should().BeOfType<TextBlock>().Which.Text.Should().Be("Review microphone");
                 AutomationProperties.GetName(button).Should().Be("Review microphone");
                 button.Focusable.Should().BeTrue();
                 navigation.BeforeCapture = () =>

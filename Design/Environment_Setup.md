@@ -301,8 +301,10 @@ Provide status/test/correct/reset/delete recovery; protected-call changes requir
 The [approved speech-input design](Speech_Input.md#optional-installation-and-runtime-lifecycle)
 requires future qualified wake/VAD/ASR and optional verifier assets to be
 available through both explicit WiX/Burn install-time preparation and later
-Settings setup. Installer choices also include an unchecked hands-free CPU
-data-preparation offer; it does not enable hands-free operation.
+Settings setup. The installer's optional **Prepare speech data for Kora
+(recommended)** offer starts selected because voice interaction is a primary
+outcome; users can clear it and continue without speech data. This prepares
+the existing hands-free CPU data only and does not enable hands-free operation.
 The bounded [shared component service](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs)
 now implements exact review, consent, verification, removal and retry orchestration,
 with [private atomic data storage](../src/Kora.Windows/Dependencies/WindowsSpeechComponentStore.cs).
@@ -352,7 +354,7 @@ acquired ownership carries a real owned lease, while unavailable, busy, unknown,
 shared/user-owned and policy-denied states carry distinct status/audit reasons.
 Denied states cannot become a successful no-op lease.
 
-[Settings](../src/Kora/SettingsView.SpeechComponents.cs) and
+[The wake-word setting](../src/Kora.Application/ViewModels/MainViewModel.WakeWord.cs) and
 [Burn choices](../installer/Kora.Setup/SpeechComponentInstallChoice.cs)
 consume the same one-use, expiring exact review and shared service. Inspection
 hashes existing data without downloads or model loading. Mutation rechecks the
@@ -361,6 +363,17 @@ a complete verified directory without overwriting existing data. Interrupted
 removal retains an exact recovery record. A failed/uncertain operation requires
 inspection and a new explicit review rather than automatic replay
 ([deterministic tests](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsSpeechComponentStoreTests.cs)).
+
+In the installer, **Install** or **Repair** approves the displayed selected
+data for that setup run and freezes its component, storage, native identity and
+runtime/consumer observation. Immediately before post-native preparation, a
+fresh shared review must match that exact snapshot under the original host
+request. Prerequisite installation time does not consume the shared review's
+five-minute lifetime; its integrity, transfer, audit and currentness rules remain
+unchanged. Changed/unknown state, cancellation or closure cannot renew approval.
+Each approved choice permits one preparation attempt only. Rechecking
+dependencies preserves a user's opt-out. Intact managed data is verified without
+redownload; corrupt/foreign/unknown data is not selected or overwritten.
 
 For the existing hands-free CPU offer, [removal review](../src/Kora.Application/Dependencies/SpeechComponentSetupPlan.cs)
 requires an exact observed managed inventory before showing destructive

@@ -278,7 +278,7 @@ public sealed partial class SessionsConversationTests
             Kora.Core.Scripts.IScriptHost? scriptHost = null,
             Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null,
             Func<ProviderProfileTuple, ProviderCapabilityCatalogue, ProviderProfileTuple?>? upgradeLegacyThinking = null,
-            ModelProviderSelection? localSelection = null)
+            ModelProviderSelection? localSelection = null, TimeProvider? contentSearchTime = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -400,7 +400,8 @@ public sealed partial class SessionsConversationTests
                 confirmPlaybackVolumeSuggestion: volume is null ? null : (review, token) => review.ConfirmAsync(token),
                 localHandoff: LocalHandoff, providers: localRequestCatalogue is null ? null
                     : new(workspace, f.Store, profilePreferences, catalogue, f.Time,
-                        NullLogger<SessionProviderProfileConfigurationService>.Instance, profiles), workManagement: Management);
+                        NullLogger<SessionProviderProfileConfigurationService>.Instance, profiles), workManagement: Management,
+                contentSearchTime: contentSearchTime);
         }
         internal HostedTransmissionReviewService Reviews { get; }
         public async ValueTask DisposeAsync()

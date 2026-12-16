@@ -51,6 +51,41 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task IndividualTimingRowResetPreservesCompanionsAndTheirDrafts()
+    {
+        var f = new Fixture(enableSpeechInput: true, enableCaptureTiming: true);
+        await using var configuration = f.InputConfiguration!;
+        await using var admission = f.OutputAdmission;
+        using var model = f.ViewModel;
+        await model.InitializeAsync();
+        model.CommandStartSecondsInput = "6";
+        model.ReplyStartSecondsInput = "20";
+        model.TrailingSilenceSecondsInput = "2";
+        model.MaximumCaptureSecondsInput = "40";
+        await model.ApplyCommandStartCommand.ExecuteAsync();
+        await model.ApplyReplyStartCommand.ExecuteAsync();
+        await model.ApplyTrailingSilenceCommand.ExecuteAsync();
+        await model.ApplyMaximumCaptureCommand.ExecuteAsync();
+        model.ReplyStartSecondsInput = "25";
+        await model.ResetCommandStartCommand.ExecuteAsync();
+        f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 20, 2, 40));
+        model.ReplyStartSecondsInput.Should().Be("25");
+        await model.ResetReplyStartCommand.ExecuteAsync();
+        f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 2, 40));
+        await model.ResetTrailingSilenceCommand.ExecuteAsync();
+        f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
+        model.BindSpeechInputNativeLifetime(static () => false);
+        var writes = f.CaptureTimingPreferences.Writes;
+        await model.ResetMaximumCaptureCommand.ExecuteAsync();
+        f.CaptureTimingPreferences.Writes.Should().Be(writes);
+        f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
+        model.BindSpeechInputNativeLifetime(static () => true);
+        await model.ResetMaximumCaptureCommand.ExecuteAsync();
+        f.CaptureTimingPreferences.Value.Should().Be(VoiceCaptureTiming.Default);
+        f.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Settings_without_their_services_show_no_value_and_apply_nothing()
     {
         var f = new Fixture();

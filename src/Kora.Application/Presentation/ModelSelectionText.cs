@@ -48,23 +48,12 @@ internal static partial class ModelSelectionText
     internal const string OnDeviceOnlyReason = "this session uses on-device models only";
 
     internal const string OnlineServicesRecovery =
-        "Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.";
+        "Choose an online model in this chat's model picker. Independent host restrictions still apply.";
 
     internal const string HostedProcessingDisclosure =
         "This chat will use an online service. Future sends may include earlier messages you wrote in this chat, "
         + "including messages previously processed only on this device. Local-model answers and protected sources stay excluded. "
         + "Changing the model sends nothing and leaves your app defaults unchanged.";
-
-    public static string HostedModelReview(SessionProviderProposal proposal)
-    {
-        var tuple = proposal.ResultingEffective
-            ?? throw new InvalidOperationException("An online processing review requires an exact available model.");
-        var model = proposal.Draft.Observation.For(tuple.Service).Models.Single(item => item.Id == tuple.Model);
-        return "This chat: " + SettingsText.Service(tuple.Service) + " · " + model.Label
-            + ". Effort: " + model.Reasoning.Single(item => item.Id == tuple.Reasoning).Label
-            + ". Context: " + model.Context.Single(item => item.Id == tuple.Context).Label + ". "
-            + HostedProcessingDisclosure;
-    }
 
     internal const string OnDeviceOnlyRecovery = "Choose an on-device model instead. " + OnlineServicesRecovery;
 

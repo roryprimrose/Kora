@@ -288,10 +288,11 @@
       <Button x:Name="CompactAttention" Click="OnOpenAttention" BorderThickness="0" Background="Transparent"
           Foreground="{DynamicResource KoraAccentBrush}"
           IsVisible="{Binding #SessionWorkspace.DataContext.HasOtherSessionsNeedingAttention, FallbackValue=False}"
-          AutomationProperties.Name="Open the next session that needs your attention">
+          AutomationProperties.Name="Open the next conversation that needs you">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <Ellipse Width="8" Height="8" Fill="{DynamicResource KoraAccentBrush}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding #SessionWorkspace.DataContext.AttentionSummary, FallbackValue=''}" />
+          <TextBlock Text="Open next conversation" TextDecorations="Underline" />
         </StackPanel>
       </Button>
       </Panel>
@@ -327,10 +328,6 @@
               <Path Data="M 3,4 L 15,4 L 15,12 L 8,12 L 5,15 L 5,12 L 3,12 Z M 18,8 L 21,8 L 21,16 L 19,16 L 19,19 L 16,16 L 10,16 L 10,14.5" />
               <Ellipse x:Name="SessionsAttentionBadge" Classes="badge" IsVisible="{Binding IsResponseInteractionPending}" />
             </Grid>
-          </Button>
-          <Button x:Name="WorkActivity" Classes="activity" Click="OnWorkActivity"
-              AutomationProperties.Name="Work and attention workbench view" ToolTip.Tip="Work and attention">
-            <Path Data="M 4,7 L 6,9 L 9.5,5 M 12.5,7 L 20,7 M 4,13 L 6,15 L 9.5,11 M 12.5,13 L 20,13 M 4.5,19 L 9,19 M 12.5,19 L 20,19" />
           </Button>
           <Button x:Name="PermissionsActivity" Classes="activity" Click="OnPermissionsActivity"
               AutomationProperties.Name="Permission grants workbench view" ToolTip.Tip="Permissions">
@@ -391,6 +388,9 @@
             <TextBlock x:Name="ResponseTitleText" Text="{Binding ResponseTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock x:Name="ResponseBodyText" Text="{Binding ResponseBody}" FontSize="12" TextWrapping="Wrap"
                 IsVisible="{Binding ResponseBody, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ResponseFeedback}"
+                TextElement.FontSize="{Binding #ResponseBodyText.FontSize}"
+                IsVisible="{Binding HasResponseActions}" />
           </StackPanel>
           </ScrollViewer>
           <Button x:Name="DismissKoraStatus" Grid.Column="2" Classes="compact-action" VerticalAlignment="Top"
@@ -399,8 +399,6 @@
           </Button>
         </Grid>
       </Border>
-      <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ResponseFeedback}"
-                                    IsVisible="{Binding HasResponseActions}" />
       <ItemsControl ItemsSource="{Binding WebResultDetailActions}" IsVisible="{Binding HasWebResultDetails}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>

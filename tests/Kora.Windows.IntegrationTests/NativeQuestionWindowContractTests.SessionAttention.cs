@@ -17,6 +17,43 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class NativeQuestionWindowContractTests
 {
     [Theory]
+    [InlineData("live")]
+    [InlineData("expiry")]
+    [InlineData("privacy")]
+    [InlineData("withdrawn")]
+    [InlineData("presentation")]
+    public async Task NavigationCaptureIsReadOnlyOffDispatcherAndNeverRevivesRetiredQuestions(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            var privateOpen = true;
+            var model = await CreateModelAsync(f, () => privateOpen);
+            var current = model.CaptureNavigationEligibility();
+            current.Should().NotBeNull();
+            if (boundary is "expiry") { f.Time.Now = model.Question.ExpiresAt; }
+            if (boundary is "privacy") { privateOpen = false; }
+            if (boundary is "withdrawn") { model.Dismiss(); }
+            if (boundary is "presentation") { model.RetireReviewPresentation(); }
+            var original = model.Question;
+            var status = model.Status;
+            var completed = model.Completion.IsCompleted;
+            var notifications = 0;
+            model.PropertyChanged += (_, _) => notifications++;
+            var audits = f.Count("security_audit_events");
+            (await Task.Run(() => current!())).Should().Be(string.Equals(boundary, "live", StringComparison.Ordinal));
+            notifications.Should().Be(0);
+            model.Question.Should().BeSameAs(original);
+            model.Status.Should().Be(status);
+            model.Completion.IsCompleted.Should().Be(completed);
+            f.Count("security_audit_events").Should().Be(audits);
+            (await f.Store.ReadQuestionsAsync(f.Request.SessionId, f.Token)).Single().Status.Should().Be(QuestionStatus.Pending);
+            (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();
+            model.Close("Synthetic navigation test complete.");
+        });
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

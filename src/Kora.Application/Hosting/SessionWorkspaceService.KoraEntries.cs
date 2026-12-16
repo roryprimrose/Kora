@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 
 using Kora.Core.Conversation;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -23,6 +24,25 @@ public sealed partial class SessionWorkspaceService
             ? ReadAsync(() => conversations.ReadKoraEntriesAsync(session, token), token)
             : Task.FromResult(ImmutableArray<KoraConversationEntry>.Empty);
 
+    public Task<KoraConversationEntry> ReadExactKoraEntryAsync(SessionWorkspaceEntry target,
+        KoraConversationEntry expected, Func<bool> admitted, CancellationToken token) =>
+        ReadAsync(async () =>
+        {
+            expected.Validate();
+            var request = HostActivity.RequireCurrent().Request;
+            if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null
+                || request.SessionId != target.Authority.SessionId || expected.Request.SessionId != request.SessionId
+                || expected.Generation.Value > target.Authority.Generation.Value)
+            { throw new InvalidOperationException("Retained command inspection requires its exact original native session."); }
+            var before = await store.ReadMetadataAsync(request.SessionId, token).ConfigureAwait(false);
+            var entries = await Conversations.ReadKoraEntriesAsync(request.SessionId, token).ConfigureAwait(false);
+            var actual = entries.SingleOrDefault(entry => entry.Request == expected.Request);
+            var after = await store.ReadMetadataAsync(request.SessionId, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (!admitted() || before != target || after != target || actual is null || actual != expected)
+            { throw new InvalidOperationException("The exact retained command or its private session changed."); }
+            return actual;
+        }, token);
     /// <summary>
     /// Retains Kora's reply to an admitted chat command in that exact session. Reply content that cannot be
     /// retained (credential-like, malformed or oversized) keeps only the content-free marker.

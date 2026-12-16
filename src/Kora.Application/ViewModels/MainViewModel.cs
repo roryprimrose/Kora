@@ -609,6 +609,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             SelectedSpeechCaptionChoice));
         ResetSpeechCaptionOptionCommand = CreateCommand(() => ExecuteSpeechTextCommandAsync(
             new(AppearanceCommandOperation.Reset, CaptionOption: SelectedSpeechCaptionOption), SecurityAuditInitiator.LocalUser));
+        SaveCaptionPlacementCommand = CreateCommand(() => RunNativeCaptionRowAsync(SpeechCaptionOption.Placement, AppearanceCommandOperation.Set));
+        ResetCaptionPlacementCommand = CreateCommand(() => RunNativeCaptionRowAsync(SpeechCaptionOption.Placement, AppearanceCommandOperation.Reset));
+        SaveCaptionDelayCommand = CreateCommand(() => RunNativeCaptionRowAsync(SpeechCaptionOption.DismissalDelay, AppearanceCommandOperation.Set));
+        ResetCaptionDelayCommand = CreateCommand(() => RunNativeCaptionRowAsync(SpeechCaptionOption.DismissalDelay, AppearanceCommandOperation.Reset));
+        SaveCaptionEmphasisCommand = CreateCommand(() => RunNativeCaptionRowAsync(SpeechCaptionOption.WordEmphasis, AppearanceCommandOperation.Set));
+        ResetCaptionEmphasisCommand = CreateCommand(() => RunNativeCaptionRowAsync(SpeechCaptionOption.WordEmphasis, AppearanceCommandOperation.Reset));
         ResetSummarySentencesCommand = CreateCommand(() => ResetSpeechAsync(SpeechOption.SummarySentences));
         ResetSummaryWordsCommand = CreateCommand(() => ResetSpeechAsync(SpeechOption.SummaryWords));
         ToggleListeningCommand = CreateCommand(
@@ -1863,6 +1869,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             {
                 OnPropertyChanged(nameof(ListeningButtonText));
                 OnPropertyChanged(nameof(ListeningStatus));
+                OnPropertyChanged(nameof(IsPushToTalkVisible));
                 OnPropertyChanged(nameof(CanPushToTalk));
                 BeginPushToTalkCommand.NotifyCanExecuteChanged();
                 PreviewVoiceCommand.NotifyCanExecuteChanged();
@@ -1926,12 +1933,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public bool IsVoiceEnabled => Volatile.Read(ref voiceEnabled) != 0;
 
-    // Push-to-talk is the fallback microphone: hidden while wake-word monitoring owns automatic input.
-    public bool IsPushToTalkVisible => !disposed && voiceRecognition is not HandsFreeVoiceRecognitionService
+    // The native gesture owner keeps its own stop/release control visible during push-to-talk capture.
+    public bool IsPushToTalkVisible => !disposed && !IsListening && !voiceRecognition.IsListening
+        && voiceRecognition is not HandsFreeVoiceRecognitionService
         { State: HandsFreeVoiceState.WakeListening or HandsFreeVoiceState.CapturingCommand or HandsFreeVoiceState.CompletingOperation };
 
     public bool CanPushToTalk =>
         captureOpenCancellation is null
+        && !automaticListeningStarting
         && Volatile.Read(ref listeningStopRequests) == 0
         && !CanRetireWakeForManualInput && listeningStop.CanRecover
         && IsVoiceReadinessEligible(privacyObservation.Current, pushToTalk: true)
@@ -1948,7 +1957,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public string ListeningButtonText => IsVoiceEnabled ? "Disable listening" : "Enable listening";
 
-    public string ListeningStatus => ActiveHandsFreeVoiceStatus ?? (IsListening
+    public string ListeningStatus => ActiveHandsFreeVoiceStatus ?? AutomaticListeningStatus ?? (IsListening
         ? SelectedMicrophone is { } activeMicrophone
             ? $"Recording on {activeMicrophone.Name}"
             : "Recording is active while the selected microphone is being checked. Use Disable listening to stop recording."
@@ -1977,6 +1986,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 InitializeRecoverySettings();
                 return;
             }
+            var startupRevision = ObserveVoiceStartupRevision();
+            var startupPrivacy = privacyObservation.Current.TopologyRevision;
+            StartWakeWordStartupCheck();
             if (markdownDisplay is not null)
             {
                 try { await markdownDisplay.ObserveAsync(CancellationToken.None); }
@@ -2012,7 +2024,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             OnPropertyChanged(nameof(NeedsVoiceConsent));
             OnPropertyChanged(nameof(IsMicrophoneUnavailable));
             await RefreshAsync();
-            if (voiceStartupApplied)
+#pragma warning disable VSTHRD003 // Joins only the inert startup check owned by this view model before automatic capture admission.
+            await WakeWordStartupCheck;
+#pragma warning restore VSTHRD003
+            if (disposed || lifecycleAdmissionClosed || voiceStartupApplied
+                || startupPrivacy != privacyObservation.Current.TopologyRevision)
             {
                 return;
             }
@@ -2021,6 +2037,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 && EffectiveMicrophone is not null
                 && !IsVoiceEnabled && HasVoiceConsent)
             {
+                if (startupRevision != ObserveVoiceStartupRevision()) { return; }
                 if (IsMicrophoneAccessDenied)
                 {
                     PresentResponse(
@@ -2052,7 +2069,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
                 await StartListeningAsync(announceReadiness: false);
             }
-            else if (!HasVoiceConsent)
+            else if (!HasVoiceConsent && CanRevealPrivatePresentation
+                && startupRevision.Owner == Interlocked.Read(ref voiceOwnershipBindingRevision))
             {
                 if (isFirstLaunch)
                 {
@@ -2794,60 +2812,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 suppressSpeechProviderPreferenceSave = false;
             }
 
-            var selectedOutputMuted = EffectiveOutputDevice?.IsMuted == true;
-            var completeDeviceLists = microphones.Count > 0 && Voices.Count > 0 && outputDevices.Count > 0;
-            var selectedOutputUnavailable = completeDeviceLists && EffectiveOutputDevice is null;
-            var selectedInputUnavailable = completeDeviceLists && EffectiveMicrophone is null;
-            var environmentReady = !selectedOutputMuted && !selectedOutputUnavailable && !selectedInputUnavailable
-                && microphones.Count > 0 && Voices.Count > 0 && outputDevices.Count > 0;
-            var setupTitle = selectedOutputMuted
-                ? "Audio output is muted. Unmute it or raise its Windows volume above zero."
-                : selectedOutputUnavailable ? "The selected speakers or headphones are unavailable."
-                : selectedInputUnavailable ? "The selected microphone is unavailable."
-                : (microphones.Count, Voices.Count, outputDevices.Count) switch
-                {
-                    (0, 0, _) or (0, _, 0) => "Voice setup is incomplete. Review the missing microphone, voice or audio output below.",
-                    (0, _, _) => "No microphone was found. Connect or enable one, then refresh microphone settings.",
-                    (_, 0, _) => "No speech voice was found. Install a Windows text-to-speech voice, then refresh Readiness.",
-                    (_, _, 0) => "No speakers or headphones were found. Connect or enable audio output, then refresh the device list.",
-                    _ => string.Empty,
-                };
-            var setupBody = selectedOutputMuted
-                ? "Unmute the selected Windows audio output or raise its volume above zero. Then refresh the audio output list. Visual replies remain available."
-                : selectedOutputUnavailable ? "Choose an available speaker or headphones in Settings. Your device preference has not been changed, and visual replies remain available."
-                : selectedInputUnavailable ? "Choose an available microphone in Settings. Your device preference has not been changed, and no microphone has been opened."
-                : (microphones.Count, Voices.Count, outputDevices.Count) switch
-                {
-                    (0, 0, _) => "Connect a microphone and install a Windows text-to-speech voice. Choose Refresh in Readiness, then review the selected microphone and voice. I have not opened an audio device.",
-                    (0, _, 0) => "Connect a microphone and speakers or headphones, then refresh their device lists. I have not opened an audio device.",
-                    (0, _, _) => "Connect or enable a microphone, then refresh the microphone list. I have not opened a microphone.",
-                    (_, 0, _) => "Install a Windows text-to-speech voice, then choose Refresh in Readiness and select an installed voice. Typed commands and visual replies remain available.",
-                    (_, _, 0) => "Connect or enable speakers or headphones, then refresh the audio output list. Typed commands and visual replies remain available.",
-                    _ => string.Empty,
-                };
-            if (speechConfiguration.Get().Recovery is { } speechRecovery)
-            {
-                environmentReady = false;
-                if (Voices.Count > 0) { setupTitle = "Speech output is unavailable."; }
-                setupBody += Environment.NewLine + speechRecovery
-                    + " Open the affected speech provider or voice setting to review it. Typed commands and visual replies remain available.";
-            }
-            // A ready check does not replace the current response, including on explicit Refresh.
-            if (!environmentReady)
-            {
-                var path = selectedOutputMuted || selectedOutputUnavailable ? "settings.speech-audio.output.device"
-                    : selectedInputUnavailable ? "settings.speech-audio.input.device"
-                    : (microphones.Count, Voices.Count, outputDevices.Count) switch
-                    {
-                        (0, 0, _) or (0, _, 0) => "settings.speech-audio",
-                        (0, _, _) => "settings.speech-audio.input.device",
-                        (_, 0, _) => "settings.speech-audio.output.voice",
-                        (_, _, 0) => "settings.speech-audio.output.device",
-                        _ => "settings.speech-audio.output.voice",
-                    };
-                PresentResponse(AssistantState.Information, setupTitle, setupBody, refreshOutput: false,
-                    actions: [new(ResponseActionKind.OpenSettings, "Review voice setup", path)]);
-            }
+            UpdateVoiceSetupResponse(microphones.Count, outputDevices.Count);
             OnPropertyChanged(nameof(MicrophoneTopologyRevision));
             ApplicationLog.EnvironmentRefreshCompleted(
                 logger,
@@ -2895,6 +2860,73 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private long? voiceSetupResponseRevision;
+
+    private void UpdateVoiceSetupResponse(int microphoneCount, int outputDeviceCount, bool currentOnly = false)
+    {
+        var ownsResponse = voiceSetupResponseRevision == Interlocked.Read(ref webResponseRevision);
+        if (currentOnly && !ownsResponse) { return; }
+        var selectedOutputMuted = EffectiveOutputDevice?.IsMuted == true;
+        var completeDeviceLists = microphoneCount > 0 && Voices.Count > 0 && outputDeviceCount > 0;
+        var selectedOutputUnavailable = completeDeviceLists && EffectiveOutputDevice is null;
+        var selectedInputUnavailable = completeDeviceLists && EffectiveMicrophone is null;
+        var environmentReady = !selectedOutputMuted && !selectedOutputUnavailable && !selectedInputUnavailable
+            && microphoneCount > 0 && Voices.Count > 0 && outputDeviceCount > 0;
+        var setupTitle = selectedOutputMuted
+            ? "Audio output is muted. Unmute it or raise its Windows volume above zero."
+            : selectedOutputUnavailable ? "The selected speakers or headphones are unavailable."
+            : selectedInputUnavailable ? "The selected microphone is unavailable."
+            : (microphoneCount, Voices.Count, outputDeviceCount) switch
+            {
+                (0, 0, _) or (0, _, 0) => "Voice setup is incomplete. Review the missing microphone, voice or audio output below.",
+                (0, _, _) => "No microphone was found. Connect or enable one, then refresh microphone settings.",
+                (_, 0, _) => "No speech voice was found. Install a Windows text-to-speech voice, then refresh Readiness.",
+                (_, _, 0) => "No speakers or headphones were found. Connect or enable audio output, then refresh the device list.",
+                _ => string.Empty,
+            };
+        var setupBody = selectedOutputMuted
+            ? "Unmute the selected Windows audio output or raise its volume above zero. Then refresh the audio output list. Visual replies remain available."
+            : selectedOutputUnavailable ? "Choose an available speaker or headphones in Settings. Your device preference has not been changed, and visual replies remain available."
+            : selectedInputUnavailable ? "Choose an available microphone in Settings. Your device preference has not been changed, and no microphone has been opened."
+            : (microphoneCount, Voices.Count, outputDeviceCount) switch
+            {
+                (0, 0, _) => "Connect a microphone and install a Windows text-to-speech voice. Choose Refresh in Readiness, then review the selected microphone and voice. I have not opened an audio device.",
+                (0, _, 0) => "Connect a microphone and speakers or headphones, then refresh their device lists. I have not opened an audio device.",
+                (0, _, _) => "Connect or enable a microphone, then refresh the microphone list. I have not opened a microphone.",
+                (_, 0, _) => "Install a Windows text-to-speech voice, then choose Refresh in Readiness and select an installed voice. Typed commands and visual replies remain available.",
+                (_, _, 0) => "Connect or enable speakers or headphones, then refresh the audio output list. Typed commands and visual replies remain available.",
+                _ => string.Empty,
+            };
+        if (speechConfiguration.Get().Recovery is { } speechRecovery)
+        {
+            environmentReady = false;
+            if (Voices.Count > 0) { setupTitle = "Speech output is unavailable."; }
+            setupBody += Environment.NewLine + speechRecovery
+                + " Open the affected speech provider or voice setting to review it. Typed commands and visual replies remain available.";
+        }
+        if (!environmentReady)
+        {
+            var path = selectedOutputMuted || selectedOutputUnavailable ? "settings.speech-audio.output.device"
+                : selectedInputUnavailable ? "settings.speech-audio.input.device"
+                : (microphoneCount, Voices.Count, outputDeviceCount) switch
+                {
+                    (0, 0, _) or (0, _, 0) => "settings.speech-audio",
+                    (0, _, _) => "settings.speech-audio.input.device",
+                    (_, 0, _) => "settings.speech-audio.output.voice",
+                    (_, _, 0) => "settings.speech-audio.output.device",
+                    _ => "settings.speech-audio.output.voice",
+                };
+            PresentResponse(AssistantState.Information, setupTitle, setupBody, requestWindow: !currentOnly, refreshOutput: false,
+                actions: [new(ResponseActionKind.OpenSettings, "Review voice setup", path)]);
+            voiceSetupResponseRevision = Interlocked.Read(ref webResponseRevision);
+        }
+        else if (currentOnly && ownsResponse)
+        {
+            PresentResponse(AssistantState.Information, string.Empty, string.Empty, requestWindow: false, refreshOutput: false,
+                sourceAssigned: () => voiceSetupResponseRevision = null);
         }
     }
 
@@ -2980,10 +3012,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     private async Task StartListeningAsync(RequestOrigin? originalOrigin = null, long observedCallRevision = 0,
         bool explicitListeningRecovery = false, bool announceReadiness = true)
     {
+        var startupRevision = ObserveVoiceStartupRevision();
         IsBusy = true;
         try
         {
-            var revision = Interlocked.Read(ref voiceRecoveryRevision);
+            var revision = startupRevision.Recovery;
+#pragma warning disable VSTHRD003 // Joins only this view model's already-owned inert startup verification.
+            await WakeWordStartupCheck;
+#pragma warning restore VSTHRD003
+            if (disposed || startupRevision != ObserveVoiceStartupRevision())
+            {
+                return;
+            }
             if (!RefreshVoiceReadiness())
             {
                 HoldVoiceInput("The microphone is off because voice readiness or Windows session access could not be confirmed. Review voice setup before using Enable listening.");
@@ -3019,22 +3059,52 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             OnPropertyChanged(nameof(IsPrivacyPresentationHeld));
             NotifyVoiceEnablementChanged();
             SetListeningPauseReason(null);
-            if (Volatile.Read(ref ordinaryResponse) is not null && !IsResponseInteractionPending)
+            IsBusy = false;
+            var started = await StartHandsFreeVoiceAsync(explicitListeningRecovery);
+            if (disposed || startupRevision != ObserveVoiceStartupRevision()
+                || !CanRevealPrivatePresentation || IsResponseInteractionPending) { return; }
+            if (started.Started)
+            {
+                if (Volatile.Read(ref ordinaryResponse) is not null && !IsResponseInteractionPending)
+                {
+                    Transcript = ActiveHandsFreeVoiceStatus ?? "Automatic name listening started.";
+                }
+                else if (announceReadiness)
+                {
+                    PresentResponse(AssistantState.Information, "Automatic listening started.",
+                        ActiveHandsFreeVoiceStatus ?? "Listening for the configured assistant name.", refreshOutput: false);
+                }
+            }
+            else if (IsWakeWordOn)
+            {
+                var recovery = started.Recovery;
+                SetListeningPauseReason(recovery);
+                automaticListeningRecovery = recovery;
+                NotifyVoiceEnablementChanged();
+                ShowInformation("Automatic listening is unavailable.", recovery,
+                    actions: [new(ResponseActionKind.OpenSettings, "Review automatic listening", "settings.speech-audio.input.automatic-listening")]);
+            }
+            else if (voiceRecognition is not HandsFreeVoiceRecognitionService
+                && Volatile.Read(ref ordinaryResponse) is not null)
             {
                 Transcript = "Push-to-talk is ready. The microphone remains closed until you press and hold Push to talk. The current response remains unchanged.";
             }
             else if (announceReadiness)
             {
-                PresentResponse(
-                    AssistantState.Information,
-                    "Push-to-talk is ready.",
-                    "Push-to-talk is ready. The microphone stays off until you hold Push to talk.");
+                if (voiceRecognition is HandsFreeVoiceRecognitionService)
+                {
+                    ShowInformation("Automatic listening is off.", started.Recovery);
+                }
+                else
+                {
+                    PresentResponse(AssistantState.Information, "Push-to-talk is ready.",
+                        "Push-to-talk is ready. The microphone stays off until you hold Push to talk.");
+                }
             }
-            IsBusy = false;
-            await StartHandsFreeVoiceAsync(explicitListeningRecovery);
         }
         catch (ArgumentOutOfRangeException exception)
         {
+            if (disposed || startupRevision != ObserveVoiceStartupRevision()) { return; }
             ApplicationLog.Error(logger, exception, "Starting the selected microphone");
             ShowFailure("The selected microphone is unavailable.",
                 "The selected microphone could not be used. Choose an available microphone, then use Enable listening.",
@@ -3042,14 +3112,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         catch (InvalidOperationException exception)
         {
+            if (disposed || startupRevision != ObserveVoiceStartupRevision()) { return; }
             MicrophoneAccessStatus = microphoneAccessService.GetStatus();
-            ApplicationLog.Error(logger, exception, "Starting Windows speech recognition");
-            ShowFailure("Windows speech recognition is unavailable.",
-                "Windows speech recognition could not start. Review microphone access and the selected recognition setup before using Enable listening.",
-                [new(ResponseActionKind.OpenSettings, "Review voice input", "settings.speech-audio.input")]);
+            ApplicationLog.Error(logger, exception, "Starting automatic name listening");
+            ShowFailure("Automatic listening could not start.",
+                "The cause could not be confirmed. Review Listen for \"Kora\" and the selected microphone in Settings > Speech & audio. Push-to-talk remains available when its permission and microphone checks pass.",
+                [new(ResponseActionKind.OpenSettings, "Review automatic listening", "settings.speech-audio.input.automatic-listening")]);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            if (disposed || startupRevision != ObserveVoiceStartupRevision()) { return; }
             HoldVoiceInput("The microphone is off because voice setup could not be confirmed. Review voice setup before using Enable listening.");
             ApplicationLog.Error(logger, exception, "Starting voice activation unexpectedly");
             ShowFailure("Voice activation failed.",

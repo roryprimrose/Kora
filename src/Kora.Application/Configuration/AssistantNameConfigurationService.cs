@@ -30,40 +30,49 @@ public sealed partial class AssistantNameConfigurationService(
         }
     }
 
-    public AssistantNameConfigurationState Get()
-    {
-        lock (gate)
-        {
-            if (state is null) { Reload(); }
-            return state!;
-        }
-    }
+    public AssistantNameConfigurationState Get() => ReadState(initializeOnly: true);
 
-    public void Reload()
+    public void Reload() => _ = ReadState(initializeOnly: false);
+
+    private AssistantNameConfigurationState ReadState(bool initializeOnly)
     {
+        AssistantNameConfigurationState? previous;
         lock (gate)
         {
+            if (initializeOnly && state is not null) { return state; }
             EnsureNotPublishing();
-            AssistantNameConfigurationState next;
-            try
-            {
-                var saved = preferences.LoadName();
-                var name = Normalize(saved ?? AssistantNameRules.DefaultName);
-                next = new(name, state?.Revision ?? 0, saved is not null);
-            }
-            catch (Exception exception) when (exception is InvalidDataException or ArgumentException
-                or IOException or UnauthorizedAccessException)
-            {
-                ReadFailed(logger, exception);
-                next = new(null, state?.Revision ?? 0, true,
-                    "Your saved assistant name could not be used because it is invalid, unreadable, or conflicts with a built-in command. Check access to the saved preference, then set or reset Assistant name in Settings, Speech and audio, Input. Name-prefixed commands and capture remain unavailable; use the on-screen controls.");
-            }
-            if (state is null || state != next)
-            {
-                state = next with { Revision = checked(next.Revision + 1) };
-                Publish();
-            }
+            previous = state;
         }
+        AssistantNameConfigurationState next;
+        try
+        {
+            var saved = preferences.LoadName();
+            var name = Normalize(saved ?? AssistantNameRules.DefaultName);
+            next = new(name, previous?.Revision ?? 0, saved is not null);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or ArgumentException
+            or IOException or UnauthorizedAccessException)
+        {
+            ReadFailed(logger, exception);
+            next = new(null, previous?.Revision ?? 0, true,
+                "Your saved assistant name could not be used because it is invalid, unreadable, or conflicts with a built-in command. Check access to the saved preference, then set or reset Assistant name in Settings, Speech and audio, Input. Name-prefixed commands and capture remain unavailable; use the on-screen controls.");
+        }
+        lock (gate)
+        {
+            if (initializeOnly && state is not null) { return state; }
+            EnsureNotPublishing();
+            if (!ReferenceEquals(state, previous))
+            {
+                throw new InvalidOperationException("Assistant configuration changed while preferences were read. Reload it again before making another change.");
+            }
+            if (state == next) { return state!; }
+            next = next with { Revision = checked(next.Revision + 1) };
+            state = next;
+            publishing = true;
+        }
+        try { Publish(); }
+        finally { ReleasePublication(); }
+        return next;
     }
 
     public AssistantNameProposal Propose(string value, long revision, long callRevision,
@@ -111,6 +120,8 @@ public sealed partial class AssistantNameConfigurationService(
         var acquired = false;
         var committed = false;
         var published = false;
+        var publicationReserved = false;
+        var unconfirmedPrepared = false;
         var stage = "capture-stop-failed";
         try
         {
@@ -158,32 +169,53 @@ public sealed partial class AssistantNameConfigurationService(
             }
             await retireCapture();
             cancellationToken.ThrowIfCancellationRequested();
+            bool stale;
             lock (gate)
             {
                 EnsureNotPublishing();
-                if (Get().Revision != proposal.Revision)
+                stale = state!.Revision != proposal.Revision;
+                if (!stale)
                 {
-                    return Reject("stale", "Assistant configuration changed while capture closed. Submit a new request.");
+                    publishing = true;
+                    publicationReserved = true;
                 }
-                stage = "persistence-failed";
-                denied = policy.CommitVoiceSetting(proposal.Origin, proposal.CallRevision, hostEligible, () =>
+            }
+            if (stale)
+            {
+                return Reject("stale", "Assistant configuration changed while capture closed. Submit a new request.");
+            }
+            stage = "persistence-failed";
+            denied = policy.CommitVoiceSetting(proposal.Origin, proposal.CallRevision, hostEligible, () =>
+            {
+                var installed = false;
+                try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     preferences.SaveName(name);
                     committed = true;
-                });
-                if (denied is not null)
-                {
-                    return Reject(denied.Value.ToString().ToLowerInvariant(), "Call policy changed or required host access and safety checks expired while capture closed. Nothing is queued for later.");
+                    stage = "audit-failed";
+                    auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded));
+                    activity.Complete(HostOperationOutcome.Completed);
+                    lock (gate) { state = new(name, checked(current.Revision + 1), true); }
+                    installed = true;
                 }
-                stage = "audit-failed";
-                auditLog.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded));
-                activity.Complete(HostOperationOutcome.Completed);
-                state = new(name, checked(current.Revision + 1), true);
-                Publish();
-                published = true;
-                return new(true, true, state);
+                finally
+                {
+                    // A profile commit must not observe the old name after an unconfirmed saved write.
+                    if (committed && !installed)
+                    {
+                        InstallUnconfirmedState();
+                        unconfirmedPrepared = true;
+                    }
+                }
+            });
+            if (denied is not null)
+            {
+                return Reject(denied.Value.ToString().ToLowerInvariant(), "Call policy changed or required host access and safety checks expired while capture closed. Nothing is queued for later.");
             }
+            Publish();
+            published = true;
+            return new(true, true, Get());
         }
         catch (OperationCanceledException) when (!committed)
         {
@@ -213,18 +245,21 @@ public sealed partial class AssistantNameConfigurationService(
             {
                 if (committed && !published)
                 {
-                    lock (gate)
-                    {
-                        CompletionUnconfirmed(logger);
-                        state = new(null, checked(Get().Revision + 1), true,
-                            "The preference was replaced but its audit/application completion was not confirmed. Capture remains held. Inspect evidence and explicitly refresh or set/reset the name; no success is claimed.");
-                        Publish();
-                    }
+                    CompletionUnconfirmed(logger);
+                    if (!unconfirmedPrepared) { InstallUnconfirmedState(); }
+                    Publish();
                 }
             }
             finally
             {
-                if (acquired) { mutations.Release(); }
+                try
+                {
+                    if (publicationReserved) { ReleasePublication(); }
+                }
+                finally
+                {
+                    if (acquired) { mutations.Release(); }
+                }
             }
         }
     }
@@ -241,11 +276,20 @@ public sealed partial class AssistantNameConfigurationService(
         if (publishing) { throw new InvalidOperationException("Assistant configuration cannot mutate during change notification."); }
     }
 
-    private void Publish()
+    private void InstallUnconfirmedState()
     {
-        publishing = true;
-        try { Changed?.Invoke(this, EventArgs.Empty); }
-        finally { publishing = false; }
+        lock (gate)
+        {
+            state = new(null, checked(state!.Revision + 1), true,
+                "The preference was replaced but its audit/application completion was not confirmed. Capture remains held. Inspect evidence and explicitly refresh or set/reset the name; no success is claimed.");
+        }
+    }
+
+    private void Publish() => Changed?.Invoke(this, EventArgs.Empty);
+
+    private void ReleasePublication()
+    {
+        lock (gate) { publishing = false; }
     }
 
     public void Dispose() => mutations.Dispose();

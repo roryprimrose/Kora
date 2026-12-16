@@ -25,12 +25,6 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     private Action? openPermissionGrants;
     private Action? openEvidence;
     private Action? openCustomizations;
-    private Action? openWork;
-    internal Action? OpenWork
-    {
-        get => openWork;
-        set { openWork = value; window?.BindWorkNavigation(value); }
-    }
     internal Action? OpenCustomizations
     {
         get => openCustomizations;
@@ -74,7 +68,6 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         opened.BindPermissionNavigation(OpenPermissionGrants);
         opened.BindEvidenceNavigation(OpenEvidence);
         opened.BindCustomizationNavigation(OpenCustomizations);
-        opened.BindWorkNavigation(OpenWork);
         ObserveAutomaticDetailsWindow(opened);
         if (confirmedPlacement is { } placement) { opened.SeedPlacement(placement); }
         opened.Closed += (_, _) =>

@@ -230,13 +230,21 @@
     <DataTemplate x:Key="KoraEntry">
       <StackPanel Spacing="6" Margin="0,0,0,14" AutomationProperties.Name="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} reply to a session command'}">
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
-          <TextBlock Text="{Binding Command}" TextWrapping="Wrap" />
+          <StackPanel>
+            <TextBlock Name="ContentCommandText" Text="{Binding Command}" TextWrapping="Wrap" />
+            <local:ContentSearchText Source="{Binding Command}" Field="Command" OriginalName="ContentCommandText"
+                Workspace="{Binding $parent[UserControl].DataContext}" />
+          </StackPanel>
         </Border>
         <StackPanel Spacing="2">
           <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow" />
-          <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-          <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap"
+          <SelectableTextBlock Name="ContentTitleText" Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <local:ContentSearchText Source="{Binding Title}" Field="Title" OriginalName="ContentTitleText"
+              Workspace="{Binding $parent[UserControl].DataContext}" />
+          <SelectableTextBlock Name="ContentReplyText" Text="{Binding Body}" TextWrapping="Wrap"
               IsVisible="{Binding Body, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <local:ContentSearchText Source="{Binding Body}" Field="Reply" OriginalName="ContentReplyText"
+              Workspace="{Binding $parent[UserControl].DataContext}" />
           <controls:FeedbackActionsView Entry="{Binding}"
               Model="{Binding $parent[UserControl].DataContext.SettingsFeedbackModel}"
               FeedbackFactory="{Binding $parent[UserControl].DataContext.KoraEntryFeedbackFactory}" />
@@ -248,7 +256,11 @@
     <DataTemplate x:Key="TimelineMessage">
       <StackPanel Classes="message" Spacing="6" Margin="0,0,0,14" Background="Transparent">
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
-          <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+          <StackPanel>
+            <TextBlock Name="ContentUserText" Text="{Binding Body}" TextWrapping="Wrap" />
+            <local:ContentSearchText Source="{Binding Body}" Field="User" OriginalName="ContentUserText"
+                Workspace="{Binding $parent[UserControl].DataContext}" />
+          </StackPanel>
         </Border>
         <ItemsControl Name="RetainedScreenshots" AutomationProperties.Name="Screenshots retained for this message">
           <ItemsControl.ItemsSource>
@@ -272,8 +284,10 @@
         </ItemsControl>
         <StackPanel IsVisible="{Binding HasAssistantResponse}" Spacing="4">
           <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow" />
-          <local:ChatMarkdownBlock Markdown="{Binding AssistantResponse.Body}"
+          <local:ChatMarkdownBlock Name="ContentAssistantMarkdown" Markdown="{Binding AssistantResponse.Body}"
               AutomationProperties.Name="Assistant answer" />
+          <local:ContentSearchText Source="{Binding AssistantResponse.Body}" Field="Assistant" OriginalName="ContentAssistantMarkdown"
+              Workspace="{Binding $parent[UserControl].DataContext}" />
           <TextBlock Text="{x:Static conversation:ConversationResponse.OnDeviceAnswerNotice}" IsVisible="{Binding IsOnDeviceAnswer}"
               TextWrapping="Wrap" Classes="muted" FontSize="12" />
         </StackPanel>
@@ -368,23 +382,28 @@
         </StackPanel>
       </Grid>
       <ComboBox Grid.Row="1" x:Name="SessionLifecycleFilter" ItemsSource="{Binding SessionFilters}" HorizontalAlignment="Stretch"
-            SelectedItem="{Binding SessionFilter, Mode=TwoWay}" IsEnabled="{Binding CanRead}"
+            SelectedItem="{Binding SessionFilter, Mode=TwoWay}" IsEnabled="{Binding CanFilterContentSessions}"
             AutomationProperties.Name="Show Active sessions, All grouped by Active and Done, or Done sessions only" />
       <StackPanel Grid.Row="2" Spacing="6" IsVisible="{Binding #ToggleSessionSearch.IsChecked}">
-        <TextBox x:Name="SessionNameQuery" Text="{Binding SessionNameQuery, Mode=TwoWay}"
-            IsEnabled="{Binding CanEditListSearch}" PlaceholderText="Search session names"
-            AutomationProperties.Name="Search session names; editing does not search or read conversations" />
+        <TextBox x:Name="ContentQuery" Text="{Binding ContentQuery, Mode=TwoWay}"
+            IsEnabled="{Binding CanEditContentQuery}" Classes.invalid="{Binding ContentQueryInvalid}" PlaceholderText="Search all conversations"
+            AutomationProperties.Name="Search retained messages, answers and commands in all sessions as you type; Escape clears">
+          <TextBox.Styles>
+            <Style Selector="TextBox.invalid">
+              <Setter Property="BorderBrush" Value="Red" />
+            </Style>
+          </TextBox.Styles>
+        </TextBox>
         <WrapPanel>
-          <Button x:Name="SearchSessionNames" Content="Search" IsEnabled="{Binding CanSearchSessionNames}" />
-          <Button x:Name="ClearSessionNameSearch" Content="Clear" IsEnabled="{Binding CanEditListSearch}" />
-          <Button x:Name="NextSessionNameSearch" Content="More" IsEnabled="{Binding CanNextSessionNameSearch}"
-              AutomationProperties.Name="Next bounded name search page, including after zero matches" />
-          <Button x:Name="CancelSessionNameSearch" Content="Cancel" IsEnabled="{Binding CanCancelListSearch}"
+          <Button x:Name="ClearContentSearch" Content="Clear" IsEnabled="{Binding CanEditContentQuery}" />
+          <Button x:Name="CancelContentSearch" Content="Cancel" IsEnabled="{Binding CanCancelContentSearch}"
               AutomationProperties.Name="Cancel search" />
         </WrapPanel>
+        <TextBlock Text="{Binding ContentSearchStatus}" TextWrapping="Wrap"
+            AutomationProperties.Name="Conversation search progress or recovery" />
       </StackPanel>
       <controls:ScrollableListBox Grid.Row="3" x:Name="SessionList" ItemsSource="{Binding Sessions}"
-          SelectedItem="{Binding SelectedSessionRecord, Mode=OneWay}" IsEnabled="{Binding CanRead}"
+          SelectedItem="{Binding SelectedListSession, Mode=OneWay}" IsEnabled="{Binding CanRead}"
           AutomationProperties.Name="Presented session page; spoken positions count from the top, last means last on this page"
           AutomationProperties.HelpText="Positions are for this page only. Background work doesn't reorder this list.">
         <ListBox.Styles>
@@ -436,7 +455,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <Panel x:Name="ConversationHeadingHost">
         <TextBlock x:Name="ConversationHeading" Text="{Binding InteractionTarget}" FontSize="16" FontWeight="SemiBold"
-            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasConversationContent}"
+            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasDisplayedConversationContent}"
             AutomationProperties.Name="Selected conversation; context is not a lock for general voice requests" />
         </Panel>
         <!-- The compact window has no session list, so its title switches sessions instead. -->
@@ -445,7 +464,7 @@
             AutomationProperties.Name="{Binding InteractionTarget, StringFormat='Current session: {0}. Choose to switch session or start a new one'}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBlock x:Name="SessionSwitcherTitle" Text="{Binding InteractionTarget}" FontSize="16" FontWeight="SemiBold"
-                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasConversationContent}" />
+                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasDisplayedConversationContent}" />
             <Path Grid.Column="1" Data="M 3,6 L 8,11 L 13,6" VerticalAlignment="Center" />
           </Grid>
         </ToggleButton>
@@ -557,12 +576,18 @@
         </Border>
         <Button x:Name="OpenAttentionSession" Classes="link" HorizontalAlignment="Left"
             IsVisible="{Binding HasOtherSessionsNeedingAttention}" Click="OnOpenAttention"
-            AutomationProperties.Name="Open the next session that needs your attention">
+            AutomationProperties.Name="Open the next conversation that needs you">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Ellipse Width="8" Height="8" Fill="{DynamicResource KoraAccentBrush}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding AttentionSummary}" />
+            <TextBlock Text="{Binding AttentionSummary}" TextWrapping="Wrap" />
+            <TextBlock Text="Open next conversation" />
           </StackPanel>
         </Button>
+        <WrapPanel IsVisible="{Binding HasContentSearch}">
+          <TextBlock Text="{Binding ContentMatchPosition}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <Button x:Name="PreviousContentMatch" Content="Previous match" IsEnabled="{Binding CanPreviousContentMatch}" />
+          <Button x:Name="NextContentMatch" Content="Next match" IsEnabled="{Binding CanNextContentMatch}" />
+        </WrapPanel>
         <local:SessionRequestReviewPanel x:Name="OriginalRequestReview" />
         <local:ModelMemoryProposalPanel IsVisible="{Binding IsModelMemoryProposalActive}" />
         <local:AssistantReplyPanel />
@@ -578,7 +603,7 @@
                     IsVisible="{Binding CanNextConversation}" IsEnabled="{Binding CanNextConversation}"
                     AutomationProperties.Name="More messages" />
                 <ItemsControl x:Name="LeadingKoraEntryItems" ItemsSource="{Binding LeadingKoraEntries}" ItemTemplate="{StaticResource KoraEntry}" />
-                <ItemsControl x:Name="ConversationMessageItems" ItemsSource="{Binding ConversationMessages}" ItemTemplate="{StaticResource TimelineMessage}" />
+                <ItemsControl x:Name="ConversationMessageItems" ItemsSource="{Binding DisplayedConversationMessages}" ItemTemplate="{StaticResource TimelineMessage}" />
                 <ItemsControl x:Name="ConversationUpdateItems" ItemsSource="{Binding ConversationUpdates}" ItemTemplate="{StaticResource TimelineMessage}" />
                 <StackPanel IsVisible="{Binding HasProvisionalAnswer}" Spacing="4">
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow"
@@ -675,7 +700,8 @@
               <StackPanel Grid.Column="1" Spacing="2">
                 <controls:NamedTextBlock x:Name="ConversationStatusMessage" Text="{Binding ConversationStatus}" FontSize="12"
                     TextWrapping="Wrap" AutomationProperties.Name="Selected conversation submission, source hold and recovery outcome" />
-                <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}" />
+                <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}"
+                    TextElement.FontSize="{Binding #ConversationStatusMessage.FontSize}" />
               </StackPanel>
             </Grid>
           </Border>
@@ -795,15 +821,6 @@
                         <Button x:Name="ChatDetailApply" Content="Apply" IsEnabled="{Binding CanApplyChatDetail}" Click="OnChatDetailApply"
                             AutomationProperties.Name="Use this model, effort and context size for this session" />
                         <Button x:Name="ChatDetailBack" Content="Back" Click="OnChatDetailBack" />
-                      </WrapPanel>
-                    </StackPanel>
-                    <StackPanel Spacing="8" Margin="10" IsVisible="{Binding IsHostedModelReviewOpen}">
-                      <TextBlock Text="Use an online model in this chat?" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock x:Name="HostedModelReviewDescription" Text="{Binding HostedModelReviewDescription}" TextWrapping="Wrap" />
-                      <WrapPanel>
-                        <Button x:Name="ConfirmHostedModel" Content="Use this model in this chat"
-                            IsEnabled="{Binding CanConfirmHostedModel}" Click="OnConfirmHostedModel" />
-                        <Button x:Name="CancelHostedModel" Content="Cancel" Click="OnCancelHostedModel" />
                       </WrapPanel>
                     </StackPanel>
                     <TextBlock x:Name="ChatModelStatusText" Text="{Binding ChatModelStatus}" Classes="muted" TextWrapping="Wrap" Margin="10,0,10,6"

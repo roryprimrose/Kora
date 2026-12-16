@@ -60,10 +60,12 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.PreviewAuditImpactCommand.ExecuteAsync();
         await fixture.ViewModel.SetManualCallAsync(true, Kora.Core.Hosting.RequestOrigin.LocalUi, fixture.ViewModel.CallPolicyRevision,
             TestContext.Current.CancellationToken);
+        await fixture.ViewModel.CallClosureTask;
         fixture.ViewModel.AuditImpactPreviewStatus.Should().Contain("retired");
         var current = fixture.PrivacyObservation.Current;
         fixture.PrivacyObservation.Publish(new(current, current with { TopologyRevision = current.TopologyRevision + 1 },
             Kora.Core.Platform.WindowsPrivacyChangeReason.DeviceTopology));
+        await fixture.ViewModel.TopologyRefresh;
         await fixture.ViewModel.PreviewAuditImpactCommand.ExecuteAsync();
         var ownerRevision = 1L;
         fixture.ViewModel.BindCallOwnershipGate(static () => true, () => ownerRevision);

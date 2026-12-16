@@ -9,6 +9,36 @@ namespace Kora.Application.UnitTests.Hosting;
 
 public sealed partial class SessionWorkspaceServiceTests
 {
+    [Theory]
+    [InlineData("current")]
+    [InlineData("entry")]
+    [InlineData("target")]
+    [InlineData("private")]
+    [InlineData("caller")]
+    [InlineData("foreign")]
+    public async Task Exact_command_inspection_revalidates_private_source_without_writes(string change)
+    {
+        using var f = new KoraEntryFixture();
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var admission = new KoraEntryAdmission(f.Request, f.Session.Generation, 0, 0, DateTimeOffset.UtcNow, "show status");
+        var expected = KoraConversationEntry.Create(admission, 1, admission.SubmittedAt,
+            KoraEntryRetention.Content, KoraEntryOutcome.Information, "Status", "Ready");
+        f.Entries = [expected];
+        f.AfterEntryRead = () =>
+        {
+            if (string.Equals(change, "target", StringComparison.Ordinal)) { f.Session = f.Session with { Generation = new(2) }; }
+            if (string.Equals(change, "private", StringComparison.Ordinal)) { f.CanInspect = false; }
+        };
+        if (string.Equals(change, "entry", StringComparison.Ordinal)) { f.Entries = [expected with { Body = "Changed" }]; }
+        if (string.Equals(change, "foreign", StringComparison.Ordinal)) { target = target with { Authority = new(new(Guid.NewGuid()), new(1), true) }; }
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        var read = () => f.Service.ReadExactKoraEntryAsync(target, expected, () => !string.Equals(change, "caller", StringComparison.Ordinal), f.Token);
+        if (string.Equals(change, "current", StringComparison.Ordinal)) { (await read()).Should().Be(expected); }
+        else { await read.Should().ThrowAsync<InvalidOperationException>(); }
+        f.TaskWrites.Should().BeEmpty();
+        f.RetentionCalls.Should().Be(0);
+    }
+
     [Fact]
     public async Task Chat_command_admission_uses_a_fresh_native_request_for_the_exact_session_and_writes_nothing()
     {
@@ -129,6 +159,8 @@ public sealed partial class SessionWorkspaceServiceTests
 
     private sealed class KoraEntryFixture : Fixture, ISessionConversationStore
     {
+        internal System.Collections.Immutable.ImmutableArray<KoraConversationEntry> Entries { get; set; } = [];
+        internal Action? AfterEntryRead { get; set; }
         internal bool AdmissionObserved { get; private set; }
         internal int RetentionCalls { get; private set; }
         internal IReadOnlyList<SettingsLink>? ForwardedLinks { get; private set; }
@@ -140,8 +172,12 @@ public sealed partial class SessionWorkspaceServiceTests
             ValueTask.FromResult(new KoraEntryAdmission(request, target.Authority.Generation, 0, 0, DateTimeOffset.UtcNow, command));
 
         public ValueTask<System.Collections.Immutable.ImmutableArray<KoraConversationEntry>> ReadKoraEntriesAsync(
-            HostId<SessionIdentity> session, CancellationToken token) =>
-            ValueTask.FromResult(System.Collections.Immutable.ImmutableArray<KoraConversationEntry>.Empty);
+            HostId<SessionIdentity> session, CancellationToken token)
+        {
+            var entries = Entries;
+            AfterEntryRead?.Invoke();
+            return ValueTask.FromResult(entries);
+        }
 
         public ValueTask<KoraConversationEntry> RetainKoraEntryAsync(KoraEntryAdmission admission, KoraEntryRetention retention,
             KoraEntryOutcome outcome, string title, string body, Func<bool> admitted, CancellationToken token,

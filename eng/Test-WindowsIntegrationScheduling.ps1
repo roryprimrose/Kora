@@ -201,10 +201,8 @@ $classes = [ordered]@{
     'SettingsSpecialistNavigationTestsExtra' = 'ui-platform'
     'SessionRoutingTests' = 'ui-definitions'
     'PendingQuestionNavigationTests' = 'ui-definitions'
-    'AllWorkWaitingQuestionNavigationTests' = 'ui-definitions'
     'SessionRoutingTestsExtra' = 'ui-platform'
     'PendingQuestionNavigationTestsExtra' = 'ui-platform'
-    'AllWorkWaitingQuestionNavigationTestsExtra' = 'ui-platform'
     'NativeQuestionTests' = 'ui-platform'
     'FuturePlatformTests' = 'ui-platform'
 }
@@ -468,15 +466,17 @@ Assert ($editorDestination.Count -eq 1 -and $editorDestination[0].Name -ceq 'ui-
 $navigationClasses = [ordered]@{
     'SessionRoutingTests' = @{ Cases = 35; Seconds = 75.08 }
     'PendingQuestionNavigationTests' = @{ Cases = 18; Seconds = 74.11 }
-    'AllWorkWaitingQuestionNavigationTests' = @{ Cases = 55; Seconds = 71.86 }
+    'AllWorkWaitingQuestionNavigationTests' = @{ Cases = 55; Seconds = 71.86; Retired = $true }
 }
 $navigationSeconds = 0.0
 $navigationCases = 0
 foreach ($class in $navigationClasses.Keys) {
-    $target = @(Get-MatchingShard "Kora.Windows.IntegrationTests.$class.Test")
-    Assert ($target.Count -eq 1 -and $target[0].Name -ceq 'ui-definitions') "Move the entire measured $class class to synchronous definitions."
     $navigationSeconds += $navigationClasses[$class].Seconds
     $navigationCases += $navigationClasses[$class].Cases
+    # Keep retired UI costs in the historical measurement, not the current source schedule.
+    if ($navigationClasses[$class].ContainsKey('Retired') -and $navigationClasses[$class].Retired) { continue }
+    $target = @(Get-MatchingShard "Kora.Windows.IntegrationTests.$class.Test")
+    Assert ($target.Count -eq 1 -and $target[0].Name -ceq 'ui-definitions') "Move the entire measured $class class to synchronous definitions."
     $source = Get-Content -Raw -LiteralPath (Join-Path $root "tests\Kora.Windows.IntegrationTests\$class.cs")
     Assert ($source.Contains('[Collection(nameof(HeadlessUiTestGroup))]', [StringComparison]::Ordinal)) 'Redistributed UI durations must belong to the serial dispatcher collection.'
 }

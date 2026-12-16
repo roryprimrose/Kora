@@ -21,6 +21,9 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
   <StackPanel x:Name="EvidenceLayoutRoot" Margin="16" Spacing="8">
     <TextBlock Text="Activity history" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding IssueScopeDescription}" TextWrapping="Wrap" IsVisible="{Binding IssueScopeDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Button x:Name="IssueScope" Content="{Binding IssueSwitchLabel}" IsVisible="{Binding HasIssueChoice}"
+            IsEnabled="{Binding CanSwitchIssue}" AutomationProperties.Name="{Binding IssueSwitchLabel}" />
     <StackPanel IsVisible="{Binding IsLinked}" Spacing="6">
       <Button x:Name="Back" Content="Back to results" IsEnabled="{Binding CanQuery}" />
       <controls:NamedTextBlock Text="{Binding Relationship}" FontWeight="SemiBold" TextWrapping="Wrap"

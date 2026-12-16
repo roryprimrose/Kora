@@ -8,6 +8,7 @@ using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Application.Voice;
 using Kora.Core.Auditing;
+using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
@@ -16,12 +17,15 @@ using Kora.Core.Voice;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
+using SelectionBoundary = Kora.Application.Configuration.SpeechInputConfigurationService.SelectionFailureBoundary;
+using SelectionRejection = Kora.Application.Configuration.SpeechInputConfigurationService.SelectionRejection;
 
 namespace Kora.Application.UnitTests.Configuration;
 
 [Collection("Host tracing")]
 public sealed class SpeechInputConfigurationServiceTests : IDisposable
 {
+    private static readonly string[] RejectionPayloadKeys = ["Boundary", "ExceptionType", "Rejection", "{OriginalFormat}"];
     private readonly ActivityListener listener = new()
     {
         ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
@@ -643,6 +647,226 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("initial-revision")]
+    [InlineData("initial-host")]
+    [InlineData("saved-before")]
+    [InlineData("review-admission")]
+    [InlineData("availability")]
+    [InlineData("availability-read")]
+    [InlineData("review")]
+    [InlineData("name")]
+    [InlineData("profile")]
+    [InlineData("runtime")]
+    [InlineData("policy")]
+    [InlineData("saved")]
+    [InlineData("reviewed-read")]
+    [InlineData("native-name")]
+    [InlineData("native-read")]
+    [InlineData("retirement")]
+    public async Task Selection_rejections_identify_only_the_proved_boundary_without_writes_or_fallback(string failure)
+    {
+        var (boundary, rejection, reason) = failure switch
+        {
+            "initial-revision" => (SelectionBoundary.InitialState, SelectionRejection.ConfigurationRevisionChanged, null),
+            "initial-host" => (SelectionBoundary.InitialState, SelectionRejection.HostAdmissionChanged, null),
+            "saved-before" => (SelectionBoundary.SavedPreferenceRead, SelectionRejection.SavedPreferenceChanged, null),
+            "review-admission" => (SelectionBoundary.ReviewAdmission, SelectionRejection.Unconfirmed, "profile-selection-unconfirmed"),
+            "availability" => (SelectionBoundary.Availability, SelectionRejection.ProfileUnavailable, "profile-unavailable"),
+            "availability-read" => (SelectionBoundary.Availability, SelectionRejection.Unconfirmed, "profile-availability-unconfirmed"),
+            "review" => (SelectionBoundary.Review, SelectionRejection.Unconfirmed, "profile-review-unconfirmed"),
+            "name" => (SelectionBoundary.ReviewRevalidation, SelectionRejection.AssistantNameChanged, "profile-assistant-name-changed"),
+            "profile" => (SelectionBoundary.ReviewRevalidation, SelectionRejection.ProfileUnavailable, "profile-unavailable"),
+            "runtime" => (SelectionBoundary.ReviewRevalidation, SelectionRejection.RuntimeGenerationChanged, "profile-runtime-generation-changed"),
+            "policy" => (SelectionBoundary.ReviewRevalidation, SelectionRejection.PolicyAdmissionChanged, "profile-policy-admission-changed"),
+            "saved" => (SelectionBoundary.ReviewRevalidation, SelectionRejection.SavedPreferenceChanged, "profile-saved-preference-changed"),
+            "reviewed-read" => (SelectionBoundary.ReviewRevalidation, SelectionRejection.Unconfirmed, "profile-review-revalidation-unconfirmed"),
+            "native-name" => (SelectionBoundary.NativeProfileAdmission, SelectionRejection.NativeNameUnavailable, "profile-native-name-unavailable"),
+            "native-read" => (SelectionBoundary.NativeProfileAdmission, SelectionRejection.Unconfirmed, "profile-native-admission-unconfirmed"),
+            _ => (SelectionBoundary.RuntimeRetirement, SelectionRejection.Unconfirmed, "profile-retirement-unconfirmed"),
+        };
+        var logger = new RecordingLogger();
+        await using var fixture = new Fixture(logger: logger, keepLoadedQualified: true);
+        using var names = new AssistantNameConfigurationService(new NamePreferences(), new BuiltInCommandCatalog(),
+            new Audit(), NullLogger<AssistantNameConfigurationService>.Instance);
+        var originalName = names.Get();
+        if (failure is not "native-name") { fixture.Service.BindAssistantName(names); }
+        var original = fixture.Service.Get();
+        var expectedRevision = failure is "initial-revision" ? original.Revision + 1 : original.Revision;
+        if (failure is "initial-host") { fixture.Eligible = false; }
+        if (failure is "saved-before") { fixture.Preferences.Value = SpeechInputSelection.Default; }
+        if (failure is "retirement")
+        { fixture.Runtime.RetirementFailure = new InvalidOperationException("Private fixture detail must not be a diagnostic reason."); }
+        var selection = failure switch
+        {
+            "availability" => SpeechInputSelection.Default with { Resource = SpeechInputResource.Gpu },
+            "profile" => SpeechInputSelection.Default with { Residency = SpeechInputResidency.KeepLoaded },
+            "native-name" or "native-read" => SpeechInputProfileCatalogue.NativeWakeSelection,
+            _ => SpeechInputSelection.Default,
+        };
+        var eligibilityCalls = 0;
+        var reviewed = false;
+        var availabilityReadsAtReview = 0;
+        var preferenceReadsAtReview = 0;
+        HostRequest? observed = null;
+        async Task<bool> Review(SpeechInputProfileReview review, CancellationToken token)
+        {
+            reviewed = true;
+            availabilityReadsAtReview = fixture.Runtime.AvailabilityReads;
+            preferenceReadsAtReview = fixture.Preferences.Loads;
+            switch (failure)
+            {
+                case "review": throw new InvalidOperationException("Private fixture review detail.");
+                case "name":
+                    var proposal = names.Propose("Nova", originalName.Revision, fixture.Policy.Current.Revision,
+                        RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser);
+                    await names.ApplyAsync(proposal, fixture.Policy, static () => true,
+                        static () => Task.CompletedTask, token);
+                    break;
+                case "profile": fixture.Runtime.KeepLoadedQualified = false; break;
+                case "runtime": fixture.Runtime.AdvanceGeneration(); break;
+                case "policy": fixture.Call.Set(CallState.Active); break;
+                case "saved": fixture.Preferences.Value = SpeechInputSelection.Default; break;
+                case "reviewed-read": fixture.Preferences.ReadFailure = new IOException("Private fixture preference detail."); break;
+            }
+            return true;
+        }
+        await FluentActions.Awaiting(() => fixture.Service.SelectAsync(selection, expectedRevision,
+            fixture.Policy.Current.Revision, RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser, fixture.Policy,
+            () =>
+            {
+                eligibilityCalls++;
+                return failure is "review-admission" && observed is not null
+                    ? throw new InvalidOperationException("Private fixture host gate detail.") : fixture.Eligible;
+            }, TestContext.Current.CancellationToken,
+            failure is "native-name" or "native-read" ? null : Review, request =>
+            {
+                observed = request;
+                if (failure is "availability-read" or "native-read")
+                { fixture.Runtime.AvailabilityFailure = new IOException("Private fixture availability detail."); }
+            })).Should().ThrowAsync<Exception>();
+
+        logger.Rejections.Should().ContainSingle().Which.Should().Be((boundary, rejection,
+            failure is "saved-before" ? nameof(InvalidDataException)
+                : failure is "availability-read" or "reviewed-read" or "native-read" ? nameof(IOException)
+                : nameof(InvalidOperationException), observed));
+        if (failure is "initial-revision") { eligibilityCalls.Should().Be(0, "revision rejection must short-circuit the original host gate"); }
+        if (failure is "initial-host") { eligibilityCalls.Should().Be(1); }
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Preferences.Pending.Should().BeFalse();
+        fixture.Runtime.Retirements.Should().Be(failure is "retirement" ? 1 : 0);
+        fixture.Runtime.ActiveLease.Should().BeFalse();
+        if (reviewed)
+        {
+            fixture.Runtime.AvailabilityReads.Should().Be(availabilityReadsAtReview
+                + (failure is "name" or "review" ? 0 : 1), "revalidation must stop at its original first rejected predicate");
+            fixture.Preferences.Loads.Should().Be(preferenceReadsAtReview
+                + (failure is "saved" or "reviewed-read" or "retirement" ? 1 : 0), "later mutable preference reads must not run after an earlier rejection");
+        }
+        fixture.Runtime.AvailabilityFailure = null;
+        fixture.Preferences.ReadFailure = null;
+        fixture.Service.Get().Desired.Should().Be(original.Desired);
+        if (reason is null)
+        {
+            observed.Should().BeNull();
+            fixture.Audit.Events.Should().BeEmpty();
+        }
+        else
+        {
+            observed.Should().NotBeNull();
+            fixture.Audit.Events.Select(item => item.Outcome).Should()
+                .Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed);
+            fixture.Audit.Events[^1].ReasonCode.Should().Be(reason);
+            fixture.Audit.Requests.Should().OnlyContain(request => ReferenceEquals(request, observed));
+        }
+        reviewed.Should().Be(failure is "review" or "name" or "profile" or "runtime" or "policy" or "saved" or "reviewed-read" or "retirement");
+        logger.RejectionPayloads.Should().OnlyContain(payload =>
+            payload.Keys.Order(StringComparer.Ordinal).SequenceEqual(
+                RejectionPayloadKeys.Order(StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Selection_success_keeps_one_commit_and_cancellation_keeps_its_existing_reason()
+    {
+        var logger = new RecordingLogger();
+        await using var fixture = new Fixture(logger: logger);
+        HostRequest? observed = null;
+        (await fixture.Service.SelectAsync(SpeechInputSelection.Default, fixture.Service.Get().Revision,
+            fixture.Policy.Current.Revision, RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser, fixture.Policy,
+            static () => true, TestContext.Current.CancellationToken, (_, _) => Task.FromResult(true),
+            request => observed = request)).Should().BeTrue();
+        fixture.Preferences.Writes.Should().Be(1);
+        fixture.Runtime.Retirements.Should().Be(1);
+        fixture.Audit.Requests.Should().OnlyContain(request => ReferenceEquals(request, observed));
+        logger.Rejections.Should().BeEmpty();
+        await FluentActions.Awaiting(() => fixture.Service.SelectAsync(SpeechInputSelection.Default,
+            fixture.Service.Get().Revision, fixture.Policy.Current.Revision, RequestOrigin.LocalUi,
+            SecurityAuditInitiator.LocalUser, fixture.Policy, static () => true, TestContext.Current.CancellationToken,
+            (_, _) => Task.FromResult(false))).Should().ThrowAsync<OperationCanceledException>();
+        fixture.Audit.Events[^1].ReasonCode.Should().Be("profile-selection-cancelled");
+        fixture.Preferences.Writes.Should().Be(1);
+        fixture.Runtime.Retirements.Should().Be(1);
+        logger.Rejections.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("unavailable")]
+    [InlineData("review")]
+    [InlineData("observer")]
+    [InlineData("unadmitted")]
+    public async Task Diagnostic_observation_uses_the_actual_admitted_child_before_review_without_changing_selection(string boundary)
+    {
+        var logger = new RecordingLogger();
+        await using var fixture = new Fixture(logger: logger);
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        HostRequest? observed = null;
+        ActivityContext? observedActivity = null;
+        var reviewed = false;
+        fixture.Eligible = boundary is not "unadmitted";
+        var selection = boundary is "unavailable"
+            ? SpeechInputSelection.Default with { Resource = SpeechInputResource.Gpu } : SpeechInputSelection.Default;
+        var operation = () => fixture.Service.SelectAsync(selection, fixture.Service.Get().Revision,
+            fixture.Policy.Current.Revision, RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser,
+            fixture.Policy, () => fixture.Eligible, TestContext.Current.CancellationToken,
+            (_, _) =>
+            {
+                observed.Should().BeSameAs(HostActivity.RequireCurrent().Request);
+                reviewed = true;
+                return Task.FromResult(boundary is not "review");
+            }, request =>
+            {
+                fixture.Audit.Events.Should().BeEmpty("the observation precedes the requested profile audit");
+                observed = request;
+                observedActivity = HostActivity.RequireCurrent().Activity!.Context;
+                request.Should().BeSameAs(HostActivity.RequireCurrent().Request);
+                request.Should().NotBeSameAs(root.Request);
+                HostActivity.RequireCurrent().Activity!.Links.Should()
+                    .Contain(link => link.Context == root.Activity!.Context);
+                if (boundary is "observer") { throw new InvalidOperationException("Fixture observation failure."); }
+            });
+        if (boundary is "observer")
+        {
+            (await operation()).Should().BeTrue();
+            logger.Events.Select(item => item.Id).Should().Contain(102);
+            fixture.Preferences.Writes.Should().Be(1);
+        }
+        else
+        {
+            await FluentActions.Awaiting(operation).Should().ThrowAsync<Exception>();
+            fixture.Preferences.Writes.Should().Be(0);
+            fixture.Runtime.Retirements.Should().Be(0);
+        }
+        if (boundary is "unadmitted") { observed.Should().BeNull(); }
+        else { observed.Should().NotBeNull(); }
+        if (observed is not null)
+        {
+            observedActivity.Should().NotBeNull();
+            fixture.Audit.Requests.Should().OnlyContain(request => ReferenceEquals(request, observed));
+        }
+        reviewed.Should().Be(boundary is "review" or "observer");
+    }
+
+    [Theory]
     [InlineData("confirm settings.speech-audio.input.components", true)]
     [InlineData("Nova, cancel settings.speech-audio.input.components", false)]
     public void ParserRecognizesOnlyExactProfileReviewDecisions(string input, bool decision)
@@ -650,6 +874,154 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         SpeechInputCommand.Parse(input, "Nova")!.ReviewDecision.Should().Be(decision);
         SpeechInputCommand.Parse(input + " extra", "Nova")!.Operation.Should().Be(AppearanceCommandOperation.Clarify);
         SpeechInputCommand.Parse("confirm settings.speech-audio.input.device", "Nova").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task NamePublicationAllowsInputSelectionToReachReviewBeforeItsSubscriberReturns()
+    {
+        await using var fixture = new Fixture();
+        var preferences = new NamePreferences();
+        using var names = new AssistantNameConfigurationService(preferences, new BuiltInCommandCatalog(),
+            new Audit(), NullLogger<AssistantNameConfigurationService>.Instance);
+        var originalName = names.Get();
+        fixture.Service.BindAssistantName(names);
+        var originalInput = fixture.Service.Get();
+        var inputLockHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var publicationEntered = new ManualResetEventSlim();
+        using var reviewEntered = new ManualResetEventSlim();
+        var eligibilityCalls = 0;
+        var reviewedDuringPublication = false;
+        names.Changed += (_, _) =>
+        {
+            publicationEntered.Set();
+            reviewedDuringPublication = reviewEntered.Wait(TimeSpan.FromSeconds(5));
+        };
+        var selection = Task.Factory.StartNew(() => fixture.Service.SelectAsync(SpeechInputSelection.Default,
+            originalInput.Revision, fixture.Policy.Current.Revision, RequestOrigin.LocalUi,
+            SecurityAuditInitiator.LocalUser, fixture.Policy, () =>
+            {
+                if (Interlocked.Increment(ref eligibilityCalls) == 1)
+                {
+                    inputLockHeld.TrySetResult();
+                    if (!publicationEntered.Wait(TimeSpan.FromSeconds(5)))
+                    { throw new InvalidOperationException("The name publication did not reach its subscriber."); }
+                }
+                return true;
+            }, TestContext.Current.CancellationToken, (_, _) =>
+            {
+                reviewEntered.Set();
+                return Task.FromResult(false);
+            }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+        Task<AssistantNameApplyResult>? rename = null;
+        Exception? selectionFailure;
+        try
+        {
+            await inputLockHeld.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var proposal = names.Propose("Nova", originalName.Revision, fixture.Policy.Current.Revision,
+                RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser);
+            rename = Task.Factory.StartNew(() => names.ApplyAsync(proposal, fixture.Policy, static () => true,
+                static () => Task.CompletedTask, TestContext.Current.CancellationToken),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+            await rename;
+        }
+        finally
+        {
+            publicationEntered.Set();
+            try
+            {
+                if (rename is not null) { await rename; }
+            }
+            finally
+            {
+                selectionFailure = await Record.ExceptionAsync(async () => { await selection; });
+            }
+        }
+        reviewedDuringPublication.Should().BeTrue("the input reader must not wait on a name lock held by its subscriber");
+        selectionFailure.Should().BeAssignableTo<OperationCanceledException>();
+        names.Get().Name.Should().Be("Nova");
+        names.Get().Revision.Should().Be(originalName.Revision + 1);
+        preferences.Writes.Should().Be(1);
+        fixture.Runtime.Retirements.Should().Be(0);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Service.Get().Should().Be(originalInput);
+        fixture.Audit.Events.Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Cancelled);
+    }
+
+    [Theory]
+    [InlineData("cold-get")]
+    [InlineData("reload")]
+    [InlineData("unconfirmed")]
+    public async Task EveryNamePublicationAllowsCrossThreadProfileInspection(string operation)
+    {
+        await using var fixture = new Fixture();
+        var preferences = new NamePreferences();
+        var audit = new Audit { FailSuccess = operation is "unconfirmed" };
+        using var names = new AssistantNameConfigurationService(preferences, new BuiltInCommandCatalog(),
+            audit, NullLogger<AssistantNameConfigurationService>.Instance);
+        AssistantNameProposal? proposal = null;
+        if (operation is not "cold-get")
+        {
+            var current = names.Get();
+            if (operation is "reload") { preferences.Name = "Nova"; }
+            else
+            {
+                proposal = names.Propose("Nova", current.Revision, fixture.Policy.Current.Revision,
+                    RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser);
+            }
+        }
+        fixture.Service.BindAssistantName(names);
+        var readers = new List<(Task<SpeechInputConfigurationState> Work, ManualResetEventSlim Completed)>();
+        var inspectedDuringPublication = new List<bool>();
+        names.Changed += (_, _) =>
+        {
+            var completed = new ManualResetEventSlim();
+            var reader = Task.Factory.StartNew(() =>
+            {
+                try { return fixture.Service.Get(); }
+                finally { completed.Set(); }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            readers.Add((reader, completed));
+            inspectedDuringPublication.Add(completed.Wait(TimeSpan.FromSeconds(5)));
+        };
+        Exception? failure;
+        try
+        {
+            failure = await Record.ExceptionAsync(() => Task.Factory.StartNew(async () =>
+            {
+                if (operation is "cold-get") { _ = names.Get(); }
+                else if (operation is "reload") { names.Reload(); }
+                else
+                {
+                    await names.ApplyAsync(proposal!, fixture.Policy, static () => true,
+                        static () => Task.CompletedTask, TestContext.Current.CancellationToken);
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap());
+        }
+        finally
+        {
+            try { await Task.WhenAll(readers.Select(reader => reader.Work)); }
+            finally
+            {
+                foreach (var reader in readers) { reader.Completed.Dispose(); }
+            }
+        }
+        inspectedDuringPublication.Should().Equal(true);
+        if (operation is "unconfirmed")
+        {
+            failure.Should().BeOfType<IOException>();
+            preferences.Name.Should().Be("Nova");
+            names.Get().IsAvailable.Should().BeFalse();
+            names.Get().Revision.Should().Be(2);
+            audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested);
+        }
+        else
+        {
+            failure.Should().BeNull();
+            names.Get().Name.Should().Be(operation is "reload" ? "Nova" : "Kora");
+        }
+        fixture.Runtime.Retirements.Should().Be(0);
+        fixture.Preferences.Writes.Should().Be(0);
     }
 
     private sealed class Fixture : IAsyncDisposable
@@ -702,8 +1074,13 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         internal Exception? ReadFailure { get; set; }
         internal Exception? WriteFailure { get; set; }
         internal int Writes { get; private set; }
-        public SpeechInputSelection? Load() => ReadFailure is { } failure ? throw failure
-            : Pending || Invalid ? throw new InvalidDataException("unconfirmed") : Value;
+        internal int Loads { get; private set; }
+        public SpeechInputSelection? Load()
+        {
+            Loads++;
+            return ReadFailure is { } failure ? throw failure
+                : Pending || Invalid ? throw new InvalidDataException("unconfirmed") : Value;
+        }
         public SpeechInputSelection? ReadBack()
         {
             AfterReadBack?.Invoke();
@@ -724,15 +1101,29 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
         }
     }
 
+    private sealed class NamePreferences : IAssistantNamePreferences
+    {
+        internal string? Name { get; set; }
+        internal int Writes { get; private set; }
+        public string? LoadName() => Name;
+        public void SaveName(string name) { Name = name; Writes++; }
+    }
+
     private sealed class Runtime : ISpeechInputProfileRuntime
     {
         public SpeechInputGeneration ProfileGeneration { get; private set; } = new(0, SpeechInputSelection.Default);
         public bool IsProfileAvailable { get; private set; }
         internal bool ActiveLease { get; private set; }
         internal bool KeepLoadedQualified { get; set; }
-        public string? GetUnavailableReason(SpeechInputSelection selection, string assistantName) =>
-            KeepLoadedQualified && selection == SpeechInputSelection.Default with { Residency = SpeechInputResidency.KeepLoaded }
+        internal int AvailabilityReads { get; private set; }
+        internal Exception? AvailabilityFailure { get; set; }
+        public string? GetUnavailableReason(SpeechInputSelection selection, string assistantName)
+        {
+            AvailabilityReads++;
+            if (AvailabilityFailure is { } failure) { throw failure; }
+            return KeepLoadedQualified && selection == SpeechInputSelection.Default with { Residency = SpeechInputResidency.KeepLoaded }
                 ? null : SpeechInputProfileCatalogue.UnavailableReason(selection);
+        }
         internal int Retirements { get; private set; }
         internal Action? BeforeReturn { get; set; }
         internal Exception? RetirementFailure { get; set; }
@@ -795,9 +1186,21 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     private sealed class RecordingLogger : ILogger<SpeechInputConfigurationService>
     {
         internal List<EventId> Events { get; } = [];
+        internal List<(SelectionBoundary Boundary, SelectionRejection Rejection, string ExceptionType, HostRequest? Request)> Rejections { get; } = [];
+        internal List<IReadOnlyDictionary<string, object?>> RejectionPayloads { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
             Events.Add(eventId);
+            if (eventId.Id != 5805) { return; }
+            exception.Should().BeNull("the new diagnostic carries no exception object or rendered exception text");
+            var payload = state.Should().BeAssignableTo<IEnumerable<KeyValuePair<string, object?>>>().Which
+                .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+            RejectionPayloads.Add(payload);
+            Rejections.Add((payload["Boundary"].Should().BeOfType<SelectionBoundary>().Which,
+                payload["Rejection"].Should().BeOfType<SelectionRejection>().Which,
+                payload["ExceptionType"].Should().BeOfType<string>().Which, HostActivity.Current?.Request));
+        }
     }
 }

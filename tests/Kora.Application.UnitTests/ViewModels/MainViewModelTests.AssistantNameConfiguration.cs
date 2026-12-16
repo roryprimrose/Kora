@@ -286,7 +286,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.ViewModel.ResponseBody.Should().Be("Speech recognition could not start for an unknown reason. Review the speech-input profile in Settings; typed commands remain available.");
         fixture.ViewModel.ResponseActions.Should().ContainSingle().Which.Should().Be(
-            new ResponseAction(ResponseActionKind.OpenSettings, "Open speech-input profile", "settings.speech-audio.input.profile"));
+            new ResponseAction(ResponseActionKind.OpenSettings, "Open automatic listening settings", "settings.speech-audio.input.automatic-listening"));
         await fixture.RunAsync("Nova, get settings.speech-audio.input.name");
         fixture.ViewModel.ResponseBody.Should().Contain("= Nova");
     }

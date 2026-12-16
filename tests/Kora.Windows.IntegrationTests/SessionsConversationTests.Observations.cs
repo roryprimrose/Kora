@@ -64,9 +64,7 @@ public sealed partial class SessionsConversationTests
             sessions.CreateInteraction = (model, owner) =>
                 window = responses.PrepareSessions(model, owner, sessions.Open);
             sessions.Bind();
-            using var all = new AllWorkWindowController(native.Main, composed.Workspace, composed.Access,
-                NullLogger<AllWorkViewModel>.Instance, sessions);
-            using var commands = new WorkspaceSurfaceCommandController(native.Main, composed.Access, all, sessions);
+            using var commands = new WorkspaceSurfaceCommandController(native.Main, composed.Access, sessions);
             commands.Bind();
             await sessions.ShowInteractionAsync(true, static () => true);
             var state = (SessionsViewModel)window!.SessionView.DataContext!;

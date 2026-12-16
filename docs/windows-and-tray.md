@@ -5,7 +5,7 @@ exit. Closing a window usually leaves the app running.
 
 **Start here:** [tray controls](#tray-icon), [show and choose conversations](sessions-window.md#expand-and-collapse-the-interaction-window),
 [unsent messages](sessions-window.md#exact-session-conversation-and-composer),
-[find a saved message](sessions-window.md#find-a-message-across-conversations),
+[find saved content](sessions-window.md#find-content-across-conversations),
 [work needing attention](#all-work--attention-overview), or
 [file previews](#native-local-file-inspection).
 
@@ -73,28 +73,30 @@ Choosing, reading, searching and sending in conversations, including reviews,
 Details, holds and stopping work, is described in
 [Sessions and conversations](sessions-window.md).
 
-## All work / attention overview
+<a id="all-work--attention-overview"></a>
+## Questions and permission requests in other sessions
 
-Open **All work**, then explicitly Refresh.
-Browse by saved session name or exact ID, stored **All / Active / Done**, ordinary task state or **Needs your answer**.
-Opening grants nothing; unavailable observations remain explicit rather than an empty success.
-Authority/queue/count ranges and retained task/request-ID query machinery are retired ([overview](../src/Kora/AllWorkViewModel.cs)).
+The conversation shows when another session needs an answer or permission.
+Choose **Open next conversation**, or explicitly ask **Kora, open next request**
+using your current assistant name. Questions and permission requests take
+priority over finished-reply notices. Switching preserves each conversation's
+unsent text and does not answer or approve anything. See
+[Sessions needing an answer](waiting-questions.md).
 
-Each read consumes a bounded session page, preserving complete-record byte limits, omissions and continuation.
-Order affects only the loaded page; Find searches only selected displayed metadata.
-Neither grants navigation or execution authority.
-Select an observed exact row before explicit navigation; source/private changes retire selection and late callbacks ([overview service](../src/Kora.Application/Hosting/SessionWorkspaceService.WorkOverview.cs), [Find](../src/Kora/AllWorkViewModel.Find.cs)).
+There is no separate Work and attention panel or window. **Sessions** retains
+task inspection and **Stop all work**. Search conversation content using
+**Search and filter sessions** in expanded Sessions. The old All work metadata voice
+commands are not content-search commands; without their original admitted
+target they give guidance rather than running a different search or a model.
 
-With focus in the details pane, say "**Kora, find text** _literal_", "**Kora, find next match**", "**Kora, find previous match**" or "**Kora, clear find**". Use your configured assistant name ([voice binding](../src/Kora/AllWorkView.Find.cs)).
-The readback describes the operation, never the query or matches; results remain on screen ([readback policy](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+Reading work does not select a conversation or allow work to run. If Kora can't
+read work, it says so rather than showing an empty list. Choose **Refresh** in
+the selected session to read its work again. Existing readers keep their
+complete-record limits, omitted results and page continuation; removing the
+panel does not remove these safeguards ([work observation contract](../Design/UI_Workspace_And_Windows.md#delivered-bounded-passive-all-work--attention-overview---2026-10-11)).
 
-With one visible All work view focused in the active window, say "**Kora, search all work metadata**", "**Kora, next all work metadata search**", "**Kora, cancel all work metadata search**" or "**Kora, clear all work metadata search**". Use your configured assistant name. Search and Next use the visible query and filters, just like the native buttons ([grammar](../src/Kora.Core/Commands/SessionMetadataSearchVoiceCommand.cs), [native binding](../src/Kora/AllWorkView.MetadataSearchVoice.cs)).
-
-The spoken readback describes the operation and its selection-clearing effect, never query text, names or result content. Search and Next clear the current row selection; Clear clears the query, page and selection without reading. Cancel requests cancellation of the current read, not rollback or proof that it has finished. Nothing opens a conversation. A completed page's group count is spoken only while the result source remains current; result content stays on screen ([voice route](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadataSearchVoice.cs), [read lifecycle](../src/Kora/AllWorkViewModel.cs)).
-
-No focused current view, multiple focused targets, changed query/filter/source or lost focus refuses or retires the voice operation. Speech output/privacy must permit the readback; protected calls refuse. Native clicks are unchanged and remain available ([admission](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadataSearchVoice.cs)).
-
-## Search the session list
+<a id="search-the-session-list"></a>
+## Search session metadata in Session management
 
 Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
 Names remain labels, never action authority.

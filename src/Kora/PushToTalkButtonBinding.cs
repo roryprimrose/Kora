@@ -62,6 +62,7 @@ internal sealed class PushToTalkButtonBinding : IDisposable
     {
         if (disposed) { return; }
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(Refresh); return; }
+        button.IsVisible = held || gesture.IsActive || main.IsPushToTalkVisible;
         // The held control must remain enabled to receive release while capture makes CanPushToTalk false.
         button.IsEnabled = available && (held || gesture.IsActive || main.CanPushToTalk);
     }
@@ -159,14 +160,15 @@ internal sealed class PushToTalkButtonBinding : IDisposable
         { Dispatcher.UIThread.Post(() => OnMainChanged(sender, args)); return; }
         if (string.Equals(args.PropertyName, nameof(MainViewModel.EffectiveForegroundPttShortcut), StringComparison.Ordinal)) { Release(); }
         if (shortcutHeld && !IsShortcutEligible()) { Release(); }
-        if (args.PropertyName is nameof(MainViewModel.CanPushToTalk))
+        if (args.PropertyName is nameof(MainViewModel.CanPushToTalk) or nameof(MainViewModel.IsPushToTalkVisible)
+            or nameof(MainViewModel.IsListening))
         { Refresh(); }
     }
 
     private bool IsShortcutEligible()
     {
         if (!window.IsActive || !window.IsVisible || !button.IsVisible
-            || main.IsResponseInteractionPending || !main.IsPushToTalkVisible) { return false; }
+            || main.IsResponseInteractionPending) { return false; }
         var focused = window.FocusManager?.GetFocusedElement() as Control;
         return focused is null || !focused.GetVisualAncestors().Prepend(focused).Any(control =>
             control is TextBox or SelectingItemsControl or NumericUpDown or RangeBase or AutoCompleteBox);

@@ -32,7 +32,7 @@ public sealed partial class ResponseWindow : Window
     private bool positionInitialized;
     private bool openedBefore;
     private readonly DetailWindowController? details;
-    private readonly Func<PixelRect?> getWorkingArea;
+    private readonly Func<PixelPoint, (PixelRect Area, double Scaling)?> getWorkingArea;
     internal Action? PrepareDocumentHost { get; set; }
 
 #if !DEBUG
@@ -49,12 +49,16 @@ public sealed partial class ResponseWindow : Window
     }
 
     internal ResponseWindow(MainViewModel viewModel, DetailWindowController? detailController,
-        TimeProvider? timeProvider, Func<PixelRect?>? workingArea,
+        TimeProvider? timeProvider, Func<PixelPoint, (PixelRect Area, double Scaling)?>? workingArea,
         IWorkbenchPlacementPreferences? placementPreferences = null, ILogger? placementLogger = null)
     {
         this.viewModel = viewModel;
         details = detailController;
-        getWorkingArea = workingArea ?? (() => (Screens.ScreenFromWindow(this) ?? Screens.Primary)?.WorkingArea);
+        getWorkingArea = workingArea ?? (position =>
+        {
+            var screen = Screens.ScreenFromPoint(position) ?? Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            return screen is null ? null : (screen.WorkingArea, screen.Scaling);
+        });
         responseInactivity = new(timeProvider ?? TimeProvider.System);
         InitializeComponent();
         if (details is not null)
@@ -71,8 +75,6 @@ public sealed partial class ResponseWindow : Window
         UpdateKoraStatusLine();
         var sessionPushToTalkButton = SessionWorkspace.FindControl<Button>("SessionPushToTalk")
             ?? throw new InvalidOperationException("The session push-to-talk control is unavailable.");
-        sessionPushToTalkButton.Bind(IsVisibleProperty,
-            new Avalonia.Data.Binding(nameof(MainViewModel.IsPushToTalkVisible)) { Source = viewModel });
         sessionPushToTalk = new(this, sessionPushToTalkButton, viewModel, tapToTalk: true, time: timeProvider);
         const string pushToTalkHelp = "Tap to talk, or hold while speaking. Tap again to finish.";
         ToolTip.SetTip(sessionPushToTalkButton, pushToTalkHelp);

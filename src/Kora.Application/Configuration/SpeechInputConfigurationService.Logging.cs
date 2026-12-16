@@ -15,4 +15,7 @@ public sealed partial class SpeechInputConfigurationService
 
     [LoggerMessage(5804, LogLevel.Information, "Speech-input selection cancelled; capture not restarted.")]
     private partial void SelectionCancelled();
+
+    [LoggerMessage(5805, LogLevel.Warning, "Speech-input selection stopped at {Boundary} with {Rejection}; exception type {ExceptionType}.")]
+    private partial void SelectionRejected(SelectionFailureBoundary boundary, SelectionRejection rejection, string exceptionType);
 }

@@ -326,8 +326,8 @@ or additional catalogue capability is introduced.
 The six actions retain their direct read-only routes and internal scheduler test seam. Public diagnostic enqueue/dispatch/reorder/requeue is [retired](Work_Management.md#delivered-deterministic-local-version-queue), not model autoexecution. Existing retained records remain inspectable/cancellable without replay.
 Catalogue Available is registry metadata, not live provider/worker/tool-loop qualification or authorization.
 
-The exact original-user navigation commands `open all work` and `open compact conversation` are **native navigation only**. The saved-draft catalogue and its route have been removed.
-The `AllWork` and `CompactConversation` targets have no model bootstrap action or model-tool descriptor; the model route is unavailable because no qualified host-origin/window-focus contract is composed.
+The exact original-user navigation commands `open next request`, `open all work` and `open compact conversation` are **native navigation only**. `open all work` now opens Sessions management; its separate overview and the saved-draft catalogue are removed.
+The `NextPendingRequest`, `AllWork` and `CompactConversation` targets have no model bootstrap action or model-tool descriptor; the model route is unavailable because no qualified host-origin/window-focus contract is composed.
 Do not interpret model text as a navigation event or extend the six read-only descriptors with window-focus effects.
 The [native adapter](../src/Kora/WorkspaceSurfaceCommandController.cs) invokes the same tray/UI controllers under original/current private and source admission. Opening imports no session content, search or execution authority. See [exact command availability](../docs/commands.md#open-existing-workspace-surfaces).
 

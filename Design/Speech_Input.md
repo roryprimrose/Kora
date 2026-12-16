@@ -48,14 +48,23 @@ Development Preview Wake capability was removed) without claiming acoustic
 qualification. It uses the same compiled asset inventory, dictionary mapping,
 keyword threshold, WASAPI/command endpoint, generation/source fences and
 joined capture owner. Independent microphone consent and actual profile/name
-selection remain required. Users turn it on with the single **Listen for "Kora"** setting, which
-downloads the data the first time and switches speech input. Complete asset
-verification is required in the current host, including after restart; Kora
-verifies automatically at startup while the setting is on. Removal or failed reverification closes
+selection remain required. Users turn it on with the single **Listen for "Kora"**
+setting beside Microphone and its separate listening permission. The old
+readiness-only Listening checkbox is not a second automatic-listening control.
+The existing setup disclosure/consent and audited profile route prepare the data
+the first time and select the explicit wake mode; with listening permission the
+same operation requests a checked start. Complete asset verification is required
+in the current host, including after restart. Saved desired wake intent and the
+compatible setup offer are independent of effective verified capture: startup
+verification must run even while the effective profile is unavailable, and
+application initialization joins it before automatic admission. Startup never
+downloads, selects another profile or grants consent. Removal or failed reverification closes
 capture admission; privacy/lock/ownership/call/hold gates retire the capture and
 cannot renew an earlier generation. Playback capture remains unavailable
 ([setup](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs),
 [regressions](../tests/Kora.Windows.IntegrationTests/Audio/HandsFreeSetupTests.cs)).
+
+If turning on **Listen for "Kora"** fails, its status distinguishes speech-data checks from an unconfirmed listening choice; neither is proof that capture started. The error's inline **Open diagnostics** link, or **View diagnostic records** in that setting's cog menu, opens the existing native Diagnostics view for the exact failed operation. When the host recorded the related profile-selection request, **View listening-choice details** reads that request’s typed diagnostic audit projection; **View setup records** returns to the original operation’s diagnostics. Each explicit read keeps the existing page bounds and privacy, ownership and native-presentation checks. Missing or incomplete records stay explicit. Opening records never retries setup, changes permissions, starts capture or sends records elsewhere.
 
 The desktop [voice composition](../src/Kora/VoiceInputComposition.cs) shares one
 host lifecycle across recognition, activated input and profile switching. It
@@ -529,7 +538,7 @@ owns the shared catalogue, detection, consent, readiness and removal workflow;
 owns WiX/Burn integration and launch prerequisites.
 
 The bounded [shared lifecycle implementation](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs)
-now connects [Settings](../src/Kora/SettingsView.SpeechComponents.cs) and
+now connects [the wake-word setting](../src/Kora.Application/ViewModels/MainViewModel.WakeWord.cs) and
 [Burn preparation](../installer/Kora.Setup/SpeechComponentInstallChoice.cs).
 The portable [input-data catalogue](../src/Kora.Core/Dependencies/SpeechComponentCatalogue.cs)
 contains no platform offers; desktop and Burn use the existing
@@ -538,8 +547,17 @@ It admits preparation only, not a selectable qualified capture profile.
 Deterministic fixture preparation does not qualify a production backend.
 
 The WiX MSI owns the protected application payload and first-party adapters.
-Burn may offer unchecked, individually actionable speech preparation choices
-after native installation; a Kora-only path remains. Settings uses the same
+Burn offers **Prepare speech data for Kora (recommended)**, selected by default
+when the existing exact offer can be prepared or reused. Users can clear it;
+rechecking dependencies preserves that opt-out. **Install** or **Repair**
+approves the displayed selection for this setup run, but preparation starts
+only after native installation succeeds. A Kora-only path remains. The choice
+freezes the displayed component/storage/native/runtime snapshot and requires a
+matching fresh one-use shared review immediately before preparation, under the
+original host request. Long prerequisite installation does not consume that
+review's lifetime. Changed/unknown state, cancellation, closure or an attempted
+operation cannot silently renew approval. Shared review expiry, integrity,
+transfer limits and worker joins remain unchanged. Settings uses the same
 approved preparation/verification services and exact component identities.
 Do not duplicate URLs, digests, licence decisions or readiness semantics in a
 second installer-only catalogue. Missing adapter/native executable code requires

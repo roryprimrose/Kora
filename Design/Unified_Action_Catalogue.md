@@ -243,8 +243,8 @@ Exact phrases can remain aliases over the shared descriptor.
 | Model memory proposal review [#1242](https://github.com/roryprimrose/Kora/pull/1242) | `memory.open_proposal`, `memory.review_proposal`, `memory.admit_proposal` (admission user-only) | [ModelMemoryProposalVoiceCommand.cs][memory-proposal-parser], [MainViewModel.ModelMemoryProposalVoice.cs][memory-proposal-vm] |
 | Selected queue/attachment inspection [#1243](https://github.com/roryprimrose/Kora/pull/1243) | `queue.status`, `attachments.inspect` | Selected branches in [SessionCommand.cs][session-parser] / [MainViewModel.SessionSelectedWork.cs][selected-work] |
 | Exact queue cancellation [#1251](https://github.com/roryprimrose/Kora/pull/1251) | `queue.review_cancel_set`, `queue.confirm_cancel_set`, `queue.discard_review` | [SessionQueueCancellationReviewCommand.cs][queue-parser], [SessionsWindowController.QueueCancellationPreparation.cs][queue-controller] |
-| Focused All work metadata [#1244](https://github.com/roryprimrose/Kora/pull/1244) | `work_metadata.search`, `work_metadata.next`, `work_metadata.clear` | [SessionMetadataSearchVoiceCommand.cs][metadata-parser], [MainViewModel.SessionMetadataSearchVoice.cs][metadata-vm] |
-| Session list search/recovery [#1250](https://github.com/roryprimrose/Kora/pull/1250) | `session_lists.search`, `session_lists.next`, `session_lists.cancel`, `session_lists.clear`, `session_lists.order` | [SessionInteractionView.ListSearchVoice.cs][list-voice], shared [metadata VM][metadata-vm] |
+| Focused work metadata contract [#1244](https://github.com/roryprimrose/Kora/pull/1244) | `work_metadata.search`, `work_metadata.next`, `work_metadata.clear`; separate overview UI retired, no replacement-content-search fallback | [SessionMetadataSearchVoiceCommand.cs][metadata-parser], [MainViewModel.SessionMetadataSearchVoice.cs][metadata-vm] |
+| Session list search/recovery [#1250](https://github.com/roryprimrose/Kora/pull/1250) | `session_lists.search`, `session_lists.next`, `session_lists.cancel`, `session_lists.clear`, `session_lists.order`; metadata routes are not relabelled content search | Shared [metadata VM][metadata-vm]; remaining explicitly admitted metadata targets only |
 | Submitted answer context [#1249](https://github.com/roryprimrose/Kora/pull/1249) | `answers.show_submitted_context` (user presentation only) | [SessionsWindowController.AnswerContextVoice.cs][answer-context], context branch in [workspace parser][workspace-parser] |
 
 ### Related merged foundations, not extra action routes
@@ -443,7 +443,6 @@ Links below identify existing files; line 1 is the file entry point, while the p
 [queue-controller]: ../src/Kora/SessionsWindowController.QueueCancellationPreparation.cs#L1
 [metadata-parser]: ../src/Kora.Core/Commands/SessionMetadataSearchVoiceCommand.cs#L1
 [metadata-vm]: ../src/Kora.Application/ViewModels/MainViewModel.SessionMetadataSearchVoice.cs#L1
-[list-voice]: ../src/Kora/SessionInteractionView.ListSearchVoice.cs#L1
 [answer-context]: ../src/Kora/SessionsWindowController.AnswerContextVoice.cs#L1
 [session-metadata-parser]: ../src/Kora.Application/Tools/SessionMetadataCommand.cs#L1
 [session-metadata-vm]: ../src/Kora.Application/ViewModels/MainViewModel.SessionMetadata.cs#L1

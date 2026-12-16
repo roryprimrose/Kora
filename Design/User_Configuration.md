@@ -95,7 +95,7 @@ editors are retained in a single scrollable result area, alongside a keyboard-
 accessible hierarchy of pages and subsections. **All settings** is the initial
 scope. Selecting a page includes its subsections; selecting a subsection narrows
 that scope. Section selection and ordinary keyword search intersect.
-An exact individual setting ID (case-insensitive, with surrounding whitespace
+An exact public row ID (case-insensitive, with surrounding whitespace
 ignored) selects All settings and resolves only its one owning editor result;
 matching ID prefixes or mentions in another setting's description are excluded.
 A unique exact setting title also takes precedence over incidental text matches.
@@ -115,9 +115,17 @@ aliases alongside their current IDs, including the Escape-hiding setting.
 
 Search is case-insensitive. Every whitespace-separated word must match somewhere
 in a setting's ID, title, description or explicitly bound displayed value.
-Related fields which share one review/save operation remain one result, searchable
-by their distinct individual IDs. Navigating to a specific capture-timing or
-caption option selects that existing option editor, without changing its value.
+Each visible row has one canonical public ID. Ordered voice-routing thresholds
+share `settings.speech-audio.input.voice-routing-times`; archive/deletion limits
+share `settings.sessions.retention.inactive-sessions`. Their row resets cover
+both inputs through one admitted policy write. The independent one-off
+destination, capture timings, summary limits and caption options have separate
+rows and resets. Automatic listening uses
+`settings.speech-audio.input.automatic-listening`, not a wake-word or component ID.
+Removed public UI IDs do not resolve. Input command identifiers, persisted
+preferences and audit identities are separate contracts and are not renamed
+when a visual row changes. Navigating to a current capture-timing or caption
+row changes no value.
 Current editor values participate without
 saving them. Credentials and arbitrary editor text, such as a speech comparison
 phrase, are not indexed. Search and hierarchy state remain in memory; filtering
@@ -128,21 +136,24 @@ regardless of the current section selection. **All settings** remains available
 even with no matches; clearing search restores the hierarchy and current scope.
 
 The indexed [native metadata](../src/Kora/SettingsView.axaml) defines unique
-individual IDs, including collection-valued settings such as URI rules,
+row IDs, including collection-valued settings such as URI rules,
 knowledge sources, each customization-source kind, included MCP servers and
 the session/always action-approval collections. IDs are checked for
 case-insensitive uniqueness when the browser is initialized. Compatibility
 aliases are not defined.
-Existing command-owned IDs are reused for captions, provider defaults, devices,
-diagnostic retention, call feedback and execution limits. Missing input-profile
-resource/residency and session archive/deletion options have distinct IDs.
+Existing command-owned IDs are reused where they identify a complete row, such
+as individual caption options, devices, diagnostic retention, call feedback
+and execution limits. A command input ID need not be a public UI row ID.
 `settings.appearance.presence.show` identifies the Show presence option. Exact
 typed and voice commands, model suggestions and Debug presentation overrides
 use the same renamed IDs; no old ID grants access to these operations.
 
 Each setting-specific cog appends **Copy Setting ID** to its existing menu.
-A single-option cog copies its canonical ID directly; grouped cogs expose a
-submenu containing one exact ID per option, never a whitespace-separated list.
+Every cog copies its owning row's canonical ID directly, without a submenu
+or a list of input IDs. Providers uses `settings.providers.default-mode` and
+`settings.providers.profile` for its two workflow sections; those cogs offer
+Refresh and Copy Setting ID, not Reset. Existing provider command resets remain
+separate admitted operations.
 Collection IDs identify the collection, not an item selected inside it.
 Category-only refresh cogs do not invent individual setting IDs.
 The [copy binding](../src/Kora/Controls/SettingActionsButton.cs) preserves existing
@@ -470,9 +481,10 @@ recovery. `get/status <id>`, `set <id> to <exact value>` and `reset <id>` work
 for each option. Placement/delay/word emphasis use the existing host-held choice identity,
 original channel, admitted session/generation, revision, call/ownership/privacy
 gates, requested/terminal typed audit, atomic save/readback, completed intent
-receipt and durable unconfirmed marker. Native **Inspect speech text**, option/
-value selectors, **Save caption option only** and **Reset selected caption option**
-use the same service. These options do not enable speech text or change its mode ([shared configuration](../src/Kora.Application/Configuration/SpeechTextConfigurationService.cs)).
+receipt and durable unconfirmed marker. Native caption position, delay and word
+emphasis each have an independent row, inline value control and row-only reset,
+using the same service. Each save resolves fresh admitted choices while preserving
+other rows' unsent values. These options do not enable speech text or change its mode ([shared configuration](../src/Kora.Application/Configuration/SpeechTextConfigurationService.cs)).
 
 The independent version-2 **`speech-caption-options.txt`** stores only the exact placement/delay/word-emphasis tuple through `IApplicationDataPaths` and the shared atomic store. Version-1 placement/delay values remain readable with emphasis off; writes use version 2 with canonical `true`/`false` ([store](../src/Kora.Application/Configuration/LocalSpeechTextPreferences.cs)).
 Existing **`speech-text-mode.txt`** bytes and Off default are unchanged; the
@@ -1655,7 +1667,30 @@ The [Windows recognizer residency key](../src/Kora.Windows/Audio/WindowsRecogniz
 
 The [delivered speech-input review](../docs/voice-and-audio.md#wake-word) is narrower than the planned local-provider/resource rows: native controls and exact typed/activated commands review, confirm or cancel the existing compatible Windows activated tuple. The [host workflow](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs) joins runtime retirement before persistence/publication and preserves prior desired intent on cancellation.
 
-No additional qualified local wake/ASR/resource tuple is offered. Existing unsupported desired preferences remain unavailable until an explicit compatible recovery is confirmed; review does not qualify prepared assets or automatically enable listening ([catalogue](../src/Kora.Core/Voice/SpeechInputProfileCatalogue.cs), [native host](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs)).
+The single **Listen for "Kora"** control sits beside **Microphone** and the
+separate **Allow listening on this device** permission. The old readiness-only
+**Listening** checkbox is removed from the normal Settings UI; enabling voice
+readiness is not presented as automatic name listening. Explicitly turning the
+automatic control on uses the existing preparation disclosure/consent and audited
+profile selection, then requests automatic listening only with current permission,
+verified data and fresh host/device/name admission. Off selects manual input and
+joins capture closure. Manual input remains deliberate push-to-talk, never a
+silent change to wake mode.
+
+Saved wake intent survives a failed startup check, but is not effective capture
+authority. Startup verifies the already-selected data without downloading or
+changing the selected profile, and application initialization joins that check
+before opening automatic capture. A supported setup offer does not require the
+files to have already passed capture verification. The setting reports checking,
+starting, actual name listening, paused or a specific recovery outcome rather
+than a bare unavailable message or a success-shaped fallback.
+
+The prepared native **Kora** profile is offered under ordinary D13 admission;
+other custom wake names and resource/backend tuples remain unavailable. Existing
+unsupported desired preferences remain visible until explicit compatible recovery;
+neither preparation nor review qualifies acoustics or substitutes a name/profile
+([catalogue](../src/Kora.Core/Voice/SpeechInputProfileCatalogue.cs),
+[native host](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs)).
 
 The default assistant name is "Kora"; [Assistant and Activation Name](Activation_Name.md)
 defines the implemented display/command identity, its device-local persistence,

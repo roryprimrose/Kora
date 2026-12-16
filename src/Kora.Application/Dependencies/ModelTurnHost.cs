@@ -270,9 +270,16 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
         {
-            result = Finish(cancellationToken.IsCancellationRequested ? ModelTurnOutcome.Cancelled : ModelTurnOutcome.TimedOut,
-                cancellationToken.IsCancellationRequested ? ModelTurnReason.CallerCancelled : ModelTurnReason.DeadlineExceeded,
-                turn.Provenance);
+            if (cancellationToken.IsCancellationRequested)
+            { result = Finish(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, turn.Provenance); }
+            else if (deadline.IsCancellationRequested)
+            { result = Finish(ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded, turn.Provenance); }
+            else
+            {
+                result = Finish(ModelTurnOutcome.Denied,
+                    lifetime.IsCancellationRequested ? ModelTurnReason.HostAdmissionClosed : ModelTurnReason.QualificationPending,
+                    turn.Provenance);
+            }
         }
         catch (Exception exception)
         {

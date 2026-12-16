@@ -20,7 +20,6 @@ internal sealed partial class SessionsWindow : Window
 #pragma warning restore VSTHRD003
     internal void ClosePrivate() => view.ClosePrivate();
     internal T? FindControl<T>(string name) where T : Control => view.FindControl<T>(name);
-    internal event EventHandler? AllWorkRequested;
     internal event EventHandler? NewRequestRequested;
     internal event EventHandler? CompactConversationRequested;
     internal event EventHandler? RetainedAttachmentsRequested;
@@ -35,7 +34,6 @@ internal sealed partial class SessionsWindow : Window
         DataContext = model;
         presentation.Attach(this);
         view.CloseRequested += (_, _) => Close();
-        view.AllWorkRequested += (_, _) => AllWorkRequested?.Invoke(this, EventArgs.Empty);
         view.NewRequestRequested += (_, _) => NewRequestRequested?.Invoke(this, EventArgs.Empty);
         view.CompactConversationRequested += (_, _) => CompactConversationRequested?.Invoke(this, EventArgs.Empty);
         view.RetainedAttachmentsRequested += (_, _) => RetainedAttachmentsRequested?.Invoke(this, EventArgs.Empty);

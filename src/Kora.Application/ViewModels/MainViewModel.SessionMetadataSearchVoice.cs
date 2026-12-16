@@ -30,7 +30,7 @@ public sealed partial class MainViewModel
     {
         var allWork = command.Target == SessionMetadataSearchVoiceCommand.Surface.AllWork;
         var refused = allWork
-            ? $"{AssistantName} couldn't run that All work metadata command. Focus one visible All work view and try again. No other request was dispatched."
+            ? $"{AssistantName} couldn't run that All work metadata command. The separate work overview was removed. Search retained conversation content in expanded Sessions instead. No other request was dispatched."
             : $"{AssistantName} couldn't run that session list command. Focus the search controls in one visible Sessions or Session management list. No other request was dispatched.";
         var displayName = allWork ? "All work" : "session list";
         Transcript = refused;

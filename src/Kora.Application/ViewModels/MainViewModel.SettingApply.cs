@@ -46,6 +46,10 @@ public sealed partial class MainViewModel
     public AsyncCommand ApplyTrailingSilenceCommand { get; private set; } = null!;
     public AsyncCommand ApplyMaximumCaptureCommand { get; private set; } = null!;
     public AsyncCommand ResetVoiceTimingSettingsCommand { get; private set; } = null!;
+    public AsyncCommand ResetCommandStartCommand { get; private set; } = null!;
+    public AsyncCommand ResetReplyStartCommand { get; private set; } = null!;
+    public AsyncCommand ResetTrailingSilenceCommand { get; private set; } = null!;
+    public AsyncCommand ResetMaximumCaptureCommand { get; private set; } = null!;
     public AsyncCommand ApplySpeechInputCommand { get; private set; } = null!;
     public AsyncCommand ApplyQuietHoursCommand { get; private set; } = null!;
     public AsyncCommand TurnQuietHoursOffCommand { get; private set; } = null!;
@@ -107,6 +111,10 @@ public sealed partial class MainViewModel
         ApplyTrailingSilenceCommand = CreateSettingCommand(() => ApplyVoiceTimingAsync(VoiceCaptureTiming.TrailingSilenceId));
         ApplyMaximumCaptureCommand = CreateSettingCommand(() => ApplyVoiceTimingAsync(VoiceCaptureTiming.MaximumCaptureId));
         ResetVoiceTimingSettingsCommand = CreateSettingCommand(ResetVoiceTimingSettingsAsync);
+        ResetCommandStartCommand = CreateSettingCommand(() => ResetVoiceTimingAsync(VoiceCaptureTiming.CommandStartId));
+        ResetReplyStartCommand = CreateSettingCommand(() => ResetVoiceTimingAsync(VoiceCaptureTiming.ReplyStartId));
+        ResetTrailingSilenceCommand = CreateSettingCommand(() => ResetVoiceTimingAsync(VoiceCaptureTiming.TrailingSilenceId));
+        ResetMaximumCaptureCommand = CreateSettingCommand(() => ResetVoiceTimingAsync(VoiceCaptureTiming.MaximumCaptureId));
         ApplySpeechInputCommand = CreateSettingCommand(ApplySpeechInputAsync);
         InitializeWakeWord();
         InitializeSettingResets();
@@ -165,6 +173,15 @@ public sealed partial class MainViewModel
             await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.LocalUser);
         }
         voiceTimingInputs.Clear();
+        NotifyVoiceTimingInputs();
+    }
+
+    private async Task ResetVoiceTimingAsync(string id)
+    {
+        await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Reset, id), SecurityAuditInitiator.LocalUser);
+        if (timingReview is null) { return; }
+        await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.LocalUser);
+        voiceTimingInputs.Remove(id);
         NotifyVoiceTimingInputs();
     }
 

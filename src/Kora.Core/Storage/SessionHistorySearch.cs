@@ -52,6 +52,16 @@ public sealed class SessionHistorySearch
     public bool MatchesText(string text, CancellationToken token) =>
         LocalFileRetrievalPolicy.Tokens(text, token).Any(terms.Contains);
 
+    public IEnumerable<TextMatch> FindTextMatches(string text, CancellationToken token)
+    {
+        foreach (var word in LocalFileRetrievalPolicy.TokenSpans(text, token))
+        {
+            if (terms.Contains(word.Value)) { yield return new(word.Start, word.Length); }
+        }
+    }
+
+    public sealed record TextMatch(int Start, int Length);
+
     private static IEnumerable<string> Fields(SessionHistoryEvent record)
     {
         yield return record.Kind.ToString();

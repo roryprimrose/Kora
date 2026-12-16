@@ -55,11 +55,9 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             f.Bind();
             SessionsWindow? workspace = null;
             CompactSessionWindow? compact = null;
-            AllWorkWindow? all = null;
-            var opens = new int[3];
-            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => workspace = view);
-            using var compactOpened = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) => { compact = view; opens[2]++; });
-            using var allOpened = Window.WindowOpenedEvent.AddClassHandler<AllWorkWindow>((view, _) => { all = view; opens[0]++; });
+            var opens = new int[2];
+            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => { workspace = view; opens[0]++; });
+            using var compactOpened = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) => { compact = view; opens[1]++; });
             f.Sessions!.Open();
             var model = (SessionsViewModel)workspace!.DataContext!;
             await model.RefreshAsync();
@@ -77,12 +75,11 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             model.Detail.Should().Be(details);
             model.ComposerDirty.Should().BeTrue();
             compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be(model.ComposerBody);
-            all!.DataContext.Should().BeOfType<AllWorkViewModel>().Which.Records.Should().BeEmpty();
-            f.AllWork!.Open();
+            f.Sessions.Open();
             f.Sessions.OpenCompact();
             await f.Run("open all work");
             await f.Run("open compact conversation");
-            opens.Should().Equal(1, 0, 1);
+            opens.Should().Equal(1, 1);
             (await f.Native.Interactions.ReadMetadataAsync(authority.SessionId, f.Native.Token)).Authority.Should().Be(authority);
             model.ComposerBody.Should().Be("private unsaved memory only");
             model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
@@ -102,7 +99,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
     }
 
     [WindowsFact]
-    public async Task OpeningAllThreeSurfacesDoesNotReadAnyStoreOrCreateSession()
+    public async Task CompatibilityAndCompactNavigationDoNotReadAnyStoreOrCreateSession()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -166,7 +163,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             await f.Native.InitializeAsync();
             f.Bind();
             var opens = 0;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<AllWorkWindow>((_, _) => opens++);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((_, _) => opens++);
             f.Native.Access.SetOpen(false);
             await f.Run("open all work");
             f.Native.Access.SetOpen(true);
@@ -183,7 +180,6 @@ public sealed class WorkspaceSurfaceCommandControllerTests
     {
         internal NativeUxFixtureSession Native { get; }
         internal SessionsWindowController? Sessions { get; private set; }
-        internal AllWorkWindowController? AllWork { get; private set; }
         internal WorkspaceSurfaceCommandController? Commands { get; private set; }
 
         internal NavigationFixture()
@@ -201,9 +197,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             Sessions = new(Native.Main, service, Native.Evidence, Native.Access, NullLogger<SessionsViewModel>.Instance,
                 conversation: conversation);
             Sessions.Bind();
-            AllWork = new(Native.Main, service, Native.Access, NullLogger<AllWorkViewModel>.Instance, Sessions);
-            AllWork.Bind();
-            Commands = new(Native.Main, Native.Access, AllWork, Sessions);
+            Commands = new(Native.Main, Native.Access, Sessions);
             Commands.Bind();
         }
 
@@ -224,7 +218,6 @@ public sealed class WorkspaceSurfaceCommandControllerTests
         public void Dispose()
         {
             Commands?.Dispose();
-            AllWork?.Dispose();
             Sessions?.Dispose();
             Native.Dispose();
         }

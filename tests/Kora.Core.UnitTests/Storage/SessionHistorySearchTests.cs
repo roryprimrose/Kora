@@ -10,6 +10,23 @@ namespace Kora.Core.UnitTests.Storage;
 public sealed class SessionHistorySearchTests
 {
     [Fact]
+    public void Matching_spans_preserve_original_Unicode_offsets_and_the_same_OR_words()
+    {
+        const string source = "😀 CAFE\u0301, café; needle needles " + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        var search = new SessionHistorySearch("absent CAFÉ needle a");
+        var matches = search.FindTextMatches(source, TestContext.Current.CancellationToken).ToArray();
+        matches.Select(span => source.Substring(span.Start, span.Length)).Should().Equal("CAFE\u0301", "café", "needle");
+        matches[0].Start.Should().Be(3);
+        matches[0].Length.Should().Be(5);
+        search.MatchesText(source, TestContext.Current.CancellationToken).Should().BeTrue();
+        search.FindTextMatches("needles", TestContext.Current.CancellationToken).Should().BeEmpty();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var read = () => search.FindTextMatches(source, cancellation.Token).ToArray();
+        read.Should().Throw<OperationCanceledException>();
+    }
+
+    [Fact]
     public void Exact_metadata_is_AND_composed_with_unchanged_lexical_OR_and_missing_fields_never_match()
     {
         var token = TestContext.Current.CancellationToken;

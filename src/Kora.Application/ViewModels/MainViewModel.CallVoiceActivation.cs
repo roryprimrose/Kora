@@ -11,6 +11,8 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    public enum CallVoiceEnablementInspectionOutcome { Current, Retired }
+
     private LocalCallVoiceActivationVoiceEnablementPreferences? callVoiceActivationVoiceEnablementPreferences;
     private CallVoiceActivationVoiceEnablement? callVoiceActivationVoiceEnablement;
     private bool callVoiceActivationVoiceEnablementActive;
@@ -34,7 +36,14 @@ public sealed partial class MainViewModel
         callVoiceActivationVoiceEnablementPreferences = preferences;
     }
 
-    public async Task ControlCallVoiceActivationVoiceEnablementAsync(bool toggle, Func<bool> nativeCurrent)
+    public Task<CallVoiceEnablementInspectionOutcome> InspectCallVoiceActivationVoiceEnablementAsync(Func<bool> nativeCurrent) =>
+        ControlCallVoiceActivationVoiceEnablementCoreAsync(toggle: false, nativeCurrent);
+
+    public Task ControlCallVoiceActivationVoiceEnablementAsync(bool toggle, Func<bool> nativeCurrent) =>
+        ControlCallVoiceActivationVoiceEnablementCoreAsync(toggle, nativeCurrent);
+
+    private async Task<CallVoiceEnablementInspectionOutcome> ControlCallVoiceActivationVoiceEnablementCoreAsync(
+        bool toggle, Func<bool> nativeCurrent)
     {
         RequireNativeCallVoiceActivation();
         if (callVoiceActivationVoiceEnablementActive || !nativeCurrent())
@@ -55,7 +64,11 @@ public sealed partial class MainViewModel
         try
         {
             var saved = await Task.Run(preferences.Load);
-            if (!Eligible()) { throw new InvalidOperationException("Native Calls ownership changed while inspecting the preference."); }
+            if (!Eligible())
+            {
+                if (!toggle) { return CallVoiceEnablementInspectionOutcome.Retired; }
+                throw new InvalidOperationException("Native Calls ownership changed while inspecting the preference.");
+            }
             if (toggle)
             {
                 var desired = saved == CallVoiceActivationVoiceEnablement.On
@@ -82,8 +95,10 @@ public sealed partial class MainViewModel
                 });
                 saved = desired;
             }
-            if (!Eligible()) { throw new InvalidOperationException("Native Calls ownership changed before presentation."); }
+            if (toggle && !Eligible())
+            { throw new InvalidOperationException("Native Calls ownership changed before presentation."); }
             callVoiceActivationVoiceEnablement = saved;
+            return CallVoiceEnablementInspectionOutcome.Current;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -95,9 +110,10 @@ public sealed partial class MainViewModel
         finally
         {
             callVoiceActivationVoiceEnablementActive = false;
-            Interlocked.Increment(ref callVoiceActivationVoiceEnablementRevision);
-            OnPropertyChanged(nameof(CallVoiceActivationVoiceEnablementStatus));
-            OnPropertyChanged(nameof(IsCallVoiceActivationVoiceEnablementOn));
+            var completedRevision = Interlocked.Increment(ref callVoiceActivationVoiceEnablementRevision);
+            if (Eligible()) { OnPropertyChanged(nameof(CallVoiceActivationVoiceEnablementStatus)); }
+            if (completedRevision == Interlocked.Read(ref callVoiceActivationVoiceEnablementRevision) && Eligible())
+            { OnPropertyChanged(nameof(IsCallVoiceActivationVoiceEnablementOn)); }
         }
     }
 

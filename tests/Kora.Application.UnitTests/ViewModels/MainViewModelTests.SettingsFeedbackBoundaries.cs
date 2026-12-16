@@ -49,6 +49,7 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData(ResponseActionKind.OpenVoiceSettings)]
+    [InlineData(ResponseActionKind.OpenDiagnostics)]
     [InlineData((ResponseActionKind)int.MaxValue)]
     public async Task Non_navigation_response_publication_is_atomic_and_cannot_replace_or_execute_current_recovery(
         ResponseActionKind kind)

@@ -82,7 +82,7 @@ public sealed partial class SessionsViewModelTests
             model.WorkRecords.Should().BeEmpty();
             model.PendingQuestions.Should().BeEmpty();
             model.MemoryRecords.Should().BeEmpty();
-            model.ContentMatches.Should().BeEmpty();
+            model.SelectedContentOccurrence.Should().BeNull();
             model.CanCancelListSearch.Should().BeFalse();
             model.CanNextListSearch.Should().BeFalse();
             held.Reads.Should().Be(1);

@@ -65,8 +65,8 @@ internal sealed partial class EvidenceViewModel
 
     public bool EnsureFindAdmission()
     {
-        if (!closed && canInspect()) { return true; }
-        Clear("Evidence inspection retired by host ownership, privacy or native presentation admission.");
+        if (!closed && canInspect()) { RefreshIssueAdmission(); return true; }
+        Clear("Diagnostic records were cleared because this view or private app access is no longer available. Open Diagnostics in the unlocked app, then choose Search for a fresh read.");
         Notify();
         return false;
     }

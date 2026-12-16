@@ -77,7 +77,6 @@ $definitionUiPrefixes = @(
     'Kora.Windows.IntegrationTests.SettingsSpecialistNavigationTests.'
     'Kora.Windows.IntegrationTests.SessionRoutingTests.'
     'Kora.Windows.IntegrationTests.PendingQuestionNavigationTests.'
-    'Kora.Windows.IntegrationTests.AllWorkWaitingQuestionNavigationTests.'
 )
 $nativeUiPrefixes = @(
     'Kora.Windows.IntegrationTests.NativeUx.'

@@ -9,7 +9,7 @@ internal sealed partial class SessionsViewModel
     /// The presented ordinary list, so the workbench attempts automatic selection once per list change.
     /// Null during name search, where matches are never chosen for the user.
     /// </summary>
-    internal object? AutomaticSelectionSource => listSearchMode || sessions is null ? null : (sessions, sessionFilter);
+    internal object? AutomaticSelectionSource => contentSearchUsed || listSearchMode || sessions is null ? null : (sessions, sessionFilter);
 
     private Func<ListReloadTrigger, Task>? automaticChatSelection;
 
@@ -23,7 +23,7 @@ internal sealed partial class SessionsViewModel
     }
 
     private Task SelectChatWhenClearedAsync(ListReloadTrigger? trigger = null) =>
-        closed || selected is not null || automaticChatSelection is not { } select
+        closed || contentSearchUsed || selected is not null || automaticChatSelection is not { } select
             ? Task.CompletedTask : select(trigger ?? ListReloadTrigger.Native);
 
     /// <summary>

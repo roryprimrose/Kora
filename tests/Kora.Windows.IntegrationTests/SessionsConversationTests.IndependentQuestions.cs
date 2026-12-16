@@ -137,7 +137,7 @@ public sealed partial class SessionsConversationTests
                 ordinary.IsCompleted.Should().BeFalse();
                 (await f.Store.ReadQuestionsAsync(first, f.Token)).Should().ContainSingle();
                 (await f.Store.ReadQuestionsAsync(second, f.Token)).Should().ContainSingle();
-                model.AttentionSummary.Should().Contain("Test conversation: approval waiting");
+                model.AttentionSummary.Should().Contain("Test conversation: permission needed");
                 extraWindows.Should().Be(0, "the null-owner tool route must join the existing compact chat");
 
                 await model.OpenNextAttentionAsync();

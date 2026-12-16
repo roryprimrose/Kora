@@ -2,6 +2,9 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Metadata;
@@ -9,6 +12,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Kora.Controls;
 
@@ -20,6 +24,23 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         MaxWidth = 440,
         HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+    };
+    private readonly Button clearSearch = new()
+    {
+        Name = "ClearSettingsSearch",
+        Content = "x",
+        Width = 28,
+        Height = 28,
+        MinWidth = 0,
+        MinHeight = 0,
+        Padding = new(0),
+        Margin = new(0, 0, 2, 0),
+        Background = Brushes.Transparent,
+        BorderThickness = new(0),
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalContentAlignment = HorizontalAlignment.Center,
+        VerticalContentAlignment = VerticalAlignment.Center,
+        IsEnabled = false,
     };
     private readonly TreeView navigation = new();
     private readonly StackPanel pages = new() { Spacing = 16 };
@@ -50,6 +71,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             Setters = { new Setter(ForegroundProperty, new DynamicResourceExtension("KoraForegroundBrush")) },
         });
         AutomationProperties.SetName(search, "Search settings");
+        AutomationProperties.SetName(clearSearch, "Clear settings search");
+        ToolTip.SetTip(clearSearch, "Clear settings search");
+        search.InnerRightContent = clearSearch;
         AutomationProperties.SetName(navigation, "Settings sections");
         AutomationProperties.SetName(resultStatus, "Settings search results");
         search.Name = "SettingsFilter";
@@ -73,6 +97,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         Content = layout;
         SizeChanged += OnSizeChanged;
         search.TextChanged += OnSearchChanged;
+        clearSearch.Click += OnClearSearch;
         navigation.SelectionChanged += OnSelectionChanged;
     }
 
@@ -130,8 +155,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         {
             var query = Filter.Trim();
             var entry = FindSetting(query);
-            return entry?.Ids.FirstOrDefault(candidate => string.Equals(candidate, query, StringComparison.OrdinalIgnoreCase))
-                ?? (entry?.Ids is [var singleId] ? singleId : null);
+            return entry?.Id;
         }
     }
     public bool IsSettingVisible(string id) => FindSetting(id) is { } entry
@@ -175,13 +199,12 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     .ToArray();
                 if (text.Length == 0) { text = labels.Take(2).ToArray(); }
                 if (control is TextBlock block) { text = [block]; }
-                var entry = new Entry(control, page, group, SplitIds(id), text);
+                if (id.Any(char.IsWhiteSpace))
+                { throw new InvalidOperationException("A settings row must have exactly one setting ID."); }
+                var entry = new Entry(control, page, group, id, text);
                 entries.Add(entry);
-                foreach (var settingId in entry.Ids)
-                {
-                    if (!settingsById.TryAdd(settingId, entry))
-                    { throw new InvalidOperationException("Settings contains a duplicate individual ID: " + settingId); }
-                }
+                if (!settingsById.TryAdd(id, entry))
+                { throw new InvalidOperationException("Settings contains a duplicate row ID: " + id); }
                 control.PropertyChanged += OnEntryChanged;
                 foreach (var label in text)
                 {
@@ -220,10 +243,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             foreach (var button in entry.Control.GetLogicalDescendants().OfType<SettingActionsButton>())
             {
                 if (!button.CanCopySettingId) { continue; }
-                var ids = string.IsNullOrWhiteSpace(button.SettingIds) ? entry.Ids : SplitIds(button.SettingIds);
-                if (ids.Any(id => !entry.Ids.Contains(id, StringComparer.Ordinal)))
-                { throw new InvalidOperationException("A settings cog references an undefined individual ID."); }
-                button.BindSettingIdCopy(ids, copy, reportFailure);
+                button.BindSettingIdCopy(entry.Id, copy, reportFailure);
             }
         }
     }
@@ -283,21 +303,32 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         foreach (var card in cardLayouts) { card.Dispose(); }
         cardLayouts.Clear();
         search.TextChanged -= OnSearchChanged;
+        clearSearch.Click -= OnClearSearch;
         navigation.SelectionChanged -= OnSelectionChanged;
         foreach (var entry in entries) { entry.Control.PropertyChanged -= OnEntryChanged; }
         foreach (var label in observedText) { label.PropertyChanged -= OnLabelChanged; }
     }
 
-    private TreeViewItem AddNode(ItemCollection items, string title, Scope scope)
+    private SectionTreeItem AddNode(ItemCollection items, string title, Scope scope)
     {
-        var node = new TreeViewItem { Header = title };
+        var node = new SectionTreeItem { Header = title };
         AutomationProperties.SetName(node, title);
         scopes.Add(node, scope);
         items.Add(node);
         return node;
     }
 
-    private void OnSearchChanged(object? sender, TextChangedEventArgs args) => ApplyFilter();
+    private void OnSearchChanged(object? sender, TextChangedEventArgs args)
+    {
+        clearSearch.IsEnabled = !string.IsNullOrEmpty(search.Text);
+        ApplyFilter();
+    }
+
+    private void OnClearSearch(object? sender, RoutedEventArgs args)
+    {
+        search.Text = string.Empty;
+        search.Focus();
+    }
     private void OnEntryChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
         if (args.Property == SettingsSearch.ValueProperty) { ApplyFilter(); }
@@ -350,12 +381,12 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             var matchingScopes = new HashSet<Scope>();
             foreach (var entry in entries)
             {
-                var text = string.Join(" ", entry.Ids) + " "
+                var text = entry.Id + " "
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
                 var matches = namespaceNode is not null
-                    ? entry.Ids.Any(id => string.Equals(id, scopes[namespaceNode].Namespace, StringComparison.OrdinalIgnoreCase)
-                        || id.StartsWith(scopes[namespaceNode].Namespace + ".", StringComparison.OrdinalIgnoreCase))
+                    ? string.Equals(entry.Id, scopes[namespaceNode].Namespace, StringComparison.OrdinalIgnoreCase)
+                        || entry.Id.StartsWith(scopes[namespaceNode].Namespace + ".", StringComparison.OrdinalIgnoreCase)
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
                 if (matches)
@@ -394,7 +425,28 @@ public sealed class SettingsBrowser : UserControl, IDisposable
 
     private Entry? FindSetting(string id) => settingsById.GetValueOrDefault(id);
 
-    private static string[] SplitIds(string ids) => ids.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    private sealed class SectionTreeItem : TreeViewItem
+    {
+        protected override Type StyleKeyOverride => typeof(TreeViewItem);
+
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            base.OnPointerPressed(e);
+            if (ItemCount == 0 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+                || e.Source is not Visual source
+                || !ReferenceEquals(source.FindAncestorOfType<TreeViewItem>(includeSelf: true), this)
+                || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null)
+            { return; }
+            SetCurrentValue(IsExpandedProperty, true);
+        }
+
+        protected override void OnHeaderDoubleTapped(TappedEventArgs e)
+        {
+            if (ItemCount == 0) { return; }
+            SetCurrentValue(IsExpandedProperty, true);
+            e.Handled = true;
+        }
+    }
 
     private sealed record Scope(SettingsPage? Page, string Group)
     {
@@ -404,5 +456,5 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         private static string Segment(string title) =>
             string.Join("-", title.ToLowerInvariant().Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries));
     }
-    private sealed record Entry(Control Control, SettingsPage Page, string Group, string[] Ids, TextBlock[] Text);
+    private sealed record Entry(Control Control, SettingsPage Page, string Group, string Id, TextBlock[] Text);
 }

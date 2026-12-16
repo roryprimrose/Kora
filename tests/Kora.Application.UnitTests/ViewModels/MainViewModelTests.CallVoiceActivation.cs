@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Kora.Application.Configuration;
+using Kora.Application.ViewModels;
 using Kora.Core.Auditing;
 using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
@@ -18,7 +19,8 @@ public sealed partial class MainViewModelTests
         f.ViewModel.CanInspectCallVoiceActivationVoiceEnablement.Should().BeTrue();
         f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("not confirmed");
         f.ViewModel.IsCallVoiceActivationVoiceEnablementOn.Should().BeFalse();
-        await f.ViewModel.ControlCallVoiceActivationVoiceEnablementAsync(false, static () => true);
+        (await f.ViewModel.InspectCallVoiceActivationVoiceEnablementAsync(static () => true))
+            .Should().Be(MainViewModel.CallVoiceEnablementInspectionOutcome.Current);
         f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("Off");
         f.ViewModel.IsCallVoiceActivationVoiceEnablementOn.Should().BeFalse();
         store.Values.Should().BeEmpty();
@@ -39,6 +41,110 @@ public sealed partial class MainViewModelTests
         f.TextToSpeech.SpeakCalls.Should().Be(0);
         f.ViewModel.Invoking(m => m.BindCallVoiceActivationVoiceEnablementPreferences(new(store))).Should().Throw<InvalidOperationException>();
         f.ViewModel.Invoking(m => m.BindCallVoiceActivationVoiceEnablementPreferences(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public async Task Retired_call_voice_enablement_inspection_does_not_publish_or_mutate()
+    {
+        var f = await CallActivationFixture();
+        var store = BindCallVoiceEnablement(f, enabled: false);
+        var native = true;
+        store.BeforeRead = file =>
+        {
+            if (string.Equals(file, Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName, StringComparison.Ordinal))
+            { native = false; }
+        };
+        var published = new List<string?>();
+        f.ViewModel.PropertyChanged += (_, args) => published.Add(args.PropertyName);
+        var outcome = await f.ViewModel.InspectCallVoiceActivationVoiceEnablementAsync(() => native);
+        outcome.Should().Be(MainViewModel.CallVoiceEnablementInspectionOutcome.Retired);
+        published.Should().NotContain(nameof(MainViewModel.CallVoiceActivationVoiceEnablementStatus))
+            .And.NotContain(nameof(MainViewModel.IsCallVoiceActivationVoiceEnablementOn));
+        store.Values.Should().BeEmpty();
+        f.Audit.Events.Should().BeEmpty();
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(0);
+        f.ViewModel.HasVoiceConsent.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Reopened_call_voice_enablement_surface_cannot_publish_its_old_blocked_inspection()
+    {
+        var f = await CallActivationFixture();
+        var store = BindCallVoiceEnablement(f, enabled: false);
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var token = TestContext.Current.CancellationToken;
+        store.BeforeRead = file =>
+        {
+            if (!string.Equals(file, Configuration.LocalCallVoiceActivationVoiceEnablementPreferencesTests.Store.FileName, StringComparison.Ordinal))
+            { return; }
+            entered.TrySetResult();
+            release.Wait(token);
+        };
+        var published = new List<string?>();
+        f.ViewModel.PropertyChanged += (_, args) => published.Add(args.PropertyName);
+        var inspection = f.ViewModel.InspectCallVoiceActivationVoiceEnablementAsync(static () => true);
+        try
+        {
+            await entered.Task.WaitAsync(token);
+            f.ViewModel.BindCallVoiceActivationNativeLifetime(false);
+            f.ViewModel.BindCallVoiceActivationNativeLifetime(true);
+        }
+        finally { release.Set(); }
+        (await inspection).Should().Be(MainViewModel.CallVoiceEnablementInspectionOutcome.Retired);
+        published.Should().NotContain(nameof(MainViewModel.CallVoiceActivationVoiceEnablementStatus))
+            .And.NotContain(nameof(MainViewModel.IsCallVoiceActivationVoiceEnablementOn));
+        store.Values.Should().BeEmpty();
+        f.Audit.Events.Should().BeEmpty();
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.Voice.StartCalls.Should().Be(0);
+        store.BeforeRead = null;
+        (await f.ViewModel.InspectCallVoiceActivationVoiceEnablementAsync(static () => true))
+            .Should().Be(MainViewModel.CallVoiceEnablementInspectionOutcome.Current);
+        f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("Off");
+    }
+
+    [Fact]
+    public async Task New_call_voice_enablement_inspection_retires_previous_completion_notifications()
+    {
+        var f = await CallActivationFixture();
+        var store = BindCallVoiceEnablement(f, enabled: false);
+        Task<MainViewModel.CallVoiceEnablementInspectionOutcome>? next = null;
+        var started = false;
+        var publishedChoices = 0;
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (string.Equals(args.PropertyName, nameof(MainViewModel.CallVoiceActivationVoiceEnablementStatus), StringComparison.Ordinal) && !started)
+            {
+                started = true;
+                next = f.ViewModel.InspectCallVoiceActivationVoiceEnablementAsync(static () => true);
+            }
+            if (string.Equals(args.PropertyName, nameof(MainViewModel.IsCallVoiceActivationVoiceEnablementOn), StringComparison.Ordinal)) { publishedChoices++; }
+        };
+        await f.ViewModel.InspectCallVoiceActivationVoiceEnablementAsync(static () => true);
+        next.Should().NotBeNull();
+        await next!;
+        publishedChoices.Should().Be(1);
+        store.Values.Should().BeEmpty();
+        f.Audit.Events.Should().BeEmpty();
+        f.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Call_voice_enablement_inspection_io_failure_is_not_retirement_or_a_write()
+    {
+        var f = await CallActivationFixture();
+        var store = BindCallVoiceEnablement(f, enabled: false);
+        store.BeforeRead = _ => throw new IOException("synthetic read failure");
+        await FluentActions.Awaiting(() => f.ViewModel.InspectCallVoiceActivationVoiceEnablementAsync(static () => true))
+            .Should().ThrowAsync<IOException>();
+        f.ViewModel.CallVoiceActivationVoiceEnablementStatus.Should().Contain("not confirmed");
+        store.Values.Should().BeEmpty();
+        f.Audit.Events.Should().BeEmpty();
+        f.CallPreferences.SaveCalls.Should().Be(0);
+        f.Voice.StartCalls.Should().Be(0);
     }
 
     [Theory]
@@ -123,7 +229,11 @@ public sealed partial class MainViewModelTests
         f.CallPreferences.SaveCalls.Should().Be(0);
         f.Voice.StartCalls.Should().Be(0);
         if (failure is "write-failed" or "readback-changed" or "terminal-audit")
-        { f.Audit.Events.Should().Contain(e => e.Outcome == SecurityAuditOutcome.Unknown); }
+        {
+            f.Audit.Events.Should().Contain(e => e.Outcome == SecurityAuditOutcome.Unknown);
+            new LocalCallVoiceActivationVoiceEnablementPreferences(store).Invoking(p => p.Load())
+                .Should().Throw<InvalidDataException>();
+        }
         if (failure is "requested-retired" or "saved-changed")
         { f.Audit.Events.Should().Contain(e => e.Outcome == SecurityAuditOutcome.Failed); }
     }

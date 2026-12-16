@@ -5,7 +5,7 @@ public enum WorkspaceSurfaceTarget
 {
     /// <summary>Reserved navigation input that is not an exact command.</summary>
     Invalid,
-    /// <summary>The bounded All work observer.</summary>
+    /// <summary>Compatibility navigation to the existing Sessions management surface.</summary>
     AllWork,
     /// <summary>The existing selected-session compact projection.</summary>
     CompactConversation,
@@ -20,8 +20,10 @@ public enum WorkspaceSurfaceTarget
     OpenNamedConversation,
     /// <summary>Choose or cancel the exact presented named-conversation page.</summary>
     NamedConversationChoice,
-    /// <summary>Open All work and complete a fresh bounded Needs answer observation.</summary>
+    /// <summary>Retired overview input; show Sessions with truthful current-request guidance.</summary>
     WaitingQuestions,
+    /// <summary>Deliberately open the exact captured current-host question or permission request in another session.</summary>
+    NextPendingRequest,
     /// <summary>Open an exact named observation from the foreground host-presented conversation page.</summary>
     ObservedResult,
     /// <summary>Read a bounded page from the exact selected session conversation.</summary>

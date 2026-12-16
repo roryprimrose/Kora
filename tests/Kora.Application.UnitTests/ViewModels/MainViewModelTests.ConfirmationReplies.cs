@@ -378,11 +378,12 @@ public sealed partial class MainViewModelTests
     [InlineData(true)]
     public async Task AutomaticWakeGrantReplyHandsOverOnlyTheOriginalClosedWakeCapture(bool cancel)
     {
-        var stage = new HandsFreeStage();
+        var stage = new HandsFreeStage { SupportedNames = ["Kora"] };
         HandsFreeVoiceRecognitionService? decorated = null;
         var f = new Fixture(enableSpeechInput: true, enableConversationalReplies: true,
             voiceDecorator: native => decorated = new HandsFreeVoiceRecognitionService(native, stage,
-                NullLogger<HandsFreeVoiceRecognitionService>.Instance));
+                NullLogger<HandsFreeVoiceRecognitionService>.Instance),
+            initialSpeechInput: Kora.Core.Voice.SpeechInputProfileCatalogue.NativeWakeSelection);
         f.ConversationalPreferences.Value = true;
         f.ConversationalConfiguration!.Observe();
         f.VoiceConsent.Consent = true;
@@ -395,7 +396,9 @@ public sealed partial class MainViewModelTests
         await grants.InspectAsync();
         model.BindGrantVoiceTarget(() => grants.State);
         await model.InitializeAsync();
-        var original = await stage.NextAsync();
+        stage.OpenCount.Should().Be(1);
+        model.ListeningStatus.Should().Be("Wake listening - local name detection only");
+        var original = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         f.TextToSpeech.BeforeSpeak = () =>
         {
             original.IsQuiescent.Should().BeTrue();
@@ -404,7 +407,8 @@ public sealed partial class MainViewModelTests
         original.Wake.SetResult(new(original.Binding.Generation, 12, true));
         await original.CaptureStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         original.Result.SetResult(new("grant revocation review", 1, original.Binding.Generation));
-        await Task.WhenAny(stage.NextAsync(), voice.Completion);
+        await Task.WhenAny(stage.NextAsync(), voice.Completion)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         stage.OpenCount.Should().Be(2, model.Transcript);
         grants.Store.Revokes.Should().Be(cancel ? 0 : 1, model.Transcript);
         f.Voice.StartCalls.Should().Be(1);

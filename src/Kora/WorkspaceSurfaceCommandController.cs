@@ -10,8 +10,7 @@ using Kora.Core.Storage;
 namespace Kora;
 
 internal sealed class WorkspaceSurfaceCommandController(
-    MainViewModel main, ISessionWorkspaceAccess access, AllWorkWindowController allWork,
-    SessionsWindowController sessions) : IDisposable
+    MainViewModel main, ISessionWorkspaceAccess access, SessionsWindowController sessions) : IDisposable
 {
     private bool disposed;
     private SettingsWindowController? settings;
@@ -30,13 +29,6 @@ internal sealed class WorkspaceSurfaceCommandController(
     internal void Bind()
     {
         main.WorkspaceSurfaceRequested += OpenTracked;
-        main.PropertyChanged += OnHostChanged;
-    }
-
-    private void OnHostChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-    {
-        if (Dispatcher.UIThread.CheckAccess()) { allWork.RetireWaitingQuestionsIfStale(); }
-        else { Dispatcher.UIThread.Post(allWork.RetireWaitingQuestionsIfStale); }
     }
 
     private Task OpenTracked(WorkspaceSurfaceNavigation navigation) => NavigationOperation = Open(navigation);
@@ -59,6 +51,8 @@ internal sealed class WorkspaceSurfaceCommandController(
             && (navigation.Target != WorkspaceSurfaceTarget.CompactConversation || source());
         var selection = navigation.Target == WorkspaceSurfaceTarget.SelectSession
             ? sessions.CaptureSessionSelection(navigation.SessionPosition, Admitted) : null;
+        var pendingRequest = navigation.Target == WorkspaceSurfaceTarget.NextPendingRequest
+            ? sessions.CapturePendingRequestNavigation(navigation.Origin, Admitted) : null;
         if (!Admitted() || !SourceAdmitted())
         {
             navigation.Outcome = disposed ? WorkspaceSurfaceNavigationOutcome.Unavailable : WorkspaceSurfaceNavigationOutcome.Cancelled;
@@ -80,15 +74,22 @@ internal sealed class WorkspaceSurfaceCommandController(
             }
             switch (navigation.Target)
             {
-                case WorkspaceSurfaceTarget.AllWork: allWork.Open(Admitted); break;
+                case WorkspaceSurfaceTarget.AllWork:
+                    sessions.Open(Admitted);
+                    navigation.Outcome = Admitted() ? WorkspaceSurfaceNavigationOutcome.Completed : WorkspaceSurfaceNavigationOutcome.Cancelled;
+                    activity.Complete(navigation.Outcome == WorkspaceSurfaceNavigationOutcome.Completed
+                        ? HostOperationOutcome.Completed : HostOperationOutcome.Cancelled);
+                    return;
                 case WorkspaceSurfaceTarget.WaitingQuestions:
-                    navigation.Outcome = await allWork.ShowWaitingQuestionsAsync(navigation with { IsAdmitted = Admitted });
-                    activity.Complete(navigation.Outcome switch
-                    {
-                        WorkspaceSurfaceNavigationOutcome.Completed => HostOperationOutcome.Completed,
-                        WorkspaceSurfaceNavigationOutcome.Cancelled => HostOperationOutcome.Cancelled,
-                        _ => HostOperationOutcome.Failed,
-                    });
+                    await sessions.ShowInteractionAsync(true, Admitted);
+                    main.ReportHostInteractionFailure("Waiting requests appear beside your conversation in Sessions. Choose Open next conversation, or ask to open next request. This does not check every saved session.");
+                    navigation.Outcome = WorkspaceSurfaceNavigationOutcome.Unavailable;
+                    activity.Complete(HostOperationOutcome.Failed);
+                    return;
+                case WorkspaceSurfaceTarget.NextPendingRequest:
+                    var opened = await pendingRequest!();
+                    navigation.Outcome = opened ? WorkspaceSurfaceNavigationOutcome.Completed : WorkspaceSurfaceNavigationOutcome.Unavailable;
+                    activity.Complete(opened ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
                     return;
                 case WorkspaceSurfaceTarget.CompactConversation: sessions.OpenCompact(Admitted); break;
                 case WorkspaceSurfaceTarget.Sessions: await sessions.ShowInteractionAsync(true, Admitted); break;
@@ -180,7 +181,5 @@ internal sealed class WorkspaceSurfaceCommandController(
     {
         disposed = true;
         main.WorkspaceSurfaceRequested -= OpenTracked;
-        main.PropertyChanged -= OnHostChanged;
-        allWork.RetireWaitingQuestionsIfStale();
     }
 }

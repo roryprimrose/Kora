@@ -23,6 +23,7 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
     [
         ("open all work", WorkspaceSurfaceTarget.AllWork),
         ("show sessions needing an answer", WorkspaceSurfaceTarget.WaitingQuestions),
+        ("open next request", WorkspaceSurfaceTarget.NextPendingRequest),
         ("open compact conversation", WorkspaceSurfaceTarget.CompactConversation),
         ("open sessions", WorkspaceSurfaceTarget.Sessions),
         ("show sessions", WorkspaceSurfaceTarget.Sessions),
@@ -107,6 +108,7 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
         }
         var normalized = BuiltInCommandRouter.Normalize(text);
         if (!normalized.StartsWith("open all work", StringComparison.Ordinal)
+            && !normalized.StartsWith("open next request", StringComparison.Ordinal)
             && !normalized.StartsWith("open saved conversation", StringComparison.Ordinal)
             && !normalized.StartsWith("open compact", StringComparison.Ordinal)
             && !normalized.StartsWith("open sessions", StringComparison.Ordinal)

@@ -305,33 +305,15 @@ observes metadata; due timer cleanup/hold enforcement is separate storage-test
 evidence. No native due-date, power-loss, copy-disposal, forensic-erasure,
 installed, audio, real OS-transition or human accessibility acceptance is inferred.
 
-### Separate All Work overview automation
+### Retired separate work overview fixture
 
-The [All Work driver](../../eng/Invoke-NativeUxAllWork.ps1) launches the
-separate `--all-work-fixture` mode with twelve additional metadata-only scratch
-sessions. It composes the production `SessionsWindowController`,
-`AllWorkWindowController`, workspace service and private SQLite stores. It does
-not read the normal profile or add another overview implementation.
-
-```powershell
-$allWork = Join-Path $env:TEMP ('kora-native-all-work-' + [guid]::NewGuid().ToString('N'))
-.\eng\Invoke-NativeUxAllWork.ps1 -PreparedDirectory $proof -OutputDirectory $allWork `
-    -DeadlineUtc ([DateTimeOffset]::UtcNow.AddMinutes(15)) -ApproveDesktopAutomation
-```
-
-The five rows verify no automatic collection on open; a nonempty unique page
-bounded to at most ten groups and the complete-output byte limit; exact passive
-selection/details/navigation without authority renewal; disjoint keyset
-continuation without a global all-clear claim; filter retirement of rows and
-continuation; and synthetic privacy closure followed by a fresh empty window.
-The driver uses exact PID/HWND and foreground checks. A bounded retry is allowed
-only for passive UIA provider discovery after rechecking ownership; no button,
-selection, navigation or confirmation action is automatically retried.
-
-This is scratch native mechanics, not installed-native, normal-profile,
-provider/resource coordination, general work execution, human accessibility or
-real privacy-transition acceptance. Preserve failed attempts and require normal
-owned-process exit and exact-child cleanup.
+The separate All Work UI, driver and `--all-work-fixture` mode are removed.
+The parser rejects that flag rather than silently launching another mode.
+Current-session attention navigation and reviewed Stop all work are covered by
+`SessionAttentionTests` and the retained Sessions application-lifecycle tests.
+The independent bounded storage observation contracts remain maintained.
+This replacement test ownership does not claim installed-native or human
+accessibility qualification.
 
 ### Separate silent caption fixture
 

@@ -11,6 +11,20 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task RemovedWorkViewVoiceCommandGivesSessionsGuidanceWithoutSearchSpeechOrFallback()
+    {
+        var f = await ReplyHostAsync();
+        await using var main = f.ViewModel;
+        var spoken = f.TextToSpeech.SpokenText;
+        await f.RaiseActivatedTranscriptAsync("Kora, search all work metadata", 1);
+        main.Transcript.Should().Contain("separate work overview was removed")
+            .And.Contain("expanded Sessions").And.Contain("No other request was dispatched");
+        f.TextToSpeech.SpokenText.Should().Be(spoken);
+        f.HostStore.Records.Should().BeEmpty();
+        f.Audit.Events.Where(item => item.ActionId is "session.metadata.search").Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("search session list", SessionMetadataSearchVoiceCommand.Operation.Search, "Sessions list", "sessions-list", 2)]
     [InlineData("next session list search", SessionMetadataSearchVoiceCommand.Operation.Next, "Session management list", "session-management-list", 0)]

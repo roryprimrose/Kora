@@ -30,7 +30,6 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
     {
         owner.Revoke();
     }
-    internal event EventHandler? AllWorkRequested;
     internal event EventHandler? NewRequestRequested;
     internal event EventHandler? CompactConversationRequested;
     internal event EventHandler? RetainedAttachmentsRequested;
@@ -53,6 +52,7 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
             model.SetStopAndDeleteSurfaceOpen(lifetime.IsPresented);
             model.SetRoutineQuietSurfaceOpen(lifetime.IsPresented);
             model.SetProviderSurfaceOpen(lifetime.IsPresented);
+            model.SetStopAllSurfaceOpen(lifetime.IsPresented);
             if (!lifetime.IsPresented)
             {
                 model.RevokeDispositionReview();
@@ -62,7 +62,6 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         };
         lifetime.ActivationChanged += (_, _) => PresentationChanged?.Invoke(this, EventArgs.Empty);
         SizeChanged += (_, _) => UpdateResponsiveLayout();
-        BindContentSearch(model);
         BindHistoryContext(model);
         BindMixedContext(model);
         BindWorkScrolling();
@@ -134,7 +133,7 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
             await (ConversationCancellationOperation = model.CancelRunningConversationAsync());
         Refresh.Click += async (_, _) => await model.RefreshAsync();
         Next.Click += async (_, _) => await model.NextAsync();
-        AllWork.Click += (_, _) => AllWorkRequested?.Invoke(this, EventArgs.Empty);
+        StopAllSubmittedWork.Click += async (_, _) => await model.StopAllAsync();
         RetainedAttachments.Click += (_, _) => RetainedAttachmentsRequested?.Invoke(this, EventArgs.Empty);
         NewRequest.Click += (_, _) => NewRequestRequested?.Invoke(this, EventArgs.Empty);
         SearchList.Click += async (_, _) => await model.SearchListAsync();
@@ -336,6 +335,7 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         {
             model.SetRoutineQuietSurfaceOpen(false);
             model.SetProviderSurfaceOpen(false);
+            model.SetStopAllSurfaceOpen(false);
         };
         KeyDown += (_, args) =>
         {

@@ -317,7 +317,6 @@ public sealed partial class AdaptiveInteractionTests
         internal NoAdmission Admission { get; } = new();
         internal SessionsWindowController Sessions { get; private set; } = null!;
         private ResponseWindowController? responses;
-        private AllWorkWindowController? all;
         private WorkspaceSurfaceCommandController? commands;
         private DetailWindowController? details;
         internal ResponseWindow? Window { get; private set; }
@@ -358,8 +357,7 @@ public sealed partial class AdaptiveInteractionTests
             };
             Sessions.Bind();
             responses.PrepareDetailsHost = Sessions.PrepareDetailsHost;
-            all = new(Native.Main, Native.Sessions, Native.Access, NullLogger<AllWorkViewModel>.Instance, Sessions);
-            commands = new(Native.Main, Native.Access, all, Sessions);
+            commands = new(Native.Main, Native.Access, Sessions);
             Native.Main.WorkspaceSurfaceRequested += _ => { navigationStarted?.TrySetResult(); return Task.CompletedTask; };
             commands.Bind();
         }
@@ -415,7 +413,6 @@ public sealed partial class AdaptiveInteractionTests
         public void Dispose()
         {
             commands?.Dispose();
-            all?.Dispose();
             Sessions?.Dispose();
             responses?.Dispose();
             details?.Dispose();

@@ -47,7 +47,9 @@ public sealed class AppearanceUiContractTests
                 browser.MatchCount.Should().Be(1);
                 var card = view.GetLogicalDescendants().OfType<Border>().Single(control =>
                     SettingsSearch.GetId(control).Contains("settings.appearance.response-window.response-timeout", StringComparison.Ordinal));
-                var visibility = card.GetLogicalDescendants().OfType<ComboBox>().Single();
+                var visibilityCard = view.GetLogicalDescendants().OfType<Border>().Single(control =>
+                    string.Equals(SettingsSearch.GetId(control), "settings.appearance.response-window.always-show", StringComparison.Ordinal));
+                var visibility = visibilityCard.GetLogicalDescendants().OfType<ComboBox>().Single();
                 var secondsField = card.GetLogicalDescendants().OfType<SettingsSlider>().Single();
                 var seconds = secondsField.FindControl<Slider>("SliderInput")!;
                 visibility.SelectedItem.Should().Be(fixture.Main.SelectedResponseVisibility);
@@ -68,10 +70,9 @@ public sealed class AppearanceUiContractTests
                 Dispatcher.UIThread.RunJobs();
                 seconds.Value.Should().Be(5);
                 fixture.Main.ResponseTimeoutSeconds.Should().Be(5);
-                secondsField.Bounds.Width.Should().Be(((Control)secondsField.Parent!).Bounds.Width);
-                var listOrigin = visibility.TranslatePoint(default, window)!.Value;
+                var secondsCell = ((Grid)secondsField.Parent!).ColumnDefinitions[Grid.GetColumn(secondsField)];
+                secondsField.Bounds.Width.Should().BeGreaterThan(0).And.BeLessThanOrEqualTo(secondsCell.ActualWidth);
                 var secondsOrigin = seconds.TranslatePoint(default, window)!.Value;
-                secondsOrigin.Y.Should().BeGreaterThan(listOrigin.Y + visibility.Bounds.Height);
                 (secondsOrigin.X + seconds.Bounds.Width).Should().BeLessThan(window.ClientSize.Width);
                 AutomationProperties.GetHelpText(seconds).Should().Contain("Seconds");
 
@@ -164,6 +165,7 @@ public sealed class AppearanceUiContractTests
             "Reduced motion",
             "Response window",
             "Response visibility",
+            "Hide responses after",
             "Keep responses on top",
             "Escape hides Kora",
             "Conversation side",
@@ -329,8 +331,8 @@ public sealed class AppearanceUiContractTests
     [InlineData("Application theme", "ResetThemeCommand", "SelectedItem", "ThemeMode")]
     [InlineData("Reading text size", "ResetReaderTextScaleCommand", "Value", "ReaderTextScalePercent")]
     [InlineData("Reduced motion", "ResetReducedMotionCommand", "IsChecked", "IsReducedMotionEnabled")]
-    [InlineData("Response visibility", "ResetResponseVisibilityCommand", "SelectedItem", "SelectedResponseVisibility")]
-    [InlineData("Response visibility", "ResetResponseVisibilityCommand", "Value", "ResponseTimeoutSeconds")]
+    [InlineData("Response visibility", "ResetResponseAlwaysVisibleCommand", "SelectedItem", "SelectedResponseVisibility")]
+    [InlineData("Hide responses after", "ResetResponseTimeoutCommand", "Value", "ResponseTimeoutSeconds")]
     [InlineData("Keep responses on top", "ResetResponseWindowTopmostCommand", "SelectedItem", "SelectedResponseTopmost")]
     [InlineData("Escape hides Kora", "ResetEscapeHidesKoraCommand", "SelectedItem", "SelectedEscapeHides")]
     [InlineData("Conversation side", "ResetConversationSideCommand", "SelectedItem", "SelectedConversationSide")]

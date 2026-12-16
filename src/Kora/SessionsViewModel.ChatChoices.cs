@@ -142,6 +142,9 @@ internal sealed partial class SessionsViewModel
         set { chatDetailContext = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyChatDetail)); }
     }
     public bool CanApplyChatDetail => CanReviewProviders && chatDetailModel is not null && chatDetailReasoning is not null && chatDetailContext is not null;
+    public bool IsChatModelListOpen => !IsChatModelDetailOpen;
+    private bool HostedModelExecutionAvailable => SettingsFeedbackModel is null
+        || SettingsFeedbackModel.CanObserveChatModelExecution && SettingsFeedbackModel.ObserveChatModelExecution().HostedModelsEnabled;
 
     public Task LoadChatModelAsync() => LoadChatModelAsync(ListReloadTrigger.Native);
 
@@ -394,22 +397,11 @@ internal sealed partial class SessionsViewModel
     private async Task ApplyPreparedChatDesiredAsync(SessionProviderOverrides desired)
     {
         if (providerDraft is not { } draft || !CanReviewProviders) { return; }
-        if (SessionProviderProfileConfigurationService.RequiresHostedProcessingReview(draft, desired))
+        var authorizesHostedProcessing = SessionProviderProfileConfigurationService.RequiresHostedProcessingReview(draft, desired);
+        if (authorizesHostedProcessing && !HostedModelExecutionAvailable)
         {
-            if (!HostedModelExecutionAvailable)
-            {
-                chatModelStatus = "Online models are off or couldn't be confirmed. Check Settings > Models, then choose the model again. Nothing was sent.";
-                OnPropertyChanged(nameof(ChatModelStatus));
-                return;
-            }
-            await RunAsync(() =>
-            {
-                providerProposal = providers!.ReviewPick(draft, desired);
-                CloseChatModelDetail();
-                chatModelStatus = "Review this chat's online processing choice before changing the model.";
-                NotifyHostedModelReview();
-                return Task.CompletedTask;
-            });
+            chatModelStatus = "Online models are off or couldn't be confirmed. Check Settings > Models, then choose the model again. Nothing was sent.";
+            OnPropertyChanged(nameof(ChatModelStatus));
             return;
         }
         var applied = false;
@@ -417,9 +409,20 @@ internal sealed partial class SessionsViewModel
         {
             var target = RequireSelected().Authority;
             var epoch = selectionEpoch;
-            await providers!.ApplyNativeAsync(draft, desired,
-                () => !closed && providerSurfaceOpen && access.CanControl && selectionEpoch == epoch && selected?.Authority == target,
-                lifetime.Token);
+            bool Current() => !closed && providerSurfaceOpen && access.CanControl
+                && selectionEpoch == epoch && selected?.Authority == target;
+            if (authorizesHostedProcessing)
+            {
+                var proposal = providers!.ReviewPick(draft, desired);
+                providerProposal = proposal;
+                await providers.Confirm(proposal, RequestOrigin.LocalUi,
+                    () => Current() && ReferenceEquals(providerProposal, proposal) && HostedModelExecutionAvailable,
+                    lifetime.Token);
+            }
+            else
+            {
+                await providers!.ApplyNativeAsync(draft, desired, Current, lifetime.Token);
+            }
             applied = true;
         });
         // The writer consumed the draft; a fresh inspection shows the committed state or the reason it was refused.
@@ -536,7 +539,7 @@ internal sealed partial class SessionsViewModel
 
     private void NotifyChatModelDetail()
     {
-        NotifyHostedModelReview();
+        OnPropertyChanged(nameof(IsChatModelListOpen));
         OnPropertyChanged(nameof(IsChatModelDetailOpen));
         OnPropertyChanged(nameof(ChatModelDetailTitle));
         OnPropertyChanged(nameof(ChatDetailReasonings));

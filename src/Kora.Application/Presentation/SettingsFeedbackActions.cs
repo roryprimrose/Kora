@@ -17,8 +17,9 @@ public sealed class SettingsFeedbackActions
     internal static IReadOnlyList<ResponseAction> CopyValidatedActions(IReadOnlyList<ResponseAction> actions)
     {
         var copy = actions.ToArray();
-        if (copy.Any(action => action is null || action.Kind != ResponseActionKind.OpenSettings))
-        { throw new ArgumentException("Feedback links must be Settings navigation actions.", nameof(actions)); }
+        if (copy.Any(action => action is null || action.Kind != ResponseActionKind.OpenSettings
+            && !(action.Kind == ResponseActionKind.OpenDiagnostics && action.IsDiagnosticNavigation)))
+        { throw new ArgumentException("Feedback links must be host-owned navigation actions.", nameof(actions)); }
         return Array.AsReadOnly(copy);
     }
 

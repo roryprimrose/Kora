@@ -282,6 +282,9 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ResponseActions.Should().ContainSingle().Which.SettingsPath.Should()
             .Be("settings.speech-audio.input.listening-permission");
         f.ViewModel.HasVoiceConsent.Should().BeFalse();
+        f.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        f.ViewModel.IsListening.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(0);
     }
 }

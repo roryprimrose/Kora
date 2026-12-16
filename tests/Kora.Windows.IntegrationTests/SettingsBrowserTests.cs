@@ -1,5 +1,9 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
@@ -13,6 +17,197 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SettingsBrowserTests
 {
     private static readonly string[] ExactQueries = ["test.option", "TEST.OPTION", "Specific setting"];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InlineClearRestoresFilteredSettingsAndKeepsSearchFocusAndSelectedSection(bool keyboard)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            using var browser = PointerBrowser();
+            var window = new Window { Width = 1000, Height = 600, Content = browser };
+            try
+            {
+                browser.Initialize();
+                window.Show();
+                window.UpdateLayout();
+                var search = browser.SearchField;
+                var clear = search.InnerRightContent.Should().BeOfType<Button>().Which;
+                ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Be("Clear settings search");
+                clear.IsVisible.Should().BeTrue();
+                clear.IsEnabled.Should().BeFalse();
+                var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
+                var speech = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Speech & audio");
+
+                search.Focus().Should().BeTrue();
+                window.KeyTextInput("settings.speech-audio.input.microphone");
+                Dispatcher.UIThread.RunJobs();
+                browser.Filter.Should().Be("settings.speech-audio.input.microphone");
+                browser.MatchCount.Should().Be(1);
+                clear.IsEnabled.Should().BeTrue();
+
+                ActivateClear();
+
+                browser.MatchCount.Should().Be(3);
+                browser.SectionTree.SelectedItem.Should().BeSameAs(all);
+                all.Items.Cast<TreeViewItem>().Should().OnlyContain(item => item.IsVisible);
+                browser.IsSettingVisible("settings.appearance.theme.dark").Should().BeTrue();
+
+                browser.SectionTree.SelectedItem = speech;
+                window.KeyTextInput("microphone");
+                Dispatcher.UIThread.RunJobs();
+                browser.MatchCount.Should().Be(1);
+
+                ActivateClear();
+
+                browser.SectionTree.SelectedItem.Should().BeSameAs(speech);
+                browser.MatchCount.Should().Be(2);
+                browser.IsSettingVisible("settings.speech-audio.input.microphone").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.volume").Should().BeTrue();
+                browser.IsSettingVisible("settings.appearance.theme.dark").Should().BeFalse();
+                window.KeyTextInput("volume");
+                Dispatcher.UIThread.RunJobs();
+                browser.Filter.Should().Be("volume");
+                browser.MatchCount.Should().Be(1);
+                clear.IsEnabled.Should().BeTrue();
+
+                void ActivateClear()
+                {
+                    if (keyboard)
+                    {
+                        clear.Focus().Should().BeTrue();
+                        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                    }
+                    else { ClickControl(window, clear); }
+                    Dispatcher.UIThread.RunJobs();
+                    search.Text.Should().BeEmpty();
+                    browser.Filter.Should().BeEmpty();
+                    search.IsFocused.Should().BeTrue();
+                    clear.IsEnabled.Should().BeFalse();
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClickingSectionLabelOrTrailingRowExpandsAndFiltersWithoutChangingLeafSelection(bool trailingRow)
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            using var browser = PointerBrowser();
+            var window = new Window { Width = 1000, Height = 600, Content = browser };
+            try
+            {
+                browser.Initialize();
+                window.Show();
+                window.UpdateLayout();
+                var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
+                var speech = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Speech & audio");
+
+                ClickSection(window, speech, trailingRow);
+
+                speech.IsExpanded.Should().BeTrue();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(speech);
+                browser.MatchCount.Should().Be(2);
+                browser.IsSettingVisible("settings.speech-audio.input.microphone").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.volume").Should().BeTrue();
+                browser.IsSettingVisible("settings.appearance.theme.dark").Should().BeFalse();
+
+                var output = speech.Items.Cast<TreeViewItem>().Single(item => item.Header is "Output");
+                ClickSection(window, output, trailingRow);
+                browser.SectionTree.SelectedItem.Should().BeSameAs(output);
+                browser.MatchCount.Should().Be(1);
+                browser.IsSettingVisible("settings.speech-audio.output.volume").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.input.microphone").Should().BeFalse();
+                output.IsExpanded.Should().BeFalse("a leaf has nothing to expand");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task ClickingAlreadySelectedCollapsedSectionExpandsAndDoubleClickNeverCollapses()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            using var browser = PointerBrowser();
+            var window = new Window { Width = 1000, Height = 600, Content = browser };
+            try
+            {
+                browser.Initialize();
+                window.Show();
+                window.UpdateLayout();
+                var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
+                var speech = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Speech & audio");
+                browser.SectionTree.SelectedItem = speech;
+                speech.IsExpanded.Should().BeFalse();
+                var selectionChanges = 0;
+                browser.SelectionChanged += (_, _) => selectionChanges++;
+                var doubleTaps = 0;
+                browser.SectionTree.AddHandler(InputElement.DoubleTappedEvent, (_, _) => doubleTaps++,
+                    RoutingStrategies.Bubble, handledEventsToo: true);
+                var collapses = 0;
+                speech.Collapsed += (_, args) =>
+                {
+                    if (ReferenceEquals(args.Source, speech)) { collapses++; }
+                };
+
+                ClickSection(window, speech, trailingRow: false);
+                speech.IsExpanded.Should().BeTrue();
+                ClickSection(window, speech, trailingRow: false);
+
+                speech.IsExpanded.Should().BeTrue();
+                doubleTaps.Should().Be(1, "the native pointer sequence must exercise the header double-tap route");
+                collapses.Should().Be(0, "double-clicking must not even briefly collapse the section");
+                selectionChanges.Should().Be(0, "expansion must not depend on a selection change");
+                browser.SectionTree.SelectedItem.Should().BeSameAs(speech);
+                browser.MatchCount.Should().Be(2);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task SectionArrowStillTogglesWithoutRowExpansionOrSelection()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            using var browser = PointerBrowser();
+            var window = new Window { Width = 1000, Height = 600, Content = browser };
+            try
+            {
+                browser.Initialize();
+                window.Show();
+                window.UpdateLayout();
+                var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
+                var speech = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Speech & audio");
+                var arrow = SectionPart(speech, "PART_ExpandCollapseChevron");
+                ClickControl(window, arrow);
+                speech.IsExpanded.Should().BeTrue();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(all);
+                browser.MatchCount.Should().Be(3);
+
+                ClickControl(window, arrow);
+                speech.IsExpanded.Should().BeFalse();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(all);
+                browser.MatchCount.Should().Be(3);
+
+                ClickSection(window, speech, trailingRow: false);
+                speech.IsExpanded.Should().BeTrue();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(speech);
+                ClickControl(window, arrow);
+                speech.IsExpanded.Should().BeFalse();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(speech);
+                browser.MatchCount.Should().Be(2);
+            }
+            finally { window.Close(); }
+        });
+    }
 
     [Fact]
     public async Task LeadingNamespacesSelectTheirTreeNodeAndExcludeIncidentalWordsAndSegmentPrefixes()
@@ -145,6 +340,19 @@ public sealed class SettingsBrowserTests
     }
 
     [Fact]
+    public async Task RowsRejectMultiplePublicIds()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var row = new Border();
+            SettingsSearch.SetId(row, "test.first test.second");
+            using var browser = new SettingsBrowser { Items = { new SettingsPage { Header = "Test", Content = row } } };
+            FluentActions.Invoking(browser.Initialize).Should().Throw<InvalidOperationException>()
+                .WithMessage("*exactly one setting ID*");
+        });
+    }
+
+    [Fact]
     public async Task DuplicateIdsFailExplicitlyIgnoringCase()
     {
         await HeadlessSession.RunAsync(() =>
@@ -213,6 +421,21 @@ public sealed class SettingsBrowserTests
                 top.Should().BeApproximately(bottom, 0.5);
                 top.Should().BeGreaterThan(search.Padding.Top + search.BorderThickness.Top,
                     "the placeholder sits in the middle of the box, not against its top padding");
+
+                var clear = search.InnerRightContent.Should().BeOfType<Button>().Which;
+                var clearPosition = clear.TranslatePoint(default, search)!.Value;
+                clearPosition.X.Should().BeGreaterThan(search.Bounds.Width / 2);
+                (clearPosition.X + clear.Bounds.Width).Should().BeLessThanOrEqualTo(search.Bounds.Width - search.BorderThickness.Right);
+                clearPosition.Y.Should().BeGreaterThanOrEqualTo(search.BorderThickness.Top);
+                (clearPosition.Y + clear.Bounds.Height).Should().BeLessThanOrEqualTo(search.Bounds.Height - search.BorderThickness.Bottom);
+                search.Text = new string('w', 100);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var viewport = search.GetVisualDescendants().OfType<ScrollViewer>()
+                    .Single(viewer => ReferenceEquals(viewer.TemplatedParent, search));
+                var viewportPosition = viewport.TranslatePoint(default, search)!.Value;
+                (viewportPosition.X + viewport.Bounds.Width).Should().BeLessThanOrEqualTo(clearPosition.X,
+                    "long search text scrolls before the inline clear button instead of underneath it");
             }
             finally { window.Close(); }
         });
@@ -239,8 +462,8 @@ public sealed class SettingsBrowserTests
                 foreach (var grid in cards)
                 {
                     grid.RowDefinitions.Should().HaveCount(2, "the title has its own row above the description and controls");
-                    var description = grid.Children.OfType<StackPanel>()
-                        .Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0);
+                    var description = grid.Children.Single(control => Grid.GetRow(control) == 1 && Grid.GetColumn(control) == 0
+                        && control is StackPanel or TextBlock);
                     foreach (var control in grid.Children.Where(child => Grid.GetColumn(child) > 0 && child.IsVisible))
                     {
                         Grid.GetRow(control).Should().Be(1);
@@ -286,7 +509,7 @@ public sealed class SettingsBrowserTests
                 browser.SectionTree.SelectedItem = all;
                 browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue();
                 browser.Filter.Should().Be("speech");
-                browser.Filter = string.Empty;
+                ClickControl(window, browser.SearchField.InnerRightContent.Should().BeOfType<Button>().Which);
                 Dispatcher.UIThread.RunJobs();
                 browser.MatchCount.Should().BeGreaterThan(50);
                 window.FindControl<SettingsPage>("SpeechAudioTab").Should().BeSameAs(name);
@@ -452,5 +675,63 @@ public sealed class SettingsBrowserTests
             }
             finally { window.Close(); }
         });
+    }
+
+    private static SettingsBrowser PointerBrowser()
+    {
+        static Border Setting(string id, string group)
+        {
+            var card = new Border { Child = new TextBlock { Text = group, Classes = { "settings-title" } } };
+            SettingsSearch.SetId(card, id);
+            SettingsSearch.SetGroup(card, group);
+            return card;
+        }
+
+        return new SettingsBrowser
+        {
+            Items =
+            {
+                new SettingsPage
+                {
+                    Header = "Speech & audio",
+                    Content = new StackPanel
+                    {
+                        Children =
+                        {
+                            Setting("settings.speech-audio.input.microphone", "Input"),
+                            Setting("settings.speech-audio.output.volume", "Output"),
+                        },
+                    },
+                },
+                new SettingsPage { Header = "Appearance", Content = Setting("settings.appearance.theme.dark", "Theme") },
+            },
+        };
+    }
+
+    private static Control SectionPart(TreeViewItem item, string name) =>
+        item.GetVisualDescendants().OfType<Control>()
+            .Single(control => string.Equals(control.Name, name, StringComparison.Ordinal) && ReferenceEquals(control.TemplatedParent, item));
+
+    private static void ClickSection(Window window, TreeViewItem item, bool trailingRow)
+    {
+        window.UpdateLayout();
+        if (trailingRow)
+        {
+            var row = SectionPart(item, "PART_LayoutRoot");
+            ClickControl(window, row, new Point(row.Bounds.Width - 3, row.Bounds.Height / 2));
+        }
+        else
+        {
+            var header = SectionPart(item, "PART_HeaderPresenter");
+            ClickControl(window, header.GetVisualDescendants().OfType<TextBlock>().Single());
+        }
+    }
+
+    private static void ClickControl(Window window, Control control, Point? position = null)
+    {
+        window.UpdateLayout();
+        var point = control.TranslatePoint(position ?? new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
     }
 }

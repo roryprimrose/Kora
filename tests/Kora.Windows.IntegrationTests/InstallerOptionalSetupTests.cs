@@ -1,11 +1,16 @@
+using System.Diagnostics;
 using AwesomeAssertions;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Setup;
+using Kora.Testing;
 using Kora.Windows.Audio;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
+[Collection("Host tracing")]
 public sealed class InstallerOptionalSetupTests
 {
     [Fact]
@@ -201,6 +206,119 @@ public sealed class InstallerOptionalSetupTests
         session.Phase.Should().Be(SetupPhase.Failed);
         session.Status.Should().Contain("timed out").And.Contain("Kora remains installed");
         engine.Failures.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SpeechUsesTheFrozenInstallApprovalAfterLongNativeApplyButNeverAfterNativeFailure(bool nativeFailure)
+    {
+        using var listener = Listen();
+        var fixture = new SpeechComponentSetupFixture();
+        var choice = await SpeechChoiceAsync(fixture);
+        choice.Selected = true;
+        var optional = new OptionalComponentSetup(NullLogger<KokoroTextToSpeechProvider>.Instance,
+            new RecordingCopilot(), () => false);
+        await using var session = new InstallerSession(new RecordingEngine(), optional);
+        session.Detected(0, false);
+        fixture.Time.Now = fixture.Time.Now.AddMinutes(6);
+        choice.Approve();
+        session.Start(SetupAction.Install, true, new OptionalComponents { Speech = [choice] });
+        var changeApprovedSelection = () => choice.Selected = false;
+        changeApprovedSelection.Should().Throw<InvalidOperationException>();
+        fixture.Store.Prepares.Should().Be(0);
+        session.Planned(0);
+        fixture.Time.Now = fixture.Time.Now.AddMinutes(6);
+        session.Applied(nativeFailure ? -1 : 0, false);
+        if (!nativeFailure)
+        {
+            session.Phase.Should().Be(SetupPhase.PreparingOptional);
+            await session.PrepareOptionalAsync(TestContext.Current.CancellationToken);
+            fixture.Store.Prepares.Should().Be(1);
+            fixture.RuntimeAdapter.Checks.Should().Be(1);
+            fixture.RuntimeAdapter.Releases.Should().Be(1);
+            session.Phase.Should().Be(SetupPhase.Succeeded);
+            fixture.AuditLog.Requests.Select(request => request.RequestId).Distinct().Should().ContainSingle();
+        }
+        else
+        {
+            fixture.Store.Prepares.Should().Be(0);
+            fixture.AuditLog.Events.Should().BeEmpty();
+            session.Phase.Should().Be(SetupPhase.Failed);
+            session.CanLaunchOnClose.Should().BeFalse();
+        }
+    }
+
+    [Theory]
+    [InlineData("storage")]
+    [InlineData("native")]
+    [InlineData("consumer")]
+    [InlineData("runtime")]
+    [InlineData("unknown")]
+    [InlineData("revoked")]
+    public async Task InstallerApprovalCannotAdoptChangedOrRevokedSpeechStateAndCannotBeReplayed(string change)
+    {
+        using var listener = Listen();
+        var fixture = new SpeechComponentSetupFixture();
+        var choice = await SpeechChoiceAsync(fixture);
+        choice.Selected = true;
+        choice.Approve();
+        switch (change)
+        {
+            case "storage": fixture.Store.State = new(true, true, SpeechComponentOwnership.Managed, "replacement"); break;
+            case "native": fixture.RuntimeAdapter.NativeIdentity = "replacement-native"; break;
+            case "consumer": fixture.RuntimeAdapter.ConsumerRevision++; break;
+            case "runtime": fixture.RuntimeAdapter.ExistingFunctional = SpeechComponentFunctionalEvidence.Verified; break;
+            case "unknown": fixture.Store.InspectionFailure = new IOException("Fixture state became unknown."); break;
+            case "revoked": fixture.Eligible = false; break;
+        }
+        var prepare = () => choice.PrepareAsync(fixture.Progress, TestContext.Current.CancellationToken);
+        await prepare.Should().ThrowAsync<InvalidOperationException>();
+        fixture.Eligible = true;
+        fixture.Store.InspectionFailure = null;
+        await prepare.Should().ThrowAsync<InvalidOperationException>().WithMessage("*unused*");
+        fixture.Store.Prepares.Should().Be(0);
+        fixture.RuntimeAdapter.Checks.Should().Be(0);
+        fixture.AuditLog.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DefaultSelectionIsNotApprovalAndPreCancelledApprovalCannotBeReused()
+    {
+        using var listener = Listen();
+        var fixture = new SpeechComponentSetupFixture();
+        var choice = await SpeechChoiceAsync(fixture);
+        choice.Selected = true;
+        var prepare = () => choice.PrepareAsync(fixture.Progress, TestContext.Current.CancellationToken);
+        await prepare.Should().ThrowAsync<InvalidOperationException>();
+        fixture.Store.Prepares.Should().Be(0);
+        choice.Approve();
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await FluentActions.Awaiting(() => choice.PrepareAsync(fixture.Progress, cancelled.Token))
+            .Should().ThrowAsync<OperationCanceledException>();
+        await prepare.Should().ThrowAsync<InvalidOperationException>();
+        fixture.Store.Prepares.Should().Be(0);
+        fixture.AuditLog.Events.Should().BeEmpty();
+    }
+
+    private static async Task<SpeechComponentInstallChoice> SpeechChoiceAsync(SpeechComponentSetupFixture fixture)
+    {
+        using var request = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        return (await SpeechComponentInstallChoice.InspectAsync(fixture.Service, () => fixture.Eligible,
+            TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+    }
+
+    private static ActivityListener Listen()
+    {
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
     }
 
     private static InstallerSession CreatePending(RecordingEngine engine, RecordingSetup optional, bool restart = false)

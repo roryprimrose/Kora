@@ -1,13 +1,62 @@
 using System.Xml.Linq;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Core.Commands;
 using Kora.Core.Voice;
+using Kora.NativeUxFixture;
 
 namespace Kora.Windows.IntegrationTests;
 
+[Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SpeechTextUiContractTests
 {
+    [Theory]
+    [InlineData(false, "Off")]
+    [InlineData(true, "On")]
+    public async Task Caption_emphasis_selector_renders_readable_choices_and_accessible_current_value(bool enabled, string label)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var fixture = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await fixture.InitializeAsync();
+            await fixture.Main.RefreshSpeechTextCommand.ExecuteAsync();
+            fixture.Main.SelectedCaptionEmphasisChoice = fixture.Main.CaptionEmphasisChoices.Single(
+                choice => choice.CaptionValue == new SpeechCaptionValue.WordEmphasis(enabled));
+            await fixture.Main.SaveCaptionEmphasisCommand.ExecuteAsync();
+            var window = new SettingsWindow(fixture.Main);
+            try
+            {
+                window.Show();
+                window.View.ShowFilter(SpeechTextCommand.WordEmphasisId);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var selector = window.GetVisualDescendants().OfType<ComboBox>().Single(
+                    control => string.Equals(AutomationProperties.GetName(control), "Caption word emphasis", StringComparison.Ordinal));
+                selector.SelectedItem.Should().BeSameAs(fixture.Main.SelectedCaptionEmphasisChoice);
+                selector.SelectionBoxItem!.ToString().Should().Be(label);
+                selector.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text)
+                    .Should().Contain(label).And.NotContain("true").And.NotContain("false");
+                selector.IsDropDownOpen = true;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                for (var index = 0; index < selector.ItemCount; index++)
+                {
+                    var item = selector.ContainerFromIndex(index)!;
+                    ControlAutomationPeer.CreatePeerForElement(item)!.GetName().Should()
+                        .Be(fixture.Main.CaptionEmphasisChoices[index].Label);
+                }
+                selector.IsDropDownOpen = false;
+                fixture.Main.SelectedCaptionEmphasisChoice!.CaptionValue.Should().Be(new SpeechCaptionValue.WordEmphasis(enabled));
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public void Natural_sentence_and_number_word_delay_share_exact_native_choices_and_recognition_vocabulary()
     {
@@ -49,7 +98,8 @@ public sealed class SpeechTextUiContractTests
         foreach (var (selected, apply) in new[]
         {
             ("SelectedSpeechTextChoice", "SaveSpeechTextCommand"),
-            ("SelectedSpeechCaptionChoice", "SaveSpeechCaptionOptionCommand"),
+            ("SelectedCaptionPlacementChoice", "SaveCaptionPlacementCommand"),
+            ("SelectedCaptionEmphasisChoice", "SaveCaptionEmphasisCommand"),
         })
         {
             var selector = settings.Single(node => string.Equals(node.Attribute("SelectedItem")?.Value, "{Binding " + selected + "}", StringComparison.Ordinal));
@@ -57,10 +107,17 @@ public sealed class SpeechTextUiContractTests
             selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
                 .Value.Should().Be("{Binding " + apply + "}");
         }
-        foreach (var command in new[] { "RefreshSpeechTextCommand", "ResetSpeechTextCommand", "ResetSpeechCaptionOptionCommand" })
+        foreach (var command in new[] { "RefreshSpeechTextCommand", "ResetSpeechTextCommand" })
         {
             settings.Single(node => string.Equals(node.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
                 .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeSpeechText}");
         }
+        foreach (var command in new[] { "ResetCaptionPlacementCommand", "ResetCaptionDelayCommand", "ResetCaptionEmphasisCommand" })
+        {
+            settings.Single(node => string.Equals(node.Attribute("ResetCommand")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
+                .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeSpeechText}");
+        }
+        settings.Single(node => string.Equals(node.Attribute("Value")?.Value, "{Binding CaptionRowDelaySeconds}", StringComparison.Ordinal))
+            .Attribute("ApplyCommand")!.Value.Should().Be("{Binding SaveCaptionDelayCommand}");
     }
 }

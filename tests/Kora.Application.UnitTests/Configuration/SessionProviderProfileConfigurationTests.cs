@@ -91,7 +91,7 @@ public sealed partial class SessionProviderProfileConfigurationTests
     [InlineData("revoked")]
     [InlineData("no-model")]
     [InlineData("unsupported-option")]
-    public async Task Hosted_processing_review_names_the_exact_model_and_requires_live_processing_and_option_authority(string boundary)
+    public async Task Hosted_processing_proposal_requires_exact_model_and_live_processing_and_option_authority(string boundary)
     {
         await using var f = new Fixture(current: true);
         f.Modes.Mode = Kora.Core.Dependencies.ModelProviderMode.LocalOnly;
@@ -109,13 +109,9 @@ public sealed partial class SessionProviderProfileConfigurationTests
         else
         {
             var proposal = f.Service.ReviewPick(draft, desired);
-            var text = Kora.Application.Presentation.ModelSelectionText.HostedModelReview(proposal);
-            text.Should().Contain("GitHub Copilot").And.Contain("Advertised fake model")
-                .And.Contain("Provider-managed reasoning").And.Contain("Provider-managed context")
-                .And.Contain("messages previously processed only on this device")
-                .And.Contain("Local-model answers and protected sources stay excluded")
-                .And.Contain("leaves your app defaults unchanged")
-                .And.NotContain("exact-model");
+            proposal.AuthorizesHostedProcessing.Should().BeTrue();
+            proposal.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.AllowEligibleHistory);
+            proposal.ResultingEffective.Should().Be(desired.ResolveDesired(draft.App));
         }
         f.Store.Tasks.Should().BeEmpty();
         f.Snapshot.Revision.Should().Be(0);
@@ -123,13 +119,9 @@ public sealed partial class SessionProviderProfileConfigurationTests
     }
 
     [Fact]
-    public async Task AServiceOnlyProposalCannotBePresentedAsAConfirmedOnlineModel()
+    public async Task AppDefaultsCacheDoesNotInventConfigurationBeforeRefresh()
     {
         await using var f = new Fixture();
-        var draft = await f.Inspect();
-        var proposal = f.Service.SelectService(draft, ProviderService.Copilot);
-        var present = () => Kora.Application.Presentation.ModelSelectionText.HostedModelReview(proposal);
-        present.Should().Throw<InvalidOperationException>();
         f.Service.CachedAppDefaults.Should().BeNull();
         await f.Profiles.Refresh();
         f.Service.CachedAppDefaults.Should().Be(f.Profiles.Service.Get().Desired);

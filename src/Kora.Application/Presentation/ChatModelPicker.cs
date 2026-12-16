@@ -45,7 +45,7 @@ internal static class ChatModelPicker
         var groups = new List<ChatModelGroup>();
         foreach (var service in Order)
         {
-            var title = SettingsText.Service(service) + (service == ProviderService.Local ? " · On this device" : " · Online");
+            var title = SettingsText.Service(service) + (service == ProviderService.Local ? string.Empty : " · Online");
             var state = ProviderProfileRules.Explain(service, null, draft.Observation, draft.ObservedAt);
             var listable = state == ProviderSelectionAvailability.NoSavedChoice;
             var blocked = draft.OnDeviceOnly && !draft.CanAuthorizeHostedProcessing && SessionProviderProfileConfigurationService.IsHosted(service)
@@ -186,7 +186,8 @@ internal static class ChatModelPicker
         var available = appState == ProviderSelectionAvailability.Available;
         var label = available
             ? "App default · " + draft.Observation.For(service).Models.Single(model => model.Id == appTuple!.Model).Label
-            : "App default · unavailable: " + ModelSelectionText.Reason(service, appState);
+            : "App default · unavailable: " + (appState == ProviderSelectionAvailability.NoSavedChoice
+                ? "no default model is saved" : ModelSelectionText.Reason(service, appState));
         var current = draft.Availability == ProviderSelectionAvailability.Available && draft.Saved.Desired.Binding is null
             && draft.EffectiveService == service;
         return new(service, null, label, null, string.Empty, current, available);

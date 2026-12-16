@@ -4,4 +4,5 @@ public enum ResponseActionKind
 {
     OpenVoiceSettings,
     OpenSettings,
+    OpenDiagnostics,
 }

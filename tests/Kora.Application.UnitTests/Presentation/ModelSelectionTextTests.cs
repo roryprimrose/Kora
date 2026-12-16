@@ -160,9 +160,9 @@ public sealed class ModelSelectionTextTests
     {
         ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Claude, ProviderSelectionAvailability.SignInRequired).Should().Be(
             "Claude isn't available because you need to sign in to Claude. Sign in under Settings, Providers, Accounts. "
-            + "This session also uses on-device models only. Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.");
+            + "This session also uses on-device models only. Choose an online model in this chat's model picker. Independent host restrictions still apply.");
         ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Copilot, ProviderSelectionAvailability.NoSavedChoice).Should().Be(
-            "GitHub Copilot can't be used in this session because it uses on-device models only. Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.");
+            "GitHub Copilot can't be used in this session because it uses on-device models only. Choose an online model in this chat's model picker. Independent host restrictions still apply.");
     }
 
     [Theory]

@@ -1,5 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -14,260 +17,256 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ContentSearchCompletesCrossConversationSelectionAtExactOlderMessageWithNativeFocusAndOriginalActions(bool done)
-    {
-        await HeadlessSession.RunAsync(async () =>
+    [Fact]
+    public Task ContentSearchDisplaysRetryRetiredOriginalFieldsAndCommandAnchorWithoutAddingActiveContext() =>
+        HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            var originalSession = f.Request.SessionId;
-            var original = new List<ConversationMessage>();
-            for (var index = 0; index < 27; index++)
-            {
-                original.Add((await WindowsSqliteConversationTests.Submit(f, originalSession,
-                    "needle original " + index)).Message);
-            }
-            var firstAnswer = await RetainSearchAnswer(f, "needle first retained answer");
-            await WindowsSqliteConversationTests.Submit(f, originalSession, "unrelated latest message");
-            f.Request = InteractionStorageFixture.NewRequest();
-            await f.AdmitAsync(newSession: true);
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            var secondAnswer = await RetainSearchAnswer(f, "needle second retained answer");
-            var secondSession = f.Request.SessionId;
-            var playback = new NativeAnswerPlayback();
-            var opened = new List<Kora.Core.Presentation.AdmittedDetailContent>();
-            await using var composed = new Composition(f, async (content, live, resolve, token) =>
-            {
-                live().Should().BeTrue();
-                (await resolve(token)).IsSameSnapshot(content).Should().BeTrue();
-                opened.Add(content);
-                return "exact original detail";
-            }, answerPlayback: playback);
-            await composed.Workspace.RenameAsync(originalSession, new(1), 1, new("Same name"), RequestOrigin.LocalUi, f.Token);
-            await composed.Workspace.RenameAsync(secondSession, new(1), 1, new("Same name"), RequestOrigin.LocalUi, f.Token);
-            if (done)
-            { await composed.Workspace.ChangeLifecycleAsync(originalSession, new(1), false, RequestOrigin.LocalUi, f.Token); }
+            var adapter = new NativeRetryAdapter { TimeoutSecond = false };
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, adapter: adapter, contentSearchTime: clock);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.ComposerBody = "prefix original";
+            await model.SubmitConversationAsync();
+            model.ComposerBody = "needle unique retired prompt";
+            await model.SubmitConversationAsync();
+            await model.ReadConversationAsync();
+            var prefix = model.ConversationMessages.Single(message => message.Sequence == 1);
+            var original = model.ConversationMessages.Single(message => message.Sequence == 2);
+            original.AssistantResponse!.Body.Should().Contain("needle");
+            var target = model.SelectedSessionRecord!;
+            var command = await RetainContentCommand(composed.Workspace, target, "show needle",
+                "needle status", "needle reply", f.Token);
+            command.AfterMessageSequence.Should().Be(original.Sequence);
+            await model.ReviewNativeRetryAsync(prefix, static () => true);
+            model.HasNativeRetryReview.Should().BeTrue(model.ConversationStatus);
+            await model.ConfirmNativeRetryAsync();
+            await model.ReadConversationAsync();
+            adapter.Calls.Should().Be(3);
+            model.ConversationMessages.Should().ContainSingle().Which.Sequence.Should().Be(3);
+            var activeBefore = await composed.Conversation.ReadActivePathAsync(target, static () => true, f.Token);
+            activeBefore.Should().NotBeNull();
+            activeBefore!.Active.Should().NotContain(reference => reference.Request == original.Request);
+            model.ComposerBody = "independent unsent";
+            var audit = WindowsSqliteConversationTests.AuditText(f);
+            var retention = await f.Store.ReadRetentionAsync(target.Authority.SessionId, f.Token);
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1200, Height = 900 };
             window.Show();
             try
             {
-                await model.RefreshAsync();
-                await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == secondSession));
-                model.ComposerBody = "independent second-topic input";
-                var retained = await f.Store.ReadRetentionAsync(originalSession, f.Token);
-                var secondRetained = await f.Store.ReadRetentionAsync(secondSession, f.Token);
-                var audit = WindowsSqliteConversationTests.AuditText(f);
-                var history = (await f.Store.ReadHistoryAsync(originalSession, null, 50, f.Token)).Records;
-                window.FindControl<Expander>("ContentSearchPanel")!.IsExpanded = true;
-                var query = window.FindControl<TextBox>("ContentQuery")!;
-                query.Text = "needle";
-                model.ContentMatches.Should().BeEmpty("typing never reads");
-                query.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-                await window.ConversationOperation;
-                var matches = new List<SessionsViewModel.ContentMatch>(model.ContentMatches);
-                while (model.CanNextContentSearch)
+                await RunContentSearch(model, clock, "needle");
+                model.Sessions.Should().ContainSingle().Which.Authority.Should().Be(target.Authority);
+                view.FindControl<ListBox>("SessionList")!.SelectedItem = model.Sessions.Single();
+                await view.Operation;
+                for (var ordinal = 0; ordinal < 5; ordinal++)
                 {
-                    Click(window, "NextContentSearch");
-                    await window.ConversationOperation;
-                    matches.AddRange(model.ContentMatches);
+                    var occurrence = model.SelectedContentOccurrence!;
+                    occurrence.Text.Substring(occurrence.Span.Start, occurrence.Span.Length).Should().Be("needle");
+                    model.ContentMatchPosition.Should().Be($"Match {ordinal + 1} of 5");
+                    model.DisplayedConversationMessages.Should().Equal(original);
+                    view.FindControl<ItemsControl>("ConversationMessageItems")!.ItemsSource!
+                        .Cast<ConversationMessage>().Should().Equal(original);
+                    model.ConversationMessages.Should().BeEmpty("the active-path/context projection must still reject this superseded row");
+                    model.CanOpenHistoryContext.Should().BeFalse();
+                    var highlighted = view.GetVisualDescendants().OfType<ContentSearchText>()
+                        .Single(text => ReferenceEquals(text.CurrentMatch, occurrence));
+                    highlighted.IsFocused.Should().BeTrue();
+                    string.Concat(highlighted.Inlines!.OfType<Run>().Select(run => run.Text)).Should().Be(occurrence.Text);
+                    if (ordinal < 2) { occurrence.Message.Should().Be(original); }
+                    else
+                    {
+                        occurrence.Command.Should().Be(command);
+                        model.LeadingKoraEntries.Should().BeEmpty("the retained command must be anchored only after its original row");
+                        view.GetVisualDescendants().OfType<ContentSearchText>()
+                            .Count(text => ReferenceEquals(text.CurrentMatch, occurrence)).Should().Be(1);
+                    }
+                    if (ordinal < 4) { await ClickContent(view, "NextContentMatch"); }
                 }
-                matches.Should().HaveCount(29);
-                matches.Select(match => match.Target.Authority.SessionId).Distinct().Should().HaveCount(2);
-                matches.Should().Contain(match => match.Message == firstAnswer && match.Assistant);
-                matches.Should().Contain(match => match.Message == secondAnswer && match.Assistant);
-                matches.Should().NotContain(match => match.Text.Contains("latest", StringComparison.Ordinal));
-                model.SelectedSessionRecord!.Authority.SessionId.Should().Be(secondSession, "search alone never navigates");
-                model.ComposerBody.Should().Be("independent second-topic input");
-                playback.Calls.Should().Be(0);
-                model.ContentQuery = "needle";
-                await model.SearchContentAsync();
-                while (!model.ContentMatches.Any(match => match.Message == original[26]) && model.CanNextContentSearch)
-                { await model.SearchContentAsync(next: true); }
-                var exact = model.ContentMatches.Single(match => match.Message == original[26]);
-                var results = window.FindControl<ListBox>("ContentMatches")!;
-                results.SelectedItem = exact;
-                results.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-                await window.ConversationOperation;
-                model.SelectedSessionRecord!.Authority.SessionId.Should().Be(originalSession);
-                model.SelectedSessionRecord.Authority.IsActive.Should().Be(!done, "locating retained content does not resume a Done conversation");
-                model.ConversationMessages.Should().Equal(original[26]);
-                model.SelectedAnswerRecord.Should().Be(original[26]);
-                model.ShowsConversationStatus.Should().BeFalse("opening a search match is routine");
-                var messages = window.FindControl<ListBox>("AnswerSourceRecords")!;
-                var focused = messages.ContainerFromItem(model.SelectedAnswerRecord) as ListBoxItem;
-                focused.Should().NotBeNull();
-                focused!.GetVisualDescendants().OfType<TextBlock>().Single(text => string.Equals(text.Name, "OriginalMessageText", StringComparison.Ordinal))
-                    .IsFocused.Should().BeTrue("opening must locate and focus the actual retained text, not merely its session");
-                await model.OpenConversationDetailAsync(model.ConversationMessages.Single());
-                opened.Single().ConversationMessage.Should().Be(original[26]);
-                opened.Single().Source.Should().Be(original[26].Body);
-                model.ContentQuery = "needle second retained";
-                await model.SearchContentAsync();
-                while (!model.ContentMatches.Any(match => match.Message == secondAnswer) && model.CanNextContentSearch)
-                { await model.SearchContentAsync(next: true); }
-                results.SelectedItem = model.ContentMatches.Single(match => match.Message == secondAnswer);
-                Click(window, "OpenContentMatch");
-                await window.ConversationOperation;
-                model.SelectedSessionRecord!.Authority.SessionId.Should().Be(secondSession);
-                model.SelectedAnswerRecord.Should().Be(secondAnswer);
-                ((ListBoxItem)messages.ContainerFromItem(model.SelectedAnswerRecord)!).GetVisualDescendants()
-                    .OfType<TextBlock>().Single(text => string.Equals(text.Name, "RetainedAssistantText", StringComparison.Ordinal)).IsFocused.Should().BeTrue();
-                model.ComposerBody.Should().Be("independent second-topic input");
-                playback.Calls.Should().Be(0, "locating an answer never starts speech");
-                await model.ReadSelectedAnswerAsync();
-                playback.Body.Should().Be(secondAnswer.AssistantResponse!.Body);
-                playback.Request!.SessionId.Should().Be(secondSession);
-                (await f.Store.ReadRetentionAsync(originalSession, f.Token)).Should().Be(retained);
-                (await f.Store.ReadRetentionAsync(secondSession, f.Token)).Should().Be(secondRetained);
-                (await f.Store.ReadHistoryAsync(originalSession, null, 50, f.Token)).Records.Should().Equal(history);
+                var activeAfter = await composed.Conversation.ReadActivePathAsync(target, static () => true, f.Token);
+                activeAfter!.Head.Should().Be(activeBefore.Head);
+                activeAfter.Active.Should().Equal(activeBefore.Active);
+                adapter.Inputs[^1].Should().NotContain("needle").And.NotContain("unique retired prompt");
+                adapter.Calls.Should().Be(3, "search navigation must not execute the model again");
+                model.ComposerBody.Should().Be("independent unsent");
+                model.ClearContentSearch();
+                model.DisplayedConversationMessages.Should().BeEmpty("retiring the located search source removes the display-only exemption");
+                view.FindControl<ItemsControl>("ConversationMessageItems")!.ItemsSource!
+                    .Cast<ConversationMessage>().Should().BeEmpty();
+                model.SelectedContentOccurrence.Should().BeNull();
+                await model.ReadConversationAsync();
+                model.DisplayedConversationMessages.Should().ContainSingle().Which.Sequence.Should().Be(3);
+                view.FindControl<ItemsControl>("ConversationMessageItems")!.ItemsSource!
+                    .Cast<ConversationMessage>().Should().ContainSingle().Which.Sequence.Should().Be(3,
+                        "ordinary reads must notify the separate display projection");
+                model.ConversationMessages.Should().Equal(model.DisplayedConversationMessages);
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
-                f.Count("conversation_messages").Should().Be(30);
-                f.Count("host_questions").Should().Be(0);
-                f.Count("scoped_grants").Should().Be(0);
-                composed.Audit.Events.Should().BeEmpty("search, navigation and reading grant no model/network authority");
+                (await f.Store.ReadRetentionAsync(target.Authority.SessionId, f.Token)).Should().Be(retention);
             }
-            finally { window.ClosePrivate(); }
-            model.ContentMatches.Should().BeEmpty();
-            model.ContentQuery.Should().BeEmpty();
+            finally { model.Close(); await model.JoinStoreWorkAsync(); window.Close(); }
         });
-    }
 
     [Fact]
-    public async Task ContentSearchContinuesAfterEmptyBoundedPagesAndRefusesForgedOrClearedMatches()
-    {
-        await HeadlessSession.RunAsync(async () =>
+    public Task ContentSearchAutomaticallyTraversesEveryMetadataPageAndFindsCommandOnlyDoneSession() =>
+        HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            await using var composed = new Composition(f);
-            var sessions = new List<SessionWorkspaceEntry>();
-            for (var index = 0; index < 4; index++)
-            { sessions.Add(await composed.Workspace.CreateAsync(new("Same name"), RequestOrigin.LocalUi, f.Token)); }
-            var last = sessions.MaxBy(row => row.Authority.SessionId.Value.ToString("D"), StringComparer.Ordinal)!;
-            var request = WindowsSqliteConversationTests.Fresh(last.Authority.SessionId);
-            ConversationMessage message;
-            using (var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
+            var rows = new List<SessionWorkspaceEntry>();
+            for (var index = 0; index < 51; index++)
+            { rows.Add(await composed.Workspace.CreateAsync(new("Same name"), RequestOrigin.LocalUi, f.Token)); }
+            var last = rows.MaxBy(row => row.Authority.SessionId.Value.ToString("D"), StringComparer.Ordinal)!;
+            using (var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Application, HostOperation.Request))
             {
-                await f.Store.RetainConversationMessageAsync(request, last.Authority.Generation, last.Metadata!.Revision.Value,
-                    "needle last conversation", static () => true, f.Token);
-                message = (await f.Store.CompleteConversationSubmissionAsync(request, Kora.Core.Dependencies.ModelTurnOutcome.Unavailable,
-                    Kora.Core.Dependencies.ModelTurnReason.UnregisteredModel, static () => true, f.Token)).Message;
+                (await composed.Workspace.SearchListAsync(SessionListSearchKind.Browse, SessionListFilter.All,
+                    string.Empty, null, 50, f.Token)).Records.Should().NotContain(last);
+                root.Complete(HostOperationOutcome.Completed);
             }
+            var entry = await RetainContentCommand(composed.Workspace, last, "show needle", "needle status", "needle reply", f.Token);
+            var authority = await composed.Workspace.ChangeLifecycleAsync(last.Authority.SessionId,
+                last.Authority.Generation, false, RequestOrigin.LocalUi, f.Token);
             var model = composed.Model;
-            model.ContentQuery = "needle";
-            await model.SearchContentAsync();
-            model.ContentMatches.Should().BeEmpty();
-            model.CanNextContentSearch.Should().BeTrue("an empty bounded scan is not end-of-history");
-            while (model.ContentMatches.Count == 0 && model.CanNextContentSearch)
-            { await model.SearchContentAsync(next: true); }
-            var match = model.ContentMatches.Single();
-            match.Message.Should().Be(message);
-            await model.OpenContentMatchAsync(match with { HeadRevision = match.HeadRevision });
-            model.SelectedSessionRecord.Should().BeNull("equal caller-created rows are not native selections");
-            model.ContentSearchStatus.Should().Contain("no longer in the results");
+            await model.RefreshAsync();
+            model.SessionFilter = SessionListFilter.Active;
+            model.Sessions.Should().NotContain(row => row.Authority.SessionId == last.Authority.SessionId);
+            var audit = WindowsSqliteConversationTests.AuditText(f);
+            var retention = await f.Store.ReadRetentionAsync(last.Authority.SessionId, f.Token);
+            await RunContentSearch(model, clock, "needle");
+            model.Sessions.Should().ContainSingle().Which.Authority.Should().Be(authority);
+            model.SelectedSessionRecord.Should().BeNull("typing never selects or creates a conversation");
+            var result = model.Sessions.Single();
+            await model.OpenContentSessionAsync(result);
+            model.SelectedSessionRecord!.Authority.Should().Be(authority);
+            model.SelectedContentOccurrence!.Command.Should().Be(entry);
+            model.ConversationMessages.Should().BeEmpty("a command-only session has no fabricated USER anchor");
+            model.KoraEntries.Should().Equal(entry);
+            model.ContentMatchPosition.Should().Be("Match 1 of 3");
+            model.CanPreviousContentMatch.Should().BeFalse();
+            await model.MoveContentMatchAsync(previous: false);
+            await model.MoveContentMatchAsync(previous: false);
+            model.ContentMatchPosition.Should().Be("Match 3 of 3");
+            model.CanNextContentMatch.Should().BeFalse();
             model.ClearContentSearch();
-            await model.OpenContentMatchAsync(match);
-            model.SelectedSessionRecord.Should().BeNull();
-            model.ContentMatches.Should().BeEmpty();
-            model.ContentQuery.Should().BeEmpty();
-            model.CanNextContentSearch.Should().BeFalse();
+            model.KoraEntries.Should().Equal(new[] { entry }, "clearing a highlight keeps the exact already displayed command");
+            model.SessionFilter.Should().Be(SessionListFilter.Active);
+            model.SelectedSessionRecord!.Authority.Should().Be(authority);
+            model.AutomaticSelectionSource.Should().BeNull("clearing must not auto-open another session");
+            (await f.Store.ReadRetentionAsync(last.Authority.SessionId, f.Token)).Should().Be(retention);
+            WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
+            composed.Audit.Events.Should().BeEmpty();
         });
-    }
 
-    [Theory]
-    [InlineData("rename")]
-    [InlineData("lifecycle")]
-    [InlineData("private")]
-    [InlineData("control")]
-    [InlineData("delete")]
-    [InlineData("retention")]
-    [InlineData("replace")]
-    public async Task ContentSearchStaleSourcesNeverOpenReplacementOrLatestMessage(string change)
-    {
-        await HeadlessSession.RunAsync(async () =>
+    [Fact]
+    public Task ContentSearchNativeSelectionHighlightsOriginalFieldsAndPreservesIndependentComposers() =>
+        HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            var message = await RetainSearchAnswer(f, "needle old answer");
-            await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "unrelated current last message");
-            await using var composed = new Composition(f);
+            var user = (await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "needle needle original")).Message;
+            const string answerText = "Brief response:\nneedle\n\nDetailed response:\n**needle**";
+            var answer = await RetainSearchAnswer(f, answerText);
+            var clock = new ContentSearchClock();
+            var playback = new NativeAnswerPlayback();
+            await using var composed = new Composition(f, contentSearchTime: clock, answerPlayback: playback);
+            SessionWorkspaceEntry first;
+            using (var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Application, HostOperation.Request))
+            {
+                first = (await composed.Workspace.SearchListAsync(SessionListSearchKind.ExactId, SessionListFilter.All,
+                    f.Request.SessionId.Value.ToString("D"), null, 1, f.Token)).Records.Single();
+                root.Complete(HostOperationOutcome.Completed);
+            }
+            var command = await RetainContentCommand(composed.Workspace, first, "show needle", "needle status", "needle needle", f.Token);
+            var second = await composed.Workspace.CreateAsync(new("Same name"), RequestOrigin.LocalUi, f.Token);
+            await WindowsSqliteConversationTests.Submit(f, second.Authority.SessionId, "needle second");
             var model = composed.Model;
-            model.ContentQuery = "needle";
-            await model.SearchContentAsync();
-            var match = model.ContentMatches.Single();
-            switch (change)
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == second.Authority.SessionId));
+            model.ComposerBody = "second unsent";
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1200, Height = 900 };
+            window.Show();
+            try
             {
-                case "rename":
-                    await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new("Renamed conversation"),
-                        RequestOrigin.LocalUi, f.Token);
-                    model.ContentMatches.Should().BeEmpty();
-                    break;
-                case "lifecycle":
-                    await composed.Workspace.ChangeLifecycleAsync(f.Request.SessionId, new(1), false, RequestOrigin.LocalUi, f.Token);
-                    model.ContentMatches.Should().BeEmpty();
-                    break;
-                case "private": composed.Access.CanInspect = false; break;
-                case "control": composed.Access.ControlRevision++; break;
-                case "delete":
-                    var preview = await f.Store.PreviewDispositionAsync(f.Request.SessionId, new(1), 1, f.Token);
-                    var control = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
-                    using (var root = HostActivity.BeginRoot(control, HostActivityLayer.Application, HostOperation.Request))
-                    {
-                        await f.Store.RecordControlIntentAsync(control, f.Token);
-                        await f.Store.DisposeSessionAsync(control, preview, static () => true, f.Token);
-                    }
-                    break;
-                case "retention":
-                    var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
-                    f.Time.Now = retention.DeleteDue;
-                    using (var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
-                        HostActivityLayer.Application, HostOperation.Retention))
-                    {
-                        var batch = await f.Store.ApplyRetentionAsync(static () => true,
-                            static (_, _) => ValueTask.CompletedTask, f.Token);
-                        batch.Deleted.Should().Be(1);
-                    }
-                    break;
-                case "replace":
-                    f.Mutate("UPDATE conversation_messages SET payload=json_set(payload,'$.AssistantResponse.Body','replacement') WHERE sequence=1;");
-                    break;
+                var audit = WindowsSqliteConversationTests.AuditText(f);
+                await RunContentSearch(model, clock, "needle");
+                model.SelectedSessionRecord!.Authority.SessionId.Should().Be(second.Authority.SessionId);
+                model.ComposerBody.Should().Be("second unsent");
+                view.FindControl<ListBox>("SessionList")!.SelectedItem =
+                    model.Sessions.Single(row => row.Authority.SessionId == first.Authority.SessionId);
+                await view.Operation;
+                model.SelectedContentOccurrence!.Message.Should().Be(user);
+                model.ContentMatchPosition.Should().Be("Match 1 of 8");
+                model.ComposerBody = "first unsent";
+                await ClickContent(view, "NextContentMatch");
+                await ClickContent(view, "NextContentMatch");
+                model.SelectedContentOccurrence!.Message.Should().Be(answer);
+                var highlighted = view.GetVisualDescendants().OfType<ContentSearchText>().Single(text =>
+                    ReferenceEquals(text.CurrentMatch, model.SelectedContentOccurrence));
+                string.Concat(highlighted.Inlines!.OfType<Run>().Select(run => run.Text)).Should().Be(answerText);
+                highlighted.IsFocused.Should().BeTrue();
+                highlighted.Inlines!.OfType<Run>().Single(run => run.Background is not null).Text.Should().Be("needle");
+                await ClickContent(view, "NextContentMatch");
+                await ClickContent(view, "NextContentMatch");
+                model.SelectedContentOccurrence!.Command.Should().Be(command);
+                model.SelectedContentOccurrence.Field.Should().Be(SessionsViewModel.ContentField.Command);
+                while (model.CanNextContentMatch) { await ClickContent(view, "NextContentMatch"); }
+                model.ContentMatchPosition.Should().Be("Match 8 of 8");
+                await ClickContent(view, "PreviousContentMatch");
+                model.ContentMatchPosition.Should().Be("Match 7 of 8");
+                view.FindControl<ListBox>("SessionList")!.SelectedItem =
+                    model.Sessions.Single(row => row.Authority.SessionId == second.Authority.SessionId);
+                await view.Operation;
+                model.ComposerBody.Should().Be("second unsent");
+                view.FindControl<ListBox>("SessionList")!.SelectedItem =
+                    model.Sessions.Single(row => row.Authority.SessionId == first.Authority.SessionId);
+                await view.Operation;
+                model.ComposerBody.Should().Be("first unsent");
+                playback.Calls.Should().Be(0);
+                WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
+                composed.Audit.Events.Should().BeEmpty();
             }
-            await model.OpenContentMatchAsync(match);
-            model.ConversationMessages.Should().BeEmpty();
-            model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentSearchStatus.Should().NotBeEmpty("a failed match opening stays visible");
-            model.ContentMatches.Should().BeEmpty();
-            if (change is "rename")
-            {
-                model.ContentQuery = "needle";
-                await model.SearchContentAsync();
-                var fresh = model.ContentMatches.Single();
-                fresh.Label.Should().StartWith("Renamed conversation");
-                await model.OpenContentMatchAsync(fresh);
-                model.ConversationMessages.Should().Equal(message);
-                await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 2, new("Changed again"),
-                    RequestOrigin.LocalUi, f.Token);
-                model.ConversationMessages.Should().BeEmpty("a located message is retired when its owning source changes");
-                model.SelectedAnswerRecord.Should().BeNull();
-            }
+            finally { model.Close(); await model.JoinStoreWorkAsync(); window.Close(); }
+            model.ContentQuery.Should().BeEmpty();
+            model.SelectedContentOccurrence.Should().BeNull();
         });
-    }
+
+    [Fact]
+    public Task ContentSearchDoesNotStopAfterTwentyFiveMatchingMessages() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            for (var index = 0; index < 27; index++)
+            { await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "needle original " + index); }
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
+            await RunContentSearch(composed.Model, clock, "needle");
+            await composed.Model.OpenContentSessionAsync(composed.Model.Sessions.Single());
+            composed.Model.ContentMatchPosition.Should().Be("Match 1 of 27");
+            for (var index = 1; index < 27; index++) { await composed.Model.MoveContentMatchAsync(previous: false); }
+            composed.Model.SelectedContentOccurrence!.Message!.Sequence.Should().Be(27);
+            composed.Model.CanNextContentMatch.Should().BeFalse();
+        });
 
     [Theory]
-    [InlineData("clear")]
     [InlineData("edit")]
+    [InlineData("clear")]
     [InlineData("close")]
     [InlineData("private")]
-    public async Task ContentSearchJoinsAndSuppressesNoncooperativeLateReadWithoutRetainingQueryOrRows(string change)
-    {
-        await HeadlessSession.RunAsync(async () =>
+    [InlineData("control")]
+    public Task ContentSearchCoalescesLatestQueryAndJoinsNoncooperativePhysicalReader(string change) =>
+        HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
@@ -276,210 +275,229 @@ public sealed partial class SessionsConversationTests
             var snapshot = await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource<ConversationPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
             CancellationToken observed = default;
-            var reader = new SearchReader((_, _, _, token) =>
+            var reader = new SearchReader((session, cursor, limit, token) =>
             {
+                if (Interlocked.Increment(ref calls) != 1) { return f.Store.ReadConversationPageAsync(session, cursor, limit, token); }
                 observed = token;
                 entered.TrySetResult();
                 return new(release.Task);
-            });
-            await using var composed = new Composition(f, conversationReader: reader);
+            }, readMetadata: f.Store.ReadMetadataAsync);
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, conversationReader: reader, contentSearchTime: clock);
             var model = composed.Model;
             model.ContentQuery = "needle";
-            var pending = model.SearchContentAsync();
-            await entered.Task;
-            if (change is "clear") { model.ClearContentSearch(); }
-            if (change is "edit") { model.ContentQuery = "changed"; }
-            if (change is "close") { model.Close(); }
-            if (change is "private") { composed.Access.CanInspect = false; }
-            if (change is not "private") { observed.IsCancellationRequested.Should().BeTrue(); }
-            pending.IsCompleted.Should().BeFalse("cancellation is not a joined storage read");
+            clock.Advance(149);
+            reader.Reads.Should().Be(0);
+            clock.Advance(1);
+            await entered.Task.WaitAsync(f.Token);
+            var pending = model.ContentSearchOperation;
+            if (string.Equals(change, "edit", StringComparison.Ordinal)) { model.ContentQuery = "other"; }
+            if (string.Equals(change, "clear", StringComparison.Ordinal)) { model.ClearContentSearch(); }
+            if (string.Equals(change, "close", StringComparison.Ordinal)) { model.Close(); }
+            if (string.Equals(change, "private", StringComparison.Ordinal)) { composed.Access.CanInspect = false; }
+            if (string.Equals(change, "control", StringComparison.Ordinal)) { composed.Access.ControlRevision++; }
+            var responsive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Dispatcher.UIThread.Post(() => responsive.SetResult());
+            await responsive.Task.WaitAsync(f.Token);
+            model.Sessions.Should().BeEmpty();
+            reader.Reads.Should().Be(1);
+            pending.IsCompleted.Should().BeFalse("cancellation does not physically join an uncooperative reader");
+            if (change is "edit" or "clear" or "close") { observed.IsCancellationRequested.Should().BeTrue(); }
             release.SetResult(snapshot);
+            if (string.Equals(change, "edit", StringComparison.Ordinal))
+            {
+                await clock.WaitForTimers(2, f.Token);
+                clock.Advance(150);
+            }
             await pending;
-            model.ContentMatches.Should().BeEmpty();
-            model.CanNextContentSearch.Should().BeFalse();
             model.CanCancelContentSearch.Should().BeFalse();
-            model.ContentQuery.Should().Be(change is "edit" ? "changed" : string.Empty);
-            f.Count("conversation_messages").Should().Be(1);
+            model.SelectedContentOccurrence.Should().BeNull();
+            model.ContentQuery.Should().Be(string.Equals(change, "edit", StringComparison.Ordinal) ? "other" : string.Empty);
+            if (string.Equals(change, "edit", StringComparison.Ordinal)) { model.ContentSearchStatus.Should().Contain("No sessions match"); }
             composed.Audit.Events.Should().BeEmpty();
         });
-    }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ContentSearchRejectsChangedTerminalSnapshotEvenWhenSelectedMessageBodyRemainsOriginal(bool selectedChanged)
-    {
-        await HeadlessSession.RunAsync(async () =>
+    [InlineData("rename")]
+    [InlineData("lifecycle")]
+    [InlineData("private")]
+    [InlineData("control")]
+    [InlineData("corrupt")]
+    [InlineData("forged")]
+    public Task ContentSearchStaleOrCallerCopiedRowsNeverOpenReplacement(string change) =>
+        HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            var answer = await RetainSearchAnswer(f, "needle retained answer");
+            await RetainSearchAnswer(f, "needle retained");
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
+            var model = composed.Model;
+            await RunContentSearch(model, clock, "needle");
+            var row = model.Sessions.Single();
+            if (string.Equals(change, "rename", StringComparison.Ordinal))
+            { await composed.Workspace.RenameAsync(row.Authority.SessionId, row.Authority.Generation, 1, new("Renamed"), RequestOrigin.LocalUi, f.Token); }
+            if (string.Equals(change, "lifecycle", StringComparison.Ordinal))
+            { await composed.Workspace.ChangeLifecycleAsync(row.Authority.SessionId, row.Authority.Generation, false, RequestOrigin.LocalUi, f.Token); }
+            if (string.Equals(change, "private", StringComparison.Ordinal)) { composed.Access.CanInspect = false; }
+            if (string.Equals(change, "control", StringComparison.Ordinal)) { composed.Access.ControlRevision++; }
+            if (string.Equals(change, "corrupt", StringComparison.Ordinal))
+            { f.Mutate("UPDATE conversation_messages SET payload=json_set(payload,'$.AssistantResponse.Body','replacement')"); }
+            if (string.Equals(change, "forged", StringComparison.Ordinal)) { row = row with { Metadata = row.Metadata }; }
+            await model.OpenContentSessionAsync(row);
+            model.SelectedSessionRecord.Should().BeNull();
+            model.SelectedContentOccurrence.Should().BeNull();
+            model.ConversationMessages.Should().BeEmpty();
+            model.ContentSearchStatus.Should().NotBeEmpty();
+        });
+
+    [Fact]
+    public Task ContentSearchRejectsChangedTerminalHeadAndRevokesItsOwnPreviouslyLocatedPage() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var answer = await RetainSearchAnswer(f, "needle retained");
             var pending = WindowsSqliteConversationTests.Fresh(f.Request.SessionId);
             using (var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request))
-            {
-                await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "needle original",
-                    static () => true, f.Token);
-            }
-            await using var composed = new Composition(f);
-            var model = composed.Model;
-            model.ContentQuery = "needle";
-            await model.SearchContentAsync();
-            var match = model.ContentMatches.Single(row => selectedChanged ? row.Message.Request == pending : row.Message == answer);
+            { await f.Store.RetainConversationMessageAsync(pending, new(1), 1, "needle pending", static () => true, f.Token); }
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
+            await RunContentSearch(composed.Model, clock, "needle");
+            await composed.Model.OpenContentSessionAsync(composed.Model.Sessions.Single());
+            composed.Model.SelectedContentOccurrence!.Message.Should().Be(answer);
             using (var root = HostActivity.BeginRoot(pending, HostActivityLayer.Application, HostOperation.Request))
             {
                 await f.Store.CompleteConversationSubmissionAsync(pending, Kora.Core.Dependencies.ModelTurnOutcome.Unavailable,
                     Kora.Core.Dependencies.ModelTurnReason.UnregisteredModel, static () => true, f.Token);
             }
-            await model.OpenContentMatchAsync(match);
-            model.ConversationMessages.Should().BeEmpty();
-            model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentSearchStatus.Should().NotBeEmpty("a failed match opening stays visible");
+            await composed.Model.MoveContentMatchAsync(previous: false);
+            composed.Model.SelectedContentOccurrence.Should().BeNull();
+            composed.Model.ConversationMessages.Should().BeEmpty();
+            composed.Model.ContentSearchStatus.Should().Contain("changed");
         });
-    }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("%%%")]
-    public async Task ContentSearchInvalidQueriesDoNotReadConversationOrPublishSuccess(string query)
-    {
-        await HeadlessSession.RunAsync(async () =>
+    [InlineData("!")]
+    [InlineData("oversized")]
+    [InlineData("too-many")]
+    [InlineData("long-word")]
+    [InlineData("utf8")]
+    [InlineData("malformed")]
+    public Task ContentSearchInvalidQueryReadsNothingAndPreservesExactInput(string query) =>
+        HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            var reader = new SearchReader(f.Store.ReadConversationPageAsync) { DenyReads = true };
-            await using var composed = new Composition(f, conversationReader: reader);
+            var clock = new ContentSearchClock();
+            var reader = new SearchReader((_, _, _, _) => throw new InvalidOperationException("Must not read"));
+            await using var composed = new Composition(f, conversationReader: reader, contentSearchTime: clock);
+            query = query switch
+            {
+                "oversized" => new string('a', 257),
+                "too-many" => string.Join(' ', Enumerable.Range(0, 33)),
+                "long-word" => new string('a', 65),
+                "utf8" => string.Join(' ', Enumerable.Repeat(new string('界', 64), 3)),
+                "malformed" => "\ud800",
+                _ => query,
+            };
             composed.Model.ContentQuery = query;
-            await composed.Model.SearchContentAsync();
+            await composed.Model.ContentSearchOperation;
+            composed.Model.ContentQuery.Should().Be(query);
+            composed.Model.ContentQueryInvalid.Should().BeTrue();
+            composed.Model.ContentSearchStatus.Should().Contain("Enter up to");
             reader.Reads.Should().Be(0);
-            composed.Model.ContentSearchStatus.Should().Contain("Kora can't search for that");
-            composed.Model.ContentMatches.Should().BeEmpty();
-            composed.Model.CanNextContentSearch.Should().BeFalse();
-            composed.Audit.Events.Should().BeEmpty();
+            clock.TimerCount.Should().Be(0);
         });
-    }
-
-    [Theory]
-    [InlineData("clear")]
-    [InlineData("edit")]
-    [InlineData("private")]
-    [InlineData("close")]
-    public async Task ContentSearchOpeningRevalidatesAfterAwaitAndJoinsWithoutNavigationOrReentrantOpen(string change)
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            var message = await RetainSearchAnswer(f, "needle original answer");
-            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var release = new TaskCompletionSource<ConversationMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-            CancellationToken observed = default;
-            var reads = 0;
-            var reader = new SearchReader(f.Store.ReadConversationPageAsync, readMetadata: f.Store.ReadMetadataAsync,
-                readMessage: (_, _, token) =>
-                {
-                    reads++;
-                    observed = token;
-                    entered.TrySetResult();
-                    return new(release.Task);
-                });
-            await using var composed = new Composition(f, conversationReader: reader);
-            var model = composed.Model;
-            model.ContentQuery = "needle";
-            await model.SearchContentAsync();
-            var match = model.ContentMatches.Single();
-            var pending = model.OpenContentMatchAsync(match);
-            await entered.Task;
-            await model.OpenContentMatchAsync(match);
-            reads.Should().Be(1, "a second opening cannot acquire or retarget the in-flight locator");
-            if (change is "clear") { model.ClearContentSearch(); }
-            if (change is "edit") { model.ContentQuery = "changed"; }
-            if (change is "private") { composed.Access.CanInspect = false; }
-            if (change is "close") { model.Close(); }
-            if (change is not "private") { observed.IsCancellationRequested.Should().BeTrue(); }
-            pending.IsCompleted.Should().BeFalse();
-            release.SetResult(message);
-            await pending;
-            model.SelectedSessionRecord.Should().BeNull();
-            model.ConversationMessages.Should().BeEmpty();
-            model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentMatches.Should().BeEmpty();
-            model.ContentQuery.Should().Be(change is "edit" ? "changed" : string.Empty);
-            model.CanCancelContentSearch.Should().BeFalse();
-            composed.Audit.Events.Should().BeEmpty();
-        });
-    }
 
     [Fact]
-    public async Task ContentSearchReadDenialIsUnavailableRatherThanEmptySuccessfulSearch()
-    {
-        await HeadlessSession.RunAsync(async () =>
+    public Task ContentSearchReadDenialIsUnavailableNotSuccessfulEmptyCorpus() =>
+        HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            var reader = new SearchReader(f.Store.ReadConversationPageAsync) { DenyReads = true };
-            await using var composed = new Composition(f, conversationReader: reader);
-            composed.Model.ContentQuery = "needle";
-            await composed.Model.SearchContentAsync();
-            reader.Reads.Should().Be(1);
-            composed.Model.ContentSearchStatus.Should().Contain("couldn't finish the search");
-            composed.Model.ContentMatches.Should().BeEmpty();
-            composed.Model.CanNextContentSearch.Should().BeFalse();
-            composed.Audit.Events.Should().BeEmpty();
+            var clock = new ContentSearchClock();
+            var reader = new SearchReader((_, _, _, _) => throw new IOException("Synthetic read denial"),
+                readMetadata: f.Store.ReadMetadataAsync);
+            await using var composed = new Composition(f, conversationReader: reader, contentSearchTime: clock);
+            await RunContentSearch(composed.Model, clock, "needle");
+            composed.Model.Sessions.Should().BeEmpty();
+            composed.Model.ContentSearchStatus.Should().Contain("couldn't finish").And.NotContain("No sessions match");
         });
+
+    private static async Task RunContentSearch(SessionsViewModel model, ContentSearchClock clock, string query)
+    {
+        var timers = clock.TimerCount;
+        model.ContentQuery = query;
+        await clock.WaitForTimers(timers + 1, TestContext.Current.CancellationToken);
+        clock.Advance(150);
+        await model.ContentSearchOperation;
     }
 
-    [Fact]
-    public async Task ContentSearchFailedRevalidationRetiresOnlyItsOwnLocatedPageAndNeverShowsChangedAnswer()
+    private static async Task ClickContent(SessionInteractionView view, string name)
     {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            var message = await RetainSearchAnswer(f, "needle original");
-            await using var composed = new Composition(f);
-            var model = composed.Model;
-            model.ContentQuery = "needle";
-            await model.SearchContentAsync();
-            var match = model.ContentMatches.Single();
-            await model.OpenContentMatchAsync(match);
-            model.ConversationMessages.Should().Equal(message);
-            f.Mutate("UPDATE conversation_messages SET payload=json_set(payload,'$.AssistantResponse.Body','changed answer');");
-            await model.OpenContentMatchAsync(match);
-            model.ConversationMessages.Should().BeEmpty();
-            model.SelectedAnswerRecord.Should().BeNull();
-            model.ContentMatches.Should().BeEmpty();
-            model.ConversationStatus.Should().Contain("has changed");
-        });
+        view.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await view.Operation;
     }
 
-    [Fact]
-    public async Task ContentSearchContinuationCannotRenewChangedPrivateAdmission()
+    private static async Task<KoraConversationEntry> RetainContentCommand(Kora.Application.Hosting.SessionWorkspaceService workspace,
+        SessionWorkspaceEntry target, string command, string title, string body, CancellationToken token)
     {
-        await HeadlessSession.RunAsync(async () =>
+        using var root = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
+            new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
+        var admission = await workspace.AdmitKoraEntryAsync(target, command, token);
+        return await workspace.RetainKoraEntryAsync(admission, KoraEntryRetention.Content, KoraEntryOutcome.Information,
+            title, body, static () => true, token);
+    }
+
+    private sealed class ContentSearchClock : TimeProvider
+    {
+        private readonly List<SearchTimer> timers = [];
+        private readonly List<(int Count, TaskCompletionSource Signal)> waiters = [];
+        private long milliseconds;
+        internal int TimerCount => timers.Count;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            await using var composed = new Composition(f);
-            for (var index = 0; index < 3; index++)
-            { await composed.Workspace.CreateAsync(new("Empty conversation"), RequestOrigin.LocalUi, f.Token); }
-            var model = composed.Model;
-            model.ContentQuery = "needle";
-            await model.SearchContentAsync();
-            model.CanNextContentSearch.Should().BeTrue();
-            composed.Access.ControlRevision++;
-            model.CanNextContentSearch.Should().BeFalse();
-            await model.SearchContentAsync(next: true);
-            model.ContentSearchStatus.Should().Contain("can't continue this search");
-            model.ContentQuery.Should().BeEmpty();
-            model.ContentMatches.Should().BeEmpty();
-            model.CanNextContentSearch.Should().BeFalse();
-        });
+            var timer = new SearchTimer(this, callback, state);
+            timer.Change(dueTime, period);
+            timers.Add(timer);
+            foreach (var waiter in waiters.Where(waiter => waiter.Count <= timers.Count).ToArray())
+            { waiter.Signal.TrySetResult(); waiters.Remove(waiter); }
+            return timer;
+        }
+        internal Task WaitForTimers(int count, CancellationToken token)
+        {
+            if (timers.Count >= count) { return Task.CompletedTask; }
+            var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            waiters.Add((count, signal));
+            return signal.Task.WaitAsync(token);
+        }
+        internal void Advance(int elapsed)
+        {
+            milliseconds += elapsed;
+            foreach (var timer in timers.ToArray()) { timer.Fire(milliseconds); }
+        }
+        private sealed class SearchTimer(ContentSearchClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            private long due;
+            private bool disposed;
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                due = dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : clock.milliseconds + (long)dueTime.TotalMilliseconds;
+                return !disposed;
+            }
+            internal void Fire(long now)
+            {
+                if (disposed || now < due) { return; }
+                disposed = true;
+                callback(state);
+            }
+            public void Dispose() => disposed = true;
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
     }
 }

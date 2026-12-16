@@ -101,13 +101,19 @@ and USB or Bluetooth. Choosing an entry commits through the same audited host
 preference path with the same revision, ownership, privacy and permission
 gates; a refused choice returns the dropdown to the saved device. A
 disconnected saved pin stays selected with a red error badge and is never
-substituted. **Refresh** and **Open Windows microphone settings** live in the
+substituted. A successful choice rechecks the current voice-setup notice:
+resolved device warnings disappear, while any remaining speech or output
+problem stays visible. This does not replace a newer reply or failure, enable
+listening, or open a microphone. **Refresh** and **Open Windows microphone settings** live in the
 setting's actions menu. Windows endpoint notifications already trigger
 refreshes, so nothing polls. While consent is held, an unavailable selection
 appears as a compact-window link that opens Settings at the Microphone
 setting, and as a badge on the workbench Settings rail icon. **Enable
 listening** remains the separate Listening permission control, and **Disable
-listening** remains a tray row ([choice presentation](../src/Kora.Application/ViewModels/MicrophoneChoice.cs),
+listening** remains a tray row. The fallback push-to-talk button is hidden
+while another input owner is already listening; its own active hold or tap
+keeps the control visible so the user can finish capture
+([choice presentation](../src/Kora.Application/ViewModels/MicrophoneChoice.cs),
 [view-model owner](../src/Kora.Application/ViewModels/MainViewModel.InputConfiguration.cs),
 [Windows classification](../src/Kora.Windows/Audio/WindowsMicrophoneClassification.cs),
 [Settings card](../src/Kora/SettingsView.axaml)).

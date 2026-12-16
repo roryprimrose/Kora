@@ -40,7 +40,7 @@ public sealed class CompactResponseWorkingAreaTests
             using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
             await fixture.InitializeAsync();
             fixture.Main.ReportHostInteractionFailure("Short response");
-            var window = new ResponseWindow(fixture.Main, null, null, () => new(0, 0, width, height));
+            var window = new ResponseWindow(fixture.Main, null, null, _ => (new PixelRect(0, 0, width, height), scale));
             try
             {
                 window.SetRenderScaling(scale);
@@ -354,7 +354,7 @@ public sealed class CompactResponseWorkingAreaTests
             var speech = fixture.SilentSpeech!.AdmittedRequests;
             var position = fixture.Main.ResponseWindowPosition;
             var area = new PixelRect(-800, -500, width, height);
-            var window = new ResponseWindow(fixture.Main, null, null, () => area);
+            var window = new ResponseWindow(fixture.Main, null, null, _ => (area, scale));
             try
             {
                 window.SetRenderScaling(scale);
@@ -407,7 +407,7 @@ public sealed class CompactResponseWorkingAreaTests
             var original = string.Join("\n", Enumerable.Range(1, 80).Select(index => $"Exact native response line {index}"));
             fixture.Main.ReportHostInteractionFailure(original);
             fixture.Main.CommandText = "Unsent input";
-            var window = new ResponseWindow(fixture.Main, null, null, () => new(-600, 20, 320, 400));
+            var window = new ResponseWindow(fixture.Main, null, null, _ => (new PixelRect(-600, 20, 320, 400), 1));
             try
             {
                 var storeBytes = await ReadStoreBytes(fixture);
@@ -464,7 +464,7 @@ public sealed class CompactResponseWorkingAreaTests
             using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
             await fixture.InitializeAsync();
             fixture.Main.ReportHostInteractionFailure("Original admitted response");
-            var window = new ResponseWindow(fixture.Main, null, null, () => new(0, 0, 300, 280));
+            var window = new ResponseWindow(fixture.Main, null, null, _ => (new PixelRect(0, 0, 300, 280), 1));
             try
             {
                 window.ShowSessions(true, activate: false);
@@ -495,7 +495,7 @@ public sealed class CompactResponseWorkingAreaTests
             fixture.Main.CommandText = "what power action is pending";
             await fixture.Main.RunTypedCommand.ExecuteAsync();
             fixture.Main.ReportHostInteractionFailure("Private original response");
-            var window = new ResponseWindow(fixture.Main, null, null, () => new(0, 0, 320, 400));
+            var window = new ResponseWindow(fixture.Main, null, null, _ => (new PixelRect(0, 0, 320, 400), 1));
             // The full App hides its desktop windows on this event; this fixture has no desktop lifetime.
             void HideForPrivacy(object? sender, EventArgs args) => window.Hide();
             fixture.Main.PrivacyClosureRequested += HideForPrivacy;
@@ -535,7 +535,7 @@ public sealed class CompactResponseWorkingAreaTests
         {
             using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
             await fixture.InitializeAsync();
-            var window = new ResponseWindow(fixture.Main, null, null, () => new(0, 0, width, 900));
+            var window = new ResponseWindow(fixture.Main, null, null, _ => (new PixelRect(0, 0, width, 900), 1));
             try
             {
                 window.ShowSessions(true, activate: false);
@@ -556,7 +556,7 @@ public sealed class CompactResponseWorkingAreaTests
             using var fixture = new NativeUxFixtureSession(ScratchParent(), silentCaption: true);
             await fixture.InitializeAsync();
             var area = new PixelRect(0, 0, 1200, 900);
-            var window = new ResponseWindow(fixture.Main, null, null, () => area);
+            var window = new ResponseWindow(fixture.Main, null, null, _ => (area, 1));
             try
             {
                 window.ShowSessions(true, activate: false);

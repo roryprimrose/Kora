@@ -194,11 +194,7 @@ public sealed partial class SessionsConversationTests
             questions.BindPrivateRevision(() => composed.Access.ControlRevision);
             using var lifecycle = new ApplicationLifecycleController(native.Main, composed.Conversation, native.Queue,
                 questions, new(f.Tasks), new(NullLogger<NativeDetailRenderer>.Instance), () => sessions);
-            using var all = new AllWorkViewModel(composed.Workspace, composed.Access, NullLogger<AllWorkViewModel>.Instance,
-                (_, _, _) => throw new InvalidOperationException("Stop All must not navigate."));
-            all.BindStopAll(native.Main.StopAllWorkAsync);
-            var overview = new AllWorkWindow(all);
-            overview.Show();
+            model.BindStopAll(native.Main.StopAllWorkAsync);
             var opened = new TaskCompletionSource<QuestionWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var observe = Window.WindowOpenedEvent.AddClassHandler<QuestionWindow>((window, _) => opened.TrySetResult(window));
             var closed = 0;
@@ -229,7 +225,6 @@ public sealed partial class SessionsConversationTests
                 var other = await composed.Conversation.SubmitQueuedAsync(otherTarget, "pending original in the second session",
                     () => true, f.Token);
                 otherSession = other.Completion;
-                all.Records.Should().BeEmpty("the global operation is not this passive page or its selection");
                 if (route is "typed")
                 {
                     native.Main.CommandText = "stop all work";
@@ -237,8 +232,8 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
-                    overview.FindControl<Button>("StopAllSubmittedWork")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    operation = all.StopAllOperation;
+                    sessions.FindControl<Button>("StopAllSubmittedWork")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    operation = model.StopAllOperation;
                 }
                 var question = await opened.Task.WaitAsync(StopAllSignalBound, f.Token);
                 // The platform activates the shown review in a later dispatcher job, and activation starts the question's own
@@ -282,7 +277,7 @@ public sealed partial class SessionsConversationTests
                         operation.IsCompleted.Should().BeFalse("the noncooperative provider has not physically joined");
                         first.IsCompleted.Should().BeFalse();
                         closed.Should().Be(0);
-                        if (decision is "close-joining") { overview.Close(); }
+                        if (decision is "close-joining") { model.SetStopAllSurfaceOpen(false); }
                         running.Release();
                         await operation.WaitAsync(StopAllSignalBound, f.Token);
                     }
@@ -300,7 +295,7 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
-                    if (decision is "close") { overview.Close(); }
+                    if (decision is "close") { model.SetStopAllSurfaceOpen(false); }
                     else if (decision is "dispose") { lifecycle.Dispose(); }
                     else if (decision is "close-review") { question.Owner.Should().BeOfType<Window>().Subject.Close(); }
                     else
@@ -325,7 +320,7 @@ public sealed partial class SessionsConversationTests
             }
             finally
             {
-                overview.Close();
+                model.SetStopAllSurfaceOpen(false);
                 var disposing = composed.Conversation.DisposeAsync();
                 adapter.ReleaseAll();
                 await disposing;

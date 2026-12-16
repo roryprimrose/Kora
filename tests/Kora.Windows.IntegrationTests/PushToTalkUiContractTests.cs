@@ -28,6 +28,11 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class PushToTalkUiContractTests
 {
+    private static readonly string[] AutomaticListeningSettingIds =
+    [
+        "settings.speech-audio.input.automatic-listening",
+    ];
+
     [Fact]
     public void Settings_has_no_push_to_talk_control_or_command_capture_handlers()
     {
@@ -70,7 +75,7 @@ public sealed class PushToTalkUiContractTests
                 foreach (var (on, off) in new[]
                 {
                     (fixture.Main.EnableVoiceConsentCommand, fixture.Main.WithdrawVoiceConsentCommand),
-                    (fixture.Main.ToggleListeningCommand, fixture.Main.ToggleListeningCommand),
+                    (fixture.Main.TurnWakeWordOnCommand, fixture.Main.TurnWakeWordOffCommand),
                 })
                 {
                     toggles.Should().Contain(toggle => ReferenceEquals(SettingApply.GetOnCommand(toggle), on)
@@ -78,6 +83,30 @@ public sealed class PushToTalkUiContractTests
                 }
                 buttons.Should().NotContain(button => ReferenceEquals(button.Command, fixture.Main.RefreshMicrophonesCommand));
                 var choice = window.FindControl<ComboBox>("MicrophoneChoice")!;
+                toggles.Should().NotContain(toggle =>
+                    ReferenceEquals(SettingApply.GetOnCommand(toggle), fixture.Main.ToggleListeningCommand),
+                    "readiness must not be presented as a second Listening switch");
+                var automatic = window.FindControl<CheckBox>("AutomaticListeningToggle")!;
+                toggles.Where(toggle => ReferenceEquals(SettingApply.GetOnCommand(toggle), fixture.Main.TurnWakeWordOnCommand))
+                    .Should().ContainSingle().Which.Should().BeSameAs(automatic);
+                var automaticCard = window.FindControl<Border>("AutomaticListeningSetting")!;
+                var permissionCard = window.FindControl<CheckBox>("VoiceConsentToggle")!
+                    .GetLogicalAncestors().OfType<Border>().First();
+                var microphoneCard = choice.GetLogicalAncestors().OfType<Border>().First();
+                var input = (StackPanel)automaticCard.Parent!;
+                permissionCard.Parent.Should().BeSameAs(input);
+                microphoneCard.Parent.Should().BeSameAs(input);
+                input.Children.IndexOf(permissionCard).Should().Be(input.Children.IndexOf(microphoneCard) + 1);
+                input.Children.IndexOf(automaticCard).Should().Be(input.Children.IndexOf(permissionCard) + 1);
+                automatic.IsChecked.Should().Be(fixture.Main.IsWakeWordOn);
+                foreach (var id in AutomaticListeningSettingIds)
+                {
+                    window.ShowFilter(id);
+                    window.UpdateLayout();
+                    automaticCard.IsEffectivelyVisible.Should().BeTrue("the row's canonical ID reaches its single control");
+                }
+                window.ShowVoiceRecovery();
+                window.UpdateLayout();
                 ((Grid)choice.Parent!).Children.OfType<Button>().Should().AllBeOfType<SettingActionsButton>("microphone actions live in the cog");
                 choice.ItemsSource.Should().BeSameAs(fixture.Main.MicrophoneChoices);
                 choice.SelectedItem.Should().BeSameAs(fixture.Main.MicrophoneChoice);
@@ -211,6 +240,7 @@ public sealed class PushToTalkUiContractTests
                 fixture.Voice.StartCalls.Should().Be(1);
                 fixture.Main.IsListening.Should().BeTrue();
                 fixture.Main.CanPushToTalk.Should().BeFalse();
+                button.IsVisible.Should().BeTrue("the button owns this capture and must retain release and tap-to-stop");
                 button.IsEnabled.Should().BeTrue("the held control must still receive release");
                 clock.Advance(TimeSpan.FromMilliseconds(milliseconds));
                 if (usePointer) { response.MouseUp(point, MouseButton.Left); }
@@ -235,6 +265,46 @@ public sealed class PushToTalkUiContractTests
                 fixture.Voice.EndCalls.Should().Be(1);
                 fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
                 fixture.Main.IsListening.Should().BeFalse();
+                button.IsVisible.Should().BeTrue("the idle fallback is restored after its own capture ends");
+            }
+            finally { response.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Chat_hides_push_to_talk_during_independent_listening_and_restores_it_after_capture_ends()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            await fixture.InitializeAsync();
+            fixture.Main.BindVoiceOwnershipGate(static () => true);
+            await fixture.Main.SetVoiceConsentAsync(true);
+            var response = new ResponseWindow(fixture.Main);
+            try
+            {
+                response.ShowResponse();
+                response.SessionView.IsVisible = true;
+                var button = response.SessionView.FindControl<Button>("SessionPushToTalk")!;
+                button.IsVisible.Should().BeTrue("permission and readiness alone do not hide PTT");
+                fixture.Voice.StartCalls.Should().Be(0);
+
+                await fixture.Main.BeginPushToTalkCommand.ExecuteAsync();
+
+                fixture.Main.IsListening.Should().BeTrue();
+                button.IsVisible.Should().BeFalse("another input owner already has the microphone");
+                response.ShowSessions(true, activate: false);
+                button.IsVisible.Should().BeFalse("expanding does not offer a second capture control");
+                await fixture.Main.EndPushToTalkCommand.ExecuteAsync();
+
+                fixture.Main.IsListening.Should().BeFalse();
+                fixture.Voice.IsCaptureQuiescent.Should().BeTrue();
+                button.IsVisible.Should().BeTrue();
+                response.ShowSessions(false, activate: false);
+                button.IsVisible.Should().BeTrue();
+                fixture.Voice.StartCalls.Should().Be(1);
+                fixture.Voice.EndCalls.Should().Be(1);
+                fixture.Main.HasVoiceConsent.Should().BeTrue();
             }
             finally { response.Close(); }
         });

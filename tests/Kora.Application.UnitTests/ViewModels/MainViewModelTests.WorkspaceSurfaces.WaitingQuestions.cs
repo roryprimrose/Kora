@@ -17,8 +17,8 @@ public sealed partial class MainViewModelTests
         documentation.GetStartPage().Id.Should().Be("readme");
         documentation.GetPages().Single(page => string.Equals(page.Id, "waiting-questions", StringComparison.Ordinal))
             .Markdown.Should().Contain("show sessions needing an answer")
-            .And.Contain("**Next** remains available even when a page has zero")
-            .And.Contain("physical").And.Contain("does not answer questions");
+            .And.Contain("open next request")
+            .And.Contain("does not answer questions");
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(WorkspaceSurfaceNavigationOutcome.Unavailable, HostOperationOutcome.Failed, "Kora couldn't check waiting questions. Open Needs answer and choose Refresh to check their current state.")]
-    [InlineData(WorkspaceSurfaceNavigationOutcome.Cancelled, HostOperationOutcome.Cancelled, "Access to waiting questions changed. Open Needs answer and choose Refresh to check the current questions.")]
+    [InlineData(WorkspaceSurfaceNavigationOutcome.Unavailable, HostOperationOutcome.Failed, "The separate work overview has been removed. In Sessions, choose Open next conversation beside a waiting request, or ask to open next request. No saved-session overview was read.")]
+    [InlineData(WorkspaceSurfaceNavigationOutcome.Cancelled, HostOperationOutcome.Cancelled, "Access to waiting requests changed. Open Sessions to check its current questions and permission requests.")]
     public async Task NavigationOrReadFailureCannotBecomeCompletedObservation(
         WorkspaceSurfaceNavigationOutcome outcome, HostOperationOutcome terminal, string message)
     {
@@ -77,7 +77,7 @@ public sealed partial class MainViewModelTests
         var f = await Fixture.CreateInitializedAsync();
         f.ViewModel.WorkspaceSurfaceRequested += _ => Task.CompletedTask;
         await f.RunAsync("show sessions needing an answer");
-        f.ViewModel.ResponseBody.Should().Be("Kora couldn't check waiting questions. Open Needs answer and choose Refresh to check their current state.");
+        f.ViewModel.ResponseBody.Should().Be("The separate work overview has been removed. In Sessions, choose Open next conversation beside a waiting request, or ask to open next request. No saved-session overview was read.");
     }
 
     [Theory]
@@ -119,7 +119,7 @@ public sealed partial class MainViewModelTests
         release.SetResult();
         await command;
         scope!.Outcome.Should().Be(HostOperationOutcome.Cancelled);
-        f.ViewModel.ResponseBody.Should().Be("Access to waiting questions changed. Open Needs answer and choose Refresh to check the current questions.");
+        f.ViewModel.ResponseBody.Should().Be("Access to waiting requests changed. Open Sessions to check its current questions and permission requests.");
 
         f.HostStore.Records.Should().BeEmpty();
     }

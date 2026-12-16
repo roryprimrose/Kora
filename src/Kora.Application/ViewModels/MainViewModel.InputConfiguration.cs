@@ -244,6 +244,8 @@ public sealed partial class MainViewModel
                 SetSelectedMicrophoneState(microphone);
                 Interlocked.Increment(ref microphoneTopologyRevision);
                 OnPropertyChanged(nameof(MicrophoneTopologyRevision));
+                UpdateVoiceSetupResponse(Microphones.Count(device => !device.IsSystemDefault),
+                    OutputDevices.Count(device => !device.IsSystemDefault), currentOnly: true);
             }
             else
             {

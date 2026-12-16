@@ -233,18 +233,18 @@ public sealed class SettingsSliderTests
                 browser.ShowFilter(SpeechTextCommand.DelayId);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                fixture.Main.CaptionDelaySeconds.Should().Be(1, "switching options shows the saved delay without applying it");
+                fixture.Main.CaptionRowDelaySeconds.Should().Be(1, "the caption delay row shows the saved delay without applying it");
                 var fields = browser.Items.SelectMany(page => page.GetLogicalDescendants()).OfType<SettingsSlider>().ToArray();
                 fields.Length.Should().Be(7);
                 foreach (var (name, minimum, maximum, initial, unit, valueLabel) in new[]
                 {
                     ("Volume", 0, 100, 100, "%", "100%"),
                     ("Reading text size", 75, 200, 100, "%", "100%"),
-                    ("Hide after", 1, 60, 5, "seconds", "5 seconds"),
+                    ("Hide responses after", 1, 60, 5, "seconds", "5 seconds"),
                     ("Presence timeout", 1, 60, 10, "seconds", "10 seconds"),
                     ("Keep captions after speech", 0, 30, 1, "seconds", "1 second"),
                     ("Check-in interval", 1, 60, 5, "minutes", "5 minutes"),
-                    ("Maximum words (1-80)", 1, 80, 80, "words", "80 words"),
+                    ("Maximum spoken summary words", 1, 80, 80, "words", "80 words"),
                 })
                 {
                     var field = fields.Single(item => string.Equals(item.Label, name, StringComparison.Ordinal));

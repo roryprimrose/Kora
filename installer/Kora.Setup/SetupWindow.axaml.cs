@@ -5,7 +5,9 @@ using Avalonia.Controls.Primitives;
 using WixToolset.BootstrapperApplicationApi;
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Windows.Audio;
 
 namespace Kora.Setup;
 
@@ -26,6 +28,10 @@ public sealed partial class SetupWindow : Window
     private InstallerStartupStatus? startupSnapshot;
     private readonly SpeechComponentSetupService? speechComponents;
     private IReadOnlyList<SpeechComponentInstallChoice> speechChoices = [];
+    private readonly Dictionary<SpeechComponentIdentity, bool> speechSelections = [];
+    private const string SpeechOfferLabel = "Prepare speech data for Kora (recommended)";
+
+    internal Task DependencyCheck { get; private set; } = Task.CompletedTask;
 
     public SetupWindow(InstallerSession session, string version, InstallerPreflightState preflight, bool preview = false,
         LaunchAction requestedAction = LaunchAction.Install, SpeechComponentSetupService? speechComponents = null)
@@ -38,6 +44,7 @@ public sealed partial class SetupWindow : Window
             requestedAction == LaunchAction.Repair ? SetupAction.Repair : SetupAction.Uninstall,
             requiresInstalledPackage: requestedAction is LaunchAction.Repair or LaunchAction.Uninstall);
         InitializeComponent();
+        if (preview) { ShowPreviewSpeechOffer(); }
         VersionLabel.Text = version;
         Title = $"Kora Setup - {version}";
         BrandMark.AnimationEnabled = WindowsMotionPreference.IsAnimationEnabled();
@@ -119,6 +126,7 @@ public sealed partial class SetupWindow : Window
         {
             var startAtLogin = action != SetupAction.Uninstall && StartupOption.IsChecked == true;
             if (action != SetupAction.Uninstall) { preflight.ValidateSelection(selection, session.Scope, startAtLogin); }
+            foreach (var choice in selection.Speech) { choice.Approve(); }
             await session.StartAsync(action, consent: true, optionalComponents: selection, startAtLogin: startAtLogin,
                 cancellationToken: optionalCancellation.Token);
         }
@@ -133,11 +141,18 @@ public sealed partial class SetupWindow : Window
     private async void OnCheckDependencies(object? sender, EventArgs args)
     {
         if (checkingPreflight || closed || closeRequested || !session.CanStart) { return; }
+        DependencyCheck = CheckDependenciesAsync();
+        await DependencyCheck;
+    }
+
+    private async Task CheckDependenciesAsync()
+    {
         checkingPreflight = true;
+        Refresh();
         try
         {
             await preflight.CheckAsync(optionalCancellation.Token);
-            if (speechComponents is not null && !preview)
+            if (speechComponents is not null && !preview && PrimaryAction != SetupAction.Uninstall)
             {
                 await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
                 {
@@ -150,20 +165,30 @@ public sealed partial class SetupWindow : Window
                 {
                     SpeechComponentOptions.Children.Add(new TextBlock
                     {
-                        Text = "No qualified optional speech-input components are offered by this release.",
+                        Text = "Speech preparation is not available in this setup. You can continue without it.",
                         TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                     });
                 }
                 foreach (var choice in speechChoices)
                 {
-                    var option = new CheckBox { Content = "Prepare / verify " + choice.Name, IsChecked = false };
-                    option.IsCheckedChanged += (_, _) => choice.Selected = option.IsChecked == true;
-                    SpeechComponentOptions.Children.Add(option);
-                    SpeechComponentOptions.Children.Add(new TextBlock
+                    choice.Selected = choice.CanPrepare && speechSelections.GetValueOrDefault(choice.Identity, true);
+                    Control title;
+                    if (choice.CanPrepare)
                     {
-                        Text = choice.Disclosure + " " + choice.Readiness.Description,
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                    });
+                        var option = new CheckBox { Content = SpeechOfferLabel, IsChecked = choice.Selected };
+                        option.IsCheckedChanged += (_, _) =>
+                        {
+                            choice.Selected = option.IsChecked == true;
+                            speechSelections[choice.Identity] = choice.Selected;
+                        };
+                        title = option;
+                    }
+                    else { title = new TextBlock { Text = "Speech data for Kora", FontWeight = Avalonia.Media.FontWeight.SemiBold }; }
+                    AddSpeechOffer(title, choice.CanPrepare
+                            ? SpeechSummary(choice.Component, choice.Readiness.Storage?.Verified == true)
+                            : "Existing speech data needs recovery and will not be changed by setup. "
+                                + "Continue without it, then review Listen for \"Kora\" in Settings > Speech & audio.",
+                        choice.Disclosure + " " + choice.Readiness.Description, choice.Selected);
                 }
             }
         }
@@ -177,7 +202,8 @@ public sealed partial class SetupWindow : Window
             SpeechComponentOptions.Children.Clear();
             SpeechComponentOptions.Children.Add(new TextBlock
             {
-                Text = "Optional speech inspection failed; no speech data is offered. " + exception.Message,
+                Text = "Kora couldn't check its speech data. Choose Check dependencies again, or continue without it "
+                    + "and review Listen for \"Kora\" in Settings > Speech & audio later.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
         }
@@ -192,6 +218,61 @@ public sealed partial class SetupWindow : Window
             else if (closeRequested) { Close(); }
             else { Refresh(); }
         }
+    }
+
+    private void ShowPreviewSpeechOffer()
+    {
+        var component = HandsFreeSetupCatalogue.Component;
+        SpeechComponentOptions.Children.Clear();
+        AddSpeechOffer(new CheckBox { Content = SpeechOfferLabel, IsChecked = true },
+            "Sample only; no files are checked or downloaded. " + SpeechSummary(component, verified: false),
+            $"Sample disclosure. Licence: {component.Licence} ({component.LicenceSource}). "
+                + $"Sources: {string.Join(", ", component.Assets.Select(asset => asset.Source.AbsoluteUri))}. "
+                + $"Download: {component.DownloadBytes:N0} bytes; staging: {component.StagingBytes:N0} bytes; "
+                + $"installed: {component.InstalledBytes:N0} bytes.", expanded: true);
+    }
+
+    private static string SpeechSummary(SpeechComponentDefinition component, bool verified)
+    {
+        var acquisition = verified
+            ? "Setup checks the existing speech data again without downloading it."
+            : $"Downloads {(component.DownloadBytes < 1_000_000 ? $"{component.DownloadBytes:N0} bytes"
+                : $"about {component.DownloadBytes / 1_000_000d:0.##} MB")} from "
+                + string.Join(", ", component.Assets.Select(asset => asset.Source.Host).Distinct(StringComparer.Ordinal))
+                + " after Kora is installed.";
+        return acquisition + " Stored privately for this Windows user. "
+            + "This does not turn on the microphone or automatic listening. "
+            + "Clear this option to skip; you can prepare the data later with Listen for \"Kora\" in Settings > Speech & audio.";
+    }
+
+    private void AddSpeechOffer(Control title, string summary, string disclosure, bool expanded)
+    {
+        var details = new Border
+        {
+            Child = new TextBlock { Text = disclosure, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 },
+            Margin = new Avalonia.Thickness(12, 8),
+        };
+        var toggle = new ToggleButton
+        {
+            Content = "Details", IsChecked = expanded, FontSize = 12,
+            Padding = new Avalonia.Thickness(8, 3), MinHeight = 24,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(toggle, "Kora speech data details");
+        WireDetails(toggle, details);
+        details.IsVisible = expanded;
+        toggle.Content = expanded ? "Hide details" : "Details";
+        if (title is CheckBox option) { ExpandSelectedOption(option, toggle); }
+        var heading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        heading.Children.Add(title);
+        Grid.SetColumn(toggle, 1);
+        heading.Children.Add(toggle);
+        SpeechComponentOptions.Children.Add(heading);
+        SpeechComponentOptions.Children.Add(new TextBlock
+        {
+            Text = summary, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12,
+        });
+        SpeechComponentOptions.Children.Add(details);
     }
 
     private void OnPreflightChanged(object? sender, PropertyChangedEventArgs args)

@@ -140,6 +140,7 @@ internal sealed partial class SessionsViewModel
 
     private void NotifyWork()
     {
+        NotifyStopAll();
         NotifyMetrics();
         OnPropertyChanged(nameof(CanAnswerRemainingWork));
         OnPropertyChanged(nameof(RemainingWorkStatus));

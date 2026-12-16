@@ -1,3 +1,7 @@
+using Avalonia.Automation.Peers;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+
 using AwesomeAssertions;
 
 using Kora.Application.Diagnostics;
@@ -15,6 +19,126 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionAttentionTests
 {
+    [Theory]
+    [InlineData("current")]
+    [InlineData("unrelated")]
+    [InlineData("same-session-notice")]
+    [InlineData("expired")]
+    [InlineData("replaced")]
+    [InlineData("selection")]
+    [InlineData("access")]
+    public async Task CapturedLiveRequestHasPriorityAndCannotRetargetOrApprove(string boundary)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var original = f.Request.SessionId;
+            f.Request = InteractionStorageFixture.NewRequest();
+            await f.AdmitAsync(newSession: true);
+            var reply = f.Request.SessionId;
+            f.Request = InteractionStorageFixture.NewRequest();
+            await f.AdmitAsync(newSession: true);
+            var question = f.Request.SessionId;
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var model = CreateModel(f, access);
+            var live = true;
+            model.BindPendingRequestCapture(session => session == question ? () => live : null);
+            try
+            {
+                await model.RefreshAsync();
+                await model.OpenAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
+                model.MarkAttention(reply, SessionAttentionReason.Reply);
+                model.MarkAttention(question, SessionAttentionReason.Approval);
+                var audits = f.Count("security_audit_events");
+                var grants = await f.Store.ReadGrantsAsync(f.Token);
+                var navigate = model.CapturePendingRequestNavigation(static () => true, RequestOrigin.ActivatedVoice);
+                if (boundary is "expired") { live = false; }
+                if (boundary is "replaced")
+                {
+                    model.ClearAttention(question, SessionAttentionReason.Approval);
+                    model.MarkAttention(question, SessionAttentionReason.Approval);
+                }
+                if (boundary is "selection")
+                { await model.OpenAsync(model.Sessions.Single(row => row.Authority.SessionId == reply)); }
+                if (boundary is "access") { access.CanControl = false; }
+                if (boundary is "unrelated") { model.MarkAttention(reply, SessionAttentionReason.Failed); }
+                if (boundary is "same-session-notice") { model.MarkAttention(question, SessionAttentionReason.Reply); }
+                (await navigate()).Should().Be(boundary is "current" or "unrelated" or "same-session-notice");
+                if (boundary is "current" or "unrelated" or "same-session-notice")
+                {
+                    model.SelectedSessionRecord!.Authority.SessionId.Should().Be(question);
+                    model.HasBlockingQuestion.Should().BeTrue("navigation cannot consume an approval");
+                    model.NeedsAttention(reply).Should().BeTrue("a completion must not take the blocking request's turn");
+                }
+                else { model.SelectedSessionRecord!.Authority.SessionId.Should().NotBe(question); }
+                f.Count("security_audit_events").Should().Be(audits);
+                (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEquivalentTo(grants);
+                access.CanControl = true;
+                await model.OpenAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
+            }
+            finally { model.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SessionsStopAllRetainsItsJoinAfterClosingWithoutRestoringPrivateResults(bool fails)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var access = new WindowsSqliteSessionWorkspaceTests.Access { CanControl = false };
+            var model = CreateModel(f, access);
+            var joined = new TaskCompletionSource<AllWorkStopResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Func<bool>? original = null;
+            model.BindStopAll((current, _) => { original = current; return joined.Task; });
+            var window = new SessionsWindow(model);
+            window.Show();
+            try
+            {
+                model.CanStopAll.Should().BeFalse();
+                access.CanControl = true;
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions[0]);
+                original.Should().BeNull("passive session inspection never stops work");
+                var button = window.FindControl<Button>("StopAllSubmittedWork")!;
+                ControlAutomationPeer.CreatePeerForElement(button)!.GetName().Should()
+                    .Contain("full host review").And.Contain("not just this page");
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var stopping = model.StopAllOperation;
+                original!().Should().BeTrue();
+                window.Close();
+                original().Should().BeFalse();
+                stopping.IsCompleted.Should().BeFalse("withdrawing UI is not resource quiescence");
+                if (fails) { joined.SetException(new IOException("Synthetic physical join failure.")); }
+                else { joined.SetResult(new(AllWorkStopResult.OutcomeKind.Completed)); }
+                await stopping;
+                model.StopAllResult.Should().BeNull();
+                model.StopAllStatus.Should().BeEmpty();
+                model.CanStopAll.Should().BeFalse();
+            }
+            finally
+            {
+                joined.TrySetResult(new(AllWorkStopResult.OutcomeKind.Cancelled));
+                await model.StopAllOperation;
+                window.Close();
+                model.Close();
+            }
+        });
+    }
+
+    private static SessionsViewModel CreateModel(InteractionStorageFixture fixture, WindowsSqliteSessionWorkspaceTests.Access access)
+    {
+        var sink = new WindowsSqliteEvidenceSink(fixture.Paths);
+        sink.Initialize();
+        return new(WindowsSqliteSessionWorkspaceTests.Service(fixture, access),
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, fixture.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance);
+    }
+
     [Theory]
     [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel, "request failed")]
     [InlineData(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, "request cancelled")]
@@ -73,6 +197,7 @@ public sealed class SessionAttentionTests
             var model = new SessionsViewModel(WindowsSqliteSessionWorkspaceTests.Service(f, access),
                 new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
                 access, NullLogger<SessionsViewModel>.Instance);
+            model.BindPendingRequestCapture(_ => static () => true);
             try
             {
                 await model.RefreshAsync();
@@ -101,7 +226,7 @@ public sealed class SessionAttentionTests
                 model.ListQuery = first.Value.ToString("D");
                 await model.SearchListAsync();
                 model.Sessions.Should().ContainSingle().Which.Authority.SessionId.Should().Be(first);
-                model.AttentionSummary.Should().Contain("Test conversation: approval waiting");
+                model.AttentionSummary.Should().Contain("Test conversation: permission needed");
                 await model.OpenNextAttentionAsync();
                 model.SelectedSessionRecord!.Authority.SessionId.Should().Be(second);
                 model.HasBlockingQuestion.Should().BeTrue("opening filtered-out attention cannot consume its approval");

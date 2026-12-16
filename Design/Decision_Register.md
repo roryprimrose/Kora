@@ -16,6 +16,31 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Native model selection confirms this chat's online processing - 2026-12-13
+
+The product owner requested removing the extra online-model confirmation after
+choosing a model and explicitly approved including earlier messages.
+
+- Deliberate native model-row activation or detail-view **Apply** is the exact
+  chat's online-processing decision. It commits the selected model and eligible
+  earlier USER-history authorization together, without a second prompt.
+- Service/model/options identity remains visible. Selection sends nothing,
+  preserves the conversation and unsent message, and changes no app default.
+  Future sends may include eligible earlier USER messages previously processed
+  locally; local/unknown-source ASSISTANT answers and protected sources remain
+  excluded.
+- Reuse the host-issued typed proposal and audited atomic writer with existing
+  private ownership, session/selection, account/model/catalogue, live policy and
+  execution-setting fences. Unknown or independent restrictions remain closed.
+  Automatic initial preparation cannot grant processing authorization.
+- Physical-send checks, audit, admitted-turn provenance and original-channel
+  voice/typed review and confirmation are unchanged.
+
+This supersedes only the native inline Use/Cancel step in the
+[2026-12-12 decision](#switch-models-within-an-existing-session---2026-12-12).
+The [native choice owner](../src/Kora/SessionsViewModel.ChatChoices.cs) consumes
+the existing typed proposal immediately; the durable processing format is unchanged.
+
 ## Supported on-device thinking defaults - 2026-12-12
 
 The product owner chose supported model-default thinking instead of forcing it
@@ -69,7 +94,7 @@ explicitly chose: **"Yes—confirm inline, then allow eligible earlier user mess
   scheduling, sign-in or provider enablement.
 
 Implementation is covered by the [provider workflow](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.NativePick.cs),
-[inline review](../src/Kora/SessionsViewModel.HostedModelReview.cs) and
+[native choice owner](../src/Kora/SessionsViewModel.ChatChoices.cs) and
 [atomic store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ProviderProfiles.cs).
 Deterministic tests are implementation evidence, not live provider qualification.
 

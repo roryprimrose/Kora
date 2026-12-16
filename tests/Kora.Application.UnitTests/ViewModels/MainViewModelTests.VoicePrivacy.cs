@@ -2,6 +2,7 @@
 using AwesomeAssertions;
 using Kora.Application.Communication;
 using Kora.Application.ViewModels;
+using Kora.Application.Voice;
 
 using Kora.Core;
 using Kora.Core.Commands;
@@ -16,6 +17,68 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("consent")]
+    [InlineData("ownership")]
+    [InlineData("name")]
+    [InlineData("off")]
+    public async Task AutomaticListeningOpeningMustJoinAndCannotPublishAfterAuthorityChanges(string boundary)
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stage = new HandsFreeStage { OpeningGate = gate };
+        HandsFreeVoiceRecognitionService? decorated = null;
+        var fixture = CreateHandsFreeFixture(stage, value => decorated = value);
+        await using var voice = decorated!;
+        await using var configuration = fixture.InputConfiguration!;
+        BindWakeWordSettings(fixture.ViewModel);
+        var observedListening = new List<string>();
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (string.Equals(args.PropertyName, nameof(fixture.ViewModel.ListeningStatus), StringComparison.Ordinal))
+            { observedListening.Add(fixture.ViewModel.ListeningStatus); }
+        }
+        fixture.ViewModel.PropertyChanged += Changed;
+        var initialization = fixture.ViewModel.InitializeAsync();
+        Task retirement = Task.CompletedTask;
+        try
+        {
+            await stage.OpeningStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var opening = await stage.NextAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            fixture.ViewModel.CanPushToTalk.Should().BeFalse("automatic startup owns the pending microphone open");
+            retirement = boundary switch
+            {
+                "consent" => fixture.ViewModel.SetVoiceConsentAsync(false),
+                "name" => fixture.ViewModel.SetAssistantNameAsync("Nova"),
+                "off" => fixture.ViewModel.TurnWakeWordOffCommand.ExecuteAsync(),
+                _ => Task.CompletedTask,
+            };
+            if (string.Equals(boundary, "ownership", StringComparison.Ordinal)) { fixture.ViewModel.BindVoiceOwnershipGate(static () => false); }
+            initialization.IsCompleted.Should().BeFalse("the noncooperative open still owns its resources");
+            opening.IsQuiescent.Should().BeFalse();
+            gate.SetResult();
+            await Task.WhenAll(initialization, retirement);
+
+            opening.IsQuiescent.Should().BeTrue();
+            voice.IsCaptureQuiescent.Should().BeTrue();
+            voice.IsListening.Should().BeFalse();
+            fixture.ViewModel.IsListening.Should().BeFalse();
+            observedListening.Should().NotContain("Wake listening - local name detection only");
+            fixture.ViewModel.ResponseTitle.Should().NotBe("Automatic listening started.");
+            fixture.Voice.StartCalls.Should().Be(0);
+            stage.OpenCount.Should().Be(1);
+        }
+        finally
+        {
+            gate.TrySetResult();
+            try { await Task.WhenAll(initialization, retirement); }
+            finally
+            {
+                fixture.ViewModel.PropertyChanged -= Changed;
+                fixture.ViewModel.Dispose();
+            }
+        }
+    }
+
     private static Fixture CreateVoicePrivacyFixture(bool? consent = true,
         Kora.Application.Voice.BoundedMicrophoneCatalog? microphoneCatalog = null)
     {

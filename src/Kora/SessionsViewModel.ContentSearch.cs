@@ -1,5 +1,8 @@
+using System.Collections.Immutable;
+
 using Avalonia.Threading;
 
+using Kora.Core.Context;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -9,39 +12,67 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
+    private readonly SemaphoreSlim contentReader = new(1, 1);
     private string contentQuery = string.Empty;
-    private IReadOnlyList<ContentMatch> contentMatches = [];
-    private ContentSearchPosition? contentPosition;
-    private CancellationTokenSource? contentCancellation;
+    private ImmutableArray<ContentSessionMatch> contentSessions = [];
+    private ImmutableArray<ContentOccurrence> contentOccurrences = [];
+    private int contentOrdinal = -1;
     private long contentEpoch;
     private long contentControl;
+    private bool contentPending;
     private bool contentSearching;
     private bool contentOpening;
-    private bool observingContentSources;
+    private bool contentSourcesObserved;
+    private bool contentReaderDisposed;
+    private bool contentSearchUsed;
+    private CancellationTokenSource? contentCancellation;
+    private CancellationTokenSource? contentNavigationCancellation;
+    private Task contentNavigation = Task.CompletedTask;
+    private string contentSearchStatus = string.Empty;
     private ConversationPage? locatedContentPage;
-    private string? contentSearchStatus;
 
+    internal Task ContentSearchOperation { get; private set; } = Task.CompletedTask;
+    public bool HasContentSearch => !closed && access.CanInspect && contentControl == access.ControlRevision
+        && contentQuery.Length != 0;
+    public bool CanEditContentQuery => !closed && access.CanInspect && conversation is not null;
+    public bool CanFilterContentSessions => CanRead && !HasContentSearch;
+    public bool ContentQueryInvalid => HasContentSearch && !LocalFileRetrievalPolicy.TryQuery(contentQuery, out _);
     public string ContentQuery
     {
         get => !closed && access.CanInspect && contentControl == access.ControlRevision ? contentQuery : string.Empty;
         set
         {
-            if (closed || !access.CanInspect) { return; }
+            if (!CanEditContentQuery || string.Equals(value, ContentQuery, StringComparison.Ordinal)) { return; }
             RetireContentSearch();
-            contentQuery = value;
+            contentSearchUsed = true;
             contentControl = access.ControlRevision;
-            contentSearchStatus = string.Empty;
+            contentQuery = value;
+            contentSearchStatus = ContentQueryInvalid
+                ? "Enter up to 32 words, no more than 256 characters or 512 UTF-8 bytes, with no word longer than 64 characters."
+                : value.Length == 0 ? string.Empty : "Searching all sessions...";
+            if (value.Length != 0 && !ContentQueryInvalid)
+            {
+                ObserveContentSources();
+                contentPending = true;
+                StartContentSearch();
+            }
             NotifyContentSearch();
         }
     }
 
-    public IReadOnlyList<ContentMatch> ContentMatches =>
-        !closed && access.CanInspect && contentControl == access.ControlRevision ? contentMatches : [];
-    public string ContentSearchStatus => contentSearchStatus ?? $"Search your messages and {AssistantNameDisplay.Current.Name}'s answers across all conversations.";
-    public bool CanSearchContent => CanRead && conversation is not null && !contentSearching && !contentOpening;
-    public bool CanNextContentSearch => CanSearchContent && contentControl == access.ControlRevision
-        && contentPosition is { Complete: false };
-    public bool CanCancelContentSearch => contentSearching || contentOpening;
+    public string ContentSearchStatus => contentSearchStatus;
+    public bool CanCancelContentSearch => contentSearching || contentOpening || contentPending;
+    public ContentOccurrence? SelectedContentOccurrence => HasContentSearch && contentOrdinal >= 0
+        && contentOrdinal < contentOccurrences.Length
+        && contentOccurrences[contentOrdinal].Target == selected ? contentOccurrences[contentOrdinal] : null;
+    public string ContentMatchPosition => SelectedContentOccurrence is null ? string.Empty
+        : $"Match {contentOrdinal + 1} of {contentOccurrences.Length}";
+    public SessionWorkspaceEntry? SelectedListSession => HasContentSearch ? SelectedContentOccurrence?.Target : selected;
+    public bool CanPreviousContentMatch => SelectedContentOccurrence is not null && !contentOpening && contentOrdinal > 0;
+    public bool CanNextContentMatch => SelectedContentOccurrence is not null && !contentOpening
+        && contentOrdinal + 1 < contentOccurrences.Length;
+    private IReadOnlyList<SessionWorkspaceEntry> ContentSessionRecords => HasContentSearch
+        ? contentSessions.Select(match => match.Target).OrderByDescending(row => row.Authority.IsActive).ToArray() : [];
 
     public void ClearContentSearch()
     {
@@ -54,105 +85,170 @@ internal sealed partial class SessionsViewModel
     private void RetireContentSearch()
     {
         contentEpoch++;
+        contentPending = false;
         contentCancellation?.Cancel();
-        contentMatches = [];
-        contentPosition = null;
+        contentNavigationCancellation?.Cancel();
+        contentSessions = [];
+        contentOccurrences = [];
+        contentOrdinal = -1;
+        ClearLocatedCommand(keepVisible: !closed && access.CanInspect && contentControl == access.ControlRevision
+            && ReferenceEquals(conversationPage, locatedContentPage));
     }
 
-    public async Task SearchContentAsync(bool next = false)
+    private void StartContentSearch()
     {
-        if (!CanSearchContent) { return; }
-        if (next && !CanNextContentSearch)
+        if (!ContentSearchOperation.IsCompleted) { return; }
+        ContentSearchOperation = PumpContentSearchAsync();
+    }
+
+    private async Task PumpContentSearchAsync()
+    {
+        while (contentPending && !closed)
         {
-            ClearContentSearch();
-            contentSearchStatus = $"{AssistantNameDisplay.Current.Name} can't continue this search. Search again.";
-            NotifyContentSearch();
-            return;
-        }
-        ObserveContentSources();
-        var query = contentQuery;
-        var position = next ? contentPosition : new ContentSearchPosition(null, null, false, null, false);
-        RetireContentSearch();
-        var epoch = contentEpoch;
-        var control = access.ControlRevision;
-        contentControl = control;
-        bool Live() => !closed && access.CanInspect && access.ControlRevision == control && contentEpoch == epoch;
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        contentCancellation = cancellation;
-        contentSearching = true;
-        contentSearchStatus = "Searching…";
-        NotifyContentSearch();
-        using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
-            HostActivityLayer.Desktop, HostOperation.Request);
-        try
-        {
-            _ = new ConversationSearch(query, ConversationSearchRole.USER);
-            if (position is null || position.Complete)
-            { throw new ArgumentException("Start a fresh content search.", nameof(next)); }
-            var matches = new List<ContentMatch>();
-            for (var reads = 0; reads < 8 && matches.Count < 25 && !position.Complete; reads++)
+            contentPending = false;
+            var epoch = contentEpoch;
+            var control = contentControl;
+            var query = contentQuery;
+            bool Live() => !closed && access.CanInspect && access.ControlRevision == control && contentEpoch == epoch;
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            contentCancellation = cancellation;
+            contentSearching = true;
+            using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Desktop, HostOperation.Request);
+            try
             {
-                cancellation.Token.ThrowIfCancellationRequested();
-                if (position.Target is null)
+                await Task.Delay(TimeSpan.FromMilliseconds(150), contentSearchTime ?? TimeProvider.System, cancellation.Token);
+                var lexical = new SessionHistorySearch(query);
+                SessionListSearchCursor? cursor = null;
+                do
                 {
-                    var sessionsPage = await service.SearchListAsync(SessionListSearchKind.Browse, SessionListFilter.All,
-                        string.Empty, position.AfterSession, 1, cancellation.Token);
-                    if (!Live()) { throw new OperationCanceledException("Private content search changed."); }
-                    position = sessionsPage.Records.IsEmpty
-                        ? position with { Complete = true }
-                        : new(sessionsPage.Records.Single(), sessionsPage.Next, false, null, false);
-                    continue;
-                }
-                var target = position.Target;
-                var page = await conversation!.SearchAsync(target.Authority.SessionId, query, position.AfterMessage,
-                    25 - matches.Count, cancellation.Token,
-                    position.Assistant ? ConversationSearchRole.ASSISTANT : ConversationSearchRole.USER);
-                if (!Live() || page.Session != target.Authority)
-                { throw new OperationCanceledException("The exact conversation search source changed."); }
-                matches.AddRange(page.Messages.Select(message =>
-                    new ContentMatch(target, message, position.Assistant, page.Ceiling, page.HeadRevision)));
-                position = page.Next is not null
-                    ? position with { AfterMessage = page.Next }
-                    : !position.Assistant ? position with { Assistant = true, AfterMessage = null }
-                    : new(null, position.AfterSession, false, null, position.AfterSession is null);
+                    var page = await ReadContentAsync(token => service.SearchListAsync(SessionListSearchKind.Browse,
+                        SessionListFilter.All, string.Empty, cursor, 50, token), cancellation.Token);
+                    RequireContentCurrent(Live, cancellation.Token);
+                    if (page.Next is { } next && cursor is { } previous
+                        && string.CompareOrdinal(next.After.ToString("D"), previous.After.ToString("D")) <= 0)
+                    { throw new InvalidDataException("Content search metadata did not advance."); }
+                    foreach (var target in page.Records)
+                    {
+                        var first = await FindContentSessionAsync(target, query, lexical, Live, cancellation.Token);
+                        RequireContentCurrent(Live, cancellation.Token);
+                        if (first is not null)
+                        {
+                            contentSessions = contentSessions.Add(new(target, first));
+                            NotifyContentSearch();
+                        }
+                    }
+                    cursor = page.Next;
+                } while (cursor is not null);
+                RequireContentCurrent(Live, cancellation.Token);
+                contentSearchStatus = contentSessions.IsEmpty ? "No sessions match. Change or clear the search."
+                    : string.Empty;
+                activity.Complete(HostOperationOutcome.Completed);
             }
-            cancellation.Token.ThrowIfCancellationRequested();
-            if (!Live()) { throw new OperationCanceledException("Private content search changed."); }
-            contentMatches = matches;
-            contentPosition = position;
-            contentSearchStatus = position.Complete
-                ? string.Empty
-                : "Choose Next to search more conversations.";
-            activity.Complete(HostOperationOutcome.Completed);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            if (Live())
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                RetireContentSearch();
-                contentSearchStatus = exception is ArgumentException
-                    ? $"{AssistantNameDisplay.Current.Name} can't search for that. Use up to 32 words and no more than 256 characters, then search again."
-                    : exception is OperationCanceledException
-                        ? "Search stopped."
-                        : $"{AssistantNameDisplay.Current.Name} couldn't finish the search. Search again.";
+                if (Live())
+                {
+                    RetireContentSearch();
+                    contentSearchStatus = exception is OperationCanceledException ? "Search stopped. Change or clear the search."
+                        : "The search couldn't finish, so its results were cleared. Change or clear the search to start again.";
+                }
+                if (exception is not OperationCanceledException) { Failure(logger, exception.GetType().Name); }
+                activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             }
-            Failure(logger, exception.GetType().Name);
-            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
-        }
-        finally
-        {
-            contentCancellation = null;
-            contentSearching = false;
-            NotifyContentSearch();
+            finally
+            {
+                contentCancellation = null;
+                contentSearching = false;
+                NotifyContentSearch();
+            }
         }
     }
 
-    public async Task OpenContentMatchAsync(ContentMatch match)
+    private async Task<T> ReadContentAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken token)
     {
-        if (!CanSearchContent || contentControl != access.ControlRevision
-            || !contentMatches.Any(row => ReferenceEquals(row, match)))
+        await contentReader.WaitAsync(token);
+        try { return await Task.Run(() => read(token), token); }
+        finally { contentReader.Release(); }
+    }
+
+    private static void RequireContentCurrent(Func<bool> live, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!live()) { throw new OperationCanceledException("Private content search was retired."); }
+    }
+
+    private async Task<ContentStamp?> FindContentSessionAsync(SessionWorkspaceEntry target, string query,
+        SessionHistorySearch lexical, Func<bool> live, CancellationToken token)
+    {
+        var user = await ReadContentAsync(cancel => conversation!.SearchAsync(target.Authority.SessionId,
+            query, null, 1, cancel, ConversationSearchRole.USER), token);
+        RequireContentCurrent(live, token);
+        if (user.Session != target.Authority) { throw new ConversationSnapshotChangedException(); }
+        ContentStamp? first = user.Messages.IsEmpty ? null : ContentStamp.From(user.Messages[0], ContentField.User,
+            user.Ceiling, user.HeadRevision);
+        if (first is null && user.Ceiling > 0)
         {
-            contentSearchStatus = "That match is no longer in the results. Choose a match from the list.";
+            var assistant = await ReadContentAsync(cancel => conversation!.SearchAsync(target.Authority.SessionId,
+                query, ContentCursor(target, query, ConversationSearchRole.ASSISTANT, user.Ceiling, user.HeadRevision),
+                1, cancel, ConversationSearchRole.ASSISTANT), token);
+            RequireContentCurrent(live, token);
+            if (assistant.Session != target.Authority || assistant.Ceiling != user.Ceiling || assistant.HeadRevision != user.HeadRevision)
+            { throw new ConversationSnapshotChangedException(); }
+            if (!assistant.Messages.IsEmpty)
+            { first = ContentStamp.From(assistant.Messages[0], ContentField.Assistant, user.Ceiling, user.HeadRevision); }
+        }
+        if (first is null)
+        {
+            var entries = await ReadContentAsync(cancel => service.ReadKoraEntriesAsync(target.Authority.SessionId, cancel), token);
+            RequireContentCurrent(live, token);
+            first = await Task.Run(() =>
+            {
+                ContentStamp? found = null;
+                foreach (var entry in entries)
+                {
+                    ValidateContentEntry(target, entry, token);
+                    if (entry.AfterMessageSequence > user.Ceiling) { throw new ConversationSnapshotChangedException(); }
+                    foreach (var field in CommandFields)
+                    {
+                        if (lexical.MatchesText(CommandText(entry, field), token))
+                        { found ??= ContentStamp.From(entry, field, user.Ceiling, user.HeadRevision); }
+                    }
+                }
+                return found;
+            }, token);
+            RequireContentCurrent(live, token);
+        }
+        await ValidateContentTargetAsync(target, live, token);
+        return first;
+    }
+
+    private static ConversationSearchCursor? ContentCursor(SessionWorkspaceEntry target, string query,
+        ConversationSearchRole role, long ceiling, long head) => ceiling == 0 ? null
+        : new(new(target.Authority.SessionId, target.Authority.Generation, ceiling, 0, head),
+            new ConversationSearch(query, role).Digest, role);
+
+    private async Task ValidateContentTargetAsync(SessionWorkspaceEntry target, Func<bool> live, CancellationToken token)
+    {
+        var exact = await ReadContentAsync(cancel => service.SearchListAsync(SessionListSearchKind.ExactId,
+            SessionListFilter.All, target.Authority.SessionId.Value.ToString("D"), null, 1, cancel), token);
+        RequireContentCurrent(live, token);
+        if (exact.Records.Length != 1 || exact.Records[0] != target) { throw new ConversationSnapshotChangedException(); }
+    }
+
+    public Task OpenContentSessionAsync(SessionWorkspaceEntry target)
+    {
+        if (contentOpening) { return Task.CompletedTask; }
+        contentNavigation = OpenContentSessionCoreAsync(target);
+        return contentNavigation;
+    }
+
+    private async Task OpenContentSessionCoreAsync(SessionWorkspaceEntry target)
+    {
+        var match = contentSessions.FirstOrDefault(row => ReferenceEquals(row.Target, target));
+        if (!HasContentSearch || match is null)
+        {
+            contentSearchStatus = "That session is no longer in the results. Select a session from the current search.";
             NotifyContentSearch();
             return;
         }
@@ -160,69 +256,229 @@ internal sealed partial class SessionsViewModel
         var control = access.ControlRevision;
         var selection = selectionEpoch;
         bool Live() => !closed && access.CanInspect && access.ControlRevision == control && contentEpoch == epoch
-            && (selectionEpoch == selection || selectionEpoch == selection + 1 && selected == match.Target);
+            && (selectionEpoch == selection || selectionEpoch == selection + 1 && selected == target);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        contentCancellation = cancellation;
+        contentNavigationCancellation = cancellation;
         contentOpening = true;
         NotifyContentSearch();
-        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), match.Target.Authority.SessionId,
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
             new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
         try
         {
-            await conversation!.ReadDetailAsync(match.Target, match.Message, Live, cancellation.Token, match.Assistant);
-            if (!Live()) { throw new OperationCanceledException("The exact content match changed."); }
-            await SelectExactAsync(match.Target.Authority.SessionId, Live, cancellation.Token);
-            if (!Live() || selected != match.Target)
-            { throw new OperationCanceledException("The original conversation source changed. Search again."); }
-            await RunConversationAsync(async (target, selectedLive) =>
-            {
-                bool Admitted() => Live() && selectedLive();
-                var cursor = new ConversationCursor(target.Authority.SessionId, target.Authority.Generation,
-                    match.Ceiling, match.Message.Sequence - 1, match.HeadRevision);
-                var page = await conversation.ReadPageAsync(target.Authority.SessionId, cursor, 1, cancellation.Token);
-                if (!Admitted() || page.Session != target.Authority || page.Ceiling != match.Ceiling
-                    || page.HeadRevision != match.HeadRevision || page.Messages.Length != 1 || page.Messages[0] != match.Message)
-                { throw new ConversationSnapshotChangedException(); }
-                await conversation.ReadDetailAsync(target, match.Message, Admitted, cancellation.Token, match.Assistant);
-                if (!Admitted()) { throw new OperationCanceledException("Exact message presentation was retired."); }
-                conversationPage = page;
-                conversationReadingControl = access.ControlRevision;
-                locatedContentPage = page;
-                completedConversationMessage = null;
-                conversationSourceHeld = false;
-                composerAuthority = target.Authority;
-                SelectedAnswerRecord = page.Messages[0];
-                conversationStatus = string.Empty;
-            }, sourceRead: true);
-            contentSearchStatus = ConversationMessages.Any(message => ReferenceEquals(message, SelectedAnswerRecord))
-                && SelectedAnswerRecord == match.Message
-                ? string.Empty
-                : "That message changed or is no longer available. Search again.";
-            activity.Complete(SelectedAnswerRecord == match.Message ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+            var occurrences = await ReadContentOccurrencesAsync(match, Live, cancellation.Token);
+            RequireContentCurrent(Live, cancellation.Token);
+            await contentReader.WaitAsync(cancellation.Token);
+            try { await SelectExactAsync(target.Authority.SessionId, Live, cancellation.Token); }
+            finally { contentReader.Release(); }
+            RequireContentCurrent(Live, cancellation.Token);
+            if (selected != target || occurrences.IsEmpty) { throw new ConversationSnapshotChangedException(); }
+            contentOccurrences = occurrences;
+            await PlaceContentOccurrenceAsync(0, Live, cancellation.Token);
+            activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            if (!closed)
-            {
-                RevokeLocatedContent(match.Target.Authority.SessionId);
-                RetireContentSearch();
-                contentSearchStatus = $"That match or its conversation changed, so {AssistantNameDisplay.Current.Name} didn't open it. Search again.";
-            }
-            Failure(logger, exception.GetType().Name);
+            ContentNavigationFailed(target, epoch, exception);
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }
         finally
         {
-            contentCancellation = null;
+            contentNavigationCancellation = null;
             contentOpening = false;
             NotifyContentSearch();
         }
     }
 
+    private async Task<ImmutableArray<ContentOccurrence>> ReadContentOccurrencesAsync(ContentSessionMatch match,
+        Func<bool> live, CancellationToken token)
+    {
+        var target = match.Target;
+        var query = contentQuery;
+        var lexical = new SessionHistorySearch(query);
+        var results = new List<ContentOccurrence>();
+        foreach (var role in new[] { ConversationSearchRole.USER, ConversationSearchRole.ASSISTANT })
+        {
+            if (match.First.Ceiling == 0) { continue; }
+            var cursor = ContentCursor(target, query, role, match.First.Ceiling, match.First.HeadRevision);
+            do
+            {
+                var page = await ReadContentAsync(cancel => conversation!.SearchAsync(target.Authority.SessionId,
+                    query, cursor, 25, cancel, role), token);
+                RequireContentCurrent(live, token);
+                if (page.Session != target.Authority || page.Ceiling != match.First.Ceiling
+                    || page.HeadRevision != match.First.HeadRevision
+                    || page.Next is { } next && cursor is { } previous && next.Conversation.After <= previous.Conversation.After)
+                { throw new ConversationSnapshotChangedException(); }
+                foreach (var message in page.Messages)
+                {
+                    var field = role == ConversationSearchRole.USER ? ContentField.User : ContentField.Assistant;
+                    var text = field == ContentField.User ? message.Body : message.AssistantResponse!.Body;
+                    results.AddRange(lexical.FindTextMatches(text, token).Select(span =>
+                        new ContentOccurrence(target, message, null, field, span, page.Ceiling, page.HeadRevision)));
+                }
+                cursor = page.Next;
+            } while (cursor is not null);
+        }
+        var commands = await ReadContentAsync(cancel => service.ReadKoraEntriesAsync(target.Authority.SessionId, cancel), token);
+        RequireContentCurrent(live, token);
+        var commandOccurrences = await Task.Run(() =>
+        {
+            var found = new List<ContentOccurrence>();
+            foreach (var entry in commands)
+            {
+                ValidateContentEntry(target, entry, token);
+                if (entry.AfterMessageSequence > match.First.Ceiling) { throw new ConversationSnapshotChangedException(); }
+                foreach (var field in CommandFields)
+                {
+                    found.AddRange(lexical.FindTextMatches(CommandText(entry, field), token).Select(span =>
+                        new ContentOccurrence(target, null, entry, field, span, match.First.Ceiling, match.First.HeadRevision)));
+                }
+            }
+            return found;
+        }, token);
+        RequireContentCurrent(live, token);
+        results.AddRange(commandOccurrences);
+        await ValidateContentTargetAsync(target, live, token);
+        if (!results.Any(occurrence => occurrence.Stamp == match.First))
+        { throw new ConversationSnapshotChangedException(); }
+        return [.. results.OrderBy(row => row.Message?.Sequence ?? row.Command!.AfterMessageSequence)
+            .ThenBy(row => row.Command is null ? 0 : 1).ThenBy(row => row.Command?.Sequence ?? 0)
+            .ThenBy(row => row.Field).ThenBy(row => row.Span.Start)];
+    }
+
+    private static readonly ContentField[] CommandFields = [ContentField.Command, ContentField.Title, ContentField.Reply];
+    private static string CommandText(KoraConversationEntry entry, ContentField field) => field switch
+    {
+        ContentField.Command => entry.Command,
+        ContentField.Title => entry.Title,
+        ContentField.Reply => entry.Body,
+        _ => throw new ArgumentOutOfRangeException(nameof(field)),
+    };
+    private static void ValidateContentEntry(SessionWorkspaceEntry target, KoraConversationEntry entry, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        entry.Validate();
+        if (entry.Request.SessionId != target.Authority.SessionId || entry.Generation.Value > target.Authority.Generation.Value)
+        { throw new InvalidDataException("The command belongs to another retained session."); }
+    }
+
+    public Task MoveContentMatchAsync(bool previous)
+    {
+        if (previous ? !CanPreviousContentMatch : !CanNextContentMatch) { return Task.CompletedTask; }
+        contentNavigation = MoveContentMatchCoreAsync(previous ? contentOrdinal - 1 : contentOrdinal + 1);
+        return contentNavigation;
+    }
+
+    private async Task MoveContentMatchCoreAsync(int ordinal)
+    {
+        var epoch = contentEpoch;
+        var control = access.ControlRevision;
+        var selection = selectionEpoch;
+        var target = contentOccurrences[ordinal].Target;
+        bool Live() => !closed && access.CanInspect && access.ControlRevision == control && contentEpoch == epoch
+            && selectionEpoch == selection && selected == target;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        contentNavigationCancellation = cancellation;
+        contentOpening = true;
+        NotifyContentSearch();
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
+            new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        try
+        {
+            await PlaceContentOccurrenceAsync(ordinal, Live, cancellation.Token);
+            activity.Complete(HostOperationOutcome.Completed);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            ContentNavigationFailed(target, epoch, exception);
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+        }
+        finally
+        {
+            contentNavigationCancellation = null;
+            contentOpening = false;
+            NotifyContentSearch();
+        }
+    }
+
+    private async Task PlaceContentOccurrenceAsync(int ordinal, Func<bool> live, CancellationToken token)
+    {
+        var occurrence = contentOccurrences[ordinal];
+        var target = occurrence.Target;
+        await ValidateContentTargetAsync(target, live, token);
+        var sequence = occurrence.Message?.Sequence ?? occurrence.Command!.AfterMessageSequence;
+        ConversationPage page;
+        if (sequence == 0)
+        {
+            var cursor = occurrence.Ceiling == 0 ? null : new ConversationCursor(target.Authority.SessionId,
+                target.Authority.Generation, occurrence.Ceiling, 0, occurrence.HeadRevision);
+            var snapshot = await ReadContentAsync(cancel => conversation!.ReadPageAsync(target.Authority.SessionId, cursor, 1, cancel), token);
+            RequireContentCurrent(live, token);
+            if (snapshot.Session != target.Authority || snapshot.Ceiling != occurrence.Ceiling
+                || snapshot.HeadRevision != occurrence.HeadRevision)
+            { throw new ConversationSnapshotChangedException(); }
+            page = new(target.Authority, occurrence.HeadRevision, occurrence.Ceiling, [], null);
+        }
+        else
+        {
+            var cursor = new ConversationCursor(target.Authority.SessionId, target.Authority.Generation,
+                occurrence.Ceiling, sequence - 1, occurrence.HeadRevision);
+            page = await ReadContentAsync(cancel => conversation!.ReadPageAsync(target.Authority.SessionId, cursor, 1, cancel), token);
+            RequireContentCurrent(live, token);
+            if (page.Session != target.Authority || page.Ceiling != occurrence.Ceiling || page.HeadRevision != occurrence.HeadRevision
+                || page.Messages.Length != 1 || page.Messages[0].Sequence != sequence
+                || occurrence.Message is { } original && page.Messages[0] != original)
+            { throw new ConversationSnapshotChangedException(); }
+        }
+        if (occurrence.Message is { } message)
+        {
+            await ReadContentAsync(cancel => conversation!.ReadDetailAsync(target, message, live, cancel,
+                occurrence.Field == ContentField.Assistant), token);
+        }
+        else
+        {
+            await ReadContentAsync(cancel => service.ReadExactKoraEntryAsync(target, occurrence.Command!, live, cancel), token);
+        }
+        RequireContentCurrent(live, token);
+        await ValidateContentTargetAsync(target, live, token);
+        activeConversationPath = await ReadContentAsync(cancel => conversation!.ReadActivePathAsync(target, live, cancel), token);
+        await contentReader.WaitAsync(token);
+        bool restored;
+        try { restored = await RestoreSavedUnsentAsync(target, live); }
+        finally { contentReader.Release(); }
+        RequireContentCurrent(live, token);
+        conversationPage = page;
+        locatedContentPage = page;
+        conversationReadingControl = access.ControlRevision;
+        completedConversationMessage = null;
+        conversationSourceHeld = false;
+        composerAuthority = target.Authority;
+        if (occurrence.Command is { } command) { PublishLocatedCommand(target, command); }
+        else { ClearLocatedCommand(); }
+        SelectedAnswerRecord = occurrence.Message;
+        contentOrdinal = ordinal;
+        conversationStatus = restored ? string.Empty : "Your saved unsent message couldn't be restored. It's still saved; open this conversation again.";
+        NotifyConversation();
+        NotifyContentSearch();
+    }
+
+    private void ContentNavigationFailed(SessionWorkspaceEntry target, long epoch, Exception exception)
+    {
+        if (!closed && contentEpoch == epoch)
+        {
+            RevokeLocatedContent(target.Authority.SessionId);
+            contentOccurrences = [];
+            contentOrdinal = -1;
+            contentSessions = [];
+            contentSearchStatus = "That match or its session changed. Change or clear the search; no replacement was opened.";
+        }
+        if (exception is not OperationCanceledException) { Failure(logger, exception.GetType().Name); }
+    }
+
     private void ObserveContentSources()
     {
-        if (observingContentSources) { return; }
-        observingContentSources = true;
+        if (contentSourcesObserved) { return; }
+        contentSourcesObserved = true;
         service.SessionMetadataChanging += OnContentSourceChanging;
         service.SessionLifecycleChanged += OnContentSourceChanging;
         service.SessionRetired += OnContentSourceChanging;
@@ -235,8 +491,11 @@ internal sealed partial class SessionsViewModel
             Dispatcher.UIThread.Invoke(() => OnContentSourceChanging(session));
             return;
         }
+        if (contentQuery.Length == 0 && !contentSearching && !contentOpening) { return; }
         RevokeLocatedContent(session);
         ClearContentSearch();
+        contentSearchStatus = "A session changed, so the search was cleared. Enter your search again.";
+        NotifyContentSearch();
     }
 
     private void RevokeLocatedContent(HostId<SessionIdentity> session)
@@ -247,45 +506,78 @@ internal sealed partial class SessionsViewModel
         conversationPage = null;
         completedConversationMessage = null;
         SelectedAnswerRecord = null;
+        ClearLocatedCommand();
         conversationSourceHeld = true;
         revokeConversationDetails?.Invoke(session);
-        conversationStatus = "The message you found has changed. Open the conversation again. Your unsent message is unchanged.";
+        conversationStatus = "The match changed. Open the conversation again. Your unsent message is unchanged.";
         NotifyConversation();
     }
 
     private void CloseContentSearch()
     {
-        if (observingContentSources)
+        if (contentSourcesObserved)
         {
             service.SessionMetadataChanging -= OnContentSourceChanging;
             service.SessionLifecycleChanged -= OnContentSourceChanging;
             service.SessionRetired -= OnContentSourceChanging;
-            observingContentSources = false;
+            contentSourcesObserved = false;
         }
         locatedContentPage = null;
         ClearContentSearch();
     }
 
+    private async Task JoinContentSearchAsync()
+    {
+#pragma warning disable VSTHRD003 // These are this model's own reads; cancellation alone cannot release their store.
+        await ContentSearchOperation;
+        await contentNavigation;
+#pragma warning restore VSTHRD003
+        if (closed && !contentReaderDisposed)
+        {
+            contentReader.Dispose();
+            contentReaderDisposed = true;
+        }
+    }
+
     private void NotifyContentSearch()
     {
+        if (!contentOccurrences.IsEmpty && contentOccurrences[0].Target != selected)
+        {
+            contentOccurrences = [];
+            contentOrdinal = -1;
+        }
         if (!ReferenceEquals(conversationPage, locatedContentPage)) { locatedContentPage = null; }
         if (closed || !access.CanInspect || contentControl != access.ControlRevision)
         {
+            var hadSearch = contentQuery.Length != 0;
             RetireContentSearch();
             contentQuery = string.Empty;
+            if (hadSearch && !closed)
+            { contentSearchStatus = "Private access changed, so the search was cleared. Enter your search again when sessions are available."; }
         }
-        foreach (var name in new[] { nameof(ContentQuery), nameof(ContentMatches), nameof(ContentSearchStatus),
-            nameof(CanSearchContent), nameof(CanNextContentSearch), nameof(CanCancelContentSearch) })
+        foreach (var name in new[] { nameof(ContentQuery), nameof(ContentQueryInvalid), nameof(HasContentSearch),
+            nameof(CanEditContentQuery), nameof(CanFilterContentSessions), nameof(ContentSearchStatus), nameof(CanCancelContentSearch), nameof(Sessions),
+            nameof(SelectedContentOccurrence), nameof(SelectedListSession), nameof(ContentMatchPosition), nameof(CanPreviousContentMatch), nameof(CanNextContentMatch),
+            nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
         { OnPropertyChanged(name); }
     }
 
-    public sealed record ContentMatch(SessionWorkspaceEntry Target, ConversationMessage Message, bool Assistant,
-        long Ceiling, long HeadRevision)
+    internal enum ContentField { User, Assistant, Command, Title, Reply }
+    internal sealed record ContentStamp(HostRequest Request, HostRevision Generation, long Sequence, long Revision,
+        ContentField Field, long Ceiling, long HeadRevision)
     {
-        public string Label => (Target.Metadata?.Name.Value ?? SessionName.Default) + (Assistant ? ": Kora's answer" : ": your message");
-        public string Text => Assistant ? Message.AssistantResponse!.Body : Message.Body;
+        internal static ContentStamp From(ConversationMessage message, ContentField field, long ceiling, long head) =>
+            new(message.Request, message.Generation, message.Sequence, message.Revision, field, ceiling, head);
+        internal static ContentStamp From(KoraConversationEntry entry, ContentField field, long ceiling, long head) =>
+            new(entry.Request, entry.Generation, entry.Sequence, 1, field, ceiling, head);
     }
-
-    private sealed record ContentSearchPosition(SessionWorkspaceEntry? Target, SessionListSearchCursor? AfterSession,
-        bool Assistant, ConversationSearchCursor? AfterMessage, bool Complete);
+    private sealed record ContentSessionMatch(SessionWorkspaceEntry Target, ContentStamp First);
+    internal sealed record ContentOccurrence(SessionWorkspaceEntry Target, ConversationMessage? Message,
+        KoraConversationEntry? Command, ContentField Field, SessionHistorySearch.TextMatch Span, long Ceiling, long HeadRevision)
+    {
+        public string Text => Message is { } message
+            ? Field == ContentField.User ? message.Body : message.AssistantResponse!.Body : CommandText(Command!, Field);
+        internal ContentStamp Stamp => Message is { } message ? ContentStamp.From(message, Field, Ceiling, HeadRevision)
+            : ContentStamp.From(Command!, Field, Ceiling, HeadRevision);
+    }
 }

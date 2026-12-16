@@ -15,12 +15,6 @@ public sealed partial class ResponseWindow
     private Action? openPermissionGrants;
     private Action? openEvidence;
     private Action? openCustomizations;
-    private Action? openWork;
-    internal void BindWorkNavigation(Action? open)
-    {
-        openWork = open;
-        UpdateActivityNavigation();
-    }
     internal void BindCustomizationNavigation(Action? open)
     {
         openCustomizations = open;
@@ -114,10 +108,8 @@ public sealed partial class ResponseWindow
         PermissionsActivity.IsEnabled = openPermissionGrants is not null && ActiveActivity != WorkbenchActivity.Permissions;
         AuditActivity.IsEnabled = openEvidence is not null && ActiveActivity != WorkbenchActivity.Audit;
         CustomizationsActivity.IsEnabled = openCustomizations is not null && ActiveActivity != WorkbenchActivity.Customizations;
-        WorkActivity.IsEnabled = openWork is not null && ActiveActivity != WorkbenchActivity.Work;
         SessionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Sessions
             or WorkbenchActivity.SessionManagement or WorkbenchActivity.NewRequest or WorkbenchActivity.Attachments);
-        WorkActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Work);
         PermissionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Permissions);
         AuditActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Audit);
         CustomizationsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Customizations
@@ -195,9 +187,5 @@ public sealed partial class ResponseWindow
     private void OnCustomizationsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
             (openCustomizations ?? throw new InvalidOperationException("Customization navigation is not bound."))(),
-            HostActivityLayer.Desktop, HostOperation.Presentation);
-    private void OnWorkActivity(object? sender, RoutedEventArgs args) =>
-        HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
-            (openWork ?? throw new InvalidOperationException("Work overview navigation is not bound."))(),
             HostActivityLayer.Desktop, HostOperation.Presentation);
 }

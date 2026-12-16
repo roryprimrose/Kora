@@ -47,10 +47,12 @@ After **normal successful completion**, already-observed text remains for
 uses the original deadline, not a new delay. Pinning never bypasses the immediate
 retirement rules above, and is never saved across responses or restart.
 
-In **Settings > Responses > Speech captions**, choose **Seconds to keep captions
-after speech** and move its slider to **0-30 seconds**. Release the pointer or arrow
-key to save. Other caption options apply when selected. **Reset selected caption option**
-resets only that option. These device-local options do not enable captions:
+In Settings, **Caption position**, **Keep captions after speech** and
+**Caption word emphasis** are separate rows. Change each value inline; its cog
+resets only that row. **Keep captions after speech** is a slider from **0-30
+seconds**; release the pointer or arrow key to save. **Caption screen** has its
+own row and returns to the main screen until restart. These choices do not
+enable captions:
 
 - `settings.responses.presentation.speech-text-placement` - Choices / bounds: `BottomRight`, `BottomLeft`, `TopRight`, `TopLeft` on the chosen working area, 24-DIP margin. Default and reset: `BottomRight`; primary display unless explicitly selected this run
 - `settings.responses.presentation.speech-text-dismissal-delay` - Choices / bounds: Canonical integer seconds, 0-30. Default and reset: 5
@@ -61,7 +63,7 @@ Each has exact `get/status <id>`, `set <id> to <value>` and `reset <id>`.
 `list speech text settings` discovers the persisted options; exact pin status
 shows its run-only scope. Invalid saved options are rejected, not defaulted.
 
-For optional emphasis choose **Word emphasis (requires qualified alignment)**, inspect the offered value, choose `true` or `false`, then **Save**. The status shows the actual saved/effective preference. Typed or current-name activated input can use `set settings.responses.presentation.speech-text-word-emphasis to true`; reset saves `false` without changing caption mode, position or delay ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.SpeechText.cs)).
+For optional emphasis change **Caption word emphasis**. The status shows the actual saved/effective preference. Typed or current-name activated input can use `set settings.responses.presentation.speech-text-word-emphasis to true`; reset saves `false` without changing caption mode, position or delay ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.SpeechText.cs)). Pin is a run-only caption command, not a Settings row ID.
 
 **Word emphasis is unavailable in this build:** no exact Windows voice/rate/output profile is qualified. A saved `true` is a request, not a claim that highlighting is active. Unavailable word alignment leaves ordinary sentence/utterance text unchanged; it never estimates timings or starts new speech ([alignment gate](../src/Kora.Windows/Audio/WindowsTextToSpeechService.SentenceAlignment.cs)).
 
@@ -333,9 +335,10 @@ responses, spoken identity and voice preview. The next explicitly activated
 PTT uses the new grammar, which also accepts Kora; any other previous prefix is
 not an alias, including session
 and artifact commands. A mutation retires capture and queued transcript/
-completion generations and leaves listening held. Use **Enable listening**
-explicitly before a new PTT; rename/reset never opens the microphone or clears
-an existing run hold. Failed capture shutdown or persistence retains the prior
+completion generations. Review the displayed voice recovery before resuming
+automatic listening; explicit push-to-talk uses the freshly checked grammar
+and does not turn wake mode on or clear an existing run hold.
+Failed capture shutdown or persistence retains the prior
 name and reports failure. A later grammar-start failure keeps the saved name
 but capture unavailable; there is no old-grammar fallback.
 
@@ -355,9 +358,19 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 
 ### Speech input profile
 
-**Speech capture timing** supports `settings.speech-audio.input.maximum-capture` from **10-60 exact decimal seconds**, default **60**. Enter **40** in **Longest speech**; it applies when you press Enter or leave the field and affects future captures only. **Reset capture timing** in the cog restores all four defaults. Typed/already-activated `get voice.timing`, `set settings.speech-audio.input.maximum-capture to 40`, `reset settings.speech-audio.input.maximum-capture`, `confirm voice.timing` and `cancel voice.timing` share the audited writer/readback. The next eligible capture snapshots confirmed timing; in-flight captures and independent review/permission deadlines are unchanged. Legacy three-field preferences keep 60; malformed or unconfirmed storage refuses capture. This does not enable a profile or increase the hard 60-second envelope ([complete operation](voice-and-audio.md#speech-capture-timing)).
+**Speech capture timing** supports `settings.speech-audio.input.maximum-capture` from **10-60 exact decimal seconds**, default **60**. Enter **40** in **Longest speech**; it applies when you press Enter or leave the field and affects future captures only. Each timing row's **Reset setting** action restores only that row's default and preserves the other timings. Typed/already-activated `get voice.timing`, `set settings.speech-audio.input.maximum-capture to 40`, `reset settings.speech-audio.input.maximum-capture`, `confirm voice.timing` and `cancel voice.timing` share the audited writer/readback. The next eligible capture snapshots confirmed timing; in-flight captures and independent review/permission deadlines are unchanged. Legacy three-field preferences keep 60; malformed or unconfirmed storage refuses capture. This does not enable a profile or increase the hard 60-second envelope ([complete operation](voice-and-audio.md#speech-capture-timing)).
 
-**Listen for "Kora"** turns the wake word on or off. Turning it on downloads about 12 MB of speech data the first time, then switches speech input with the same checks as a typed `settings.speech-audio.input.components` change; a refused switch leaves the setting off and says why. **Remove downloaded speech data** in its actions menu deletes the data while the setting is off ([complete interaction](voice-and-audio.md#wake-word)).
+**Listen for "Kora"**, beside **Microphone** and **Allow listening on this
+device**, is the single automatic-listening control. Turning it on uses the
+existing speech-data disclosure/consent and audited speech-input route. It
+checks downloaded data and may download about 12 MB if files are missing or
+damaged. With listening permission, automatic capture starts only after the
+current setup and host checks pass. The checked choice is saved intent; its
+status separately reports checking, starting, actual listening, paused or a
+specific setup/recovery problem. Unsupported configured names are explained,
+not silently replaced by Kora. **Remove downloaded speech data** stays in the
+control's actions menu and is available only while the saved choice is off
+([complete interaction](voice-and-audio.md#wake-word)).
 
 **Compare speech recognition setups** is separate from profile switching and the no-transcription microphone test. Review an inert phrase and microphone use, explicitly test exact offered installed profiles, inspect bounded memory-only results, or cancel and join cleanup. It leaves settings and listening unchanged. No production comparison profiles are offered yet; review reports unavailable without capture or downloads ([complete interaction and current limits](voice-and-audio.md#local-speech-setup-comparison)).
 
@@ -368,7 +381,7 @@ profile, learning/enrollment, assets, download or OS/global setting is added.
 - Choosing an entry - Saves that exact current choice; no capture. A refused choice returns to the saved microphone
 - Actions > Refresh - Bounded metadata only, including unavailable saved pins and Allowed/Blocked/Unknown Windows access
 - Actions > Open Windows microphone settings - Opens Windows microphone privacy settings
-- Enable listening - Separate fresh-gated action under **Listening permission**, over the saved endpoint
+- Listen for "Kora" - Adjacent automatic-listening control; selecting a microphone alone does not turn it on
 
 The exact option is `settings.speech-audio.input.device`; reset selects System without
 granting consent/permission or clearing a run hold.
@@ -379,15 +392,19 @@ Windows microphone settings separately, then refresh.
 
 ### Voice consent and activation
 
-- Allow listening on this device (checkbox) - Required before voice enablement; saved consent can arm PTT at ordinary startup without capture
+- Allow listening on this device (checkbox) - Separate mandatory permission; permission alone does not mean the microphone is listening
 - Push to talk - Available in the response window when ready, not in Settings
-- Listening checkbox - Current-run release / explicit fresh-gated re-arm; disablement is not saved
+- Listen for "Kora" - One adjacent automatic-listening control, not a second readiness-only Listening checkbox
+- Disable listening in the tray - Pause automatic listening for this run without rewriting the saved wake choice; the setting reports paused
 - Clearing Allow listening on this device - Persist closed consent across restart
-- Normal authoritative unlock - Restore prior enabled readiness after confirmed closure/fresh gates; after a locked startup with saved consent, start listening as an unlocked startup would. Never resume recording
-- Resume/reconnect, restored permission/device or intervening failure - Explicit Enable required; selection/refresh does not release the hold
+- Normal authoritative unlock - Restore the previously enabled, selected name-listening mode only after verified data, joined closure and fresh gates; never resume the old recording
+- Resume/reconnect, restored permission/device or intervening failure - Follow the visible recovery and explicitly turn Listen for "Kora" off and on when required; selection/refresh alone does not release a hold
 
-Settings configures consent and readiness only; it has no push-to-talk command
-button. Status explains privacy, permission, call or manual holds.
+Settings has no push-to-talk command button. Its automatic control requests a
+checked name-listening start, while status explains privacy, permission, call,
+setup and manual holds. Use each row's **Copy Setting ID** action for its current
+canonical UI ID. Retired UI IDs are not navigation aliases; typed command IDs
+keep their separate contracts.
 See [consent and PTT workflow](voice-and-audio.md#voice-consent-and-explicit-push-to-talk)
 for the full lifecycle and recovery rules.
 
@@ -602,12 +619,13 @@ dependency readiness. Refresh does not enable listening.
 ## Wake word speech data
 
 The wake word's speech data is managed through **Speech & audio > Listen
-for "Kora"**. There is no separate speech-data panel. Turning the setting on
-downloads and verifies the exact host-catalogued data the first time, and checks
-it again on later turns on; turning it off keeps the data so it can be turned
-back on without another download. While the setting is on, Kora checks the data
-each time it starts; if the check fails, saying "Kora" doesn't start listening
-and the setting says why.
+for "Kora"**, beside Microphone and its permission control. There is no separate
+speech-data panel. Turning it on checks the exact host-catalogued data and
+discloses any required download before consent; turning it off keeps the data.
+Downloaded files must be verified again by each running Kora. Startup joins
+that check before automatic capture, even when the saved wake choice is not
+yet effective. A failed check retains saved intent, opens no microphone and
+shows the specific recovery rather than claiming listening started.
 **Remove downloaded speech data** in the setting's actions menu deletes only
 Kora's own copy, and only while the setting is off
 ([catalogue](../src/Kora.Windows/Audio/HandsFreeSetupCatalogue.cs),

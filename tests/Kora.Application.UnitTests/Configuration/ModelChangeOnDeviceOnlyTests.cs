@@ -13,7 +13,7 @@ public sealed class ModelChangeOnDeviceOnlyTests
 {
     private const string Prompt = " Say 'confirm model change' to apply, or 'cancel model change'.";
     private const string Because = " isn't available because this session uses on-device models only. Choose an on-device model instead. "
-        + "Choose an online model in this chat's model picker and review the processing choice. Independent host restrictions still apply.";
+        + "Choose an online model in this chat's model picker. Independent host restrictions still apply.";
     private const string Copilot = "GitHub Copilot Advertised fake model with Provider-managed reasoning and Provider-managed context";
     private const string Local = "On-device (Ollama) Advertised fake model with Provider-managed reasoning and Provider-managed context";
 

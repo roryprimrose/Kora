@@ -6535,7 +6535,8 @@ public sealed partial class MainViewModelTests : IDisposable
             Kora.Application.Catalogues.NaturalLanguageActionMapper? naturalLanguageActions = null,
             Kora.Core.Providers.IProviderCapabilityCatalogue? providerProfileCatalogue = null,
             Func<Kora.Core.Providers.ProviderProfileTuple, Kora.Core.Providers.ProviderCapabilityCatalogue,
-                Kora.Core.Providers.ProviderProfileTuple?>? legacyProviderUpgrade = null)
+                Kora.Core.Providers.ProviderProfileTuple?>? legacyProviderUpgrade = null,
+            SpeechInputSelection? initialSpeechInput = null)
         {
             Catalog = new BuiltInCommandCatalog();
             CaptionPreferences.LoadFailure = captionReadFailure;
@@ -6601,6 +6602,7 @@ public sealed partial class MainViewModelTests : IDisposable
             InputRuntime = new(Voice);
             var effectiveVoice = voiceDecorator is null ? (IActivatedVoiceRecognitionService?)ReplyVoice ?? Voice
                 : voiceDecorator(ReplyVoice ?? new QuestionVoiceAdapter(Voice));
+            if (initialSpeechInput is not null) { InputPreferences.Save(initialSpeechInput); }
             InputConfiguration = enableSpeechInput ? new(InputPreferences, effectiveVoice as ISpeechInputProfileRuntime ?? InputRuntime, OutputAdmission, Audit,
                 NullLogger<SpeechInputConfigurationService>.Instance) : null;
             var diagnosticStore = new Kora.Application.UnitTests.Configuration.AudioControlTestStore();

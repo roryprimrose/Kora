@@ -39,8 +39,16 @@ public sealed partial class ResponseWindow
     internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
     {
         SessionWorkspace.DataContext = model;
-        SessionWorkspace.BindListSearchVoice(viewModel, this);
         BindSessionQuestions(model);
+        model.BindPendingRequestCapture(session =>
+        {
+            var view = Volatile.Read(ref sessionQuestionSnapshot)
+                .FirstOrDefault(item => item.State.Key.Request.SessionId == session);
+            if (view is null) { return null; }
+            var current = view.State.CaptureNavigationEligibility();
+            return current is null ? null : () => !sessionWindowClosed && viewModel.CanRevealPrivatePresentation
+                && Volatile.Read(ref sessionQuestionSnapshot).Contains(view) && current();
+        });
         SessionWorkspace.KeepChatSelected();
         KoraActivityHolder.Children.Remove(KoraActivity);
         KoraActivityHolder.IsVisible = false;
@@ -103,9 +111,11 @@ public sealed partial class ResponseWindow
     private void SetExpanded(bool expanded, bool preservePresentation = false)
     {
         var wasExpanded = IsExpanded;
-        var area = getWorkingArea();
+        var targetBounds = expanded ? expandedBounds : compactBounds;
+        var targetPosition = targetBounds is null ? Position : new PixelPoint(targetBounds.X, targetBounds.Y);
+        var area = getWorkingArea(targetPosition);
         if (expanded && area is { } available
-            && (available.Width / RenderScaling < 320 || available.Height / RenderScaling < 300))
+            && (available.Area.Width / available.Scaling < 320 || available.Area.Height / available.Scaling < 300))
         {
             CompactLayoutStatus.Text = "This display cannot fit the minimum 320 by 300 work area. Current response controls remain available; no safe expanded work area is available at this size.";
             return;
@@ -136,9 +146,9 @@ public sealed partial class ResponseWindow
                 MinHeight = expanded ? 300 : 570;
                 var size = expanded ? expandedSize : compactSize;
                 var bounds = expanded ? expandedBounds : compactBounds;
-                Width = placementLoaded && bounds is not null ? bounds.Width : size.Width;
-                Height = placementLoaded && bounds is not null ? bounds.Height : size.Height;
-                if (placementLoaded && bounds is not null) { Position = new(bounds.X, bounds.Y); }
+                Width = bounds is not null ? bounds.Width : size.Width;
+                Height = bounds is not null ? bounds.Height : size.Height;
+                if (bounds is not null) { Position = new(bounds.X, bounds.Y); }
                 KeepOnScreen();
                 if (placementLoaded && expanded && expandedRestoreState == WindowState.Maximized)
                 { WindowState = WindowState.Maximized; }
@@ -163,8 +173,9 @@ public sealed partial class ResponseWindow
 
     private void KeepOnScreen()
     {
-        if (getWorkingArea() is not { } area) { return; }
-        var scale = RenderScaling;
+        if (getWorkingArea(Position) is not { } screen) { return; }
+        var area = screen.Area;
+        var scale = screen.Scaling;
         if (!IsExpanded)
         {
             MinWidth = Math.Min(480, area.Width / scale);

@@ -57,10 +57,27 @@ Internal source identity, complete row/audit-prefix validation, keyed continuati
 
 Revocation remains bound to its originating inspection lifetime and exact body view. Delayed notifications cannot cancel a newer independent admitted inspection. Removed/Held/Unavailable copies never acquire content authority through a query or display field.
 
-## All work private metadata query boundary
+## Work observation and live request navigation boundary
 
-The [bounded All work overview](Work_Management.md#delivered-passive-cross-session-work-observation---2026-10-11) reuses the Sessions metadata query policy, never content search. Names/IDs are private navigation data, not authority. Explicit Search/Refresh/Next retains bounded scans, full validation and truthful unavailable/omitted status; typing reads nothing.
-Only the query digest enters a volatile host/admission/source-epoch/filter-bound continuation; query text never enters persistence, logs, Activity tags/Baggage or model context. Edits clear stale selection/page/continuation and fence late results; private closure clears text too. Empty pages with Next are not all-clear, and mutable keysets are not atomic global snapshots. Exact navigation repeats private admission and grants no resume, activity renewal, queue action, question/voice retarget, provider/worker/resource, network or execution authority. This does not qualify global work/body search or installed accessibility.
+The separate All work UI is retired, not its independently consumed
+[bounded observation service](../src/Kora.Application/Hosting/SessionWorkspaceService.WorkOverview.cs).
+Its source/epoch/query validation, byte bounds, explicit omissions and unavailable
+observations remain authoritative; an empty page is not an all-clear.
+
+The Sessions request indicator uses original live question/approval owners,
+not retained metadata as answer authority. A deliberate click or original typed/
+current-name-activated `open next request` captures one exact target before
+dispatch. Selection, input, access, ownership, expiry or request replacement
+retires it without choosing a different question. Switching never answers,
+approves, starts audio or bypasses the original full review/authentication/channel
+checks. Conversation names and reason labels stay in admitted private UI; prompt
+bodies do not enter indicators, diagnostics or automatic speech.
+
+Expanded Sessions content search is a separate transient, local read of admitted
+retained user/model-answer bodies and command/title/body fields. It excludes
+unsent text, permission decisions, audit, diagnostics and unavailable Marker
+replies. Source/private changes retire late results. Search conveys no model,
+network, execution, approval or retention authority.
 
 ## Owned definition metadata navigation boundary
 
@@ -235,9 +252,11 @@ Exact target/source/private/preview epochs remain eligible at physical COMMIT af
 
 ## Exact-session provider policy boundary
 
-The [explicit same-session switch](Decision_Register.md#switch-models-within-an-existing-session---2026-12-12)
-may authorize online processing over a seeded default only after original-user
-inline exact service/model/options/history review and deliberate confirmation.
+The [explicit native same-session switch](Decision_Register.md#native-model-selection-confirms-this-chats-online-processing---2026-12-13)
+may authorize online processing over a seeded default through deliberate
+original-user model-row activation or detail-view **Apply** on the exact chat.
+That native selection supplies the processing decision without another prompt;
+voice and typed changes retain original-channel review and separate confirmation.
 It admits future bounded eligible USER history, not local/unknown ASSISTANT
 answers or protected sources. The processing decision is separate from copyable
 desired overrides and commits with the exact model under the same authoritative

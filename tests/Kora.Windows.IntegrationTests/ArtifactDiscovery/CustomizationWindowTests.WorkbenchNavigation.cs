@@ -60,9 +60,7 @@ public sealed partial class CustomizationWindowTests
             using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access,
                 NullLogger<SessionsViewModel>.Instance);
             sessions.Bind();
-            using var allWork = new AllWorkWindowController(f.Main, f.Sessions, f.Access,
-                NullLogger<AllWorkViewModel>.Instance, sessions);
-            using var commands = new WorkspaceSurfaceCommandController(f.Main, f.Access, allWork, sessions);
+            using var commands = new WorkspaceSurfaceCommandController(f.Main, f.Access, sessions);
             commands.BindManagement(settings, customizations);
             var navigation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             f.Main.WorkspaceSurfaceRequested += _ => { navigation.TrySetResult(); return Task.CompletedTask; };

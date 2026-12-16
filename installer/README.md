@@ -406,9 +406,10 @@ elevation-free clean-machine/runtime-private distribution.
 
 All currently implemented, independently installable optional capabilities
 are represented in setup. Only actionable preparation/verification choices
-have checkboxes, which start **unchecked**; installed PowerShell and verified
-supported Copilot CLI installations appear as read-only, reused dependencies
-rather than installation choices.
+have checkboxes. **Prepare speech data for Kora (recommended)** starts selected;
+clear it for a Kora-only installation. Other optional choices start **unchecked**.
+Installed PowerShell and verified supported Copilot CLI installations appear
+as read-only, reused dependencies rather than installation choices.
 
 Before Install/Repair is enabled, independent read-only preflight checks run:
 
@@ -452,6 +453,7 @@ Ollama model. Uninstall does not wait for optional checks or prepare components.
 
 | Selection | Preparation | User scope and consent |
 |---|---|---|
+| Speech data for Kora (recommended, selected by default) | Prepare the exact shared speech-data offer, or verify and reuse intact managed data without downloading it again. Corrupt, foreign or unknown data is preserved and is not selected for preparation. | Current non-elevated Windows user; 12,222,276 download bytes, 12,222,340 installed bytes and a 24,444,616-byte staging budget. Sources and licences are shown in Details. Install/Repair approves the selected data only, not microphone consent or automatic listening. |
 | PowerShell 7 | Reuse a verified 7.4+ installation or install `Microsoft.PowerShell` via winget; re-run the no-profile version probe. | Current user; Microsoft/MIT; requires Windows Package Manager. No script execution grant. |
 | GitHub Copilot CLI | Reuse a verified supported CLI, install `GitHub.Copilot` via winget, or run the verified older 1.x executable's `update stable`; recheck publisher and supported version after preparation. | Current user; GitHub licence terms; download size follows the available release. Sign-in remains a separate action in Kora. No account access, request execution or provider preference changes. |
 | Local inference | Reuse a healthy Ollama endpoint/runtime or install the app's pinned `Ollama.Ollama` 0.35.1; obtain `qwen3:1.7b`, verify the app's pinned digest, and complete functional inference. | Current user; Ollama/MIT, model/Apache-2.0. Fresh download about 2.94 GB before overhead. No cloud fallback. |
@@ -490,7 +492,7 @@ tests cover the managed lifecycle using a fake engine, not Windows installation.
 
 The approved [speech-input design](../Design/Speech_Input.md#optional-installation-and-runtime-lifecycle)
 requires future qualified wake/VAD/ASR and optional verifier assets to follow
-the existing optional-component pattern: unchecked actionable preparation at
+the existing optional-component pattern: optional actionable preparation at
 install time, or later installation/verification through Kora Settings.
 The [shared lifecycle service](../src/Kora.Application/Dependencies/SpeechComponentSetupService.cs)
 and [installer choice binding](Kora.Setup/SpeechComponentInstallChoice.cs)
@@ -501,7 +503,24 @@ and [exclusive asset owner](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs).
 The Windows x64 CPU offer pins 13 data/notice files (12,222,276 bytes):
 PocketSphinx 5.1.1 en-US acoustic data and CMU dictionary, plus Silero 6.2 ONNX.
 Its native library is bundled with application code, not downloaded as data.
-The checkbox is unchecked; a Kora-only installation remains valid.
+The **Prepare speech data for Kora (recommended)** checkbox starts selected
+when the exact data can be prepared or reused. Clearing it remains effective
+across **Check dependencies again**; a Kora-only installation remains valid.
+The summary explains the byte-derived download, sources, private user storage
+and independent listening consent. Details retains the exact source, licence
+and resource disclosure. Preview shows an explicitly labelled sample without
+inspecting files or constructing a speech setup service.
+
+Clicking **Install** or **Repair** freezes that displayed selection and exact
+component/storage/native/runtime snapshot for this setup run. After successful
+native apply, the choice creates a fresh one-use shared review under the original
+host request and requires the complete snapshot to match before applying it.
+Time spent installing prerequisites does not expire the user's setup-run
+approval. The shared five-minute transaction review, transfer limits and
+currentness checks are unchanged; changed or unknown state requires fresh
+inspection and approval, never automatic adoption or replay. Closing,
+cancellation or one attempted preparation retires that approval. A selected
+checkbox alone starts no operation and grants no future-install consent.
 Preparation verifies the inert production file binder without running native
 code, models or microphone capture. The "Kora" wake name is enabled for field
 use (2026-12-02 decision); preparation alone does not turn on wake listening,
@@ -523,9 +542,11 @@ profile, open capture, grant learning/enrollment consent or clear recovery holds
 Repair/upgrade/uninstall and Settings removal must preserve other consumers,
 user-owned assets and retained preferences under the existing policy.
 The [deterministic parity tests](../tests/Kora.Windows.IntegrationTests/Dependencies/WindowsSpeechComponentStoreTests.cs)
-use exact fixture metadata and fake storage/acquisition, including unchecked
-choices, consent, integrity failures, interrupted publication/removal and fresh
-retry. They do not download data or install anything. Exact-offer native/payload
+use exact fixture metadata and fake storage/acquisition, including default
+selection versus approval, opt-out/recheck, delayed native apply, changed
+snapshots, cancellation joins, intact-data reuse, integrity failures,
+interrupted publication/removal and fresh retry. They do not download data or
+install anything. Exact-offer native/payload
 qualification and installed acceptance remain separate capture gates, not
 replaced by these deterministic tests. App-led Inspect/Verify/Remove remains the
 recovery route for declined, partial, corrupt or incompatible preparation.

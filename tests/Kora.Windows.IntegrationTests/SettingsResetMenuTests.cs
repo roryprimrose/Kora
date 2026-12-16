@@ -93,7 +93,6 @@ public sealed class SettingsResetMenuTests
         Justification = "Theory discovery intentionally receives independent mutable test data.")]
     public static TheoryData<string, string, string?> MigratedResets => new()
     {
-        { "ResetVoiceTimingSettingsCommand", "Reset capture timing", "CanReviewVoiceTiming" },
         { "ResetAssistantNameCommand", "Reset name to Kora", null },
         { "ResetSpeechVoiceCommand", "Reset speech voice", null },
         { "ResetSummarySentencesCommand", "Reset sentence limit", null },
@@ -105,17 +104,12 @@ public sealed class SettingsResetMenuTests
         { "ResetMarkdownDisplaySettingCommand", "Reset to Formatted", "CanControlMarkdownDisplayNative" },
         { "ResetResponseModeCommand", "Reset to text and speech", "CanChangeResponseMode" },
         { "ResetSpeechTextCommand", "Turn captions off", "CanChangeSpeechText" },
-        { "ResetSpeechCaptionOptionCommand", "Reset selected caption option", "CanChangeSpeechText" },
         { "ResetSessionRetentionCommand", "Reset archive to 1 day and deletion to 30 days", "CanChangeSessionRetentionNative" },
         { "ResetOrdinaryDeadlineCommand", "Reset to 5 minutes", "CanChangeOrdinaryDeadlineNative" },
         { "ResetDiagnosticRetentionCommand", "Reset diagnostic storage to 30 days", "CanChangeDiagnosticRetentionNative" },
         { "ResetAuditRetentionCommand", "Reset security record storage to 90 days", "CanChangeAuditRetentionNative" },
         { "ResetManualCallCommand", "Reset call mode", null },
         { "ResetInCallFeedbackCommand", "Reset to on-screen responses", "CanChangeInCallFeedbackNative" },
-        { "ResetProviderModeCommand", "Reset to on-device only", "CanChangeProviderMode" },
-        { "ResetProviderServiceCommand", "Reset default service", "CanChangeProviderProfile" },
-        { "ResetProviderProfileCommand", "Clear model settings for this service", "CanChangeProviderProfile" },
-        { "ResetPinnedModelsCommand", "Reset pinned models", "CanResetPinnedModels" },
     };
 
     [Theory]
@@ -211,15 +205,15 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(59);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(59);
+        bindings.Should().HaveCount(62);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(62);
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
                 "{Binding ResetAutomaticVoiceRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
                 "{Binding ResetMarkdownDisplaySettingCommand}", "{Binding ResetEnterSubmitsCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(68);
+            .Should().Be(77);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Conversations working at once",
@@ -272,14 +266,14 @@ public sealed class SettingsResetMenuTests
     }
 
     [Theory]
-    [InlineData("Appearance", 18, 18, 0)]
-    [InlineData("Speech & audio", 20, 19, 5)]
-    [InlineData("Responses", 9, 9, 5)]
+    [InlineData("Appearance", 19, 19, 0)]
+    [InlineData("Speech & audio", 25, 24, 5)]
+    [InlineData("Responses", 12, 11, 5)]
     [InlineData("Sessions", 3, 3, 2)]
     [InlineData("Logging", 2, 2, 2)]
     [InlineData("Calls", 6, 5, 3)]
     [InlineData("Models", 4, 4, 0)]
-    [InlineData("Providers", 2, 4, 2)]
+    [InlineData("Providers", 2, 0, 2)]
     [InlineData("Readiness", 1, 0, 1)]
     public async Task Every_tab_has_top_right_cogs_with_live_named_reset_commands(
         string tabName, int expectedCogs, int expectedResets, int expectedRefreshes)
@@ -304,8 +298,44 @@ public sealed class SettingsResetMenuTests
                 var cogs = window.GetVisualDescendants().OfType<SettingActionsButton>()
                     .Where(cog => cog.IsEffectivelyVisible).ToArray();
                 cogs.Should().HaveCount(expectedCogs);
+                var rowOwners = new (string Page, string Id, string Name, AsyncCommand? Reset)[]
+                {
+                    ("Appearance", "settings.appearance.response-window.always-show", "Response visibility", fixture.Main.ResetResponseAlwaysVisibleCommand),
+                    ("Appearance", "settings.appearance.response-window.response-timeout", "Hide responses after", fixture.Main.ResetResponseTimeoutCommand),
+                    ("Speech & audio", "settings.speech-audio.input.automatic-listening", "Listen for Kora", fixture.Main.TurnWakeWordOffCommand),
+                    ("Speech & audio", "settings.speech-audio.input.voice-routing-times", "Voice routing times", fixture.Main.ResetVoiceRoutingTimesCommand),
+                    ("Speech & audio", "settings.speech-audio.input.one-off", "Where one-off questions go", fixture.Main.ResetOneOffDestinationCommand),
+                    ("Speech & audio", "settings.speech-audio.input.command-start-wait", "Wait for a command to start", fixture.Main.ResetCommandStartCommand),
+                    ("Speech & audio", "settings.speech-audio.input.reply-start-wait", "Wait for a reply to start", fixture.Main.ResetReplyStartCommand),
+                    ("Speech & audio", "settings.speech-audio.input.trailing-silence", "Silence that ends speech", fixture.Main.ResetTrailingSilenceCommand),
+                    ("Speech & audio", "settings.speech-audio.input.maximum-capture", "Longest speech", fixture.Main.ResetMaximumCaptureCommand),
+                    ("Speech & audio", "settings.speech-audio.output.summary-sentences", "Maximum spoken summary sentences", fixture.Main.ResetSummarySentencesCommand),
+                    ("Speech & audio", "settings.speech-audio.output.summary-words", "Maximum spoken summary words", fixture.Main.ResetSummaryWordsCommand),
+                    ("Responses", "settings.responses.presentation.speech-text", "Speech captions", fixture.Main.ResetSpeechTextCommand),
+                    ("Responses", "settings.responses.presentation.speech-text-placement", "Caption position", fixture.Main.ResetCaptionPlacementCommand),
+                    ("Responses", "settings.responses.presentation.speech-text-dismissal-delay", "Keep captions after speech", fixture.Main.ResetCaptionDelayCommand),
+                    ("Responses", "settings.responses.presentation.speech-text-word-emphasis", "Caption word emphasis", fixture.Main.ResetCaptionEmphasisCommand),
+                    ("Responses", "settings.responses.presentation.speech-text-screen", "Caption screen", null),
+                    ("Sessions", "settings.sessions.retention.inactive-sessions", "Session inactivity retention", fixture.Main.ResetSessionRetentionCommand),
+                    ("Providers", "settings.providers.default-mode", "AI service preferences", null),
+                    ("Providers", "settings.providers.profile", "Default service and model", null),
+                };
+                foreach (var row in rowOwners.Where(row => string.Equals(row.Page, tabName, StringComparison.Ordinal)))
+                {
+                    var cog = cogs.Single(cog => string.Equals(cog.SettingName, row.Name, StringComparison.Ordinal));
+                    var owner = cog.GetVisualAncestors().OfType<Control>().First(control => SettingsSearch.GetId(control).Length > 0);
+                    SettingsSearch.GetId(owner).Should().Be(row.Id);
+                    tabs.ShowFilter(row.Id);
+                    tabs.MatchCount.Should().Be(1);
+                }
+                tabs.Filter = string.Empty;
+                tabs.SelectedItem = tabs.Items.OfType<Kora.Controls.SettingsPage>().Single(tab =>
+                    string.Equals(tab.Header as string, tabName, StringComparison.Ordinal));
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 var resets = 0;
                 var refreshes = 0;
+                var diagnostics = 0;
                 foreach (var cog in cogs)
                 {
                     cog.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>();
@@ -313,28 +343,34 @@ public sealed class SettingsResetMenuTests
                     cog.VerticalAlignment.Should().Be(VerticalAlignment.Top);
                     var cogGrid = (Grid)cog.Parent!;
                     var cogTop = cogGrid.Parent is Border { } cogCard && cogCard.Classes.Contains("settings-card")
-                        ? cogGrid.Children.OfType<StackPanel>().Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0).Bounds.Top
+                        ? cogGrid.Children.Single(control => Grid.GetRow(control) == 1 && Grid.GetColumn(control) == 0
+                            && control is StackPanel or TextBlock).Bounds.Top
                         : 0;
                     cog.Bounds.Top.Should().BeApproximately(cogTop, 0.1, "a card's cog sits level with its description; a page heading's cog sits level with the heading");
                     cog.Bounds.Right.Should().BeApproximately(cogGrid.Bounds.Width, 0.1);
                     ControlAutomationPeer.CreatePeerForElement(cog)!.GetName()
                         .Should().Be($"{cog.SettingName} actions");
                     var flyout = (MenuFlyout)cog.Flyout!;
+                    if (string.Equals(tabName, "Providers", StringComparison.Ordinal))
+                    { flyout.Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal("Refresh", "Copy Setting ID"); }
                     try
                     {
                         flyout.ShowAt(cog);
                         window.UpdateLayout();
+                        var row = rowOwners.SingleOrDefault(row => string.Equals(row.Name, cog.SettingName, StringComparison.Ordinal));
+                        if (row.Reset is not null)
+                        {
+                            flyout.Items.OfType<MenuItem>().Should().ContainSingle(item => ReferenceEquals(item.Command, row.Reset),
+                                row.Id + " must use its complete admitted row reset");
+                        }
                         foreach (var item in flyout.Items.OfType<MenuItem>())
                         {
                             item.DataContext.Should().BeSameAs(cog.DataContext);
                             ControlAutomationPeer.CreatePeerForElement(item)!.GetName().Should().NotBeNullOrWhiteSpace();
                             if (item.Header is "Copy Setting ID")
                             {
-                                if (item.Command is null)
-                                {
-                                    item.Items.OfType<MenuItem>().Should().OnlyContain(option => option.Command is AsyncCommand);
-                                }
-                                else { item.Command.Should().BeOfType<AsyncCommand>(); }
+                                item.Items.Should().BeEmpty();
+                                item.Command.Should().BeOfType<AsyncCommand>();
                                 continue;
                             }
                             if (cog.FindAncestorOfType<CaptionDisplaySelector>() is not null)
@@ -359,16 +395,30 @@ public sealed class SettingsResetMenuTests
                                 {
                                     admitted &= fixture.Main.CanRemoveWakeWordData;
                                 }
+                                else if (ReferenceEquals(item.Command, fixture.Main.TurnWakeWordOffCommand))
+                                {
+                                    admitted &= fixture.Main.CanChangeWakeWord;
+                                }
+                                else if (ReferenceEquals(item.Command, fixture.Main.ViewWakeWordDiagnosticsCommand))
+                                {
+                                    admitted &= fixture.Main.CanViewWakeWordDiagnostics;
+                                }
                                 else if (ReferenceEquals(item.Command, fixture.Main.RemoveSpeechProviderCommand))
                                 {
                                     admitted &= fixture.Main.CanRemoveSpeechProvider;
                                 }
-                                item.IsEffectivelyEnabled.Should().Be(admitted);
+                                item.IsEffectivelyEnabled.Should().Be(admitted,
+                                    cog.SettingName + " / " + item.Header + " must track its actual command and admission guard");
                             }
                             if (item.Header is "Refresh") { refreshes++; }
                             else if (item.Header is "Open Windows microphone settings")
                             {
                                 item.Command.Should().BeSameAs(fixture.Main.OpenMicrophonePrivacySettingsCommand);
+                            }
+                            else if (ReferenceEquals(item.Command, fixture.Main.ViewWakeWordDiagnosticsCommand))
+                            {
+                                item.Header.Should().Be("View diagnostic records");
+                                diagnostics++;
                             }
                             else { resets++; }
                         }
@@ -377,6 +427,7 @@ public sealed class SettingsResetMenuTests
                 }
                 resets.Should().Be(expectedResets);
                 refreshes.Should().Be(expectedRefreshes);
+                diagnostics.Should().Be(string.Equals(tabName, "Speech & audio", StringComparison.Ordinal) ? 1 : 0);
             }
             finally { window.Close(); }
         });
@@ -575,13 +626,9 @@ public sealed class SettingsResetMenuTests
                 var flyout = (MenuFlyout)cog.Flyout!;
                 flyout.IsOpen.Should().BeTrue();
                 var items = flyout.Items.OfType<MenuItem>().ToArray();
-                items.Select(item => item.Header).Should().Equal(
-                    "Refresh", "Reset default service", "Clear model settings for this service", "Reset pinned models", "Copy Setting ID");
-                // Reset is offered only after saved pins are found unreadable.
-                items[3].IsEnabled.Should().BeFalse();
-                items[^1].Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal(
-                    "settings.providers.default-service", "settings.providers.profile", "settings.providers.model",
-                    "settings.providers.reasoning", "settings.providers.context");
+                items.Select(item => item.Header).Should().Equal("Refresh", "Copy Setting ID");
+                items[^1].Items.Should().BeEmpty();
+                items[^1].Command.Should().NotBeNull();
                 var refresh = items[0];
                 refresh.Command.Should().BeSameAs(fixture.Main.RefreshProviderProfileCommand);
                 ControlAutomationPeer.CreatePeerForElement(refresh)!.GetName().Should().Be("Refresh services and models");

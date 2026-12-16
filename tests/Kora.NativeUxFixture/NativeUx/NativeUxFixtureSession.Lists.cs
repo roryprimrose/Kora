@@ -13,7 +13,6 @@ namespace Kora.NativeUxFixture;
 internal sealed partial class NativeUxFixtureSession
 {
     internal bool ListOverflow { get; }
-    internal bool AllWork { get; }
     internal LocalEventBroker? OverflowEvents { get; private set; }
     internal TraceSnapshot? OverflowTrace { get; private set; }
     internal IReadOnlyList<string> OverflowLinks { get; private set; } = [];
@@ -56,15 +55,4 @@ internal sealed partial class NativeUxFixtureSession
         linked.Complete(HostOperationOutcome.Completed);
     }
 
-    private async Task InitializeAllWorkAsync()
-    {
-        for (var index = 0; index < 12; index++)
-        {
-            var request = HostRequest.Create(RequestOrigin.LocalUi);
-            using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
-            await Tasks.CommitAsync(new(request, new(1), HostTaskState.IntentRecorded), 0, Token);
-            await Interactions.CreateSessionAsync(request, new($"Work fixture session {index + 1:00}"), Token);
-            activity.Complete(HostOperationOutcome.Completed);
-        }
-    }
 }

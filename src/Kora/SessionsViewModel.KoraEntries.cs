@@ -5,6 +5,7 @@ using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Storage;
 
 namespace Kora;
 
@@ -18,6 +19,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     private Func<string, IReadOnlyList<ArtifactCommandOption>>? findChatCommandOptions;
     private ImmutableArray<KoraConversationEntry> koraEntries = [];
     private HostId<SessionIdentity>? koraEntriesSession;
+    private KoraConversationEntry? locatedCommand;
     public MainViewModel? SettingsFeedbackModel { get; private set; }
 
     internal void BindChatCommands(Func<string, bool> detect, Func<string, Task<ChatCommandResult>> run,
@@ -47,7 +49,8 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     /// <summary>The selected chat's retained Kora replies, shown in place in its conversation.</summary>
     public IReadOnlyList<KoraConversationEntry> KoraEntries =>
         ConversationReadingAvailable && koraEntriesSession is { } session && session == selected?.Authority.SessionId
-            ? activeConversationPath is not { Links.Length: > 0 } ? koraEntries
+            ? locatedCommand is { } command ? [command]
+                : activeConversationPath is not { Links.Length: > 0 } ? koraEntries
                 : koraEntries.Where(entry => entry.AfterMessageSequence == 0
                 || activeConversationPath is null || activeConversationPath.Active.Any(message => message.Sequence == entry.AfterMessageSequence)).ToArray() : [];
 
@@ -72,7 +75,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     {
         get
         {
-            var messages = ConversationMessages;
+            var messages = DisplayedConversationMessages;
             var first = messages.Count == 0 ? (long?)null : messages.Min(message => message.Sequence);
             return first is null or 1 ? [.. KoraEntries.Where(entry => entry.AfterMessageSequence < (first ?? long.MaxValue))] : [];
         }
@@ -82,8 +85,26 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
 
     private async Task ReadKoraEntriesAsync(Kora.Core.Storage.SessionWorkspaceEntry target)
     {
+        locatedCommand = null;
         koraEntries = await service.ReadKoraEntriesAsync(target.Authority.SessionId, lifetime.Token);
         koraEntriesSession = target.Authority.SessionId;
+    }
+
+    private void PublishLocatedCommand(SessionWorkspaceEntry target, KoraConversationEntry entry)
+    {
+        locatedCommand = entry;
+        koraEntries = [entry];
+        koraEntriesSession = target.Authority.SessionId;
+        NotifyKoraEntries();
+    }
+
+    private void ClearLocatedCommand(bool keepVisible = false)
+    {
+        if (locatedCommand is null) { return; }
+        locatedCommand = null;
+        if (keepVisible) { NotifyKoraEntries(); return; }
+        koraEntries = [];
+        NotifyKoraEntries();
     }
 
     private async Task SubmitChatCommandAsync(PromptSubmissionMode mode, bool dictated)

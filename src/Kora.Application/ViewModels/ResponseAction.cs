@@ -1,7 +1,13 @@
+using Kora.Application.Presentation;
+
 namespace Kora.Application.ViewModels;
 
 public sealed record ResponseAction
 {
+    internal static ResponseAction Diagnostics(DiagnosticIssueContext? issue = null, bool offerRecovery = false) =>
+        new(ResponseActionKind.OpenDiagnostics, "Open diagnostics")
+        { DiagnosticIssue = issue, IsDiagnosticNavigation = true, OfferDiagnosticRecovery = offerRecovery };
+
     public ResponseAction(ResponseActionKind kind, string label, string? settingsPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
@@ -24,4 +30,7 @@ public sealed record ResponseAction
     public ResponseActionKind Kind { get; }
     public string Label { get; }
     public string? SettingsPath { get; }
+    internal Kora.Application.Presentation.DiagnosticIssueContext? DiagnosticIssue { get; private init; }
+    internal bool IsDiagnosticNavigation { get; private init; }
+    internal bool OfferDiagnosticRecovery { get; private init; }
 }

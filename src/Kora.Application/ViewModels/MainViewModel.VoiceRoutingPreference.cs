@@ -60,6 +60,10 @@ public sealed partial class MainViewModel
         && voiceRoutingNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand SaveVoiceRoutingCommand { get; private set; } = null!;
     public AsyncCommand ResetVoiceRoutingCommand { get; private set; } = null!;
+    public AsyncCommand SaveVoiceRoutingTimesCommand { get; private set; } = null!;
+    public AsyncCommand ResetVoiceRoutingTimesCommand { get; private set; } = null!;
+    public AsyncCommand SaveOneOffDestinationCommand { get; private set; } = null!;
+    public AsyncCommand ResetOneOffDestinationCommand { get; private set; } = null!;
 
     public void BindVoiceRoutingConfiguration(VoiceRoutingConfigurationService service)
     {
@@ -74,6 +78,10 @@ public sealed partial class MainViewModel
         }
         SaveVoiceRoutingCommand = new(SaveVoiceRoutingAsync, Failed);
         ResetVoiceRoutingCommand = new(() => SetVoiceRoutingAsync(VoiceRoutingPreferences.Default), Failed);
+        SaveVoiceRoutingTimesCommand = new(() => SetVoiceRoutingRowAsync(times: true, reset: false), Failed);
+        ResetVoiceRoutingTimesCommand = new(() => SetVoiceRoutingRowAsync(times: true, reset: true), Failed);
+        SaveOneOffDestinationCommand = new(() => SetVoiceRoutingRowAsync(times: false, reset: false), Failed);
+        ResetOneOffDestinationCommand = new(() => SetVoiceRoutingRowAsync(times: false, reset: true), Failed);
         LoadVoiceRoutingDraft();
     }
 
@@ -116,9 +124,43 @@ public sealed partial class MainViewModel
         return SetVoiceRoutingAsync(value);
     }
 
-    private async Task SetVoiceRoutingAsync(VoiceRoutingPreferences value)
+    private async Task SetVoiceRoutingRowAsync(bool times, bool reset)
     {
-        if (voiceRouting!.Get() is not { } state || !CanChangeVoiceRouting)
+        if (voiceRouting!.Get() is not { } current || !CanChangeVoiceRouting)
+        {
+            ShowFailure("Voice routing setting unavailable.", "Use the current unlocked owning Settings view with no pending approval.");
+            return;
+        }
+        VoiceRoutingPreferences value;
+        try
+        {
+            var defaults = VoiceRoutingPreferences.Default;
+            value = times
+                ? new(reset ? defaults.ContinuationMinutes : SelectedVoiceContinuationMinutes,
+                    reset ? defaults.FreshStartMinutes : SelectedVoiceFreshStartMinutes, current.Effective.OneOff)
+                : new(current.Effective.ContinuationMinutes, current.Effective.FreshStartMinutes,
+                    reset ? defaults.OneOff : SelectedOneOffDestination.Value);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            ShowFailure("Voice routing setting not saved.", "Use 1 minute to 7 days for each time. Continuing the last session cannot last longer than the new-session time.");
+            return;
+        }
+        var continuationDraft = SelectedVoiceContinuationMinutes;
+        var freshStartDraft = SelectedVoiceFreshStartMinutes;
+        var destinationDraft = SelectedOneOffDestination;
+        await SetVoiceRoutingAsync(value, current);
+        if (times) { SelectedOneOffDestination = destinationDraft; }
+        else
+        {
+            SelectedVoiceContinuationMinutes = continuationDraft;
+            SelectedVoiceFreshStartMinutes = freshStartDraft;
+        }
+    }
+
+    private async Task SetVoiceRoutingAsync(VoiceRoutingPreferences value, VoiceRoutingConfigurationService.State? expected = null)
+    {
+        if (voiceRouting!.Get() is not { } state || !CanChangeVoiceRouting || expected is not null && state != expected)
         {
             ShowFailure("Voice routing setting unavailable.", "Use the current unlocked owning Settings view with no pending approval.");
             return;

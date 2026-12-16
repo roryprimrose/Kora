@@ -7,19 +7,30 @@ namespace Kora.Application.UnitTests.Documentation;
 public sealed class AssistantSearchDocumentationTests
 {
     [Fact]
-    public void EmbeddedContentSearchGuideCompletesExactMessageOpeningWithoutExecutionOrRetentionAuthority()
+    public void EmbeddedContentSearchGuideCompletesExactMatchNavigationWithoutExecutionOrRetentionAuthority()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "sessions-window", StringComparison.Ordinal)).Markdown
-            .Replace("\r\n", "\n", StringComparison.Ordinal);
-        guide.Should().Contain("## Find a message across conversations")
-            .And.Contain("**Search conversation content**")
-            .And.Contain("**Open message**")
-            .And.Contain("scrolls/focuses")
-            .And.Contain("never substitutes the current last message")
-            .And.Contain("an empty\npage can still have Next")
-            .And.Contain("No retention clock or stored history changes")
-            .And.Contain("not saved,\nlogged, added to model context or sent to a provider/network");
+            .Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\n', ' ');
+        guide.Should().Contain("## Find content across conversations")
+            .And.Contain("**Search and filter sessions**")
+            .And.Contain("**Search all conversations**")
+            .And.Contain("The list filters automatically after a short pause.")
+            .And.Contain("all accessible retained Active and Done conversations, not just the current list page")
+            .And.Contain("Select a matching conversation. Kora checks the original saved source")
+            .And.Contain("**Match 1 of N**")
+            .And.Contain("**Next match** and **Previous match**, or F3 and Shift+F3")
+            .And.Contain("highlights and focuses the first occurrence")
+            .And.Contain("A located model answer shows its complete original text")
+            .And.Contain("Commands and replies can match even when the conversation has no messages.")
+            .And.Contain("Typing does not switch or open a conversation.")
+            .And.Contain("keeps each conversation's unsent message separate")
+            .And.Contain("Clear restores your previous Active/All/Done filter.")
+            .And.Contain("If a saved source changes or disappears, Kora clears stale matches")
+            .And.Contain("it never opens a replacement message")
+            .And.Contain("If a read fails, that is shown as a failed search, not \"no matches\".")
+            .And.Contain("Search does not send or speak text, resume work, approve questions, change history or renew retention.")
+            .And.Contain("Query text and matches are not saved, logged or added to model context.");
     }
 
     [Fact]

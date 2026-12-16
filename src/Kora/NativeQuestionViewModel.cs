@@ -298,6 +298,31 @@ internal sealed partial class NativeQuestionViewModel : ObservableObject
     }
     internal void BindSelectedQuestion(Func<Func<bool>> capture) => captureSelectedQuestion = capture;
 
+    internal Func<bool>? CaptureNavigationEligibility()
+    {
+        HostQuestionRecord expected;
+        long presentation;
+        lock (stateGate)
+        {
+            expected = question;
+            presentation = presentationRevision;
+        }
+        bool Current()
+        {
+            var eligible = canInteract();
+            var now = time.GetUtcNow();
+            lock (stateGate)
+            {
+                return eligible && !closed && !cleared && !withdrawn
+                    && question.Status == QuestionStatus.Pending && !completion.Task.IsCompleted
+                    && question.Key == expected.Key && question.SessionGeneration == expected.SessionGeneration
+                    && question.ExpiresAt == expected.ExpiresAt && presentation == presentationRevision
+                    && HostInteractionLifetime.Remaining(expected.ExpiresAt, now) != TimeSpan.Zero;
+            }
+        }
+        return Current() ? Current : null;
+    }
+
     internal void RetireSelectedQuestionPresentation()
     {
         StopVoiceReply();

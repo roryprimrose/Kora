@@ -19,9 +19,16 @@ public sealed class SettingsCopyIdTests
     [InlineData("Reduced motion", "settings.appearance.theme-and-reading.reduced-motion")]
     [InlineData("Escape hides Kora", "settings.appearance.response-window.escape-hides")]
     [InlineData("Show presence", "settings.appearance.presence.show")]
-    [InlineData("Spoken summary limits", "settings.speech-audio.output.summary-words")]
-    [InlineData("Spoken summary limits", "settings.speech-audio.output.summary-sentences")]
-    [InlineData("Default service and model", "settings.providers.model")]
+    [InlineData("Maximum spoken summary words", "settings.speech-audio.output.summary-words")]
+    [InlineData("Maximum spoken summary sentences", "settings.speech-audio.output.summary-sentences")]
+    [InlineData("Default service and model", "settings.providers.profile")]
+    [InlineData("Listen for Kora", "settings.speech-audio.input.automatic-listening")]
+    [InlineData("Voice routing times", "settings.speech-audio.input.voice-routing-times")]
+    [InlineData("Session inactivity retention", "settings.sessions.retention.inactive-sessions")]
+    [InlineData("Caption position", "settings.responses.presentation.speech-text-placement")]
+    [InlineData("Keep captions after speech", "settings.responses.presentation.speech-text-dismissal-delay")]
+    [InlineData("Caption word emphasis", "settings.responses.presentation.speech-text-word-emphasis")]
+    [InlineData("Caption screen", "settings.responses.presentation.speech-text-screen")]
     public async Task CogCopiesOneExactIdAndPastingItShowsOnlyThatSetting(string settingName, string id)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -38,8 +45,9 @@ public sealed class SettingsCopyIdTests
                     .Single(button => string.Equals(button.SettingName, settingName, StringComparison.Ordinal));
                 var copy = ((MenuFlyout)cog.Flyout!).Items.OfType<MenuItem>().Single(item => item.Header is "Copy Setting ID");
                 ControlAutomationPeer.CreatePeerForElement(copy)!.GetName().Should().Contain("Copy Setting ID");
-                var item = copy.Command is not null ? copy
-                    : copy.Items.OfType<MenuItem>().Single(option => string.Equals(option.Header as string, id, StringComparison.Ordinal));
+                copy.Items.Should().BeEmpty("a row exposes one canonical ID, never an input-ID submenu");
+                copy.Command.Should().NotBeNull();
+                var item = copy;
                 var clipboard = window.Clipboard!;
                 await clipboard.SetTextAsync("previous synthetic clipboard text");
                 var theme = f.Main.ThemeMode;
@@ -81,13 +89,12 @@ public sealed class SettingsCopyIdTests
                 ids.Should().OnlyHaveUniqueItems();
                 ids.Should().Contain(
                 [
-                    "settings.appearance.presence.show", "settings.speech-audio.input.profile", "settings.speech-audio.input.resource", "settings.speech-audio.input.residency",
+                    "settings.appearance.presence.show", "settings.speech-audio.input.automatic-listening",
                     SpeechTextCommand.OptionId, SpeechTextCommand.PlacementId, SpeechTextCommand.DelayId,
-                    SpeechTextCommand.WordEmphasisId, SpeechTextCommand.PinId, "settings.responses.presentation.speech-text-screen",
-                    "settings.sessions.retention.archive-after-days", "settings.sessions.retention.delete-after-days",
-                    ProviderModeCommand.OptionId, ProviderProfileCommand.ServiceOption, ProviderProfileCommand.ProfileOption,
-                    "settings.speech-audio.input.continue-last-chat", "settings.speech-audio.input.new-chat-after", "settings.speech-audio.input.one-off",
-                    "settings.speech-audio.input.wake-word",
+                    SpeechTextCommand.WordEmphasisId, "settings.responses.presentation.speech-text-screen",
+                    "settings.sessions.retention.inactive-sessions",
+                    ProviderModeCommand.OptionId, ProviderProfileCommand.ProfileOption,
+                    "settings.speech-audio.input.voice-routing-times", "settings.speech-audio.input.one-off",
                 ]);
                 foreach (var id in ids)
                 {
@@ -142,6 +149,42 @@ public sealed class SettingsCopyIdTests
     }
 
     [Fact]
+    public async Task RetiredUiIdsDoNotResolveOrBecomeCommandAliases()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                foreach (var id in new[]
+                {
+                    "settings.speech-audio.input.wake-word", "settings.speech-audio.input.components",
+                    "settings.speech-audio.input.profile", "settings.speech-audio.input.resource", "settings.speech-audio.input.residency",
+                    "settings.speech-audio.input.continue-last-chat", "settings.speech-audio.input.new-chat-after",
+                    "settings.sessions.retention.archive-after-days", "settings.sessions.retention.delete-after-days",
+                    "settings.providers.default-service", "settings.providers.model", "settings.providers.reasoning", "settings.providers.context",
+                    SpeechTextCommand.PinId,
+                })
+                {
+                    browser.ShowFilter(id);
+                    browser.MatchCount.Should().Be(0, id + " is not a current public row ID");
+                    browser.ExactSettingId.Should().BeNull();
+                    browser.IsSettingVisible(id).Should().BeFalse();
+                }
+                ProviderProfileCommand.Parse("get " + ProviderProfileCommand.ServiceOption, "Kora").Should().NotBeNull();
+                SpeechTextCommand.Parse("get " + SpeechTextCommand.PinId, "Kora").Should().NotBeNull();
+                f.Main.IsVoiceEnabled.Should().BeFalse();
+                f.Main.HasVoiceConsent.Should().BeFalse();
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task FailedCopyReportsTheFailureWithoutResetOrAutomaticRetry()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -151,8 +194,8 @@ public sealed class SettingsCopyIdTests
             var failure = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
             var reset = new AsyncCommand(() => { resets++; return Task.CompletedTask; }, exception => failure.TrySetException(exception));
             var cog = new SettingActionsButton { SettingName = "Test setting", ResetCommand = reset };
-            cog.BindSettingIdCopy(["test.setting"], Copy, exception => failure.TrySetResult(exception));
-            cog.BindSettingIdCopy(["test.setting"], Copy, exception => failure.TrySetResult(exception));
+            cog.BindSettingIdCopy("test.setting", Copy, exception => failure.TrySetResult(exception));
+            cog.BindSettingIdCopy("test.setting", Copy, exception => failure.TrySetResult(exception));
             var menu = (MenuFlyout)cog.Flyout!;
             var copy = menu.Items.OfType<MenuItem>().Single(item => item.Header is "Copy Setting ID");
             menu.Items.OfType<MenuItem>().Single(item => item.Header is "Reset setting").Command.Should().BeSameAs(reset);

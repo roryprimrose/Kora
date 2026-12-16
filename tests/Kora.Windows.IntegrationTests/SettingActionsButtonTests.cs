@@ -53,6 +53,8 @@ public sealed class SettingActionsButtonTests
                 window.UpdateLayout();
                 item.IsEffectivelyEnabled.Should().BeTrue();
                 resets.Should().Be(0);
+                actions.ResetCommand = null;
+                item.IsVisible.Should().BeFalse("a row must not offer a reset that has no admitted action");
                 flyout.Hide();
             }
             finally { window.Close(); }

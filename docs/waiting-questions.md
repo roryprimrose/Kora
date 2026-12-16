@@ -1,37 +1,27 @@
 # Sessions needing an answer
 
-Type **show sessions needing an answer**, or activate the same request with your
-current assistant name, for example **Kora, show sessions needing an answer**.
-Kora opens or reuses **All work** and waits for one fresh, bounded **Needs answer**
-observation. Opening a window alone does not complete this request.
+When another conversation has a live question or permission request, the current
+conversation shows its name and what it needs. Choose **Open next conversation**,
+type **open next request**, or say **Kora, open next request** using your current
+assistant name. Questions and permission requests take priority over finished
+replies and failure notices. You are never switched automatically.
 
-This explicit request clears earlier lifecycle, name/exact-ID and task-state
-filters and starts at the first page. It does not save a filter preference.
-The equivalent native operation is **All work**, clear those filters, select
-**Needs answer**, then **Refresh**. Ordinary **open all work** still performs no
-read; native Refresh and Next remain explicit.
+The link and explicit request open the original conversation, including one
+outside the visible session page. Each conversation keeps its own unsent text.
+An expired, replaced or unavailable request is not replaced with another target.
+Review the question or permission request in that conversation before answering.
 
-The page shows independently observed waiting groups, unavailable sources,
-omitted pending-question counts and continuation status. Select a group for its
-body-free details. Each read is limited to ten sessions, fifty task/question
-records per session and a complete 64 KiB projection. **OutputBound** means that
-a complete group could not fit, not that it has no questions.
+Opening does not answer questions, approve requests, resume work, submit text,
+start listening or grant permission. The original authentication, full review,
+spoken readback and input-channel restrictions still apply. The indicator does
+not speak prompt contents or automatically announce private conversation details.
 
-**Next** remains available even when a page has zero matching groups. An empty
-page, omitted records, unavailable source or end of this observation never
-means nobody is waiting or that all work is clear. Changes behind the cursor
-require an explicit Refresh; Kora does not poll, retry or renew the read deadline.
-
-Cancel, close, changed input, filters, source or private ownership retire the
-page, selection and Find authority. The command still owns and joins an
-in-progress storage read even if that reader ignores cancellation, so physical
-completion can take longer than the ten-second authority deadline. No late page
-becomes current.
-
-This operation does not answer questions, consume reviews, change the voice
-reply target, submit unsent conversation text, run or resume tasks, grant
-permissions, call a model or renew session activity. Answer a question only in
-its separately admitted question interaction.
+The separate **Work and attention** panel has been removed. The old
+**show sessions needing an answer** request opens Sessions with guidance; it no
+longer reads a saved-work overview or proves that nobody is waiting. The
+indicator describes current requests owned by this running app, not every
+retained question record. Search retained conversation content in expanded
+**Sessions** instead. Task inspection and **Stop all work** remain in Sessions.
 
 ## Answer a decision waiting in another conversation
 

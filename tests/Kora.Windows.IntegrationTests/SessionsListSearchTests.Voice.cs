@@ -27,10 +27,8 @@ namespace Kora.Windows.IntegrationTests.Voice;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionsListSearchTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public Task FocusedListVoiceUsesTheVisibleSearchWithoutSpeakingItsContent(bool management) =>
+    [Fact]
+    public Task FocusedManagementListVoiceUsesTheVisibleSearchWithoutSpeakingItsContent() =>
         HeadlessSession.RunAsync(async () =>
         {
             var speech = new ExternalBrowserTests.BrowserSpeech();
@@ -40,23 +38,9 @@ public sealed class SessionsListSearchTests
             await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
             await native.Sessions.CreateAsync(new("Private list needle"), RequestOrigin.LocalUi, TestContext.Current.CancellationToken);
             var model = new SessionsViewModel(native.Sessions, native.Evidence, native.Access, NullLogger<SessionsViewModel>.Instance);
-            Window window;
-            TextBox field;
-            if (management)
-            {
-                var sessions = new SessionsWindow(model);
-                ((SessionsManagementView)sessions.Content!).BindListSearchVoice(native.Main);
-                window = sessions;
-                field = sessions.FindControl<TextBox>("ListQuery")!;
-            }
-            else
-            {
-                var view = new SessionInteractionView { DataContext = model };
-                window = new Window { Content = view, Width = 1200, Height = 900 };
-                view.BindListSearchVoice(native.Main, window);
-                view.FindControl<ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
-                field = view.FindControl<TextBox>("SessionNameQuery")!;
-            }
+            var window = new SessionsWindow(model);
+            ((SessionsManagementView)window.Content!).BindListSearchVoice(native.Main);
+            var field = window.FindControl<TextBox>("ListQuery")!;
             try
             {
                 window.Show();
@@ -78,6 +62,37 @@ public sealed class SessionsListSearchTests
                 HeadlessSession.SetActivation(window, false);
                 await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", search session list");
                 native.Main.Transcript.Should().Contain("couldn't run");
+            }
+            finally { model.Close(); await model.JoinStoreWorkAsync(); window.Close(); }
+        });
+
+    [Fact]
+    public Task ExpandedGenericSearchDoesNotRunTheRetiredMetadataVoiceRoute() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true);
+            await native.InitializeAsync();
+            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
+            var admission = new NoAdmission();
+            var service = new SessionConversationService(native.Interactions, native.Interactions, native.Sessions,
+                native.Access, admission, TimeProvider.System, NullLogger<SessionConversationService>.Instance);
+            var model = new SessionsViewModel(native.Sessions, native.Evidence, native.Access,
+                NullLogger<SessionsViewModel>.Instance, conversation: service);
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1200, Height = 900 };
+            try
+            {
+                window.Show();
+                HeadlessSession.SetActivation(window, true);
+                view.FindControl<ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
+                var field = view.FindControl<TextBox>("ContentQuery")!;
+                field.Focus().Should().BeTrue();
+                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", search session list");
+                model.ContentQuery.Should().BeEmpty();
+                model.ListQuery.Should().BeEmpty();
+                model.SelectedSessionRecord.Should().BeNull();
+                native.Main.Transcript.Should().Contain("couldn't run").And.Contain("No other request was dispatched.");
+                admission.Calls.Should().Be(0);
             }
             finally { model.Close(); await model.JoinStoreWorkAsync(); window.Close(); }
         });

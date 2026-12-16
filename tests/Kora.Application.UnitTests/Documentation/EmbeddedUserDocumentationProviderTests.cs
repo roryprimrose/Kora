@@ -319,15 +319,22 @@ public sealed class EmbeddedUserDocumentationProviderTests
     }
 
     [Fact]
-    public void EmbeddedAllWorkGuideRetiresEngineeringQueriesAndPreservesUnavailableBoundaries()
+    public void EmbeddedRequestNavigationGuideRetiresWorkPanelWithoutGrantingAuthority()
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
-            .Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("Authority/queue/count ranges and retained task/request-ID query machinery are retired")
-            .And.Contain("unavailable observations remain explicit rather than an empty success")
-            .And.Contain("preserving complete-record byte limits, omissions and continuation")
-            .And.Contain("Order affects only the loaded page")
-            .And.Contain("Neither grants navigation or execution authority")
+            .Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown
+            .Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\n', ' ');
+        guide.Should().Contain("There is no separate Work and attention panel or window.")
+            .And.Contain("**Open next conversation**")
+            .And.Contain("**Kora, open next request**")
+            .And.Contain("Questions and permission requests take priority over finished-reply notices.")
+            .And.Contain("Switching preserves each conversation's unsent text and does not answer or approve anything.")
+            .And.Contain("**Sessions** retains task inspection and **Stop all work**.")
+            .And.Contain("without their original admitted target they give guidance rather than running a different search or a model.")
+            .And.Contain("Reading work does not select a conversation or allow work to run.")
+            .And.Contain("If Kora can't read work, it says so rather than showing an empty list.")
+            .And.Contain("complete-record limits, omitted results and page continuation")
+            .And.Contain("order only a loaded search page")
             .And.NotContain("Optional inclusive observed work metadata ranges");
     }
 
@@ -508,10 +515,18 @@ public sealed class EmbeddedUserDocumentationProviderTests
     {
         var markdown = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "voice-and-audio", StringComparison.Ordinal)).Markdown;
+        markdown = Regex.Replace(markdown, @"\s+", " ", RegexOptions.None, TimeSpan.FromSeconds(1));
 
-        markdown.Should().Contain("Turn on **Settings > Speech & audio > Listen for \"Kora\"**")
+        markdown.Should().Contain("Beside **Microphone** in **Settings > Speech & audio**")
+            .And.Contain("**Allow listening on this device**, then turn on **Listen for \"Kora\"**")
+            .And.Contain("after the setup disclosure and consent")
+            .And.Contain("when permission and the current microphone, name and app checks pass")
+            .And.Contain("Permission alone does not start automatic listening.")
             .And.Contain("Each time Kora starts with the setting on, it checks the speech data first.")
+            .And.Contain("Automatic capture waits for that check.")
+            .And.Contain("the saved choice stays selected but the microphone does not open")
             .And.Contain("Saying the name is not permission.")
+            .And.Contain("each answer or approval needs a new activation")
             .And.Contain("Wake accuracy hasn't been measured.")
             .And.NotContain("Development Preview")
             .And.NotContain("No production names are qualified");

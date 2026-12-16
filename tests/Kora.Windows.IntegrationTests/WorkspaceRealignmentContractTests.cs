@@ -67,8 +67,7 @@ public sealed class WorkspaceRealignmentContractTests
             || name.StartsWith("AttachmentMinimumStorage", StringComparison.Ordinal)
             || name.StartsWith("AttachmentMaximumStorage", StringComparison.Ordinal)).Should().BeEmpty();
         Names("SharedSkillSourcesView.axaml").Should().NotContain("SharedRevisionDigest");
-        Names("AllWorkView.axaml").Should().NotContain(["WorkRanges", "RetainedTaskId", "RetainedRequestId",
-            "ObservationAvailability", "ObservedContent"]);
+        Names("ResponseWindow.axaml").Should().NotContain("WorkActivity");
     }
 
     [Fact]

@@ -27,6 +27,18 @@ internal sealed class ConversationViewport
     private bool anchorUnavailable;
     private Vector? restoredOffset;
     private bool reportedFollowing = true;
+    private Control? contentAnchor;
+    private Func<Rect?>? contentRectangle;
+    private Func<bool>? contentAnchorCurrent;
+
+    internal void RevealContentMatch(Control text, Func<Rect?> rectangle, Func<bool> current)
+    {
+        contentAnchor = text;
+        contentRectangle = rectangle;
+        contentAnchorCurrent = current;
+        pending = true;
+        Restore();
+    }
 
     internal event EventHandler? FollowingChanged;
 
@@ -77,6 +89,9 @@ internal sealed class ConversationViewport
     {
         if (ReferenceEquals(model, value)) { return; }
         positions.Clear();
+        contentAnchor = null;
+        contentRectangle = null;
+        contentAnchorCurrent = null;
         session = null;
         source = [];
         model = value;
@@ -193,6 +208,25 @@ internal sealed class ConversationViewport
     private void Restore()
     {
         Refresh();
+        if (contentAnchorCurrent?.Invoke() != true)
+        {
+            contentAnchor = null;
+            contentRectangle = null;
+            contentAnchorCurrent = null;
+        }
+        if (contentAnchor is { } matchAnchor && contentRectangle?.Invoke() is { } rectangle
+            && pending && view.IsConversationPresented && !applying)
+        {
+            applying = true;
+            try
+            {
+                matchAnchor.BringIntoView(rectangle);
+                pending = false;
+                restoredOffset = scroll.Offset;
+            }
+            finally { applying = false; }
+            return;
+        }
         if (!pending || applying || !view.IsConversationPresented || session is not { } id || source.Length == 0
             || scroll.Viewport.Height <= 0 || !positions.TryGetValue(id, out var position)) { return; }
         applying = true;

@@ -222,6 +222,14 @@ usable; the persistent Settings notice explains the held operations. No previous
 work is replayed, declared stopped, or marked complete. Malformed/inaccessible
 markers and installer reservations still fail explicitly.
 
+Recovery Settings does not inspect or enable unavailable call-time voice controls.
+Unknown call state remains protected but is not described as an active call.
+An original local Exit can close an empty recovery host after a privacy hold
+without revealing hidden content. It uses the normal retired-input proofs,
+submitted-work checks and resource joins; missing or changed proofs, pending
+work, unconfirmed ownership or a locked session still refuse closure. Successful
+process exit does not clear the earlier unclean-owner evidence.
+
 Automatic recovery of assistant execution is compiled only under `#if DEBUG`.
 A Debug owner also writes
 a restricted, versioned `unclean-owner.debug-recovery` record with its PID,

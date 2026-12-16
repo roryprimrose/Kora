@@ -127,13 +127,20 @@ public sealed partial class SettingsSlider : UserControl
 
     private void UpdatePresentation()
     {
+        var unit = slider.Value == 1 ? Unit switch
+        {
+            "seconds" => "second",
+            "minutes" => "minute",
+            "words" => "word",
+            _ => Unit,
+        } : Unit;
         valueLabel.Text = Value is null && inputStart is null
             ? "Not selected"
             : slider.Value.ToString("0", CultureInfo.CurrentCulture)
-                + (string.Equals(Unit, "%", StringComparison.Ordinal) ? "%" : " " + Unit);
+                + (string.Equals(unit, "%", StringComparison.Ordinal) ? "%" : " " + unit);
         var name = AutomationProperties.GetName(this);
         AutomationProperties.SetName(slider, string.IsNullOrWhiteSpace(name)
-            ? string.IsNullOrEmpty(Unit) ? Label : $"{Label} ({Unit})"
+            ? string.IsNullOrEmpty(unit) ? Label : $"{Label} ({unit})"
             : name);
         AutomationProperties.SetHelpText(slider, AutomationProperties.GetHelpText(this));
     }

@@ -49,7 +49,7 @@ public sealed partial class SettingsView
             { throw new InvalidOperationException("The original call voice enablement setting is not visible."); }
             var current = nativeLifetime.Capture();
             bool Eligible() => current() && !disposed && IsActive && IsNativePresented;
-            button.IsEnabled = false;
+            button.SetCurrentValue(IsEnabledProperty, false);
             await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
                 () => model.ControlCallVoiceActivationVoiceEnablementAsync(toggle, Eligible));
         }
@@ -61,7 +61,7 @@ public sealed partial class SettingsView
         }
         finally
         {
-            button.IsEnabled = true;
+            button.SetCurrentValue(IsEnabledProperty, model.CanInspectCallVoiceActivationVoiceEnablement);
             button.IsChecked = model.IsCallVoiceActivationVoiceEnablementOn;
         }
     }

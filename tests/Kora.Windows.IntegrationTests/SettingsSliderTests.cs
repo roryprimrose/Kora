@@ -24,6 +24,54 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SettingsSliderTests
 {
+    [Fact]
+    public Task Unit_labels_follow_singular_plural_transitions_without_changing_finished_input() =>
+        HeadlessSession.RunAsync(() =>
+        {
+            foreach (var (unit, singular) in new[]
+            {
+                ("seconds", "second"),
+                ("minutes", "minute"),
+                ("words", "word"),
+                ("%", "%"),
+                ("pixels", "pixels"),
+            })
+            {
+                var source = new Selection();
+                source.Refresh(1);
+                var field = new SettingsSlider { Label = "Amount", Unit = unit, DataContext = source, Width = 300 };
+                field.Bind(SettingsSlider.ValueProperty, new Binding(nameof(Selection.Value)) { Mode = BindingMode.TwoWay });
+                AutomationProperties.SetHelpText(field, "Existing setting guidance.");
+                var window = Show(field);
+                try
+                {
+                    var slider = field.FindControl<Slider>("SliderInput")!;
+                    var label = field.FindControl<TextBlock>("ValueLabel")!;
+                    label.Text.Should().Be(unit is "%" ? "1%" : "1 " + singular);
+                    AutomationProperties.GetName(slider).Should().Be($"Amount ({singular})");
+                    slider.Focus();
+                    window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+                    label.Text.Should().Be(unit is "%" ? "2%" : "2 " + unit);
+                    AutomationProperties.GetName(slider).Should().Be($"Amount ({unit})");
+                    source.Writes.Should().BeEmpty("a wording update is still only a preview before release");
+                    window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+                    window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+                    label.Text.Should().Be(unit is "%" ? "1%" : "1 " + singular);
+                    AutomationProperties.GetName(slider).Should().Be($"Amount ({singular})");
+                    window.KeyRelease(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+                    source.Writes.Should().Equal(2, 1);
+                    source.Refresh(0);
+                    label.Text.Should().Be(unit is "%" ? "0%" : "0 " + unit);
+                    AutomationProperties.GetName(slider).Should().Be($"Amount ({unit})");
+                    AutomationProperties.SetName(field, "Original accessible name");
+                    source.Refresh(1);
+                    AutomationProperties.GetName(slider).Should().Be("Original accessible name");
+                    AutomationProperties.GetHelpText(slider).Should().Be("Existing setting guidance.");
+                }
+                finally { window.Close(); }
+            }
+        });
+
     [Theory]
     [InlineData(0, 100)]
     [InlineData(75, 200)]
@@ -188,15 +236,15 @@ public sealed class SettingsSliderTests
                 fixture.Main.CaptionDelaySeconds.Should().Be(1, "switching options shows the saved delay without applying it");
                 var fields = browser.Items.SelectMany(page => page.GetLogicalDescendants()).OfType<SettingsSlider>().ToArray();
                 fields.Length.Should().Be(7);
-                foreach (var (name, minimum, maximum, initial, unit) in new[]
+                foreach (var (name, minimum, maximum, initial, unit, valueLabel) in new[]
                 {
-                    ("Volume", 0, 100, 100, "%"),
-                    ("Reading text size", 75, 200, 100, "%"),
-                    ("Hide after", 1, 60, 5, "seconds"),
-                    ("Presence timeout", 1, 60, 10, "seconds"),
-                    ("Keep captions after speech", 0, 30, 1, "seconds"),
-                    ("Check-in interval", 1, 60, 5, "minutes"),
-                    ("Maximum words (1-80)", 1, 80, 80, "words"),
+                    ("Volume", 0, 100, 100, "%", "100%"),
+                    ("Reading text size", 75, 200, 100, "%", "100%"),
+                    ("Hide after", 1, 60, 5, "seconds", "5 seconds"),
+                    ("Presence timeout", 1, 60, 10, "seconds", "10 seconds"),
+                    ("Keep captions after speech", 0, 30, 1, "seconds", "1 second"),
+                    ("Check-in interval", 1, 60, 5, "minutes", "5 minutes"),
+                    ("Maximum words (1-80)", 1, 80, 80, "words", "80 words"),
                 })
                 {
                     var field = fields.Single(item => string.Equals(item.Label, name, StringComparison.Ordinal));
@@ -214,8 +262,7 @@ public sealed class SettingsSliderTests
                     input.Value.Should().Be(initial, name);
                     field.Unit.Should().Be(unit);
                     AutomationProperties.GetName(input).Should().NotBeNullOrWhiteSpace();
-                    field.FindControl<TextBlock>("ValueLabel")!.Text.Should().Be(initial
-                        + (string.Equals(unit, "%", StringComparison.Ordinal) ? "%" : " " + unit));
+                    field.FindControl<TextBlock>("ValueLabel")!.Text.Should().Be(valueLabel);
                 }
                 browser.ShowFilter("settings.speech-audio.output.summary-words");
                 Dispatcher.UIThread.RunJobs();

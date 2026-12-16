@@ -1745,6 +1745,7 @@
                       Classes="settings-description" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
                 <CheckBox Grid.Row="1" Grid.Column="1" Name="CallVoiceActivationVoiceEnablement" Content="Allow voice to turn it on"
+                    IsEnabled="{Binding CanInspectCallVoiceActivationVoiceEnablement}"
                     IsChecked="{Binding IsCallVoiceActivationVoiceEnablementOn, Mode=OneWay}"
                     Click="OnCallVoiceActivationVoiceEnablementClick"
                     AutomationProperties.Name="Allow voice to turn on voice activation during calls, changed by clicking only" />

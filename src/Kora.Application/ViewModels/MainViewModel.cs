@@ -2486,23 +2486,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public async Task ExitAsync()
     {
-        if (IsStartupRecoveryHeld)
-        {
-            if (OriginalOrigin() != RequestOrigin.LocalUi || !CanRevealPrivatePresentation)
-            {
-                ApplicationLog.Information(logger, "Denied recovery Settings exit outside the active local presentation");
-                return;
-            }
-            await JoinNativeSettingsFeedbackOperationsAsync();
-#pragma warning disable VSTHRD003 // Joins only the owned local preference workflow; service disposal joins the remaining resources.
-            await AppearanceUpdate;
-#pragma warning restore VSTHRD003
-            if (!CanRevealPrivatePresentation) { return; }
-            hostExitRequested = true;
-            lifecycleAdmissionClosed = true;
-            WindowActionRequested?.Invoke(this, WindowAction.Close);
-            return;
-        }
         if (voluntaryShutdownRunning || hostExitRequested)
         {
             ExitNotDispatched(logger, ExitPhase.Entry,
@@ -2512,13 +2495,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         var evidence = new ExitAttemptEvidence();
         voluntaryShutdownRunning = true;
-        quarantinedExitRequest = IsPrivacyPresentationHeld
+        quarantinedExitRequest = (IsPrivacyPresentationHeld || IsStartupRecoveryHeld)
             && HostActivity.Current is { Request: { Origin: RequestOrigin.LocalUi, InvocationId: null } request }
                 ? request : null;
         SetApplicationExitStatus("Closing: waiting for input, submitted work and resources to finish.");
         var closeDispatched = false;
         try
         {
+            if (IsStartupRecoveryHeld && !CanReviewApplicationExit)
+            {
+                evidence.Reject(ExitReason.HostNotEligible,
+                    "Closing stopped because access to this app is unavailable. Use the unlocked window that owns it.");
+                return;
+            }
             await pauseProviderCatalogue();
             evidence.Phase = ExitPhase.BundledActions;
             if (bundledActionShutdown is not null) { await bundledActionShutdown(); }

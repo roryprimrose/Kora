@@ -19,6 +19,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsStartupRecoveryHeld));
         OnPropertyChanged(nameof(StartupRecoveryMessage));
         OnPropertyChanged(nameof(TrayInputStatus));
+        OnPropertyChanged(nameof(CanInspectCallVoiceActivationVoiceEnablement));
+        OnPropertyChanged(nameof(CallVoiceActivationVoiceEnablementStatus));
     }
 
     private void InitializeRecoverySettings()

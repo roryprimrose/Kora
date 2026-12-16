@@ -3,6 +3,7 @@ using Kora.Application.Communication;
 using Kora.Core;
 using Kora.Core.Diagnostics;
 using Kora.Core.Platform;
+using Kora.Core.Communication;
 using Kora.Core.Voice;
 using Kora.Core.Hosting;
 using Kora.Application.Voice;
@@ -117,8 +118,12 @@ public sealed partial class MainViewModel
             : !sessionController.IsCurrentSessionUnlocked() || privacyObservation.Current.SessionState == WindowsSessionState.Locked
                 ? $"Windows reports that this PC is locked, so {AssistantName} keeps private windows closed until it is unlocked. "
                     + "Return to an unlocked Windows session before opening private content."
-            : IsProtectedCall
+            : IsStartupRecoveryHeld
+                ? $"{AssistantName} is in startup recovery, so conversation and private-work controls are paused. Open Settings for local appearance preferences. Earlier work remains unverified; this window cannot resume it."
+            : communicationPolicy.Current.EffectiveState == CallState.Active
                 ? $"You're in a call, so {AssistantName} keeps private windows closed until the call ends."
+            : IsProtectedCall
+                ? $"{AssistantName} can't confirm whether a call is active, so private windows stay closed. Review call detection in Settings > Calls."
                 : $"{AssistantName} can't confirm that private content can be shown safely. Keep private windows closed until Windows privacy and ownership are confirmed.");
 
     private void OnWindowsPrivacyChanged(object? sender, WindowsPrivacyChangedEventArgs eventArgs)

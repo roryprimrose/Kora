@@ -5,6 +5,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Styling;
@@ -46,28 +48,27 @@ public sealed class AppearanceUiContractTests
                 var card = view.GetLogicalDescendants().OfType<Border>().Single(control =>
                     SettingsSearch.GetId(control).Contains("settings.appearance.response-window.response-timeout", StringComparison.Ordinal));
                 var visibility = card.GetLogicalDescendants().OfType<ComboBox>().Single();
-                var seconds = card.GetLogicalDescendants().OfType<NumericUpDown>().Single();
+                var secondsField = card.GetLogicalDescendants().OfType<SettingsSlider>().Single();
+                var seconds = secondsField.FindControl<Slider>("SliderInput")!;
                 visibility.SelectedItem.Should().Be(fixture.Main.SelectedResponseVisibility);
                 seconds.IsEffectivelyEnabled.Should().BeTrue();
                 seconds.Value.Should().Be(5);
-                seconds.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Be("5");
-                var spinner = seconds.GetVisualDescendants().OfType<ButtonSpinner>().Single();
-                spinner.ShowButtonSpinner.Should().BeTrue();
-                var increase = spinner.GetVisualDescendants().OfType<Button>().Single(button =>
-                    string.Equals(button.Name, "PART_IncreaseButton", StringComparison.Ordinal));
-                var decrease = spinner.GetVisualDescendants().OfType<Button>().Single(button =>
-                    string.Equals(button.Name, "PART_DecreaseButton", StringComparison.Ordinal));
-                increase.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                secondsField.FindControl<TextBlock>("ValueLabel")!.Text.Should().Be("5 seconds");
+                seconds.Focus();
+                window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+                fixture.Main.ResponseTimeoutSeconds.Should().Be(5, "moving the slider does not save");
+                window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
                 await fixture.Main.AppearanceUpdate;
                 Dispatcher.UIThread.RunJobs();
                 seconds.Value.Should().Be(6);
                 fixture.Main.ResponseTimeoutSeconds.Should().Be(6);
-                decrease.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+                window.KeyRelease(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
                 await fixture.Main.AppearanceUpdate;
                 Dispatcher.UIThread.RunJobs();
                 seconds.Value.Should().Be(5);
                 fixture.Main.ResponseTimeoutSeconds.Should().Be(5);
-                seconds.Bounds.Width.Should().Be(120);
+                secondsField.Bounds.Width.Should().Be(((Control)secondsField.Parent!).Bounds.Width);
                 var listOrigin = visibility.TranslatePoint(default, window)!.Value;
                 var secondsOrigin = seconds.TranslatePoint(default, window)!.Value;
                 secondsOrigin.Y.Should().BeGreaterThan(listOrigin.Y + visibility.Bounds.Height);

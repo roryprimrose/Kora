@@ -199,7 +199,7 @@
       <Setter Property="Opacity" Value="1" />
     </Style>
   </Window.Styles>
-  <Grid x:Name="WindowSurface" RowDefinitions="Auto,*">
+  <Grid x:Name="WindowSurface" RowDefinitions="Auto,Auto,*">
     <Border x:Name="WorkbenchCaption"
         Background="{DynamicResource KoraWindowBackgroundBrush}"
         chrome:WindowDecorationProperties.ElementRole="TitleBar">
@@ -245,8 +245,11 @@
         </StackPanel>
       </Grid>
     </Border>
+    <TextBlock x:Name="StartupRecoveryNotice" Grid.Row="1"
+               Text="{Binding StartupRecoveryMessage}" TextWrapping="Wrap" Margin="22,12"
+               IsVisible="{Binding IsStartupRecoveryHeld}" />
   <ScrollViewer x:Name="ResponseViewport" Focusable="True"
-      Grid.Row="1"
+      Grid.Row="2"
       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
       AutomationProperties.Name="Current response and controls; scroll to read and operate">
   <Grid x:Name="ResponseLayout" MinWidth="480" MinHeight="570">

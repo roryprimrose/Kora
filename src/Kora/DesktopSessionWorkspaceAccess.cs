@@ -63,8 +63,8 @@ internal sealed class DesktopSessionWorkspaceAccess : ISessionWorkspaceAccess, I
         {
             lock (gate)
             {
-                return !disposed && main is not null && ownership.IsCapabilityAdmissionOpen
-                    && !ownership.IsHandoffRecoveryRequired && main.CanReviewApplicationExit;
+                return !disposed && main is not null && ownership.IsPresentationAdmissionOpen
+                    && main.CanReviewApplicationExit;
             }
         }
     }

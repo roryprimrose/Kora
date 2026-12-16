@@ -1,0 +1,14 @@
+<UserControl x:Class="Kora.Controls.SettingsSlider"
+             x:Name="Root"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Spacing="4">
+    <TextBlock Text="{Binding Label, ElementName=Root}" IsVisible="{Binding IsLabelVisible, ElementName=Root}" TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <Slider x:Name="SliderInput"
+              Minimum="{Binding Minimum, ElementName=Root}" Maximum="{Binding Maximum, ElementName=Root}"
+              TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" />
+      <TextBlock x:Name="ValueLabel" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" />
+    </Grid>
+  </StackPanel>
+</UserControl>

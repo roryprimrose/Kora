@@ -47,6 +47,16 @@ readback behind that one control. Show a short plain reason when a setting is
 unavailable or a change could not be confirmed. The Appearance startup
 checkbox and Start menu dropdown are the reference examples.
 
+Playback volume, reading text size, response and presence timeouts, caption
+dismissal delay, ordinary turn check-in interval and the spoken summary word
+limit use single-value sliders. Each shows its numeric value and unit, keeps
+the domain's existing range and default, and moves in whole units with the
+keyboard. A drag previews the value; releasing the pointer or adjustment key
+applies one changed value through the existing setting workflow. Refreshing a
+saved value does not apply it again. Each tick rail shows at most eleven
+graduations; short ranges retain unit marks. Display spacing never changes the
+one-unit snapping or keyboard increment. Other settings keep their existing controls.
+
 Input controls accept only characters that can form a valid value: number
 fields take digits (and a leading minus sign only when negatives are allowed),
 and a paste that cannot form a number is undone. An entry that is still invalid,

@@ -42,11 +42,16 @@ public sealed class SpeechConfigurationUiContractTests
             controls.Any(control => string.Equals(control.Attribute("Command")?.Value,
                 "{Binding " + command + "}", StringComparison.Ordinal)).Should().BeTrue();
         }
-        foreach (var pair in new[] { ("SelectedSummarySentences", "SummarySentenceChoices"), ("SelectedSummaryWords", "SummaryWordChoices") })
+        var sentences = controls.Single(control => string.Equals(control.Attribute("SelectedItem")?.Value,
+            "{Binding SelectedSummarySentences}", StringComparison.Ordinal));
+        sentences.Attribute("ItemsSource")!.Value.Should().Be("{Binding SummarySentenceChoices}");
+        var words = controls.Single(control => string.Equals(control.Attribute("Value")?.Value,
+            "{Binding SelectedSummaryWords}", StringComparison.Ordinal));
+        words.Name.LocalName.Should().Be(nameof(SettingsSlider));
+        words.Attribute("Minimum")!.Value.Should().Be("1");
+        words.Attribute("Maximum")!.Value.Should().Be("{x:Static configuration:SpokenSummaryLimits.MaximumWords}");
+        foreach (var choice in new[] { sentences, words })
         {
-            var choice = controls.Single(control => string.Equals(control.Attribute("SelectedItem")?.Value,
-                "{Binding " + pair.Item1 + "}", StringComparison.Ordinal));
-            choice.Attribute("ItemsSource")!.Value.Should().Be("{Binding " + pair.Item2 + "}");
             choice.Ancestors().Single(control => string.Equals(control.Name.LocalName, nameof(SettingsPage), StringComparison.Ordinal))
                 .Attribute("Header")!.Value.Should().Be("Speech & audio");
         }

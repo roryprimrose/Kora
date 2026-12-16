@@ -2,6 +2,8 @@
 
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -226,13 +228,17 @@ public sealed class NativeReaderTextScaleTests
             window.UpdateLayout();
             try
             {
-                var spinner = window.GetVisualDescendants().OfType<NumericUpDown>().Single(control =>
-                    string.Equals(AutomationProperties.GetName(control), "Reading text size percentage", StringComparison.Ordinal));
-                spinner.Minimum.Should().Be(75);
-                spinner.Maximum.Should().Be(200);
-                spinner.Increment.Should().Be(1);
-                spinner.Value.Should().Be(100);
-                spinner.Value = 75;
+                var field = window.GetVisualDescendants().OfType<SettingsSlider>().Single(control =>
+                    string.Equals(control.Label, "Reading text size", StringComparison.Ordinal));
+                var slider = field.FindControl<Slider>("SliderInput")!;
+                slider.Minimum.Should().Be(75);
+                slider.Maximum.Should().Be(200);
+                slider.SmallChange.Should().Be(1);
+                slider.Value.Should().Be(100);
+                slider.Focus();
+                window.KeyPress(Key.Home, RawInputModifiers.None, PhysicalKey.Home, null);
+                fixture.Main.ReaderTextScalePercent.Should().Be(100);
+                window.KeyRelease(Key.Home, RawInputModifiers.None, PhysicalKey.Home, null);
                 Dispatcher.UIThread.RunJobs();
                 await fixture.Main.AppearanceUpdate;
                 fixture.Main.ReaderTextScalePercent.Should().Be(75);

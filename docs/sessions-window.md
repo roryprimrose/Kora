@@ -255,7 +255,7 @@ to the same unsent composer; **Show details** explicitly reopens an eligible
 source. Resizing and switching views never submit text or read another session.
 
 The Workbench has a vertical activity rail of icons with tooltips. From the top:
-**Sessions**, **Work**, **Permissions**, **Audit and diagnostics** and
+**Sessions**, **Work**, **Permissions**, **Activity history** and
 **Customizations**; **Settings** and **Help** sit at the bottom. The current view's icon is
 highlighted. A dot on **Sessions** shows that a question or permission prompt is waiting in any session,
 and a **Pending reviews** icon appears only while hidden review tabs exist. The normal Settings, Help,
@@ -288,7 +288,9 @@ Typed input and activated voice support these bounded operations ([routes](../sr
 - **show me the settings for the Kora presence** selects Appearance and scrolls/focuses Presence, without changing settings.
 - **show me the MCP servers** displays registered metadata, including disabled entries; no endpoint or credential fields are opened.
 - **Is there an MCP server for WorkIQ?** checks the current registered metadata and states that scope. It does not search the internet or establish connector readiness.
-- **show me the audit history** reads a bounded application-wide committed **AuthorityAudit** snapshot in the Audit view. **show session audit** reads only the selected session.
+- **open activity history** opens [Activity history](privacy-safety-and-logs.md#committed-authority-audit-inspection) without reading any records. During a protected call, choose it in the sidebar or type **open activity history** in chat. Voice, dictation and commands that search records remain restricted during calls.
+- **show today's denied actions** searches committed decisions across the app since local midnight. **show me the audit history** searches the same saved records without a time or outcome filter. **show session audit** reads only the selected session.
+- **show recent diagnostics** searches the selected conversation's last hour of diagnostic logs, including information messages. Voice requires the session readback. If you can't use voice, choose **Logs** in Activity history and search on screen. Records aren't read aloud.
 - **show session logs** opens the selected session's bounded diagnostic log page. Activated voice first reads back that exact session and the display-only operation; log contents are never spoken. Forbidden/incomplete speech readback, protected calls or changed selection/input/private ownership refuse the voice route. The audit retains the voice channel and selected target ([controller](../src/Kora/SessionsWindowController.cs), [readback and audit](../src/Kora.Application/ViewModels/MainViewModel.WorkspaceSurfaces.cs)).
 
 The audit prompts preserve the original typed/activated-voice channel and do not automatically speak results, send them to a model or approve an operation ([channel contract](../Design/Security_Data_Flows.md)).

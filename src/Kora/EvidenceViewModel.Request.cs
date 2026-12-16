@@ -36,7 +36,7 @@ internal sealed partial class EvidenceViewModel
         }
         if (selected is null)
         {
-            return "Select a typed audit record, then Read request outcomes. Diagnostic correlation alone is not audit authority.";
+            return "Select an audit record to inspect its request. A diagnostic link alone doesn't prove an outcome.";
         }
         if (selected.Host is null)
         {
@@ -54,8 +54,8 @@ internal sealed partial class EvidenceViewModel
             + " Retention: " + selected.Retention + ". "
             + (audit.Outcome == SecurityAuditOutcome.Requested
                 ? "The final outcome has not been inspected. Pending or unavailable evidence is not success. " : string.Empty)
-            + "Read request outcomes freshly checks this exact session, host request and audit correlation, without the search filters. "
-            + "Choose Show related diagnostics separately to follow the recorded connections. Neither read grants permission to run or approve anything.";
+            + "Request outcomes checks this session, request and audit event without the search filters. "
+            + "Supporting diagnostics follows recorded connections. Neither read grants permission to run or approve anything.";
     }
 
     private static string SourceDisclosure(EvidenceRecord record) =>

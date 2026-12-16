@@ -1111,39 +1111,12 @@ Done-session conversation is readable without resume. Sending new work requires 
 ### Evidence Mode
 
 The delivered [bounded native inspector](Information_Display.md#delivered-bounded-native-evidence-inspection)
-has an optional exact **Span ID** field beside **Trace ID**. Empty means Any;
-nonempty means exactly 16 lowercase hexadecimal characters, not all zero,
-under the existing portable W3C policy. All existing filters compose with AND.
-Edits revoke the current page/selection/continuation without reading.
-Clear advanced preserves both basic W3C fields; emptying either unsets it,
-and close clears both. Span ID is correlation only, not session or audit
-authority. Advanced filters also offer exact **Parent Span ID**, explicit
-**Host operation outcome** (Any plus every retained host outcome; null only
-matches Any) and **Content availability** (Any/Present/Omitted, based solely on
-`ContentOmitted`). Parent input uses the same strict W3C policy; all predicates
-AND, with full record validation before exclusion. Clear advanced resets these
-three choices to Any while preserving basic Trace/Span. Visible accessible Any
-choices are real selections, not null placeholders. These are passive volatile
-metadata, never identity, authority, integrity proof or content restoration.
-No new navigation, export or model route is added; the broader mode below
-remains a target contract, not qualification.
+has no manual ID, metadata or additional source form. The time, result or minimum level
+and optional words are the only editable search filters. Selected events supply
+the exact correlation for their links. An explicitly prepared trace shows a
+clearable scope without exposing an editable identifier or running a query.
 
-Advanced trace controls also offer exact source, operation name, defined
-ActivityKind and exact None/Recorded flags, each with a visible accessible Any.
-Source version has explicit Any/Absent/Present/Exact choices and a separate exact
-text field; text is required only for Exact. Absent requires an existing trace
-with null version, never an unknown/null trace. Exact source/version/name inputs
-are case-sensitive plain valid Unicode, bounded to 128 characters without
-surrounding whitespace or controls. All predicates AND after complete retained
-trace validation, bind continuations and retire stale results/selection on edits
-without reading. Clear advanced and close reset these controls. This is untrusted
-diagnostic correlation, not session selection, identity, intent, permission,
-approval or authority; no baggage, tags, paths, credentials, user or omitted
-content is exposed. Deterministic headless checks are not installed accessibility
-qualification; the detailed [Evidence contract](Information_Display.md#delivered-bounded-native-evidence-inspection)
-owns these semantics.
-
-Evidence mode provides a bounded local timeline/search over permitted session,
+The broader design provides a bounded local timeline/search over permitted session,
 diagnostic and security-audit records. It supports time range, source kind,
 severity, event/category, correlation, session, task, invocation, approval,
 action/outcome and safe-text filters. Each result shows source kind, timestamp,
@@ -1152,8 +1125,25 @@ authoritative audit/receipt, an ordinary diagnostic observation, or retained
 session content. Selecting a result opens its session/history or immutable
 detail without changing session lifecycle or executing anything.
 
-The mode has **Logs**, **Audit**, and **All Evidence** source views. Each view
-supports deterministic paginated List, Read and Search without a model:
+The current **Activity history** surface uses **Audit** and **Logs** tabs
+with both descriptions visible and a shared, responsive search row. The X
+inside the text box clears all filters and returns focus there. Related
+records are reached from the event's own links. **View raw data** reveals
+one loaded page, with Find limited to that page. There is no page export or
+merged history. `open activity history`
+opens without reading. Explicit typed chat submission can open that same private
+pane during a protected call. The composer captures original input before chat
+admission; call, ownership, privacy, name and input revisions must remain current.
+This does not admit dictation, activated voice, automatic requests, record reads
+or other workspace commands during protected calls.
+`show today's denied actions` reads committed denials
+since local midnight. `show recent diagnostics` reads only the selected session's
+ordinary logs for the last hour, with the existing activated-voice readback and
+audit. Both display records privately, not in speech or chat history.
+See [source and paging limits](Information_Display.md#activity-history).
+
+The broader **Logs**, **Audit**, and **All Evidence** design describes
+deterministic paginated List, Read and Search without a model:
 
 - Logs lists/searches `application_log_events` and can open the corresponding
   retained daily-file record or range when available.

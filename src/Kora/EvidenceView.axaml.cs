@@ -1,14 +1,20 @@
 using System.ComponentModel;
 
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using Kora.Application.ViewModels;
+using Kora.Controls;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Context;
+using Kora.Core.Presentation;
 
 namespace Kora;
 
@@ -45,13 +51,15 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         {
             owner.Activate();
             if (!IsActive && !await activation.Task.WaitAsync(TimeSpan.FromSeconds(5))) { return false; }
+            if (!Current() || !model.ShowSearch) { return false; }
             UpdateLayout();
-            if (!Current() || !IsActive || !TraceId.Focus() || !Current()) { return false; }
+            if (!Current() || !IsActive || !SearchText.Focus() || !Current()) { return false; }
             model.PrepareTraceFilter(traceId);
+            UpdateLayout();
             return admitted() && ReferenceEquals(DataContext, model) && !model.IsClosed
-                && model.FilterRevision == revision + 1 && IsActive && TraceId.IsFocused
+                && model.FilterRevision == revision + 1 && IsActive && SearchText.IsFocused && Scope.IsEffectivelyVisible
                 && string.Equals(model.TraceFilter, traceId, StringComparison.Ordinal)
-                && string.Equals(TraceId.Text, traceId, StringComparison.Ordinal);
+                && string.Equals(Scope.Text, model.SearchScope, StringComparison.Ordinal);
         }
         catch (TimeoutException) { return false; }
         finally
@@ -67,14 +75,34 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         typographyHost?.EnsureReaderTypographyAvailable();
         typographyHostForEvidenceAnswers = typographyHost;
         InitializeComponent();
-        SizeChanged += (_, _) => EvidenceLayoutRoot.Height = Math.Max(EvidenceLayoutRoot.MinHeight, Bounds.Height - 48);
+        HistoryTabs.SizeChanged += (_, args) =>
+        {
+            // Keep the native keyboard navigation panel and leave room for its tab margins.
+            AuditHeader.MaxWidth = LogHeader.MaxWidth = Math.Max(0, args.NewSize.Width / 2 - 16);
+        };
+        SearchRow.SizeChanged += (_, args) =>
+        {
+            var width = args.NewSize.Width;
+            var wrapFilters = width < 660;
+            var wrapActions = width < 440;
+            Grid.SetColumnSpan(SearchFilters, wrapFilters ? 3 : 1);
+            Grid.SetRow(SearchInput, wrapFilters ? 1 : 0);
+            Grid.SetColumn(SearchInput, wrapFilters ? 0 : 1);
+            Grid.SetColumnSpan(SearchInput, wrapActions ? 3 : wrapFilters ? 2 : 1);
+            Grid.SetRow(SearchActions, wrapActions ? 2 : wrapFilters ? 1 : 0);
+            Grid.SetColumn(SearchActions, wrapActions ? 0 : 2);
+            Grid.SetColumnSpan(SearchActions, wrapActions ? 3 : 1);
+        };
         DataContextChanged += OnDataContextChanged;
         DataContext = model;
         lifetime = new(this, owner, admitted);
         lifetime.PresentationChanged += OnPresentationChanged;
         owner.Closed += OnOwnerClosed;
+        ExceptionReportWindow? reportWindow = null;
+        Closed += (_, _) => reportWindow?.Close();
+        Records.ItemTemplate = new FuncDataTemplate<EvidenceRecord>((record, _) =>
+            record is null ? null : CreateRecordRow(record));
         BindEvidenceAnswers(model);
-        BindExport(model);
         var scaleBody = NativeReaderTypography.Capture(EvidenceBody);
         var scaleMatch = NativeReaderTypography.Capture(LiteralMatch);
         var retired = false;
@@ -94,7 +122,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         {
             model.BindLiteralFindVoice(typographyHost,
                 () => !disposed && lifetime.IsActive && IsEffectivelyVisible && IsKeyboardFocusWithin
-                    && ReferenceEquals(DataContext, model), () => LiteralQuery.Focus(), Find);
+                    && ReferenceEquals(DataContext, model) && model.RawDataOpen, FocusFind, Find);
             Closed += (_, _) => typographyHost.UnbindLiteralFindVoice(model);
         }
         FindFirst.Click += (_, _) => Find(SnapshotFindDirection.First);
@@ -102,12 +130,30 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         FindPrevious.Click += (_, _) => Find(SnapshotFindDirection.Previous);
         ClearLiteral.Click += (_, _) => { if (model.EnsureFindAdmission()) { model.ClearFind(); } };
         lifetime.ActivationChanged += (_, _) => { model.EnsureFindAdmission(); UpdateTypography(); };
+        HistoryTabs.SelectedItem = model.IsAudit ? AuditTab : LogsTab;
+        HistoryTabs.SelectionChanged += (_, args) =>
+        {
+            if (!ReferenceEquals(args.Source, HistoryTabs) || disposed || !IsBoundTo(model)) { return; }
+            var audit = ReferenceEquals(HistoryTabs.SelectedItem, AuditTab);
+            if (audit != model.IsAudit) { model.ResetSearch(audit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log); }
+        };
+        Back.Click += (_, _) => ReturnToResults();
+        ResetFilters.Click += (_, args) =>
+        {
+            args.Handled = true;
+            model.ResetSearch(model.IsAudit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log);
+            SearchText.Focus();
+        };
         Search.Click += async (_, _) => await model.SearchAsync();
+        SearchText.KeyDown += async (_, args) =>
+        {
+            if (!ReferenceEquals(args.Source, SearchText) || args.Key != Key.Enter || !model.CanQuery) { return; }
+            args.Handled = true;
+            await model.SearchAsync();
+        };
         Next.Click += async (_, _) => await model.NextAsync();
-        ClearAdvanced.Click += (_, _) => model.ClearAdvancedFilters();
-        Trace.Click += async (_, _) => await model.ReadTraceAsync();
-        ExceptionReportWindow? reportWindow = null;
-        ReportException.Click += (_, _) =>
+
+        Task ReviewReport()
         {
             try
             {
@@ -119,16 +165,13 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             {
                 typographyHost?.ReportHostInteractionFailure("The problem report couldn't be prepared, and nothing was sent. Choose an error from the list and try again.");
             }
-        };
-        Closed += (_, _) => reportWindow?.Close();
-        ReadRequest.Click += async (_, _) => await model.ReadRequestAsync();
-        ReadActivity.Click += async (_, _) => await model.ReadActivityAsync();
-        OpenSegment.Click += async (_, _) =>
+            return Task.CompletedTask;
+        }
+        var restoring = false;
+        Records.SelectionChanged += (_, _) =>
         {
-            if (Segments.SelectedItem is EvidenceSegment segment) { await model.NavigateAsync(segment); }
+            if (!restoring) { model.Select(Records.SelectedItem as EvidenceRecord); }
         };
-        Records.SelectionChanged += (_, _) => model.Select(Records.SelectedItem as EvidenceRecord);
-        CloseView.Click += (_, _) => Close();
         Closed += (_, _) => model.Close();
         foreach (var input in this.GetLogicalDescendants().OfType<TextBox>())
         {
@@ -145,6 +188,12 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         }, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, (_, args) =>
         {
+            if (args.Key == Key.Left && args.KeyModifiers == KeyModifiers.Alt && model.IsLinked)
+            {
+                args.Handled = true;
+                ReturnToResults();
+                return;
+            }
             if (args.KeyModifiers.HasFlag(KeyModifiers.Control) && args.Key is Key.C or Key.X or Key.Insert
                 || args.KeyModifiers.HasFlag(KeyModifiers.Shift) && args.Key == Key.Delete
                 || ReferenceEquals(args.Source, LiteralQuery) && (
@@ -157,10 +206,10 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             if (args.KeyModifiers.HasFlag(KeyModifiers.Control) && args.Key == Key.F)
             {
                 args.Handled = true;
-                if (model.EnsureFindAdmission() && model.CanFind) { LiteralQuery.Focus(); }
+                if (model.EnsureFindAdmission() && model.HasRawData && model.CanFind) { FocusFind(); }
                 return;
             }
-            if (args.Key == Key.F3 || args.Key == Key.Enter && ReferenceEquals(args.Source, LiteralQuery))
+            if (model.RawDataOpen && (args.Key == Key.F3 || args.Key == Key.Enter && ReferenceEquals(args.Source, LiteralQuery)))
             {
                 args.Handled = true;
                 Find(args.Key == Key.F3
@@ -168,11 +217,85 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                     : SnapshotFindDirection.First);
                 return;
             }
-            if (args.Key == Key.Escape) { Close(); args.Handled = true; }
+            if (args.Key == Key.Escape && owner is EvidenceWindow) { Close(); args.Handled = true; }
         }, RoutingStrategies.Tunnel);
+
+        Control CreateRecordRow(EvidenceRecord record)
+        {
+            var original = model.Records;
+            var revision = model.FilterRevision;
+            var row = new StackPanel { Spacing = 2 };
+            var summary = ActivityDisplay.Summary(record);
+            row.Children.Add(new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap });
+            var links = new WrapPanel();
+            if (model.OffersRequest(record)) { Link("Request outcomes", model.ReadRequestAsync); }
+            if (model.OffersDiagnostics(record)) { Link("Supporting diagnostics", model.ReadActivityAsync); }
+            if (model.OffersTrace(record)) { Link("Follow this trace", model.ReadTraceAsync); }
+            if (model.OffersExceptionReport(record)) { Link("Review problem report", ReviewReport); }
+            var number = 0;
+            var missing = 0;
+            foreach (var segment in record.RelatedSegments)
+            {
+                number++;
+                if (segment.Record is null)
+                {
+                    missing++;
+                    continue;
+                }
+                var label = record.RelatedSegments.Count == 1 ? "Linked record" : $"Linked record {number}";
+                if (segment.Status == EvidenceSegmentStatus.ExpiredButPresent) { label += " (past deletion date)"; }
+                Link(label, () => model.NavigateAsync(segment));
+            }
+            if (links.Children.Count > 0) { row.Children.Add(links); }
+            if (missing != 0)
+            { row.Children.Add(new TextBlock { Text = $"Unavailable linked records: {missing}", TextWrapping = TextWrapping.Wrap }); }
+            return row;
+
+            void Link(string label, Func<Task> read)
+            {
+                var link = new HyperlinkButton { Content = label, Margin = new(0, 0, 12, 0), Padding = new(0) };
+                Avalonia.Automation.AutomationProperties.SetName(link, label + ": " + summary);
+                links.Children.Add(link);
+                bool Current() => !disposed && IsBoundTo(model) && IsNativePresented && link.IsAttachedToVisualTree()
+                    && ReferenceEquals(link.DataContext, record) && model.IsCurrentRow(record, original, revision);
+                link.Click += async (_, args) =>
+                {
+                    args.Handled = true;
+                    if (!Current()) { return; }
+                    Records.SelectedItem = record;
+                    if (!Current() || !ReferenceEquals(Records.SelectedItem, record)) { return; }
+                    await read();
+                    if (disposed || !model.IsLinked || !model.CanQuery || ReferenceEquals(original, model.Records)) { return; }
+                    UpdateLayout();
+                    Back.Focus();
+                    Back.BringIntoView();
+                };
+            }
+        }
+
+        void ReturnToResults()
+        {
+            restoring = true;
+            try
+            {
+                if (model.BackToResults() is not { } original) { return; }
+                Records.SelectedItem = original;
+                Records.ScrollIntoView(original);
+                UpdateLayout();
+                if (Records.ContainerFromItem(original) is { } row)
+                {
+                    row.Focus();
+                    row.BringIntoView();
+                }
+                else { Records.Focus(); }
+            }
+            finally { restoring = false; }
+        }
 
         void OnPageChanged(object? sender, PropertyChangedEventArgs args)
         {
+            if (args.PropertyName is nameof(EvidenceViewModel.Source))
+            { HistoryTabs.SelectedItem = model.IsAudit ? AuditTab : LogsTab; }
             if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.CanFind), StringComparison.Ordinal)) { UpdateTypography(); }
         }
 
@@ -224,8 +347,16 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             finally { updatingTypography = false; }
         }
 
+        bool FocusFind()
+        {
+            model.RawDataOpen = true;
+            UpdateLayout();
+            return model.EnsureFindAdmission() && model.CanFind && LiteralQuery.Focus();
+        }
+
         void Find(SnapshotFindDirection direction)
         {
+            if (!model.RawDataOpen) { return; }
             model.FindLiteral(direction);
             var revision = model.FindRevision;
             if (!model.IsFindCurrent(revision) || !model.HasFindSelection) { return; }
@@ -235,6 +366,36 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             if (!model.IsFindCurrent(revision) || !model.HasFindSelection) { return; }
             if (!LiteralMatch.Focus()) { model.FindFocusFailed(); }
             model.IsFindCurrent(revision);
+        }
+    }
+
+    internal void BindSearchMotion(EvidenceViewModel model, MainViewModel main, IMotionPreferenceSource source)
+    {
+        var motion = new PresenceMotionBinding(enabled =>
+        {
+            SearchProgress.IsIndeterminate = enabled;
+            SearchProgress.IsVisible = enabled;
+        }, source, action => Dispatcher.UIThread.Post(action), model.ReportMotionFailure);
+        motion.SetReducedMotion(main.IsReducedMotionEnabled);
+        model.PropertyChanged += OnSearchChanged;
+        main.PropertyChanged += OnMotionChanged;
+        Closed += (_, _) =>
+        {
+            model.PropertyChanged -= OnSearchChanged;
+            main.PropertyChanged -= OnMotionChanged;
+            motion.Dispose();
+        };
+
+        void OnSearchChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(EvidenceViewModel.IsSearching))
+            { motion.SetEligible(IsNativePresented && IsBoundTo(model) && model.IsSearching); }
+        }
+
+        void OnMotionChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(MainViewModel.IsReducedMotionEnabled))
+            { motion.SetReducedMotion(main.IsReducedMotionEnabled); }
         }
     }
 

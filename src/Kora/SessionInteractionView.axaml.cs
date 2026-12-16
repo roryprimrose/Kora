@@ -35,6 +35,7 @@ internal sealed partial class SessionInteractionView : UserControl
     private GridLength conversationWidth = new(1, GridUnitType.Star);
     private GridLength detailWidth = new(1, GridUnitType.Star);
     private NamedTextBlock? evidenceBody;
+    private TextBlock? requestTechnicalDetails;
     private DetailContentReference? activeEvidenceReference;
     private Func<bool>? evidenceAdmission;
     private Func<CancellationToken, Task<bool>>? validateEvidence;
@@ -78,7 +79,7 @@ internal sealed partial class SessionInteractionView : UserControl
         {
             var wasPresented = ConversationPane.IsEffectivelyVisible;
             UpdateResponsiveLayout();
-            if (wasPresented != ConversationPane.IsEffectivelyVisible) { RetireResponsivePresentation(); }
+            if (wasPresented != ConversationPane.IsEffectivelyVisible) { RetireResponsivePresentation(resize: true); }
         };
         ObserveAutomaticDetailsInput();
         conversationReader = new(this, ConversationScroll, ConversationMessageItems, ConversationUpdateItems, ConversationReaderStatus);
@@ -281,7 +282,9 @@ internal sealed partial class SessionInteractionView : UserControl
             {
                 owner.EndNavigation();
                 presenting = false;
-                native = replyPresentation.Capture();
+                // An expanded window can finish resizing after publication. The audit belongs to Details,
+                // not to the adjacent chat pane, which may disappear or reappear during that resize.
+                native = replyPresentation.Capture(includeResize: false);
             }
         }
         await Run(current => current.ReadRequestEvidenceAsync(request, Current, previous, Present));
@@ -462,6 +465,7 @@ internal sealed partial class SessionInteractionView : UserControl
         if (!validatingEvidence) { retired?.Dispose(); }
         activeDetails?.ClearAndClose();
         if (evidenceBody is not null) { evidenceBody.Text = null; evidenceBody = null; }
+        if (requestTechnicalDetails is not null) { requestTechnicalDetails.Text = null; requestTechnicalDetails = null; }
         evidenceAdmission = null;
         activeEvidenceReference = null;
         if (DetailsContent.Content is Control chooser) { DetailsContent.Content = null; chooser.DataContext = null; }
@@ -494,9 +498,12 @@ internal sealed partial class SessionInteractionView : UserControl
         PrepareDocumentReader(reference);
         activeEvidenceReference = reference;
         PresentDocumentTabs(reference);
+        var serialized = Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(detail.Page));
         var body = new NamedTextBlock
         {
-            Text = Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(detail.Page)),
+            Text = detail.RequestMessage is null ? serialized
+                : "Read-only · " + ActivityDisplay.PageSummary(detail.Page, detail.Query(target.Authority.SessionId))
+                    + "\n\n" + string.Join("\n\n", detail.Page.Records.Select(ActivityDisplay.Details)),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         };
         evidenceBody = body;
@@ -504,9 +511,15 @@ internal sealed partial class SessionInteractionView : UserControl
         evidenceAdmission = admitted;
         validateEvidence = validate;
         evidenceLifetime = new();
-        var reader = new ScrollViewer { Content = body, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+        var reader = new ScrollViewer { VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
         if (detail.RequestMessage is { } request)
         {
+            requestTechnicalDetails = new TextBlock { Text = serialized, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+            reader.Content = new StackPanel
+            {
+                Spacing = 12,
+                Children = { body, new Expander { Header = "Technical details", Content = requestTechnicalDetails } },
+            };
             var next = new Button
             {
                 Name = "NextRequestAudit",
@@ -534,9 +547,7 @@ internal sealed partial class SessionInteractionView : UserControl
             };
             var disclosure = new TextBlock
             {
-                Text = detail.Label + (detail.Page.Cursor is not null ? " The snapshot is incomplete; choose Next."
-                    : " End of this limited snapshot.")
-                    + " A missing final record does not prove that work is running or succeeded. A recorded outcome does not prove an effect.",
+                Text = "Only this message's recorded actions are shown. A decision doesn't prove the action ran. Missing records don't mean it's running or succeeded.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             };
             var navigation = new StackPanel { Spacing = 6, Children = { disclosure, next } };
@@ -546,7 +557,7 @@ internal sealed partial class SessionInteractionView : UserControl
             content.Children.Add(reader);
             DetailsContent.Content = content;
         }
-        else { DetailsContent.Content = reader; }
+        else { reader.Content = body; DetailsContent.Content = reader; }
         RevealDetails();
         if (!admitted()) { body.Text = null; HideDetails(); return false; }
         evidenceValidation.Start();

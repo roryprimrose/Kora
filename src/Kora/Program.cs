@@ -666,7 +666,8 @@ internal static class Program
         services.AddSingleton<HostTaskCoordinator>();
         services.AddSingleton<DurableVersionQuery>();
         services.AddSingleton<IEvidenceReader>(provider => new WindowsEvidenceReader(
-            new WindowsSegmentedEvidenceReader(provider.GetRequiredService<WindowsSegmentedEvidenceSink>()),
+            new WindowsSegmentedEvidenceReader(provider.GetRequiredService<WindowsSegmentedEvidenceSink>(),
+                provider.GetRequiredService<ILogger<WindowsSegmentedEvidenceReader>>()),
             new WindowsDailyEvidenceReader(paths), interactions));
         services.AddSingleton<IEvidenceQueryAccess, DesktopEvidenceAccess>();
         services.AddSingleton<DurableEvidenceQuery>();

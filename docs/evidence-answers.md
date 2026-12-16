@@ -4,8 +4,8 @@ AI analysis requires both source-use policy admission and a qualified local
 model. If either is unavailable or refuses the request, no answer is claimed.
 You can still [inspect diagnostic records directly](privacy-safety-and-logs.md#read-only-evidence-inspection).
 
-Open **Diagnostics**, select **Log**, and explicitly **Search**.
-Expand **Ask about this record**, enter an original question (at most
+Open **Activity history**, choose **Logs**, then **Search**.
+Expand **Ask about this page**, enter an original question (at most
 256 characters / 512 UTF-8 bytes), then choose **Review complete page and question**.
 Inspect the complete immutable page, its stable record citations, question and
 local-use disclosure. This step does not request a model or create a conversation.
@@ -54,30 +54,10 @@ It performs no source read, command replay or historical-body reconstruction.
 No remote fallback, answer export, broader search, tools, actions or automatic retries
 are available.
 
-## Separately export one evidence page
+## Page privacy
 
-In the workbench **Diagnostics** view, explicitly search a permitted bounded page and choose **Review
-page export**. Choose a **new** local fixed-drive `.json` destination outside
-Kora/protected storage. The separate native review shows every UTF-8 JSON byte,
-record/source/gap provenance, the exact destination and independent retention.
-The live continuation cursor is omitted (`Cursor` is null); no other page or
-missing content is reconstructed. The complete original page remains bounded
-to 50 records / 64 KiB, including its original cursor.
-
-Choose **Confirm this one new-file export** once, or cancel. Kora revalidates
-the original source snapshot, filters/privacy and held destination identities;
-it creates without replacement, flushes and verifies exact readback. Results
-distinguish **Saved**, **NotWritten**, **Cancelled** and **Uncertain**. An
-uncertain file may exist: inspect the destination before any fresh review;
-there is no automatic retry or rollback claim. No file is opened or copied
-to the clipboard. This operation does not call a model or grant authority.
-
-Filters, paging, privacy closure, leaving the Evidence view and window closure cancel and clear the
-review. Voluntary shutdown joins physical writes and destination disposal,
-including work that ignores cancellation. Exported copies leave Kora retention:
-deleting evidence or conversations does not delete files, backups or synced
-copies. This native file-write exception is separate from diagnostic model-input
-admission and from exact retained ASSISTANT answer export.
+Activity history pages can't be exported. **View raw data** shows the current
+page on screen without sending it anywhere.
 
 Filters, paging, question edits, cancellation, privacy/ownership/control changes
 and closing the window retire the review and suppress late output. Cancellation

@@ -1,12 +1,16 @@
 ﻿using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 using AwesomeAssertions;
 
 using Kora.Core.Diagnostics;
+using Kora.Core.Auditing;
+using Kora.Core.Communication;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Application.Diagnostics;
+using Kora.Windows.Storage;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -14,6 +18,174 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
+    [Fact]
+    public async Task Protected_call_allows_only_typed_activity_opening_like_the_sidebar_without_an_evidence_read()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            var calls = new ActivityCalls();
+            await f.Initialize(callState: calls);
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            var window = f.Window!;
+            var reader = new RequestAuditReader((ICommittedAuthorityAuditReader)f.Native.Interactions);
+            var ownership = new DesktopInstanceOwnershipBridge();
+            var access = new DesktopEvidenceAccess(ownership, f.Native.Main);
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            using var evidence = new EvidenceWindowController(f.Native.Main,
+                new DurableEvidenceQuery(reader, access, f.Native.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                access, NullLogger<EvidenceViewModel>.Instance, f.Native.Access);
+            evidence.Bind();
+            evidence.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Audit, view));
+            window.BindEvidenceNavigation(evidence.Open);
+            f.Commands.BindManagement(settings, evidenceController: evidence);
+            calls.Start();
+            await f.Native.Main.CallClosureTask;
+            Dispatcher.UIThread.RunJobs();
+            f.Native.Main.IsProtectedCall.Should().BeTrue();
+            f.Native.Main.CanRevealPrivatePresentation.Should().BeTrue();
+            var sidebar = window.FindControl<Button>("AuditActivity")!;
+            sidebar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.PresentedHostedView.Should().BeNull();
+            f.Native.Main.ResponseBody.Should().Contain("isn't ready").And.NotContain("call").And.NotContain("unlock");
+            ownership.BindCallbacks(_ => Task.CompletedTask, _ => Task.FromResult(true));
+            sidebar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var view = window.PresentedHostedView.Should().BeOfType<EvidenceView>().Which;
+            window.ShowSessions(false, activate: false);
+            await f.Settle();
+            f.Model.ComposerBody = "Kora, open activity history";
+            await f.Model.SubmitConversationAsync(null, voice: true);
+            window.PresentedHostedView.Should().BeNull();
+            f.Model.ComposerBody = "show today's denied actions";
+            await f.Model.SubmitConversationAsync();
+            window.PresentedHostedView.Should().BeNull();
+            f.Model.ComposerBody = "open activity history";
+            await f.Model.SubmitConversationAsync();
+            window.PresentedHostedView.Should().BeSameAs(view);
+            window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
+            ((EvidenceViewModel)view.DataContext!).HasPage.Should().BeFalse();
+            reader.Queries.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    private sealed class ActivityCalls : ICallStateService
+    {
+        public CallState CurrentState { get; private set; } = CallState.Clear;
+        public event EventHandler<CallStateChangedEventArgs>? StateChanged;
+        internal void Start()
+        {
+            CurrentState = CallState.Active;
+            StateChanged?.Invoke(this, new(CurrentState));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ActivityHistoryOpensWithoutReadingThenSearchesTodaysCommittedDenialsFromChatOrVoice(bool voice)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture(voice);
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            f.Admission.AllowUnavailable = true;
+            f.Model.ComposerBody = "test request with unavailable provider";
+            await f.Model.SubmitConversationAsync();
+            var window = f.Window!;
+            var reader = new RequestAuditReader((ICommittedAuthorityAuditReader)f.Native.Interactions);
+            var query = new DurableEvidenceQuery(reader, f.Native.Access, f.Native.Time, NullLogger<DurableEvidenceQuery>.Instance);
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            using var evidence = new EvidenceWindowController(f.Native.Main, query, f.Native.Access,
+                NullLogger<EvidenceViewModel>.Instance, f.Native.Access, time: f.Native.Time);
+            evidence.Bind();
+            evidence.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Audit, view));
+            f.Commands.BindManagement(settings, evidenceController: evidence);
+            async Task Run(string phrase)
+            {
+                if (voice) { await f.RunVoice(phrase); }
+                else
+                {
+                    f.Model.ComposerBody = phrase;
+                    await f.Model.SubmitConversationAsync();
+                }
+            }
+
+            await Run("open activity history");
+            var view = window.PresentedHostedView.Should().BeOfType<EvidenceView>().Which;
+            var model = (EvidenceViewModel)view.DataContext!;
+            reader.Queries.Should().BeEmpty();
+            model.HasPage.Should().BeFalse();
+            model.Source.Should().Be(EvidenceSource.AuthorityAudit);
+            window.ShowSessions(false, activate: false);
+            await Run("show today's denied actions");
+            var search = reader.Queries.Should().ContainSingle().Which;
+            reader.Requests.Single().Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            search.Source.Should().Be(EvidenceSource.AuthorityAudit);
+            search.SessionId.Should().BeNull();
+            search.AuditOutcome.Should().Be(SecurityAuditOutcome.Denied);
+            search.FromUtc.Should().Be(new DateTimeOffset(search.UntilUtc!.Value.LocalDateTime.Date).ToUniversalTime());
+            var result = (EvidenceViewModel)window.PresentedHostedView!.DataContext!;
+            window.PresentedHostedView.FindControl<TabControl>("HistoryTabs")!.SelectedIndex.Should().Be(0);
+            result.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Audit!.Outcome == SecurityAuditOutcome.Denied);
+            result.Select(result.Records[0]);
+            ActivityDisplay.Summary(result.Records[0]).Should().Contain("Denied").And.Contain("Committed interaction audit")
+                .And.NotContain("test request with unavailable provider").And.NotContain("kora-evidence:");
+            result.SelectionDetails.Should().NotContain("test request with unavailable provider").And.NotContain("kora-evidence:");
+            f.Admission.Calls.Should().Be(1);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecentDiagnosticsFromChatOrVoiceShowInformationForOnlyTheSelectedConversation(bool voice)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture(voice);
+            var speech = new LogReadbackSpeech();
+            f.Native.SpeechOverride = speech;
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            var window = f.Window!;
+            var target = f.Model.SelectedSessionRecord!;
+            var sink = new WindowsSqliteEvidenceSink(f.Native);
+            sink.Initialize();
+            SeedLog(sink, target.Authority.SessionId, "selected log");
+            SeedLog(sink, new(Guid.NewGuid()), "other log");
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            using var evidence = new EvidenceWindowController(f.Native.Main, f.Native.Evidence, f.Native.Access,
+                NullLogger<EvidenceViewModel>.Instance, f.Native.Access);
+            evidence.Bind();
+            evidence.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Audit, view));
+            f.Commands.BindManagement(settings, evidenceController: evidence);
+            if (voice) { await f.RunVoice("show recent diagnostics"); }
+            else
+            {
+                f.Model.ComposerBody = "show recent diagnostics";
+                await f.Model.SubmitConversationAsync();
+            }
+            var view = window.PresentedHostedView.Should().BeOfType<EvidenceView>().Which;
+            var model = (EvidenceViewModel)view.DataContext!;
+            model.Source.Should().Be(EvidenceSource.Log);
+            model.Period.Should().Be("Last hour");
+            view.FindControl<TabControl>("HistoryTabs")!.SelectedIndex.Should().Be(1);
+            model.Records.Should().OnlyContain(record => record.Host!.SessionId == target.Authority.SessionId);
+            var selectedLog = model.Records.Single(record => string.Equals(record.Text, "selected log", StringComparison.Ordinal));
+            model.Select(selectedLog);
+            ActivityDisplay.Summary(selectedLog).Should().Contain("Information");
+            model.SelectionDetails.Should().Contain("selected log").And.NotContain("other log");
+            if (voice) { speech.Texts.Should().ContainSingle().Which.Should().Contain("Display only").And.NotContain("selected log"); }
+            else { speech.Texts.Should().BeEmpty(); }
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

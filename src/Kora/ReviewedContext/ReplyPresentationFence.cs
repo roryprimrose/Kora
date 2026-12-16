@@ -9,6 +9,7 @@ internal sealed class ReplyPresentationFence : IDisposable
     private readonly Control presenter;
     private Window? root;
     private long revision;
+    private long resizeRevision;
 
     internal ReplyPresentationFence(Control presenter)
     {
@@ -19,16 +20,19 @@ internal sealed class ReplyPresentationFence : IDisposable
         ObserveRoot();
     }
 
-    internal Func<bool> Capture()
+    internal Func<bool> Capture(bool includeResize = true)
     {
         if (!presenter.IsEffectivelyVisible)
         { throw new InvalidOperationException("The original reply presenter is not visible."); }
         var version = Interlocked.Read(ref revision);
+        var size = Interlocked.Read(ref resizeRevision);
         // Provider/source validators run off-dispatcher; only the native events read controls.
-        return () => Interlocked.Read(ref revision) == version;
+        return () => Interlocked.Read(ref revision) == version
+            && (!includeResize || Interlocked.Read(ref resizeRevision) == size);
     }
 
     internal void Retire() => Interlocked.Increment(ref revision);
+    internal void RetireForResize() => Interlocked.Increment(ref resizeRevision);
 
     private void Changed(object? sender, AvaloniaPropertyChangedEventArgs args)
     {

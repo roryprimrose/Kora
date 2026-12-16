@@ -292,13 +292,7 @@ public sealed partial class App : Avalonia.Application
                 CreateEvidenceAnswers(), Services.GetRequiredService<TimeProvider>(),
                 Services.GetRequiredService<Kora.Application.Diagnostics.GitHubIssueReportWorkflow>(),
                 Services.GetRequiredService<Kora.Core.Hosting.IApplicationInfo>(),
-                new EvidencePageExportWindowController(
-                    new Kora.Windows.Presentation.WindowsEvidencePageExportWriter(
-                        Services.GetRequiredService<Kora.Core.Dependencies.IApplicationDataPaths>(),
-                        Services.GetRequiredService<ILogger<Kora.Windows.Presentation.WindowsEvidencePageExportWriter>>()),
-                    Services.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>(),
-                    Services.GetRequiredService<ILogger<Kora.Application.Diagnostics.EvidencePageExportReview>>(),
-                    EvidencePageExportWindowController.SelectDestinationAsync));
+                motionSource: Services.GetRequiredService<Func<Kora.Core.Presentation.IMotionPreferenceSource>>()());
             evidenceWindow.Bind();
             evidenceWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Audit, view));

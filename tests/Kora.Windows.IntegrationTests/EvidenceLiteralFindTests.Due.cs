@@ -1,7 +1,5 @@
-using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.LogicalTree;
 
 using AwesomeAssertions;
 
@@ -28,7 +26,7 @@ public sealed partial class EvidenceLiteralFindTests
     [InlineData("privacy", "success")]
     [InlineData("privacy", "failure")]
     [InlineData("privacy", "cancel")]
-    public async Task NativeDueFieldsAreLabelledReadFreeAndFenceEveryRetiredCompletion(string retirement, string completion)
+    public async Task DuePredicatesStayInternalAndFenceEveryRetiredCompletion(string retirement, string completion)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -40,22 +38,10 @@ public sealed partial class EvidenceLiteralFindTests
             window.Show();
             try
             {
-                window.GetLogicalDescendants().OfType<Expander>().Single().IsExpanded = true;
-                window.UpdateLayout();
-                var from = window.FindControl<TextBox>("FromDueUtc")!;
-                var until = window.FindControl<TextBox>("UntilDueUtc")!;
-                foreach (var field in new[] { from, until })
-                {
-                    field.IsEffectivelyVisible.Should().BeTrue();
-                    field.IsEnabled.Should().BeTrue();
-                    field.Focusable.Should().BeTrue();
-                    field.Focus().Should().BeTrue();
-                    ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Contain("retained due UTC");
-                }
-                window.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text)
-                    .Should().Contain("Due for deletion on or after (UTC)").And.Contain("Due for deletion on or before (UTC)");
-                from.Text = "2026-10-10T00:00:00.0000000+00:00";
-                until.Text = "2026-10-11T00:00:00.0000000+00:00";
+                window.FindControl<TextBox>("FromDueUtc").Should().BeNull();
+                window.FindControl<TextBox>("UntilDueUtc").Should().BeNull();
+                viewer.FromDueFilter = "2026-10-10T00:00:00.0000000+00:00";
+                viewer.UntilDueFilter = "2026-10-11T00:00:00.0000000+00:00";
                 reader.Queries.Should().BeEmpty();
                 await viewer.SearchAsync();
                 reader.Queries.Single().FromDueUtc.Should().Be(new DateTimeOffset(2026, 10, 10, 0, 0, 0, TimeSpan.Zero));
@@ -67,9 +53,9 @@ public sealed partial class EvidenceLiteralFindTests
                 var pending = viewer.NextAsync();
                 switch (retirement)
                 {
-                    case "from": from.Text = ""; break;
-                    case "until": until.Text = ""; break;
-                    case "clear": Click(window, "ClearAdvanced"); break;
+                    case "from": viewer.FromDueFilter = ""; break;
+                    case "until": viewer.UntilDueFilter = ""; break;
+                    case "clear": Click(window, "ResetFilters"); break;
                     case "escape": PressKey(window, Key.Escape); break;
                     case "privacy": access.CanInspect = false; viewer.EnsureFindAdmission().Should().BeFalse(); break;
                     default: throw new ArgumentException("Unknown retirement.", nameof(retirement));
@@ -93,8 +79,8 @@ public sealed partial class EvidenceLiteralFindTests
                 reader.Queries.Should().HaveCount(2);
                 if (retirement is "clear" or "escape")
                 {
-                    from.Text.Should().BeNullOrEmpty();
-                    until.Text.Should().BeNullOrEmpty();
+                    viewer.FromDueFilter.Should().BeEmpty();
+                    viewer.UntilDueFilter.Should().BeEmpty();
                     if (retirement is "escape")
                     {
                         window.IsVisible.Should().BeFalse();

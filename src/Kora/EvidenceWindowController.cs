@@ -6,6 +6,7 @@ using Kora.Application.Diagnostics.EvidenceAnswers;
 using Kora.Application.Presentation;
 using static Kora.Application.Presentation.IPickerOpenerTarget;
 using Kora.Application.ViewModels;
+using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
 using Kora.Core.Storage;
 using Kora.Core.Hosting;
@@ -19,7 +20,7 @@ internal sealed class EvidenceWindowController(
     ILogger<EvidenceViewModel> logger, ISessionWorkspaceAccess workspaceAccess,
     EvidenceAnswerWorkflow? answers = null, TimeProvider? time = null,
     GitHubIssueReportWorkflow? problemReports = null, Kora.Core.Hosting.IApplicationInfo? applicationInfo = null,
-    EvidencePageExportWindowController? exports = null) : IDisposable
+    EvidencePageExportWindowController? exports = null, Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null) : IDisposable
 {
     private EvidenceWindow? window;
     private EvidenceView? view;
@@ -99,18 +100,19 @@ internal sealed class EvidenceWindowController(
             }) : null;
     }
 
-    private string? Open(Func<bool> admitted)
+    private string? Open(Func<bool> admitted, EvidenceSource initialSource = EvidenceSource.AuthorityAudit)
     {
         OpenFailureFeedback = null;
-        if (disposed || !access.CanInspect || !admitted())
-        {
-            return "Diagnostics can't open right now. Make sure your PC is unlocked and you're not in a call, then try again.";
-        }
+        if (disposed) { return "This Activity history view has closed. Choose Activity history in the current workbench."; }
+        if (!access.CanInspect)
+        { return access is DesktopEvidenceAccess desktop ? desktop.OpenFailure() : main.ActivityHistoryAccessFailure(); }
+        if (!admitted()) { return "The request changed. Open Activity history again from the workbench."; }
         if (view is null)
         {
             EvidenceViewModel? model = null;
             model = new EvidenceViewModel(query, () => !disposed && access.CanInspect && main.CanRevealPrivatePresentation
-                && view?.IsNativePresented == true && model is not null && view.IsBoundTo(model), logger);
+                && view?.IsNativePresented == true && model is not null && view.IsBoundTo(model), logger, time, initialSource,
+                () => workspaceAccess.ControlRevision);
             BindExports(model);
             if (problemReports is not null && applicationInfo is not null)
             {
@@ -137,11 +139,14 @@ internal sealed class EvidenceWindowController(
                     view = window.View;
                     viewOwner = window;
                 }
+                if (motionSource is not null) { view.BindSearchMotion(model, main, motionSource); }
             }
             catch (InvalidOperationException exception)
             {
                 model.Close();
                 main.LogSettingsFeedbackFailure(exception);
+                if (main.IsReaderTypographyUpdatePending)
+                { return "Wait for Reading text size to finish saving, then open Activity history from the workbench."; }
                 var revision = windowRevision;
                 SettingsFeedbackActions? feedback = null;
                 feedback = new([new(ResponseActionKind.OpenSettings, "Check Reading text size",
@@ -149,9 +154,9 @@ internal sealed class EvidenceWindowController(
                     () => !disposed && admitted() && access.CanInspect && main.CanRevealPrivatePresentation
                         && revision == windowRevision && ReferenceEquals(OpenFailureFeedback, feedback));
                 OpenFailureFeedback = feedback;
-                return $"Diagnostics can't open because {AssistantNameDisplay.Current.Name} could not read Reading text size. Check that setting before opening Diagnostics again.";
+                return "Activity history couldn't open. Check Reading text size in Settings > Appearance before opening Activity history again.";
             }
-            if (!admitted()) { CloseView(); return "Diagnostics stopped opening because something changed. Try again."; }
+            if (!admitted()) { CloseView(); return "The request changed. Open Activity history again from the workbench."; }
             viewOwner.Closed += OnOwnerClosed;
             windowRevision++;
             if (presentWorkbench is not null) { presentWorkbench(view); }
@@ -160,20 +165,22 @@ internal sealed class EvidenceWindowController(
         else if (presentWorkbench is not null) { presentWorkbench(view); }
         if (view is not { } target || viewOwner is null || disposed || !admitted())
         {
-            return "Diagnostics stopped opening because something changed. Try again.";
+            return "The request changed. Open Activity history again from the workbench.";
         }
         viewOwner.Activate();
         viewOwner.UpdateLayout();
         if (!target.IsNativePresented)
-        { return "Diagnostics couldn't be shown. Try opening it again."; }
+        { return "Activity history couldn't be shown. Check that the workbench is visible and not minimized."; }
         return null;
     }
 
-    internal async Task<bool> ReadAuditHistoryAsync(Kora.Core.Hosting.RequestOrigin origin, Func<bool> admitted)
+    internal async Task<bool> ShowActivityAsync(WorkspaceSurfaceTarget operation, RequestOrigin origin, Func<bool> admitted,
+        MainViewModel.EvidenceConversationCapture? conversation)
     {
         var failure = Open(admitted);
         if (failure is not null)
         { ReportOpenFailure(failure); return false; }
+        if (operation == WorkspaceSurfaceTarget.ActivityHistory) { return admitted(); }
         var target = view ?? throw new InvalidOperationException("The native audit view is unavailable.");
         var model = target.DataContext as EvidenceViewModel
             ?? throw new InvalidOperationException("The native audit query owner is unavailable.");
@@ -196,7 +203,7 @@ internal sealed class EvidenceWindowController(
             model.RetirePresentation();
         }
         main.PropertyChanged += OnInputChanged;
-        try { return await model.ReadAuditHistoryAsync(origin, Current); }
+        try { return await model.ReadHistoryAsync(operation, origin, Current, conversation?.Target.Authority.SessionId, conversation?.IsCurrent); }
         finally { Volatile.Write(ref observing, false); main.PropertyChanged -= OnInputChanged; }
     }
 
@@ -223,7 +230,7 @@ internal sealed class EvidenceWindowController(
     private void ReportOpenFailure(string detail)
     {
         var feedback = OpenFailureFeedback;
-        main.ReportHostInteractionFailure("Diagnostics", detail, feedback?.Actions,
+        main.ReportHostInteractionFailure("Activity history", detail, feedback?.Actions,
             feedback is null ? null : () => feedback.IsCurrent);
     }
 
@@ -249,7 +256,7 @@ internal sealed class EvidenceWindowController(
                 activity.Complete(HostOperationOutcome.Cancelled);
                 return null;
             }
-            var failure = Open(Admitted);
+            var failure = Open(Admitted, EvidenceSource.All);
             var target = view;
             if (failure is not null || target is null || !Admitted()
                 || model is not null && (model.IsClosed || model.FilterRevision != filters

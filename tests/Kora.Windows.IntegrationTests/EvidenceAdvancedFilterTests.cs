@@ -987,7 +987,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             EvidenceSegmentStatus.Present, null,
             new(new string('a', 32), new string('b', 16), null, System.Diagnostics.ActivityTraceFlags.Recorded,
                 "Kora.Application", "1.0.0", "session.request", System.Diagnostics.ActivityKind.Internal),
-            null, null, "Information", "test", 1, "content",
+            null, null, "Warning", "test", 1, "content",
             new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), null, null, []);
         return new(new(1, 0, 0, 0), [new(new(1, EvidenceSource.Log, record.Reference.Id.Value.ToString("D"), -1), record)],
             null, true, false);

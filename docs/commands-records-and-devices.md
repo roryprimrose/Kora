@@ -8,7 +8,6 @@ Type these exact phrases, or say them after the current assistant name. They ope
 
 - `attach a file` - Selected Active session; opens Sessions and its attachment picker.
 - `export this answer` - Retained ASSISTANT answer actually displayed in Details, not the last answer or remembered selection.
-- `export evidence page` - Current permitted page displayed in Evidence.
 - `register skill folder` - Shared skill sources; selection grants only the existing read-only root registration.
 - `register knowledge folder` - Knowledge sources; after choosing the folder, enter a name, choose whether to include subfolders and select **Check folder**.
 

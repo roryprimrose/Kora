@@ -337,7 +337,7 @@
             <Path Data="M 12,3 L 19,6 L 19,11 C 19,15.5 16,19 12,21 C 8,19 5,15.5 5,11 L 5,6 Z M 9,12 L 11,14 L 15,10" />
           </Button>
           <Button x:Name="AuditActivity" Classes="activity" Click="OnAuditActivity"
-              AutomationProperties.Name="Audit and diagnostics workbench view" ToolTip.Tip="Audit and diagnostics">
+              AutomationProperties.Name="Activity history: audit and diagnostics" ToolTip.Tip="Activity history: audit and diagnostics">
             <Path Data="M 3,12 L 7,12 L 9.5,6 L 14,18 L 16.5,12 L 21,12" />
           </Button>
           <Button x:Name="CustomizationsActivity" Classes="activity" Click="OnCustomizationsActivity"

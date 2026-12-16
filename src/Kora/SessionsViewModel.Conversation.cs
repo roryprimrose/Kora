@@ -338,7 +338,7 @@ internal sealed partial class SessionsViewModel
             return;
         }
         if (IsComposerChatCommand && (!voice || SettingsFeedbackModel?.IsPrefixedChatCommand(composerBody) != false))
-        { await SubmitChatCommandAsync(resolved); return; }
+        { await SubmitChatCommandAsync(resolved, voice); return; }
         await SubmitModelConversationAsync(resolved, feedbackSource);
         await PromoteObservedTitleAsync();
     }

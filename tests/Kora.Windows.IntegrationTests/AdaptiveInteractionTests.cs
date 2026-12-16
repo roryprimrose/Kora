@@ -330,9 +330,9 @@ public sealed partial class AdaptiveInteractionTests
         internal SessionWorkspaceEntry? Done { get; private set; }
 
         internal async Task Initialize(Kora.Application.Diagnostics.DurableEvidenceQuery? evidence = null,
-            ISetupDependencyProbe? readinessProbe = null)
+            ISetupDependencyProbe? readinessProbe = null, Kora.Core.Communication.ICallStateService? callState = null)
         {
-            await Native.InitializeAsync(null, modelProbe: readinessProbe);
+            await Native.InitializeAsync(null, callState: callState, modelProbe: readinessProbe);
             // Conversation cases use the synthetic admission owner below, not an installed model.
             Native.Main.HostedModelsEnabled = true;
             await Native.Main.PreferenceUpdate;

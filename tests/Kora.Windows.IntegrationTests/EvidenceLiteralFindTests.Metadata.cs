@@ -2,7 +2,6 @@ using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
-using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -13,6 +12,8 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class EvidenceLiteralFindTests
 {
+    private static readonly string[] SearchChoices = ["TimePeriod", "AuditResult", "Level"];
+
     [Theory]
     [InlineData("edit", "success")]
     [InlineData("edit", "failure")]
@@ -38,9 +39,7 @@ public sealed partial class EvidenceLiteralFindTests
             window.Show();
             try
             {
-                window.GetLogicalDescendants().OfType<Expander>().Single().IsExpanded = true;
-                var parent = window.FindControl<ComboBox>("TraceParentKind")!;
-                parent.SelectedIndex = 1;
+                viewer.ParentKind = EvidenceViewModel.TraceParentKindChoices[1];
                 await viewer.SearchAsync();
                 reader.Queries.Single().TraceParentKind.Should().Be(TraceParentKind.ObservedRoot);
                 viewer.Select(viewer.Records[0]);
@@ -50,8 +49,8 @@ public sealed partial class EvidenceLiteralFindTests
                 var pending = viewer.NextAsync();
                 switch (retirement)
                 {
-                    case "edit": parent.SelectedIndex = 2; break;
-                    case "clear": Click(window, "ClearAdvanced"); break;
+                    case "edit": viewer.ParentKind = EvidenceViewModel.TraceParentKindChoices[2]; break;
+                    case "clear": Click(window, "ResetFilters"); break;
                     case "escape": PressKey(window, Key.Escape); break;
                     case "privacy": access.CanInspect = false; viewer.EnsureFindAdmission().Should().BeFalse(); break;
                     default: throw new ArgumentException("Unknown retirement.", nameof(retirement));
@@ -69,15 +68,14 @@ public sealed partial class EvidenceLiteralFindTests
                 Retired(viewer);
                 if (string.Equals(retirement, "edit", StringComparison.Ordinal))
                 {
-                    window.UpdateLayout();
-                    parent.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).Should().Contain("Child");
+                    viewer.ParentKind.Value.Should().Be(TraceParentKind.ObservedChild);
                 }
-                if (retirement is "clear") { parent.SelectedIndex.Should().Be(0); }
+                if (retirement is "clear") { viewer.ParentKind.Value.Should().Be(TraceParentKind.Any); }
                 if (retirement is "escape")
                 {
                     window.IsVisible.Should().BeFalse();
                     window.View.DataContext.Should().BeNull();
-                    parent.SelectedIndex.Should().Be(-1);
+                    viewer.ParentKind.Value.Should().Be(TraceParentKind.Any);
                 }
                 reader.Queries.Should().HaveCount(2);
             }
@@ -86,7 +84,7 @@ public sealed partial class EvidenceLiteralFindTests
     }
 
     [Fact]
-    public async Task NativeMetadataControlsOfferVisibleAccessibleAnyAndKeyboardChoicesWithoutReading()
+    public async Task OnlySimpleFiltersAndFindAreEditableWhileContextFiltersRemainInternalAndClearable()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -97,109 +95,68 @@ public sealed partial class EvidenceLiteralFindTests
             window.Show();
             try
             {
-                window.GetLogicalDescendants().OfType<Expander>().Single().IsExpanded = true;
+                var tabs = window.FindControl<TabControl>("HistoryTabs")!;
+                tabs.SelectedIndex = 0;
                 window.UpdateLayout();
-                var filters = window.GetLogicalDescendants().OfType<ScrollViewer>()
-                    .Single(control => control.MaxHeight == 280);
-                filters.Bounds.Height.Should().BeLessThanOrEqualTo(280);
-                filters.VerticalScrollBarVisibility.Should().Be(Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
-                var parent = window.FindControl<TextBox>("ParentSpanId")!;
-                var parentKind = window.FindControl<ComboBox>("TraceParentKind")!;
-                var outcome = window.FindControl<ComboBox>("OperationOutcome")!;
-                var content = window.FindControl<ComboBox>("ContentAvailability")!;
-                var eventName = window.FindControl<TextBox>("EventName")!;
-                var exceptionType = window.FindControl<TextBox>("ExceptionType")!;
-                var fromSequence = window.FindControl<TextBox>("FromAuditSequence")!;
-                var untilSequence = window.FindControl<TextBox>("UntilAuditSequence")!;
-                var traceSource = window.FindControl<TextBox>("TraceSource")!;
-                var version = window.FindControl<TextBox>("TraceSourceVersion")!;
-                var availability = window.FindControl<ComboBox>("TraceVersionAvailability")!;
-                var activityName = window.FindControl<TextBox>("ActivityName")!;
-                var kind = window.FindControl<ComboBox>("ActivityKind")!;
-                var flags = window.FindControl<ComboBox>("TraceFlags")!;
-                foreach (var control in new Control[] { parent, outcome, content, eventName, exceptionType, fromSequence, untilSequence,
-                    traceSource, version, availability, activityName, kind, flags, parentKind })
+                window.View.GetLogicalDescendants().OfType<TextBox>().Select(field => field.Name)
+                    .Should().BeEquivalentTo(["SearchText", "LiteralQuery"]);
+                window.View.GetLogicalDescendants().OfType<ComboBox>().Select(field => field.Name)
+                    .Should().BeEquivalentTo(SearchChoices);
+                window.FindControl<Button>("OpenTools").Should().BeNull();
+                foreach (var name in SearchChoices)
                 {
+                    if (name is "Level") { tabs.SelectedIndex = 1; window.UpdateLayout(); }
+                    var control = window.FindControl<ComboBox>(name)!;
                     control.IsEffectivelyVisible.Should().BeTrue();
                     control.IsEnabled.Should().BeTrue();
                     control.Focusable.Should().BeTrue();
                     control.Focus().Should().BeTrue();
                     control.Bounds.Width.Should().BeGreaterThan(0);
                     ControlAutomationPeer.CreatePeerForElement(control)!.GetName().Should().NotBeNullOrWhiteSpace();
+                    var initial = control.SelectedIndex;
+                    PressKey(control, Key.Down);
+                    control.SelectedIndex.Should().Be(initial + 1);
                 }
-                outcome.SelectedItem.Should().Be(EvidenceViewModel.OutcomeChoices[0]);
-                content.SelectedItem.Should().Be(EvidenceContentAvailability.Any);
-                outcome.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).Should().Contain("Any");
-                content.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).Should().Contain("Any");
-                foreach (var choice in new[] { availability, kind, flags, parentKind })
-                {
-                    choice.SelectedItem.Should().NotBeNull();
-                    choice.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).Should().Contain("Any");
-                    choice.Focus();
-                    PressKey(choice, Key.Down);
-                    choice.SelectedIndex.Should().Be(1);
-                }
-                viewer.TraceVersionAvailability.Should().Be(TraceSourceVersionAvailability.Absent);
-                viewer.ActivityKind.Value.Should().Be(System.Diagnostics.ActivityKind.Internal);
-                viewer.TraceFlags.Value.Should().Be(System.Diagnostics.ActivityTraceFlags.None);
-                viewer.ParentKind.Value.Should().Be(TraceParentKind.ObservedRoot);
-                parentKind.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).Should().Contain("Root");
-                traceSource.Text = "Kora.Core";
-                activityName.Text = "request";
-                availability.SelectedIndex = 3;
-                version.Text = "1";
+                reader.Queries.Should().BeEmpty();
+                Click(window, "ResetFilters");
+                viewer.TraceSourceFilter = "Kora.Core";
+                viewer.ActivityNameFilter = "request";
+                viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Exact;
+                viewer.TraceSourceVersionFilter = "1";
+                viewer.ActivityKind = EvidenceViewModel.ActivityKindChoices[1];
+                viewer.TraceFlags = EvidenceViewModel.TraceFlagsChoices[1];
+                viewer.ParentKind = EvidenceViewModel.TraceParentKindChoices[1];
                 await viewer.SearchAsync();
                 viewer.Select(viewer.Records[0]);
                 Match(viewer);
-                parent.Text = "0123456789abcdef";
-                viewer.ParentSpanFilter.Should().Be(parent.Text);
+                viewer.ParentSpanFilter = "0123456789abcdef";
                 Retired(viewer);
                 viewer.Records.Should().BeEmpty();
                 viewer.CanNext.Should().BeFalse();
-                outcome.Focus();
-                PressKey(outcome, Key.Down);
-                outcome.SelectedIndex.Should().Be(1);
-                viewer.Outcome.Value.Should().Be(HostOperationOutcome.Completed);
-                content.Focus();
-                PressKey(content, Key.Down);
-                content.SelectedIndex.Should().Be(1);
-                viewer.ContentAvailability.Should().Be(EvidenceContentAvailability.Present);
+                viewer.Outcome = EvidenceViewModel.OutcomeChoices[1];
+                viewer.ContentAvailability = EvidenceContentAvailability.Present;
                 reader.Queries.Should().ContainSingle();
-                eventName.Text = "Event.Name";
-                exceptionType.Text = "System.IOException";
-                fromSequence.Text = "1";
-                untilSequence.Text = "9223372036854775807";
+                viewer.EventNameFilter = "Event.Name";
+                viewer.ExceptionTypeFilter = "System.IOException";
+                viewer.FromAuditSequenceFilter = "1";
+                viewer.UntilAuditSequenceFilter = "9223372036854775807";
                 await viewer.SearchAsync();
                 var query = reader.Queries[^1];
-                query.ParentSpanId.Should().Be(parent.Text);
+                query.ParentSpanId.Should().Be("0123456789abcdef");
                 query.TraceParentKind.Should().Be(TraceParentKind.ObservedRoot);
                 query.Outcome.Should().Be(HostOperationOutcome.Completed);
                 query.ContentAvailability.Should().Be(EvidenceContentAvailability.Present);
-                query.EventName.Should().Be(eventName.Text);
-                query.ExceptionType.Should().Be(exceptionType.Text);
+                query.EventName.Should().Be("Event.Name");
+                query.ExceptionType.Should().Be("System.IOException");
                 query.FromAuditSequence.Should().Be(1);
                 query.UntilAuditSequence.Should().Be(long.MaxValue);
-                query.TraceSource.Should().Be(traceSource.Text);
-                query.TraceSourceVersion.Should().Be(version.Text);
+                query.TraceSource.Should().Be("Kora.Core");
+                query.TraceSourceVersion.Should().Be("1");
                 query.TraceSourceVersionAvailability.Should().Be(TraceSourceVersionAvailability.Exact);
-                query.ActivityName.Should().Be(activityName.Text);
+                query.ActivityName.Should().Be("request");
                 query.ActivityKind.Should().Be(System.Diagnostics.ActivityKind.Internal);
                 query.TraceFlags.Should().Be(System.Diagnostics.ActivityTraceFlags.None);
-                Click(window, "ClearAdvanced");
-                parent.Text.Should().BeEmpty();
-                outcome.SelectedIndex.Should().Be(0);
-                content.SelectedIndex.Should().Be(0);
-                eventName.Text.Should().BeEmpty();
-                exceptionType.Text.Should().BeEmpty();
-                fromSequence.Text.Should().BeEmpty();
-                untilSequence.Text.Should().BeEmpty();
-                traceSource.Text.Should().BeEmpty();
-                version.Text.Should().BeEmpty();
-                activityName.Text.Should().BeEmpty();
-                availability.SelectedIndex.Should().Be(0);
-                kind.SelectedIndex.Should().Be(0);
-                flags.SelectedIndex.Should().Be(0);
-                parentKind.SelectedIndex.Should().Be(0);
+                Click(window, "ResetFilters");
                 reader.Queries.Should().HaveCount(2);
                 await viewer.SearchAsync();
                 reader.Queries[^1].ParentSpanId.Should().BeNull();

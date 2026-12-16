@@ -19,7 +19,6 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData("attach a file", PickerOpenerCommand.Operation.AttachFile)]
     [InlineData("export this answer", PickerOpenerCommand.Operation.ExportAnswer)]
-    [InlineData("export evidence page", PickerOpenerCommand.Operation.ExportEvidence)]
     [InlineData("register skill folder", PickerOpenerCommand.Operation.RegisterSkillFolder)]
     [InlineData("register knowledge folder", PickerOpenerCommand.Operation.RegisterKnowledgeFolder)]
     public async Task PickerOpenerEndsAtPresentationWithVoiceAuditAndNoRetainedReply(string phrase, PickerOpenerCommand.Operation action)
@@ -42,6 +41,21 @@ public sealed partial class MainViewModelTests
             && string.Equals(item.TargetId, action.ToString().ToLowerInvariant(), StringComparison.Ordinal));
         replies.Admitted.Should().BeEmpty();
         replies.Retained.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task PickerOpenerRejectsRetiredEvidenceExportBeforeCaptureForTypedAndVoiceInput()
+    {
+        var f = await ReplyHostAsync();
+        var port = new PickerPort();
+        f.ViewModel.BindPickerOpeners(port);
+        await f.RunAsync("export evidence page");
+        await f.RaiseActivatedTranscriptAsync("Kora, export evidence page", 1);
+        port.Captures.Should().Be(0);
+        port.Calls.Should().Be(0);
+        f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "picker.open", StringComparison.Ordinal));
+        f.ViewModel.PickerOpenerStatus.Should().Be(PickerOpenerOutcome.Unavailable);
         await f.ViewModel.DisposeAsync();
     }
 

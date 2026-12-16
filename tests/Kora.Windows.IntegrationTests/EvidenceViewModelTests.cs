@@ -17,6 +17,46 @@ namespace Kora.Windows.IntegrationTests;
 [Collection("Host tracing")]
 public sealed class EvidenceViewModelTests
 {
+    private sealed class ActivityClock : TimeProvider
+    {
+        internal DateTimeOffset Now { get; set; } = new(2026, 12, 14, 16, 30, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone { get; } =
+            TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(10), "Test", "Test");
+    }
+
+    [Fact]
+    public async Task Local_today_freezes_the_range_for_next_page_and_clear_filters_retires_the_snapshot()
+    {
+        using var listener = Listen();
+        var clock = new ActivityClock();
+        var reader = new RecoverableReader { Available = true, ScanLimit = true };
+        var viewer = new EvidenceViewModel(new(reader, new Access(), clock, NullLogger<DurableEvidenceQuery>.Instance),
+            () => true, NullLogger<EvidenceViewModel>.Instance, clock, EvidenceSource.Log)
+        {
+            FromFilter = "2025-01-01T00:00:00Z", Period = "Today", Severity = EvidenceSeverity.Information, SafeText = "test",
+        };
+        reader.Queries.Should().BeEmpty();
+        await viewer.SearchAsync();
+        var search = reader.Queries.Single();
+        search.FromUtc.Should().Be(new DateTimeOffset(2026, 12, 14, 14, 0, 0, TimeSpan.Zero));
+        search.UntilUtc.Should().Be(clock.Now);
+        search.Severity.Should().Be(EvidenceSeverity.Information);
+        viewer.ActivityStatus.Should().Contain("scan limit").And.Contain("Next page").And.NotContain("End of");
+        clock.Now = clock.Now.AddMinutes(2);
+        await viewer.NextAsync();
+        reader.Queries[1].Should().Be(search);
+        reader.Checkpoints[1].Should().NotBeNull();
+        viewer.Select(viewer.Records.Single());
+        viewer.ResetSearch(EvidenceSource.Log);
+        viewer.SelectionDetails.Should().BeEmpty();
+        viewer.CanNext.Should().BeFalse();
+        reader.Queries.Should().HaveCount(2);
+        await viewer.SearchAsync();
+        reader.Queries[2].Should().Be(new EvidenceQuery { Source = EvidenceSource.Log });
+        viewer.Close();
+    }
+
     [Theory]
     [InlineData(EvidenceSource.Log)]
     [InlineData(EvidenceSource.Audit)]
@@ -239,29 +279,13 @@ public sealed class EvidenceViewModelTests
         var source = Read("EvidenceView.axaml");
         var document = XDocument.Parse(source);
         source.Should().Contain("DynamicResource").And.Contain("AutomationProperties.Name")
-            .And.Contain("Records stay on this device. Before an exception is reported, you review exactly what will be shared.")
+            .And.Contain("Read-only; copying and export are unavailable.")
+            .And.NotContain("Technical tools").And.NotContain("Export this page")
             .And.NotContain("WebView").And.NotContain("SelectableTextBlock").And.NotContain("MaxLength");
-        document.Descendants().Where(element => string.Equals(element.Name.LocalName, "TextBox", StringComparison.Ordinal)).Should().HaveCount(25);
-        source.Should().Contain("Advanced filters (optional)").And.Contain("Times include both ends");
-        foreach (var binding in new[] { nameof(EvidenceViewModel.RequestFilter), nameof(EvidenceViewModel.InvocationFilter),
-            nameof(EvidenceViewModel.ApprovalFilter), nameof(EvidenceViewModel.CorrelationFilter),
-            nameof(EvidenceViewModel.FromFilter), nameof(EvidenceViewModel.UntilFilter),
-            nameof(EvidenceViewModel.FromDueFilter), nameof(EvidenceViewModel.UntilDueFilter),
-            nameof(EvidenceViewModel.EventIdFilter), nameof(EvidenceViewModel.CategoryFilter), nameof(EvidenceViewModel.ActionIdFilter),
-            nameof(EvidenceViewModel.Severity), nameof(EvidenceViewModel.AuditOutcome), nameof(EvidenceViewModel.SpanFilter),
-            nameof(EvidenceViewModel.ParentSpanFilter), nameof(EvidenceViewModel.EventNameFilter),
-            nameof(EvidenceViewModel.ExceptionTypeFilter), nameof(EvidenceViewModel.FromAuditSequenceFilter),
-            nameof(EvidenceViewModel.UntilAuditSequenceFilter), nameof(EvidenceViewModel.TraceSourceFilter),
-            nameof(EvidenceViewModel.TraceSourceVersionFilter), nameof(EvidenceViewModel.ActivityNameFilter) })
-        {
-            source.Should().Contain("{Binding " + binding + "}");
-        }
-        source.Should().Contain("{Binding Outcome, Mode=TwoWay}")
-            .And.Contain("{Binding ContentAvailability, Mode=TwoWay}")
-            .And.Contain("{Binding TraceVersionAvailability, Mode=TwoWay}")
-            .And.Contain("{Binding ActivityKind, Mode=TwoWay}")
-            .And.Contain("{Binding TraceFlags, Mode=TwoWay}");
-        source.Should().Contain("{Binding ParentKind, Mode=TwoWay}");
+        document.Descendants().Where(element => element.Name.LocalName is "TextBox")
+            .Select(element => element.Attribute("Text")!.Value).Should().BeEquivalentTo(["{Binding SafeText}", "{Binding FindQuery}"]);
+        source.Should().NotContain("Advanced filters (optional)").And.NotContain("Search by exact fields")
+            .And.NotContain("{Binding Sources}").And.Contain("{Binding Severity}").And.Contain("{Binding AuditOutcome}");
         foreach (var field in document.Descendants().Where(element => string.Equals(element.Name.LocalName, "TextBox", StringComparison.Ordinal)))
         {
             field.Attribute("ContextMenu")!.Value.Should().Be("{x:Null}");
@@ -270,7 +294,8 @@ public sealed class EvidenceViewModelTests
         Read("EvidenceView.axaml.cs").Should().Contain("RoutingStrategies.Tunnel")
             .And.Contain("CopyingToClipboard").And.Contain("CuttingToClipboard").And.NotContain("Clipboard.");
         Read("SystemTrayController.cs").Should().Contain("new NativeMenuItem(\"Diagnostics\")");
-        Read("Program.cs").Should().Contain("new WindowsSegmentedEvidenceReader(provider.GetRequiredService<WindowsSegmentedEvidenceSink>())");
+        Read("Program.cs").Should().Contain("new WindowsSegmentedEvidenceReader(provider.GetRequiredService<WindowsSegmentedEvidenceSink>(),")
+            .And.Contain("provider.GetRequiredService<ILogger<WindowsSegmentedEvidenceReader>>())");
         Read("App.axaml.cs").Should().Contain("evidenceWindow?.Dispose()");
         Read("DesktopEvidenceAccess.cs").Should().Contain("IsReady").And.Contain("IsHandoffRecoveryRequired")
             .And.Contain("CanRevealPrivatePresentation");
@@ -336,7 +361,7 @@ public sealed class EvidenceViewModelTests
             if (!Available) { throw new FileNotFoundException("private-path-never-tagged"); }
             var source = query.Source is EvidenceSource.All or EvidenceSource.CombinedLog ? EvidenceSource.Log : query.Source;
             Record = new(new(source, new(Guid.NewGuid())), now, null, EvidenceSegmentStatus.Present,
-                request, null, null, null, null, null, null, "private-evidence-never-tagged",
+                request, null, null, null, source == EvidenceSource.Log ? "Information" : null, null, null, "private-evidence-never-tagged",
                 new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), null, null, []);
             return new(new EvidenceReadBatch(new(1, 1, 1, 1),
                 Empty ? [] : [new(new(1, source, Record.Reference.Id.Value.ToString("D"), 0), Record)],

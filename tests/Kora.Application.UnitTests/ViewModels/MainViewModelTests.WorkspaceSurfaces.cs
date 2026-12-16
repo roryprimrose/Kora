@@ -2,10 +2,12 @@
 
 using Kora.Application.Hosting;
 using Kora.Application.Hosting.SessionRouting;
+using Kora.Application.ViewModels;
 using Kora.Core.Authorization;
 using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
+using Kora.Core.Platform;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Voice;
@@ -720,6 +722,203 @@ public sealed partial class MainViewModelTests
             case "dispose": f.ViewModel.Dispose(); break;
         }
         original.IsAdmitted().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task During_a_call_only_original_typed_composer_navigation_can_open_activity_history()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        var navigation = new List<WorkspaceSurfaceNavigation>();
+        f.ViewModel.WorkspaceSurfaceRequested += request => { navigation.Add(request); return Task.CompletedTask; };
+        const string phrase = "open activity history";
+        foreach (var text in new[] { "show audit history", "show recent diagnostics", "show today's denied actions", "Kora, open all work" })
+        {
+            await f.ViewModel.CaptureComposerCommand(text, static () => true, dictated: false)();
+        }
+        await f.ViewModel.CaptureComposerCommand("Kora, " + phrase, static () => true, dictated: true)();
+        await f.ViewModel.RunChatCommandAsync(phrase);
+        await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
+        foreach (var request in new[] { HostRequest.Create(RequestOrigin.HostSystem), HostRequest.Create(RequestOrigin.ActivatedVoice),
+            new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()), RequestOrigin.LocalUi, new(Guid.NewGuid())) })
+        {
+            using var scope = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+            await f.ViewModel.CaptureComposerCommand(phrase, static () => true, dictated: false)();
+        }
+        navigation.Should().BeEmpty();
+        var live = true;
+        await f.ViewModel.CaptureComposerCommand("show activity history", () => live, dictated: false)();
+        var opened = navigation.Should().ContainSingle().Which;
+        opened.Target.Should().Be(WorkspaceSurfaceTarget.ActivityHistory);
+        opened.Origin.Should().Be(RequestOrigin.LocalUi);
+        opened.IsAdmitted().Should().BeTrue();
+        live = false;
+        opened.IsAdmitted().Should().BeFalse();
+        live = true;
+        opened.IsAdmitted().Should().BeFalse();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("original", true)]
+    [InlineData("replaced", false)]
+    [InlineData("completed", false)]
+    [InlineData("stopped", false)]
+    public async Task ComposerActivityOpeningRequiresOriginalLiveHostInput(string boundary, bool allowed)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        var navigation = new List<WorkspaceSurfaceNavigation>();
+        f.ViewModel.WorkspaceSurfaceRequested += request => { navigation.Add(request); return Task.CompletedTask; };
+        using var scope = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        switch (boundary)
+        {
+            case "replaced": System.Diagnostics.Activity.Current = null; break;
+            case "completed": scope.Complete(HostOperationOutcome.Completed); break;
+            case "stopped":
+                // Stop in a copied execution context so this input still holds the stopped ambient activity.
+                await Task.Run(() => scope.Activity!.Stop(), TestContext.Current.CancellationToken);
+                break;
+        }
+        var live = true;
+        var send = f.ViewModel.CaptureComposerCommand("open activity history", () => live, dictated: false);
+        System.Diagnostics.Activity.Current = scope.Activity;
+        var result = await send();
+        result.IsCommand.Should().BeTrue();
+        result.Retention.Should().Be(Kora.Core.Conversation.KoraEntryRetention.Marker);
+        if (allowed)
+        {
+            var opened = navigation.Should().ContainSingle().Which;
+            opened.Target.Should().Be(WorkspaceSurfaceTarget.ActivityHistory);
+            opened.Origin.Should().Be(RequestOrigin.LocalUi);
+            opened.IsAdmitted().Should().BeTrue();
+            live = false;
+            opened.IsAdmitted().Should().BeFalse();
+            live = true;
+            opened.IsAdmitted().Should().BeFalse();
+        }
+        else
+        {
+            navigation.Should().BeEmpty();
+        }
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ComposerActivityOpeningCannotAcquirePrivateAccessAfterCapture()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        var calls = 0;
+        f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
+        f.Session.IsUnlocked = false;
+        var send = f.ViewModel.CaptureComposerCommand("open activity history", static () => true, dictated: false);
+        f.Session.IsUnlocked = true;
+        await send();
+        calls.Should().Be(0);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ComposerOrdinaryTextDoesNotOpenAWorkspaceSurface()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var calls = 0;
+        f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
+        var result = await f.ViewModel.CaptureComposerCommand("ordinary conversation text", static () => true, dictated: false)();
+        result.Should().BeSameAs(ChatCommandResult.NotACommand);
+        calls.Should().Be(0);
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TypedActivityOpeningOutsideChatUsesOrdinaryAdmissionWithoutReadingRecords()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        WorkspaceSurfaceNavigation? opened = null;
+        f.ViewModel.WorkspaceSurfaceRequested += request => { opened = request; return Task.CompletedTask; };
+        await f.RunAsync("open activity history");
+        opened.Should().NotBeNull();
+        opened!.Target.Should().Be(WorkspaceSurfaceTarget.ActivityHistory);
+        opened.Origin.Should().Be(RequestOrigin.LocalUi);
+        opened.IsAdmitted().Should().BeTrue();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("call")]
+    [InlineData("owner")]
+    [InlineData("input")]
+    [InlineData("privacy")]
+    public async Task Activity_opening_does_not_recapture_admission_after_the_chat_entry_wait(string change)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        var calls = 0;
+        f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
+        var send = f.ViewModel.CaptureComposerCommand("open activity history", static () => true, dictated: false);
+        switch (change)
+        {
+            case "call": f.CallState.SetState(CallState.Clear); await f.Dispatcher.LastInvocation; break;
+            case "owner": f.ViewModel.BindCallOwnershipGate(static () => true); break;
+            case "input": await f.RunAsync("open all work"); break;
+            case "privacy": f.Session.IsUnlocked = false; break;
+        }
+        await send();
+        calls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(WindowsSessionState.Locked, "Unlock it")]
+    [InlineData(WindowsSessionState.Disconnected, "Reconnect")]
+    [InlineData(WindowsSessionState.Unknown, "can't confirm")]
+    public async Task Activity_open_failure_identifies_observed_session_state_without_blame_on_calls(
+        WindowsSessionState state, string guidance)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.CallState.SetState(CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        f.PrivacyObservation.Current = f.PrivacyObservation.Current with { SessionState = state };
+        f.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
+        f.ViewModel.ActivityHistoryAccessFailure().Should().Contain(guidance).And.Contain("workbench").And.NotContain("call");
+    }
+
+    [Fact]
+    public async Task Activity_open_failure_does_not_infer_lock_or_call_from_a_privacy_hold_or_ownership_loss()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.ViewModel.CloseForObservedPrivacyEvent("Synthetic closure", hidePresentation: true);
+        await f.ViewModel.PrivacyClosureTask;
+        f.ViewModel.ActivityHistoryAccessFailure().Should().Contain($"Show {f.ViewModel.AssistantName}")
+            .And.NotContain("unlock").And.NotContain("call");
+        f.ViewModel.ShowApplication();
+        f.ViewModel.CanRevealPrivatePresentation.Should().BeTrue();
+        f.ViewModel.BindCallOwnershipGate(static () => false);
+        f.ViewModel.ActivityHistoryAccessFailure().Should().Contain("owns this session")
+            .And.NotContain("unlock").And.NotContain("call");
+        f.ViewModel.Dispose();
+        f.ViewModel.ActivityHistoryAccessFailure().Should().Contain("closing");
+    }
+
+    [Fact]
+    public async Task Activity_open_failure_explains_when_required_audit_recording_is_unavailable()
+    {
+        var f = await ReplyHostAsync();
+        var target = new SessionCommandStore(f).Session;
+        f.Audit.BeforeWrite = _ => throw new IOException("Synthetic audit write failure");
+        var operation = () => f.ViewModel.ShowSessionLogsByVoiceAsync(
+            target, static () => true, static () => throw new InvalidOperationException("No read is permitted."),
+            TestContext.Current.CancellationToken);
+        using var voice = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        await operation.Should().ThrowAsync<IOException>();
+        f.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
+        f.ViewModel.ActivityHistoryAccessFailure().Should().Contain("required audit record").And.NotContain("unlock");
     }
 
     [Fact]

@@ -49,8 +49,10 @@ retirement rules above, and is never saved across responses or restart.
 
 In Settings, **Caption position**, **Keep captions after speech** and
 **Caption word emphasis** are separate rows. Change each value inline; its cog
-resets only that row. **Caption screen** has its own row and returns to the main
-screen until restart. These choices do not enable captions:
+resets only that row. **Keep captions after speech** is a slider from **0-30
+seconds**; release the pointer or arrow key to save. **Caption screen** has its
+own row and returns to the main screen until restart. These choices do not
+enable captions:
 
 - `settings.responses.presentation.speech-text-placement` - Choices / bounds: `BottomRight`, `BottomLeft`, `TopRight`, `TopLeft` on the chosen working area, 24-DIP margin. Default and reset: `BottomRight`; primary display unless explicitly selected this run
 - `settings.responses.presentation.speech-text-dismissal-delay` - Choices / bounds: Canonical integer seconds, 0-30. Default and reset: 5
@@ -221,7 +223,10 @@ Get distinguishes a saved preference from an unsaved domain default.
 Successful changes update all open visual surfaces without reopening them.
 Speech scaling changes only animation, not audio output or call policy.
 
-**Reading text size** applies an absolute integer percentage immediately; its **Reset setting** action restores 100 ([editor](../src/Kora/SettingsWindow.axaml)).
+**Reading text size** shows a slider and its percentage, from **75% to 200%**. Release the pointer or arrow key to apply the whole-number percentage; its **Reset setting** action restores 100 ([editor](../src/Kora/SettingsView.axaml)).
+
+Sliders with large ranges show fewer graduation marks to keep them readable.
+You can still choose every whole-number value between those marks.
 Exact commands include `get/status settings.appearance.theme-and-reading.reader-text-scale`, `set settings.appearance.theme-and-reading.reader-text-scale to 75` (or 100/200), and `reset settings.appearance.theme-and-reading.reader-text-scale` ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [ID parser](../src/Kora.Application/Configuration/AppearanceCommand.cs)).
 
 Natural exact aliases add `use dark mode`, `use light mode`, `use system theme`, `get/status reader text scale`, `reset reader text scale`, and `set reader text scale to <integer> percent`.
@@ -259,6 +264,10 @@ documentation, and other Kora-owned visual surfaces.
   in the **Presence** group under **Settings > Appearance** ([settings layout](../src/Kora/SettingsWindow.axaml)).
 - **Response timeout** - default **5 seconds**; range **1 to 60 seconds**,
   beneath **Response visibility** under **Settings > Appearance > Response window** ([settings layout](../src/Kora/SettingsView.axaml)).
+
+Both use sliders with the number of seconds beside them. Drag or use the arrow
+keys in one-second steps; release the pointer or key to save. **Always show**
+disables the response timeout slider without changing its saved value.
 
 Presence hides automatically and without asking when it is idle or listening
 and no prompt needs attention. New Kora interaction restarts its timer.
@@ -434,9 +443,10 @@ Rate and volume are independent options.
 
 ### Kora playback volume
 
-Under **Speech & audio**, select **Kora playback volume (0-100%)** then **Save
-Kora volume only**. Highlighting is an unsaved draft. **Reset volume to 100%**
-removes only the volume override; **Refresh volume preference only** reads
+Under **Speech & audio**, move the **Kora playback volume (0-100%)** slider or use
+the arrow keys in one-percent steps. Its percentage is shown beside it; release
+the pointer or key to save. **Reset volume to 100%**
+removes only the volume override; **Refresh** in its cog menu reads
 saved state without testing audio. Default **100** preserves original unscaled
 output. **0** prevents synthesis/automatic playback and retains the complete
 visual response, warnings and required prompts. Raising/resetting never replays
@@ -491,10 +501,12 @@ changed. Zero blocks future synthesis; full visual output remains available.
 
 ### Spoken summary limits
 
-Under **Speech & audio**, choose **Maximum sentences (1-3)** and **Maximum
-words (1-80)**. Defaults are **3 sentences / 80 words**; either cap can be
-lowered independently. **Reset sentence cap** restores 3 while preserving
-words; **Reset word cap** restores 80 while preserving sentences.
+Under **Speech & audio**, choose **Maximum sentences (1-3)** from its dropdown.
+Move the **Maximum words (1-80)** slider or use the arrow keys in one-word steps;
+the word count is shown beside it and saves when you release the pointer or key.
+Defaults are **3 sentences / 80 words**; either cap can be lowered independently.
+**Reset sentence limit** restores 3 while preserving words; **Reset word limit**
+restores 80 while preserving sentences.
 
 The registry IDs are `settings.speech-audio.output.summary-sentences` and `settings.speech-audio.output.summary-words`;
 spoken names are **speech summary sentences** and **speech summary words**.

@@ -327,12 +327,9 @@ Open:
 `%LOCALAPPDATA%\Kora\Logs`
 
 Logs are structured JSON, roll daily, and are retained for up to 30 days.
-**Tray > Help > Diagnostics** source **DailyLog** can inspect an independent
-bounded prefix of existing daily diagnostic envelopes even when SQLite is
-unavailable. **All** remains SQLite-only. A scan limit is not a complete-file
-search; missing/changed/expired snapshots require a fresh search, while corrupt
-or truncated data is reported without an empty-success fallback. Audit mirrors
-and activity/legacy copies are unsupported and counted explicitly. An unavailable
+In **Tray > Help > Diagnostics**, choose **Logs** to search the diagnostic
+database. Activity history does not search the daily files. If the scan limit
+is reached, choose **Next page** to continue. An unavailable
 page or included source is not a successful empty snapshot: verify private storage
 access, then explicitly use **Search** to read a fresh snapshot after
 recovery. There is no automatic retry. See

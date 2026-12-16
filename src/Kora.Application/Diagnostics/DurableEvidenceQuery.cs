@@ -58,8 +58,9 @@ public sealed partial class DurableEvidenceQuery(
             Validate(query);
             cancellationToken.ThrowIfCancellationRequested();
             var now = time.GetUtcNow();
+            // An exact-level cursor must not resume a minimum-level search.
             var fingerprint = Convert.ToHexString(SHA256.HashData(
-                JsonSerializer.SerializeToUtf8Bytes(new SemanticQuery(2, query), Format)));
+                JsonSerializer.SerializeToUtf8Bytes(new SemanticQuery(query.Severity is null ? 2 : 3, query), Format)));
             var continuation = cursor is null ? null : Decode(cursor, fingerprint, current.Request.SessionId, now);
             var unavailable = query.Source == EvidenceSource.All
                 ? new[] { EvidenceSource.Session, EvidenceSource.Conversation }
@@ -72,6 +73,10 @@ public sealed partial class DurableEvidenceQuery(
             var batch = await reader.ReadAsync(query, continuation?.Checkpoint, current.Request, now, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             RequireAccess(current.Request, query);
+            if (batch.Candidates.Any(candidate => !query.MatchesSeverity(candidate.Record.Level)))
+            {
+                throw new InvalidDataException("The evidence reader returned a record outside the requested minimum level.");
+            }
             var records = batch.Candidates.Take(query.Limit).Select(item => item.Record).ToList();
             EvidencePage page;
             do

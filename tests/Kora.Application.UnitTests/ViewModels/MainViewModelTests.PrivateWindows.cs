@@ -12,6 +12,8 @@ public sealed partial class MainViewModelTests
     [InlineData("session-locked", "Windows reports that this PC is locked, so Kora keeps private windows closed until it is unlocked. Return to an unlocked Windows session before opening private content.")]
     [InlineData("observed-locked", "Windows reports that this PC is locked, so Kora keeps private windows closed until it is unlocked. Return to an unlocked Windows session before opening private content.")]
     [InlineData("call", "You're in a call")]
+    [InlineData("unknown-call", "can't confirm whether a call is active")]
+    [InlineData("suspected-call", "can't confirm whether a call is active")]
     [InlineData("other", "Kora can't confirm that private content can be shown safely. Keep private windows closed until Windows privacy and ownership are confirmed.")]
     public async Task A_private_window_that_cannot_open_says_why_in_plain_words(string reason, string expected)
     {
@@ -23,12 +25,16 @@ public sealed partial class MainViewModelTests
                 f.PrivacyObservation.Current = f.PrivacyObservation.Current with { SessionState = WindowsSessionState.Locked };
                 break;
             case "call": f.CallState.SetState(CallState.Active); await f.Dispatcher.LastInvocation; break;
+            case "unknown-call": f.CallState.SetState(CallState.Unknown); await f.Dispatcher.LastInvocation; break;
+            case "suspected-call": f.CallState.SetState(CallState.Suspected); await f.Dispatcher.LastInvocation; break;
         }
 
         f.ViewModel.ReportPrivateWindowUnavailable("Customizations", ownsInstance: reason is not "owner");
 
         f.ViewModel.ResponseTitle.Should().Be("Customizations can't open right now.");
         f.ViewModel.ResponseBody.Should().Contain(expected);
+        f.Voice.StartCalls.Should().Be(0);
+        f.CallPreferences.SaveCalls.Should().Be(0);
         f.ViewModel.ReportUnavailable("Permissions can't open right now.", "Choose the session again.");
         f.ViewModel.ResponseTitle.Should().Be("Permissions can't open right now.");
         f.ViewModel.ResponseBody.Should().Be("Choose the session again.");

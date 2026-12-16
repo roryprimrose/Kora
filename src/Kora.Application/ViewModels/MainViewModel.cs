@@ -841,7 +841,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
     }
 
-    public bool CanInstallLocalModel => !IsBusy && !IsLocalModelSetupActive
+    public bool CanInstallLocalModel => !IsStartupRecoveryHeld && !IsBusy && !IsLocalModelSetupActive
         && !IsPowerShellSetupActive && !IsCopilotCliSetupActive;
 
     public bool IsPowerShellSetupActive
@@ -856,7 +856,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
     }
 
-    public bool CanInstallPowerShell => !IsBusy && !IsPowerShellSetupActive
+    public bool CanInstallPowerShell => !IsStartupRecoveryHeld && !IsBusy && !IsPowerShellSetupActive
         && !IsLocalModelSetupActive && !IsCopilotCliSetupActive;
 
     public string PowerShellSetupStatus
@@ -1365,7 +1365,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     }
 
     public bool CanDownloadSpeechProvider =>
-        SelectedSpeechProvider is
+        !IsStartupRecoveryHeld && SelectedSpeechProvider is
         {
             IsBuiltIn: false,
             IsInstalled: false,
@@ -1373,7 +1373,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         && !IsSpeechProviderOperationActive;
 
     public bool CanRemoveSpeechProvider =>
-        SelectedSpeechProvider is
+        !IsStartupRecoveryHeld && SelectedSpeechProvider is
         {
             IsBuiltIn: false,
             IsInstalled: true,
@@ -1981,6 +1981,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         isInitializing = true;
         try
         {
+            if (IsStartupRecoveryHeld)
+            {
+                InitializeRecoverySettings();
+                return;
+            }
             var startupRevision = ObserveVoiceStartupRevision();
             var startupPrivacy = privacyObservation.Current.TopologyRevision;
             StartWakeWordStartupCheck();
@@ -2508,13 +2513,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         var evidence = new ExitAttemptEvidence();
         voluntaryShutdownRunning = true;
-        quarantinedExitRequest = IsPrivacyPresentationHeld
+        quarantinedExitRequest = (IsPrivacyPresentationHeld || IsStartupRecoveryHeld)
             && HostActivity.Current is { Request: { Origin: RequestOrigin.LocalUi, InvocationId: null } request }
                 ? request : null;
         SetApplicationExitStatus("Closing: waiting for input, submitted work and resources to finish.");
         var closeDispatched = false;
         try
         {
+            if (IsStartupRecoveryHeld && !CanReviewApplicationExit)
+            {
+                evidence.Reject(ExitReason.HostNotEligible,
+                    "Closing stopped because access to this app is unavailable. Use the unlocked window that owns it.");
+                return;
+            }
             await pauseProviderCatalogue();
             evidence.Phase = ExitPhase.BundledActions;
             if (bundledActionShutdown is not null) { await bundledActionShutdown(); }
@@ -2606,6 +2617,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     private async Task RefreshAsync()
     {
+        if (IsStartupRecoveryHeld)
+        {
+            InitializeRecoverySettings();
+            return;
+        }
         if (IsBusy)
         {
             ShowInformation("Readiness check is busy.", "Wait for the current operation to finish before refreshing readiness.");
@@ -2663,28 +2679,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 nameof(HostedModelsEnabled));
             OnPropertyChanged(nameof(HostedModelExecutionDescription));
 
-            responseWindowPreferencesUnconfirmed = true;
-            var savedPresencePosition =
-                appearancePreferences.LoadPresencePosition();
-            var savedResponseWindowSettings = appearancePreferences.LoadResponseWindowSettings();
-            appearanceConfiguration.Reload();
-            SynchronizeAppearance();
-            suppressPresenceAppearancePreferenceSave = true;
-            suppressResponseWindowPreferenceSave = true;
-            try
-            {
-                SetProperty(
-                    ref presencePosition,
-                    savedPresencePosition,
-                    nameof(PresencePosition));
-                ApplyResponseWindowSettings(savedResponseWindowSettings ?? ResponseWindowSettings.Default);
-                responseWindowPreferencesUnconfirmed = false;
-            }
-            finally
-            {
-                suppressPresenceAppearancePreferenceSave = false;
-                suppressResponseWindowPreferenceSave = false;
-            }
+            LoadAppearancePreferences();
 
             microphoneCatalogCurrent = false;
             var savedMicrophoneId = inputDevicePreferences.Load();

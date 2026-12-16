@@ -223,14 +223,14 @@ public sealed partial class SessionConversationService
         }
         var mode = instruction is null ? localMode : ModelToolMode.None;
         var constraints = mode == ModelToolMode.InteractiveConversation ? ResourceConstraints(ModelProviderIdentity.Ollama) : null;
-        if (!preview)
-        {
-            return LocalConversationPathContext.Create(request, body, history, now, now.AddSeconds(15),
-                mode, constraints, guidance);
-        }
-        return new(request, guidance is null ? LocalConversationPathContext.Policy : LocalConversationPathContext.InstructionPolicy, body,
-            guidance is null ? evidence : evidence.Append(guidance), now, now.AddSeconds(15),
-            mode, constraints);
+        var local = preview
+            ? new ModelContextEnvelope(request, guidance is null ? LocalConversationPathContext.Policy : LocalConversationPathContext.InstructionPolicy, body,
+                guidance is null ? evidence : evidence.Append(guidance), now, now.AddSeconds(15), mode, constraints)
+            : LocalConversationPathContext.Create(request, body, history, now, now.AddSeconds(15), mode, constraints, guidance);
+        if (guidance is not null) { return local; }
+        var policy = ConversationPolicy + " " + local.SystemPolicy;
+        if (constraints is not null) { policy += " " + ResourcePolicy(constraints); }
+        return new(request, policy, body, local.Evidence, local.CreatedAt, local.ExpiresAt, mode, constraints);
     }
 
     private async Task<ConversationSubmissionReceipt> SubmitActivePathAsync(SessionWorkspaceEntry target, string body,
@@ -243,7 +243,10 @@ public sealed partial class SessionConversationService
         var instruction = native?.Instruction ?? (sessionInstructionScopes is null ? null
             : await sessionInstructionScopes.PrepareRequestAsync(target, body, origin, token).ConfigureAwait(false));
         instruction?.Consume();
+        if (pending is not null)
+        { pending.BareOrdinaryText = localMode == ModelToolMode.None && validate is null && instruction is null && native is null; }
         ImmutableArray<ConversationHistorySelection> history = native?.History ?? [];
+        ConversationHistoryUsage? usage = null;
         async Task Revalidate(CancellationToken cancellation)
         {
             if (validate is not null) { await validate(cancellation).ConfigureAwait(false); }
@@ -256,26 +259,34 @@ public sealed partial class SessionConversationService
         }
         async Task<ModelContextEnvelope> Prepare(HostRequest request, Func<bool> live, CancellationToken cancellation)
         {
+            var omitted = native?.Omitted ?? 0;
+            var ineligible = native?.Ineligible ?? 0;
             if (native is null)
             {
                 var actual = await ReadActivePathAsync(target, live, cancellation).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("Active history is unavailable.");
                 var original = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, cancellation).ConfigureAwait(false);
-                history = (await SelectActiveHistoryAsync(actual, original.Sequence, provider, body, request, instruction,
-                    false, cancellation, localMode).ConfigureAwait(false)).History;
+                var selection = await SelectActiveHistoryAsync(actual, original.Sequence, provider, body, request, instruction,
+                    false, cancellation, localMode).ConfigureAwait(false);
+                history = selection.History;
+                omitted = selection.Omitted;
+                ineligible = selection.Ineligible;
             }
             await Revalidate(cancellation).ConfigureAwait(false);
             var context = BuildPathContext(request, body, history, provider, time.GetUtcNow(), instruction,
                 preview: false, localMode: localMode);
+            usage = new(history.Length, omitted, ineligible);
             return target.Metadata?.NameSource == SessionNameSource.FirstPrompt ? ConversationTitleProposal.Request(context) : context;
         }
         try
         {
-            return await SubmitCoreAsync(target, body, admitted, Revalidate, links, origin,
+            var receipt = await SubmitCoreAsync(target, body, admitted, Revalidate, links, origin,
                 (request, now) => new(request, LocalConversationPathContext.Policy, body, [], now, now.AddSeconds(15), ModelToolMode.None),
                 ModelTurnChoice.Local, token,
                 onAdmitted: instruction is null ? null : instruction.BeginExecution, prepareContext: Prepare, pending: pending,
-                joinCancelledResources: localRequestProfile is not null, localRequestProfile: localRequestProfile).ConfigureAwait(false);
+                joinCancelledResources: localRequestProfile is not null, localRequestProfile: localRequestProfile,
+                retainAgentObservations: localMode == ModelToolMode.InteractiveConversation && instruction is null).ConfigureAwait(false);
+            return receipt with { HistoryUsage = usage };
         }
         finally { instruction?.Retire(); }
     }

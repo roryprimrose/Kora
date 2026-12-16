@@ -4,6 +4,7 @@ using Kora.Application.Hosting;
 using Kora.Application.ViewModels;
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -36,6 +37,8 @@ internal sealed class WorkspaceSurfaceCommandController(
     {
         var revision = access.ControlRevision;
         var source = sessions.CaptureCompactNavigationEligibility();
+        var conversation = navigation.Target == WorkspaceSurfaceTarget.RecentDiagnostics
+            ? sessions.CaptureEvidenceConversation() : null;
         var observationSource = navigation.Target switch
         {
             WorkspaceSurfaceTarget.ObservedResult => sessions.CaptureObservedResultEligibility(),
@@ -93,9 +96,34 @@ internal sealed class WorkspaceSurfaceCommandController(
                 case WorkspaceSurfaceTarget.ConversationHistory:
                     await sessions.ReadSelectedConversationAsync(navigation.Origin, Admitted);
                     break;
+                case WorkspaceSurfaceTarget.ActivityHistory:
                 case WorkspaceSurfaceTarget.AuditHistory:
-                    var completed = await (evidence ?? throw new InvalidOperationException("Audit history navigation is not composed."))
-                        .ReadAuditHistoryAsync(navigation.Origin, Admitted);
+                case WorkspaceSurfaceTarget.TodaysDeniedActions:
+                case WorkspaceSurfaceTarget.RecentDiagnostics:
+                    if (navigation.Target == WorkspaceSurfaceTarget.RecentDiagnostics && conversation?.IsCurrent() != true)
+                    {
+                        navigation.Outcome = WorkspaceSurfaceNavigationOutcome.Unavailable;
+                        main.ReportHostInteractionFailure("Recent diagnostics need a selected conversation. Choose one in Sessions, then ask again. For logs across conversations, open Activity history and choose Logs.");
+                        activity.Complete(HostOperationOutcome.Failed);
+                        return;
+                    }
+                    bool Current() => Admitted() && !navigation.CancellationToken.IsCancellationRequested
+                        && (conversation?.IsCurrent() ?? true);
+                    Task<bool> Show() => (evidence ?? throw new InvalidOperationException("Activity history navigation is not composed."))
+                        .ShowActivityAsync(navigation.Target, navigation.Origin, Current, conversation);
+                    bool completed;
+                    try
+                    {
+                        completed = conversation is not null && navigation.Origin == RequestOrigin.ActivatedVoice
+                            ? await main.ShowSessionLogsByVoiceAsync(conversation.Target, Current, Show, navigation.CancellationToken)
+                            : await Show();
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
+                        or IOException or UnauthorizedAccessException)
+                    {
+                        main.ReportHostInteractionFailure("Activity history couldn't finish that request. Open Activity history and choose Search to inspect records on screen.");
+                        completed = false;
+                    }
                     navigation.Outcome = completed ? WorkspaceSurfaceNavigationOutcome.Completed : WorkspaceSurfaceNavigationOutcome.Unavailable;
                     activity.Complete(completed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
                     return;

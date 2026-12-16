@@ -133,6 +133,79 @@ function Read-NativeJson {
     if (!$body.StartsWith('{', [StringComparison]::Ordinal)) { throw 'Native result has no complete structured JSON object.' }
     $body | ConvertFrom-Json -AsHashtable -DateKind String
 }
+function Read-ActivityPage {
+    param([Windows.Automation.AutomationElement] $Window, [switch] $Confined)
+    $scope = 'Search results: Database diagnostics and audit copies only'
+    if ($Confined) { $scope += ' for one session' }
+    $null = Wait-Native {
+        $message = (Get-NamedElement $Window 'Search results:' -Prefix).Current.Name
+        $message.StartsWith("$scope.", [StringComparison]::Ordinal) -and
+            $message.EndsWith('End of these results.', [StringComparison]::Ordinal)
+    } "complete synthetic activity page ($scope)"
+    $raw = Get-IdElement $Window 'RawData'
+    $expand = [Windows.Automation.ExpandCollapsePattern]$raw.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    Check-Native ($raw.Current.IsEnabled -and $expand.Current.ExpandCollapseState -eq
+        [Windows.Automation.ExpandCollapseState]::Collapsed) 'Each loaded activity page must start with raw data closed.'
+    $expand.Expand()
+    $null = Wait-Native {
+        $body = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'EvidenceBody'))
+        if ($null -ne $body) {
+            Assert-OwnedElement $body
+            $body.Current.Name.Contains('"Records":', [StringComparison]::Ordinal)
+        }
+    } 'explicitly opened read-only activity page'
+    Read-NativeJson $Window 'Bounded structured evidence result, read only, no copy or export'
+}
+function Assert-ActivitySpan {
+    param([hashtable] $Page, [hashtable] $Expected, [switch] $Confined)
+    $spans = @($Page.Records | Where-Object { $_.Reference.Source -ceq 'Span' })
+    Check-Native ($Page.Status -ceq 'Available' -and $null -eq $Page.Cursor -and $spans.Count -eq 1) `
+        'Expected one recorded operation in a complete activity snapshot.'
+    $span = $spans[0]
+    Check-Native ($span.Trace.TraceId -ceq $Expected.LinkedTrace -and $span.Trace.SpanId -ceq $Expected.LinkedSpan -and
+        $span.Host.SessionId.Value -ceq $Expected.LinkedSession -and $Expected.LinkedSession -cne $Expected.RetainedSession -and
+        $span.Reference.Citation -ceq "kora-evidence:span:$($span.Reference.Id.Value)" -and
+        @($Page.Records | Where-Object { $_.Reference.Citation -ceq $span.Reference.Citation }).Count -eq 1 -and
+        @($span.RelatedSegments).Count -eq 2) 'Native operation must retain the unique seeded citation, trace, span, session and two links.'
+    $retained, $missing = $span.RelatedSegments
+    Check-Native ($retained.TraceId -ceq $Expected.RetainedTrace -and $retained.SpanId -ceq $Expected.RetainedSpan -and
+        $missing.TraceId -ceq $Expected.MissingTrace -and $missing.SpanId -ceq $Expected.MissingSpan -and
+        $missing.Status -ceq 'MissingOrRemoved' -and $missing.Contains('Record') -and $null -eq $missing.Record) `
+        'The explicit link identities must match the seed and the missing target must not be navigable.'
+    if ($Confined) {
+        Check-Native ($retained.Status -ceq 'MissingOrRemoved' -and $retained.Contains('Record') -and $null -eq $retained.Record -and
+            @($Page.Records | Where-Object { $_.Host.SessionId.Value -cne $Expected.LinkedSession }).Count -eq 0) `
+            'A session-confined read must exclude the foreign session and remove its navigation target.'
+    } else {
+        Check-Native ($retained.Status -ceq 'Present' -and $retained.Record.Source -ceq 'Span' -and
+            $retained.Record.Citation -ceq "kora-evidence:span:$($retained.Record.Id.Value)") `
+            'The retained link must identify a present operation before session confinement.'
+    }
+    $span.Reference.Citation
+}
+function Get-ActivitySpanRow {
+    param([Windows.Automation.AutomationElement] $Window, [switch] $Confined)
+    $list = Get-NamedElement $Window 'Activity records in saved order'
+    $rows = @(Get-ListItems $list | Where-Object { (Get-NativeText $_).Contains('Recorded operation', [StringComparison]::Ordinal) })
+    Check-Native ($rows.Count -eq 1) 'Expected exactly one visible recorded operation for the seeded trace.'
+    $row = $rows[0]
+    $links = @($row.FindAll([Windows.Automation.TreeScope]::Descendants,
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::IsInvokePatternAvailableProperty, $true)) |
+        Where-Object { $_.Current.Name.StartsWith('Linked record', [StringComparison]::Ordinal) })
+    $text = Get-NativeText $row
+    if ($Confined) {
+        Check-Native ($links.Count -eq 0 -and $text.Contains('Unavailable linked records: 2', [StringComparison]::Ordinal)) `
+            'The confined operation must show two unavailable targets and offer neither link.'
+    } else {
+        Check-Native ($links.Count -eq 1 -and $links[0].Current.IsEnabled -and
+            $links[0].Current.Name.StartsWith('Linked record 1:', [StringComparison]::Ordinal) -and
+            $text.Contains('Unavailable linked records: 1', [StringComparison]::Ordinal)) `
+            'Only the retained first target may be linked on the original operation.'
+        Assert-OwnedElement $links[0]
+    }
+    $row
+}
 function Open-NewOwnedWindow {
     param([Windows.Automation.AutomationElement] $Root, [string] $Action)
     $before = @([KoraFixtureKeyboard]::Windows($script:fixturePid) | ForEach-Object { $_.ToInt64() })
@@ -350,46 +423,28 @@ try {
         @{ repeats = $results; staleRenderRefused = $true; clipboardOperations = 0 }
     }
     Trial 'W05-native-evidence-explicit-links' {
-        Invoke-Named $script:launcher 'Seed retained and missing explicit evidence links'
-        $status = (Get-NamedElement $script:launcher 'Native fixture status' -Prefix).Current.Name
-        Check-Native ($status -cmatch 'linked trace ([a-f0-9]{32}), span ([a-f0-9]{16}); retained target trace ([a-f0-9]{32}), span ([a-f0-9]{16}); missing target trace ([a-f0-9]{32}), span ([a-f0-9]{16})') 'The trusted fixture did not expose exact link identities.'
-        $linkedTrace = $Matches[1]; $retainedTrace = $Matches[3]; $missingTrace = $Matches[5]
-        $window = Open-Window 'Evidence (scratch records, read-only)' 'Evidence - read-only local inspection'
-        Set-NativeValue $window 'Trace correlation filter' $linkedTrace
+        $window = Open-Window 'Prepare Activity history for synthetic linked records' 'Activity history'
+        $status = Wait-Native {
+            $message = (Get-NamedElement $script:launcher 'Native fixture status' -Prefix).Current.Name
+            if ($message.Contains('Prepared linked trace ', [StringComparison]::Ordinal)) { $message }
+        } 'completed read-free trace preparation'
+        $pattern = 'Prepared linked trace (?<LinkedTrace>[a-f0-9]{32}), span (?<LinkedSpan>[a-f0-9]{16}); ' +
+            'retained target trace (?<RetainedTrace>[a-f0-9]{32}), span (?<RetainedSpan>[a-f0-9]{16}); ' +
+            'missing target trace (?<MissingTrace>[a-f0-9]{32}), span (?<MissingSpan>[a-f0-9]{16}); ' +
+            'linked session (?<LinkedSession>[a-f0-9-]{36}); retained session (?<RetainedSession>[a-f0-9-]{36})\.'
+        Check-Native ($status -cmatch $pattern) 'The trusted fixture did not expose exact link identities.'
+        $expected = $Matches
+        Check-Native ((Get-IdElement $window 'Scope').Current.Name.Contains('Prepared trace:', [StringComparison]::Ordinal)) `
+            'Activity history must show the prepared trace scope before Search.'
         Invoke-Id $window 'Search'
-        $result = Wait-Native {
-            $text = (Get-NamedElement $window 'Bounded structured evidence result, read only, no copy or export' -Prefix).Current.Name
-            if ($text.Contains('"Records":', [StringComparison]::Ordinal)) { Read-NativeJson $window 'Bounded structured evidence result, read only, no copy or export' }
-        } 'native linked trace result'
-        $span = @($result.Records | Where-Object { $_.Reference.Source -ceq 'Span' })
-        Check-Native ($span.Count -eq 1 -and @($span[0].RelatedSegments).Count -eq 2) 'Native linked trace must have one exact span and two explicit segments.'
-        $retained = @($span[0].RelatedSegments | Where-Object TraceId -CEQ $retainedTrace)
-        $missing = @($span[0].RelatedSegments | Where-Object TraceId -CEQ $missingTrace)
-        Check-Native ($retained.Count -eq 1 -and $retained[0].Status -ceq 'Present' -and $null -ne $retained[0].Record -and
-            $missing.Count -eq 1 -and $missing[0].Status -ceq 'MissingOrRemoved' -and $null -eq $missing[0].Record) 'Native evidence must distinguish retained and missing explicit segments.'
-        $list = Get-NamedElement $window 'Cited evidence records'
-        $items = Get-ListItems $list
-        $target = @($items | Where-Object { (Get-NativeText $_).Contains($span[0].Reference.Citation, [StringComparison]::Ordinal) })
-        Check-Native ($target.Count -eq 1) 'Exact span citation must be unique in the native evidence list.'
-        Select-NativeItem $target[0]
-        $segments = Get-NamedElement $window 'Trace parent and link segment availability'
-        $nativeSegments = Wait-Native { $values = Get-ListItems $segments; if ($values.Count -eq 2) { ,$values } } 'native present/missing segment list'
-        $texts = @($nativeSegments | ForEach-Object { Get-NativeText $_ })
-        Check-Native (@($texts | Where-Object { $_.Contains($retainedTrace, [StringComparison]::Ordinal) -and $_.Contains('Present', [StringComparison]::Ordinal) }).Count -eq 1 -and
-            @($texts | Where-Object { $_.Contains($missingTrace, [StringComparison]::Ordinal) -and $_.Contains('MissingOrRemoved', [StringComparison]::Ordinal) }).Count -eq 1) 'Native segment presentation must preserve truthful availability.'
-        Set-NativeValue $window 'Session correlation filter' $span[0].Host.SessionId.Value
-        Invoke-Id $window 'Search'
-        $filtered = Wait-Native {
-            $value = Read-NativeJson $window 'Bounded structured evidence result, read only, no copy or export'
-            $values = @($value.Records | Where-Object { $_.Reference.Source -ceq 'Span' })
-            if ($values.Count -eq 1) {
-                $segments = @($values[0].RelatedSegments | Where-Object TraceId -CEQ $retainedTrace)
-                if ($segments.Count -eq 1 -and $null -eq $segments[0].Record) { $value }
-            }
-        } 'fresh session-confined native evidence with cross-session navigation removed'
-        $confined = @($filtered.Records | Where-Object { $_.Reference.Source -ceq 'Span' })
-        Check-Native ($confined.Count -eq 1 -and
-            $null -eq @($confined[0].RelatedSegments | Where-Object TraceId -CEQ $retainedTrace)[0].Record) 'A cross-session retained link must not become a navigable record under session confinement.'
+        $original = Assert-ActivitySpan (Read-ActivityPage $window) $expected
+        $row = Get-ActivitySpanRow $window
+        Select-NativeItem $row
+        $diagnostics = Get-NamedElement $row 'Supporting diagnostics: ' -Prefix
+        Invoke-Named $window $diagnostics.Current.Name
+        $confined = Assert-ActivitySpan (Read-ActivityPage $window -Confined) $expected -Confined
+        Check-Native ($confined -ceq $original) 'Supporting diagnostics must remain on the original operation.'
+        $null = Get-ActivitySpanRow $window -Confined
         Close-OwnedWindow $window
         @{ retainedAndMissingDistinguished = $true; crossSessionConfinement = $true; linksConferAuthority = $false; copyOrExportOperations = 0 }
     }

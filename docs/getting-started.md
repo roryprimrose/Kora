@@ -109,6 +109,26 @@ previously selected provider later becomes unavailable; after you respond,
 it waits until that provider has recovered and is lost again before repeating
 the recovery prompt. The Windows speech provider remains the default.
 
+## After an interrupted run
+
+If Kora cannot check whether earlier work outside the app has ended, it opens
+Settings rather than refusing to start. A notice explains that listening,
+requests, tools and setup are paused. You can inspect Settings and change local
+appearance preferences. Other controls may remain unavailable.
+Call-time voice controls stay unavailable rather than checking or enabling them
+when you open Settings. An unconfirmed call state is not reported as an active call.
+
+Kora keeps the earlier recovery evidence and does not replay work or report it
+as complete. Closing this window does not erase that uncertainty. There is no
+verified way to resume the earlier work from this window. Damaged or inaccessible
+ownership evidence, a live owner, or unfinished installer maintenance still
+prevents recovery startup.
+
+You can exit an empty recovery window even after Windows has hidden private
+content. Kora checks unsent input and submitted work and finishes its owned
+resources without revealing hidden conversations. If those checks cannot be
+confirmed, it stays open; no input is discarded to make Exit succeed.
+
 ## Enable listening
 
 1. Confirm the microphone shown in Settings.

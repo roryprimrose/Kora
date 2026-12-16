@@ -35,6 +35,36 @@ with the active history. Their tool-free boundary stays unchanged, and the next
 ordinary request returns to the chat's current model choice; retry does not turn a
 one-request choice into a saved override.
 
+### Ordinary on-device conversation continuity
+
+Ordinary explicit on-device Sends also use this exact active history path before
+any retry exists. Changing the session's model preserves the same conversation
+and unsent composer text and starts no inference. Only a later explicit Send
+assembles eligible earlier USER/ASSISTANT text for the then-selected model.
+The host selects recent whole messages in chronological order within the shared
+complete-input/evidence bounds; it never includes inactive retry descendants,
+another session, partial assistant output, memory, attachments or old tool grants.
+
+The existing local source/revision, private-access, cancellation, provider and
+instruction-scope checks remain authoritative through dispatch. Counts of
+included, size-omitted and unavailable history are volatile preparation metadata,
+not stored source authority. The native completion notice stays visible when
+context was left out and points to **Review earlier messages for a follow-up**
+for explicit selection. It does not claim that a failed attempt sent context.
+Explicit fresh requests, separately reviewed retries, dedicated AI-service/
+maintenance commands and unsupported history producers retain their existing
+contracts. This is bounded implementation, not provider/model qualification.
+
+History preparation does not replace the ordinary request contract. Its current
+request keeps the ordinary answer, separately governed setting/memory/history
+proposal and advertised-resource policies. Genuine current local tool results
+remain eligible for the existing retained-observation route; earlier text never
+replays a tool or supplies a new observation. An original tool-free queued prompt
+keeps its current-user text classification and expiry review without classifying
+the accompanying history as bare input. Active reviewed instructions still
+require tool-free execution; the presence of historical evidence alone does not
+mean an instruction is active.
+
 The consolidated store adds bounded retry-link and complete-attempt settlement
 tables after schema 24. The existing **100 total physical messages** includes
 inactive attempts; no pruning or capacity increase is introduced. Retention and

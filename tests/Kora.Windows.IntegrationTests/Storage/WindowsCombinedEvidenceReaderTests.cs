@@ -62,6 +62,9 @@ public sealed class WindowsCombinedEvidenceReaderTests
             FromUtc = envelopes[0].ObservedUtc, UntilUtc = envelopes[0].ObservedUtc,
         };
         (await service.QueryAsync(filters, null, Token)).Records.Should().HaveCount(2);
+        (await Pages(service, filters with { Severity = EvidenceSeverity.Debug, Limit = 1 }))
+            .Select(record => record.Reference.Source).Should().Equal(EvidenceSource.Log, EvidenceSource.DailyLog);
+        (await service.QueryAsync(filters with { Severity = EvidenceSeverity.Warning }, null, Token)).Records.Should().BeEmpty();
         (await service.QueryAsync(filters with { Text = "never search this" }, null, Token)).Records.Should().BeEmpty();
         var all = await service.QueryAsync(new(), null, Token);
         all.Records.Count.Should().BeInRange(1, 50);
@@ -87,7 +90,7 @@ public sealed class WindowsCombinedEvidenceReaderTests
     }
 
     [WindowsFact]
-    public async Task Native_selection_and_trace_read_remain_opt_in_ordinary_with_original_source_citations()
+    public async Task Internal_combined_query_and_trace_read_remain_opt_in_ordinary_with_original_source_citations()
     {
         using var fixture = new OwnedStorageFixture();
         using var listener = WindowsDailyEvidenceReaderTests.Listen();
@@ -96,11 +99,11 @@ public sealed class WindowsCombinedEvidenceReaderTests
         WindowsDailyEvidenceReaderTests.Write(fixture, "kora-20261007.log", envelopes);
         var viewer = new Kora.EvidenceViewModel(Service(sink, fixture), () => true,
             NullLogger<Kora.EvidenceViewModel>.Instance);
-        Kora.EvidenceViewModel.Sources.Should().Contain(EvidenceSource.CombinedLog);
         viewer.Source.Should().Be(EvidenceSource.All);
         await viewer.SearchAsync();
         viewer.Records.Should().HaveCount(2);
         viewer.Source = EvidenceSource.CombinedLog;
+        viewer.Records.Should().BeEmpty();
         await viewer.SearchAsync();
         viewer.Records.Should().HaveCount(4);
         foreach (var source in new[] { EvidenceSource.Log, EvidenceSource.DailyLog })

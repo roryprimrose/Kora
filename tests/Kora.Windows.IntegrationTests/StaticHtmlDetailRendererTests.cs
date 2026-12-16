@@ -254,6 +254,7 @@ public sealed class StaticHtmlDetailRendererTests
         var complete = clipboard.Writes.Should().ContainSingle().Subject;
         complete.Text.Should().Be(rendered ? "Heading\n\nText & source" : source);
         complete.Html.Should().Be(rendered && richClipboardQualified ? "<h2>Heading</h2><p>Text &amp; source</p>" : null);
+        complete.Markdown.Should().BeNull();
         state.Status.Should().Contain(rendered ? "rendered static HTML" : "Exact source");
         await controller.CopyAsync(state.Reference, generation, true, 0, 3);
         clipboard.Writes[1].Text.Should().Be(state.ActiveText[..3]);
@@ -344,7 +345,7 @@ public sealed class StaticHtmlDetailRendererTests
     private sealed class NoClipboard : IDetailClipboard
     {
         public int Writes { get; private set; }
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment)
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource)
         {
             Writes++;
             throw new InvalidOperationException("A static result must not acquire clipboard authority.");
@@ -353,10 +354,10 @@ public sealed class StaticHtmlDetailRendererTests
 
     private sealed class RecordingClipboard : IDetailClipboard
     {
-        internal List<(string Text, string? Html)> Writes { get; } = [];
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment)
+        internal List<(string Text, string? Html, string? Markdown)> Writes { get; } = [];
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource)
         {
-            Writes.Add((source, htmlFragment));
+            Writes.Add((source, htmlFragment, markdownSource));
             return Task.CompletedTask;
         }
     }

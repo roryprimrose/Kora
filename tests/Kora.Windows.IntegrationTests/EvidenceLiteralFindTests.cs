@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -15,7 +16,9 @@ using Kora.Core.Auditing;
 using Kora.Core.Context;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.IntegrationTests.Storage;
+using Kora.Windows.Storage;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -25,6 +28,150 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class EvidenceLiteralFindTests
 {
+    [WindowsFact]
+    public async Task LogsBlankSearchUsesSelectedLevelOnTheLiveSegmentedStore()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var paths = new OwnedStorageFixture();
+            using var listener = WindowsDailyEvidenceReaderTests.Listen();
+            using var store = new WindowsSegmentedEvidenceSink(paths);
+            store.Initialize();
+            using (var producer = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Application, HostOperation.Request))
+            {
+                void Write(string level) => store.WriteDiagnostic(new(1, new(Guid.NewGuid()), DateTimeOffset.UtcNow,
+                    123, "Connection", level, "synthetic", "Connection status", new Dictionary<string, EvidenceValue>(StringComparer.Ordinal),
+                    [], TraceSnapshot.Capture(producer.Activity), producer.Request, null, producer.CorrelationId));
+                Write("Trace");
+                Write("Debug");
+                Write("Information");
+                Write("Warning");
+                Write("Error");
+                Write("Critical");
+            }
+            var service = WindowsDailyEvidenceReaderTests.Service(new WindowsEvidenceReader(
+                new WindowsSegmentedEvidenceReader(store), new WindowsDailyEvidenceReader(paths)));
+            var log = new Logger<EvidenceViewModel>();
+            var viewer = new EvidenceViewModel(service, () => true, log, initialSource: EvidenceSource.AuthorityAudit);
+            var window = new EvidenceWindow(viewer);
+            window.Show();
+            try
+            {
+                window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex = 1;
+                window.UpdateLayout();
+                window.FindControl<ScrollViewer>("ExactFilters").Should().BeNull();
+                window.FindControl<ComboBox>("TimePeriod")!.SelectedItem.Should().Be("Any time");
+                window.FindControl<TextBox>("SearchText")!.Text.Should().BeNullOrEmpty();
+                var level = window.FindControl<ComboBox>("Level")!;
+                Avalonia.Automation.AutomationProperties.GetName(level).Should().Be("Minimum level");
+                level.SelectedItem = EvidenceSeverity.Warning;
+                await Search();
+                viewer.Records.Select(item => item.Level).Should().BeEquivalentTo(["Warning", "Error", "Critical"]);
+                level.SelectedItem = EvidenceSeverity.Error;
+                await Search();
+                viewer.Records.Select(item => item.Level).Should().BeEquivalentTo(["Error", "Critical"]);
+                viewer.Select(viewer.Records[0]);
+                viewer.SelectionDetails.Should().Contain("Connection status").And.NotContain("Information");
+                level.SelectedItem = EvidenceSeverity.Critical;
+                await Search();
+                viewer.Records.Should().ContainSingle().Which.Level.Should().Be("Critical");
+                level.SelectedItem = EvidenceSeverity.Trace;
+                await Search();
+                viewer.Records.Select(item => item.Level).Should().BeEquivalentTo(["Trace", "Debug", "Information", "Warning", "Error", "Critical"]);
+                level.SelectedItem = EvidenceSeverity.Warning;
+                viewer.SafeText = "not present";
+                await Search();
+                viewer.Records.Should().BeEmpty();
+                viewer.ActivityStatus.Should().Contain("No matches");
+                window.FindControl<Expander>("RawData")!.IsVisible.Should().BeFalse();
+                Click(window, "ResetFilters");
+                window.FindControl<TextBox>("SearchText")!.IsFocused.Should().BeTrue();
+                level.SelectedItem.Should().BeNull();
+                await Search();
+                viewer.Records.Select(item => item.Level).Should().BeEquivalentTo(["Trace", "Debug", "Information", "Warning", "Error", "Critical"]);
+                level.SelectedItem = EvidenceSeverity.Error;
+                window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex = 0;
+                viewer.Severity.Should().BeNull();
+                viewer.HasPage.Should().BeFalse();
+                window.FindControl<ComboBox>("AuditResult")!.SelectedItem = SecurityAuditOutcome.Denied;
+                window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex = 1;
+                viewer.AuditOutcome.Should().BeNull();
+                level.SelectedItem.Should().BeNull();
+                await Search();
+                viewer.Records.Should().HaveCount(6);
+                log.Messages.Should().BeEmpty();
+            }
+
+            finally { window.Close(); }
+
+            async Task Search()
+            {
+                var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName is nameof(EvidenceViewModel.CanQuery) && viewer.CanQuery) { finished.TrySetResult(); }
+                }
+                viewer.PropertyChanged += Changed;
+                try
+                {
+                    Click(window, "Search");
+                    await finished.Task.WaitAsync(TestContext.Current.CancellationToken);
+                    viewer.HasPage.Should().BeTrue("{0}: {1}", viewer.ActivityStatus, string.Join("; ", log.Messages));
+                }
+                finally { viewer.PropertyChanged -= Changed; }
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Invalid_input_and_storage_failure_are_distinct_without_leaking_exception_or_search_text()
+    {
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var log = new Logger<EvidenceViewModel>();
+        var reader = new Reader { Read = () => throw new IOException("private path") };
+        var viewer = Viewer(reader, logger: log);
+        viewer.Source = EvidenceSource.Log;
+        viewer.Severity = EvidenceSeverity.Error;
+        viewer.SafeText = new string('a', 257);
+        await viewer.SearchAsync();
+        reader.Queries.Should().BeEmpty();
+        viewer.ActivityStatus.Should().Contain("256").And.NotContain("GUID");
+        viewer.SafeText = "private search";
+        await viewer.SearchAsync();
+        viewer.HasPage.Should().BeFalse();
+        viewer.ActivityStatus.Should().Contain("activity store").And.NotContain("GUID").And.NotContain("private")
+            .And.NotContain("No matches");
+        log.Messages.Should().Contain(message => message.Contains("Filters", StringComparison.Ordinal))
+            .And.Contain(message => message.Contains("Read", StringComparison.Ordinal))
+            .And.NotContain(message => message.Contains("private", StringComparison.Ordinal));
+        viewer.Close();
+    }
+
+    [Fact]
+    public async Task Display_failure_is_not_a_filter_error_or_an_empty_search()
+    {
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var reader = new Reader();
+        var log = new Logger<EvidenceViewModel>();
+        var viewer = Viewer(reader, logger: log);
+        viewer.PropertyChanged += FailDisplay;
+        await viewer.SearchAsync();
+        reader.Queries.Should().BeEmpty();
+        viewer.HasPage.Should().BeFalse();
+        viewer.ActivityStatus.Should().Contain("Displaying").And.NotContain("GUID").And.NotContain("private");
+        log.Messages.Should().ContainSingle().Which.Should().Contain("Display").And.NotContain("private");
+        viewer.Close();
+
+        void FailDisplay(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is not nameof(EvidenceViewModel.ActivityStatus)
+                || !viewer.ActivityStatus.StartsWith("Searching", StringComparison.Ordinal)) { return; }
+            viewer.PropertyChanged -= FailDisplay;
+            throw new InvalidOperationException("private display content");
+        }
+    }
+
     [Fact]
     public async Task FindUsesOnlyExactSerializedPageWithoutChangingQueryCursorRecordsOrDiagnostics()
     {
@@ -425,12 +572,13 @@ public sealed partial class EvidenceLiteralFindTests
             {
                 var status = window.GetLogicalDescendants().OfType<NamedTextBlock>()
                     .Single(control => string.Equals(Avalonia.Automation.AutomationProperties.GetName(control),
-                        "Evidence status and storage limitations", StringComparison.Ordinal));
+                        "Search results", StringComparison.Ordinal));
                 Click(window, "Search");
                 viewer.Status.Should().StartWith("Unavailable: 0 records.").And.Contain("Verify source access")
                     .And.Contain("fresh search").And.NotContain("End of this filtered snapshot");
-                status.Text.Should().Be(viewer.Status);
-                ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Contain(viewer.Status);
+                status.Text.Should().Be(viewer.ActivityStatus).And.Contain("Unavailable");
+                ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Contain(viewer.ActivityStatus);
+                window.FindControl<Expander>("RawData")!.IsVisible.Should().BeFalse();
                 viewer.CanFind.Should().BeFalse();
                 reader.Queries.Should().ContainSingle();
                 reader.Read = () => new(reader.Batch());
@@ -439,7 +587,7 @@ public sealed partial class EvidenceLiteralFindTests
                 Click(window, "Search");
                 viewer.Records.Should().ContainSingle().Which.Should().BeSameAs(reader.Record);
                 viewer.Status.Should().StartWith("Available: 1 records.");
-                status.Text.Should().Be(viewer.Status);
+                status.Text.Should().Be(viewer.ActivityStatus);
                 viewer.CanFind.Should().BeTrue();
                 reader.Queries.Should().HaveCount(2);
             }
@@ -494,7 +642,7 @@ public sealed partial class EvidenceLiteralFindTests
     }
 
     [Fact]
-    public async Task NativeSpanFieldIsVisibleAccessibleAdjacentAndRevokesWithoutReading()
+    public async Task InternalSpanScopeRevokesWithoutReadingAndClearFiltersDropsAllCorrelation()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -508,23 +656,13 @@ public sealed partial class EvidenceLiteralFindTests
                 await viewer.SearchAsync();
                 viewer.Select(viewer.Records[0]);
                 Match(viewer);
-                var field = window.FindControl<TextBox>("SpanId")!;
-                field.IsVisible.Should().BeTrue();
-                field.IsEffectivelyVisible.Should().BeTrue();
-                field.IsEnabled.Should().BeTrue();
-                field.Focusable.Should().BeTrue();
-                field.Focus().Should().BeTrue();
-                field.Bounds.Width.Should().BeGreaterThan(0);
-                Grid.GetColumn(field).Should().Be(3);
-                var row = (Grid)field.Parent!;
-                row.Children.OfType<TextBox>().Single(input => Grid.GetColumn(input) == 2)
-                    .Text.Should().Be(viewer.TraceFilter);
-                ControlAutomationPeer.CreatePeerForElement(field)!.GetName()
-                    .Should().Be("Exact W3C Span ID correlation filter; empty means Any");
-                field.ContextMenu.Should().BeNull();
-                field.ContextFlyout.Should().BeNull();
-                field.Text = "0123456789abcdef";
-                viewer.SpanFilter.Should().Be(field.Text);
+                window.UpdateLayout();
+                window.FindControl<TextBox>("SpanId").Should().BeNull();
+                window.FindControl<TextBox>("TraceId").Should().BeNull();
+                window.FindControl<Button>("OpenTools").Should().BeNull();
+                window.View.GetVisualDescendants().OfType<HyperlinkButton>().Should().Contain(link =>
+                    string.Equals(link.Content as string, "Follow this trace", StringComparison.Ordinal) && link.IsEffectivelyVisible);
+                viewer.SpanFilter = "0123456789abcdef";
                 viewer.Records.Should().BeEmpty();
                 viewer.Segments.Should().BeEmpty();
                 viewer.ResultText.Should().BeEmpty();
@@ -534,19 +672,21 @@ public sealed partial class EvidenceLiteralFindTests
                 reader.Queries.Should().ContainSingle();
                 viewer.TraceFilter = new string('a', 32);
                 viewer.EventIdFilter = "0";
-                Click(window, "ClearAdvanced");
-                field.Text.Should().Be("0123456789abcdef");
+                viewer.ClearAdvancedFilters();
+                viewer.SpanFilter.Should().Be("0123456789abcdef");
                 viewer.TraceFilter.Should().Be(new string('a', 32));
                 viewer.EventIdFilter.Should().BeEmpty();
                 reader.Queries.Should().ContainSingle();
-                field.Text = string.Empty;
+                Click(window, "ResetFilters");
+                viewer.TraceFilter.Should().BeEmpty();
                 viewer.SpanFilter.Should().BeEmpty();
                 reader.Queries.Should().ContainSingle();
                 await viewer.SearchAsync();
                 reader.Queries[^1].SpanId.Should().BeNull();
-                field.Text = "0123456789abcdef";
+                reader.Queries[^1].TraceId.Should().BeNull();
+                viewer.SpanFilter = "0123456789abcdef";
                 window.Close();
-                field.Text.Should().BeNull();
+                viewer.SpanFilter.Should().BeEmpty();
                 window.View.DataContext.Should().BeNull();
                 viewer.TraceFilter.Should().BeEmpty();
                 viewer.CanQuery.Should().BeFalse();
@@ -571,7 +711,10 @@ public sealed partial class EvidenceLiteralFindTests
                 var query = window.FindControl<TextBox>("LiteralQuery")!;
                 var match = window.FindControl<NamedTextBlock>("LiteralMatch")!;
                 var status = window.FindControl<NamedTextBlock>("FindOutcome")!;
+                var raw = window.FindControl<Expander>("RawData")!;
+                raw.IsExpanded.Should().BeFalse();
                 PressKey(window, Key.F, KeyModifiers.Control);
+                raw.IsExpanded.Should().BeTrue();
                 query.IsFocused.Should().BeTrue();
                 query.Text = "aaa";
                 PressKey(query, Key.Enter);
@@ -604,6 +747,13 @@ public sealed partial class EvidenceLiteralFindTests
                 }
                 query.ContextMenu.Should().BeNull();
                 query.ContextFlyout.Should().BeNull();
+                raw.IsExpanded = false;
+                viewer.RawPageText.Should().BeEmpty();
+                viewer.FindQuery.Should().BeEmpty();
+                Retired(viewer);
+                PressKey(window, Key.F, KeyModifiers.Control);
+                query.Text = "aaa";
+                Click(window, "FindFirst");
                 Click(window, "ClearLiteral");
                 Retired(viewer);
                 query.Text.Should().BeEmpty();

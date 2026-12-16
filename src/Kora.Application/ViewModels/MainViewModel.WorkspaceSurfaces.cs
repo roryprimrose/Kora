@@ -115,7 +115,10 @@ public sealed partial class MainViewModel
             return;
         }
         var origin = originalInput?.Origin ?? OriginalOrigin(initiator);
-        var captured = originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
+        var typedOpening = command.Target == WorkspaceSurfaceTarget.ActivityHistory && originalInput is null
+            && initiator == SecurityAuditInitiator.TypedCommand && origin == RequestOrigin.LocalUi
+            ? chatCommandCapture.Value?.TypedActivityOpening : null;
+        var captured = typedOpening ?? originalInput ?? CaptureManualCallInput(origin, CallPolicyRevision);
         if (command.Target == WorkspaceSurfaceTarget.NamedConversationChoice)
         {
             var reply = namedConversationReply;
@@ -127,16 +130,21 @@ public sealed partial class MainViewModel
             reply.Acknowledge(origin);
         }
         var revision = Interlocked.Read(ref workspaceSurfaceInputRevision);
+        var chatSource = chatCommandCapture.Value?.SourceCurrent;
         var sourceText = CommandText;
         var owner = captured.NavigationOwnerRevision;
         var name = AssistantName;
-        var initiallyAdmitted = captured.NavigationInitiallyAdmitted && captured.Eligible() && !IsProtectedCall;
+        var initiallyAdmitted = typedOpening is not null
+            ? captured.Origin == RequestOrigin.LocalUi && captured.InputRevision == revision - 1 && captured.Eligible()
+            : captured.NavigationInitiallyAdmitted && captured.Eligible() && !IsProtectedCall;
         bool WaitingInputCurrent() => captured.AssistantNameRevision == assistantNameConfiguration.Get().Revision
             && captured.OwnershipBindingRevision == Interlocked.Read(ref settingsOwnershipBindingRevision)
             && captured.InputRevision == (originalInput is null ? revision : revision - 1);
         var questions = command.Target == WorkspaceSurfaceTarget.OpenNamedConversation && origin == RequestOrigin.ActivatedVoice
             ? new OwnedSkillQuestionContinuation(captured.Eligible, captured.SkillQuestionEligible, () => voiceRecognition.Generation) : null;
-        bool Stable() => initiallyAdmitted && (questions?.IsCurrent() ?? captured.Eligible()) && !IsProtectedCall
+        bool Stable() => initiallyAdmitted && (questions?.IsCurrent() ?? captured.Eligible())
+            && (typedOpening is not null || !IsProtectedCall)
+            && (chatSource is null || chatSource())
             && (command.Target is not (WorkspaceSurfaceTarget.OpenNamedConversation or WorkspaceSurfaceTarget.NamedConversationChoice
                 or WorkspaceSurfaceTarget.ObservedResult) || CanEnterRetainedAnswerRead)
             && (command.Target != WorkspaceSurfaceTarget.WaitingQuestions || WaitingInputCurrent())
@@ -157,6 +165,14 @@ public sealed partial class MainViewModel
         }
         if (!Admitted())
         {
+            if (command.Target == WorkspaceSurfaceTarget.ActivityHistory)
+            {
+                ReportHostInteractionFailure(!CanRevealPrivatePresentation ? ActivityHistoryAccessFailure()
+                    : IsProtectedCall && typedOpening is null
+                        ? "During a protected call, choose Activity history in the sidebar or type \"open activity history\" in chat."
+                        : "The request or app access changed. Choose Activity history in the workbench.");
+                return;
+            }
             ReportHostInteractionFailure(IsProtectedCall
                 ? "That window cannot be opened during a protected call. Wait until the call has ended, then make a new request."
                 : "That window was not opened because the original request or app access changed. Make a new request in the unlocked app.");

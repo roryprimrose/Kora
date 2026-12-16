@@ -11,7 +11,14 @@ namespace Kora;
 
 internal sealed partial class EvidenceViewModel
 {
-    private EvidenceSource source;
+    private EvidenceSource source = initialSource;
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
+    private const string LastHour = "Last hour";
+    private const string Today = "Today";
+    private const string Retained = "Any time";
+    private const string LastDay = "Last 24 hours";
+    public static IReadOnlyList<string> Periods { get; } = [Retained, LastHour, Today, LastDay];
+    private string period = Retained;
     private string safeText = string.Empty;
     private string sessionFilter = string.Empty;
     private string taskFilter = string.Empty;
@@ -45,15 +52,14 @@ internal sealed partial class EvidenceViewModel
     private EvidenceSeverity? severity;
     private SecurityAuditOutcome? auditOutcome;
 
-    public static IReadOnlyList<EvidenceSeverity?> Severities { get; } = [null, .. Enum.GetValues<EvidenceSeverity>().Select(value => (EvidenceSeverity?)value)];
-    public static IReadOnlyList<SecurityAuditOutcome?> AuditOutcomes { get; } = [null, .. Enum.GetValues<SecurityAuditOutcome>().Select(value => (SecurityAuditOutcome?)value)];
+    public static IReadOnlyList<EvidenceSeverity> Severities { get; } = Enum.GetValues<EvidenceSeverity>();
+    public static IReadOnlyList<SecurityAuditOutcome> AuditOutcomes { get; } = Enum.GetValues<SecurityAuditOutcome>();
     public sealed record OutcomeChoice(HostOperationOutcome? Value, string Label)
     {
         public override string ToString() => Label;
     }
     public static IReadOnlyList<OutcomeChoice> OutcomeChoices { get; } =
         [new(null, "Any"), .. Enum.GetValues<HostOperationOutcome>().Select(value => new OutcomeChoice(value, value.ToString()))];
-    public static IReadOnlyList<EvidenceContentAvailability> ContentAvailabilities { get; } = Enum.GetValues<EvidenceContentAvailability>();
     public sealed record ActivityKindChoice(ActivityKind? Value, string Label)
     {
         public override string ToString() => Label;
@@ -67,7 +73,6 @@ internal sealed partial class EvidenceViewModel
     public static IReadOnlyList<TraceFlagsChoice> TraceFlagsChoices { get; } =
         [new(null, "Any"), .. Enum.GetValues<ActivityTraceFlags>().Where(TraceSnapshot.IsValidFlags)
             .Select(value => new TraceFlagsChoice(value, value.ToString()))];
-    public static IReadOnlyList<TraceSourceVersionAvailability> TraceVersionAvailabilities { get; } = Enum.GetValues<TraceSourceVersionAvailability>();
     public sealed record TraceParentKindChoice(TraceParentKind Value, string Label)
     {
         public override string ToString() => Label;
@@ -75,7 +80,35 @@ internal sealed partial class EvidenceViewModel
     public static IReadOnlyList<TraceParentKindChoice> TraceParentKindChoices { get; } =
         [new(TraceParentKind.Any, "Any"), new(TraceParentKind.ObservedRoot, "Root"), new(TraceParentKind.ObservedChild, "Child")];
 
-    public EvidenceSource Source { get => source; set => ChangeFilter(ref source, value); }
+    public EvidenceSource Source
+    {
+        get => source;
+        set
+        {
+            ChangeFilter(ref source, value);
+            OnPropertyChanged(nameof(SearchHint));
+            OnPropertyChanged(nameof(IsAudit));
+            OnPropertyChanged(nameof(IsLogs));
+            OnPropertyChanged(nameof(SearchLabel));
+        }
+    }
+    public bool IsAudit => Source == EvidenceSource.AuthorityAudit;
+    public bool IsLogs => Source == EvidenceSource.Log;
+    public string SearchLabel => IsAudit ? "Action contains" : "Message or saved value contains";
+    public string SearchHint => IsAudit ? "Optional, e.g. session" : "Optional words";
+    public string Period
+    {
+        get => period;
+        set
+        {
+            if (!string.Equals(value, Retained, StringComparison.Ordinal))
+            {
+                FromFilter = string.Empty;
+                UntilFilter = string.Empty;
+            }
+            ChangeFilter(ref period, value);
+        }
+    }
     public string SafeText { get => safeText; set => ChangeFilter(ref safeText, value); }
     public string SessionFilter { get => sessionFilter; set => ChangeFilter(ref sessionFilter, value); }
     public string TaskFilter { get => taskFilter; set => ChangeFilter(ref taskFilter, value); }
@@ -95,8 +128,24 @@ internal sealed partial class EvidenceViewModel
     public string InvocationFilter { get => invocationFilter; set => ChangeFilter(ref invocationFilter, value); }
     public string ApprovalFilter { get => approvalFilter; set => ChangeFilter(ref approvalFilter, value); }
     public string CorrelationFilter { get => correlationFilter; set => ChangeFilter(ref correlationFilter, value); }
-    public string FromFilter { get => fromFilter; set => ChangeFilter(ref fromFilter, value); }
-    public string UntilFilter { get => untilFilter; set => ChangeFilter(ref untilFilter, value); }
+    public string FromFilter
+    {
+        get => fromFilter;
+        set
+        {
+            if (!string.IsNullOrEmpty(value)) { Period = Retained; }
+            ChangeFilter(ref fromFilter, value);
+        }
+    }
+    public string UntilFilter
+    {
+        get => untilFilter;
+        set
+        {
+            if (!string.IsNullOrEmpty(value)) { Period = Retained; }
+            ChangeFilter(ref untilFilter, value);
+        }
+    }
     public string FromDueFilter { get => fromDueFilter; set => ChangeFilter(ref fromDueFilter, value); }
     public string UntilDueFilter { get => untilDueFilter; set => ChangeFilter(ref untilDueFilter, value); }
     public string EventIdFilter { get => eventIdFilter; set => ChangeFilter(ref eventIdFilter, value); }
@@ -108,6 +157,22 @@ internal sealed partial class EvidenceViewModel
     public string UntilAuditSequenceFilter { get => untilAuditSequenceFilter; set => ChangeFilter(ref untilAuditSequenceFilter, value); }
     public EvidenceSeverity? Severity { get => severity; set => ChangeFilter(ref severity, value); }
     public SecurityAuditOutcome? AuditOutcome { get => auditOutcome; set => ChangeFilter(ref auditOutcome, value); }
+
+    internal void ResetSearch(EvidenceSource target)
+    {
+        voiceLogSelection = null;
+        sessionCurrent = null;
+        RetireFilterResults();
+        SafeText = string.Empty;
+        SessionFilter = string.Empty;
+        TaskFilter = string.Empty;
+        TraceFilter = string.Empty;
+        SpanFilter = string.Empty;
+        Period = Retained;
+        ClearAdvancedFilters();
+        Source = target;
+        Notify();
+    }
 
     public void ClearAdvancedFilters()
     {
@@ -161,6 +226,7 @@ internal sealed partial class EvidenceViewModel
         {
             throw new InvalidOperationException("Exact trace preparation is no longer admitted.");
         }
+
         if (string.Equals(TraceFilter, traceId, StringComparison.Ordinal))
         {
             RetireFilterResults();
@@ -169,14 +235,54 @@ internal sealed partial class EvidenceViewModel
         else { TraceFilter = traceId; }
     }
 
+    private string FilterHelp(Exception failure, EvidenceQuery? target)
+    {
+        if (failure is FilterFormatException invalid) { return invalid.Guidance; }
+        if (SafeText.Length > 256 || SafeText.Any(char.IsControl))
+        { return "Enter up to 256 characters on one line in the search box."; }
+        if (CategoryFilter.Length > 256 || ExceptionTypeFilter.Length > 256)
+        { return "Exact text must fit its limits. Use up to 256 characters for Category and Exception type."; }
+        if (EventNameFilter.Length > 128 || ActionIdFilter.Length > 128)
+        { return "Exact text must fit its limits. Use up to 128 characters for Event name and Audit action ID."; }
+        if (failure is InvalidDataException && (FromDueFilter.Length != 0 || UntilDueFilter.Length != 0))
+        { return "For deletion dates, use UTC yyyy-MM-ddTHH:mm:ss.fffffff+00:00."; }
+        if (target?.FromDueUtc > target?.UntilDueUtc)
+        { return "Due bounds must be ordered. Enter the earlier date first."; }
+        if (SpanFilter.Length != 0 && !TraceSnapshot.IsValidW3CId(SpanFilter, 16)
+            || ParentSpanFilter.Length != 0 && !TraceSnapshot.IsValidW3CId(ParentSpanFilter, 16)
+            || TraceFilter.Length != 0 && !TraceSnapshot.IsValidW3CId(TraceFilter, 32))
+        { return "Use lowercase, nonzero hexadecimal trace IDs (32 characters) and span IDs (16)."; }
+        return "Verify the ranges and filter values, or use the X in the search box to clear filters.";
+    }
+
+    private sealed class FilterFormatException(string guidance) : FormatException
+    {
+        internal string Guidance { get; } = guidance;
+    }
+
     private void RetireFilterResults()
     {
         filterRevision++;
         readCancellation?.Cancel();
-        Clear("Filters changed. Search starts a fresh bounded snapshot; previous results and selection were cleared.");
+        Clear("Filters changed. Choose Search to see updated results.");
     }
 
-    private EvidenceQuery CreateQuery() => new()
+    private EvidenceQuery CreateQuery()
+    {
+        var now = time.GetUtcNow();
+        var start = Period switch
+        {
+            Retained => Timestamp(FromFilter),
+            LastHour => now.AddHours(-1),
+            LastDay => now.AddDays(-1),
+            Today => new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(
+                TimeZoneInfo.ConvertTime(now, time.LocalTimeZone).Date, time.LocalTimeZone)),
+            _ => throw new InvalidOperationException("Choose an available time range."),
+        };
+        return CreateQuery(start, string.Equals(Period, Retained, StringComparison.Ordinal) ? Timestamp(UntilFilter) : now);
+    }
+
+    private EvidenceQuery CreateQuery(DateTimeOffset? start, DateTimeOffset? end) => new()
     {
         Source = Source, Text = string.IsNullOrEmpty(SafeText) ? null : SafeText,
         SessionId = Identity<SessionIdentity>(SessionFilter),
@@ -197,8 +303,8 @@ internal sealed partial class EvidenceViewModel
         InvocationId = Identity<InvocationIdentity>(InvocationFilter),
         ApprovalId = Identifier(ApprovalFilter),
         CorrelationId = Identifier(CorrelationFilter),
-        FromUtc = Timestamp(FromFilter),
-        UntilUtc = Timestamp(UntilFilter),
+        FromUtc = start,
+        UntilUtc = end,
         FromDueUtc = OptionalCanonicalUtc.Parse(FromDueFilter),
         UntilDueUtc = OptionalCanonicalUtc.Parse(UntilDueFilter),
         Severity = Severity,
@@ -218,7 +324,7 @@ internal sealed partial class EvidenceViewModel
         if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var sequence)
             || sequence <= 0 || !string.Equals(value, sequence.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
         {
-            throw new FormatException("Audit sequence requires a canonical invariant positive 64-bit integer.");
+            throw new FilterFormatException("Enter a positive whole audit sequence number without leading zeros.");
         }
         return sequence;
     }
@@ -229,7 +335,7 @@ internal sealed partial class EvidenceViewModel
         if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)
             || !string.Equals(value, id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
         {
-            throw new FormatException("Event ID requires a canonical invariant signed 32-bit integer.");
+            throw new FilterFormatException("Use standard signed 32-bit event IDs without spaces, a plus sign or leading zeros.");
         }
         return id;
     }
@@ -239,7 +345,7 @@ internal sealed partial class EvidenceViewModel
         if (string.IsNullOrEmpty(value)) { return null; }
         if (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]))
         {
-            throw new FormatException("Exact evidence text filters cannot contain surrounding whitespace.");
+            throw new FilterFormatException("Remove spaces at the start or end of exact text fields.");
         }
         return value;
     }
@@ -250,10 +356,10 @@ internal sealed partial class EvidenceViewModel
     private static Guid? Identifier(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) { return null; }
-        var id = Guid.ParseExact(value, "D");
-        if (!string.Equals(value, id.ToString("D"), StringComparison.OrdinalIgnoreCase))
+        if (!Guid.TryParseExact(value, "D", out var id) || id == Guid.Empty
+            || !string.Equals(value, id.ToString("D"), StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormatException("Evidence identifiers require hyphenated GUIDs without surrounding whitespace.");
+            throw new FilterFormatException("Use nonzero hyphenated GUIDs for the selected identifiers.");
         }
         return id;
     }
@@ -262,13 +368,14 @@ internal sealed partial class EvidenceViewModel
     {
         if (string.IsNullOrWhiteSpace(value)) { return null; }
         var fraction = value.IndexOf('.');
-        if (fraction >= 0 && (fraction + 1 == value.Length || !char.IsAsciiDigit(value[fraction + 1])))
-        {
-            throw new FormatException("An ISO fractional timestamp requires digits after its decimal point.");
-        }
         string[] formats = ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
             "yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
-        return DateTimeOffset.ParseExact(value, formats, CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        if (fraction >= 0 && (fraction + 1 == value.Length || !char.IsAsciiDigit(value[fraction + 1]))
+            || !DateTimeOffset.TryParseExact(value, formats, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestamp))
+        {
+            throw new FilterFormatException("Enter timestamps with Z or an explicit offset in From and To.");
+        }
+        return timestamp;
     }
 }

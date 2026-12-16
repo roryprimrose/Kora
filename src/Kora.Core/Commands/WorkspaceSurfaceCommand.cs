@@ -39,6 +39,12 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
         ("show session audit", WorkspaceSurfaceTarget.SessionAudit),
         ("show me the audit history", WorkspaceSurfaceTarget.AuditHistory),
         ("show audit history", WorkspaceSurfaceTarget.AuditHistory),
+        ("open activity history", WorkspaceSurfaceTarget.ActivityHistory),
+        ("show activity history", WorkspaceSurfaceTarget.ActivityHistory),
+        ("show today's denied actions", WorkspaceSurfaceTarget.TodaysDeniedActions),
+        ("show todays denied actions", WorkspaceSurfaceTarget.TodaysDeniedActions),
+        ("show denied actions today", WorkspaceSurfaceTarget.TodaysDeniedActions),
+        ("show recent diagnostics", WorkspaceSurfaceTarget.RecentDiagnostics),
         ("show me the conversation history for this session", WorkspaceSurfaceTarget.ConversationHistory),
         ("show conversation history for this session", WorkspaceSurfaceTarget.ConversationHistory),
         ("show me the settings for the Kora presence", WorkspaceSurfaceTarget.PresenceSettings),
@@ -119,6 +125,12 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
             && !normalized.StartsWith("show session audit", StringComparison.Ordinal)
             && !normalized.StartsWith("show me the audit history", StringComparison.Ordinal)
             && !normalized.StartsWith("show audit history", StringComparison.Ordinal)
+            && !normalized.StartsWith("open activity history", StringComparison.Ordinal)
+            && !normalized.StartsWith("show activity history", StringComparison.Ordinal)
+            && !normalized.StartsWith("show today s denied actions", StringComparison.Ordinal)
+            && !normalized.StartsWith("show todays denied actions", StringComparison.Ordinal)
+            && !normalized.StartsWith("show denied actions", StringComparison.Ordinal)
+            && !normalized.StartsWith("show recent diagnostics", StringComparison.Ordinal)
             && !normalized.StartsWith("show me the conversation history", StringComparison.Ordinal)
             && !normalized.StartsWith("show conversation history", StringComparison.Ordinal)
             && !normalized.StartsWith("show me the settings for the kora presence", StringComparison.Ordinal)

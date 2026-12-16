@@ -164,12 +164,21 @@ public sealed partial class NativeUxFixtureContractTests
                 var result = evidence.ResultText;
                 segments.Should().HaveCount(12).And.OnlyContain(segment => segment.Record == null);
                 var records = evidence.Records;
-                var selected = evidenceWindow.FindControl<ListBox>("Segments")!.SelectedItem;
-                ScrollToEnd(evidenceWindow.FindControl<ListBox>("Segments")!);
+                var list = evidenceWindow.FindControl<ListBox>("Records")!;
+                var selected = records.Single(record => record.Reference.Source == EvidenceSource.Span);
+                list.SelectedItem = selected;
+                list.ScrollIntoView(selected);
+                evidenceWindow.UpdateLayout();
+                var row = list.ContainerFromItem(selected)!;
+                row.GetVisualDescendants().OfType<TextBlock>().Should().Contain(block =>
+                    string.Equals(block.Text, "Unavailable linked records: 12", StringComparison.Ordinal));
+                row.GetVisualDescendants().OfType<HyperlinkButton>().Select(link => link.Content).OfType<string>()
+                    .Should().NotContain(label => label.StartsWith("Linked record", StringComparison.Ordinal));
+                ScrollToEnd(list);
                 evidence.Segments.Should().BeSameAs(segments);
                 evidence.Records.Should().BeSameAs(records);
                 evidence.ResultText.Should().Be(result);
-                evidenceWindow.FindControl<ListBox>("Segments")!.SelectedItem.Should().BeSameAs(selected);
+                list.SelectedItem.Should().BeSameAs(selected);
             }
             finally { evidenceWindow.Close(); }
             (await fixture.Interactions.ReadQueueAsync(target.SessionId, fixture.Token)).Should().BeEquivalentTo(queue);

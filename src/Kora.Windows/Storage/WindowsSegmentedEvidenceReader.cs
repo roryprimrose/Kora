@@ -2,22 +2,34 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.Storage;
 
-public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
+public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
 {
+    private enum ReadPhase { Admission, Snapshot, Execute, Advance, Project }
+
     private readonly Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments;
+    private readonly TimeProvider queryClock;
+    private readonly ILogger<WindowsSegmentedEvidenceReader> logger;
 
     public WindowsSegmentedEvidenceReader(WindowsSegmentedEvidenceSink sink)
-        : this((read, token) => sink.ReadSegments(read, token))
+        : this(sink, NullLogger<WindowsSegmentedEvidenceReader>.Instance) { }
+
+    public WindowsSegmentedEvidenceReader(WindowsSegmentedEvidenceSink sink, ILogger<WindowsSegmentedEvidenceReader> logger)
+        : this((read, token) => sink.ReadSegments(read, token), logger: logger)
     {
     }
 
     internal WindowsSegmentedEvidenceReader(
-        Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments)
+        Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments,
+        TimeProvider? queryClock = null, ILogger<WindowsSegmentedEvidenceReader>? logger = null)
     {
         this.readSegments = readSegments;
+        this.queryClock = queryClock ?? TimeProvider.System;
+        this.logger = logger ?? NullLogger<WindowsSegmentedEvidenceReader>.Instance;
     }
 
     public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
@@ -30,9 +42,10 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
         }
         return new(Task.Run(() =>
         {
+            var phase = ReadPhase.Admission;
             try
             {
-                return readSegments(set => Read(set, query, checkpoint, request, now, cancellationToken), cancellationToken);
+                return readSegments(set => Read(set, query, checkpoint, request, now, ref phase, cancellationToken), cancellationToken);
             }
             catch (Exception exception) when (cancellationToken.IsCancellationRequested
                 && exception is SqliteException or InvalidDataException)
@@ -40,11 +53,16 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
                 throw new OperationCanceledException("The evidence read was cancelled during admission or query.",
                     exception, cancellationToken);
             }
+            catch (SqliteException exception)
+            {
+                ReadFailed(logger, phase, exception.SqliteErrorCode, exception.SqliteExtendedErrorCode);
+                throw;
+            }
         }, cancellationToken));
     }
 
-    private static EvidenceReadBatch Read(EvidenceSegmentReadSet set, EvidenceQuery query,
-        EvidenceReadCheckpoint? checkpoint, HostRequest request, DateTimeOffset now, CancellationToken token)
+    private EvidenceReadBatch Read(EvidenceSegmentReadSet set, EvidenceQuery query,
+        EvidenceReadCheckpoint? checkpoint, HostRequest request, DateTimeOffset now, ref ReadPhase phase, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var prior = checkpoint?.Snapshot.Segmented;
@@ -77,15 +95,24 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
                 {
                     throw new InvalidDataException("The evidence segment offset or ceiling is invalid.");
                 }
-                readers.Add(new(view, ceiling, query, checkpoint?.After, request, token));
+                readers.Add(new(view, ceiling, query, checkpoint?.After, request, ref phase, token));
             }
             var snapshot = checkpoint?.Snapshot ?? new EvidenceSnapshot(0, 0, 0, 0,
                 Segmented: new(SegmentedEvidenceSnapshot.CurrentVersion, set.StoreIdentity, set.InventoryGeneration,
                     readers.Select(reader => new EvidenceSegmentSnapshot(reader.View.Id, reader.View.AuditBase,
                         reader.Ceiling)).ToArray()));
             var queue = new PriorityQueue<SegmentReader, EvidencePosition>(PositionComparer.Instance);
+            // Validation of a later segment must not spend an earlier segment's scan budget.
+            // Arm every connection before the first SELECT; never renew during the merge.
             foreach (var reader in readers)
             {
+                RestrictedSqliteDatabase.ResetProgressBudget(reader.Connection, queryClock, token);
+            }
+            foreach (var reader in readers)
+            {
+                phase = ReadPhase.Execute;
+                reader.Execute(token);
+                phase = ReadPhase.Advance;
                 if (reader.MoveNext(token)) { queue.Enqueue(reader, reader.Position!); }
             }
             var candidates = new List<EvidenceCandidate>();
@@ -101,6 +128,7 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
                     return new(snapshot, candidates, scannedThrough, HasMore: true, ScanLimitReached: true);
                 }
                 scanned++;
+                phase = ReadPhase.Project;
                 var record = WindowsSqliteEvidenceReader.Project(reader.Connection, reader.Rows, position,
                     query.SessionId, reader.Ceiling, now, Resolve, reader.View.AuditBase);
                 scannedThrough = position;
@@ -112,6 +140,7 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
                         return new(snapshot, candidates, scannedThrough, HasMore: true, ScanLimitReached: false);
                     }
                 }
+                phase = ReadPhase.Advance;
                 if (reader.MoveNext(token)) { queue.Enqueue(reader, reader.Position!); }
             }
             token.ThrowIfCancellationRequested();
@@ -176,12 +205,14 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
         internal EvidenceSegmentReadView View { get; }
         internal SqliteConnection Connection { get; }
         internal EvidenceSnapshot Ceiling { get; }
-        internal SqliteDataReader Rows { get; }
+        private SqliteDataReader? rows;
+        internal SqliteDataReader Rows => rows ?? throw new InvalidOperationException("The segment scan has not started.");
         internal EvidencePosition? Position { get; private set; }
 
         internal SegmentReader(EvidenceSegmentReadView view, EvidenceSnapshot? ceiling, EvidenceQuery query,
-            EvidencePosition? after, HostRequest request, CancellationToken token)
+            EvidencePosition? after, HostRequest request, ref ReadPhase phase, CancellationToken token)
         {
+            phase = ReadPhase.Admission;
             View = view;
             lease = view.Sink.AcquireReadLease(token);
             try
@@ -189,15 +220,10 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
                 Connection = view.Sink.OpenReadOnly(token);
                 try
                 {
+                    phase = ReadPhase.Snapshot;
                     Ceiling = ceiling ?? WindowsSqliteEvidenceReader.Snapshot(Connection);
                     if (ceiling is not null) { WindowsSqliteEvidenceReader.ValidateSnapshot(Connection, ceiling); }
                     command = WindowsSqliteEvidenceReader.CreateReadCommand(Connection, query, after, request, Ceiling);
-                    try { Rows = command.ExecuteReader(); }
-                    catch
-                    {
-                        command.Dispose();
-                        throw;
-                    }
                 }
                 catch
                 {
@@ -212,6 +238,12 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
             }
         }
 
+        internal void Execute(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            rows = command.ExecuteReader();
+        }
+
         internal bool MoveNext(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -222,7 +254,7 @@ public sealed class WindowsSegmentedEvidenceReader : IEvidenceReader
 
         public void Dispose()
         {
-            Rows.Dispose();
+            rows?.Dispose();
             command.Dispose();
             Connection.Dispose();
             lease.Dispose();

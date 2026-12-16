@@ -172,8 +172,8 @@ Changed preferences, source ownership, privacy or call state invalidate the revi
 
 Ordinary conversation turns never silently time out. Instead, after each check-in interval of active time, Kora asks in that conversation whether to keep going ([how check-ins work](#check-ins-while-a-turn-runs)).
 
-In **Settings > Sessions**, use **Refresh** in the **Ordinary turn check-in interval** cog menu, choose **1-60 whole minutes**, then **Save**. **Reset to 5 minutes** restores the default.
-The status shows the confirmed saved/default value; editing the field alone changes nothing ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadline.cs)).
+In **Settings > Sessions**, use **Refresh** in the **Ordinary turn check-in interval** cog menu, then move the slider to **1-60 whole minutes**. The number beside it shows the interval. Release the pointer or arrow key to save. **Reset to 5 minutes** restores the default.
+The status shows the confirmed saved/default value; moving the slider does not save until you release it ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadline.cs)).
 
 Typed or activated voice can use `get settings.sessions.execution.active-deadline-minutes`, `status settings.sessions.execution.active-deadline-minutes`, `set settings.sessions.execution.active-deadline-minutes to 10`, or `reset settings.sessions.execution.active-deadline-minutes`.
 These routes use the same host admission, preference readback and required audit ([configuration owner](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineConfigurationService.cs)).

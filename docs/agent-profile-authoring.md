@@ -104,7 +104,9 @@ For example, replace `tools: none` with `tools: application.get_version`,
 `maximum-calls: 0` with `maximum-calls: 1`, and `maximum-rounds: 1` with `maximum-rounds: 2`
 in the example above to describe a version-observation role without an artificial instruction dependency.
 Host clamps still bound calls, rounds, bytes and deadline; declaring a tool grants no permission.
-Conversational generation/refinement remains tool-free v1 and refuses observation-capable drafts before any model call.
+New conversational drafts remain tool-free v1. Refinement of an inspected existing
+reference-free v1 original may retain its existing observation tools and call budget.
+An observation-capable draft without that inspected original is refused before disclosure or a model call.
 V4 authoring adds the combined owned-instruction/observation-tool declaration below; v2/v3 authoring, scripts and hooks remain unsupported ([owned document validation](../src/Kora.Core/Agents/OwnedAgentProfileDocument.cs)).
 
 For a role that follows owned guidance and observes the application version in the same run:
@@ -170,17 +172,22 @@ Only a completed, still-admitted decision creates the requested new volatile dra
 
 Use the owned inventory or **agent author inspect example**, then explicitly choose **Edit existing original**.
 Edit the complete native v1 or v4 source in memory; the owned ID and destination cannot be changed.
-For a tool-free, reference-free native v1 original, enter an unchanged critique in
+For a reference-free native v1 original, including one with observation tools, enter an unchanged critique in
 **Original agent description or refinement**, or use **agent author describe Make the guidance shorter.**
 with exact typed input or the current assistant-name activated-voice prefix. Then use **agent author ask**
 or **Ask Kora: review local authoring disclosure**. Review the complete current draft/request and local disclosure,
 compare complete before/after source, and choose **Use proposed draft** or **Reject proposal**.
 Only description and guidance change; the current draft's identity, metadata, limits and original destination stay host-owned.
+The draft must keep the inspected original's exact tools and call budget.
+For example, “Make the version-checking guidance shorter” can refine an agent
+that already declares the version observation tool. The authoring model receives
+no tools and does not run that observation. Review the complete before/after source,
+then accept or reject the proposed draft. Acceptance does not save it.
 Generation does not save. Independently use the existing-original save review and confirmation below.
 The exact inspected directory/file/base is checked before disclosure, at model admission and continuations,
 and before proposal adoption. Changed/replaced/deleted/unreadable originals retire output; Reload does not renew a pending proposal.
 Source/request edits, original channel, expiry, privacy/call/catalogue/ownership loss still retire work and join the provider.
-Observation-capable v1 and v4 originals remain manually editable only. Generic Customizations editing is separate
+V4/reference-bearing originals remain manually editable only. Generic Customizations editing is separate
 ([native editor](../src/Kora/AgentProfileEditorController.cs)).
 
 **Validate complete v1 or v4 source** writes nothing. **Review Save (new or existing original)** shows the

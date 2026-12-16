@@ -231,7 +231,7 @@ public sealed class DocumentationImageRenderingTests
 
     private sealed class NoClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource) =>
             throw new InvalidOperationException("No clipboard write is expected.");
     }
 }

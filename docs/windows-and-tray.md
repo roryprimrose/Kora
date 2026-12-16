@@ -339,17 +339,16 @@ Browsing does not resume a Done session or add model context/consent ([catalogue
 
 The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permissions...** in a selected session additionally includes only that session's grants. **Show history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
 
-**Help > Diagnostics** offers an explicit **AuthorityAudit** source for
-committed typed interaction-store audits, separately from diagnostic **Audit**,
-**All**, **DailyLog** and **CombinedLog**. It shares the existing bounded native
-filter/page/citation display, without copying, export, execution or approval
-controls. [Privacy, limits and source distinctions](privacy-safety-and-logs.md#committed-authority-audit-inspection)
+**Help > Diagnostics** opens **Activity history** without reading any records.
+Choose the **Audit** tab for committed interaction audits or the **Logs**
+tab for diagnostic logs. Choose **Search** to read a page.
+[Privacy, limits and source distinctions](privacy-safety-and-logs.md#committed-authority-audit-inspection)
 describe its snapshot and recovery behavior.
 
-After an explicit successful complete Evidence Search/Next/trace/segment read,
-use **Find first**, **Find next**, **Find previous**, or **Clear Find**.
+When results are available, expand **View raw data** to see this page only.
+On a complete page, use **Find first**, **Find next**, **Find previous**, or **Clear Find**.
 This native Find scans only the current serialized page in memory, not retained
-sources or bodies. Ctrl+F focuses its query; Enter finds first; F3/Shift+F3 moves
+sources or bodies. Ctrl+F opens the raw page and focuses Find; Enter finds first; F3/Shift+F3 moves
 next/previous. One inert exact literal is focused with its UTF-16 location;
 case and spaces are exact, matches do not overlap or wrap, and page-local
 no-match is not an all-clear. The full page and selected citation stay unchanged.
@@ -359,15 +358,12 @@ closure clear it. Failed/unavailable/incomplete pages cannot enable Find.
 See [query bounds and retirement](privacy-safety-and-logs.md#logs); installed
 accessibility and general Ask Evidence/export remain unqualified/unavailable.
 
-Expand **Advanced filters (optional)** for exact request/invocation/approval/
-audit-correlation IDs, inclusive ISO times with `Z` or explicit offset,
-diagnostic severity and typed audit outcome. **Clear advanced filters** unsets
-them without reading. Any filter edit retires results/selection/Next and
-requires a fresh search. [Formats, source support and time semantics](privacy-safety-and-logs.md#logs)
-are enforced without broadening authority, copying or export.
-
-The same area exposes exact **Event ID**, **Category** and **Audit action ID**; empty-only unset, canonical signed integer parsing, case-sensitive text and source-specific support are described in [Evidence formats and source semantics](privacy-safety-and-logs.md#logs).
-Unsupported sources require explicit recovery rather than an empty-success result; edits, Clear advanced and private closure use the existing retirement lifecycle ([native filters](../src/Kora/EvidenceViewModel.Filters.cs), [viewer lifecycle](../src/Kora/EvidenceViewModel.cs)).
+Use **When**, **Result** or **Minimum level**, and optional words to narrow the search.
+Logs include the selected level and higher levels.
+Follow a link on the event itself without entering IDs.
+**Back to results** returns to the original page. The **X** in the search box removes
+the search limits, including a [prepared trace](commands.md#prepare-an-exact-evidence-trace-filter),
+without reading records.
 
 Kora keeps a notification-area icon while running.
 Windows may initially place it under **Show hidden icons**. You can drag or pin

@@ -242,13 +242,21 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             status.Text = $"Advanced exact synthetic question {changed.Key.QuestionId.Value:D} to revision {changed.Key.Revision.Value}. "
                 + "The original native window was not retargeted; old-revision review/save/submit must be refused.";
         });
-        AddAction(content, "Seed retained and missing explicit evidence links", async () =>
+        AddAction(content, "Prepare Activity history for synthetic linked records", async () =>
         {
             var links = await session.SeedExplicitLinksAsync();
-            status.Text = $"Seeded linked trace {links.Linked.TraceId}, span {links.Linked.SpanId}; "
+            session.Main.CommandText = "prepare evidence trace " + links.Linked.TraceId;
+            await session.Main.RunTypedCommand.ExecuteAsync();
+            if (desktop.Windows.OfType<EvidenceWindow>().SingleOrDefault()?.DataContext is not EvidenceViewModel viewer
+                || !viewer.CanQuery || viewer.HasPage || viewer.IsLinked || viewer.Source != Kora.Core.Diagnostics.EvidenceSource.All
+                || !string.Equals(viewer.TraceFilter, links.Linked.TraceId, StringComparison.Ordinal)
+                || viewer.SessionFilter.Length != 0)
+            { throw new InvalidOperationException("The exact synthetic trace wasn't prepared for a separate search."); }
+            status.Text = $"Prepared linked trace {links.Linked.TraceId}, span {links.Linked.SpanId}; "
                 + $"retained target trace {links.Source.TraceId}, span {links.Source.SpanId}; "
-                + $"missing target trace {links.Missing.TraceId.ToHexString()}, span {links.Missing.SpanId.ToHexString()}. "
-                + "Different host sessions; links confer no session, approval or execution authority.";
+                + $"missing target trace {links.Missing.TraceId.ToHexString()}, span {links.Missing.SpanId.ToHexString()}; "
+                + $"linked session {links.LinkedRequest.SessionId.Value:D}; retained session {links.SourceRequest.SessionId.Value:D}. "
+                + "Choose Search to read the scratch records. Links confer no session, approval or execution authority.";
         });
         AddAction(content, "Close immutable detail and refuse deferred stale render", () =>
         {
@@ -494,7 +502,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
 
     private sealed class DeniedDetailClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource) =>
             throw new InvalidOperationException("Native UX fixture cannot copy to the shared clipboard.");
     }
 }

@@ -72,6 +72,14 @@ internal sealed class DebugOwnerRecovery : IDebugRecoveryWorkTracker
         Recovered = recovering;
     }
 
+    internal void RequireDepartedOwner()
+    {
+        if (File.Exists(recordPath) && !hasExited(Read().Owner))
+        {
+            throw new InvalidOperationException("The previous assistant has no verified clean exit and its owner is still running. Recovery cannot replace it.");
+        }
+    }
+
     internal void Begin()
     {
         lock (sync)

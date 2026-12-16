@@ -79,10 +79,11 @@ internal sealed partial class SessionInteractionView
         UpdateResponsiveLayout();
     }
 
-    private void RetireResponsivePresentation()
+    private void RetireResponsivePresentation(bool resize = false)
     {
         Interlocked.Increment(ref conversationPresentationRevision);
-        replyPresentation.Retire();
+        if (resize) { replyPresentation.RetireForResize(); }
+        else { replyPresentation.Retire(); }
         conversationReader.Suspend();
         PresentationChanged?.Invoke(this, EventArgs.Empty);
     }

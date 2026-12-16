@@ -23,7 +23,7 @@ public sealed class AgentProfileAuthoringGuideTests
         observationProfile.MaximumCalls.Should().Be(1);
         observationProfile.MaximumRounds.Should().Be(2);
         guide.Should().Contain("Manual v1 authoring").And.Contain("positive call budget")
-            .And.Contain("refuses observation-capable drafts before any model call");
+            .And.Contain("exact tools and call budget").And.Contain("authoring model receives\nno tools");
         guide.Should().Contain("complete proposed").And.Contain("separate native")
             .And.Contain("Save / Discard / Cancel").And.Contain("not success or rollback")
             .And.Contain("read-only").And.Contain("does not\nselect, enable or invoke")

@@ -87,10 +87,13 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<AppearanceConfigurationService>().ConfigureNativePresenceStartupDefault(
                 PresenceRendererSelection.UseNative(Environment.GetEnvironmentVariable(PresenceRendererSelection.EnvironmentVariable)));
             viewModel = Services.GetRequiredService<MainViewModel>();
-            globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
-                new Kora.Windows.Input.GlobalPushToTalkHotkey());
-            GlobalPttQuiescence = globalPushToTalk.InitializeAsync();
-            viewModel.StartWakeWordStartupCheck();
+            if (!OwnershipBridge.RequiresStartupRecovery)
+            {
+                globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
+                    new Kora.Windows.Input.GlobalPushToTalkHotkey());
+                GlobalPttQuiescence = globalPushToTalk.InitializeAsync();
+                viewModel.StartWakeWordStartupCheck();
+            }
             viewModelForShutdown = viewModel;
             Services.GetRequiredService<DesktopSessionWorkspaceAccess>().Bind(viewModel);
             viewModel.BindWebSummaryWorkflow(Services.GetRequiredService<Kora.Application.Network.WebSummaryWorkflow>());
@@ -223,7 +226,7 @@ public sealed partial class App : Avalonia.Application
             customizations.Bind();
             customizations.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Customizations, view));
-            BindBundledRuntimeSetup();
+            if (!OwnershipBridge.RequiresStartupRecovery) { BindBundledRuntimeSetup(); }
             viewModel.BindSkillReviewNavigation(new CustomizationSkillReviewNavigation(customizations, sharedSkillSources,
                 eligible => settingsWindow!.TryShowSkillRuntimeSetup(eligible)),
                 () => OwnershipBridge.AdmissionRevision);
@@ -288,13 +291,7 @@ public sealed partial class App : Avalonia.Application
                 CreateEvidenceAnswers(), Services.GetRequiredService<TimeProvider>(),
                 Services.GetRequiredService<Kora.Application.Diagnostics.GitHubIssueReportWorkflow>(),
                 Services.GetRequiredService<Kora.Core.Hosting.IApplicationInfo>(),
-                new EvidencePageExportWindowController(
-                    new Kora.Windows.Presentation.WindowsEvidencePageExportWriter(
-                        Services.GetRequiredService<Kora.Core.Dependencies.IApplicationDataPaths>(),
-                        Services.GetRequiredService<ILogger<Kora.Windows.Presentation.WindowsEvidencePageExportWriter>>()),
-                    Services.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>(),
-                    Services.GetRequiredService<ILogger<Kora.Application.Diagnostics.EvidencePageExportReview>>(),
-                    EvidencePageExportWindowController.SelectDestinationAsync));
+                motionSource: Services.GetRequiredService<Func<Kora.Core.Presentation.IMotionPreferenceSource>>()());
             evidenceWindow.Bind();
             evidenceWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Audit, view));
@@ -395,7 +392,7 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Revoking += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Failed += viewModel.ReportSessionRetentionFailure;
-            sessionRetention.Start();
+            if (!OwnershipBridge.RequiresStartupRecovery) { sessionRetention.Start(); }
             viewModel.BindSessionCommands(Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>(),
                 Services.GetRequiredService<SessionRequestCommandService>(),
                 Services.GetRequiredService<ConversationSearchCommandService>(),
@@ -482,8 +479,7 @@ public sealed partial class App : Avalonia.Application
             var host = viewModel;
             host.BindClipboardOwnershipGate(() => OwnershipBridge.IsCapabilityAdmissionOpen
                 && !OwnershipBridge.IsHandoffRecoveryRequired);
-            host.BindCallOwnershipGate(() => OwnershipBridge.IsReady
-                && !OwnershipBridge.IsHandoffRecoveryRequired,
+            host.BindCallOwnershipGate(() => OwnershipBridge.IsPresentationAdmissionOpen,
                 () => OwnershipBridge.AdmissionRevision);
             host.BindVoiceOwnershipGate(() => OwnershipBridge.IsCapabilityAdmissionOpen
                 && !OwnershipBridge.IsHandoffRecoveryRequired);
@@ -536,6 +532,12 @@ public sealed partial class App : Avalonia.Application
     private async Task ApplyStartupPresentationAsync()
     {
         var host = viewModel ?? throw new InvalidOperationException("The startup presentation host is unavailable.");
+        if (OwnershipBridge.RequiresStartupRecovery)
+        {
+            host.ShowApplication();
+            host.ShowSettings();
+            return;
+        }
         manualStartupPresentation ??= new(Services.GetRequiredService<StartupPresentationConfigurationService>(),
             host, (expanded, admitted) => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
                 .ShowStartupWorkspace(expanded, admitted));

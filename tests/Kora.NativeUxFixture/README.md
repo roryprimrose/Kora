@@ -239,7 +239,7 @@ The extended rows cover:
 | W01 | Create/rename a metadata-only session, preserving its exact ID/generation and advancing its metadata revision |
 | W02 | Alternating exact-ID bounded history reads, metadata-only ordered records, unchanged repeated snapshots and passive field focus |
 | W03 | Three guide/detail lifetime cycles, read-only source bytes matching the immutable digest, retained owner and refused closed-generation rendering |
-| W05 | Native retained/missing explicit trace segments and session-confined removal of cross-session navigation authority |
+| W05 | Prepare the seeded trace with the ordinary typed command, explicitly Search in Activity history and expand View raw data. Verify the retained and missing links on the operation row, then follow its Supporting diagnostics link and verify that the same operation has no cross-session navigation target. |
 | W06 | Revoke the native window referencing a changed session generation, then explicitly reopen and read the same immutable subject |
 | W07 | Resize/move only an owned Settings HWND across enumerated work areas; actual native DPI/bounds, exact selector focus and original placement restoration |
 | W08 | Exact pending queue inspection/removal and retained receipt, passive focused work without dispatch, deliberate two-session local-version dispatch and exact terminal observations |

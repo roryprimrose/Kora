@@ -7,173 +7,112 @@
     x:DataType="local:EvidenceViewModel"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}">
-  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-  <Grid x:Name="EvidenceLayoutRoot" Margin="24" MinWidth="780" MinHeight="620"
-        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="12">
-    <StackPanel Spacing="6">
-      <TextBlock Text="Diagnostics: records Kora has saved on this device" FontSize="20" FontWeight="SemiBold" />
-      <TextBlock Text="{Binding IssueScopeDescription}" TextWrapping="Wrap" />
-      <Button x:Name="IssueScope" Content="{Binding IssueSwitchLabel}" IsVisible="{Binding HasIssueChoice}"
-              IsEnabled="{Binding CanSwitchIssue}" AutomationProperties.Name="{Binding IssueSwitchLabel}" />
+  <UserControl.Styles>
+    <Style Selector="TabControl#HistoryTabs TabItem">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="TabControl#HistoryTabs TabItem:selected TextBlock.tab-title">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+  <StackPanel x:Name="EvidenceLayoutRoot" Margin="16" Spacing="8">
+    <TextBlock Text="Activity history" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding IssueScopeDescription}" TextWrapping="Wrap" IsVisible="{Binding IssueScopeDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Button x:Name="IssueScope" Content="{Binding IssueSwitchLabel}" IsVisible="{Binding HasIssueChoice}"
+            IsEnabled="{Binding CanSwitchIssue}" AutomationProperties.Name="{Binding IssueSwitchLabel}" />
+    <StackPanel IsVisible="{Binding IsLinked}" Spacing="6">
+      <Button x:Name="Back" Content="Back to results" IsEnabled="{Binding CanQuery}" />
+      <controls:NamedTextBlock Text="{Binding Relationship}" FontWeight="SemiBold" TextWrapping="Wrap"
+                               AutomationProperties.Name="Current view and starting record" />
     </StackPanel>
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10">
-      <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding Source}" MinWidth="130"
-                AutomationProperties.Name="Evidence source" />
-      <TextBox Text="{Binding SafeText}" PlaceholderText="Search text (up to 256 characters)" Width="330"
-               ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-               AutomationProperties.Name="Safe evidence text filter" />
-      <Button x:Name="Search" Content="Search" IsEnabled="{Binding CanQuery}"
-              AutomationProperties.Name="Search a fresh bounded evidence snapshot" />
-      <Button x:Name="Next" Content="Next page" IsEnabled="{Binding CanNext}" />
-      <Button x:Name="Trace" Content="View related records" IsEnabled="{Binding CanReadTrace}" />
-      <Button x:Name="ExportPage" Content="Export this page..." IsEnabled="{Binding CanExportPage}"
-              AutomationProperties.Name="Separately review one new-file evidence page export" />
-    </StackPanel>
-    <Grid Grid.Row="2" ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
-      <TextBox Text="{Binding SessionFilter}" PlaceholderText="Session ID"
-               ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-               AutomationProperties.Name="Session correlation filter" />
-      <TextBox Grid.Column="1" Text="{Binding TaskFilter}" PlaceholderText="Task ID"
-               ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-               AutomationProperties.Name="Task correlation filter" />
-      <TextBox x:Name="TraceId" Grid.Column="2" Text="{Binding TraceFilter}" PlaceholderText="Trace ID"
-               ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-               AutomationProperties.Name="Trace correlation filter" />
-      <TextBox x:Name="SpanId" Grid.Column="3" Text="{Binding SpanFilter}" PlaceholderText="Span ID (16 lowercase hex characters)"
-               ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-               AutomationProperties.Name="Exact W3C Span ID correlation filter; empty means Any"
-               ToolTip.Tip="Leave empty to match anything, or enter exactly 16 lowercase hex characters (not all zeros)." />
-    </Grid>
-    <Expander Grid.Row="3" Header="Advanced filters (optional)" IsExpanded="False"
-              AutomationProperties.Name="Optional advanced evidence filters">
-      <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                    AutomationProperties.Name="Scrollable advanced evidence filters">
-      <StackPanel Spacing="8">
-        <WrapPanel>
-          <TextBox x:Name="TraceSource" Text="{Binding TraceSourceFilter}" PlaceholderText="Trace source (optional)"
-                   Width="360" Margin="0,0,10,8" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-                   AutomationProperties.Name="Exact trace source; empty means Any" />
-          <ComboBox x:Name="TraceVersionAvailability" ItemsSource="{Binding TraceVersionAvailabilities}" SelectedItem="{Binding TraceVersionAvailability, Mode=TwoWay}"
-                    MinWidth="150" Margin="0,0,10,8" AutomationProperties.Name="Trace source version: Any, Absent, Present or Exact" />
-          <TextBox x:Name="TraceSourceVersion" Text="{Binding TraceSourceVersionFilter}" PlaceholderText="Source version (only for Exact)"
-                   Width="360" Margin="0,0,10,8" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-                   AutomationProperties.Name="Exact trace source version; required only with Exact; otherwise empty" />
-          <TextBox x:Name="ActivityName" Text="{Binding ActivityNameFilter}" PlaceholderText="Operation name (optional)"
-                   Width="360" Margin="0,0,10,8" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-                   AutomationProperties.Name="Exact activity operation name; empty means Any" />
-          <ComboBox x:Name="ActivityKind" ItemsSource="{Binding ActivityKindChoices}" SelectedItem="{Binding ActivityKind, Mode=TwoWay}"
-                    MinWidth="150" Margin="0,0,10,8" AutomationProperties.Name="Exact ActivityKind; Any includes missing traces">
-            <ComboBox.ItemTemplate>
-              <DataTemplate><TextBlock x:DataType="local:EvidenceViewModel+ActivityKindChoice" Text="{Binding Label}" /></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <ComboBox x:Name="TraceFlags" ItemsSource="{Binding TraceFlagsChoices}" SelectedItem="{Binding TraceFlags, Mode=TwoWay}"
-                    MinWidth="150" Margin="0,0,10,8" AutomationProperties.Name="Exact trace flags: Any, None or Recorded">
-            <ComboBox.ItemTemplate>
-              <DataTemplate><TextBlock x:DataType="local:EvidenceViewModel+TraceFlagsChoice" Text="{Binding Label}" /></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-        </WrapPanel>
-        <TextBlock TextWrapping="Wrap"
-                   Text="These filters match saved details exactly, including capitals. They help you find related records but don't identify a person or show that anything was allowed. For source version, Absent finds traces without a version, Present finds traces with one, and Exact matches the text you enter. All filters apply together. Changing a filter clears the results; search again to update them." />
-        <WrapPanel>
-          <TextBox x:Name="ParentSpanId" Text="{Binding ParentSpanFilter}" PlaceholderText="Parent span ID (16 lowercase hex characters)"
-                   Width="360" Margin="0,0,10,8" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-                   AutomationProperties.Name="Exact W3C Parent Span ID correlation filter; empty means Any"
-                   ToolTip.Tip="Leave empty to match anything, or enter exactly 16 lowercase hex characters (not all zeros)." />
-          <StackPanel Margin="0,0,10,8">
-            <TextBlock Text="Trace position" />
-            <ComboBox x:Name="TraceParentKind" ItemsSource="{Binding TraceParentKindChoices}" SelectedItem="{Binding ParentKind, Mode=TwoWay}"
-                      MinWidth="150" AutomationProperties.Name="Observed trace parent: Any, Root or Child"
-                      ToolTip.Tip="Root: records with no parent. Child: records with a parent. Any: all records, including ones Kora can't place.">
-              <ComboBox.ItemTemplate>
-                <DataTemplate><TextBlock x:DataType="local:EvidenceViewModel+TraceParentKindChoice" Text="{Binding Label}" /></DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
+    <StackPanel x:Name="SearchArea" IsVisible="{Binding ShowSearch}" Spacing="8">
+    <TabControl x:Name="HistoryTabs" Padding="0" AutomationProperties.Name="Activity history">
+      <TabItem x:Name="AuditTab" AutomationProperties.Name="Audit" AutomationProperties.HelpText="Requests, decisions and recorded outcomes.">
+        <TabItem.Header>
+          <StackPanel x:Name="AuditHeader" Spacing="4" Margin="0,4,0,10">
+            <TextBlock Classes="tab-title" Text="Audit" />
+            <TextBlock x:Name="AuditDescription" Text="Requests, decisions and recorded outcomes." TextWrapping="Wrap" />
           </StackPanel>
-          <ComboBox x:Name="OperationOutcome" ItemsSource="{Binding OutcomeChoices}" SelectedItem="{Binding Outcome, Mode=TwoWay}"
-                    MinWidth="150" Margin="0,0,10,8" AutomationProperties.Name="Exact host operation outcome; Any includes null outcomes">
-            <ComboBox.ItemTemplate>
-              <DataTemplate><TextBlock x:DataType="local:EvidenceViewModel+OutcomeChoice" Text="{Binding Label}" /></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <ComboBox x:Name="ContentAvailability" ItemsSource="{Binding ContentAvailabilities}" SelectedItem="{Binding ContentAvailability, Mode=TwoWay}"
-                    MinWidth="150" Margin="0,0,10,8" AutomationProperties.Name="Evidence content availability: Any, Present or Omitted" />
-        </WrapPanel>
-        <TextBlock TextWrapping="Wrap"
-                   Text="These filters also match saved details exactly. They don't prove a complete trace, a cause, an identity or a permission. Content availability shows whether a record's content was kept (Present) or left out (Omitted). All filters apply together, and changing one clears the results." />
-        <WrapPanel>
-          <TextBox Text="{Binding RequestFilter}" PlaceholderText="Request ID" Width="300" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact request ID filter" />
-          <TextBox Text="{Binding InvocationFilter}" PlaceholderText="Invocation ID" Width="300" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact invocation ID filter" />
-          <TextBox Text="{Binding ApprovalFilter}" PlaceholderText="Approval ID" Width="300" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact approval ID filter" />
-          <TextBox Text="{Binding CorrelationFilter}" PlaceholderText="Audit correlation ID" Width="300" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact audit correlation ID filter" />
-        </WrapPanel>
-        <WrapPanel>
-          <TextBox Text="{Binding EventIdFilter}" PlaceholderText="Event ID (whole number)" Width="300" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact event ID filter" />
-          <TextBox Text="{Binding CategoryFilter}" PlaceholderText="Category (exact)" Width="300" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact category filter" />
-          <TextBox Text="{Binding ActionIdFilter}" PlaceholderText="Audit action ID (exact)" Width="300" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact audit action ID filter" />
-        </WrapPanel>
-        <WrapPanel>
-          <TextBox x:Name="EventName" Text="{Binding EventNameFilter}" PlaceholderText="Event name (optional)" Width="360" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact diagnostic event name; empty means Any" />
-          <TextBox x:Name="ExceptionType" Text="{Binding ExceptionTypeFilter}" PlaceholderText="Exception type (optional)" Width="360" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Exact diagnostic exception type; empty means Any" />
-          <TextBox x:Name="FromAuditSequence" Text="{Binding FromAuditSequenceFilter}" PlaceholderText="Audit sequence from" Width="360" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Inclusive positive audit sequence start; empty means Any" />
-          <TextBox x:Name="UntilAuditSequence" Text="{Binding UntilAuditSequenceFilter}" PlaceholderText="Audit sequence to" Width="360" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Inclusive positive audit sequence end; empty means Any" />
-        </WrapPanel>
-        <TextBlock TextWrapping="Wrap"
-                   Text="Event name and exception type match exactly, including capitals; they don't search messages or stack traces. Audit sequence ranges use whole numbers and include both ends. A sequence number only shows the order records were saved. Leave a field empty to match anything." />
-        <WrapPanel>
-          <TextBox Text="{Binding FromFilter}" PlaceholderText="From, for example 2026-10-10T00:00:00Z" Width="380" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Inclusive evidence time range start" />
-          <TextBox Text="{Binding UntilFilter}" PlaceholderText="To, for example 2026-10-10T23:59:59Z" Width="380" Margin="0,0,10,8"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Inclusive evidence time range end" />
-        </WrapPanel>
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <StackPanel>
-            <TextBlock Text="Due for deletion on or after (UTC)" />
-            <TextBox x:Name="FromDueUtc" Text="{Binding FromDueFilter}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00" Width="380"
-                     ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-                     AutomationProperties.Name="Inclusive retained due UTC start; empty means Any" />
+        </TabItem.Header>
+      </TabItem>
+      <TabItem x:Name="LogsTab" AutomationProperties.Name="Logs" AutomationProperties.HelpText="App events, warnings and errors.">
+        <TabItem.Header>
+          <StackPanel x:Name="LogHeader" Spacing="4" Margin="0,4,0,10">
+            <TextBlock Classes="tab-title" Text="Logs" />
+            <TextBlock x:Name="LogDescription" Text="App events, warnings and errors." TextWrapping="Wrap" />
           </StackPanel>
-          <StackPanel>
-            <TextBlock Text="Due for deletion on or before (UTC)" />
-            <TextBox x:Name="UntilDueUtc" Text="{Binding UntilDueFilter}" PlaceholderText="Optional. Example: 2026-01-31T09:00:00.0000000+00:00" Width="380"
-                     ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-                     AutomationProperties.Name="Inclusive retained due UTC end; empty means Any" />
-          </StackPanel>
+        </TabItem.Header>
+      </TabItem>
+    </TabControl>
+    <controls:NamedTextBlock x:Name="Scope" Text="{Binding SearchScope}" IsVisible="{Binding HasSearchScope}"
+                             AutomationProperties.Name="Search scope" TextWrapping="Wrap" />
+    <Grid x:Name="SearchRow" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
+      <WrapPanel x:Name="SearchFilters">
+        <StackPanel Spacing="4" Margin="0,0,10,6">
+          <TextBlock Text="When" />
+          <ComboBox x:Name="TimePeriod" ItemsSource="{Binding Periods}" SelectedItem="{Binding Period, Mode=TwoWay}"
+                    MinWidth="144" AutomationProperties.Name="When, local time" />
         </StackPanel>
-        <TextBlock TextWrapping="Wrap"
-                   Text="Finds records by when they're due to be deleted. Leave empty to match anything, or use UTC times like the example. Records without a due date never match a range, and DailyLog records don't have one. A due date doesn't mean the record has been deleted." />
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding Severity}" PlaceholderText="Any severity"
-                    MinWidth="180" AutomationProperties.Name="Optional exact diagnostic severity filter" />
-          <ComboBox ItemsSource="{Binding AuditOutcomes}" SelectedItem="{Binding AuditOutcome}" PlaceholderText="Any audit outcome"
-                    MinWidth="210" AutomationProperties.Name="Optional exact typed audit outcome filter" />
-          <Button x:Name="ClearAdvanced" Content="Clear advanced filters"
-                  AutomationProperties.Name="Unset all advanced evidence filters without reading" />
+        <StackPanel Spacing="4" Margin="0,0,10,6" IsVisible="{Binding IsLogs}">
+          <TextBlock Text="Minimum level" />
+          <ComboBox x:Name="Level" ItemsSource="{Binding Severities}" SelectedItem="{Binding Severity}" PlaceholderText="Any level"
+                    MinWidth="140" AutomationProperties.Name="Minimum level" />
         </StackPanel>
-        <TextBlock TextWrapping="Wrap"
-                   Text="Leave a field empty to match anything. Clear advanced filters resets these choices but keeps Trace ID and Span ID. Some filters work only with certain sources: event ID and severity need All, Log, Audit, DailyLog or CombinedLog; action ID and audit outcome need All, Audit or AuthorityAudit. CombinedLog doesn't support action ID. Times include both ends and can end in Z or an offset. Changing any filter clears the results; search again." />
+        <StackPanel Spacing="4" Margin="0,0,10,6" IsVisible="{Binding IsAudit}">
+          <TextBlock Text="Result" />
+          <ComboBox x:Name="AuditResult" ItemsSource="{Binding AuditOutcomes}" SelectedItem="{Binding AuditOutcome}" PlaceholderText="Any result"
+                    MinWidth="150" AutomationProperties.Name="Recorded audit result" />
+        </StackPanel>
+      </WrapPanel>
+      <StackPanel x:Name="SearchInput" Grid.Column="1" Spacing="4" Margin="0,0,0,6">
+        <TextBlock Text="{Binding SearchLabel}" TextWrapping="Wrap" />
+        <TextBox x:Name="SearchText" Text="{Binding SafeText}" PlaceholderText="{Binding SearchHint}" HorizontalAlignment="Stretch"
+                 ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="{Binding SearchLabel}">
+          <TextBox.InnerRightContent>
+            <Button x:Name="ResetFilters" Classes="compact-action" Content="&#xD7;" FontSize="18" Padding="0"
+                    ToolTip.Tip="Clear search text and all filters" AutomationProperties.Name="Clear search text and all filters" />
+          </TextBox.InnerRightContent>
+        </TextBox>
       </StackPanel>
-      </ScrollViewer>
-    </Expander>
-    <controls:NamedTextBlock Grid.Row="4" Text="{Binding Status}" TextWrapping="Wrap"
-               AutomationProperties.Name="Evidence status and storage limitations" />
-    <StackPanel Grid.Row="5" Spacing="6">
-      <TextBlock TextWrapping="Wrap"
-                 Text="Find searches only this page, matching capitals and spaces exactly. Press Ctrl+F to type, Enter for the first match, and F3 or Shift+F3 for the next or previous match. You can't paste into Find." />
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <TextBox x:Name="LiteralQuery" Text="{Binding FindQuery}" Width="380" AcceptsReturn="False"
+      <StackPanel x:Name="SearchActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="8" Margin="10,0,0,6">
+        <Button x:Name="Search" Content="Search" IsEnabled="{Binding CanQuery}" AutomationProperties.Name="Search saved activity" />
+      </StackPanel>
+    </Grid>
+    </StackPanel>
+    <Grid ColumnDefinitions="Auto,*">
+      <ProgressBar x:Name="SearchProgress" Width="72" Height="4" Margin="0,0,10,0" VerticalAlignment="Center"
+                   IsVisible="False" AutomationProperties.Name="Activity search in progress" />
+      <controls:NamedTextBlock x:Name="SearchStatus" Grid.Column="1" Text="{Binding ActivityStatus}" TextWrapping="Wrap"
+                               AutomationProperties.Name="Search results" AutomationProperties.LiveSetting="Polite" />
+    </Grid>
+    <Button x:Name="Next" Content="Next page" IsVisible="{Binding CanNext}" IsEnabled="{Binding CanNext}" />
+    <controls:ScrollableListBox x:Name="Records" ItemsSource="{Binding Records}" MaxHeight="240"
+          IsVisible="{Binding HasPage}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Activity records in saved order" />
+    <StackPanel Spacing="6" IsVisible="{Binding HasPage}">
+      <TextBlock Text="Selected event" IsVisible="{Binding HasSelection}" FontWeight="SemiBold" />
+      <controls:NamedTextBlock x:Name="Details" Text="{Binding SelectionDetails}" TextWrapping="Wrap"
+                               AutomationProperties.Name="Selected activity" />
+    </StackPanel>
+    <StackPanel x:Name="EvidenceRecordBody" Spacing="8">
+      <Expander x:Name="AskEvidence" Header="Ask about this page" IsVisible="{Binding ShowPageQuestion}"
+                AutomationProperties.Name="Review one exact diagnostic page and separately confirm a local answer">
+        <ScrollViewer MaxHeight="420">
+          <StackPanel x:Name="EvidenceAnswerPanel" Spacing="8" />
+        </ScrollViewer>
+      </Expander>
+    </StackPanel>
+    <Expander x:Name="RawData" Header="View raw data" IsVisible="{Binding HasRawData}"
+              IsExpanded="{Binding RawDataOpen, Mode=TwoWay}" AutomationProperties.Name="View raw data for this page">
+      <StackPanel Spacing="6">
+      <TextBlock Text="This page only. Read-only; copying and export are unavailable." TextWrapping="Wrap" />
+      <StackPanel Spacing="6" IsVisible="{Binding CanFind}">
+      <TextBlock TextWrapping="Wrap" Text="Find matches exact text on this page, including capitals and spaces. Use F3 or Shift+F3 to move between matches." />
+      <WrapPanel>
+        <TextBox x:Name="LiteralQuery" Text="{Binding FindQuery}" Width="260" AcceptsReturn="False"
                  IsEnabled="{Binding CanFind}"
                  PlaceholderText="{Binding FindQueryHint}"
                  ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
@@ -186,7 +125,7 @@
                 AutomationProperties.Name="Find previous literal in this Evidence page; no wrap" />
         <Button x:Name="ClearLiteral" Content="Clear Find"
                 AutomationProperties.Name="Clear volatile Evidence Find query and match without reading" />
-      </StackPanel>
+      </WrapPanel>
       <controls:NamedTextBlock x:Name="FindOutcome" Text="{Binding FindStatus}" TextWrapping="Wrap"
                               AutomationProperties.Name="Evidence literal Find outcome and exact UTF-16 location" />
       <ScrollViewer MaxHeight="80" IsVisible="{Binding HasFindSelection}">
@@ -194,55 +133,13 @@
                                 IsVisible="{Binding HasFindSelection}" FontFamily="Consolas" TextWrapping="Wrap"
                                 AutomationProperties.Name="Exact inert Evidence literal selection in current serialized page" />
       </ScrollViewer>
-    </StackPanel>
-    <Grid Grid.Row="6" ColumnDefinitions="320,*" ColumnSpacing="14">
-      <Grid RowDefinitions="*,Auto,*">
-        <controls:ScrollableListBox x:Name="Records" ItemsSource="{Binding Records}" AutomationProperties.Name="Cited evidence records">
-          <ListBox.ItemTemplate>
-            <DataTemplate><TextBlock Text="{Binding Reference.Citation}" TextWrapping="Wrap" /></DataTemplate>
-          </ListBox.ItemTemplate>
-        </controls:ScrollableListBox>
-        <TextBlock Grid.Row="1" Text="Related records (select one, then choose Open selected record)" Margin="0,12" TextWrapping="Wrap" />
-        <controls:ScrollableListBox x:Name="Segments" Grid.Row="2" ItemsSource="{Binding Segments}"
-                 AutomationProperties.Name="Trace parent and link segment availability">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <StackPanel>
-                <TextBlock Text="{Binding TraceId}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding SpanId}" />
-                <TextBlock Text="{Binding Status}" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </controls:ScrollableListBox>
-      </Grid>
-      <Grid x:Name="EvidenceRecordBody" Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="10">
-        <controls:NamedTextBlock Text="{Binding RequestSummary}" TextWrapping="Wrap"
-                                AutomationProperties.Name="Exact request outcome and evidence availability" />
-      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-        <controls:NamedTextBlock x:Name="EvidenceBody" Text="{Binding ResultText}" TextWrapping="Wrap" FontFamily="Consolas"
+      </StackPanel>
+      <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled">
+        <controls:NamedTextBlock x:Name="EvidenceBody" Text="{Binding RawPageText}" TextWrapping="Wrap" FontFamily="Consolas"
                    AutomationProperties.Name="Bounded structured evidence result, read only, no copy or export" />
       </ScrollViewer>
-      <Expander x:Name="AskEvidence" Grid.Row="2" Header="Ask about this record" IsVisible="{Binding HasEvidenceAnswers}"
-                AutomationProperties.Name="Review one exact diagnostic page and separately confirm a local answer">
-        <ScrollViewer MaxHeight="420">
-          <StackPanel x:Name="EvidenceAnswerPanel" Spacing="8" />
-        </ScrollViewer>
-      </Expander>
-      </Grid>
-    </Grid>
-    <WrapPanel Grid.Row="7">
-      <Button x:Name="OpenSegment" Content="Open selected record" IsEnabled="{Binding CanQuery}" />
-      <Button x:Name="ReadRequest" Content="Read request outcomes" IsEnabled="{Binding CanReadRequest}"
-              AutomationProperties.Name="Read exact selected host request audit outcomes" />
-      <Button x:Name="ReadActivity" Content="Show related diagnostics" IsEnabled="{Binding CanReadActivity}"
-              AutomationProperties.Name="Inspect exact selected activity and causal links; diagnostics are not authority" />
-      <Button x:Name="ReportException" Content="Report selected exception" IsEnabled="{Binding CanReportException}"
-              AutomationProperties.Name="Review a normalised exception report; no automatic upload or GitHub post"
-              ToolTip.Tip="Requires a retained managed stack. Old events, missing stacks and oversized signatures cannot be reported from this view." />
-      <Button x:Name="CloseView" Content="Close" />
-      <TextBlock x:Name="EvidenceRestrictions" Text="Records stay on this device. Before an exception is reported, you review exactly what will be shared." VerticalAlignment="Center" />
-    </WrapPanel>
-  </Grid>
+      </StackPanel>
+    </Expander>
+  </StackPanel>
   </ScrollViewer>
 </UserControl>

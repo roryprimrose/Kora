@@ -55,12 +55,11 @@ public sealed class EvidenceIssueNavigationTests
             {
                 shown!.IsNativePresented.Should().BeTrue();
                 var model = (EvidenceViewModel)shown.DataContext!;
-                model.Status.Should().StartWith("Choose a source and Search");
-                var initial = model.Status;
+                model.ActivityStatus.Should().StartWith("Choose Search to read saved records");
                 owner.Hide();
                 HostRequestRunner.Run(RequestOrigin.LocalUi, diagnostics.Open);
                 shown.IsNativePresented.Should().BeTrue();
-                model.Status.Should().NotBe(initial);
+                model.ActivityStatus.Should().StartWith("Choose Search to read saved records");
                 model.Records.Should().BeEmpty();
                 reader.Queries.Should().BeEmpty();
             }
@@ -347,7 +346,7 @@ public sealed class EvidenceIssueNavigationTests
                     [ResponseAction.Diagnostics(context, offerRecovery: true)], () => context.IsCurrent);
                 await ClickResponseLinkAsync(owner, native.Main);
                 reader.Queries.Should().BeEmpty();
-                native.Main.ResponseTitle.Should().Be("Diagnostics");
+                native.Main.ResponseTitle.Should().Be("Activity history");
                 native.Main.ResponseActions.Should().ContainSingle().Which.DiagnosticIssue.Should().BeSameAs(context);
                 present = recover;
                 await ClickResponseLinkAsync(owner, native.Main);

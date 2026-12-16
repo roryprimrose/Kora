@@ -316,7 +316,12 @@ no store, repairs no permissions, recovers no hot journal and changes no schema.
 Up to 50 records and 64 KiB of the actual serialized page include citations,
 cursor, source availability and disclosure. Selective text/property searches
 scan at most 4,096 candidates per page, with explicit continuation/scan-limit
-status and the existing five-second SQLite progress deadline.
+status and the existing five-second SQLite progress deadline. Segmented reads
+validate and pin every required segment and snapshot ceiling before arming the
+scan budgets together. Waiting for another segment's independent validation
+doesn't consume scan time. The merge, including linked lookups, never renews
+those budgets. Direct SQLite read failures record the phase and numeric primary
+and extended result codes, not exception text, paths or record values.
 Expired-but-present backlog and missing-or-removed segments are distinct.
 Bounded ordinary diagnostic pruning is implemented below; a complete retained
 graph/history is not claimed. Session/conversation

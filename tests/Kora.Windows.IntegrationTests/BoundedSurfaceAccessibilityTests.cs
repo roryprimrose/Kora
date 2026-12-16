@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -123,9 +124,9 @@ public sealed class BoundedSurfaceAccessibilityTests
     }
 
     [Theory]
-    [InlineData("5", "Response timeout in seconds")]
-    [InlineData("10", "Presence timeout in seconds")]
-    public async Task Timeout_labels_resolve_on_spinner_editor_and_step_buttons(string value, string label)
+    [InlineData(5, "Response timeout in seconds")]
+    [InlineData(10, "Presence timeout in seconds")]
+    public async Task Timeout_labels_resolve_on_keyboard_operable_sliders(int value, string label)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -136,16 +137,30 @@ public sealed class BoundedSurfaceAccessibilityTests
             try
             {
                 window.Show();
+                Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var spinner = window.GetVisualDescendants().OfType<NumericUpDown>()
-                    .Single(control => string.Equals(control.Text, value, StringComparison.Ordinal));
-                ControlAutomationPeer.CreatePeerForElement(spinner)!.GetName().Should().Be(label);
-                var editor = spinner.GetVisualDescendants().OfType<TextBox>().Single();
-                ControlAutomationPeer.CreatePeerForElement(editor)!.GetName().Should().Be(label);
-                var buttons = spinner.GetVisualDescendants().OfType<Button>().ToArray();
-                buttons.Should().HaveCount(2);
-                buttons.Select(button => ControlAutomationPeer.CreatePeerForElement(button)!.GetName())
-                    .Should().BeEquivalentTo($"Increase {label}", $"Decrease {label}");
+                var field = window.GetVisualDescendants().OfType<SettingsSlider>()
+                    .Single(control => control.Value == value);
+                ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Be(label);
+                var slider = field.FindControl<Slider>("SliderInput")!;
+                var peer = ControlAutomationPeer.CreatePeerForElement(slider)!;
+                peer.GetName().Should().Be(label);
+                slider.Value.Should().Be(value);
+                slider.Focus().Should().BeTrue();
+                window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+                window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+                await fixture.Main.AppearanceUpdate;
+                Dispatcher.UIThread.RunJobs();
+                slider.Value.Should().Be(value + 1);
+                field.Value.Should().Be(value + 1);
+                peer.GetName().Should().Be(label);
+                window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+                window.KeyRelease(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+                await fixture.Main.AppearanceUpdate;
+                Dispatcher.UIThread.RunJobs();
+                slider.Value.Should().Be(value);
+                field.Value.Should().Be(value);
+                peer.GetName().Should().Be(label);
             }
             finally { window.Close(); }
         });
@@ -307,7 +322,7 @@ public sealed class BoundedSurfaceAccessibilityTests
 
     private sealed class RejectingClipboard : IDetailClipboard
     {
-        public Task WriteAsync(IDetailView owner, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView owner, string source, string? htmlFragment, string? markdownSource) =>
             throw new InvalidOperationException("Clipboard operations are not authorized by this accessibility test.");
     }
 

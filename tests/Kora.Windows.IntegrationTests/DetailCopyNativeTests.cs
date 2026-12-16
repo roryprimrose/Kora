@@ -72,6 +72,12 @@ public sealed class DetailCopyNativeTests
                         : operation is "selection" ? "selected" : text);
                     if (operation is "source") { transfer.Formats.Should().Equal(DataFormat.Text); }
                     else { transfer.Formats.Should().Contain(NativeDetailClipboard.HtmlFormat); }
+                    if (operation is "all")
+                    {
+                        Encoding.UTF8.GetString(transfer.TryGetValue(NativeDetailClipboard.MarkdownFormat)!)
+                            .Should().Be(documents.GetStartPage().Markdown);
+                    }
+                    else { transfer.Formats.Should().NotContain(NativeDetailClipboard.MarkdownFormat); }
                 }
                 await SendCopyVoice(native, "copy details selection", "Details copy readback completed.");
                 reader.SelectionEnd++;
@@ -165,6 +171,9 @@ public sealed class DetailCopyNativeTests
                 clipboard.Writes.Should().Be(1);
                 var renderedTransfer = clipboard.Current.Should().BeOfType<DataTransfer>().Subject;
                 renderedTransfer.TryGetText().Should().Be(semantic);
+                renderedTransfer.Formats.Should().BeEquivalentTo<DataFormat>([DataFormat.Text, NativeDetailClipboard.HtmlFormat,
+                    NativeDetailClipboard.MarkdownFormat]);
+                Encoding.UTF8.GetString(renderedTransfer.TryGetValue(NativeDetailClipboard.MarkdownFormat)!).Should().Be(page.Markdown);
                 var html = Encoding.UTF8.GetString(renderedTransfer.TryGetValue(NativeDetailClipboard.HtmlFormat)!);
                 html.Should().Contain("<h1>Getting started</h1>").And.Contain("<ol start=\"1\">")
                     .And.Contain("or launch Kora.").And.NotContain("href=").And.NotContain("SHA-256:");
@@ -235,6 +244,7 @@ public sealed class DetailCopyNativeTests
                 clipboard.Writes.Should().Be(1);
                 var transfer = clipboard.Current.Should().BeOfType<DataTransfer>().Subject;
                 transfer.TryGetText().Should().Be(selected);
+                transfer.Formats.Should().NotContain(NativeDetailClipboard.MarkdownFormat);
                 var html = Encoding.UTF8.GetString(transfer.TryGetValue(NativeDetailClipboard.HtmlFormat)!);
                 html.Should().Contain("<strong>" + System.Net.WebUtility.HtmlEncode("é 😀 selected") + "</strong>")
                     .And.Contain("<blockquote><p>&gt; quoted <code>code</code></p></blockquote>")
@@ -276,7 +286,7 @@ public sealed class DetailCopyNativeTests
         internal bool Fail { get; set; }
         internal DataTransfer? Current { get; private set; }
 
-        public Task WriteAsync(IDetailView view, string source, string? htmlFragment) =>
+        public Task WriteAsync(IDetailView view, string source, string? htmlFragment, string? markdownSource) =>
             NativeDetailClipboard.WriteDataAsync(transfer =>
             {
                 Writes++;
@@ -284,7 +294,7 @@ public sealed class DetailCopyNativeTests
                 ((IAsyncDataTransfer?)Current)?.Dispose();
                 Current = (DataTransfer)transfer;
                 return Task.CompletedTask;
-            }, source, htmlFragment);
+            }, source, htmlFragment, markdownSource);
 
         public void Dispose() => ((IAsyncDataTransfer?)Current)?.Dispose();
     }

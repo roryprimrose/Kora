@@ -40,4 +40,10 @@ public enum WorkspaceSurfaceTarget
     ReviewContents,
     /// <summary>Inspect the context submitted for the latest genuine answer on the selected conversation page.</summary>
     AnswerContext,
+    /// <summary>Open Activity history without reading records.</summary>
+    ActivityHistory,
+    /// <summary>Read today's committed denials across the application.</summary>
+    TodaysDeniedActions,
+    /// <summary>Read the last hour of ordinary logs for the selected conversation.</summary>
+    RecentDiagnostics,
 }

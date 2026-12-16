@@ -15,7 +15,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
 {
     private Func<string, bool>? isChatCommand;
     private Func<string, Task<ChatCommandResult>>? runChatCommand;
-    private Func<string, Func<bool>, Task<ChatCommandResult>>? runAdmittedChatCommand;
+    private Func<string, Func<bool>, bool, Func<Task<ChatCommandResult>>>? captureChatCommand;
     private Func<string, IReadOnlyList<ArtifactCommandOption>>? findChatCommandOptions;
     private ImmutableArray<KoraConversationEntry> koraEntries = [];
     private HostId<SessionIdentity>? koraEntriesSession;
@@ -24,11 +24,11 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
 
     internal void BindChatCommands(Func<string, bool> detect, Func<string, Task<ChatCommandResult>> run,
         Func<string, IReadOnlyList<ArtifactCommandOption>>? options = null, MainViewModel? feedbackModel = null,
-        Func<string, Func<bool>, Task<ChatCommandResult>>? runAdmitted = null)
+        Func<string, Func<bool>, bool, Func<Task<ChatCommandResult>>>? capture = null)
     {
         isChatCommand = detect;
         runChatCommand = run;
-        runAdmittedChatCommand = runAdmitted;
+        captureChatCommand = capture;
         findChatCommandOptions = options;
         SettingsFeedbackModel = feedbackModel;
         OnPropertyChanged(nameof(SettingsFeedbackModel));
@@ -107,7 +107,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         NotifyKoraEntries();
     }
 
-    private async Task SubmitChatCommandAsync(PromptSubmissionMode mode)
+    private async Task SubmitChatCommandAsync(PromptSubmissionMode mode, bool dictated)
     {
         if (!CanSubmitConversation || runChatCommand is not { } run) { return; }
         var target = RequireSelected();
@@ -120,6 +120,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
             && target.Authority.IsActive && composerBufferRevision == buffer
             && string.Equals(composerBody, body, StringComparison.Ordinal) && !conversationSourceHeld;
         var message = false;
+        var command = captureChatCommand?.Invoke(body, SourceCurrent, dictated);
         conversationBusy = true;
         Notify();
         try
@@ -129,7 +130,7 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
                 RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request))
             { admission = await service.AdmitKoraEntryAsync(target, body, lifetime.Token); }
             if (!SourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
-            var result = await (runAdmittedChatCommand?.Invoke(body, SourceCurrent) ?? run(body));
+            var result = await (command?.Invoke() ?? run(body));
             message = !result.IsCommand;
             if (!message)
             {

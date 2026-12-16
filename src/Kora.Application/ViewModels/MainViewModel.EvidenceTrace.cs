@@ -74,9 +74,9 @@ public sealed partial class MainViewModel
                     if (retiredBoundary is not null) { Transcript += " Retired boundary: " + retiredBoundary + "."; }
                     return;
                 }
-                Transcript = "Evidence trace filter prepared in the focused native Evidence viewer. "
-                    + "All other filters and the selected source remain unchanged and AND-composed. "
-                    + "Use Search separately; nothing was read or scanned. Correlation is not authority.";
+                Transcript = "Trace filter prepared in Activity history. "
+                    + "The selected source and other filters still apply. "
+                    + "Choose Search to read matching records. Clear filters with the X in the search box. Nothing was read or scanned.";
             });
         }
         catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException

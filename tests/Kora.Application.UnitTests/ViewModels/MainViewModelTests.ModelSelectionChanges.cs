@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.UnitTests.Configuration;
 using Kora.Core.Auditing;
+using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
 
@@ -9,6 +10,86 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task RequestOnlyReviewRetiresPersistentModelReviewWithoutApplyingItsSettings()
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        await f.RunAsync("use on-device for this session");
+        f.ViewModel.ResponseTitle.Should().Be("Confirm model change");
+        var invoked = false;
+        f.ViewModel.BindRequestOnlyModelCommands((command, _, eligible, _, _) =>
+        {
+            command.Kind.Should().Be(ModelChangeKind.RequestOnly);
+            eligible().Should().BeTrue();
+            invoked = true;
+            return Task.CompletedTask;
+        });
+
+        await f.RunAsync("use exact-model for this request only");
+        invoked.Should().BeTrue();
+        await f.RunAsync("confirm model change");
+
+        f.ViewModel.ResponseTitle.Should().Be("Nothing to confirm.");
+        policy.Snapshot.Revision.Should().Be(0);
+        f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true, false, SecurityAuditInitiator.TypedCommand)]
+    [InlineData(false, true, SecurityAuditInitiator.LocalUser)]
+    [InlineData(true, true, SecurityAuditInitiator.System)]
+    public async Task RequestOnlyModelCommandsNeedOriginalUserForegroundAndNativeOwner(bool foreground, bool bound,
+        SecurityAuditInitiator initiator)
+    {
+        var (f, policy) = await ModelChangeHostAsync();
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        var invoked = false;
+        if (!foreground) { f.ViewModel.PublishForegroundConversationTarget(null); }
+        if (bound)
+        {
+            f.ViewModel.BindRequestOnlyModelCommands((_, _, _, _, _) =>
+            { invoked = true; return Task.CompletedTask; });
+        }
+        await f.ViewModel.ExecuteModelChangeAsync(new(ModelChangeKind.RequestOnly, Name: "exact-model"), initiator,
+            TestContext.Current.CancellationToken);
+        invoked.Should().BeFalse();
+        f.ViewModel.ResponseBody.Should().Contain("Open a conversation").And.Contain("Nothing was sent");
+        policy.Snapshot.Revision.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RequestOnlyCommandsReachNativeOwnerWithOriginalChannelAndFreshEligibility(bool voice)
+    {
+        var (f, policy) = await ModelChangeHostAsync(voice: voice);
+        await using var admission = f.OutputAdmission;
+        await using var _ = policy;
+        var kinds = new List<ModelChangeKind>();
+        Func<bool>? captured = null;
+        f.ViewModel.BindRequestOnlyModelCommands(async (command, origin, eligible, readback, token) =>
+        {
+            origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            eligible().Should().BeTrue();
+            captured = eligible;
+            kinds.Add(command.Kind);
+            if (voice) { await readback!("Exact request-only model review", eligible, token); }
+            else { readback.Should().BeNull(); }
+        });
+        foreach (var phrase in new[] { "use exact-model for this request only", "confirm request model", "cancel request model" })
+        {
+            if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1); }
+            else { await f.RunAsync(phrase); }
+        }
+        kinds.Should().Equal(ModelChangeKind.RequestOnly, ModelChangeKind.RequestConfirm, ModelChangeKind.RequestCancel);
+        policy.Snapshot.Revision.Should().Be(0);
+        f.ViewModel.Dispose();
+        captured!().Should().BeFalse();
+    }
+
     private static async Task<(Fixture View, SessionProviderProfileConfigurationTests.Fixture Policy)> ModelChangeHostAsync(
         bool voice = false, bool appProfiles = false)
     {

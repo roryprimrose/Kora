@@ -40,10 +40,9 @@ public sealed class OrdinaryTurnDeadlineUiTests
                 await f.Main.RefreshOrdinaryDeadlineCommand.ExecuteAsync();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var field = window.FindControl<SettingsNumberField>("OrdinaryDeadlineField")!;
+                var field = window.FindControl<SettingsSlider>("OrdinaryDeadlineField")!;
                 field.IsEffectivelyVisible.Should().BeTrue();
-                var input = field.FindControl<TextBox>("NumberInput")!;
-                input.Text = "1";
+                field.Value = 1;
                 window.UpdateLayout();
                 f.Main.SelectedOrdinaryDeadlineMinutes.Should().Be(1);
                 preferences.Load().Should().BeNull("editing is not saving");

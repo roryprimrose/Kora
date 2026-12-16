@@ -300,11 +300,12 @@ not all zero. It is not a GUID, span ID, traceparent header, URI or link.
 There is no trimming, case folding, punctuation repair or inferred context
 ([exact parser](../src/Kora.Core/Commands/EvidenceTraceCommand.cs)).
 
-This opens/focuses the **same native Evidence window** and prepares only
-**Trace correlation filter**, with exact native value and focus confirmation.
-**All other filters and the selected source remain unchanged and AND-composed**,
-even if they restrict or conflict with the trace. A new window keeps its usual
-defaults. Old rows, Details/selection, Find, actions and next-page cursors retire,
+This opens **Activity history**, focuses the search box and shows **Prepared trace**.
+The trace ID stays out of the search box. The selected source and other filters
+still apply. If Activity history wasn't open, this searches saved diagnostics
+and audit copies, not committed audit decisions. The **X** in the search box removes the
+trace and returns that combined database search to **Logs**.
+Old rows, Details/selection, Find, actions and next-page cursors retire,
 including a pending page; preparation does not search, scan, read or count.
 Click **Search** separately to query the existing bounded retained
 reader. **Next page** remains a separate action over that exact snapshot.
@@ -429,6 +430,7 @@ disclose the session list to a model.
 See [expanded interaction](sessions-window.md#expand-and-collapse-the-interaction-window).
 
 Native composition and original/current private ownership, input, call/privacy epochs and compact source must remain admitted through queued opening; otherwise initiate a fresh command. Protected calls refuse these routes.
+To open the private **Activity history** pane during a protected call, select it in the sidebar or type `open activity history` or `show activity history` in chat. Opening reads no records. This does not enable spoken or dictated commands or searches by command during a call.
 Model navigation is explicitly unavailable: these window-focus actions are not added to bootstrap or the six read-only model descriptors.
 See [native windows](sessions-window.md#workspace-surface-navigation) and the [deterministic evidence](../Design/UI_Workspace_And_Windows.md#workspace-surface-command-evidence).
 
@@ -631,6 +633,32 @@ Say or type these phrases, with the assistant name first when speaking. They ans
 Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This session" is the session in front; a spoken question can also use the last selected session. With no session, Kora asks you to select one and does not answer for the app default.
 
 When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model. If the session in front uses on-device models only, the service and model lists also say that it can't use online services.
+
+## Choose a model for one unsent message
+
+Enter your message in the conversation in front, then say or type:
+
+- `Use Sonnet 5.5 for this request only`
+- `Use Sonnet 5.5 from Claude with high effort and 1M context for this request only`
+- `confirm request model` / `cancel request model`
+
+Use the model and option names shown in the model picker. Supported services are
+on-device, Copilot and Claude. If a name matches several models, name the service
+and use a fuller model name. If the model offers several effort or context
+choices, name both explicitly; Kora does not guess. The command uses the current
+model lists without refreshing them or signing in.
+
+Review the complete unchanged message, destination and model on screen before
+confirming. A spoken request also needs a complete spoken readback of the model,
+destination and options; the message itself stays on screen. Confirm separately
+within one minute, or cancel to keep editing. Changing the message or conversation,
+hiding its window, or losing the original permissions invalidates the review.
+
+Confirmation sends this message once through the ordinary request checks. It
+does not change app defaults or this session's model settings. The next message
+uses the normal settings. On-device-only sessions cannot select an online model.
+This command does not also dictate a new message or execute a combined
+“choose a model and summarize” instruction.
 
 ## Change models by voice or typing
 

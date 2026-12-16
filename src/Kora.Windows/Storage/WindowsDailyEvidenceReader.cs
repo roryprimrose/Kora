@@ -303,7 +303,6 @@ public sealed partial class WindowsDailyEvidenceReader : IEvidenceReader
             || query.SpanId is { } span && !string.Equals(record.Trace?.SpanId, span, StringComparison.Ordinal)
             || query.FromUtc is { } from && record.ObservedUtc < from
             || query.UntilUtc is { } until && record.ObservedUtc > until
-            || query.Severity is { } severity && !string.Equals(record.Level, severity.ToString(), StringComparison.Ordinal)
             || query.EventId is { } eventId && record.EventId != eventId
             || query.Category is { } category && !string.Equals(record.Category, category, StringComparison.Ordinal)
             || query.ActionId is not null || query.AuditOutcome is not null)

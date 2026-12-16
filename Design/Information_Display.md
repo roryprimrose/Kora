@@ -180,11 +180,11 @@ Deterministic [native transaction tests](../tests/Kora.Windows.IntegrationTests/
 
 ## Separately reviewed bounded evidence-page export
 
-The Evidence viewer's **Review page export** completes the already admitted
-`evidence.export` write through an original native gesture, new-file picker,
-complete immutable UTF-8 JSON review and separate single-use confirmation.
-It is not an answer export or diagnostic/model-input permission. See
-[the complete operation](../docs/evidence-answers.md#separately-export-one-evidence-page).
+Activity history does **not** support export. The desktop does not compose a
+page writer, provide a save action or route an evidence picker. The retired
+picker phrase is refused, not offered to fallback routing. This does not change
+separate answer export. The following describes dormant review and writer
+contracts, not a user operation or diagnostic/model-input permission.
 
 The complete original page retains the 50-record/64-KiB bound; only its live
 cursor is omitted from exported bytes. Record/source/gap/DailyReport fields
@@ -532,7 +532,7 @@ trace** command below: that remains no-read and preserves other AND filters.
 
 #### Exact request outcomes and causal diagnostics
 
-An explicitly read conversation also offers **Read this request's audit** for one actual retained message.
+An explicitly read conversation also offers **Show audit record** for one actual retained message.
 The [native operation](../src/Kora/SessionsViewModel.RequestEvidence.cs) freshly resolves that exact retained source, reads only its session/request/task's committed AuthorityAudit evidence and revalidates the original before publication in the existing integrated Details pane.
 Audit lookup snapshots stay in Details and its exact-result tabs/chooser, never as conversation messages or result links in the chat timeline. Repeated reads do not add chat entries or change original message numbers.
 Separate signed **Next request-audit snapshot page** controls preserve the exact query and snapshot; missing or incomplete terminal evidence is not current work state, success or effect proof.
@@ -545,14 +545,14 @@ Only the admitted synchronous opening may transfer the native presentation fence
 
 #### Original-channel audit history in the shared workbench
 
-**show me the audit history** completes an explicitly application-wide bounded **AuthorityAudit** read in the shared Audit view. **show session audit** reads only the currently selected session. Original native/typed and activated-voice requests share the [admission rule](../src/Kora.Core/Diagnostics/EvidenceReadAdmission.cs); voice is not relabelled LocalUi and cannot read diagnostic sources.
+**show me the audit history** completes an explicitly application-wide bounded **AuthorityAudit** read in Activity history. **show session audit** reads only the currently selected session. Original native/typed and activated-voice requests share the [admission rule](../src/Kora.Core/Diagnostics/EvidenceReadAdmission.cs); voice is not relabelled LocalUi. **show recent diagnostics** requires a selected conversation on both channels. Activated voice uses the same session readback and audit as **show session logs**, never an unscoped diagnostic read.
 
 The [durable query](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs) and [committed reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Inspection.cs) retain source, live-context, ownership, bounds and readback validation. Invocation-scoped/model/system contexts fail closed. Native **Next** remains an explicit new read of the signed original query/snapshot, not a refresh or execution grant.
 
 The [prompt regressions](../tests/Kora.Windows.IntegrationTests/AdaptiveInteractionTests.PromptNavigation.cs) cover original channels and late input/view/privacy withdrawal while physically joining cancellation-ignoring reads. This adds no automatic speech, model disclosure, clipboard/export, audit write or approval operation.
 
 In the explicit Evidence window, select a typed **Audit** or **AuthorityAudit**
-record and choose **Read request outcomes**. The existing bounded reader freshly
+record and choose **Request outcomes**. The existing bounded reader freshly
 resolves its original session, host request and typed audit correlation within
 the same source, independently of the search filters. **Next page** preserves
 that exact query and signed snapshot. A readable summary distinguishes requested,
@@ -564,10 +564,10 @@ Committed interaction audit remains explicitly distinct from the typed
 diagnostic audit projection; file copies and lookalike flags cannot enter this
 navigation.
 
-**Inspect related diagnostics** explicitly leaves the audit source for the
+**Supporting diagnostics** explicitly leaves the audit source for the
 existing SQLite diagnostic projection, using only the selected record's retained
-trace/span and original host session. Select its span, then **Open selected
-segment** to follow recorded parent/explicit links. Each hop is a fresh bounded
+trace/span and original host session. **Linked record** on the result follows
+a recorded parent or explicit link. Each hop is a fresh bounded
 read scoped to that session; there is no recursive graph expansion or inferred
 parent. Cycles require explicit user hops, foreign/missing links remain
 unavailable, and expired-but-present segments are labelled. Recorded trace
@@ -597,8 +597,9 @@ The reserved malformed family is handled before question/model routing.
 
 The [existing singleton controller](../src/Kora/EvidenceWindowController.cs)
 queues a native-only open/focus and
-[exact filter preparation](../src/Kora/EvidenceWindow.axaml.cs), requiring native
-focus and exact original value readback before success. Original input, assistant
+[exact filter preparation](../src/Kora/EvidenceView.axaml.cs), requiring focus
+on the ordinary search box, visible scope confirmation and exact internal
+value readback before success. Original input, assistant
 name, host/privacy, ownership binding/revision, call policy, activated voice
 generation, native controller/window, selected source and all filter/control
 revisions remain fenced through dispatcher opening and preparation. Unbound,
@@ -606,7 +607,9 @@ disposed, denied, changed or unconfirmed presentation is explicitly unavailable,
 not a latest/unfiltered or alternative-source fallback.
 
 Only `TraceFilter` changes; **all other filters and the selected source remain
-unchanged and AND-composed**. New-window defaults are unchanged. The
+unchanged and AND-composed**. A new trace preparation retains the SQLite-only
+`All` scope, explicitly labelled as diagnostics and audit copies, not committed
+audit. Clearing that scope returns to Logs without a read. The
 [same no-read filter invalidation](../src/Kora/EvidenceViewModel.Filters.cs)
 retires rows, selection/details, Find, actions, cursors and pending pages, even
 when preparing the same trace value. Late pages and old segment opens cannot
@@ -632,7 +635,8 @@ state. Portable parser/Application tests, maintained Release/analyzers and raw
 Unrelated E/Q, providers, hardware, installed accessibility and retired
 experiments are not implementation prerequisites or newly qualified here.
 
-**Find first / Find next / Find previous / Clear literal Find** inspect only
+**View raw data** is offered only on a loaded page with records. Its
+**Find first / Find next / Find previous / Clear Find** controls inspect only
 the exact immutable serialized `ResultText` page already returned by an explicit
 successful Search, Next, trace or segment read. They do not query a retained
 source, reopen storage, expand omitted bodies, change filters/cursors or select
@@ -650,7 +654,9 @@ One nonoverlapping match is presented as a focused inert native literal
 selection with its end-exclusive UTF-16 location; the original serialized
 page is unchanged. Direction ends never wrap or claim global absence; no-match
 means only absence in that page, not retained-source absence or an all-clear.
-Ctrl+F focuses the query, Enter finds first, F3/Shift+F3 moves next/previous.
+Ctrl+F opens the raw page and focuses Find, Enter finds first, F3/Shift+F3
+moves next/previous while open. Collapsing the page clears Find and the
+displayed raw text. Each replacement starts collapsed.
 
 The query is volatile presentation state: no persistence, content logging/audit,
 clipboard transfer/export, speech, model context or authority. Query edits
@@ -676,6 +682,28 @@ never silently substitutes 100. Serialization bytes, content-owned line breaks,
 UTF-16 offsets, record selection, continuations and evidence reads are unchanged.
 This adds no content, copy/export, persistence or activity authority and makes
 no installed accessibility claim.
+
+#### Activity history
+
+**Activity history** is the host's private, read-only inspector. Opening it
+doesn't issue a query. **Audit** searches `AuthorityAudit`;
+**Logs** searches `Log` at any level by default. **Minimum level** includes the
+selected severity and every higher severity, before page limits are applied.
+The two tab descriptions remain visible together. Switching tabs or activating
+the X inside the search box clears text, time, outcome/level and prepared scope
+without reading. The X restores focus to the search box.
+Only host-supplied links on the originating row navigate to other records.
+Link activation verifies the exact live page, record and private scope before
+selection and read; displayed text cannot supply a navigation destination.
+Linked reads hide the search controls and identify the source event and relationship.
+**Back to results** restores one admitted page, its cursor, selection and focus,
+not a history stack, review or new read. Edits, privacy loss and closure discard it;
+changed access or selected-session admission blocks return.
+Rows and original-message audit details use the same local-time, source and
+recorded-outcome presentation. They don't infer completion from a request,
+an approval or a diagnostic. View raw data retains the exact bounded page;
+Find still operates only on that page. Presets resolve once at Search; Next
+keeps those UTC bounds and the original signed snapshot in saved order.
 
 **AuthorityAudit** is a separate opt-in source for the real schema-v3
 interaction store's committed typed `security_audit_events`. It is not the
@@ -713,17 +741,20 @@ or proof that an effect occurred. Local hash consistency is not forensic tamper
 resistance or an externally anchored checkpoint; files remain unencrypted and
 user-modifiable. Native installed/accessibility acceptance remains open.
 
-The tray's **Evidence (read-only)** entry opens a separate, non-topmost native
-window using the existing theme resources. It is not the clipboard-capable
-passive detail viewer. Source, safe-text, session/task GUID and W3C trace/span
-filters provide deterministic current-user SQLite inspection without a model,
-network, microphone or browser. Search starts a fresh bounded snapshot;
+The tray's **Help > Diagnostics** entry opens **Activity history**. Neither
+the search area nor View raw data exposes a manual identifier form or
+technical source picker. Related-record actions pass exact identifiers
+internally; this is not the clipboard-capable passive detail viewer.
+Search starts a fresh bounded snapshot;
 Next page continues only that snapshot. Selecting a cited record exposes its
-parent/explicit link availability; Read selected trace and Open selected
-segment use the same typed query service, never paths or SQL.
+parent/explicit link availability; Follow this trace and Linked record use
+the same typed query service, never paths or SQL.
 
-The basic **Span ID** field beside **Trace ID** binds the existing optional
-exact `EvidenceQuery.SpanId`. Only empty input means Any. Nonempty input must
+#### Internal evidence predicates
+
+These are bounded reader and view-model contracts, not fields offered in
+Activity history. `EvidenceQuery.SpanId` is optional and exact.
+Only empty input means Any. Nonempty input must
 pass the existing portable W3C validator: exactly 16 lowercase hexadecimal
 characters, not all zero. No trimming, case folding, prefix/partial matching,
 repair or reinterpretation occurs. Span ID composes with every existing
@@ -734,14 +765,13 @@ match the same end, not separate ends.
 Zero matches disclose only absence within the admitted filtered snapshot.
 Editing or emptying the field performs no read and immediately retires the
 page, selection, continuation and literal-Find state, including late callbacks.
-**Clear advanced filters** preserves both basic W3C fields; empty either
-field explicitly to unset it. Closing clears both. No filter-value logging,
+**Clear filters** and close clear both W3C values. No filter-value logging,
 persistence, export, clipboard, model/tool/speech route, schema/index/cache,
 trace navigation, activity renewal or generated content is added. Complete
 bounded record validation, private/source/authority fences, authenticated
 snapshots/continuations and explicit content omission remain unchanged.
 
-The optional **Advanced filters** area adds exact request, invocation, approval
+The query contract retains exact request, invocation, approval
 and audit-correlation GUIDs, inclusive **From / Until** timestamps, diagnostic
 severity and typed security-audit outcome. Blank fields are unset; GUIDs must
 be nonempty hyphenated values without surrounding whitespace. ISO timestamps
@@ -749,9 +779,9 @@ require `Z` or an explicit offset and normalize to UTC; both edges include the
 boundary instant. SQLite and AuthorityAudit compare commit time; DailyLog
 compares observation time, and CombinedLog preserves those independent time
 semantics. Correlation on an ordinary diagnostic is not a committed audit.
-Severity requires All, Log, Audit, DailyLog or CombinedLog; audit outcome
+Minimum severity requires All, Log, Audit, DailyLog or CombinedLog; exact audit outcome
 requires All, Audit or AuthorityAudit. Unsupported choices fail visibly, not
-as empty success. **Clear advanced filters** unsets the optional fields/choices
+as empty success. **Clear filters** unsets the optional fields/choices
 without reading. Malformed values, invalid ranges and undefined enum values
 never fall back to an unfiltered read.
 
@@ -771,18 +801,18 @@ provenance validation precedes exclusion; scan/page-byte/time limits and private
 source, cancellation and snapshot fences remain unchanged. Both bounds bind the
 versioned complete semantic digest and authenticated continuation
 ([admission](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs)).
-The [labelled native fields](../src/Kora/EvidenceWindow.axaml) use existing no-read
+The [internal predicates](../src/Kora/EvidenceViewModel.Filters.cs) use existing no-read
 edit/Clear/Escape retirement of rows, selection/detail, cursor and stale callbacks
 ([headless tests](../tests/Kora.Windows.IntegrationTests/EvidenceLiteralFindTests.Due.cs)).
 No body/path read, schema, retention write/prune/expiry/lifecycle or log capture
 change is added; this is bounded I delivery, not E/Q or provider enablement.
 
-Advanced filters also expose exact **Parent Span ID**, **Host operation outcome**
+The query also supports exact **Parent Span ID**, **Host operation outcome**
 and **Content availability**. Only an empty parent span field means Any;
 nonempty input uses the same portable W3C validator as Trace/Span IDs (16
 lowercase hexadecimal characters, not all zero), without repair or case folding.
 Parent matching uses only the record's retained `Trace.ParentSpanId`, not linked
-targets or invented authority provenance. Outcome offers a visible accessible
+targets or invented authority provenance. Outcome supports
 **Any** plus every defined `HostOperationOutcome`, matching `EvidenceRecord.Outcome`
 exactly; null outcomes match only Any, never an audit or interaction outcome.
 Content availability is an explicit Any/Present/Omitted discriminator:
@@ -795,13 +825,13 @@ fails explicitly rather than silently changing to Omitted; Any retains existing
 budget omission behavior. Empty results are only absence in this bounded snapshot.
 All three predicates bind the authenticated query digest/continuation and retain
 source, private, retention and snapshot fences. Editing reads nothing and cancels
-and retires page, selection, continuation and late callbacks; Clear advanced and
+and retires page, selection, continuation and late callbacks; Clear filters and
 close reset all three to Any. They are volatile correlation/presentation metadata,
 never identity, authority or evidence-integrity claims. No new navigation, body
 restoration, export/clipboard, persistence, filter logging/tags/audit payload,
 schema/index/cache, model/tool/speech route or activity renewal is added.
 
-**Observed trace parent** adds visible accessible **Any / Root / Child** choices.
+**Observed trace parent** supports **Any / Root / Child**.
 Root (`ObservedRoot`) requires a valid retained trace with null `ParentSpanId`;
 Child (`ObservedChild`) requires a valid retained nonnull parent ID. A null trace
 is unknown and matches neither constrained choice. Full `TraceSnapshot`
@@ -811,7 +841,7 @@ plus an exact parent ID therefore returns no matches, not a repaired query.
 It binds the versioned complete semantic query digest and authenticated
 continuation in [query admission](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs).
 Existing scan/result/byte limits, source/privacy/cancellation/retention fences
-remain unchanged. Native edits, Clear advanced and Escape read nothing and
+remain unchanged. Filter edits, Clear filters and Escape read nothing and
 retire rows, selection/detail, cursor and stale callbacks
 ([native filters](../src/Kora/EvidenceViewModel.Filters.cs), [headless tests](../tests/Kora.Windows.IntegrationTests/EvidenceLiteralFindTests.Metadata.cs)).
 These are observed diagnostic correlation only, not complete traces, causality,
@@ -828,14 +858,14 @@ nonempty valid text; the other three choices require empty version text.
 Absent means a retained trace whose source version is null, Present means a
 retained non-null valid version, and Any imposes no version predicate. A null
 trace is unknown, not an absent source version, and never matches any set trace
-predicate. Kind and flags have visible non-null Any choices plus every defined
+predicate. Kind and flags support Any plus every defined
 value; flags are exact None or Recorded, not a bit-inclusion test.
 Complete `TraceSnapshot` validation (W3C IDs, optional parent, admitted source,
 optional version, operation name, defined kind and flags) precedes exclusion,
 even for nonmatching records. The existing four-source capture allowlist stays
 unchanged; unknown source predicates are valid searches but cannot invent data.
 These predicates AND with every existing filter on every source, bind the
-signed query fingerprint and continuation, and reset to Any with Clear advanced
+signed query fingerprint and continuation, and reset to Any with Clear filters
 or close. AuthorityAudit has only its committed trace/span provenance, not a
 fabricated `TraceSnapshot`; it cannot match these new predicates.
 Trace metadata is untrusted diagnostic correlation only: it cannot select a
@@ -846,7 +876,7 @@ schema/index/cache, navigation, model/provider/device/network or experiment path
 is added. Portable and headless/real-reader deterministic checks cover this I
 subset; installed accessibility and E/Q qualification remain separate.
 
-Every basic/advanced filter edit clears previous content, selection and cursor,
+Every filter edit clears previous content, selection and cursor,
 and cancels an in-flight read; late content cannot restore the retired query.
 Search explicitly creates a fresh snapshot; Next uses the same immutable typed
 query and signed continuation. Trace/segment reads retain their existing
@@ -857,18 +887,18 @@ and [native/real-reader tests](../tests/Kora.Windows.IntegrationTests/EvidenceAd
 are the maintained evidence for this deterministic filtering slice, not
 installed/native accessibility, model reasoning or release qualification.
 
-The native form also consumes the existing `EvidenceQuery.EventId`, `Category` and `ActionId`, not new storage or result-text predicates. Empty text alone unsets these fields; whitespace-only/surrounding whitespace, controls, malformed Unicode, over-limit text and noncanonical/overflow integers fail.
+The internal parser also consumes `EvidenceQuery.EventId`, `Category` and `ActionId`. Empty text alone unsets these fields; whitespace-only/surrounding whitespace, controls, malformed Unicode, over-limit text and noncanonical/overflow integers fail.
 Event ID uses canonical invariant signed Int32 decimal with zero/negative/boundary values; Category/ActionId retain 256/128-character limits and exact ordinal text, without domain action-name constraints
 ([query contract](../src/Kora.Core/Diagnostics/EvidenceQuery.cs), [parser](../src/Kora/EvidenceViewModel.Filters.cs), [admission](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs)).
 
 Optional exact **Event name** (128 characters) and **Exception type** (256)
 match only retained diagnostic metadata with ordinal case-sensitive comparison.
-Empty native fields mean Any; nonempty values require bounded plain valid Unicode
+Empty fields mean Any; nonempty values require bounded plain valid Unicode
 without surrounding whitespace or control characters. No trimming, case folding,
 substring matching, exception messages, stack traces, sensitive properties or
 omitted content are introduced. These are not activity names or authority fields.
 Optional **Audit sequence from/until** are inclusive positive Int64 bounds,
-canonical invariant decimal in the native controls, ordered when both are set.
+canonical invariant decimal in the internal parser, ordered when both are set.
 Either edge may be unset; null sequence never matches a set edge. Sequence is
 committed ordering metadata only, not authority, completeness, freshness, replay
 position or permission. Existing source support is unchanged: missing metadata
@@ -880,8 +910,7 @@ with every existing search filter, and bind the serialized authenticated query
 fingerprint. Full record validation precedes exclusion. Existing scan/page budgets,
 explicit Present over-budget failure, privacy/cancellation and stale-result fences
 remain unchanged. Edits retire results, selection and continuation without reads;
-Clear advanced and close reset to accessible empty/Any. The advanced form scrolls
-within a bounded height rather than pushing the result controls out of the window.
+Clear filters and close reset to empty/Any.
 Navigation does not inherit
 search-only predicates. No schema/index, filter persistence/logging, export,
 content restoration, provider or execution path is added. Deterministic portable,
@@ -1510,7 +1539,7 @@ The existing native Copy action adds Windows HTML Clipboard Format only for an a
 
 The [serializer](../src/Kora/NativeDetailRenderer.Clipboard.cs) consumes the same bounded validated Markdig tree as native rendering, not another parse or renderer DOM. It preserves supported headings, emphasis, lists, quotations, code and independently available tables. Destinations remain encoded inert visible text, not active links or resource attributes. There are no images, styles, external assets or renderer-profile enablement.
 
-**Copy all** now follows the active view for independently copy-authorized native Markdown: the complete validated semantic text in reading order plus inert HTML from the same document. It includes headings, list markers, code, all header-labelled table cells and visible link destinations, independent of viewport, wrapping or Find ([routing regressions](../tests/Kora.Windows.IntegrationTests/DetailWindowControllerTests.RichCopy.cs)).
+**Copy all** now follows the active view for independently copy-authorized native Markdown: the complete validated semantic text in reading order plus inert HTML from the same document. It includes headings, list markers, code, all header-labelled table cells and visible link destinations, independent of viewport, wrapping or Find. The same clipboard update also includes the complete original admitted Markdown as registered `text/markdown` bytes under the v1 contract below; compatible editors can use it without changing ordinary text/HTML pasting ([routing regressions](../tests/Kora.Windows.IntegrationTests/DetailWindowControllerTests.RichCopy.cs)).
 
 The separate **Copy source** always copies every original admitted character, tab and line break as Unicode plain text only, without changing the active view. Copy all in source/plain-text mode or unsupported/unavailable renderer fallback also remains exact plain text ([native embedded-document interaction](../tests/Kora.Windows.IntegrationTests/DetailCopyNativeTests.cs)).
 
@@ -1518,9 +1547,9 @@ The separate **Copy source** always copies every original admitted character, ta
 
 The existing item/revision/generation, access, privacy and disclosure checks still own selection admission. Empty, stale, revoked, unauthorized or split-Unicode selections perform no transfer. Mapping mismatch or a failed rich write reports failure without retry or plain-only success; selection and immutable source are unchanged ([range regressions](../tests/Kora.Windows.IntegrationTests/NativeClipboardSelectionTests.cs), [controller regressions](../tests/Kora.Windows.IntegrationTests/DetailWindowControllerTests.RichCopy.cs), [native keyboard/button transfer](../tests/Kora.Windows.IntegrationTests/DetailCopyNativeTests.cs)).
 
-The [native adapter](../src/Kora/NativeDetailClipboard.cs) publishes plain text and optional UTF-8 HTML with byte-accurate fragment boundaries as one clipboard transfer. It never reads, clears, flushes or retries a failed rich write as a plain-only success. Existing explicit error notification and content-free logging remain; no persistence/schema/audit change is introduced ([adapter regressions](../tests/Kora.Windows.IntegrationTests/NativeDetailClipboardTests.cs)).
+The [native adapter](../src/Kora/NativeDetailClipboard.cs) publishes plain text, optional UTF-8 HTML with byte-accurate fragment boundaries and the admitted original Markdown companion as one clipboard transfer. Strict encoding completes before transfer allocation; malformed Unicode fails without replacing the clipboard. It never reads, clears, flushes or retries a failed rich write as a plain-only success. Existing explicit error notification and content-free logging remain; no persistence/schema/audit change is introduced ([adapter regressions](../tests/Kora.Windows.IntegrationTests/NativeDetailClipboardTests.cs)).
 
-This is bounded implementation evidence, not installed paste-consumer/accessibility or provider qualification. Registered Markdown, rich static HTML/source styling, rich selections outside this bounded native Markdown subset and the broader target representation/interaction contract below remain undelivered; no renderer/profile, new content scope or clipboard authority is enabled.
+This is bounded implementation evidence, not installed paste-consumer/accessibility or provider qualification. Rich static HTML/source styling, rich selections outside this bounded native Markdown subset and the broader target representation/interaction contract below remain undelivered; no renderer/profile, new content scope or clipboard authority is enabled.
 
 #### Target clipboard contract
 
@@ -1543,9 +1572,14 @@ The copied representation follows the active view:
   lists, tables, links, quotes, code blocks, and safe syntax styling without
   active content, hidden text, Kora chrome, approval controls, or renderer
   diagnostics.
-- Rendered Markdown may additionally include the original admitted Markdown in
-  a versioned registered `text/markdown` clipboard format. This is source data,
-  not trusted HTML. Static HTML never invents Markdown.
+- Rendered Markdown **Copy all** additionally includes the complete original
+  admitted Markdown in the registered `text/markdown` clipboard format.
+  Contract v1 is strict UTF-8 bytes without a BOM, terminator or wrapper;
+  original characters, tabs and line endings are unchanged. This is source data,
+  not trusted HTML or execution authority. It is emitted with semantic plain
+  text and sanitized HTML as one logical update from the same admitted revision.
+  Selection, exact-source/source fallback and static HTML never add this format.
+  No Markdown is reconstructed from rendered text.
 - Source, script, configuration, manifest, diff, and plain-text views copy the
   complete original admitted text as Unicode plain text. A code/source viewer
   may also include a sanitized HTML fragment preserving supported syntax and

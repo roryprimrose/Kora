@@ -49,7 +49,7 @@ internal sealed partial class SessionsWindowController(
     private long evidenceSelectionEpoch;
     private Task retiredStopAll = Task.CompletedTask;
 
-    private MainViewModel.EvidenceConversationCapture? CaptureEvidenceConversation()
+    internal MainViewModel.EvidenceConversationCapture? CaptureEvidenceConversation()
     {
         var state = model;
         var selected = state?.SelectedSessionRecord;
@@ -704,7 +704,7 @@ internal sealed partial class SessionsWindowController(
         model.BindStopAll(main.StopAllWorkAsync);
         model.BindPromptSubmissionDefaults(() => main.PromptSubmissionDefaults);
         model.BindChatCommands(main.IsChatCommand, main.RunChatCommandAsync, main.FindChatCommandOptions, main,
-            main.RunChatCommandAsync);
+            main.CaptureComposerCommand);
         model.BindDetailsFeedback(() => details?.OpenFailureFeedback);
         main.BindChatReplyRecorder(model);
         model.McpCapabilityObserved = inventory => McpCapabilityObserved?.Invoke(inventory);

@@ -4,7 +4,7 @@ AI analysis requires both source-use policy admission and a qualified local
 model. If either is unavailable or refuses the request, no answer is claimed.
 You can still [inspect diagnostic records directly](privacy-safety-and-logs.md#read-only-evidence-inspection).
 
-Open **Activity history**, choose **Logs**, then **Search**.
+Open **Logs** from the workbench rail, then **Refresh** if a fresh page is needed.
 Expand **Ask about this page**, enter an original question (at most
 256 characters / 512 UTF-8 bytes), then choose **Review complete page and question**.
 Inspect the complete immutable page, its stable record citations, question and

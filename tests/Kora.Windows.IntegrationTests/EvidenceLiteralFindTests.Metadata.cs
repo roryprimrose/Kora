@@ -12,7 +12,7 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class EvidenceLiteralFindTests
 {
-    private static readonly string[] SearchChoices = ["TimePeriod", "AuditResult", "Level"];
+    private static readonly string[] SearchChoices = ["ScopeChoice", "TimePeriod", "AuditResult", "Level"];
 
     [Theory]
     [InlineData("edit", "success")]
@@ -50,7 +50,7 @@ public sealed partial class EvidenceLiteralFindTests
                 switch (retirement)
                 {
                     case "edit": viewer.ParentKind = EvidenceViewModel.TraceParentKindChoices[2]; break;
-                    case "clear": Click(window, "ResetFilters"); break;
+                    case "clear": Click(window, "RestoreFilters"); break;
                     case "escape": PressKey(window, Key.Escape); break;
                     case "privacy": access.CanInspect = false; viewer.EnsureFindAdmission().Should().BeFalse(); break;
                     default: throw new ArgumentException("Unknown retirement.", nameof(retirement));
@@ -95,17 +95,17 @@ public sealed partial class EvidenceLiteralFindTests
             window.Show();
             try
             {
-                var tabs = window.FindControl<TabControl>("HistoryTabs")!;
-                tabs.SelectedIndex = 0;
+                viewer.ResetSearch(EvidenceSource.AuthorityAudit);
                 window.UpdateLayout();
                 window.View.GetLogicalDescendants().OfType<TextBox>().Select(field => field.Name)
-                    .Should().BeEquivalentTo(["SearchText", "LiteralQuery"]);
+                    .Should().BeEquivalentTo(["ScopeSearch", "SearchText", "LiteralQuery"]);
                 window.View.GetLogicalDescendants().OfType<ComboBox>().Select(field => field.Name)
                     .Should().BeEquivalentTo(SearchChoices);
                 window.FindControl<Button>("OpenTools").Should().BeNull();
                 foreach (var name in SearchChoices)
                 {
-                    if (name is "Level") { tabs.SelectedIndex = 1; window.UpdateLayout(); }
+                    viewer.ResetSearch(name is "Level" ? EvidenceSource.Log : EvidenceSource.AuthorityAudit);
+                    window.UpdateLayout();
                     var control = window.FindControl<ComboBox>(name)!;
                     control.IsEffectivelyVisible.Should().BeTrue();
                     control.IsEnabled.Should().BeTrue();
@@ -118,7 +118,7 @@ public sealed partial class EvidenceLiteralFindTests
                     control.SelectedIndex.Should().Be(initial + 1);
                 }
                 reader.Queries.Should().BeEmpty();
-                Click(window, "ResetFilters");
+                Click(window, "RestoreFilters");
                 viewer.TraceSourceFilter = "Kora.Core";
                 viewer.ActivityNameFilter = "request";
                 viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Exact;
@@ -156,7 +156,7 @@ public sealed partial class EvidenceLiteralFindTests
                 query.ActivityName.Should().Be("request");
                 query.ActivityKind.Should().Be(System.Diagnostics.ActivityKind.Internal);
                 query.TraceFlags.Should().Be(System.Diagnostics.ActivityTraceFlags.None);
-                Click(window, "ResetFilters");
+                Click(window, "RestoreFilters");
                 reader.Queries.Should().HaveCount(2);
                 await viewer.SearchAsync();
                 reader.Queries[^1].ParentSpanId.Should().BeNull();

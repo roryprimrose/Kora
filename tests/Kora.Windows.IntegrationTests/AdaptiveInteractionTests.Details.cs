@@ -203,7 +203,7 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
-    public async Task SessionLogAndAuditCommandsReuseThePaneAndEvidenceLinkWithoutModelDispatch()
+    public async Task SessionLogAndAuditCommandsReuseTheirMatchingWorkbenchPaneWithoutModelDispatch()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -211,27 +211,33 @@ public sealed partial class AdaptiveInteractionTests
             await f.Initialize();
             await f.Run("show sessions");
             await f.Run("select the first session");
+            var window = f.Window!;
+            var selected = f.Model.SelectedSessionRecord!;
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            using var evidence = new EvidenceWindowController(f.Native.Main, f.Native.Evidence, f.Native.Access,
+                NullLogger<EvidenceViewModel>.Instance, f.Native.Access);
+            evidence.Bind();
+            evidence.BindWorkbench(() => window, view => window.ShowHostedView(
+                ((EvidenceViewModel)view.DataContext!).IsLogs ? WorkbenchActivity.Logs : WorkbenchActivity.Audit, view));
+            f.Commands.BindManagement(settings, evidenceController: evidence);
+            EvidenceView? original = null;
             foreach (var command in EvidenceDetailCommands)
             {
                 await f.Run(command);
-                f.Model.HasEvidenceDetails.Should().BeTrue("{0}: {1} / {2}", command, f.Model.Status, f.Native.Main.ResponseBody);
-                f.Window!.SessionView.DetailsVisible.Should().BeTrue();
-                f.Window.UpdateLayout();
-                var body = f.Window.SessionView.GetVisualDescendants().OfType<NamedTextBlock>()
-                    .Single(text => text.Text?.Contains("\"Disclosure\"", StringComparison.Ordinal) == true);
-                body.Text.Should().Contain("Read-only");
-                await f.Run("hide details");
-                body.Text.Should().BeNull("hiding releases the displayed evidence text");
-                f.Window.SessionView.DetailsVisible.Should().BeFalse();
-                await f.Model.OpenEvidenceDetailsAsync();
-                f.Window.SessionView.DetailsVisible.Should().BeTrue();
+                var view = window.PresentedHostedView.Should().BeOfType<EvidenceView>(f.Native.Main.ResponseBody).Which;
+                original ??= view;
+                view.Should().BeSameAs(original);
+                var model = (EvidenceViewModel)view.DataContext!;
+                model.HasPage.Should().BeTrue(f.Native.Main.ResponseBody);
+                model.SessionFilter.Should().Be(selected.Authority.SessionId.Value.ToString("D"));
+                model.Source.Should().Be(command.Contains("logs", StringComparison.Ordinal)
+                    ? EvidenceSource.Log : EvidenceSource.AuthorityAudit);
+                model.Period.Should().Be("Any time");
+                model.Severity.Should().BeNull();
+                window.ActiveActivity.Should().Be(model.IsLogs ? WorkbenchActivity.Logs : WorkbenchActivity.Audit);
+                window.ShowSessions(false, activate: false);
+                model.HasPage.Should().BeFalse("leaving the destination releases its private page");
             }
-            f.Model.EvidenceDetails.Should().HaveCount(2);
-            var first = f.Model.EvidenceDetails[0];
-            await f.Model.OpenEvidenceDetailsAsync(first);
-            f.Model.LastEvidenceDetail.Should().BeSameAs(first);
-            await f.Window!.SessionView.RevalidateEvidenceAsync();
-            f.Window.SessionView.DetailsVisible.Should().BeTrue();
             f.Admission.Calls.Should().Be(0);
             Dispatcher.UIThread.RunJobs();
         });

@@ -31,7 +31,7 @@ public sealed class EvidenceTracePreparationTests
         {
             using var f = new Fixture();
             await f.InitializeAsync();
-            f.Controller.Open();
+            f.OpenBeforePreparation();
             var opened = f.Window!;
             var model = (EvidenceViewModel)opened.DataContext!;
             SetOtherFilters(model);
@@ -97,10 +97,10 @@ public sealed class EvidenceTracePreparationTests
             f.Reader.Calls.Should().Be(2);
             f.Reader.Checkpoints[1].Should().NotBeNull();
             f.Reader.Queries[1].Should().Be(f.Reader.Queries[0]);
-            f.Window.FindControl<Button>("ResetFilters")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Window.FindControl<Button>("RestoreFilters")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             f.Reader.Calls.Should().Be(2);
             f.Window.FindControl<TextBox>("SearchText")!.IsFocused.Should().BeTrue();
-            f.Window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex.Should().Be(1);
+            f.Window.FindControl<TabControl>("HistoryTabs").Should().BeNull();
             model.TraceFilter.Should().BeEmpty();
             model.HasSearchScope.Should().BeFalse();
             model.Source.Should().Be(EvidenceSource.Log);
@@ -160,7 +160,7 @@ public sealed class EvidenceTracePreparationTests
         {
             using var f = new Fixture();
             await f.InitializeAsync();
-            f.Controller.Open();
+            f.OpenBeforePreparation();
             var window = f.Window!;
             var model = (EvidenceViewModel)window.DataContext!;
             model.Source = EvidenceSource.All;
@@ -175,7 +175,7 @@ public sealed class EvidenceTracePreparationTests
                 case "source": model.Source = EvidenceSource.AuthorityAudit; break;
                 case "filter-back": model.SafeText = "changed"; model.SafeText = string.Empty; break;
                 case "close": window.Close(); break;
-                case "replace": window.Close(); f.Controller.Open(); break;
+                case "replace": window.Close(); f.OpenBeforePreparation(); break;
                 case "dispose": f.Controller.Dispose(); break;
                 case "data-context": window.DataContext = null; break;
             }
@@ -193,7 +193,7 @@ public sealed class EvidenceTracePreparationTests
         {
             using var f = new Fixture();
             await f.InitializeAsync();
-            f.Controller.Open();
+            f.OpenBeforePreparation();
             var window = f.Window!;
             var model = (EvidenceViewModel)window.DataContext!;
             window.FindControl<TextBox>("SearchText")!.IsEnabled = false;
@@ -224,7 +224,7 @@ public sealed class EvidenceTracePreparationTests
         {
             using var f = new Fixture();
             await f.InitializeAsync();
-            f.Controller.Open();
+            f.OpenBeforePreparation();
             var window = f.Window!;
             var model = (EvidenceViewModel)window.DataContext!;
             model.Source = EvidenceSource.All;
@@ -329,6 +329,15 @@ public sealed class EvidenceTracePreparationTests
         {
             Native.Main.CommandText = command;
             await Native.Main.RunTypedCommand.ExecuteAsync();
+        }
+
+        internal void OpenBeforePreparation()
+        {
+            Controller.Open();
+            Controller.OpeningOperation.IsCompletedSuccessfully.Should().BeTrue();
+            Reader.Queries.Should().NotBeEmpty("manual opening reads its destination defaults before the focus-only operation");
+            Reader.Queries.Clear();
+            Reader.Checkpoints.Clear();
         }
 
         public void Dispose()

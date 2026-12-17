@@ -28,7 +28,7 @@ internal sealed partial class EvidenceViewModel
         get => scopeSearch;
         set
         {
-            if (scopeSearch == value) { return; }
+            if (string.Equals(scopeSearch, value, StringComparison.Ordinal)) { return; }
             scopeSearch = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ScopeChoices));
@@ -48,6 +48,37 @@ internal sealed partial class EvidenceViewModel
     }
     public bool CanLoadMoreScopes => !readingScopes && scopeReader is not null && (!scopeLoaded || scopeAfter is not null);
     internal void BindScopes(SessionWorkspaceService reader) => scopeReader = reader;
+    internal Task LoadInitialScopesAsync() => !scopeLoaded ? LoadScopesAsync() : Task.CompletedTask;
+
+    private void ClearScopes()
+    {
+        scopes.Clear();
+        scopes.Add(AllActivity);
+        scopes.Add(ApplicationActivity);
+        scopeAfter = null;
+        scopeLoaded = false;
+        scopeSearch = string.Empty;
+        selectedScope = AllActivity;
+        OnPropertyChanged(nameof(ScopeSearch));
+        OnPropertyChanged(nameof(ScopeChoices));
+        OnPropertyChanged(nameof(SelectedScope));
+        OnPropertyChanged(nameof(CanLoadMoreScopes));
+    }
+
+    private void SynchronizeScopeChoice()
+    {
+        if (ApplicationOnly) { selectedScope = ApplicationActivity; }
+        else if (Guid.TryParseExact(SessionFilter, "D", out var id) && id != Guid.Empty)
+        {
+            var session = new HostId<SessionIdentity>(id);
+            selectedScope = scopes.FirstOrDefault(choice => choice.Session == session)
+                ?? new ScopeChoice("Contextual session", session);
+            if (!scopes.Contains(selectedScope)) { scopes.Add(selectedScope); }
+        }
+        else { selectedScope = AllActivity; }
+        OnPropertyChanged(nameof(SelectedScope));
+        OnPropertyChanged(nameof(ScopeChoices));
+    }
 
     internal async Task LoadScopesAsync()
     {
@@ -66,15 +97,19 @@ internal sealed partial class EvidenceViewModel
                 var name = entry.Metadata?.Name.Value ?? "Unnamed session";
                 var label = (entry.Authority.IsActive ? "Active: " : "Done: ") + name;
                 var choice = new ScopeChoice(label, entry.Authority.SessionId);
-                if (!scopes.Any(existing => existing.Session == choice.Session)) { scopes.Add(choice); }
+                var existing = scopes.FindIndex(item => item.Session == choice.Session);
+                if (existing < 0) { scopes.Add(choice); }
+                else { scopes[existing] = choice; }
             }
             scopeAfter = result.Next;
             scopeLoaded = true;
+            SynchronizeScopeChoice();
             OnPropertyChanged(nameof(ScopeChoices));
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch (OperationCanceledException)
         {
+            ClearScopes();
             activity.Complete(HostOperationOutcome.Cancelled);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

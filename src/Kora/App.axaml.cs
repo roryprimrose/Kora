@@ -295,8 +295,10 @@ public sealed partial class App : Avalonia.Application
                 sessions: Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>());
             evidenceWindow.Bind();
             evidenceWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
-                view => responseWindow.ShowHostedView(WorkbenchActivity.Audit, view));
+                view => responseWindow.ShowHostedView(view.DataContext is EvidenceViewModel { IsLogs: true }
+                    ? WorkbenchActivity.Logs : WorkbenchActivity.Audit, view));
             responseWindow.OpenEvidence = evidenceWindow.Open;
+            responseWindow.OpenLogs = evidenceWindow.OpenLogs;
             fileWindow = new LocalFilePreviewWindowController(viewModel, GetPresenceOwner);
             fileWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
             var sessionFiles = Services.GetRequiredService<SessionFileAttachmentService>();

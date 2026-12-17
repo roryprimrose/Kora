@@ -58,10 +58,10 @@ public sealed partial class EvidenceLiteralFindTests
             window.Show();
             try
             {
-                window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex = 1;
+                viewer.ResetSearch(EvidenceSource.Log);
                 window.UpdateLayout();
                 window.FindControl<ScrollViewer>("ExactFilters").Should().BeNull();
-                window.FindControl<ComboBox>("TimePeriod")!.SelectedItem.Should().Be("Any time");
+                window.FindControl<ComboBox>("TimePeriod")!.SelectedItem.Should().Be("Last hour");
                 window.FindControl<TextBox>("SearchText")!.Text.Should().BeNullOrEmpty();
                 var level = window.FindControl<ComboBox>("Level")!;
                 Avalonia.Automation.AutomationProperties.GetName(level).Should().Be("Minimum level");
@@ -87,19 +87,19 @@ public sealed partial class EvidenceLiteralFindTests
                 window.FindControl<Expander>("RawData")!.IsVisible.Should().BeFalse();
                 Click(window, "ResetFilters");
                 window.FindControl<TextBox>("SearchText")!.IsFocused.Should().BeTrue();
-                level.SelectedItem.Should().BeNull();
+                level.SelectedItem.Should().Be(EvidenceSeverity.Warning);
                 await Search();
-                viewer.Records.Select(item => item.Level).Should().BeEquivalentTo(["Trace", "Debug", "Information", "Warning", "Error", "Critical"]);
+                viewer.Records.Select(item => item.Level).Should().BeEquivalentTo(["Warning", "Error", "Critical"]);
                 level.SelectedItem = EvidenceSeverity.Error;
-                window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex = 0;
+                viewer.ResetSearch(EvidenceSource.AuthorityAudit);
                 viewer.Severity.Should().BeNull();
                 viewer.HasPage.Should().BeFalse();
                 window.FindControl<ComboBox>("AuditResult")!.SelectedItem = SecurityAuditOutcome.Denied;
-                window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex = 1;
+                viewer.ResetSearch(EvidenceSource.Log);
                 viewer.AuditOutcome.Should().BeNull();
-                level.SelectedItem.Should().BeNull();
+                level.SelectedItem.Should().Be(EvidenceSeverity.Information);
                 await Search();
-                viewer.Records.Should().HaveCount(6);
+                viewer.Records.Should().HaveCount(4);
                 log.Messages.Should().BeEmpty();
             }
 
@@ -677,7 +677,7 @@ public sealed partial class EvidenceLiteralFindTests
                 viewer.TraceFilter.Should().Be(new string('a', 32));
                 viewer.EventIdFilter.Should().BeEmpty();
                 reader.Queries.Should().ContainSingle();
-                Click(window, "ResetFilters");
+                Click(window, "RestoreFilters");
                 viewer.TraceFilter.Should().BeEmpty();
                 viewer.SpanFilter.Should().BeEmpty();
                 reader.Queries.Should().ContainSingle();

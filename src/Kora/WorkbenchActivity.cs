@@ -12,6 +12,7 @@ internal enum WorkbenchActivity
     Attachments,
     Settings,
     Audit,
+    Logs,
     Permissions,
     Customizations,
     Help,

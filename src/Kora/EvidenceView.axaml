@@ -7,20 +7,10 @@
     x:DataType="local:EvidenceViewModel"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}">
-  <UserControl.Styles>
-    <Style Selector="TabControl#HistoryTabs TabItem">
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="VerticalContentAlignment" Value="Top" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-    </Style>
-    <Style Selector="TabControl#HistoryTabs TabItem:selected TextBlock.tab-title">
-      <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
-    </Style>
-  </UserControl.Styles>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
   <StackPanel x:Name="EvidenceLayoutRoot" Margin="16" Spacing="8">
-    <TextBlock Text="Activity history" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding DestinationTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding DestinationDescription}" TextWrapping="Wrap" />
     <TextBlock Text="{Binding IssueScopeDescription}" TextWrapping="Wrap" IsVisible="{Binding IssueScopeDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     <Button x:Name="IssueScope" Content="{Binding IssueSwitchLabel}" IsVisible="{Binding HasIssueChoice}"
             IsEnabled="{Binding CanSwitchIssue}" AutomationProperties.Name="{Binding IssueSwitchLabel}" />
@@ -30,32 +20,16 @@
                                AutomationProperties.Name="Current view and starting record" />
     </StackPanel>
     <StackPanel x:Name="SearchArea" IsVisible="{Binding ShowSearch}" Spacing="8">
-    <TabControl x:Name="HistoryTabs" Padding="0" AutomationProperties.Name="Activity history">
-      <TabItem x:Name="AuditTab" AutomationProperties.Name="Audit" AutomationProperties.HelpText="Requests, decisions and recorded outcomes.">
-        <TabItem.Header>
-          <StackPanel x:Name="AuditHeader" Spacing="4" Margin="0,4,0,10">
-            <TextBlock Classes="tab-title" Text="Audit" />
-            <TextBlock x:Name="AuditDescription" Text="Requests, decisions and recorded outcomes." TextWrapping="Wrap" />
-          </StackPanel>
-        </TabItem.Header>
-      </TabItem>
-      <TabItem x:Name="LogsTab" AutomationProperties.Name="Logs" AutomationProperties.HelpText="App events, warnings and errors.">
-        <TabItem.Header>
-          <StackPanel x:Name="LogHeader" Spacing="4" Margin="0,4,0,10">
-            <TextBlock Classes="tab-title" Text="Logs" />
-            <TextBlock x:Name="LogDescription" Text="App events, warnings and errors." TextWrapping="Wrap" />
-          </StackPanel>
-        </TabItem.Header>
-      </TabItem>
-    </TabControl>
     <controls:NamedTextBlock x:Name="Scope" Text="{Binding SearchScope}" IsVisible="{Binding HasSearchScope}"
                              AutomationProperties.Name="Search scope" TextWrapping="Wrap" />
     <Grid x:Name="SearchRow" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
       <WrapPanel x:Name="SearchFilters">
         <StackPanel Spacing="4" Margin="0,0,10,6">
           <TextBlock Text="Scope" />
-          <TextBox Text="{Binding ScopeSearch}" Watermark="Find an active or done session" MaxWidth="260" />
-          <ComboBox ItemsSource="{Binding ScopeChoices}" SelectedItem="{Binding SelectedScope}" MinWidth="200" MaxWidth="280" />
+          <TextBox x:Name="ScopeSearch" Text="{Binding ScopeSearch}" PlaceholderText="Find an active or done session" MaxWidth="260"
+                   AutomationProperties.Name="Find a session scope" />
+          <ComboBox x:Name="ScopeChoice" ItemsSource="{Binding ScopeChoices}" SelectedItem="{Binding SelectedScope}" MinWidth="200" MaxWidth="280"
+                    AutomationProperties.Name="Activity scope" />
           <Button x:Name="MoreScopes" Content="Load more sessions" IsVisible="{Binding CanLoadMoreScopes}" />
         </StackPanel>
         <StackPanel Spacing="4" Margin="0,0,10,6">
@@ -74,7 +48,7 @@
                     MinWidth="150" AutomationProperties.Name="Recorded audit result" />
         </StackPanel>
       </WrapPanel>
-      <StackPanel x:Name="SearchInput" Grid.Column="1" Spacing="4" Margin="0,0,0,6">
+      <StackPanel x:Name="SearchInput" Grid.Column="1" Spacing="4" Margin="0,0,0,6" VerticalAlignment="Bottom">
         <TextBlock Text="{Binding SearchLabel}" TextWrapping="Wrap" />
         <TextBox x:Name="SearchText" Text="{Binding SafeText}" PlaceholderText="{Binding SearchHint}" HorizontalAlignment="Stretch"
                  ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="{Binding SearchLabel}">

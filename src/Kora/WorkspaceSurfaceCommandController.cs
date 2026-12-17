@@ -37,7 +37,9 @@ internal sealed class WorkspaceSurfaceCommandController(
     {
         var revision = access.ControlRevision;
         var source = sessions.CaptureCompactNavigationEligibility();
-        var conversation = navigation.Target == WorkspaceSurfaceTarget.RecentDiagnostics
+        var conversation = navigation.Target is WorkspaceSurfaceTarget.RecentDiagnostics or WorkspaceSurfaceTarget.SessionLogs
+            or WorkspaceSurfaceTarget.SessionAudit
+            || navigation.Target == WorkspaceSurfaceTarget.LogsHistory && navigation.Origin == RequestOrigin.ActivatedVoice
             ? sessions.CaptureEvidenceConversation() : null;
         var observationSource = navigation.Target switch
         {
@@ -100,10 +102,16 @@ internal sealed class WorkspaceSurfaceCommandController(
                 case WorkspaceSurfaceTarget.AuditHistory:
                 case WorkspaceSurfaceTarget.TodaysDeniedActions:
                 case WorkspaceSurfaceTarget.RecentDiagnostics:
-                    if (navigation.Target == WorkspaceSurfaceTarget.RecentDiagnostics && conversation?.IsCurrent() != true)
+                case WorkspaceSurfaceTarget.LogsHistory:
+                case WorkspaceSurfaceTarget.SessionLogs:
+                case WorkspaceSurfaceTarget.SessionAudit:
+                    if ((navigation.Target is WorkspaceSurfaceTarget.RecentDiagnostics or WorkspaceSurfaceTarget.SessionLogs
+                        or WorkspaceSurfaceTarget.SessionAudit
+                        || navigation.Target == WorkspaceSurfaceTarget.LogsHistory && navigation.Origin == RequestOrigin.ActivatedVoice)
+                        && conversation?.IsCurrent() != true)
                     {
                         navigation.Outcome = WorkspaceSurfaceNavigationOutcome.Unavailable;
-                        main.ReportHostInteractionFailure("Recent diagnostics need a selected conversation. Choose one in Sessions, then ask again. For logs across conversations, open Activity history and choose Logs.");
+                        main.ReportHostInteractionFailure("This request needs a selected conversation. Choose one in Sessions, then ask again. For logs across conversations, open Logs in the workbench.");
                         activity.Complete(HostOperationOutcome.Failed);
                         return;
                     }
@@ -115,12 +123,14 @@ internal sealed class WorkspaceSurfaceCommandController(
                     try
                     {
                         completed = conversation is not null && navigation.Origin == RequestOrigin.ActivatedVoice
+                            && navigation.Target != WorkspaceSurfaceTarget.SessionAudit
                             ? await main.ShowSessionLogsByVoiceAsync(conversation.Target, Current, Show, navigation.CancellationToken)
                             : await Show();
                     }
                     catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
                         or IOException or UnauthorizedAccessException)
                     {
+                        main.LogSettingsFeedbackFailure(exception);
                         main.ReportHostInteractionFailure("Activity history couldn't finish that request. Open Activity history and choose Search to inspect records on screen.");
                         completed = false;
                     }
@@ -148,8 +158,6 @@ internal sealed class WorkspaceSurfaceCommandController(
                     break;
                 case WorkspaceSurfaceTarget.Details:
                 case WorkspaceSurfaceTarget.HideDetails:
-                case WorkspaceSurfaceTarget.SessionLogs:
-                case WorkspaceSurfaceTarget.SessionAudit:
                     await sessions.ShowDetailsAsync(navigation.Target, Admitted);
                     break;
                 case WorkspaceSurfaceTarget.AnswerContext:

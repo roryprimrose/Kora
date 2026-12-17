@@ -8,14 +8,47 @@ internal sealed partial class EvidenceView
 {
     private readonly DispatcherTimer refreshTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool refreshRequested;
+    private bool suppressRefresh;
     internal Task RefreshOperation { get; private set; } = Task.CompletedTask;
 
     internal void RequestRefresh()
     {
-        if (disposed || !IsNativePresented || DataContext is not EvidenceViewModel { ShowSearch: true }) { return; }
+        if (suppressRefresh || disposed || !IsNativePresented || DataContext is not EvidenceViewModel { ShowSearch: true }) { return; }
         refreshRequested = true;
         refreshTimer.Stop();
         refreshTimer.Start();
+    }
+
+    internal Task RefreshNowAsync()
+    {
+        refreshTimer.Stop();
+        refreshRequested = false;
+        return RefreshOperation = RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (disposed || !IsNativePresented || DataContext is not EvidenceViewModel { ShowSearch: true } model)
+        { return; }
+        var revision = model.FilterRevision;
+        if (model.IsReadPending)
+        {
+            var joined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnReadChanged(object? sender, PropertyChangedEventArgs args)
+            {
+                if (!model.IsReadPending) { joined.TrySetResult(); }
+            }
+            model.PropertyChanged += OnReadChanged;
+            try
+            {
+                if (!model.IsReadPending) { joined.TrySetResult(); }
+                await joined.Task;
+            }
+            finally { model.PropertyChanged -= OnReadChanged; }
+        }
+        if (disposed || !IsNativePresented || !model.CanQuery || revision != model.FilterRevision) { return; }
+        await model.LoadInitialScopesAsync();
+        if (!disposed && IsNativePresented && model.CanQuery && revision == model.FilterRevision) { await model.SearchAsync(); }
     }
 
     private void BindAutomaticRefresh(EvidenceViewModel model)
@@ -38,12 +71,14 @@ internal sealed partial class EvidenceView
     private void OnQueryStateChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (sender is not EvidenceViewModel model) { return; }
-        if (args.PropertyName == nameof(EvidenceViewModel.IsSearching) && model.IsSearching)
+        if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.Source), StringComparison.Ordinal))
+        { DestinationChanged?.Invoke(this, EventArgs.Empty); }
+        if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.IsSearching), StringComparison.Ordinal) && model.IsSearching)
         {
             refreshTimer.Stop();
             refreshRequested = false;
         }
-        else if (args.PropertyName == nameof(EvidenceViewModel.CanQuery) && model.CanQuery && refreshRequested)
+        else if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.CanQuery), StringComparison.Ordinal) && model.CanQuery && refreshRequested)
         { refreshTimer.Start(); }
     }
 
@@ -56,7 +91,6 @@ internal sealed partial class EvidenceView
             || DataContext is not EvidenceViewModel { CanQuery: true, ShowSearch: true } model)
         { return; }
         refreshRequested = false;
-        await model.LoadScopesAsync();
-        await (RefreshOperation = model.SearchAsync());
+        await (RefreshOperation = RefreshAsync());
     }
 }

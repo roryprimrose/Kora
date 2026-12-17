@@ -105,6 +105,7 @@ internal sealed partial class EvidenceViewModel(
     public IReadOnlyList<EvidenceRecord> Records => page?.Records ?? [];
     public IReadOnlyList<EvidenceSegment> Segments => selected?.RelatedSegments ?? [];
     public bool IsSearching { get; private set; }
+    internal bool IsReadPending => busy;
     public bool CanQuery => !busy && !closed && canInspect();
     public bool CanNext => CanQuery && page?.Cursor is not null;
     public bool CanReadTrace => CanQuery && (selected?.Trace is not null || selected?.AuthorityProvenance is not null);
@@ -151,10 +152,28 @@ internal sealed partial class EvidenceViewModel(
     {
         if (!CanQuery || !admitted() || HostActivity.Current?.Request is not { InvocationId: null } request
             || request.Origin != origin || !EvidenceReadAdmission.IsAllowed(request,
-                operation == WorkspaceSurfaceTarget.RecentDiagnostics ? EvidenceSource.Log : EvidenceSource.AuthorityAudit))
+                operation is WorkspaceSurfaceTarget.RecentDiagnostics or WorkspaceSurfaceTarget.LogsHistory
+                    or WorkspaceSurfaceTarget.SessionLogs ? EvidenceSource.Log : EvidenceSource.AuthorityAudit))
         { throw new InvalidOperationException("Activity history requires the original idle user request and private view admission."); }
         switch (operation)
         {
+            case WorkspaceSurfaceTarget.SessionLogs or WorkspaceSurfaceTarget.SessionAudit when session is { } contextual:
+                ResetSearch(operation == WorkspaceSurfaceTarget.SessionLogs ? EvidenceSource.Log : EvidenceSource.AuthorityAudit);
+                SessionFilter = contextual.Value.ToString("D");
+                sessionCurrent = selectionCurrent;
+                Period = Retained;
+                Severity = null;
+                break;
+            case WorkspaceSurfaceTarget.LogsHistory:
+                ResetSearch(EvidenceSource.Log);
+                if (origin == RequestOrigin.ActivatedVoice)
+                {
+                    SessionFilter = (session ?? throw new InvalidOperationException("Select a current session before requesting logs by voice."))
+                        .Value.ToString("D");
+                    sessionCurrent = selectionCurrent;
+                    Period = Retained;
+                }
+                break;
             case WorkspaceSurfaceTarget.RecentDiagnostics when session is { } target:
                 ResetSearch(EvidenceSource.Log);
                 SessionFilter = target.Value.ToString("D");
@@ -167,6 +186,7 @@ internal sealed partial class EvidenceViewModel(
                 AuditOutcome = SecurityAuditOutcome.Denied;
                 break;
             case WorkspaceSurfaceTarget.AuditHistory:
+            case WorkspaceSurfaceTarget.ActivityHistory:
                 ResetSearch(EvidenceSource.AuthorityAudit);
                 break;
             default: throw new InvalidOperationException("An exact admitted history request and scope are required.");
@@ -391,6 +411,7 @@ internal sealed partial class EvidenceViewModel(
         lifetime.Cancel();
         if (!busy) { lifetime.Dispose(); }
         Clear("Evidence viewer closed; retained sources were not changed.");
+        ClearScopes();
         SafeText = string.Empty;
         SessionFilter = string.Empty;
         TaskFilter = string.Empty;
@@ -406,6 +427,7 @@ internal sealed partial class EvidenceViewModel(
         filterRevision++;
         readCancellation?.Cancel();
         Clear("Evidence presentation ended. Private results and reviews were released; explicitly search again.");
+        ClearScopes();
         Notify();
     }
 

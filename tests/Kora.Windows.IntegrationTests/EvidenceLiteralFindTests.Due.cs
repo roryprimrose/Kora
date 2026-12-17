@@ -55,7 +55,7 @@ public sealed partial class EvidenceLiteralFindTests
                 {
                     case "from": viewer.FromDueFilter = ""; break;
                     case "until": viewer.UntilDueFilter = ""; break;
-                    case "clear": Click(window, "ResetFilters"); break;
+                    case "clear": Click(window, "RestoreFilters"); break;
                     case "escape": PressKey(window, Key.Escape); break;
                     case "privacy": access.CanInspect = false; viewer.EnsureFindAdmission().Should().BeFalse(); break;
                     default: throw new ArgumentException("Unknown retirement.", nameof(retirement));

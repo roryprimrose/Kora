@@ -19,6 +19,8 @@ public sealed partial class WindowsSegmentedEvidenceSink
             var segment = segments[retentionPosition];
             var sealedSegment = segment.Entry.Sealed;
             var beforeAudits = segment.Entry.AuditCount;
+            // Damaged sealed history fails this pass before anything changes, so new writes stay available.
+            if (sealedSegment) { segment.VerifySeal(); }
             // Once a sealed file is made writable, any incomplete maintenance holds admission.
             // Cancellation after a committed prune cannot relabel its receipt as a rollback.
             try

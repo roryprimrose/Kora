@@ -76,17 +76,10 @@ public sealed partial class WindowsSegmentedEvidenceSink
         {
             var segment = NewSegment(entry);
             segments.Add(segment);
-            if (entry.Sealed)
-            {
-                segment.AdmitAndSeal(initialAdmission: true,
-                    visitEvidenceIds: id => RecordAdmissionIdentity(segment, id, CancellationToken.None));
-            }
-            else
-            {
-                segment.Sink.Initialize();
-                activeAudits = segment.Sink.ReadSegmentState(initialAdmission: true,
-                    id => RecordAdmissionIdentity(segment, id, CancellationToken.None), CancellationToken.None).AuditCount;
-            }
+            // Evidence IDs are random per capture, so readmission does not enumerate history into the
+            // identity filter; writes still reject in-session repeats and Bloom-positive exact matches.
+            if (entry.Sealed) { segment.PinSealed(); }
+            else { activeAudits = segment.Sink.InitializeSegment(); }
         }
     }
 

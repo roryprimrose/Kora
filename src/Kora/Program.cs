@@ -194,17 +194,8 @@ internal static class Program
                                     .RecoverAsync(CancellationToken.None)).GetAwaiter().GetResult();
                                 provider.GetRequiredService<SessionRetentionConfigurationService>().Observe();
                                 provider.GetRequiredService<ArtifactCatalogueReloadService>().Start();
-                                Task.Run(() => provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
-                                    .ApplyRetentionAsync(() => provider.GetRequiredService<SessionRetentionConfigurationService>().Available,
-                                        static (_, _) => ValueTask.CompletedTask, CancellationToken.None).AsTask()).GetAwaiter().GetResult();
-                                Task.Run(() => provider.GetRequiredService<WindowsSqliteDiagnosticRetention>()
-                                    .RunAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
-                                var auditObservation = auditConfiguration.GetObservation();
-                                var auditRetention = Task.Run(() => provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
-                                    .PruneAuditPrefixAsync(() => auditConfiguration.IsCurrentObservation(auditObservation), CancellationToken.None).AsTask())
-                                    .GetAwaiter().GetResult();
-                                DesktopLog.AuditRetentionCompleted(startupLogger, auditRetention.Removed,
-                                    auditRetention.HasDueBacklog, auditRetention.ReferenceHeld);
+                                // Retention prunes history-sized data, so it starts after the window is shown.
+                                App.StartupRetention = CreateStartupRetention(provider, auditConfiguration, startupLogger);
                             }
                             startup.Complete(HostOperationOutcome.Completed);
                         }
@@ -250,6 +241,7 @@ internal static class Program
                         ownershipBridge.UnbindCallbacks();
                         provider = null;
                         App.Services = null!;
+                        App.StartupRetention = null;
 
                         try
                         {
@@ -307,12 +299,32 @@ internal static class Program
         return receipt;
     }
 
+    private static DeferredStartupRetention CreateStartupRetention(ServiceProvider provider,
+        AuditRetentionConfigurationService auditConfiguration, Microsoft.Extensions.Logging.ILogger startupLogger) =>
+        new([
+            (DeferredStartupRetentionStep.Sessions, token => provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
+                .ApplyRetentionAsync(() => provider.GetRequiredService<SessionRetentionConfigurationService>().Available,
+                    static (_, _) => ValueTask.CompletedTask, token).AsTask()),
+            (DeferredStartupRetentionStep.Diagnostics, token => provider.GetRequiredService<WindowsSqliteDiagnosticRetention>()
+                .RunAsync(token).AsTask()),
+            (DeferredStartupRetentionStep.Audit, async token =>
+            {
+                var auditObservation = auditConfiguration.GetObservation();
+                var auditRetention = await provider.GetRequiredService<WindowsSqliteHostInteractionStore>()
+                    .PruneAuditPrefixAsync(() => auditConfiguration.IsCurrentObservation(auditObservation), token).ConfigureAwait(false);
+                DesktopLog.AuditRetentionCompleted(startupLogger, auditRetention.Removed,
+                    auditRetention.HasDueBacklog, auditRetention.ReferenceHeld);
+            }),
+        ], provider.GetRequiredService<ILogger<DeferredStartupRetention>>());
+
     private static async Task DisposeServicesAsync(ServiceProvider provider)
     {
         using var shutdown = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Recovery);
         try
         {
             await provider.GetRequiredService<ProviderCatalogueRefreshService>().StopAsync(CancellationToken.None).ConfigureAwait(false);
+            // Retention uses services owned by the provider, so cancel and join it before disposing them.
+            if (App.StartupRetention is { } startupRetention) { await startupRetention.DisposeAsync().ConfigureAwait(false); }
 #pragma warning disable VSTHRD003 // Join the desktop owner's thread-pool preference reads after its synchronous privacy revocation.
             await App.DetailPreferenceQuiescence.ConfigureAwait(false);
             await App.GlobalPttQuiescence.ConfigureAwait(false);

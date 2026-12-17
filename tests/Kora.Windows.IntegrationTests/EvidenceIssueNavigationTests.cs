@@ -33,7 +33,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class EvidenceIssueNavigationTests
 {
     [WindowsFact]
-    public Task First_actual_presentation_is_neutral_without_reading_and_reopening_does_not_restore_retired_state() =>
+    public Task Explicit_manual_open_reads_defaults_but_passive_restore_never_restores_retired_results() =>
         HeadlessSession.RunAsync(async () =>
         {
             using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true);
@@ -50,18 +50,29 @@ public sealed class EvidenceIssueNavigationTests
                 responses.ShowHostedView(WorkbenchActivity.Audit, view);
             });
             HostRequestRunner.Run(RequestOrigin.LocalUi, diagnostics.Open);
+            await diagnostics.OpeningOperation;
             var owner = responses.PrepareWorkbenchOwner();
             try
             {
                 shown!.IsNativePresented.Should().BeTrue();
                 var model = (EvidenceViewModel)shown.DataContext!;
-                model.ActivityStatus.Should().StartWith("Choose Search to read saved records");
+                reader.Queries.Should().ContainSingle();
+                reader.Queries[0].Source.Should().Be(EvidenceSource.AuthorityAudit);
+                reader.Queries[0].Order.Should().Be(EvidenceOrder.NewestFirst);
+                (reader.Queries[0].UntilUtc - reader.Queries[0].FromUtc).Should().Be(TimeSpan.FromHours(24));
                 owner.Hide();
-                HostRequestRunner.Run(RequestOrigin.LocalUi, diagnostics.Open);
+                owner.Show();
+                owner.UpdateLayout();
+                shown.RefreshPresentation();
                 shown.IsNativePresented.Should().BeTrue();
-                model.ActivityStatus.Should().StartWith("Choose Search to read saved records");
                 model.Records.Should().BeEmpty();
-                reader.Queries.Should().BeEmpty();
+                reader.Queries.Should().ContainSingle();
+                HostRequestRunner.Run(RequestOrigin.LocalUi, diagnostics.OpenLogs);
+                await diagnostics.OpeningOperation;
+                model.Source.Should().Be(EvidenceSource.Log);
+                reader.Queries.Should().HaveCount(2);
+                reader.Queries[1].Severity.Should().Be(EvidenceSeverity.Information);
+                (reader.Queries[1].UntilUtc - reader.Queries[1].FromUtc).Should().Be(TimeSpan.FromHours(1));
             }
             finally { owner.Close(); }
         });

@@ -22,7 +22,7 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
-    private static readonly string[] ActivitySearchControls = ["AuditTab", "LogsTab", "TimePeriod", "SearchText", "Search", "ResetFilters"];
+    private static readonly string[] ActivitySearchControls = ["TimePeriod", "SearchText", "Search", "ResetFilters"];
 
     [Fact]
     public async Task Activity_search_renders_indeterminate_progress_only_while_the_current_read_is_pending()
@@ -47,9 +47,7 @@ public sealed partial class AdaptiveInteractionTests
             var progress = view.FindControl<ProgressBar>("SearchProgress")!;
             var status = view.FindControl<TextBlock>("SearchStatus")!;
             AutomationProperties.GetLiveSetting(status).Should().Be(AutomationLiveSetting.Polite);
-            AssertIdle();
-
-            var audit = model.SearchAsync();
+            var audit = evidence.OpeningOperation;
             AssertPending(audit);
             motion.Set(MotionPreference.ReducedMotion);
             Dispatcher.UIThread.RunJobs();
@@ -64,8 +62,8 @@ public sealed partial class AdaptiveInteractionTests
             AssertIdle();
             status.Text.Should().Contain("failed");
 
-            view.FindControl<TabControl>("HistoryTabs")!.SelectedIndex = 1;
-            var logs = model.SearchAsync();
+            evidence.OpenLogs();
+            var logs = evidence.OpeningOperation;
             AssertPending(logs);
             reader.Read.SetResult(reader.Page());
             await logs;
@@ -187,70 +185,40 @@ public sealed partial class AdaptiveInteractionTests
                 NullLogger<EvidenceViewModel>.Instance, f.Native.Access);
             evidence.Bind();
             evidence.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Audit, view));
-            window.BindEvidenceNavigation(evidence.Open);
+            window.BindEvidenceNavigation(evidence.Open, evidence.OpenLogs);
             var opens = 0;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<EvidenceWindow>((_, _) => opens++);
             window.FindControl<Button>("AuditActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await evidence.OpeningOperation;
             var view = (EvidenceView)window.FindControl<ContentControl>("HostedViewContent")!.Content!;
             var model = (EvidenceViewModel)view.DataContext!;
             view.FindControl<Button>("CloseView").Should().BeNull();
             window.FindControl<Button>("CloseWorkbench")!.IsEffectivelyVisible.Should().BeTrue();
             model.CanQuery.Should().BeTrue();
             model.Source.Should().Be(EvidenceSource.AuthorityAudit);
-            model.HasPage.Should().BeFalse();
-            var tabs = view.FindControl<TabControl>("HistoryTabs")!;
-            var audit = view.FindControl<TabItem>("AuditTab")!;
-            var logs = view.FindControl<TabItem>("LogsTab")!;
-            tabs.SelectedItem.Should().BeSameAs(audit);
-            audit.IsSelected.Should().BeTrue();
-            logs.IsSelected.Should().BeFalse();
-            AutomationProperties.GetName(audit).Should().Be("Audit");
-            AutomationProperties.GetName(logs).Should().Be("Logs");
+            model.HasPage.Should().BeTrue();
+            view.FindControl<TabControl>("HistoryTabs").Should().BeNull();
             var raw = view.FindControl<Expander>("RawData")!;
-            raw.IsVisible.Should().BeFalse();
+            raw.IsVisible.Should().BeTrue();
             view.FindControl<Button>("Technical").Should().BeNull();
             view.FindControl<Button>("ExportPage").Should().BeNull();
-            var auditText = view.FindControl<TextBlock>("AuditDescription")!;
-            var logText = view.FindControl<TextBlock>("LogDescription")!;
-            auditText.IsEffectivelyVisible.Should().BeTrue();
-            logText.IsEffectivelyVisible.Should().BeTrue();
-            auditText.Text.Should().Contain("decisions");
-            logText.Text.Should().Contain("warnings");
+            model.DestinationDescription.Should().Contain("decisions");
             var input = view.FindControl<TextBox>("SearchText")!;
             var search = view.FindControl<Button>("Search")!;
+            var actions = view.FindControl<StackPanel>("SearchActions")!;
             var area = view.FindControl<StackPanel>("SearchArea")!;
             var clear = view.FindControl<Button>("ResetFilters")!;
-            AutomationProperties.GetName(clear).Should().Be("Clear search text and all filters");
+            AutomationProperties.GetName(clear).Should().Be("Clear search text");
             input.InnerRightContent.Should().BeSameAs(clear);
-            void CheckTabLayout()
-            {
-                var auditTitle = audit.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Classes.Contains("tab-title"));
-                var logsTitle = logs.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Classes.Contains("tab-title"));
-                double Top(Control control) => control.TranslatePoint(default, tabs)!.Value.Y;
-                Top(auditTitle).Should().BeApproximately(Top(logsTitle), 1);
-                Top(auditText).Should().BeApproximately(Top(logText), 1);
-                (Top(auditText) - Top(auditTitle) - auditTitle.Bounds.Height).Should().BeGreaterThanOrEqualTo(3);
-                (Top(logText) - Top(logsTitle) - logsTitle.Bounds.Height).Should().BeGreaterThanOrEqualTo(3);
-                var selected = (TabItem)tabs.SelectedItem!;
-                var underline = selected.GetVisualDescendants().OfType<Control>().Single(part => part.Name is "PART_SelectedPipe");
-                foreach (var description in new[] { auditText, logText })
-                {
-                    description.IsEffectivelyVisible.Should().BeTrue();
-                    description.Bounds.Height.Should().BeGreaterThanOrEqualTo(description.TextLayout.Height - 1);
-                    (Top(underline) - Top(description) - description.Bounds.Height).Should().BeGreaterThanOrEqualTo(6);
-                    (description.TranslatePoint(default, area)!.Value.X + description.Bounds.Width)
-                        .Should().BeLessThanOrEqualTo(area.Bounds.Width + 1);
-                }
-            }
             void CheckSearchWidth()
             {
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var x = input.TranslatePoint(default, area)!.Value.X;
-                var button = search.TranslatePoint(default, area)!.Value;
+                var button = actions.TranslatePoint(default, area)!.Value;
                 var inputBottom = input.TranslatePoint(new Point(0, input.Bounds.Height), area)!.Value.Y;
-                var right = button.X + search.Bounds.Width;
+                var right = button.X + actions.Bounds.Width;
                 var clearX = clear.TranslatePoint(default, input)!.Value.X;
                 clearX.Should().BeGreaterThan(input.Bounds.Width / 2);
                 (clearX + clear.Bounds.Width).Should().BeLessThanOrEqualTo(input.Bounds.Width);
@@ -258,7 +226,6 @@ public sealed partial class AdaptiveInteractionTests
                 (text.TranslatePoint(default, input)!.Value.X + text.Bounds.Width).Should().BeLessThanOrEqualTo(clearX + 1);
                 input.GetVisualDescendants().OfType<Button>().Where(item => item.IsEffectivelyVisible)
                     .Should().ContainSingle().Which.Should().BeSameAs(clear);
-                CheckTabLayout();
                 right.Should().BeLessThanOrEqualTo(area.Bounds.Width + 1);
                 if (button.Y >= inputBottom)
                 {
@@ -271,22 +238,12 @@ public sealed partial class AdaptiveInteractionTests
             }
             window.Width = 1050;
             CheckSearchWidth();
-            auditText.TextLayout.TextLines.Count.Should().Be(1);
-            logText.TextLayout.TextLines.Count.Should().Be(1);
             var initialRow = area.Bounds.Width;
             var initialWidth = input.Bounds.Width;
             window.Width = 1250;
             CheckSearchWidth();
             input.Bounds.Width.Should().BeGreaterThan(initialWidth);
             (input.Bounds.Width - initialWidth).Should().BeApproximately(area.Bounds.Width - initialRow, 1);
-            // Give each native tab a width between its two unwrapped caption lengths.
-            var cellWidth = logText.TranslatePoint(default, auditText)!.Value.X;
-            var mixedWidth = window.Width - area.Bounds.Width + 2 * cellWidth
-                - auditText.TextLayout.Width + logText.TextLayout.Width;
-            window.Width = mixedWidth;
-            CheckSearchWidth();
-            auditText.TextLayout.TextLines.Count.Should().BeGreaterThan(1);
-            logText.TextLayout.TextLines.Count.Should().Be(1);
             window.Width = 460;
             CheckSearchWidth();
             window.Width = 720;
@@ -301,47 +258,33 @@ public sealed partial class AdaptiveInteractionTests
             }
             view.FindControl<ScrollViewer>("ExactFilters").Should().BeNull();
             view.FindControl<TextBox>("TraceId").Should().BeNull();
-            audit.Focus().Should().BeTrue();
-            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            evidence.OpenLogs();
+            await evidence.OpeningOperation;
             model.Source.Should().Be(EvidenceSource.Log);
             CheckSearchWidth();
-            window.Width = mixedWidth;
-            CheckSearchWidth();
-            auditText.TextLayout.TextLines.Count.Should().BeGreaterThan(1);
-            logText.TextLayout.TextLines.Count.Should().Be(1);
             window.Width = 460;
             CheckSearchWidth();
-            auditText.TextLayout.TextLines.Count.Should().BeGreaterThan(1);
-            logText.TextLayout.TextLines.Count.Should().BeGreaterThan(1);
             input.Bounds.Width.Should().BeApproximately(area.Bounds.Width, 1);
             window.Width = 1250;
             CheckSearchWidth();
-            auditText.TextLayout.TextLines.Count.Should().Be(1);
-            logText.TextLayout.TextLines.Count.Should().Be(1);
-            logs.IsSelected.Should().BeTrue();
-            audit.IsSelected.Should().BeFalse();
-            auditText.IsEffectivelyVisible.Should().BeTrue();
-            logText.IsEffectivelyVisible.Should().BeTrue();
             model.Severity = EvidenceSeverity.Information;
             model.SessionFilter = f.Conversation.Authority.SessionId.Value.ToString("D");
             clear.Focus().Should().BeTrue();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             input.IsFocused.Should().BeTrue();
-            model.Severity.Should().BeNull();
-            model.SessionFilter.Should().BeEmpty();
+            model.Severity.Should().Be(EvidenceSeverity.Information);
+            model.SessionFilter.Should().Be(f.Conversation.Authority.SessionId.Value.ToString("D"));
             model.HasPage.Should().BeFalse();
             model.Severity = EvidenceSeverity.Warning;
             input.Text = "some text";
             CheckSearchWidth();
-            logs.Focus().Should().BeTrue();
-            window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+            evidence.Open();
+            await evidence.OpeningOperation;
             model.Source.Should().Be(EvidenceSource.AuthorityAudit);
-            audit.IsSelected.Should().BeTrue();
-            logs.IsSelected.Should().BeFalse();
             model.SafeText.Should().BeEmpty();
             model.Severity.Should().BeNull();
             model.SessionFilter.Should().BeEmpty();
-            model.HasPage.Should().BeFalse();
+            model.HasPage.Should().BeTrue();
             await model.SearchAsync();
             window.UpdateLayout();
             view.FindControl<StackPanel>("TechnicalDetails").Should().BeNull();
@@ -372,11 +315,12 @@ public sealed partial class AdaptiveInteractionTests
             model.CanQuery.Should().BeFalse();
             raw.IsExpanded.Should().BeFalse();
             window.FindControl<Button>("AuditActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await evidence.OpeningOperation;
             window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
             window.PresentedHostedView.Should().BeSameAs(view);
             model.CanQuery.Should().BeTrue();
-            model.HasPage.Should().BeFalse();
-            raw.IsVisible.Should().BeFalse();
+            model.HasPage.Should().BeTrue();
+            raw.IsVisible.Should().BeTrue();
             opens.Should().Be(0);
             window.ShowSessions(false, activate: false);
             raw.IsExpanded.Should().BeFalse();
@@ -384,7 +328,7 @@ public sealed partial class AdaptiveInteractionTests
             model.ResultText.Should().BeEmpty();
             model.Records.Should().BeEmpty();
             model.CanQuery.Should().BeFalse();
-            model.Status.Should().Contain("retired").And.Contain("presentation");
+            model.Status.Should().Contain("cleared").And.Contain("view");
             f.Model.ComposerBody.Should().Be("keep while reading audit");
             f.Admission.Calls.Should().Be(0);
         });

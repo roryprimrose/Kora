@@ -19,7 +19,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class AdaptiveInteractionTests
 {
     [Fact]
-    public async Task Protected_call_allows_only_typed_activity_opening_like_the_sidebar_without_an_evidence_read()
+    public async Task Protected_call_allows_manual_sidebar_read_but_typed_activity_opening_does_not_read()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -52,6 +52,9 @@ public sealed partial class AdaptiveInteractionTests
             ownership.BindCallbacks(_ => Task.CompletedTask, _ => Task.FromResult(true));
             sidebar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var view = window.PresentedHostedView.Should().BeOfType<EvidenceView>().Which;
+            await evidence.OpeningOperation;
+            reader.Queries.Should().ContainSingle();
+            reader.Queries.Clear();
             window.ShowSessions(false, activate: false);
             await f.Settle();
             f.Model.ComposerBody = "Kora, open activity history";
@@ -84,7 +87,7 @@ public sealed partial class AdaptiveInteractionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ActivityHistoryOpensWithoutReadingThenSearchesTodaysCommittedDenialsFromChatOrVoice(bool voice)
+    public async Task ActivityHistoryAliasReadsAuditDefaultsThenSearchesTodaysCommittedDenialsFromChatOrVoice(bool voice)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -117,19 +120,20 @@ public sealed partial class AdaptiveInteractionTests
             await Run("open activity history");
             var view = window.PresentedHostedView.Should().BeOfType<EvidenceView>().Which;
             var model = (EvidenceViewModel)view.DataContext!;
-            reader.Queries.Should().BeEmpty();
-            model.HasPage.Should().BeFalse();
+            reader.Queries.Should().ContainSingle();
+            model.HasPage.Should().BeTrue();
             model.Source.Should().Be(EvidenceSource.AuthorityAudit);
             window.ShowSessions(false, activate: false);
             await Run("show today's denied actions");
-            var search = reader.Queries.Should().ContainSingle().Which;
-            reader.Requests.Single().Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+            reader.Queries.Should().HaveCount(2);
+            var search = reader.Queries.Last();
+            reader.Requests.Last().Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
             search.Source.Should().Be(EvidenceSource.AuthorityAudit);
             search.SessionId.Should().BeNull();
             search.AuditOutcome.Should().Be(SecurityAuditOutcome.Denied);
             search.FromUtc.Should().Be(new DateTimeOffset(search.UntilUtc!.Value.LocalDateTime.Date).ToUniversalTime());
             var result = (EvidenceViewModel)window.PresentedHostedView!.DataContext!;
-            window.PresentedHostedView.FindControl<TabControl>("HistoryTabs")!.SelectedIndex.Should().Be(0);
+            window.PresentedHostedView.FindControl<TabControl>("HistoryTabs").Should().BeNull();
             result.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Audit!.Outcome == SecurityAuditOutcome.Denied);
             result.Select(result.Records[0]);
             ActivityDisplay.Summary(result.Records[0]).Should().Contain("Denied").And.Contain("Committed interaction audit")
@@ -174,7 +178,7 @@ public sealed partial class AdaptiveInteractionTests
             var model = (EvidenceViewModel)view.DataContext!;
             model.Source.Should().Be(EvidenceSource.Log);
             model.Period.Should().Be("Last hour");
-            view.FindControl<TabControl>("HistoryTabs")!.SelectedIndex.Should().Be(1);
+            view.FindControl<TabControl>("HistoryTabs").Should().BeNull();
             model.Records.Should().OnlyContain(record => record.Host!.SessionId == target.Authority.SessionId);
             var selectedLog = model.Records.Single(record => string.Equals(record.Text, "selected log", StringComparison.Ordinal));
             model.Select(selectedLog);

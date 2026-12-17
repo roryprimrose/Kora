@@ -26,6 +26,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
     private bool disposed;
     internal event EventHandler? Closed;
     internal event EventHandler? CloseRequested;
+    internal event EventHandler? DestinationChanged;
     internal bool IsNativePresented => lifetime.IsPresented;
     internal bool IsBoundTo(EvidenceViewModel model) => ReferenceEquals(Volatile.Read(ref boundModel), model);
     internal Func<bool> CapturePresentation() => lifetime.Capture();
@@ -35,6 +36,15 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
     public EvidenceView() => throw new InvalidOperationException("Evidence requires an explicit host-owned view.");
 
     internal async Task<bool> PrepareTraceAsync(string traceId, Func<bool> admitted)
+    {
+        refreshTimer.Stop();
+        refreshRequested = false;
+        suppressRefresh = true;
+        try { return await PrepareTraceCoreAsync(traceId, admitted); }
+        finally { suppressRefresh = false; }
+    }
+
+    private async Task<bool> PrepareTraceCoreAsync(string traceId, Func<bool> admitted)
     {
         if (!admitted() || !IsNativePresented || DataContext is not EvidenceViewModel model || model.IsClosed)
         {
@@ -76,11 +86,6 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         typographyHost?.EnsureReaderTypographyAvailable();
         typographyHostForEvidenceAnswers = typographyHost;
         InitializeComponent();
-        HistoryTabs.SizeChanged += (_, args) =>
-        {
-            // Keep the native keyboard navigation panel and leave room for its tab margins.
-            AuditHeader.MaxWidth = LogHeader.MaxWidth = Math.Max(0, args.NewSize.Width / 2 - 16);
-        };
         SearchRow.SizeChanged += (_, args) =>
         {
             var width = args.NewSize.Width;
@@ -98,6 +103,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         DataContext = model;
         lifetime = new(this, owner, admitted);
         lifetime.PresentationChanged += OnPresentationChanged;
+        BindAutomaticRefresh(model);
         owner.Closed += OnOwnerClosed;
         ExceptionReportWindow? reportWindow = null;
         Closed += (_, _) => reportWindow?.Close();
@@ -131,20 +137,19 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         FindPrevious.Click += (_, _) => Find(SnapshotFindDirection.Previous);
         ClearLiteral.Click += (_, _) => { if (model.EnsureFindAdmission()) { model.ClearFind(); } };
         lifetime.ActivationChanged += (_, _) => { model.EnsureFindAdmission(); UpdateTypography(); };
-        HistoryTabs.SelectedItem = model.IsAudit ? AuditTab : LogsTab;
-        HistoryTabs.SelectionChanged += (_, args) =>
-        {
-            if (!ReferenceEquals(args.Source, HistoryTabs) || disposed || !IsBoundTo(model)) { return; }
-            var audit = ReferenceEquals(HistoryTabs.SelectedItem, AuditTab);
-            if (audit != model.IsAudit) { model.ResetSearch(audit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log); }
-        };
         Back.Click += (_, _) => ReturnToResults();
         ResetFilters.Click += (_, args) =>
         {
             args.Handled = true;
+            model.SafeText = string.Empty;
+            SearchText.Focus();
+        };
+        RestoreFilters.Click += (_, _) =>
+        {
             model.ResetSearch(model.IsAudit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log);
             SearchText.Focus();
         };
+        MoreScopes.Click += async (_, _) => await model.LoadScopesAsync();
         Search.Click += async (_, _) => await model.SearchAsync();
         SearchText.KeyDown += async (_, args) =>
         {
@@ -296,8 +301,6 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
 
         void OnPageChanged(object? sender, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName is nameof(EvidenceViewModel.Source))
-            { HistoryTabs.SelectedItem = model.IsAudit ? AuditTab : LogsTab; }
             if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.CanFind), StringComparison.Ordinal)) { UpdateTypography(); }
         }
 

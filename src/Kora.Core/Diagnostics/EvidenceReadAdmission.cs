@@ -18,6 +18,7 @@ public static class EvidenceReadAdmission
     {
         ArgumentNullException.ThrowIfNull(query);
         return IsAllowed(request, query.Source)
+            && (request.Origin != RequestOrigin.ActivatedVoice || !query.ApplicationOnly)
             && (request.Origin != RequestOrigin.ActivatedVoice || query.Source != EvidenceSource.Log
                 || query.SessionId is not null && query.Record is not { Source: not EvidenceSource.Log });
     }

@@ -157,26 +157,29 @@ effect/provider scheduler.
 
 ## Committed authority audit inspection
 
-Open **Activity history** in the workbench or **Tray > Help > Diagnostics**.
-During a protected call you can still select **Activity history** in the sidebar
+Open **Audit** or **Logs** directly from the workbench rail. **Tray > Help > Diagnostics**
+opens **Audit**. The compatible `open activity history` command also opens **Audit**.
+During a protected call you can still select either destination in the sidebar
 or type `open activity history` in chat. If private windows are hidden, choose
-**Show Kora** in the tray before opening Activity history.
-To leave Activity history, choose **Sessions** or another pane on the workbench
-rail. Opening or returning to Activity history doesn't read records.
-Choose the **Audit** tab for requests,
-decisions and recorded outcomes, or **Logs** for app events, warnings and errors.
-Switching tabs clears filters. Choose **When** and optionally a **Result**
+**Show Kora** in the tray before opening the destination.
+Choose **Sessions** or another rail destination to leave. Explicitly opening
+**Audit** reads the last 24 hours; **Logs** reads the last hour at Information or above.
+Passive window restoration never starts a read. Related links retain their exact
+session, request and time scope instead of applying these manual defaults.
+Choose **When** and optionally a **Result**
 or **Minimum level**. For example, **Warning** includes Warning, Error and
 Critical. **Any level** includes all levels. To narrow the search, enter part of a recorded action name
 (such as `conversation`) or text from a log message or saved value. Choose
-**Search**. The **X** inside the search box clears the text and all filters
-without reading records, even when the box is empty.
+**Refresh**. Manual filter changes update the results after a short pause.
+The **X** clears only search text; **Reset filters** restores the destination defaults.
+Scope choices include all activity, application-only records and retained Active/Done sessions.
+Application-only never reclassifies a session record because its session was deleted.
 While a search is running, the status says **Searching saved activity on this
 device**. A moving bar appears beside it unless motion is reduced in Kora or Windows.
 It shows that the search is active, not how much time remains.
 
-Times are local. Results follow saved order, not newest first. Even a page
-with no matches may have a **Next page**. A partial search can't tell you
+Times are local, with presets or a custom local date/time range. Results are newest first.
+Even a page with no matches may have **Load older records**. A partial search can't tell you
 that nothing happened. Select a row to see the recorded result and any
 known explanation. **View raw data** shows the original page, including
 identifiers, read-only. Activity history doesn't support export. **Ctrl+F**
@@ -212,7 +215,7 @@ without source paths, line numbers or argument values. Sequence is committed ord
 metadata only, never authority, completeness, freshness, replay position or
 permission. Existing source distinctions, validation and page budgets remain.
 
-In **Activity history**, select **Audit** (`AuthorityAudit`) to inspect committed typed
+Open **Audit** (`AuthorityAudit`) to inspect committed typed
 interaction-store security audit rows. This excludes diagnostic copies and daily files.
 Only this store's committed events are included; settings/effect events from
 other storage or logging paths are not imported or represented as atomic
@@ -604,14 +607,14 @@ If **Listen for "Kora"** could not be turned on, choose **Open diagnostics**
 in its error message in **Settings > Speech & audio**. The link opens that
 attempt's records directly. Its cog menu also offers **View diagnostic records**,
 and a current failure response may offer **Open diagnostics**. These controls open the
-existing **Activity history** view and read the records for that attempt; you do not
+matching **Audit** or **Logs** pane and read the records for that attempt; you do not
 need to enter search text or IDs.
 
 When Kora observed the separate listening-choice request, its diagnostic audit
 records open first. **View setup records** shows the original setup's logs,
 including any recorded errors. **View listening-choice details** returns to the
 choice records. The diagnostic audit projection is not a committed interaction
-receipt. Each scope has separate pages; **Next page** stays in the scope shown.
+receipt. Each scope has separate pages; **Load older records** stays in the scope shown.
 Missing or incomplete records are reported, not replaced with unrelated logs.
 Changing a filter leaves the issue view and clears its results.
 
@@ -628,7 +631,7 @@ opening reports that the view is unavailable rather than repeating the link.
 
 Use `prepare evidence trace <trace-id>` to focus the **Activity history** search
 box and limit the search to that trace. **Prepared trace** shows that this
-limit is active. The **X** in the search box removes it. Activated voice requires
+limit is active. **Reset filters** removes it. Activated voice requires
 the current assistant-name prefix. The value is exactly 32 lowercase ASCII hex
 characters, nonzero, without trimming or repair; no GUID, span/header, URI or
 inferred trace is accepted. `evidence trace help` is constant, with no current
@@ -639,16 +642,16 @@ Preparation retires the old page, selection/details, Find, actions and continuat
 and cancels pending pages. It does not read, scan, count or run maintenance.
 Exact native value/focus acknowledgment is required; stale/unavailable admission
 does not fall back to another source or an unfiltered/latest query.
-Choose **Search** separately to run the existing bounded retained reader.
+Choose **Refresh** separately to run the existing bounded retained reader.
 Trace text is untrusted correlation only: it is never session selection or
 identity/ownership/permission/approval/authority, cannot set activity context or
 baggage, and cannot promote ordinary logs to the dedicated AuthorityAudit path.
 No source capture, model/provider/network, copy/export/persistence or session
 activity renewal is added.
 
-**Tray > Help > Diagnostics** opens **Activity history**. Choose **Audit**
-or **Logs**, optionally enter words and select **Search**. Daily files and
-combined file/database searches aren't available here. **Next page** continues that exact
+**Tray > Help > Diagnostics** opens **Audit**. **Logs** is a separate rail destination.
+Optionally enter words and select **Refresh**. Daily files and
+combined file/database searches aren't available here. **Load older records** continues that exact
 snapshot; later records do not silently extend it. Each page includes stable
 `kora-evidence` citations and at most 50 records / 64 KiB of serialized output,
 including metadata. A record too large for one page is explicitly marked

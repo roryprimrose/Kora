@@ -14,15 +14,17 @@ public sealed partial class ResponseWindow
     internal WorkbenchActivity ActiveActivity { get; private set; } = WorkbenchActivity.Sessions;
     private Action? openPermissionGrants;
     private Action? openEvidence;
+    private Action? openLogs;
     private Action? openCustomizations;
     internal void BindCustomizationNavigation(Action? open)
     {
         openCustomizations = open;
         UpdateActivityNavigation();
     }
-    internal void BindEvidenceNavigation(Action? open)
+    internal void BindEvidenceNavigation(Action? open, Action? logs = null)
     {
         openEvidence = open;
+        openLogs = logs;
         UpdateActivityNavigation();
     }
     internal void BindPermissionNavigation(Action? open)
@@ -41,6 +43,8 @@ public sealed partial class ResponseWindow
         { throw new InvalidOperationException("The original owning workbench presentation is unavailable."); }
         if (IsExpanded && IsVisible && ReferenceEquals(PresentedHostedView, view))
         {
+            ActiveActivity = activity;
+            UpdateActivityNavigation();
             RestoreMinimizedState();
             view.IsVisible = true;
             Activate();
@@ -107,11 +111,13 @@ public sealed partial class ResponseWindow
         HelpActivity.IsEnabled = ActiveActivity != WorkbenchActivity.Help;
         PermissionsActivity.IsEnabled = openPermissionGrants is not null && ActiveActivity != WorkbenchActivity.Permissions;
         AuditActivity.IsEnabled = openEvidence is not null && ActiveActivity != WorkbenchActivity.Audit;
+        LogsActivity.IsEnabled = openLogs is not null && ActiveActivity != WorkbenchActivity.Logs;
         CustomizationsActivity.IsEnabled = openCustomizations is not null && ActiveActivity != WorkbenchActivity.Customizations;
         SessionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Sessions
             or WorkbenchActivity.SessionManagement or WorkbenchActivity.NewRequest or WorkbenchActivity.Attachments);
         PermissionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Permissions);
         AuditActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Audit);
+        LogsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Logs);
         CustomizationsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Customizations
             or WorkbenchActivity.SharedSkills or WorkbenchActivity.AgentEditor
             or WorkbenchActivity.SkillEditor or WorkbenchActivity.ObservationEditor);
@@ -183,6 +189,10 @@ public sealed partial class ResponseWindow
     private void OnAuditActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
             (openEvidence ?? throw new InvalidOperationException("Audit/evidence navigation is not bound."))(),
+            HostActivityLayer.Desktop, HostOperation.Presentation);
+    private void OnLogsActivity(object? sender, RoutedEventArgs args) =>
+        HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
+            (openLogs ?? throw new InvalidOperationException("Logs navigation is not bound."))(),
             HostActivityLayer.Desktop, HostOperation.Presentation);
     private void OnCustomizationsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, () =>

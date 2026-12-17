@@ -39,6 +39,10 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
         ("show session audit", WorkspaceSurfaceTarget.SessionAudit),
         ("show me the audit history", WorkspaceSurfaceTarget.AuditHistory),
         ("show audit history", WorkspaceSurfaceTarget.AuditHistory),
+        ("open audit", WorkspaceSurfaceTarget.AuditHistory),
+        ("show audit", WorkspaceSurfaceTarget.AuditHistory),
+        ("open logs", WorkspaceSurfaceTarget.LogsHistory),
+        ("show logs", WorkspaceSurfaceTarget.LogsHistory),
         ("open activity history", WorkspaceSurfaceTarget.ActivityHistory),
         ("show activity history", WorkspaceSurfaceTarget.ActivityHistory),
         ("show today's denied actions", WorkspaceSurfaceTarget.TodaysDeniedActions),
@@ -125,6 +129,10 @@ public sealed record WorkspaceSurfaceCommand(WorkspaceSurfaceTarget Target, int?
             && !normalized.StartsWith("show session audit", StringComparison.Ordinal)
             && !normalized.StartsWith("show me the audit history", StringComparison.Ordinal)
             && !normalized.StartsWith("show audit history", StringComparison.Ordinal)
+            && !normalized.StartsWith("open audit", StringComparison.Ordinal)
+            && !normalized.StartsWith("show audit", StringComparison.Ordinal)
+            && !normalized.StartsWith("open logs", StringComparison.Ordinal)
+            && !normalized.StartsWith("show logs", StringComparison.Ordinal)
             && !normalized.StartsWith("open activity history", StringComparison.Ordinal)
             && !normalized.StartsWith("show activity history", StringComparison.Ordinal)
             && !normalized.StartsWith("show today s denied actions", StringComparison.Ordinal)

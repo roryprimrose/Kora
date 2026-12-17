@@ -24,6 +24,7 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     internal Action? PrepareDetailsHost { get; set; }
     private Action? openPermissionGrants;
     private Action? openEvidence;
+    private Action? openLogs;
     private Action? openCustomizations;
     internal Action? OpenCustomizations
     {
@@ -33,7 +34,12 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     internal Action? OpenEvidence
     {
         get => openEvidence;
-        set { openEvidence = value; window?.BindEvidenceNavigation(value); }
+        set { openEvidence = value; window?.BindEvidenceNavigation(value, openLogs); }
+    }
+    internal Action? OpenLogs
+    {
+        get => openLogs;
+        set { openLogs = value; window?.BindEvidenceNavigation(openEvidence, value); }
     }
     internal Action? OpenPermissionGrants
     {
@@ -66,7 +72,7 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         var opened = new ResponseWindow(viewModel, details, null, null, placementPreferences, logger);
         opened.PrepareDocumentHost = () => PrepareDetailsHost?.Invoke();
         opened.BindPermissionNavigation(OpenPermissionGrants);
-        opened.BindEvidenceNavigation(OpenEvidence);
+        opened.BindEvidenceNavigation(OpenEvidence, OpenLogs);
         opened.BindCustomizationNavigation(OpenCustomizations);
         ObserveAutomaticDetailsWindow(opened);
         if (confirmedPlacement is { } placement) { opened.SeedPlacement(placement); }

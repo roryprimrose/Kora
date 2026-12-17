@@ -163,7 +163,8 @@ public sealed partial class WindowsScriptHost : IScriptHost
                 await errors.ConfigureAwait(false);
             }
             if (result is not null) { return result; }
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+            { throw new ScriptRunCanceledException(Result(ScriptRunOutcome.Cancelled), cancellationToken); }
             return Result(limit.IsCancellationRequested ? ScriptRunOutcome.TimedOut : ScriptRunOutcome.Failed);
         }
 

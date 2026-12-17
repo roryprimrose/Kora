@@ -22,7 +22,8 @@ internal static class ActivityDisplay
 
     internal static string PageSummary(EvidencePage page, EvidenceQuery query, bool linked = false)
     {
-        var scope = SourceName(query.Source) + (query.SessionId is null ? "" : " for one session");
+        var scope = SourceName(query.Source) + (query.ApplicationOnly ? " for application-only activity"
+            : query.SessionId is null ? "" : " for one session");
         if (query.FromUtc is { } from) { scope += " from " + LocalTimeDisplay.Format(from); }
         if (query.UntilUtc is { } until) { scope += " to " + LocalTimeDisplay.Format(until); }
         var count = page.Records.Count;
@@ -48,7 +49,8 @@ internal static class ActivityDisplay
             };
         }
         if (page.Records.Any(record => record.ContentOmitted)) { summary += " Some content didn't fit on this page."; }
-        if (page.Cursor is not null) { summary += " Choose Next page to continue in saved order."; }
+        if (page.Cursor is not null) { summary += query.Order == EvidenceOrder.NewestFirst
+            ? " Load older records to continue." : " Choose Next page to continue in saved order."; }
         else if (page.Status == EvidencePageStatus.Available && !EvidenceViewModel.HasUnavailableSource(page, query.Source))
         { summary += " End of these results."; }
         return summary;

@@ -64,12 +64,20 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 }
             }
             using var command = connection.CreateCommand();
-            command.CommandText = """
+            var newest = query.Order == EvidenceOrder.NewestFirst;
+            command.CommandText = newest ? """
+                SELECT a.sequence,a.correlation_id,a.previous_hash,a.hash,a.envelope,p.hash
+                FROM security_audit_events a LEFT JOIN security_audit_events p ON p.sequence=a.sequence-1
+                WHERE a.sequence>$anchor AND ($after IS NULL OR a.sequence<$after)
+                    AND a.sequence<=$ceiling ORDER BY a.sequence DESC LIMIT $limit;
+                """ : """
                 SELECT a.sequence,a.correlation_id,a.previous_hash,a.hash,a.envelope,p.hash
                 FROM security_audit_events a LEFT JOIN security_audit_events p ON p.sequence=a.sequence-1
                 WHERE a.sequence>$after AND a.sequence<=$ceiling ORDER BY a.sequence LIMIT $limit;
                 """;
-            command.Parameters.AddWithValue("$after", after?.CommittedTicks ?? anchor.Sequence);
+            command.Parameters.AddWithValue("$after", after is not null ? after.CommittedTicks
+                : newest ? DBNull.Value : anchor.Sequence);
+            if (newest) { command.Parameters.AddWithValue("$anchor", anchor.Sequence); }
             command.Parameters.AddWithValue("$ceiling", snapshot.AuthorityCeiling!.Value);
             command.Parameters.AddWithValue("$limit", WindowsSqliteEvidenceReader.MaximumScannedRows + 1);
             using var rows = command.ExecuteReader();
@@ -83,7 +91,9 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 cancellationToken.ThrowIfCancellationRequested();
                 if (++scanned > WindowsSqliteEvidenceReader.MaximumScannedRows) { limited = hasMore = true; break; }
                 var sequence = rows.GetInt64(0);
-                if (sequence != (scannedThrough?.CommittedTicks ?? anchor.Sequence) + 1
+                var expected = newest ? scannedThrough is null ? snapshot.AuthorityCeiling!.Value
+                    : scannedThrough.CommittedTicks - 1 : (scannedThrough?.CommittedTicks ?? anchor.Sequence) + 1;
+                if (sequence != expected
                     || !Same(rows.GetString(2), sequence == anchor.Sequence + 1 ? anchor.Hash
                         : rows.IsDBNull(5) ? string.Empty : rows.GetString(5)))
                 {
@@ -105,7 +115,11 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 candidates.Add(new(position, record));
                 if (candidates.Count > query.Limit) { hasMore = true; break; }
             }
-            if (!hasMore && (scannedThrough?.CommittedTicks ?? anchor.Sequence) != snapshot.AuthorityCeiling)
+            var exhausted = newest
+                ? snapshot.AuthorityCeiling == anchor.Sequence
+                    || scannedThrough?.CommittedTicks == anchor.Sequence + 1
+                : (scannedThrough?.CommittedTicks ?? anchor.Sequence) == snapshot.AuthorityCeiling;
+            if (!hasMore && !exhausted)
             {
                 throw new InvalidDataException("The committed audit snapshot contains a missing suffix.");
             }

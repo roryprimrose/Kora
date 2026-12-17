@@ -73,9 +73,10 @@ public sealed partial class DurableEvidenceQuery(
             var batch = await reader.ReadAsync(query, continuation?.Checkpoint, current.Request, now, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             RequireAccess(current.Request, query);
-            if (batch.Candidates.Any(candidate => !query.MatchesSeverity(candidate.Record.Level)))
+            if (batch.Candidates.Any(candidate => !query.MatchesSeverity(candidate.Record.Level)
+                || query.ApplicationOnly && candidate.Record.Host is not null))
             {
-                throw new InvalidDataException("The evidence reader returned a record outside the requested minimum level.");
+                throw new InvalidDataException("The evidence reader returned a record outside the requested level or application scope.");
             }
             var records = batch.Candidates.Take(query.Limit).Select(item => item.Record).ToList();
             EvidencePage page;
@@ -241,7 +242,9 @@ public sealed partial class DurableEvidenceQuery(
 
     internal static void Validate(EvidenceQuery query)
     {
-        if (!Enum.IsDefined(query.Source) || query.Limit is < 1 or > EvidencePage.MaximumRecords
+        if (!Enum.IsDefined(query.Source) || !Enum.IsDefined(query.Order)
+            || query.ApplicationOnly && query.SessionId is not null
+            || query.Limit is < 1 or > EvidencePage.MaximumRecords
             || query.FromUtc > query.UntilUtc || query.Severity is { } severity && !Enum.IsDefined(severity)
             || query.FromDueUtc > query.UntilDueUtc
             || query.FromDueUtc is { Offset: var fromOffset } && fromOffset != TimeSpan.Zero

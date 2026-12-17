@@ -430,7 +430,13 @@ disclose the session list to a model.
 See [expanded interaction](sessions-window.md#expand-and-collapse-the-interaction-window).
 
 Native composition and original/current private ownership, input, call/privacy epochs and compact source must remain admitted through queued opening; otherwise initiate a fresh command. Protected calls refuse these routes.
-To open the private **Activity history** pane during a protected call, select it in the sidebar or type `open activity history` or `show activity history` in chat. Opening reads no records. This does not enable spoken or dictated commands or searches by command during a call.
+The workbench has separate **Audit** and **Logs** destinations. `open audit` opens Audit;
+`open logs` opens Logs. The existing `open activity history` and `show activity history`
+aliases continue to open Audit. Explicit manual opening reads the destination's bounded
+defaults (Audit: 24 hours; Logs: one hour, Information or above). Passive restoration
+never starts a read. Existing protected-call, private-presentation and voice admission
+checks still apply. During a protected call the compatible typed `open activity history`
+route only opens the pane; it does not search records.
 Model navigation is explicitly unavailable: these window-focus actions are not added to bootstrap or the six read-only model descriptors.
 See [native windows](sessions-window.md#workspace-surface-navigation) and the [deterministic evidence](../Design/UI_Workspace_And_Windows.md#workspace-surface-command-evidence).
 

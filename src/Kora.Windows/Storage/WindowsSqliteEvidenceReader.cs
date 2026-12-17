@@ -54,7 +54,7 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
                 return new(snapshot, candidates, scannedThrough, HasMore: true, ScanLimitReached: true);
             }
             var position = Position(rows);
-            var record = Project(connection, rows, position, query.SessionId, snapshot, now);
+            var record = Project(connection, rows, position, query.SessionId, snapshot, now, applicationOnly: query.ApplicationOnly);
             scannedThrough = position;
             if (!Matches(record, query)) { continue; }
             candidates.Add(new(position, record));
@@ -98,6 +98,7 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
                 $"rowid<=$ceiling{index}", "(request_id IS NULL OR request_id<>$excluded)",
             };
             command.Parameters.AddWithValue($"$ceiling{index}", ceilings[index]);
+            if (query.ApplicationOnly) { where.Add("session_id IS NULL"); }
             Add(where, command, "session_id", query.SessionId?.Value.ToString("D"));
             Add(where, command, "task_id", query.TaskId?.Value.ToString("D"));
             Add(where, command, "request_id", query.RequestId?.Value.ToString("D"));
@@ -144,8 +145,10 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
             selects.Add($"SELECT committed_utc,{index + 1} AS source,evidence_id,{ordinal} AS ordinal,due_utc,envelope,{auditSequence} AS audit_sequence FROM {Tables[index]} WHERE {string.Join(" AND ", where)}");
         }
         Parameter(command, "$excluded", request.RequestId.Value.ToString("D"));
+        var comparison = query.Order == EvidenceOrder.NewestFirst ? "<" : ">";
+        var direction = query.Order == EvidenceOrder.NewestFirst ? "DESC" : "ASC";
         var continuation = after is null ? string.Empty
-            : "WHERE (committed_utc,source,evidence_id,ordinal)>($ticks,$source,$id,$lastOrdinal)";
+            : $"WHERE (committed_utc,source,evidence_id,ordinal){comparison}($ticks,$source,$id,$lastOrdinal)";
         if (after is not null)
         {
             Parameter(command, "$ticks", after.CommittedTicks);
@@ -153,7 +156,7 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
             Parameter(command, "$id", after.Id);
             Parameter(command, "$lastOrdinal", after.Ordinal);
         }
-        command.CommandText = $"SELECT * FROM ({string.Join(" UNION ALL ", selects)}) {continuation} ORDER BY committed_utc,source,evidence_id,ordinal LIMIT {MaximumScannedRows + 1};";
+        command.CommandText = $"SELECT * FROM ({string.Join(" UNION ALL ", selects)}) {continuation} ORDER BY committed_utc {direction},source {direction},evidence_id {direction},ordinal {direction} LIMIT {MaximumScannedRows + 1};";
     }
 
     internal static EvidencePosition Position(SqliteDataReader row) =>
@@ -214,9 +217,9 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
 
     internal static EvidenceRecord Project(SqliteConnection connection, SqliteDataReader row, EvidencePosition position,
         HostId<SessionIdentity>? session, EvidenceSnapshot snapshot, DateTimeOffset now,
-        Func<string, string, EvidenceSegment>? resolve = null, long auditBase = 0)
+        Func<string, string, EvidenceSegment>? resolve = null, long auditBase = 0, bool applicationOnly = false)
     {
-        resolve ??= (trace, span) => Resolve(connection, trace, span, session, snapshot, now);
+        resolve ??= (trace, span) => Resolve(connection, trace, span, session, snapshot, now, applicationOnly);
         var id = new HostId<EvidenceIdentity>(Guid.ParseExact(position.Id, "D"));
         var committed = new DateTimeOffset(position.CommittedTicks, TimeSpan.Zero);
         var due = new DateTimeOffset(row.GetInt64(4), TimeSpan.Zero);
@@ -269,19 +272,21 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
     }
 
     private static EvidenceSegment Resolve(SqliteConnection connection, string trace, string span,
-        HostId<SessionIdentity>? session, EvidenceSnapshot snapshot, DateTimeOffset now)
+        HostId<SessionIdentity>? session, EvidenceSnapshot snapshot, DateTimeOffset now, bool applicationOnly)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT evidence_id,due_utc FROM activity_spans
             WHERE trace_id=$trace AND span_id=$span AND rowid<=$ceiling
                 AND ($session IS NULL OR session_id=$session)
+                AND ($application=0 OR session_id IS NULL)
             ORDER BY committed_utc,evidence_id LIMIT 1;
             """;
         command.Parameters.AddWithValue("$trace", trace);
         command.Parameters.AddWithValue("$span", span);
         command.Parameters.AddWithValue("$ceiling", snapshot.Span);
         command.Parameters.AddWithValue("$session", session is { } identity ? identity.Value.ToString("D") : DBNull.Value);
+        command.Parameters.AddWithValue("$application", applicationOnly ? 1 : 0);
         using var rows = command.ExecuteReader();
         return rows.Read()
             ? new(trace, span, rows.GetInt64(1) <= now.UtcTicks ? EvidenceSegmentStatus.ExpiredButPresent : EvidenceSegmentStatus.Present,

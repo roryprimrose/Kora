@@ -95,7 +95,7 @@ public sealed class EvidenceRequestNavigationUiTests
                     list.SelectedItem.Should().BeSameAs(log);
                     list.IsKeyboardFocusWithin.Should().BeTrue();
                     search.IsVisible.Should().BeTrue();
-                    window.FindControl<TabControl>("HistoryTabs")!.SelectedIndex.Should().Be(1);
+                    window.FindControl<TabControl>("HistoryTabs").Should().BeNull();
                     model.SelectionDetails.Should().Contain("Connection refused").And.NotContain("Connect:");
                     model.SafeText.Should().Be("Connection");
                     model.Severity.Should().Be(EvidenceSeverity.Error);

@@ -20,7 +20,8 @@ internal sealed class EvidenceWindowController(
     ILogger<EvidenceViewModel> logger, ISessionWorkspaceAccess workspaceAccess,
     EvidenceAnswerWorkflow? answers = null, TimeProvider? time = null,
     GitHubIssueReportWorkflow? problemReports = null, Kora.Core.Hosting.IApplicationInfo? applicationInfo = null,
-    EvidencePageExportWindowController? exports = null, Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null) : IDisposable
+    EvidencePageExportWindowController? exports = null, Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null,
+    Kora.Application.Hosting.SessionWorkspaceService? sessions = null) : IDisposable
 {
     private EvidenceWindow? window;
     private EvidenceView? view;
@@ -31,6 +32,8 @@ internal sealed class EvidenceWindowController(
     private long windowRevision;
     internal SettingsFeedbackActions? OpenFailureFeedback { get; private set; }
     private readonly List<Task> exportOperations = [];
+    private readonly List<Task> retiredViewOperations = [];
+    internal Task OpeningOperation => view?.RefreshOperation ?? Task.CompletedTask;
 
     internal void BindExports(EvidenceViewModel model)
     {
@@ -44,7 +47,9 @@ internal sealed class EvidenceWindowController(
     {
         CloseView();
         await Task.WhenAll(exportOperations);
+        await Task.WhenAll(retiredViewOperations);
         exportOperations.RemoveAll(operation => operation.IsCompleted);
+        retiredViewOperations.RemoveAll(operation => operation.IsCompleted);
     }
 
     internal Func<bool> CaptureShutdownEligibility()
@@ -67,9 +72,17 @@ internal sealed class EvidenceWindowController(
         main.DiagnosticsRequested += OpenDiagnosticsAsync;
     }
 
-    internal void Open()
+    internal void Open() => OpenManual(EvidenceSource.AuthorityAudit);
+    internal void OpenLogs() => OpenManual(EvidenceSource.Log);
+
+    private void OpenManual(EvidenceSource source)
     {
-        if (Open(static () => true) is { } failure) { ReportOpenFailure(failure); }
+        if (Open(static () => true, source) is { } failure) { ReportOpenFailure(failure); }
+        else if (view is { DataContext: EvidenceViewModel model } target)
+        {
+            model.ResetSearch(source);
+            _ = target.RefreshNowAsync();
+        }
     }
 
     private async Task<bool> OpenDiagnosticsAsync(DiagnosticNavigationRequest request)
@@ -81,7 +94,8 @@ internal sealed class EvidenceWindowController(
                 request.Issue, offerRecovery: false);
             return false;
         }
-        var failure = Open(() => request.IsCurrent);
+        var failure = Open(() => request.IsCurrent, request.Issue?.PreferChoice == false
+            ? EvidenceSource.Log : EvidenceSource.AuthorityAudit);
         if (failure is not null)
         {
             ReportOpenFailure(failure, request.Issue, request.OfferRecovery);
@@ -89,7 +103,11 @@ internal sealed class EvidenceWindowController(
         }
         if (!request.IsCurrent || view is not { DataContext: EvidenceViewModel model } target)
         { return false; }
-        if (request.Issue is not { } issue) { return true; }
+        if (request.Issue is not { } issue)
+        {
+            await target.RefreshNowAsync();
+            return request.IsCurrent;
+        }
         var revision = windowRevision;
         var control = workspaceAccess.ControlRevision;
         var native = target.CapturePresentation();
@@ -148,6 +166,7 @@ internal sealed class EvidenceWindowController(
                 && view?.IsNativePresented == true && model is not null && view.IsBoundTo(model), logger, time, initialSource,
                 () => workspaceAccess.ControlRevision);
             BindExports(model);
+            if (sessions is not null) { model.BindScopes(sessions); }
             if (problemReports is not null && applicationInfo is not null)
             {
                 model.BindProblemReporting(problemReports, signature => new(signature, applicationInfo.Version,
@@ -174,6 +193,7 @@ internal sealed class EvidenceWindowController(
                     viewOwner = window;
                 }
                 if (motionSource is not null) { view.BindSearchMotion(model, main, motionSource); }
+                view.DestinationChanged += OnDestinationChanged;
             }
             catch (InvalidOperationException exception)
             {
@@ -213,10 +233,12 @@ internal sealed class EvidenceWindowController(
     internal async Task<bool> ShowActivityAsync(WorkspaceSurfaceTarget operation, RequestOrigin origin, Func<bool> admitted,
         MainViewModel.EvidenceConversationCapture? conversation)
     {
-        var failure = Open(admitted);
+        var failure = Open(admitted, operation is WorkspaceSurfaceTarget.RecentDiagnostics or WorkspaceSurfaceTarget.LogsHistory
+            or WorkspaceSurfaceTarget.SessionLogs
+            ? EvidenceSource.Log : EvidenceSource.AuthorityAudit);
         if (failure is not null)
         { ReportOpenFailure(failure); return false; }
-        if (operation == WorkspaceSurfaceTarget.ActivityHistory) { return admitted(); }
+        if (operation == WorkspaceSurfaceTarget.ActivityHistory && main.IsProtectedCall) { return admitted(); }
         var target = view ?? throw new InvalidOperationException("The native audit view is unavailable.");
         var model = target.DataContext as EvidenceViewModel
             ?? throw new InvalidOperationException("The native audit query owner is unavailable.");
@@ -245,7 +267,7 @@ internal sealed class EvidenceWindowController(
 
     internal async Task<bool> PrepareEvidenceVoiceAsync(MainViewModel.EvidenceVoiceCapture request)
     {
-        var failure = Open(() => request.IsAdmitted);
+        var failure = Open(() => request.IsAdmitted, EvidenceSource.Log);
         if (failure is not null) { ReportOpenFailure(failure); return false; }
         var target = view!;
         var model = (EvidenceViewModel)target.DataContext!;
@@ -333,6 +355,11 @@ internal sealed class EvidenceWindowController(
     }
 
     private void OnViewCloseRequested(object? sender, EventArgs args) => CloseView();
+    private void OnDestinationChanged(object? sender, EventArgs args)
+    {
+        if (view is { IsNativePresented: true } current && ReferenceEquals(sender, current))
+        { presentWorkbench?.Invoke(current); }
+    }
     private void OnOwnerClosed(object? sender, EventArgs args) => CloseView();
     private void OnPrivacyClosure(object? sender, EventArgs args) => CloseView();
 
@@ -348,7 +375,9 @@ internal sealed class EvidenceWindowController(
         if (oldOwner is not null) { oldOwner.Closed -= OnOwnerClosed; }
         if (oldView is not null)
         {
+            if (!oldView.RefreshOperation.IsCompleted) { retiredViewOperations.Add(oldView.RefreshOperation); }
             oldView.CloseRequested -= OnViewCloseRequested;
+            oldView.DestinationChanged -= OnDestinationChanged;
             oldView.Dispose();
             if (oldOwner is ResponseWindow workbench) { workbench.RemoveHostedView(oldView); }
         }

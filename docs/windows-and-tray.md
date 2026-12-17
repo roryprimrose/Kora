@@ -339,9 +339,9 @@ Browsing does not resume a Done session or add model context/consent ([catalogue
 
 The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permissions...** in a selected session additionally includes only that session's grants. **Show history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
 
-**Help > Diagnostics** opens **Activity history** without reading any records.
-Choose the **Audit** tab for committed interaction audits or the **Logs**
-tab for diagnostic logs. Choose **Search** to read a page.
+**Help > Diagnostics** opens **Audit**, initially reading the last 24 hours of committed interaction audits.
+The separate **Logs** workbench destination initially reads the last hour at Information or above.
+Choose **Refresh** to read a fresh bounded page; passive restoration never reads.
 [Privacy, limits and source distinctions](privacy-safety-and-logs.md#committed-authority-audit-inspection)
 describe its snapshot and recovery behavior.
 

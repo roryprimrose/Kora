@@ -42,6 +42,14 @@ public sealed class EvidenceReadAdmissionTests
     }
 
     [Fact]
+    public void Application_scope_is_not_implicit_voice_authority()
+    {
+        var query = new EvidenceQuery { ApplicationOnly = true, Source = EvidenceSource.AuthorityAudit };
+        EvidenceReadAdmission.IsAllowed(HostRequest.Create(RequestOrigin.ActivatedVoice), query).Should().BeFalse();
+        EvidenceReadAdmission.IsAllowed(HostRequest.Create(RequestOrigin.LocalUi), query).Should().BeTrue();
+    }
+
+    [Fact]
     public void MissingQueryCannotEstablishBoundedAdmission() =>
         FluentActions.Invoking(() => EvidenceReadAdmission.IsAllowed(HostRequest.Create(RequestOrigin.ActivatedVoice), (EvidenceQuery)null!))
             .Should().Throw<ArgumentNullException>();

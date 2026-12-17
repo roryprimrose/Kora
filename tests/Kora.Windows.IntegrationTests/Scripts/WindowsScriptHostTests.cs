@@ -22,6 +22,51 @@ namespace Kora.Windows.IntegrationTests.Scripts;
 [Collection("Host tracing")]
 public sealed class WindowsScriptHostTests : IDisposable
 {
+    [Fact]
+    public async Task Cancellation_keeps_exact_partial_user_output_but_does_not_complete_before_join()
+    {
+        using var activity = Activity();
+        using var cancellation = new CancellationTokenSource();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var process = new ProtocolProcess("partial-output")
+        {
+            Join = async () =>
+            {
+                entered.TrySetResult();
+                await released.Task.WaitAsync(TestContext.Current.CancellationToken);
+            },
+        };
+        ContainedScriptHostProfile? profile = null;
+        var host = new WindowsScriptHost(new MissingRuntime(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance,
+            folder, () => profile, (_, _) => process);
+        profile = new("synthetic-no-image", new('a', 64), "synthetic-no-container", host.ImplementationDigest);
+        var handler = new Handler
+        {
+            File = _ =>
+            {
+                cancellation.Cancel();
+                return Task.FromResult(ScriptFileResult.Unavailable);
+            },
+        };
+        var running = host.RunAsync(new("Partial", "'synthetic'", TimeSpan.FromSeconds(10)), handler, cancellation.Token);
+        try
+        {
+            await entered.Task.WaitAsync(TestContext.Current.CancellationToken);
+            running.IsCompleted.Should().BeFalse();
+            host.IsQuiescent.Should().BeFalse();
+        }
+        finally { released.TrySetResult(); }
+        var failure = await FluentActions.Awaiting(() => running).Should().ThrowAsync<ScriptRunCanceledException>();
+        failure.Which.Result.Output.Should().Be("before cancellation\nError: failed item");
+        failure.Which.Result.Outcome.Should().Be(ScriptRunOutcome.Cancelled);
+        failure.Which.CancellationToken.Should().Be(cancellation.Token);
+        failure.Which.ToString().Should().NotContain("failed item");
+        host.IsQuiescent.Should().BeTrue();
+        process.Joined.Should().BeTrue();
+        process.Disposed.Should().BeTrue();
+    }
+
     private readonly ActivityListener listener = new()
     {
         ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
@@ -505,7 +550,14 @@ public sealed class WindowsScriptHostTests : IDisposable
                     nonce = root.GetProperty("nonce").GetString()!;
                     output.Send(JsonSerializer.Serialize(new { type = "review", nonce, resources = Array.Empty<object>(), problems = Array.Empty<object>() }));
                     break;
-                case "start": SendFile(); break;
+                case "start":
+                    if (string.Equals(fault, "partial-output", StringComparison.Ordinal))
+                    {
+                        output.Send(JsonSerializer.Serialize(new { type = "output", nonce, text = "before cancellation" }));
+                        output.Send(JsonSerializer.Serialize(new { type = "error", nonce, text = "failed item" }));
+                    }
+                    SendFile();
+                    break;
                 case "file-result":
                     FileReplies++;
                     if (string.Equals(fault, "replay", StringComparison.Ordinal)) { SendFile(); }

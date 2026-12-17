@@ -46,4 +46,6 @@ public enum WorkspaceSurfaceTarget
     TodaysDeniedActions,
     /// <summary>Read the last hour of ordinary logs for the selected conversation.</summary>
     RecentDiagnostics,
+    /// <summary>Read the Logs workbench with explicit manual defaults; voice defaults to the selected session.</summary>
+    LogsHistory,
 }

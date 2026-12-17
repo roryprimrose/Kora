@@ -100,10 +100,16 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
     public string Name => "windows-sqlite";
 
     // Startup admission intentionally performs no activity/log emission and requires no encryption key.
-    public void Initialize()
+    public void Initialize() => _ = InitializeSegment();
+
+    // One fully validated writer open also supplies the active segment's audit count.
+    internal long InitializeSegment()
     {
         using var lease = database.AcquireLease(out var created);
         using var connection = OpenDatabase(created, InitialIntegrityTimeout);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM security_audit_events;";
+        return (long)command.ExecuteScalar()!;
     }
 
     public void WriteDiagnostic(DiagnosticEnvelope envelope) => PrepareDiagnostic(envelope)();

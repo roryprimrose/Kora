@@ -51,4 +51,27 @@ public sealed class AuditRetentionUiContractTests
             .Should().BeGreaterThan(0)
             .And.BeLessThan(composition.IndexOf("interactions.InitializeAsync(", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Startup_retention_runs_after_recovery_and_the_shown_window_and_is_joined_at_shutdown()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
+        {
+            directory = directory.Parent;
+        }
+        var root = directory?.FullName ?? throw new InvalidOperationException("Source root unavailable.");
+        var composition = File.ReadAllText(Path.Combine(root, "src", "Kora", "Program.cs"));
+        var app = File.ReadAllText(Path.Combine(root, "src", "Kora", "App.axaml.cs"));
+
+        composition.IndexOf("App.StartupRetention = CreateStartupRetention(", StringComparison.Ordinal)
+            .Should().BeGreaterThan(composition.IndexOf(".RecoverAsync(CancellationToken.None)", StringComparison.Ordinal));
+        composition.Should().NotContain(".RunAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult()",
+                "diagnostic retention must not block startup before the window is shown")
+            .And.NotContain("PruneAuditPrefixAsync(() => auditConfiguration.IsCurrentObservation(auditObservation), CancellationToken.None)",
+                "audit retention must not block startup before the window is shown")
+            .And.Contain("await startupRetention.DisposeAsync()");
+        app.Should().Contain("Dispatcher.UIThread.Post(static () => StartupRetention?.Start(),")
+            .And.Contain("Avalonia.Threading.DispatcherPriority.Background);");
+    }
 }

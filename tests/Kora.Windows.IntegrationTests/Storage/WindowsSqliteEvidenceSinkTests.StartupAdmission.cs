@@ -11,7 +11,7 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed partial class WindowsSqliteEvidenceSinkTests
 {
     [WindowsFact]
-    public void Segmented_readmission_collects_identities_in_each_original_read_only_validation()
+    public void Segmented_readmission_does_no_history_sized_validation_until_history_is_read()
     {
         using var paths = new OwnedStorageFixture();
         var first = Bootstrap() with { EvidenceId = new(Guid.Parse("00000000-0000-0000-0000-000000000001")) };
@@ -29,19 +29,25 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
         {
             using var store = SmallSegmentStore(paths);
             store.Initialize();
-            var counts = store.ReadSegments(set => set.Segments
-                .Select(segment => segment.Sink.PersistedReadOnlyValidationCount).ToArray(),
+            var work = store.ReadSegments(set => set.Segments
+                .Select(segment => (segment.Sink.PersistedReadOnlyValidationCount, segment.Sink.PersistedEnvelopeDecodeCount))
+                .ToArray(), TestContext.Current.CancellationToken);
+            work.Should().HaveCount(3);
+            work[..^1].Should().AllSatisfy(count => count.Should().Be((0L, 0L),
+                "readmission pins sealed history by identity without validating its content"));
+            work[^1].PersistedReadOnlyValidationCount.Should().Be(0,
+                "the bounded active segment is validated once by its writer open, not by a second read-only pass");
+            store.ReadSegments(set => set.Segments
+                .Sum(segment => segment.Sink.ReadSegmentState(TestContext.Current.CancellationToken).AuditCount),
                 TestContext.Current.CancellationToken);
-            counts.Should().HaveCount(3).And.OnlyContain(count => count == 1,
-                "each segment collects identities on its original validated read; active writer admission is separate");
-            store.Initialize();
             store.ReadSegments(set => set.Segments.Select(segment => segment.Sink.PersistedReadOnlyValidationCount),
-                TestContext.Current.CancellationToken).Should().Equal(counts);
+                TestContext.Current.CancellationToken).Should().OnlyContain(count => count == 1,
+                    "reading history still fully validates each segment at the point of use");
         }
     }
 
     [WindowsFact]
-    public void Fused_admission_rejects_duplicate_identities_across_segments_and_releases_all_pins()
+    public void Readmission_trusts_random_identities_without_a_history_scan_and_releases_all_pins()
     {
         using var paths = new OwnedStorageFixture();
         var seed = Bootstrap();
@@ -56,14 +62,11 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
 
         using (var store = SmallSegmentStore(paths))
         {
-            var initialize = () => store.Initialize();
-            initialize.Should().Throw<InvalidDataException>().WithMessage("*ambiguous across registered segments*");
-            initialize.Should().Throw<IOException>();
-            var write = () => store.WriteDiagnostic(Bootstrap());
-            write.Should().Throw<IOException>();
+            // Evidence IDs are random per capture, so admission no longer enumerates every segment to find repeats.
+            store.Initialize();
+            store.WriteDiagnostic(Bootstrap());
         }
 
-        AssertRecoveryFilesUnchanged(before, paths);
         foreach (var path in before.Keys)
         {
             using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -168,7 +171,14 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
 
             store.Initialize();
 
-            clock.TimestampReads.Should().BeGreaterThan(1, "the real read-only integrity path must consult the fake clock");
+            if (admission == 0)
+            {
+                clock.TimestampReads.Should().BeGreaterThan(1, "first cutover's read-only integrity path must consult the fake clock");
+            }
+            else
+            {
+                clock.TimestampReads.Should().Be(0, "readmission does not re-run history-sized integrity validation");
+            }
             File.ReadAllBytes(DatabasePath(paths)).Should().Equal(database);
             File.ReadAllBytes(DatabasePath(paths) + "-journal").Should().Equal(journal);
         }

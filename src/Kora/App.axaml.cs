@@ -63,6 +63,8 @@ public sealed partial class App : Avalonia.Application
     internal static Task? WakeWordStartupCheck => viewModelForShutdown?.WakeWordStartupCheck;
     private static MainViewModel? viewModelForShutdown;
     internal static bool AppliesStartupPresentation { get; set; }
+    // Created before the UI starts and started once the startup windows have rendered.
+    internal static Kora.Application.Hosting.DeferredStartupRetention? StartupRetention { get; set; }
     private ManualStartupPresentationController? manualStartupPresentation;
     internal DetailWindowController? Details => detailWindow;
 
@@ -527,6 +529,9 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
             BindInstallerShutdown(host, dispatcher, desktop);
             desktop.Exit += OnDesktopExit;
+            // Background priority runs after the shown windows have laid out and rendered.
+            Avalonia.Threading.Dispatcher.UIThread.Post(static () => StartupRetention?.Start(),
+                Avalonia.Threading.DispatcherPriority.Background);
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -14,7 +14,7 @@ public sealed class EvidenceAggregation(DurableEvidenceQuery reader)
         CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(query);
-        if (!Enum.IsDefined(grouping)) { throw new ArgumentOutOfRangeException(nameof(grouping)); }
+        var select = KeySelector(grouping);
         var groups = new Dictionary<string, long>(StringComparer.Ordinal);
         long count = 0;
         string? cursor = null;
@@ -28,7 +28,7 @@ public sealed class EvidenceAggregation(DurableEvidenceQuery reader)
             complete &= page.Status == EvidencePageStatus.Available && page.UnavailableSources.Count == 0;
             foreach (var record in page.Records)
             {
-                var key = Key(record, grouping);
+                var key = select(record);
                 if (!groups.ContainsKey(key) && groups.Count == MaximumGroups)
                 {
                     return new(count, false, pages, groups, EvidencePageStatus.ScanLimitReached, null);
@@ -44,14 +44,15 @@ public sealed class EvidenceAggregation(DurableEvidenceQuery reader)
                 !complete && page.Status == EvidencePageStatus.Available ? EvidencePageStatus.Partial : page.Status, cursor);
     }
 
-    private static string Key(EvidenceRecord record, EvidenceGrouping grouping) => grouping switch
+    private static Func<EvidenceRecord, string> KeySelector(EvidenceGrouping grouping) => grouping switch
     {
-        EvidenceGrouping.Level => record.Level ?? "Not recorded",
-        EvidenceGrouping.Source => record.Reference.Source.ToString(),
-        EvidenceGrouping.Action => record.Audit?.ActionId ?? "Not recorded",
-        EvidenceGrouping.Outcome => record.Audit?.Outcome.ToString() ?? record.Outcome?.ToString() ?? "Not recorded",
-        EvidenceGrouping.Day => (record.CommittedUtc ?? record.ObservedUtc)?.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            ?? "Not recorded",
+        EvidenceGrouping.Level => static record => record.Level ?? "Not recorded",
+        EvidenceGrouping.Source => static record => record.Reference.Source.ToString(),
+        EvidenceGrouping.Action => static record => record.Audit?.ActionId ?? "Not recorded",
+        EvidenceGrouping.Outcome => static record =>
+            record.Audit?.Outcome.ToString() ?? record.Outcome?.ToString() ?? "Not recorded",
+        EvidenceGrouping.Day => static record => (record.CommittedUtc ?? record.ObservedUtc)?.UtcDateTime
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "Not recorded",
         _ => throw new ArgumentOutOfRangeException(nameof(grouping)),
     };
 }

@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using Kora.Application.Diagnostics;
+using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
@@ -95,6 +96,53 @@ public sealed partial class DurableEvidenceQueryTests
             result.Complete.Should().BeFalse();
             result.Status.Should().Be(status);
         }
+    }
+
+    [Theory]
+    [InlineData(EvidenceGrouping.Level, new[] { "Information", "Not recorded", "Not recorded", "Not recorded" })]
+    [InlineData(EvidenceGrouping.Action, new[] { "Not recorded", "session.lock", "Not recorded", "Not recorded" })]
+    [InlineData(EvidenceGrouping.Outcome, new[] { "Not recorded", "Succeeded", "Failed", "Not recorded" })]
+    [InlineData(EvidenceGrouping.Day, new[] { "1970-01-01", "1970-01-02", "1970-01-03", "Not recorded" })]
+    public async Task Aggregation_groups_by_recorded_values_and_labels_missing_values_as_not_recorded(
+        EvidenceGrouping grouping, string[] expected)
+    {
+        using var listener = Listen();
+        using var host = Root();
+        var fixture = new Fixture();
+        var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation, "session.lock",
+            SecurityAuditOutcome.Succeeded, SecurityAuditInitiator.LocalUser, "session");
+        EvidenceRecord[] records =
+        [
+            Record(),
+            Record() with { Level = null, Audit = audit, CommittedUtc = DateTimeOffset.UnixEpoch.AddDays(1) },
+            Record() with { Level = null, Outcome = HostOperationOutcome.Failed, CommittedUtc = null,
+                ObservedUtc = DateTimeOffset.UnixEpoch.AddDays(2) },
+            Record() with { Level = null, CommittedUtc = null },
+        ];
+        fixture.Reader.Batch = Batch(0) with
+        {
+            Candidates = records.Select((record, index) => new EvidenceCandidate(
+                new(index + 1, EvidenceSource.Log, record.Reference.Id.Value.ToString("D"), -1), record)).ToArray(),
+        };
+        var result = await new EvidenceAggregation(fixture.Service).ReadAsync(
+            new() { Source = EvidenceSource.Log }, grouping, TestContext.Current.CancellationToken);
+        result.Count.Should().Be(4);
+        result.Complete.Should().BeTrue();
+        result.Groups.Should().BeEquivalentTo(expected.GroupBy(key => key, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => (long)group.Count(), StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Aggregation_rejects_an_unknown_grouping_before_reading_storage()
+    {
+        using var listener = Listen();
+        using var host = Root();
+        var fixture = new Fixture();
+        fixture.Reader.Batch = Batch(1);
+        var read = () => new EvidenceAggregation(fixture.Service).ReadAsync(
+            new() { Source = EvidenceSource.Log }, (EvidenceGrouping)99, TestContext.Current.CancellationToken).AsTask();
+        await read.Should().ThrowAsync<ArgumentOutOfRangeException>().WithParameterName("grouping");
+        fixture.Reader.Calls.Should().Be(0);
     }
 
     [Fact]

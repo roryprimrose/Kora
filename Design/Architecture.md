@@ -879,7 +879,7 @@ Implementation requirements:
 - The security audit `ILogger` provider commits `security_audit_events` synchronously at the policy boundary and reports failure to the host-owned audit service; a daily-file copy alone cannot permit consequential dispatch. Typed audits never use ordinary delivery queues.
 - Desktop ordinary diagnostics and completed activities use two independently drained, bounded 1,024-entry queues: a required daily-file copy and a SQLite projection. Capture validates and snapshots admitted identities, W3C context, scopes and links at emission; workers do not inherit ambient host authority. A stalled SQLite write cannot hold the file lane or perform synchronous persistence on the UI overload path. A full healthy projection queue omits only that projection and admits its exact evidence ID and sink name as a `ProjectionBackpressure` gap alongside the required file copy. Such gaps are durable file evidence, not promised database replay; existing daily-evidence reads report explicit gaps as partial coverage. Subsequent records can project normally once capacity returns.
 - The desktop SQLite projection drains already-available ordinary snapshots in atomic batches of at most 32, without a coalescing delay. Only snapshots admitted by that exact sink are eligible; typed audits and file copies are never batched. Dequeued batch members retain their admission slots until the transaction finishes, preserving the original maximum of 1,025 accepted records (1,024 queued plus one in flight), not enlarging the buffer by a batch. Flush barriers separate batches. Each batch retains restricted file/lease verification, schema/integrity and changed-history validation, before/after database digests, and FULL-synchronous commit. Pre-commit failure rolls back every member; post-commit verification failure does not claim rollback. Delivery failures report every affected identity and remain fatal. Required typed audits have priority over the next ordinary delivery at per-sink boundaries, never over an in-progress transaction, and still commit synchronously before returning. Strict/shared consumers retain single-write delivery.
-- Required file admission/delivery or gap-reporting failure, actual SQLite delivery/integrity failure and unexpected worker termination remain fail-closed; ordinary queue admission is not a durability receipt. Per-sink serialization preserves audit/write integrity without coupling independent ordinary lanes. Provider shutdown closes capture, waits for outstanding capture leases, closes and joins both drains even when one fails, and propagates their failures. Flush barriers wait asynchronously for capacity; cancelling a flush does not cancel accepted records or poison admission. DI owns asynchronous provider disposal; resolve logging before creating the startup root so its activity listener is installed before sampling, retaining live lifecycle authority through startup retention/recovery. Other consumers retain strict shared-buffer behavior unless they explicitly select the required-copy policy.
+- Required file admission/delivery or gap-reporting failure, actual SQLite delivery/integrity failure and unexpected worker termination remain fail-closed; ordinary queue admission is not a durability receipt. Per-sink serialization preserves audit/write integrity without coupling independent ordinary lanes. Provider shutdown closes capture, waits for outstanding capture leases, closes and joins both drains even when one fails, and propagates their failures. Flush barriers wait asynchronously for capacity; cancelling a flush does not cancel accepted records or poison admission. DI owns asynchronous provider disposal; resolve logging before creating the startup root so its activity listener is installed before sampling, retaining live lifecycle authority through startup recovery and the deferred startup retention pass. Other consumers retain strict shared-buffer behavior unless they explicitly select the required-copy policy.
 
 #### Bounded desktop evidence segments
 
@@ -892,29 +892,51 @@ files, invalid inventories and incomplete publication fail closed; no existing
 partition is recreated, cleared or silently repaired.
 
 Initial segment admission uses the existing thirty-second startup integrity
-budget for read-only `quick_check`, including legacy sealing, active-state reads
-and identity-inventory population. Ordinary reads, rotations and maintenance
-retain their five-second integrity budget. These are bounded validation
-allowances, not skipped checks or a startup-success deadline; envelope/link
-validation still runs, with fresh budgets for bounded row work. Legacy history
-is validated and pinned before first creating `EvidenceSegmentsV2`, so a failed
-pre-cutover validation does not leave a newly created incomplete inventory.
-An already-existing inventory without committed metadata is explicitly
-unavailable and preserved; it is never treated as a fresh store or repaired
-automatically. This does not release an unclean instance marker or authorize
-another launch.
+budget for read-only `quick_check` during legacy sealing and first cutover, and
+for the bounded active segment's writer open. Ordinary reads, rotations and
+maintenance retain their five-second integrity budget. These are bounded
+validation allowances, not skipped checks or a startup-success deadline;
+envelope/link validation still runs, with fresh budgets for bounded row work.
+Legacy history is validated and pinned before first creating
+`EvidenceSegmentsV2`, so a failed pre-cutover validation does not leave a newly
+created incomplete inventory. An already-existing inventory without committed
+metadata is explicitly unavailable and preserved; it is never treated as a fresh
+store or repaired automatically. This does not release an unclean instance
+marker or authorize another launch.
 
-Identity enumeration shares the original fully validated read-only connection
-and exclusive operation lease used for segment-state admission, rather than
-reopening every segment for another complete history-validation pass. The
-grouped identity query still rejects repeated IDs within and across segments;
-Bloom-positive exact lookups retain their own checked reads. Active writer
-admission remains separate. File/ACL checks follow identity collection, and
-sealed database/journal pins, file identities and digests are rechecked before
-startup admission returns. No validation proof is cached across lifetimes or
-inferred from paths, sizes or timestamps. Visitor failure or cancellation keeps
-the store unavailable and releases its connections, pins and leases; explicit
-cutover recovery retains its authority and pre-publication cancellation fences.
+Readmission of an existing inventory does no history-sized work before the
+window. Each sealed segment is checked only for directory/file protection, then
+pinned and compared with the inventory's recorded database and journal file
+identities; a replaced, missing or exposed file still fails admission closed.
+The active segment, bounded at about 2,048 pages, is fully validated once on its
+writer open, which also supplies its audit count. Sealed digests and row
+validation happen at the point of use: every history reader, audit-impact read
+and maintenance pass verifies the pinned identity, whole-file digest and
+journal hash before relying on a sealed segment, and each read-only open fully
+validates rows. Damaged sealed history therefore does not stop Kora starting or
+writing new evidence; that history is reported unavailable when read, and
+maintenance refuses it before making any file writable. No validation proof is
+cached across lifetimes or inferred from paths, sizes or timestamps.
+
+Evidence IDs are random per capture, so readmission does not enumerate history
+into the identity filter. Writes still reject repeats within a batch, use the
+in-session Bloom filter with exact lookups for Bloom-positive IDs, and rely on
+per-table unique keys. Legacy sealing and first cutover still collect
+identities on their original fully validated read-only connection and reject
+repeated IDs within and across segments before publication. Visitor failure or
+cancellation keeps the store unavailable and releases its connections, pins and
+leases; explicit cutover recovery retains its authority and pre-publication
+cancellation fences.
+
+Startup session, diagnostic and audit-prefix retention run after the desktop
+window is shown, as one owned background
+[pass](../src/Kora.Application/Hosting/DeferredStartupRetention.cs) under a
+host-system retention activity. Durable host recovery and recovery holds still
+complete before any execution can start. Each failed retention step is logged
+with its exception and later independent steps still run; shutdown cancels and
+joins the pass before disposing the services it uses. A damaged
+`interaction.db` still fails startup through durable recovery; there is no
+limited mode.
 
 An explicit offline `--recover-evidence-cutover` route can complete only a
 never-published first-cutover shell: empty `Artifacts`, an existing zero-byte

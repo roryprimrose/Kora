@@ -56,7 +56,39 @@ public sealed partial class WindowsSegmentedEvidenceSink
             }
         }
 
+        // Readmission pins the inventory's sealed files without rereading their contents. Every reader and
+        // maintenance path calls VerifySeal, so digest and row validation stay at the point of use.
+        public void PinSealed()
+        {
+            if (databasePin is not null) { throw new InvalidOperationException("The segment is already pinned."); }
+            directory.Verify();
+            directory.VerifyFile(DatabasePath);
+            directory.VerifyFile(JournalPath);
+            databasePin = new(DatabasePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                journalPin = new(JournalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                VerifyProtection();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
         public void VerifySeal()
+        {
+            VerifyProtection();
+            sink.RequireSegmentDigest(Entry.DatabaseDigest!);
+            if (!string.Equals(Hash(journalPin), Entry.JournalDigest, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("A sealed evidence journal changed after admission.");
+            }
+        }
+
+        [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(databasePin), nameof(journalPin))]
+        private void VerifyProtection()
         {
             directory.Verify();
             directory.VerifyFile(DatabasePath);
@@ -67,12 +99,6 @@ public sealed partial class WindowsSegmentedEvidenceSink
             {
                 throw new InvalidDataException("A sealed evidence segment lost its admitted file protection.");
             }
-
-            sink.RequireSegmentDigest(Entry.DatabaseDigest!);
-            if (!string.Equals(Hash(journalPin), Entry.JournalDigest, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException("A sealed evidence journal changed after admission.");
-            }
         }
 
         private static string Hash(FileStream stream)
@@ -81,9 +107,9 @@ public sealed partial class WindowsSegmentedEvidenceSink
             return Convert.ToHexString(SHA256.HashData(stream));
         }
 
+        // The caller verifies the seal before this mutation boundary.
         public void UnsealForMaintenance()
         {
-            VerifySeal();
             Dispose();
             Entry = Entry with
             {

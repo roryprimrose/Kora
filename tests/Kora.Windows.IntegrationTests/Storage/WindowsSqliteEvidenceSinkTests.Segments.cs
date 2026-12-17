@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using AwesomeAssertions;
 using Kora.Core.Diagnostics;
 using Kora.Windows.IntegrationTests.Audio;
@@ -118,7 +120,7 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
     }
 
     [WindowsFact]
-    public void Rewritten_legacy_history_is_not_readmitted()
+    public void Rewritten_sealed_history_does_not_block_startup_and_is_unavailable_when_read()
     {
         using var paths = new OwnedStorageFixture();
         using var listener = Listen();
@@ -130,10 +132,69 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
         var before = File.ReadAllBytes(DatabasePath(paths));
         using var reopened = SmallSegmentStore(paths);
 
+        reopened.Initialize();
+
+        var read = () => reopened.ReadSegments(set => set.Segments.Count, TestContext.Current.CancellationToken);
+        read.Should().Throw<InvalidDataException>().WithMessage("*no longer matches its admitted digest*");
+        var prune = () => reopened.PruneOrdinaryDiagnostics(DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
+        prune.Should().Throw<InvalidDataException>();
+        reopened.WriteDiagnostic(Diagnostic(host));
+        File.ReadAllBytes(DatabasePath(paths)).Should().Equal(before);
+    }
+
+    [WindowsFact]
+    public void Replaced_sealed_history_file_fails_startup_admission_closed()
+    {
+        using var paths = new OwnedStorageFixture();
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(Bootstrap());
+        using (var store = SmallSegmentStore(paths)) { store.Initialize(); }
+        var database = DatabasePath(paths);
+        var moved = database + ".moved";
+        File.Move(database, moved);
+        var user = WindowsIdentity.GetCurrent().User!;
+        var security = new FileSecurity();
+        security.SetOwner(user);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+        using (var replacement = new FileInfo(database).Create(FileMode.CreateNew,
+            FileSystemRights.Read | FileSystemRights.Write, FileShare.None, 4096, FileOptions.None, security))
+        {
+            replacement.Write(File.ReadAllBytes(moved));
+        }
+        File.Delete(moved);
+        var before = File.ReadAllBytes(database);
+        using var reopened = SmallSegmentStore(paths);
+
         var initialize = () => reopened.Initialize();
 
-        initialize.Should().Throw<InvalidDataException>();
-        File.ReadAllBytes(DatabasePath(paths)).Should().Equal(before);
+        initialize.Should().Throw<InvalidDataException>().WithMessage("*lost its admitted file protection*");
+        var write = () => reopened.WriteDiagnostic(Bootstrap());
+        write.Should().Throw<IOException>();
+        File.ReadAllBytes(database).Should().Equal(before);
+    }
+
+    [WindowsFact]
+    public void Corrupt_active_segment_fails_startup_admission_closed()
+    {
+        using var paths = new OwnedStorageFixture();
+        using (var store = SmallSegmentStore(paths)) { store.Initialize(); }
+        var active = Path.Combine(paths.LocalRoot, WindowsSegmentedEvidenceSink.PartitionName, "Artifacts",
+            "segment-000000", "evidence.db");
+        using (var stream = new FileStream(active, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            stream.Position = 0;
+            stream.Write("not a sqlite database"u8);
+        }
+        var before = File.ReadAllBytes(active);
+        using var reopened = SmallSegmentStore(paths);
+
+        var initialize = () => reopened.Initialize();
+
+        var failure = initialize.Should().Throw<Exception>().Which;
+        (failure is IOException or InvalidDataException).Should().BeTrue(failure.GetType().FullName);
+        var write = () => reopened.WriteDiagnostic(Bootstrap());
+        write.Should().Throw<IOException>();
+        File.ReadAllBytes(active).Should().Equal(before);
     }
 
     [WindowsFact]

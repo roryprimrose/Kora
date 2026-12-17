@@ -42,53 +42,11 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class DesktopBootstrapIntegrationTests
 {
     [Fact]
-    public Task Recovery_completes_desktop_startup_with_Settings_and_without_external_work() =>
+    public Task Privacy_held_exit_joins_production_work_owners_without_revealing_hidden_presentation() =>
         HeadlessSession.RunAsync(async () =>
         {
             using var listener = Listen();
             await using var fixture = new BootstrapFixture();
-            ResponseWindow? workbench = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((window, _) => workbench = window);
-            fixture.Ownership.HoldStartupRecovery();
-            fixture.BuildProvider();
-            fixture.StartDesktop();
-            await fixture.RunWindowStartupAsync();
-
-            fixture.Ownership.IsReady.Should().BeTrue();
-            fixture.Ownership.IsCapabilityAdmissionOpen.Should().BeFalse();
-            fixture.Main.IsStartupRecoveryHeld.Should().BeTrue();
-            fixture.Main.CanRevealPrivatePresentation.Should().BeTrue();
-            fixture.Main.StartupRecoveryMessage.Should().Contain("No earlier work was replayed");
-            fixture.Main.CanInstallLocalModel.Should().BeFalse();
-            fixture.Main.CanInstallPowerShell.Should().BeFalse();
-            fixture.Main.CanInstallCopilotCli.Should().BeFalse();
-            workbench.Should().NotBeNull();
-            var settings = workbench!.PresentedHostedView.Should().BeOfType<SettingsView>().Which;
-            settings.IsNativePresented.Should().BeTrue();
-            settings.FindControl<CheckBox>("CallVoiceActivationVoiceEnablement")!.IsEffectivelyEnabled.Should().BeFalse();
-            fixture.Main.CanInspectCallVoiceActivationVoiceEnablement.Should().BeFalse();
-            fixture.Main.CallVoiceActivationVoiceEnablementStatus.Should().Contain("startup recovery");
-            await settings.CallVoiceActivationVoiceEnablementWork;
-            fixture.Main.ShowApplication();
-            fixture.Main.ShowSettings();
-            HeadlessSession.SetActivation(workbench, true);
-            Dispatcher.UIThread.RunJobs();
-            workbench.PresentedHostedView.Should().BeSameAs(settings);
-            settings.IsNativePresented.Should().BeTrue();
-            fixture.Main.ResponseTitle.Should().NotBe("The setting change could not be confirmed.");
-            fixture.Voice.StartCalls.Should().Be(0);
-            fixture.ForbiddenNetworkCalls.Should().Be(0);
-            fixture.PowerShell.ForbiddenCalls.Should().Be(0);
-            await fixture.StopDesktopAsync();
-        });
-
-    [Fact]
-    public Task Recovery_exit_joins_production_work_owners_without_revealing_hidden_presentation() =>
-        HeadlessSession.RunAsync(async () =>
-        {
-            using var listener = Listen();
-            await using var fixture = new BootstrapFixture();
-            fixture.Ownership.HoldStartupRecovery();
             fixture.BuildProvider();
             var provider = fixture.Provider;
             var main = fixture.Main;

@@ -13,17 +13,6 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
     private bool quiescenceActive;
     private bool abortFailed;
     private long admissionRevision;
-    public bool RequiresStartupRecovery { get; private set; }
-
-    internal void HoldStartupRecovery()
-    {
-        lock (sync)
-        {
-            RequiresStartupRecovery = true;
-            admissionRevision = checked(admissionRevision + 1);
-        }
-        AdmissionChanged?.Invoke(this, EventArgs.Empty);
-    }
     public long AdmissionRevision { get { lock (sync) { return admissionRevision; } } }
     public event EventHandler? AdmissionChanged;
 
@@ -34,7 +23,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
             lock (sync)
             {
                 return activate is not null && quiesce is not null
-                    && !quiescenceActive && !abortFailed && !RequiresStartupRecovery;
+                    && !quiescenceActive && !abortFailed;
             }
         }
     }
@@ -109,7 +98,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
         {
             lock (sync)
             {
-                return abortFailed || RequiresStartupRecovery;
+                return abortFailed;
             }
         }
     }
@@ -123,7 +112,7 @@ public sealed class DesktopInstanceOwnershipBridge : IInstanceHostCallbacks
         lock (sync)
         {
             // Never start irreversible preparation without a reversible admission-only abort.
-            if (handoffActive || abortFailed || RequiresStartupRecovery || quiesce is null || abort is null)
+            if (handoffActive || abortFailed || quiesce is null || abort is null)
             {
                 return false;
             }

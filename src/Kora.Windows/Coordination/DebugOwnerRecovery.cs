@@ -21,7 +21,6 @@ internal sealed class DebugOwnerRecovery : IDebugRecoveryWorkTracker
     private int outstanding;
     private bool active;
     private bool failed;
-    internal bool Recovered { get; private set; }
 
     internal DebugOwnerRecovery(string markerPath, string sid, DebugRecoveryOwner current,
         Func<DebugRecoveryOwner, bool>? hasExited = null)
@@ -43,41 +42,29 @@ internal sealed class DebugOwnerRecovery : IDebugRecoveryWorkTracker
         return new(process.Id, process.SessionId, creation);
     }
 
-    internal bool CanStart
+    /// <summary>
+    /// Classifies the previous owner without changing its evidence. A live or unidentifiable owner and a
+    /// malformed or maintenance record still fail. External work counts as stopped only when the departed
+    /// owner recorded none outstanding; process death alone never proves it stopped.
+    /// </summary>
+    internal PreviousOwnerRecovery Inspect()
     {
-        get
+        if (!File.Exists(recordPath))
         {
-            if (!File.Exists(recordPath))
-            {
-                return !File.Exists(markerPath);
-            }
-            var (previous, work) = Read();
-            return work == 0 && hasExited(previous);
+            return File.Exists(markerPath) ? PreviousOwnerRecovery.ExternalWorkUnverified : PreviousOwnerRecovery.None;
         }
-    }
-
-    internal void Prepare()
-    {
-        if (!CanStart)
+        var (previous, work) = Read();
+        if (!hasExited(previous))
         {
             throw new InvalidOperationException(
-                $"The previous assistant has no verified clean exit. Debug automatic recovery cannot prove " +
-                $"that the owner and external work have stopped. Reconcile the work, then explicitly remove " +
-                $"'{markerPath}' and '{recordPath}' before launching manually.");
+                "The previous assistant has no verified clean exit and its owner is still running. Recovery cannot replace it.");
         }
-        var recovering = File.Exists(markerPath) || File.Exists(recordPath);
-        // Fresh profiles do not have a coordination directory until continuity begins.
-        if (File.Exists(markerPath)) { File.Delete(markerPath); }
-        if (File.Exists(recordPath)) { File.Delete(recordPath); }
-        Recovered = recovering;
+        return work == 0 ? PreviousOwnerRecovery.ExternalWorkStopped : PreviousOwnerRecovery.ExternalWorkUnverified;
     }
 
-    internal void RequireDepartedOwner()
+    internal void DeletePreviousRecord()
     {
-        if (File.Exists(recordPath) && !hasExited(Read().Owner))
-        {
-            throw new InvalidOperationException("The previous assistant has no verified clean exit and its owner is still running. Recovery cannot replace it.");
-        }
+        if (File.Exists(recordPath)) { File.Delete(recordPath); }
     }
 
     internal void Begin()

@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
     public bool IsSystemMicrophoneAvailable => systemDefaultMicrophone is not null;
     public bool CanUseTrayMicrophoneRecovery => IsCallMutationHostEligible;
 
-    public string TrayInputStatus => applicationExitStatus ?? StartupRecoveryMessage ?? (!IsCallMutationHostEligible
+    public string TrayInputStatus => applicationExitStatus ?? (!IsCallMutationHostEligible
         ? "Microphone input is unavailable. Use the unlocked window that owns this app instance; private access must be confirmed first."
         : !microphoneCatalogCurrent
             ? "Microphone input is unavailable. Use Refresh from the microphone setting's menu in Settings > Speech & audio."
@@ -110,7 +110,7 @@ public sealed partial class MainViewModel
         && sessionController.IsCurrentSessionUnlocked()
         && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked;
 
-    private bool IsHostInputEligible => !IsStartupRecoveryHeld && IsLocalPresentationEligible;
+    private bool IsHostInputEligible => IsLocalPresentationEligible;
 
     public bool CanRevealPrivatePresentation => !disposed && IsLocalPresentationEligible && callOwnershipEligible();
 
@@ -138,8 +138,6 @@ public sealed partial class MainViewModel
             : !sessionController.IsCurrentSessionUnlocked() || privacyObservation.Current.SessionState == WindowsSessionState.Locked
                 ? $"Windows reports that this PC is locked, so {AssistantName} keeps private windows closed until it is unlocked. "
                     + "Return to an unlocked Windows session before opening private content."
-            : IsStartupRecoveryHeld
-                ? $"{AssistantName} is in startup recovery, so conversation and private-work controls are paused. Open Settings for local appearance preferences. Earlier work remains unverified; this window cannot resume it."
             : communicationPolicy.Current.EffectiveState == CallState.Active
                 ? $"You're in a call, so {AssistantName} keeps private windows closed until the call ends."
             : IsProtectedCall

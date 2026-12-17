@@ -10,7 +10,7 @@ public sealed class OwnerContinuityTests
 {
 #if DEBUG
     [Fact]
-    public void Departed_owner_with_external_work_opens_only_restricted_recovery_and_preserves_its_record()
+    public void Departed_owner_with_external_work_recovers_automatically_and_records_it_as_unverified()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native APIs."); }
         using var identity = WindowsIdentity.GetCurrent();
@@ -25,15 +25,39 @@ public sealed class OwnerContinuityTests
             previous.Begin();
             using var work = previous.BeginWork();
             previous.End(false);
-            var record = File.ReadAllBytes(path + ".debug-recovery");
             using var recovery = new OwnerContinuity(identity.User.Value, path);
             recovery.Begin();
-            recovery.RequiresRecovery.Should().BeTrue();
-            var launchExternalWork = recovery.DebugRecovery.BeginWork;
-            launchExternalWork.Should().Throw<InvalidOperationException>();
+            recovery.PreviousOwner.Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
+            using (var lease = recovery.DebugRecovery.BeginWork()) { lease.Complete(); }
             recovery.End(true);
-            File.ReadAllBytes(path).Should().Equal([1]);
-            File.ReadAllBytes(path + ".debug-recovery").Should().Equal(record);
+            File.Exists(path).Should().BeFalse();
+            File.Exists(path + ".debug-recovery").Should().BeFalse();
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".debug-recovery");
+        }
+    }
+
+    [Fact]
+    public void Departed_idle_owner_recovers_as_stopped()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native APIs."); }
+        using var identity = WindowsIdentity.GetCurrent();
+        var path = Path.Combine(AppContext.BaseDirectory, $"Kora.test-recovery-{Guid.NewGuid():N}");
+        try
+        {
+            using (var file = CoordinationNative.CreateUserContinuityFile(path, identity.User!.Value))
+            { file.WriteByte(1); }
+            var current = DebugOwnerRecovery.CurrentOwner();
+            new DebugOwnerRecovery(path, identity.User.Value, current with { CreationTime = current.CreationTime - 1 })
+                .Begin();
+            using var recovery = new OwnerContinuity(identity.User.Value, path);
+            recovery.Begin();
+            recovery.PreviousOwner.Should().Be(PreviousOwnerRecovery.ExternalWorkStopped);
+            recovery.End(true);
+            File.Exists(path).Should().BeFalse();
         }
         finally
         {
@@ -44,7 +68,7 @@ public sealed class OwnerContinuityTests
 #endif
 
     [Fact]
-    public void Legacy_owner_opens_exclusive_recovery_without_erasing_uncertainty_even_after_clean_exit()
+    public void Interrupted_owner_without_a_record_recovers_automatically_and_a_clean_exit_clears_it()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Requires Windows native APIs."); }
         using var identity = WindowsIdentity.GetCurrent();
@@ -59,20 +83,25 @@ public sealed class OwnerContinuityTests
             using (var recovered = new OwnerContinuity(identity.User.Value, path))
             {
                 recovered.Begin();
-                recovered.RequiresRecovery.Should().BeTrue();
+                recovered.PreviousOwner.Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
                 using var competing = new OwnerContinuity(identity.User.Value, path);
                 var enter = competing.Begin;
-                enter.Should().Throw<IOException>();
+                enter.Should().Throw<Exception>().Which.Should().Match<Exception>(
+                    exception => exception is IOException || exception is InvalidOperationException);
                 recovered.End(true);
             }
-            File.ReadAllBytes(path).Should().Equal([1]);
+            File.Exists(path).Should().BeFalse();
             using var next = new OwnerContinuity(identity.User.Value, path);
             next.Begin();
-            next.RequiresRecovery.Should().BeTrue();
-            next.End(false);
-            File.ReadAllBytes(path).Should().Equal([1]);
+            next.PreviousOwner.Should().Be(PreviousOwnerRecovery.None);
+            next.End(true);
+            File.Exists(path).Should().BeFalse();
         }
-        finally { File.Delete(path); }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".debug-recovery");
+        }
     }
 
     [Theory]
@@ -90,12 +119,11 @@ public sealed class OwnerContinuityTests
             using var recovery = new OwnerContinuity(identity.User.Value, path);
             var enter = recovery.Begin;
             enter.Should().Throw<InvalidDataException>();
-            recovery.RequiresRecovery.Should().BeFalse();
+            recovery.PreviousOwner.Should().Be(PreviousOwnerRecovery.None);
             File.ReadAllBytes(path).Should().Equal([(byte)value]);
         }
         finally { File.Delete(path); }
     }
-
     [Fact]
     public void Fresh_profile_creates_continuity_and_only_clean_exit_releases_ownership()
     {
@@ -163,13 +191,14 @@ public sealed class OwnerContinuityTests
                 File.ReadAllBytes(path).Should().Equal([1]);
                 using var next = new OwnerContinuity(identity.User.Value, path);
 #if DEBUG
+                // The record names this still-running process, so it is never treated as departed.
                 var action = next.Begin;
                 action.Should().Throw<InvalidOperationException>().WithMessage("*no verified clean exit*");
 #else
                 next.Begin();
-                next.RequiresRecovery.Should().BeTrue();
+                next.PreviousOwner.Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
                 next.End(true);
-                File.ReadAllBytes(path).Should().Equal([1]);
+                File.Exists(path).Should().BeFalse();
 #endif
             }
 

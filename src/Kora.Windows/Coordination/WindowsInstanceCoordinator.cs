@@ -67,10 +67,9 @@ public sealed partial class WindowsInstanceCoordinator : IInstanceCoordinator, I
     public string? FailureReason { get; private set; }
 
     public InstanceBuildIdentity BuildIdentity => original.Identity.Build;
-    public bool RequiresStartupRecovery => continuity.RequiresRecovery;
+    public PreviousOwnerRecovery PreviousOwnerRecovery => continuity.PreviousOwner;
 #if DEBUG
     public IDebugRecoveryWorkTracker DebugRecovery => continuity.DebugRecovery;
-    public bool RecoveredDebugOwner => continuity.DebugRecovery.Recovered;
 #endif
 
     public static void ReportStartupFailure(string message)
@@ -764,7 +763,7 @@ public sealed partial class WindowsInstanceCoordinator : IInstanceCoordinator, I
     {
         lock (sync)
         {
-            if (!ownsMutex || continuity.RequiresRecovery || pending is not null || restartRequested || installerShutdownPending || exitPending || !prompt.IsEligible())
+            if (!ownsMutex || pending is not null || restartRequested || installerShutdownPending || exitPending || !prompt.IsEligible())
             {
                 throw new InvalidOperationException("Another lifecycle transition is pending or the session is ineligible.");
             }

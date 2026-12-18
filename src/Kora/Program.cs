@@ -85,9 +85,11 @@ internal static class Program
         }
         var ownershipBridge = new DesktopInstanceOwnershipBridge();
         WindowsInstanceCoordinator coordinator;
+        Task storagePreparation;
         try
         {
             startupTimings.Mark(StartupPhase.ManagedEntryPreparation);
+            storagePreparation = StartupStoragePreparation.Start();
             coordinator = new WindowsInstanceCoordinator(ownershipBridge);
             startupTimings.Mark(StartupPhase.InstanceVerification);
         }
@@ -140,6 +142,8 @@ internal static class Program
                             static () => new WindowsOllamaSetupService(),
 #endif
                             settingOverrides, startupTimings);
+                        // Preparation is complete by now; joining observes any failure instead of leaving it unobserved.
+                        storagePreparation.GetAwaiter().GetResult();
                         startupTimings.Mark(StartupPhase.ServiceRegistration);
                         provider = services.BuildServiceProvider();
                         startupTimings.Mark(StartupPhase.ServiceProviderConstruction);
@@ -173,8 +177,12 @@ internal static class Program
                             // Unconfirmed earlier work is recorded as interrupted or unknown, never replayed.
                             Task.Run(() => provider.GetRequiredService<DurableHostRecovery>()
                                 .RecoverAsync(CancellationToken.None)).GetAwaiter().GetResult();
+                            startupTimings.Mark(StartupPhase.DurableHostRecovery);
                             provider.GetRequiredService<SessionRetentionConfigurationService>().Observe();
+                            startupTimings.Mark(StartupPhase.SessionRetentionPreparation);
                             provider.GetRequiredService<ArtifactCatalogueReloadService>().Start();
+                            startupTimings.Mark(StartupPhase.ArtifactCatalogueStart);
+                            App.StartupTimings = startupTimings;
                             // Retention prunes history-sized data, so it starts after the window is shown.
                             App.StartupRetention = CreateStartupRetention(provider, auditConfiguration, startupLogger);
                             startup.Complete(HostOperationOutcome.Completed);
@@ -222,6 +230,7 @@ internal static class Program
                         provider = null;
                         App.Services = null!;
                         App.StartupRetention = null;
+                        App.StartupTimings = null;
 
                         try
                         {

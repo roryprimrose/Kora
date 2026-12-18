@@ -71,7 +71,11 @@ public sealed class AuditRetentionUiContractTests
             .And.NotContain("PruneAuditPrefixAsync(() => auditConfiguration.IsCurrentObservation(auditObservation), CancellationToken.None)",
                 "audit retention must not block startup before the window is shown")
             .And.Contain("await startupRetention.DisposeAsync()");
-        app.Should().Contain("Dispatcher.UIThread.Post(static () => StartupRetention?.Start(),")
-            .And.Contain("Avalonia.Threading.DispatcherPriority.Background);");
+        var post = app.IndexOf("Dispatcher.UIThread.Post(static () =>", StringComparison.Ordinal);
+        var start = app.IndexOf("StartupRetention?.Start();", post, StringComparison.Ordinal);
+        post.Should().BeGreaterThan(-1);
+        start.Should().BeGreaterThan(post);
+        app.IndexOf("Avalonia.Threading.DispatcherPriority.Background);", start, StringComparison.Ordinal)
+            .Should().BeGreaterThan(start, "startup retention starts in the background-priority post after the shown windows render");
     }
 }

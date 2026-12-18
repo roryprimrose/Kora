@@ -15,4 +15,13 @@ internal enum StartupPhase
     LoggerFactoryInitialization,
     AuditRetentionPreparation,
     DiagnosticRetentionPreparation,
+    DurableHostRecovery,
+    SessionRetentionPreparation,
+    ArtifactCatalogueStart,
+    AvaloniaPlatformSetup,
+    ApplicationXamlLoad,
+    AvaloniaFrameworkStartup,
+    MainViewModelConstruction,
+    DesktopFrameworkInitialization,
+    StartupUiIdle,
 }

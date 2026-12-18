@@ -929,10 +929,19 @@ durations in memory until the existing host logger and retention-policy reads
 have completed. Event 304 reports milliseconds since the preceding checkpoint
 and since managed `Main` entry; its log timestamp is the later emission time.
 The checkpoints distinguish instance verification, ownership, file logging,
-store initialization, service composition and policy preparation without
-recording content, paths or identities. They do not measure process-to-`Main`
-time, window display or a rendered frame, and are not emitted if startup stops
-before the existing startup-log boundary.
+store initialization, service composition, policy preparation, Avalonia
+platform and XAML setup, main view-model construction and desktop framework
+initialization without recording content, paths or identities. The final
+`StartupUiIdle` checkpoint is marked by a background-priority dispatcher post
+after the startup windows have laid out and rendered, immediately before
+deferred startup retention starts. They do not measure process-to-`Main` time
+and are not emitted if startup stops before the existing startup-log boundary.
+
+From managed entry, a background warm-up runs SQLite's one-time setup and
+builds the interaction store's JSON serializer metadata while ownership and
+logging are prepared; startup joins it before service registration. It reads no
+stored data and only fills process caches, so a warm-up failure leaves the
+normal store path to build the same metadata on first use.
 
 Voluntary Exit emits one typed terminal diagnostic for each invocation: event
 125 identifies the phase, actual rejected check or unconfirmed owner, outcome

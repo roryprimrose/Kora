@@ -192,7 +192,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                         "Presence size in pixels", "Dot size percent", "Dot density percent", "Movement speed percent",
                         "Scale presence with speech playback", "Speech scale amount percent",
                         "Application theme actions", "Reading text size actions", "Reduced motion actions", "Response visibility actions",
-                        "Keep responses on top actions", "Escape hides Kora actions", "Conversation side actions", "Show presence actions", "Animation mode actions",
+                        "Hide responses after actions", "Keep responses on top actions", "Escape hides Kora actions", "Conversation side actions", "Show presence actions", "Animation mode actions",
                         "Presence timeout actions", "Presence size actions", "Dot size actions", "Dot density actions",
                         "Movement speed actions", "Speech sizing actions", "Speech scale amount actions");
                 cycle.Should().ContainSingle(control => control is TreeViewItem);
@@ -224,11 +224,11 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.UpdateLayout();
                 var actions = window.GetVisualDescendants().OfType<SettingActionsButton>()
                     .Where(action => action.IsEffectivelyVisible).ToArray();
-                actions.Should().HaveCount(18);
+                actions.Should().HaveCount(19);
                 actions.Select(action => action.SettingName).Should().Equal(
                     "Start Kora when you sign in", "When Kora starts",
                     "Application theme", "Reading text size", "Reduced motion", "Response visibility",
-                    "Keep responses on top", "Escape hides Kora", "Conversation side", "Show presence", "Animation mode", "Presence timeout",
+                    "Hide responses after", "Keep responses on top", "Escape hides Kora", "Conversation side", "Show presence", "Animation mode", "Presence timeout",
                     "Presence size", "Dot size", "Dot density", "Movement speed", "Speech sizing", "Speech scale amount");
                 foreach (var action in actions)
                 {
@@ -237,7 +237,7 @@ public sealed class BoundedSurfaceAccessibilityTests
                     action.VerticalAlignment.Should().Be(VerticalAlignment.Top);
                     var actionGrid = (Grid)action.Parent!;
                     var actionTop = actionGrid.Parent is Border { } actionCard && actionCard.Classes.Contains("settings-card")
-                        ? actionGrid.Children.OfType<StackPanel>().Single(panel => Grid.GetRow(panel) == 1 && Grid.GetColumn(panel) == 0).Bounds.Top
+                        ? actionGrid.Children.Single(child => Grid.GetRow(child) == 1 && Grid.GetColumn(child) == 0).Bounds.Top
                         : 0;
                     action.Bounds.Top.Should().BeApproximately(actionTop, 0.1, "a card's cog sits level with its description; a page heading's cog sits level with the heading");
                     action.Bounds.Right.Should().BeApproximately(actionGrid.Bounds.Width, 0.1);

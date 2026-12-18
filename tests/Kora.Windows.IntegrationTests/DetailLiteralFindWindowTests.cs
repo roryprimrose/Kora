@@ -57,6 +57,8 @@ public sealed class DetailLiteralFindWindowTests
             await model.SearchAsync();
             model.CanFind.Should().BeTrue();
             var page = model.ResultText;
+            evidence.FindControl<Expander>("RawData")!.IsExpanded = true;
+            owner.UpdateLayout();
             evidence.FindControl<TextBox>("LiteralQuery")!.Focus().Should().BeTrue();
             await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text Status");
             evidence.FindControl<NamedTextBlock>("LiteralMatch")!.IsFocused.Should().BeTrue();

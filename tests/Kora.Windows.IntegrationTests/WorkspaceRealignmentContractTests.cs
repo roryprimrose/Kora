@@ -73,9 +73,8 @@ public sealed class WorkspaceRealignmentContractTests
     [Fact]
     public void EvidenceTraceAndAuditQueriesRemainInTheirDiagnosticSurface()
     {
-        Names("EvidenceView.axaml").Should().Contain(["SpanId", "TraceSource", "TraceSourceVersion",
-            "ActivityName", "ActivityKind", "TraceFlags", "ParentSpanId", "OperationOutcome",
-            "FromAuditSequence", "UntilAuditSequence", "FromDueUtc", "UntilDueUtc"]);
+        Names("EvidenceView.axaml").Should().Contain(["ScopeChoice", "TimePeriod", "Level", "AuditResult",
+            "SearchText", "Records", "RawData", "LiteralQuery"]);
     }
 
     [Fact]

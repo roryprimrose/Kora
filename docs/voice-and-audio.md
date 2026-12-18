@@ -180,7 +180,7 @@ Only the listed chords are supported; other editing, navigation and system combi
 
 ## Speech capture timing
 
-In **Settings > Speech & audio > Speech capture timing**, enter decimal **seconds** using a dot in any of the four fields. Each value applies when you press Enter or leave the field; an invalid value is not saved. **Reset capture timing** in the cog restores all four defaults ([native controls](../src/Kora/SettingsWindow.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
+In **Settings > Speech & audio**, enter decimal **seconds** using a dot in **Wait for a command to start**, **Wait for a reply to start**, **Silence that ends speech** or **Longest speech**. Each value applies when you press Enter or leave the field; an invalid value is not saved. **Reset setting** in a field's cog restores only that field's default ([native controls](../src/Kora/SettingsView.axaml), [shared review](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTiming.cs)).
 
 - `settings.speech-audio.input.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
 - `settings.speech-audio.input.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds

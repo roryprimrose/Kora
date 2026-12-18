@@ -469,7 +469,7 @@ internal sealed partial class SessionsViewModel
             return draft.Availability == ProviderSelectionAvailability.Available ? null
                 : ("I couldn't answer because " + ModelSelectionText.Reason(draft.EffectiveService, draft.Availability)
                     + ". " + ModelSelectionText.Recovery(draft.EffectiveService, draft.Availability)
-                    + " Nothing was sent. Your message is still here.", "settings.providers", "Open Providers");
+                    + " Nothing was sent. Your message is still here.", "settings.providers", "Open Models");
         }
         finally { providers.Discard(draft); }
     }

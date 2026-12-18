@@ -129,7 +129,7 @@ internal static class SettingsText
                 ? Describe(profile, catalogue)
                 : "No model is ready to use with these settings."
                     + (state.Desired?.For(service) is { } retained
-                        ? " Your saved choice is kept: " + Describe(retained, catalogue) + " Use Refresh in Default service and model's actions menu, or choose another model. No replacement was selected."
+                        ? " Your saved choice is kept: " + Describe(retained, catalogue) + " Use Refresh selected service in Default model's actions menu, or choose another model. No replacement was selected."
                         : " Choose a model from the current list when the service is available."))
             + " " + Source(state.Saved is null ? "default" : "saved");
     }
@@ -142,7 +142,7 @@ internal static class SettingsText
         if (catalogue is null || ProviderProfileRules.Resolve(profile, catalogue, catalogue.ObservedAt) is not { } model)
         {
             return "The model and option names cannot be confirmed for this account. "
-                + "Use Refresh in Default service and model's actions menu.";
+                + "Use Refresh selected service in Default model's actions menu.";
         }
         var reasoning = model.Reasoning.Single(option => option.Id == profile.Reasoning);
         var context = model.Context.Single(option => option.Id == profile.Context);

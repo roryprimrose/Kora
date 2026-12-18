@@ -88,7 +88,7 @@ public sealed partial class MainViewModel
             var status = await dependencySetup.InstallCopilotCliAsync(progress, cancellation.Token);
             UpsertDependencyStatus(status, value => CopilotCliSetupStatus = value);
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
-            ShowInformation("GitHub Copilot CLI is ready.", "You can now sign in with GitHub under Settings, Providers.");
+            ShowInformation("GitHub Copilot CLI is ready.", "You can now sign in with GitHub under Settings, Models.");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

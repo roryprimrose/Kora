@@ -18,6 +18,7 @@
     <StyleInclude Source="/Controls/SettingsEditorStyles.axaml" />
   </UserControl.Styles>
   <UserControl.Resources>
+    <x:String x:Key="AccountDisclosure">Kora keeps your sign-in in Windows Credential Manager for this service only and removes it when you sign out. Online sessions send requests automatically and record each send in the audit log.</x:String>
     <!-- Microphones and speakers share one presentation: an icon, the device name and a short plain-English detail. -->
     <DataTemplate x:Key="AudioDeviceChoiceTemplate" x:DataType="presentation:IAudioDeviceChoice">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10"
@@ -1854,54 +1855,71 @@
           </StackPanel>
       </controls:SettingsPage>
 
-      <controls:SettingsPage Header="Models">
+      <controls:SettingsPage x:Name="ProvidersTab" Header="Models">
           <StackPanel Margin="30,4,30,30" Spacing="16">
-            <StackPanel Spacing="5" Margin="0,0,0,8">
-              <TextBlock Text="Models" FontSize="28" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose whether {0} may use AI models on this PC or online. Built-in commands work either way.'}"
-                  Classes="muted"
-                  FontSize="13"
-                  TextWrapping="Wrap" />
+            <TextBlock Text="Models" FontSize="28" FontWeight="SemiBold" />
+            <StackPanel controls:SettingsSearch.Group="Default model" controls:SettingsSearch.Id="settings.providers.profile" Spacing="8">
+              <controls:SettingsSearch.Value>
+                <MultiBinding StringFormat="{}{0} {1} {2} {3} {4}">
+                  <Binding Path="ProviderProfileConfigurationStatus" />
+                  <Binding Path="SelectedProviderServiceChoice.Label" />
+                  <Binding Path="SelectedProviderProfileModel.Label" />
+                  <Binding Path="SelectedProviderReasoning.Label" />
+                  <Binding Path="SelectedProviderContext.Label" />
+                </MultiBinding>
+              </controls:SettingsSearch.Value>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Text="Default model" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <controls:SettingActionsButton Grid.Column="1" SettingName="Default model" IsEnabled="{Binding CanChangeProviderProfile}">
+                  <controls:SettingActionsButton.Flyout>
+                    <MenuFlyout>
+                      <MenuItem Header="Refresh selected service" Command="{Binding RefreshProviderProfileCommand}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Refresh models for the selected service" />
+                      <Separator />
+                      <MenuItem Header="Review pending service change" Click="OnReviewHandoffClicked" AutomationProperties.Name="Review pending AI service change" />
+                    </MenuFlyout>
+                  </controls:SettingActionsButton.Flyout>
+                </controls:SettingActionsButton>
+              </Grid>
+              <TextBlock x:Name="ModelRecovery" Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
+              <TextBlock x:Name="ModelSetup" Classes="settings-description" TextWrapping="Wrap" />
+              <Expander x:Name="DefaultModelChooser" HorizontalAlignment="Stretch" AutomationProperties.Name="Choose the default model">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Choose a model to make it your default. Pinning only changes the order." Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models"
+                           IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models across all services" />
+                  <controls:ModelPickerList x:Name="ProviderModelPicker" SettingsPresentation="True" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
+                      IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
+                      AutomationProperties.Name="Models across all services" />
+                </StackPanel>
+              </Expander>
+              <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
+                         IsVisible="{Binding ProviderModelPinStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Text="{Binding ProviderProfileDraftStatus}" Classes="settings-description" TextWrapping="Wrap"
+                         IsVisible="{Binding ProviderProfileDraftStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Grid x:Name="ModelThinking" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBlock Text="Thinking level" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}"
+                          DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
+                          controls:SettingApply.Command="{Binding ApplyProviderProfileCommand}" AutomationProperties.Name="Thinking level" />
+              </Grid>
+              <Grid x:Name="ModelSize" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBlock Text="Conversation size" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding ProviderContextChoices}" SelectedItem="{Binding SelectedProviderContext}"
+                          DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
+                          controls:SettingApply.Command="{Binding ApplyProviderProfileCommand}" AutomationProperties.Name="Conversation size" />
+              </Grid>
+              <TextBlock Text="{Binding ProviderContextLimitText}" TextWrapping="Wrap"
+                         IsVisible="{Binding ProviderContextLimitText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Text="{Binding ProviderDefaultPolicyStatus}" Classes="settings-description" TextWrapping="Wrap"
+                         IsVisible="{Binding ProviderDefaultPolicyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ProviderSelectedServiceStatusFeedback}" />
+              <StackPanel IsVisible="{Binding CanReviewProviderSuggestion}" Spacing="6">
+                <TextBlock Text="{Binding ProviderSuggestionStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                <Button Content="Review AI service suggestion" Command="{Binding ReviewProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
+                <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
+              </StackPanel>
             </StackPanel>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.models.local-enabled" controls:SettingsSearch.Value="{Binding LocalModelsEnabled}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="On-device models" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock
-                      Text="Use the Ollama models installed on this PC. Choose which one under Providers or in a session's model picker. Its answers are labelled so you can check important facts. Turning this off cancels any on-device request."
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Grid.Row="1"
-                    Grid.Column="1"
-                    Content="Allow on-device models"
-                    IsChecked="{Binding LocalModelsEnabled}"
-                    />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="On-device models"
-                                               ResetCommand="{Binding ResetLocalModelsCommand}" />
-              </Grid>
-            </Border>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.models.on-device-reply-size" controls:SettingsSearch.Value="{Binding OnDeviceReplySize}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Longest reply the on-device model can write" Classes="settings-title" TextWrapping="Wrap" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock
-                      Text="Larger replies take longer. If the model offers to run a script, the script and its results share this space. Extra large works like Large, because more won't fit in the model's memory. Changes apply from your next message."
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
-                    SelectedIndex="{Binding OnDeviceReplySize, Mode=TwoWay}"
-                    AutomationProperties.Name="Longest reply the on-device model can write" />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply the on-device model can write"
-                                               ResetCommand="{Binding ResetOnDeviceReplySizeCommand}" />
-              </Grid>
-            </Border>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
+            <Border Classes="settings-card" controls:SettingsSearch.Group="Default model" controls:SettingsSearch.Id="settings.models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Online models" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -1910,7 +1928,7 @@
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                   <TextBlock
-                      Text="Sign in to an online AI service under Providers &gt; Accounts. Turning this on sends nothing by itself."
+                      Text="Choose a service under Models to sign in. Turning this on sends nothing by itself."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
@@ -1924,30 +1942,9 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.models.claude-reply-size" controls:SettingsSearch.Value="{Binding ClaudeReplySize}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Longest reply Claude can write" Classes="settings-title" TextWrapping="Wrap" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock
-                      Text="How much Claude can write in one reply, including any script it offers to run. A script can use up to half of it, and up to a quarter comes back from running the script. Larger sizes can use more of your Claude usage. A change applies from your next message."
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
-                    SelectedIndex="{Binding ClaudeReplySize, Mode=TwoWay}"
-                    AutomationProperties.Name="Longest reply Claude can write" />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply Claude can write"
-                                               ResetCommand="{Binding ResetClaudeReplySizeCommand}" />
-              </Grid>
-            </Border>
-          </StackPanel>
-      </controls:SettingsPage>
-
-      <controls:SettingsPage x:Name="ProvidersTab" Header="Providers">
-          <StackPanel Margin="30,4,30,30" Spacing="16">
-          <StackPanel controls:SettingsSearch.Id="settings.providers.default-mode" Spacing="16" controls:SettingsSearch.Value="{Binding SelectedProviderModeChoice.Label}">
+          <StackPanel controls:SettingsSearch.Group="Default model" controls:SettingsSearch.Id="settings.providers.default-mode" Spacing="6" controls:SettingsSearch.Value="{Binding SelectedProviderModeChoice.Label}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-              <TextBlock Text="Providers" FontSize="28" FontWeight="SemiBold" />
+              <TextBlock Text="AI service mode for new sessions" Classes="settings-title" TextWrapping="Wrap" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="AI service preferences"
                                              IsEnabled="{Binding CanChangeProviderMode}">
                 <controls:SettingActionsButton.Flyout>
@@ -1957,7 +1954,7 @@
                 </controls:SettingActionsButton.Flyout>
               </controls:SettingActionsButton>
             </Grid>
-            <TextBlock Text="New sessions use on-device models by default. This applies to new sessions only and doesn’t sign in or send anything."
+            <TextBlock Text="This applies to new sessions only. It doesn’t sign in or send anything."
                        Classes="settings-description" TextWrapping="Wrap" />
             <ComboBox ItemsSource="{Binding ProviderModeChoices}" SelectedItem="{Binding SelectedProviderModeChoice}" Width="300" HorizontalAlignment="Left"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderMode}"
@@ -1965,25 +1962,21 @@
                       AutomationProperties.Name="AI service mode for new sessions" />
             <TextBlock Text="{Binding ProviderModeConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
           </StackPanel>
-          <StackPanel controls:SettingsSearch.Id="settings.providers.profile" Spacing="16">
-            <controls:SettingsSearch.Value>
-              <MultiBinding StringFormat="{}{0} {1} {2} {3} {4}">
-                <Binding Path="ProviderProfileConfigurationStatus" />
-                <Binding Path="SelectedProviderServiceChoice.Label" />
-                <Binding Path="SelectedProviderProfileModel.Label" />
-                <Binding Path="SelectedProviderReasoning.Label" />
-                <Binding Path="SelectedProviderContext.Label" />
-              </MultiBinding>
-            </controls:SettingsSearch.Value>
-            <TextBlock Text="Accounts" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Sign in to an online AI service to use its models. {0} saves each sign-in in Windows Credential Manager for your Windows account, uses it only with that service, and removes it when you sign out. When a session uses an online service, {0} sends its requests automatically and records each send in the audit log.'}"
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="Claude" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding ClaudeAccountStatus}" Classes="settings-description" TextWrapping="Wrap" />
-            <Button x:Name="ClaudeAccountButton" Content="{Binding ClaudeAccountAction}" Click="OnClaudeAccountClicked"
-                    IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding ClaudeAccountAction}" />
-            <TextBlock Text="GitHub Copilot" FontWeight="SemiBold" />
+          <StackPanel x:Name="CopilotSection" controls:SettingsSearch.Group="GitHub Copilot" controls:SettingsSearch.Id="settings.models.github-copilot.account" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="GitHub Copilot" FontSize="20" FontWeight="SemiBold" />
+              <controls:SettingActionsButton Grid.Column="1" SettingName="GitHub Copilot models" IsEnabled="{Binding CanChangeProviderProfile}">
+                <controls:SettingActionsButton.Flyout>
+                  <MenuFlyout>
+                    <MenuItem x:Name="RefreshCopilot" Header="Refresh GitHub Copilot models" AutomationProperties.Name="Refresh GitHub Copilot models" />
+                  </MenuFlyout>
+                </controls:SettingActionsButton.Flyout>
+              </controls:SettingActionsButton>
+            </Grid>
+            <TextBlock x:Name="CopilotModelsStatus" Classes="settings-description" TextWrapping="Wrap" />
+            <StackPanel x:Name="CopilotDetails" Spacing="8">
             <TextBlock Text="Uses the GitHub Copilot CLI on this PC and your Copilot plan." Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="{StaticResource AccountDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
             <Grid x:Name="CopilotSetupSteps" ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto" Margin="0,6"
                   AutomationProperties.Name="GitHub Copilot setup steps">
               <Grid.Styles>
@@ -2110,59 +2103,79 @@
                     AutomationProperties.Name="{Binding CopilotAccountAction}"
                     IsVisible="{Binding IsCopilotAccountActionAvailable}" IsEnabled="{Binding CanChangeProviderProfile}" />
             <StackPanel x:Name="CopilotSignInHost" Spacing="12" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-              <TextBlock Text="Default service and model" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <controls:SettingActionsButton Grid.Column="1" SettingName="Default service and model"
-                                             IsEnabled="{Binding CanChangeProviderProfile}">
+            </StackPanel>
+          </StackPanel>
+          <StackPanel x:Name="ClaudeSection" controls:SettingsSearch.Group="Claude" controls:SettingsSearch.Id="settings.models.claude.account" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Claude" FontSize="20" FontWeight="SemiBold" />
+              <controls:SettingActionsButton Grid.Column="1" SettingName="Claude models" IsEnabled="{Binding CanChangeProviderProfile}">
                 <controls:SettingActionsButton.Flyout>
                   <MenuFlyout>
-                    <MenuItem Header="Refresh" Command="{Binding RefreshProviderProfileCommand}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Refresh services and models" />
+                    <MenuItem x:Name="RefreshClaude" Header="Refresh Claude models" AutomationProperties.Name="Refresh Claude models" />
                   </MenuFlyout>
                 </controls:SettingActionsButton.Flyout>
               </controls:SettingActionsButton>
             </Grid>
-            <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} picks the on-device service if Ollama is installed; otherwise no service is chosen. Your saved choice is never replaced automatically.'}"
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="Choose a model to make its service and model your app default together. If it needs a thinking level or conversation size, choose those below before anything is saved. Pinning only changes where a model appears."
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding ProviderDefaultPolicyStatus}" Classes="settings-description" TextWrapping="Wrap"
-                       IsVisible="{Binding ProviderDefaultPolicyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="Use Refresh in this setting’s menu to check the service again. It doesn’t download models or run anything. Online model lists need a signed-in account."
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding ProviderProfileDraftStatus}" Classes="settings-description" TextWrapping="Wrap"
-                       IsVisible="{Binding ProviderProfileDraftStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="{Binding ProviderSelectedServiceStatus}" Classes="settings-description" TextWrapping="Wrap" />
-            <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ProviderSelectedServiceStatusFeedback}" />
-            <TextBlock Text="{Binding ProviderSuggestionStatus}" Classes="settings-description" TextWrapping="Wrap" />
-            <Button Content="Review AI service suggestion" Command="{Binding ReviewProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
-            <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
-            <TextBlock Text="Model" FontWeight="SemiBold" />
-            <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search all models" MaxWidth="400" HorizontalAlignment="Left"
-                     IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models across all services" />
-            <!-- The page scrolls, so the list takes its full height instead of an inner scroll region that cuts rows. -->
-            <controls:ModelPickerList x:Name="ProviderModelPicker" SettingsPresentation="True" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
-                IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
-                AutomationProperties.Name="Models across all services" />
-            <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
-                       IsVisible="{Binding ProviderModelPinStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="Thinking level" FontWeight="SemiBold" IsVisible="{Binding SelectedProviderProfileModel, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <ListBox ItemsSource="{Binding ProviderReasoningChoices}" SelectedItem="{Binding SelectedProviderReasoning}" AutoScrollToSelectedItem="False"
-                     DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
-                     controls:SettingApply.Command="{Binding ApplyProviderProfileCommand}" AutomationProperties.Name="Thinking level" />
-            <TextBlock Text="Conversation size" FontWeight="SemiBold" IsVisible="{Binding SelectedProviderProfileModel, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <ListBox ItemsSource="{Binding ProviderContextChoices}" SelectedItem="{Binding SelectedProviderContext}" AutoScrollToSelectedItem="False"
-                     DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderProfile}"
-                     controls:SettingApply.Command="{Binding ApplyProviderProfileCommand}" AutomationProperties.Name="Conversation size" />
-            <TextBlock Text="{Binding ProviderContextLimitText}" TextWrapping="Wrap"
-                       IsVisible="{Binding ProviderContextLimitText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="These are defaults for the whole app. Changing them doesn’t sign in, send data or download a model."
-                       Classes="settings-description" TextWrapping="Wrap" />
-            <Button Content="Review pending service change" Click="OnReviewHandoffClicked"
-                    AutomationProperties.Name="Review pending AI service change" />
-            <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Available only when {0} has a service change ready for your review. Opening the review does not send data or run a request.'}"
-                       Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock x:Name="ClaudeModelsStatus" Classes="settings-description" TextWrapping="Wrap" />
+            <StackPanel x:Name="ClaudeDetails" Spacing="8">
+              <TextBlock Text="{Binding ClaudeAccountStatus}" Classes="settings-description" TextWrapping="Wrap" />
+              <TextBlock Text="{StaticResource AccountDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
+              <Button x:Name="ClaudeAccountButton" Content="{Binding ClaudeAccountAction}" Click="OnClaudeAccountClicked"
+                      IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="{Binding ClaudeAccountAction}" />
+            </StackPanel>
           </StackPanel>
+          <Border x:Name="ClaudeLimit" Classes="settings-card" controls:SettingsSearch.Group="Claude" controls:SettingsSearch.Id="settings.models.claude-reply-size" controls:SettingsSearch.Value="{Binding ClaudeReplySize}">
+            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <TextBlock Text="Longest reply Claude can write" Classes="settings-title" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Text="Includes any script and its results. A script can use up to half the reply and results up to a quarter. Larger replies can use more of your Claude allowance. Applies from your next message."
+                         Classes="settings-description" TextWrapping="Wrap" />
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
+                        SelectedIndex="{Binding ClaudeReplySize, Mode=TwoWay}" AutomationProperties.Name="Longest reply Claude can write" />
+              <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply Claude can write"
+                                             ResetCommand="{Binding ResetClaudeReplySizeCommand}" />
+            </Grid>
+          </Border>
+          <StackPanel x:Name="CodexSection" controls:SettingsSearch.Group="Codex" controls:SettingsSearch.Id="settings.models.codex.availability" Spacing="8">
+            <TextBlock Text="Codex" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Text="Kora doesn’t support Codex yet. Choose another service under Models." Classes="settings-description" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel x:Name="OllamaSection" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.ollama.models" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Ollama" FontSize="20" FontWeight="SemiBold" />
+              <controls:SettingActionsButton Grid.Column="1" SettingName="Ollama models" IsEnabled="{Binding CanChangeProviderProfile}">
+                <controls:SettingActionsButton.Flyout>
+                  <MenuFlyout>
+                    <MenuItem x:Name="RefreshOllama" Header="Refresh Ollama models" AutomationProperties.Name="Refresh Ollama models" />
+                  </MenuFlyout>
+                </controls:SettingActionsButton.Flyout>
+              </controls:SettingActionsButton>
+            </Grid>
+            <TextBlock x:Name="OllamaModelsStatus" Classes="settings-description" TextWrapping="Wrap" />
+            <StackPanel x:Name="OllamaDetails" Spacing="8">
+              <TextBlock Text="Use Readiness to check or set up Ollama on this PC." Classes="settings-description" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+          <Border x:Name="OllamaAccess" Classes="settings-card" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.local-enabled" controls:SettingsSearch.Value="{Binding LocalModelsEnabled}">
+            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <TextBlock Text="On-device models" Classes="settings-title" />
+              <TextBlock Grid.Row="1" Text="Use Ollama models installed on this PC. Answers are labelled so you can check important facts. Turning this off cancels any on-device request."
+                         Classes="settings-description" TextWrapping="Wrap" />
+              <CheckBox Grid.Row="1" Grid.Column="1" Content="Allow on-device models" IsChecked="{Binding LocalModelsEnabled}" />
+              <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="On-device models"
+                                             ResetCommand="{Binding ResetLocalModelsCommand}" />
+            </Grid>
+          </Border>
+          <Border x:Name="OllamaLimit" Classes="settings-card" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.on-device-reply-size" controls:SettingsSearch.Value="{Binding OnDeviceReplySize}">
+            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <TextBlock Text="Longest reply the on-device model can write" Classes="settings-title" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Text="Larger replies take longer. Scripts and results share this space. Extra large works like Large because of the model’s memory limit. Applies from your next message."
+                         Classes="settings-description" TextWrapping="Wrap" />
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
+                        SelectedIndex="{Binding OnDeviceReplySize, Mode=TwoWay}" AutomationProperties.Name="Longest reply the on-device model can write" />
+              <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply the on-device model can write"
+                                             ResetCommand="{Binding ResetOnDeviceReplySizeCommand}" />
+            </Grid>
+          </Border>
           </StackPanel>
       </controls:SettingsPage>
 

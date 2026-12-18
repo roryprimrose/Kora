@@ -192,13 +192,13 @@ public sealed partial class SessionsProviderProfileTests
         viewer.ComposerBody = "Keep this message";
         await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
         viewer.ConversationStatus.Should().Be("I couldn't answer because no AI service is selected. "
-            + "Choose a service in Settings, Providers. Nothing was sent. Your message is still here.");
+            + "Choose a service in Settings, Models. Nothing was sent. Your message is still here.");
         viewer.ComposerBody.Should().Be("Keep this message");
         viewer.ConversationStatusFeedback.Should().NotBeNull();
         var feedback = viewer.ConversationStatusFeedback!;
         feedback.IsCurrent.Should().BeTrue();
         feedback.Actions.Should().ContainSingle().Which.Should().Be(new Kora.Application.ViewModels.ResponseAction(
-            Kora.Application.ViewModels.ResponseActionKind.OpenSettings, "Open Providers", "settings.providers"));
+            Kora.Application.ViewModels.ResponseActionKind.OpenSettings, "Open Models", "settings.providers"));
         viewer.ComposerBody = "Changed message";
         feedback.IsCurrent.Should().BeFalse();
 
@@ -255,7 +255,7 @@ public sealed partial class SessionsProviderProfileTests
         await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
 
         viewer.ConversationStatus.Should().Be("I couldn't answer because no default GitHub Copilot model is saved. "
-            + "Choose a GitHub Copilot model in Settings, Providers. Say 'what Copilot models are available' to hear them. "
+            + "Choose a GitHub Copilot model in Settings, Models. Say 'what Copilot models are available' to hear them. "
             + "Nothing was sent. Your message is still here.");
         viewer.ConversationStatusFeedback!.Actions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.providers");
         viewer.ComposerBody.Should().Be("Keep this message");

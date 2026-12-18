@@ -31,7 +31,7 @@ public sealed class ProviderProfileConfigurationService(
     private long revision;
     private bool held = true;
     private bool applying;
-    private string? recovery = "I check your AI services when you open Providers or a session's model picker, because checking reads Ollama on this PC and your signed-in AI accounts. To check them again, "
+    private string? recovery = "I check your AI services when you open Models or a session's model picker, because checking reads Ollama on this PC and your signed-in AI accounts. To check them again, "
         + Presentation.SettingsText.RefreshFromActionsMenu + ".";
     private ProviderSettingsSuggestion? suggestion;
     private ProviderProfilePreferences? displayPreferences;
@@ -199,11 +199,11 @@ public sealed class ProviderProfileConfigurationService(
                 && (desired.Service != ProviderService.Local || current.Installation == LocalProviderInstallation.Installed)
                 && ProviderProfileRules.Resolve(tuple, current.For(desired.Service), time.GetUtcNow()) is not null ? tuple : null;
             var status = held ? "AI service settings or their saved outcome could not be confirmed. Check your saved selections and refresh this setting; no replacement was selected."
-                : desired!.Service == ProviderService.Unset ? "No default AI service is selected. Choose one in Settings, Providers."
+                : desired!.Service == ProviderService.Unset ? "No default AI service is selected. Choose one in Settings, Models."
                 : effective is not null ? "The selected account, model and options match the current model list. This does not by itself make the runtime ready or approve sending data."
                 : current!.For(desired.Service).Status == ProviderCatalogueStatus.AuthenticationRequired
-                    ? "Sign in to the selected service under Accounts in Settings, Providers. Sign-in does not approve a request or bypass its other checks."
-                    : "Your selected service and model choices are kept, but a complete current model list for that account is unavailable. Use Refresh from Default service and model's actions menu in Settings, Providers.";
+                    ? "Sign in to the selected service under Settings, Models. Sign-in does not approve a request or bypass its other checks."
+                    : "Your selected service and model choices are kept, but a complete current model list for that account is unavailable. Use Refresh selected service from Default model's actions menu in Settings, Models.";
             return new(revision, saved, desired, effective, status, recovery,
                 current?.Installation ?? LocalProviderInstallation.Unknown, !held);
         }

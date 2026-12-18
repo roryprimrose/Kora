@@ -179,7 +179,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
             if (exception is not ProviderSignInRejectedException and not TimeoutException and not IOException)
             {
                 statusFeedback.SetStatusFeedback(status, message,
-                    [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+                    [new(ResponseActionKind.OpenSettings, "Open Models", "settings.providers")], live);
             }
         }
         var signIn = new AsyncCommand(async () =>
@@ -232,7 +232,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                 if (live())
                 {
                     code.IsVisible = codeActions.IsVisible = false;
-                    status.Text = "Choose a Copilot model under Default service and model.";
+                    status.Text = "Choose a Copilot model under Default model.";
                 }
             }
             finally
@@ -313,7 +313,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
                 {
                     statusFeedback.SetStatusFeedback(status,
                         $"{AssistantNameDisplay.Current.Name} could not confirm sign-out. Copilot use has stopped, but the saved sign-in may still be on this computer. Check the Copilot account status before another sign-out.",
-                        [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+                        [new(ResponseActionKind.OpenSettings, "Open Models", "settings.providers")], live);
                 }
             }
         };

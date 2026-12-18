@@ -77,7 +77,7 @@ public sealed class ModelSelectionTextTests
         ModelSelectionText.Models(snapshot, ProviderService.Local, 7, null).Should().Be(("No more On-device (Ollama) models.", null));
         ModelSelectionText.Models(Snapshot(claudeModels: 0), ProviderService.Claude, 0, null).Should().Be(("Claude currently offers no models.", null));
         ModelSelectionText.Models(snapshot, ProviderService.Copilot, 0, null).Text
-            .Should().Be("GitHub Copilot's model list isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
+            .Should().Be("GitHub Copilot's model list isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Models, GitHub Copilot.");
         snapshot.Models(ProviderService.Unset).Should().BeEmpty();
     }
 
@@ -113,7 +113,7 @@ public sealed class ModelSelectionTextTests
         ModelSelectionText.DefaultModel(Snapshot(), ProviderService.Claude).Should().Be("Your default Claude model is Model 1 with thinking level Effort and conversation size Window.");
         ModelSelectionText.DefaultModel(Snapshot(claudeModel: "retired"), ProviderService.Claude).Should().Be(
             "Your default Claude model isn't available because Claude no longer offers that model. "
-            + "Choose a Claude model in Settings, Providers. Say 'what Claude models are available' to hear them.");
+            + "Choose a Claude model in Settings, Models. Say 'what Claude models are available' to hear them.");
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class ModelSelectionTextTests
         ModelSelectionText.ChatModel(Draft(new(model: new("model-1"), binding: ClaudeTuple())))
             .Should().EndWith(", set for this session.");
         ModelSelectionText.ChatModel(Draft(new(ProviderService.Copilot))).Should().Be(
-            "This session's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Providers, Accounts.");
+            "This session's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Models, GitHub Copilot.");
         ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit, held: true)).Should()
             .StartWith("This session's last model change could not be confirmed")
             .And.Contain("Inspect its saved choice in Sessions").And.Contain("Nothing was retried");
@@ -134,7 +134,7 @@ public sealed class ModelSelectionTextTests
 
     [Theory]
     [InlineData(ProviderSelectionAvailability.Available, "it is available", "")]
-    [InlineData(ProviderSelectionAvailability.ServiceUnset, "no AI service is selected", "Choose a service in Settings, Providers.")]
+    [InlineData(ProviderSelectionAvailability.ServiceUnset, "no AI service is selected", "Choose a service in Settings, Models.")]
     [InlineData(ProviderSelectionAvailability.NoSavedChoice, "no default Claude model is saved", "Choose a Claude model")]
     [InlineData(ProviderSelectionAvailability.SessionChoiceConflict, "don't match its service", "app defaults for this session")]
     [InlineData(ProviderSelectionAvailability.LocalNotInstalled, "Ollama isn't installed", "Install from the on-device AI model's actions menu when offered")]
@@ -159,7 +159,7 @@ public sealed class ModelSelectionTextTests
     public void AnOnlineServiceInAnOnDeviceChatNamesItsOwnProblemBeforeTheChatsRestriction()
     {
         ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Claude, ProviderSelectionAvailability.SignInRequired).Should().Be(
-            "Claude isn't available because you need to sign in to Claude. Sign in under Settings, Providers, Accounts. "
+            "Claude isn't available because you need to sign in to Claude. Sign in under Settings, Models, Claude. "
             + "This session also uses on-device models only. Choose an online model in this chat's model picker. Independent host restrictions still apply.");
         ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Copilot, ProviderSelectionAvailability.NoSavedChoice).Should().Be(
             "GitHub Copilot can't be used in this session because it uses on-device models only. Choose an online model in this chat's model picker. Independent host restrictions still apply.");

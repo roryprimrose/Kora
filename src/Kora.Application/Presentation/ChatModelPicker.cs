@@ -124,13 +124,14 @@ internal static class ChatModelPicker
         if (execution is null) { return "Model settings aren't confirmed. Check AI model access in Settings before choosing a model."; }
         if (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled)
         { return (service == ProviderService.Local ? "On-device models are turned off." : "Online models are turned off.")
-            + " Change AI model access in Settings to use this service."; }
+            + (service == ProviderService.Local ? " Turn on Allow on-device models under Models > Ollama."
+                : " Turn on Allow online models under Models > Default model."); }
         var current = snapshot.Observation.For(service);
         if (current.IsCurrent(snapshot.ObservedAt)
             && (service != ProviderService.Local || snapshot.Observation.Installation == LocalProviderInstallation.Installed))
         { return refresh?.For(service).Failure; }
         if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
-        { return "Sign in under Accounts above to see this service's models."; }
+        { return $"Sign in under Models > {SettingsText.Service(service)} to see this service's models."; }
         var phase = refresh?.For(service).Phase;
         if (phase is ProviderCatalogueRefreshPhase.NotLoaded or ProviderCatalogueRefreshPhase.Refreshing)
         { return "Checking this service in the background. Your saved default is unchanged."; }

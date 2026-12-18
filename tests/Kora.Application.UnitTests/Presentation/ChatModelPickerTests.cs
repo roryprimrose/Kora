@@ -157,7 +157,7 @@ public sealed class ChatModelPickerTests
     }
 
     [Theory]
-    [InlineData("auth", "Sign in under Accounts")]
+    [InlineData("auth", "Sign in under Models")]
     [InlineData("checking", "Checking this service")]
     [InlineData("off", "Online models are turned off")]
     [InlineData("expired", "out of date")]

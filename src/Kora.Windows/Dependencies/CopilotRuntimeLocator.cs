@@ -71,7 +71,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
                 if (outcome.State != CopilotRuntimeState.NotInstalled) { first ??= outcome; }
             }
             return first ?? new(CopilotRuntimeState.NotInstalled,
-                "The GitHub Copilot CLI isn't installed. Kora runs Copilot through it. Choose Install GitHub Copilot CLI in Settings, Providers or Readiness.");
+                "The GitHub Copilot CLI isn't installed. Kora runs Copilot through it. Choose Install GitHub Copilot CLI in Settings, Models or Readiness.");
         }
     }
 
@@ -109,7 +109,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
             if (version is not null && version.Major == MinimumVersion.Major && version < MinimumVersion)
             {
                 return new(CopilotRuntimeState.Unsupported, "GitHub Copilot CLI " + version + " is too old; Kora needs " + required
-                    + ". Choose Update GitHub Copilot CLI in Settings, Providers or Readiness.", path);
+                    + ". Choose Update GitHub Copilot CLI in Settings, Models or Readiness.", path);
             }
             if (version is null || version.Major != MinimumVersion.Major)
             {

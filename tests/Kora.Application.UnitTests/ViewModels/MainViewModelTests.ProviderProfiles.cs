@@ -192,7 +192,7 @@ public sealed partial class MainViewModelTests
         else if (boundary is "failed-read")
         {
             main.ResponseTitle.Should().Be("Saved model choices couldn't be read.");
-            main.ResponseBody.Should().Contain("Settings > Providers").And.NotContain("Synthetic private");
+            main.ResponseBody.Should().Contain("Settings > Models").And.NotContain("Synthetic private");
             f.AppProviderConfiguration!.CachedDisplay.Should().BeNull();
         }
         else if (boundary is "retired-read") { f.AppProviderConfiguration!.CachedDisplay.Should().BeNull(); }
@@ -240,7 +240,7 @@ public sealed partial class MainViewModelTests
 
         main.ProviderServiceChoices.Should().BeEmpty();
         main.ProviderSelectedServiceStatus.Should().Be("AI services haven't been loaded in this window. "
-            + "Open Providers or a session's model picker to load them. To check again, "
+            + "Open Models or a session's model picker to load them. To check again, "
             + "choose Refresh from this setting's actions menu (the gear icon on the right). Loading won't change your saved choices.");
         f.ProfileCatalogue.Calls.Should().Be(0);
         f.ProfilePreferences.Writes.Should().Be(0);
@@ -297,7 +297,7 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData("unset", "No AI service is selected. Choose a model below to set its service and model together. Built-in commands still work without a model.")]
     [InlineData("missing", "Kora couldn't confirm that Ollama is installed on this PC. Install Ollama, then choose Refresh")]
-    [InlineData("auth", "Sign in to Claude under Accounts above to see its models.")]
+    [InlineData("auth", "Sign in to Claude under Models > Claude to see its models.")]
     [InlineData("current", "1 model available.")]
     [InlineData("unavailable", "Claude has no models available right now. Check that you're signed in")]
     [InlineData("local-unavailable", "No on-device models are ready. Make sure Ollama is running and has at least one model downloaded. "

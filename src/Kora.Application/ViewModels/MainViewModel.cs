@@ -767,7 +767,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public string HostedModelExecutionDescription => HostedModelsEnabled
         ? "Online models are allowed. Check AI service setup to see which service is available."
-        : "Online AI models are blocked. No online service is set up in this version.";
+        : "Online AI models are blocked. Turn on Allow online models to use a connected service.";
 
     private async Task<bool> TrySetModelExecutionSettingsAsync(
         bool enableLocalModels,
@@ -792,6 +792,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         OnPropertyChanged(nameof(LocalModelsEnabled));
         OnPropertyChanged(nameof(HostedModelsEnabled));
         OnPropertyChanged(nameof(HostedModelExecutionDescription));
+        OnPropertyChanged(nameof(ProviderModelGroups));
 
         return true;
     }

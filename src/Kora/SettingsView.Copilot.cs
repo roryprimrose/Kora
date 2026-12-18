@@ -6,7 +6,7 @@ namespace Kora;
 
 public sealed partial class SettingsView
 {
-    /// <summary>Where GitHub sign-in shows its code and progress, under GitHub Copilot in Providers.</summary>
+    /// <summary>Where GitHub sign-in shows its code and progress, under Models > GitHub Copilot.</summary>
     internal Panel? CopilotSignInPanel => disposed ? null : this.FindControl<StackPanel>("CopilotSignInHost");
 
     private void OnCopilotAccountClicked(object? sender, RoutedEventArgs args) =>

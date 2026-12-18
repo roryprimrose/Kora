@@ -331,7 +331,7 @@ Confirmation owns the write before audit or preference callbacks can run. Closin
 
 Settings uses plain-language labels and short status summaries. For example,
 **Logging** describes diagnostic and security record storage without naming the
-database, and **Providers** shows AI service and model choices rather than raw
+database, and **Models** shows AI service and model choices rather than raw
 configuration data. Saved values, defaults, unavailable settings and recovery
 instructions remain distinct. Advanced typed commands retain their existing
 option IDs and structured output.
@@ -643,23 +643,27 @@ Complete readback includes the exact external version/URL for Open, or the netwo
 
 ## Models
 
+Open **Settings > Models** to choose your default model. The overview shows
+connected services you allow and keeps your saved choice visible if it stops
+working. Expand **Models** in the sidebar to find **GitHub Copilot**, **Claude**,
+**Codex** or **Ollama**, including services you haven't set up.
+
 The model-location controls set where Kora is allowed to use AI:
 
-- **Allow local models** is on by default. Answers come from the installed
-  Ollama model chosen for **On-device (Ollama)** under **Default service and
-  model** in **Providers**, or in a session's model picker, while Ollama is
+- **Allow on-device models** under **Ollama** is on by default. Answers come from the installed
+  Ollama model chosen under **Default model** or in a session's model picker, while Ollama is
   running. Turning it off cancels an in-flight local request and prevents
   later requests from reaching Ollama.
 - The on-device service lists the models already installed in the running
-  Ollama. **Readiness > Install** downloads **qwen3:1.7b**. Use **Refresh** in
-  the **Default service and model** cog menu after installing or removing a
+  Ollama. **Readiness > Install** downloads **qwen3:1.7b**. Use **Refresh Ollama models** in
+  the **Ollama** cog menu after installing or removing a
   model. Listing reads only `127.0.0.1:11434`; it never downloads or starts a
   model. If the chosen model isn't installed, on-device answers are
   unavailable until you choose an installed one; Kora never picks another
   model or service for you. No model has passed Kora's answer-quality checks,
   so every on-device answer is labelled
   "Answered by the on-device model; check important facts."
-- **Allow hosted models** is off by default. Sign in to Copilot or Claude under
+- **Allow online models** under **Default model** is off by default. Sign in to Copilot or Claude under
   [Accounts](#accounts); Kora then sends their requests automatically and
   records each send. Enabling this permission neither signs in nor sends data,
   and there is no automatic cloud fallback.
@@ -691,7 +695,7 @@ Use **which models are enabled**, **enable/disable local models**, or
 **enable/disable hosted models** as typed or activated voice commands to read
 or change the same settings. Model-setting writes are security audited.
 
-The separate **Settings > Providers** controls save your preferred service and
+The **Default model** controls save your preferred service and
 model. They do not install a runtime, enable answers or approve transmission.
 Reviews for a provider switch, memory use or file-based answers retain their
 own availability and consent requirements.
@@ -701,7 +705,7 @@ provider fallback or confidence-based handoff.
 
 ### Accounts
 
-**Settings > Providers > Accounts** lists each online AI service with its sign-in status and one button.
+In **Settings > Models**, select the service in the sidebar to see its sign-in status and available actions.
 
 - **Claude**: **Sign in to Claude** opens a private window where you paste a Claude API key. Kora checks it with Anthropic, then saves it in Windows Credential Manager for your Windows account. When signed in, the button becomes **Sign out of Claude**, which deletes the saved key. See [Claude sign-in](claude-requests.md#sign-in-to-claude).
 - **GitHub Copilot**: Kora runs Copilot through the GitHub Copilot CLI on this PC and shows whether it's installed and supported. If it's missing or too old, select **Install GitHub Copilot CLI** or **Update GitHub Copilot CLI**, then **Install and verify**; **Sign in with GitHub** is available once the CLI is verified. It shows a sign-in code, copies it to your clipboard and opens github.com/login/device so you can paste it and approve Kora. When signed in, the button becomes **Sign out of GitHub Copilot**. See [Install the GitHub Copilot CLI](copilot-requests.md#install-the-github-copilot-cli) and [Sign in with GitHub](copilot-requests.md#sign-in-with-github).
@@ -710,9 +714,9 @@ Sign-in and sign-out are native-only. The exact `sign in settings.providers.defa
 
 ### App default service and desired profiles
 
-**Settings > Providers > Default service and model** is configuration only. Initially the desired service is **On-device (Ollama)** if a supported Ollama installation is observed; otherwise **Not selected**. Unknown installation is not selected. A detected executable is not a running runtime, an available model, consent to generate, or account/egress authorization.
+**Settings > Models > Default model** is configuration only. Initially the desired service is **On-device (Ollama)** if a supported Ollama installation is observed; otherwise **Not selected**. Unknown installation is not selected. A detected executable is not a running runtime, an available model, consent to generate, or account/egress authorization.
 
-1. Open **Providers** to see the cached model list. Kora loads it in the background and checks it every 15 minutes while private access and model settings allow it. Opening the page or a menu does not refresh it.
+1. Open **Default model** and expand your current model or **Choose a model**. Kora loads the list in the background and checks it every 15 minutes while private access and model settings allow it. Opening the page or a menu does not refresh it.
 2. Browse every service's models in its collapsible section, or search across services. **Pinned** shows pinned models from all services first, with their service names; they appear only once. Pinning, searching and opening sections never change your default. Services that need sign-in or are unavailable explain why; Codex is not supported yet.
 3. Pick a model to save its service and complete model settings as your app default together. Kora keeps your saved thinking level and conversation size when offered, otherwise uses the only option or the service's marked default, such as **Provider default (Medium)**. If an option has several choices and no default, choose it below; nothing is saved until the choice is complete. **Current default** appears only after the save is confirmed. Other services' saved models are kept. If pins can't be read, use **Reset pinned models** from the actions cog. When a conversation size publishes its limit, the page shows its maximum input size. If a change can't be saved, Kora explains it and keeps the previous saved choice.
 Typed [individual edits](commands.md#inspect-or-change-app-provider-profiles) retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
@@ -731,8 +735,9 @@ stay unchanged; choose **Model default** explicitly to change them. An explicit
 Off choice made with the new model settings remains Off. Strict skill, agent and
 definition-authoring operations still require their supported Off profile.
 
-To force a check, choose **Refresh** from the **Default service and model**
-actions cog. Existing rows and your choice stay visible while it runs. If the
+To check one service, use its cog, for example **Refresh GitHub Copilot models**.
+This doesn't switch your default. **Refresh selected service** in the **Default model**
+cog checks the current selection. Existing rows and your choice stay visible while it runs. If the
 check fails, Kora explains it and keeps the previous list available only while
 it is still valid for the same account. Nothing is selected or sent by refresh.
 
@@ -740,7 +745,7 @@ it is still valid for the same account. Nothing is selected or sent by refresh.
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
 
-An unavailable saved default or **Not selected** stays visible until you explicitly change it. Choosing an online default does not change **AI service mode for new sessions**, model access switches, or an existing chat's processing permissions. The mode dropdown loads its three choices automatically when Providers is shown; it does not contact a provider or save anything.
+An unavailable saved default stays visible until you explicitly change it. Choosing an online default does not change **AI service mode for new sessions**, model access switches, or an existing chat's processing permissions. The mode dropdown loads its three choices automatically when Models is shown; it does not contact a provider or save anything.
 
 This is independent of the unchanged **LocalOnly** `settings.providers.default-mode` safety default and existing bootstrap local-model switches. Only subsequent eligible provider-neutral policy turns consume profiles; app edits never reroute/cancel/retry an admitted turn or change the buffered local bootstrap reasoner.
 
@@ -946,7 +951,7 @@ the latest stable release. Both explain what happens and run only after you sele
 **Install and verify**; Kora then checks the publisher (**GitHub, Inc.**) and
 version before reporting it ready. A CLI that isn't signed by GitHub is never run,
 even to update it. The same action is available under
-[Accounts](#accounts) in Providers. Setting up the CLI doesn't sign in or send anything.
+[Accounts](#accounts) in Models. Setting up the CLI doesn't sign in or send anything.
 The optional Kokoro speech provider is offered separately and is not a
 required queued setup task.
 

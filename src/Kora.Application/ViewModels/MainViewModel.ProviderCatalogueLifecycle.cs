@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
             {
                 ApplicationLog.Error(logger, failure, "Reading saved model choices for cached display");
                 ReportHostInteractionFailure("Saved model choices couldn't be read.",
-                    "Check your saved choices in Settings > Providers before choosing a model.");
+                    "Check your saved choices in Settings > Models before choosing a model.");
             }
             OnPropertyChanged(nameof(ProviderCatalogueGeneration));
             var available = IsProviderCataloguePreparationAvailable;

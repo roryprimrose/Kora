@@ -23,7 +23,7 @@ public sealed class ProviderModeConfigurationService(
 
     // The mode's actions menu sits beside the page heading rather than beside the dropdown, so its location is named.
     internal const string RefreshFromProvidersHeading =
-        "choose Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page)";
+        "choose Refresh from the actions menu beside the AI service mode for new sessions setting";
 
     public event EventHandler? Changed;
     public IReadOnlyList<ProviderModeChoice> Choices { get { lock (gate) { return choices; } } }

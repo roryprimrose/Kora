@@ -9,7 +9,7 @@ implementation evidence, not production runtime qualification.
 ## Install the GitHub Copilot CLI
 
 Kora runs GitHub Copilot through the GitHub Copilot CLI installed on this PC; it
-never bundles one. **Settings > Providers** (under **GitHub Copilot**) and
+never bundles one. **Settings > Models** (under **GitHub Copilot**) and
 **Settings > Readiness** show whether the CLI is installed, verified and supported:
 
 - **Install GitHub Copilot CLI** appears when it's missing. After you select
@@ -35,7 +35,7 @@ updating doesn't sign in or send anything.
 
 ## Sign in with GitHub
 
-Under **GitHub Copilot** in **Settings > Providers**, a progress line shows four
+Under **GitHub Copilot** in **Settings > Models**, a progress line shows four
 steps: **Check CLI version**, **Install latest CLI**, **Sign in** and **Finish
 setup**. Finished steps are green, the current step is highlighted and later steps
 are dimmed.
@@ -61,7 +61,7 @@ sign-in in Windows Credential Manager for your Windows account and shows
 **Signed in to GitHub as** your login. If you deny the request, the code expires,
 or your account has no Copilot access, nothing is saved.
 
-After signing in, **Providers** and the session's model picker show the shared
+After signing in, **Models** and the session's model picker show the shared
 cached model list. Kora loads models in the background and checks enabled services
 every 15 minutes; opening a menu never refreshes them. Rows and your current
 choice stay visible during a check. Refresh does not sign in, replace a chosen
@@ -69,7 +69,7 @@ model or send a message. A visible chat with no choice can select an eligible
 session-only default within its existing processing mode. Switching an existing
 on-device chat to Copilot requires the inline processing review described in
 [Choose this session's model](sessions-window.md#choose-this-sessions-model).
-**Refresh** stays in **Default service and model**'s
+**Refresh** stays in **Default model**'s
 actions menu (the gear icon on the right) when you want to check again.
 Choose **GitHub Copilot**, then a model; Kora saves it straight away. Enable
 **Allow online models** and choose the **Hosted preferred** provider mode; Local
@@ -81,7 +81,7 @@ override can supersede the app default.
 
 Sign-in and **Allow online models** do not select a model or change an existing
 session's on-device-only mode. If a chat cannot use its current choice, its message
-names the missing selection or restriction and links to **Providers**, rather
+names the missing selection or restriction and links to **Models**, rather
 than asking you to turn models on when they are already allowed.
 
 The exact command `sign in settings.providers.default-service` (typed or spoken) only opens
@@ -203,7 +203,7 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   models, as long as the same account still offers the chosen model unchanged.
   A new name has no effect. A changed notice, billing multiplier or tier price
   keeps the choice usable and shows **Changed** on the session's model chip, with a
-  note in **Settings > Providers**. A changed account, a removed model, or a
+  note in **Settings > Models**. A changed account, a removed model, or a
   change to the chosen model's thinking levels (including GitHub's default),
   context window, context tiers or image support makes the saved choice
   unavailable until you choose again. A model gaining tiers therefore needs one

@@ -40,16 +40,15 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>All cached services and global pins. Browsing never changes an app default.</summary>
-    public IReadOnlyList<ChatModelGroup> ProviderModelGroups
-    {
-        get
-        {
-            if (providerProfileConfiguration?.Display is not { } snapshot) { return []; }
-            return ChatModelPicker.SettingsGroups(snapshot, providerModelSearch, pinnedModels?.Current, providerModelSections,
-                providerProfileConfiguration.CatalogueRefresh?.Get(),
-                CanObserveChatModelExecution ? ObserveChatModelExecution() : null);
-        }
-    }
+    public IReadOnlyList<ChatModelGroup> ProviderModelGroups => GetProviderModelGroups(ProviderDisplay, providerModelSearch);
+
+    internal ProviderSelectionSnapshot? ProviderDisplay => providerProfileConfiguration?.Display;
+    internal ProviderService SavedModelService => providerProfileConfiguration?.Get().Saved?.Service ?? ProviderService.Unset;
+
+    internal IReadOnlyList<ChatModelGroup> GetProviderModelGroups(ProviderSelectionSnapshot? snapshot, string search) =>
+        snapshot is null ? [] : ChatModelPicker.SettingsGroups(snapshot, search, pinnedModels?.Current, providerModelSections,
+            providerProfileConfiguration?.CatalogueRefresh?.Get(),
+            CanObserveChatModelExecution ? ObserveChatModelExecution() : null);
 
     /// <summary>Why pins are unavailable or the last native pin change failed; null when there is nothing to report.</summary>
     public string? ProviderModelPinStatus => providerModelPinStatus ?? (pinnedModels is { Current: null } ? PinnedModelService.UnreadableText : null);

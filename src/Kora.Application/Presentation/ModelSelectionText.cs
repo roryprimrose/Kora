@@ -66,15 +66,15 @@ internal static partial class ModelSelectionText
         return availability switch
         {
             ProviderSelectionAvailability.Available => string.Empty,
-            ProviderSelectionAvailability.ServiceUnset => "Choose a service in Settings, Providers.",
+            ProviderSelectionAvailability.ServiceUnset => "Choose a service in Settings, Models.",
             ProviderSelectionAvailability.SessionChoiceConflict => "Use the app defaults for this session in Sessions.",
             ProviderSelectionAvailability.LocalNotInstalled => "Open Settings, Readiness and choose Install from the on-device AI model's actions menu when offered. Review and confirm the installation separately.",
             ProviderSelectionAvailability.ServiceUnavailable => service == ProviderService.Local
                 ? OnDeviceModelRecovery : "Choose another service.",
-            ProviderSelectionAvailability.SignInRequired => "Sign in under Settings, Providers, Accounts.",
-            ProviderSelectionAvailability.CatalogueExpired => "Refresh " + name + " in Settings, Providers.",
+            ProviderSelectionAvailability.SignInRequired => $"Sign in under Settings, Models, {name}.",
+            ProviderSelectionAvailability.CatalogueExpired => "Refresh " + name + " in Settings, Models.",
             ProviderSelectionAvailability.OnDeviceOnly => OnDeviceOnlyRecovery,
-            _ => "Choose a " + name + " model in Settings, Providers. Say 'what " + SpokenService(service) + " models are available' to hear them.",
+            _ => "Choose a " + name + " model in Settings, Models. Say 'what " + SpokenService(service) + " models are available' to hear them.",
         };
     }
 

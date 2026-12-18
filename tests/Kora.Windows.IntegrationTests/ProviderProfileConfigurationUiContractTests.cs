@@ -62,7 +62,7 @@ public sealed class ProviderProfileConfigurationUiContractTests
                 refresh.Parent!.Name.LocalName.Should().Be("MenuFlyout");
                 refresh.Parent.Elements().First().Should().BeSameAs(refresh);
                 refresh.Ancestors().Single(control => control.Name.LocalName is "SettingActionsButton")
-                    .Attribute("SettingName")!.Value.Should().Be("Default service and model");
+                    .Attribute("SettingName")!.Value.Should().Be("Default model");
             }
             controls.SelectMany(control => control.Attributes()).Should().NotContain(attribute =>
                 string.Equals(attribute.Value, "{Binding ResetProviderModeCommand}", StringComparison.Ordinal)

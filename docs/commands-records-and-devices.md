@@ -155,7 +155,7 @@ These controls are visual-only; values are not speech, transcript/history, prefe
 
 ## Native exact handoff review
 
-Open **Settings > Providers > Review pending exact provider handoff**. This original-user local surface consumes only actual pending host-issued offers; production currently shows unavailable/no pending qualified offer. There is no typed/voice/model command that supplies an arbitrary envelope or fabricates an offer.
+Open **Settings > Models > Default model** and choose **Review pending service change** from the **actions menu**. This original-user local surface consumes only actual pending host-issued offers; production currently shows unavailable/no pending qualified offer. There is no typed/voice/model command that supplies an arbitrary envelope or fabricates an offer.
 
 Select an exact offer and choose **Show full details**. The inert complete preview includes session/task/question/offer identities/revisions, destination/model/catalogue revision, typed reason and every evidence item's lineage/disclosure.
 

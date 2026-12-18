@@ -364,7 +364,7 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
                 ? app.CreateTupleChoice(chosen, chosen.Reasoning[0], chosen.Context[0], serviceChoice)
             : null;
         if (choice is null)
-        { return Refuse("Choose " + chosen.Label + "'s effort level and context size in Settings, Providers. Nothing was changed."); }
+        { return Refuse("Choose " + chosen.Label + "'s effort level and context size in Settings, Models. Nothing was changed."); }
         var described = Describe(snapshot.Observation, choice.Tuple!);
         pending = new(origin, null, choice, "Your default " + name + " model is now " + described + ".");
         return new("Confirm model change", "Make " + described + " your default " + name + " model? Your default service stays "

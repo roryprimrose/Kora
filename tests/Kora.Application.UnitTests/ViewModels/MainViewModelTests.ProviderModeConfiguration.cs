@@ -162,7 +162,7 @@ public sealed partial class MainViewModelTests
         await cancelled.CancelAsync();
         await f.ViewModel.ExecuteProviderModeCommandAsync(new(AppearanceCommandOperation.Reset),
             SecurityAuditInitiator.TypedCommand, cancellationToken: cancelled.Token);
-        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. Kora couldn't confirm the AI service mode, so it isn't shown and can't be changed. To check it again, choose Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page).");
+        f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. Kora couldn't confirm the AI service mode, so it isn't shown and can't be changed. To check it again, choose Refresh from the actions menu beside the AI service mode for new sessions setting.");
         f.ViewModel.Dispose();
         await f.ViewModel.ResetProviderModeCommand.ExecuteAsync();
         f.ProviderPreferences.Mode.Should().BeNull();
@@ -264,7 +264,7 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("set settings.providers.default-mode to HostedPreferred");
         f.ViewModel.ProviderModeChoices.Should().BeEmpty();
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("Prefer online for new sessions. Saved on this device. To change it, choose "
-            + "Refresh from the actions menu beside the Providers heading (the gear icon at the top right of this page).");
+            + "Refresh from the actions menu beside the AI service mode for new sessions setting.");
         f.ViewModel.ResponseTitle.Should().Be("Provider configuration.");
     }
 
@@ -293,8 +293,8 @@ public sealed partial class MainViewModelTests
 
         f.ViewModel.ProviderModeConfigurationStatus.Should().Be("This setting could not be used. I read AI service preferences when I first need them, for example when a session starts, "
             + "or when you ask, and neither has happened in this window yet. To read them now, choose Refresh from the actions menu beside the "
-            + "Providers heading (the gear icon at the top right of this page).");
-        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. I check your AI services when you open Providers or a session's model picker, because checking reads "
+            + "AI service mode for new sessions setting.");
+        f.ViewModel.ProviderProfileConfigurationStatus.Should().Be("This setting could not be used. I check your AI services when you open Models or a session's model picker, because checking reads "
             + "Ollama on this PC and your signed-in AI accounts. To check them again, choose Refresh from this setting's actions menu (the gear icon on the right).");
     }
 

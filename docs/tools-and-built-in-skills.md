@@ -8,7 +8,7 @@ those references.
 **In ordinary builds, the fixed bundled script executor can run when its exact installed protected runtime is Prepared through Runtime setup.**
 See the [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
 Exact commands run Kora's built-in actions. The reviewed AI workflows described
-below use the on-device model chosen under **Settings > Providers**, or your Claude
+below use the on-device model chosen under **Settings > Models**, or your Claude
 account after you sign in; every on-device answer is labelled for you to check.
 Neither route claims model answer-quality qualification
 ([provider admission](../src/Kora.Application/Dependencies/ModelProviderRegistration.cs)).

@@ -114,8 +114,8 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
                 if (live())
                 {
                     statusFeedback.SetStatusFeedback(status,
-                        "Signed in to Claude. Choose a Claude model under Default service and model.",
-                        [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+                        "Signed in to Claude. Choose a Claude model under Default model.",
+                        [new(ResponseActionKind.OpenSettings, "Open Models", "settings.providers")], live);
                 }
             }
             finally
@@ -170,7 +170,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
                 {
                     statusFeedback.SetStatusFeedback(status,
                         $"{AssistantNameDisplay.Current.Name} could not confirm sign-out. Claude use has stopped, but the saved key may still be on this computer. Check the Claude account status before another sign-out.",
-                        [new(ResponseActionKind.OpenSettings, "Open Providers", "settings.providers")], live);
+                        [new(ResponseActionKind.OpenSettings, "Open Models", "settings.providers")], live);
                 }
             }
         };

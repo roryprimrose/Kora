@@ -162,7 +162,7 @@ public sealed partial class MainViewModelTests
 
         f.ViewModel.ProviderSelectedServiceStatus.Should().EndWith(
             "The saved model isn't available because Claude no longer offers that model. "
-            + "Choose a Claude model in Settings, Providers. Say 'what Claude models are available' to hear them.");
+            + "Choose a Claude model in Settings, Models. Say 'what Claude models are available' to hear them.");
         f.ProfilePreferences.Writes.Should().Be(0);
     }
 }

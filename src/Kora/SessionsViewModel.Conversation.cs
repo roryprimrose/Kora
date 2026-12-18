@@ -376,8 +376,8 @@ internal sealed partial class SessionsViewModel
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 Failure(logger, exception.GetType().Name);
-                SetConversationSettingsFeedback("The model selected in Settings could not be found. Nothing was sent. Check Default service and model and choose an available model.",
-                    "settings.providers", "Open Providers", feedbackSource);
+                SetConversationSettingsFeedback("The model selected in Settings could not be found. Nothing was sent. Check Default model and choose an available model.",
+                    "settings.providers", "Open Models", feedbackSource);
                 NotifyConversation();
                 return;
             }

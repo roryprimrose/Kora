@@ -269,7 +269,7 @@ public sealed partial class MainViewModel
                         ? "The model list is loading in the background. Your saved choices are unchanged."
                         : "Models are checked automatically every 15 minutes while private access and model settings allow it. Your saved choices are unchanged.";
                 }
-                return "AI services haven't been loaded in this window. Open Providers or a session's model picker to load them. To check again, "
+                return "AI services haven't been loaded in this window. Open Models or a session's model picker to load them. To check again, "
                     + SettingsText.RefreshFromActionsMenu + ". Loading won't change your saved choices.";
             }
             if (SelectedProviderServiceChoice is not { } choice || choice.Service == ProviderService.Unset)
@@ -286,7 +286,7 @@ public sealed partial class MainViewModel
                     + $". {AssistantName} won't switch to another service automatically.";
             }
             if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
-            { return $"Sign in to {name} under Accounts above to see its models. Enter credentials only in the sign-in window; do not speak them."; }
+            { return $"Sign in to {name} under Models > {name} to see its models. Enter credentials only in the sign-in window; do not speak them."; }
             var models = ProviderProfileModels.Count switch
             {
                 0 when choice.Service == ProviderService.Local => "No on-device models are ready. "
@@ -417,7 +417,7 @@ public sealed partial class MainViewModel
     public string ProviderDefaultPolicyStatus => providerProfileConfiguration?.Get().Desired?.Service is
         ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex
         && providerModeConfiguration?.Get().Desired == Kora.Core.Dependencies.ModelProviderMode.LocalOnly
-        ? "Your online default doesn't change the On-device only mode for new sessions. To prefer this default in new sessions, change AI service mode above. Existing chats keep their own processing permissions."
+        ? "Your online default doesn't change the On-device only mode for new sessions. To prefer this default in new sessions, change AI service mode for new sessions. Existing chats keep their own processing permissions."
         : string.Empty;
 
     /// <summary>Runs the approved device-local definition upgrade from a currently visible private native chat.</summary>
@@ -443,7 +443,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal async Task ExecuteProviderProfileCommandAsync(ProviderProfileCommand command, SecurityAuditInitiator initiator,
         ProviderProfileChoice? nativeChoice = null, bool settingsPage = false, Func<bool>? presentationCurrent = null,
-        CancellationToken cancellationToken = default)
+        bool preserveSelection = false, CancellationToken cancellationToken = default)
     {
         if (!CanChangeProviderProfile)
         {
@@ -459,6 +459,7 @@ public sealed partial class MainViewModel
         bool Eligible() => !disposed && remainsEligible() && presentationCurrent?.Invoke() != false;
         var callRevision = CallPolicyRevision;
         providerProfileControlActive = true;
+        var previousSelection = preserveSelection ? SelectedProviderServiceChoice?.Service : null;
         ProviderService? refreshedService = null;
         string? failureReason = null;
         OnPropertyChanged(nameof(CanChangeProviderProfile));
@@ -617,10 +618,10 @@ public sealed partial class MainViewModel
         {
             providerProfileControlActive = false;
             if (providerFieldPreview is null) { SynchronizeProviderProfileConfiguration(); }
-            if (refreshedService is { } refreshed)
-            { SelectedProviderServiceChoice = ProviderServiceChoices.SingleOrDefault(choice => choice.Service == refreshed); }
-            else if (command.Operation == AppearanceCommandOperation.Get && command.Service is { } observedService)
-            { SelectedProviderServiceChoice = ProviderServiceChoices.SingleOrDefault(choice => choice.Service == observedService); }
+            var selection = preserveSelection ? previousSelection : refreshedService
+                ?? (command.Operation == AppearanceCommandOperation.Get ? command.Service : null);
+            if (selection is { } selected)
+            { SelectedProviderServiceChoice = ProviderServiceChoices.SingleOrDefault(choice => choice.Service == selected); }
             OnPropertyChanged(nameof(CanChangeProviderProfile));
             NotifyProviderFieldControls();
         }

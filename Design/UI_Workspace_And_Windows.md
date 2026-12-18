@@ -763,10 +763,14 @@ headings. Typing goes to search; Up/Down move; Enter applies; Right or the
 chevron opens details; Escape closes without effect. A polite live region
 announces the applied tuple or the failure reason.
 
-**Shared control.** Settings > Providers **Default service and model** uses
-one browser for every cached service. A global **Pinned** section comes first,
-with service identity on each row and no duplicate below; each remaining
-service has an independent collapsible section. Settings rows are flat and
+**Shared control.** Settings > Models > **Default model** uses one inline
+picker for cached services. A global **Pinned** section comes first, with
+service identity on each row and no duplicate below. Only nonempty service
+lists expand. The Models overview shows enabled, connected services and
+recovery for the saved default. GitHub Copilot, Claude, Codex and Ollama
+remain discoverable as subsections even when unused. Each service shows its
+own setup, availability, models and applicable limits; Codex explains its
+unavailability rather than offering a check or sign-in. Settings rows are flat and
 borderless, with a compact pin icon in a keyboard-accessible target at least
 24 pixels square. These styles do not change the chat picker.
 
@@ -777,7 +781,7 @@ write until complete. One audited commit saves the service and tuple, and
 **Current default** follows confirmed readback. Unavailable saved choices stay
 visible. Canonical field review, reset and suggestion routes are unchanged.
 The separate new-session mode dropdown prepares its local static choices
-while Providers is shown; it grants no model, account or processing authority.
+while Models is shown; it grants no model, account or processing authority.
 Pins remain shared with the Sessions and chat surfaces.
 
 ### Delivered Authoritative Sessions Work Surface - 2026-10-09

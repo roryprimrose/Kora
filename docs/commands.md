@@ -91,7 +91,7 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Capture timings, summary limits and caption options have separate rows.
 Routing times and archive/deletion limits each share one row and one row ID.
 Old UI IDs no longer navigate; exact input commands keep their own identifiers.
-Providers cogs offer Refresh and Copy Setting ID, not Reset.
+The default model and session mode cogs offer refresh and Copy Setting ID, not Reset.
 
 In a session's message box, start with your assistant name, for example `Kora, show setting settings.speech-audio.output.windows-rate`:
 
@@ -337,7 +337,7 @@ Use one complete case-insensitive phrase below, optionally prefixed by the curre
 These routes open/activate the same singleton Settings window and select a named native tab, retaining unsaved state. Generic `open settings`, setup/readiness and voice recovery remain separate existing routes ([native controller](../src/Kora/SettingsWindowController.cs), [tab selection](../src/Kora/SettingsWindow.axaml.cs)).
 
 Navigation never chooses a microphone or endpoint, changes Windows defaults, starts listening/capture, grants permission, saves a setting or confirms an action.
-Opening **Providers**, its service picker, or a session's model picker reads the
+Opening **Models**, its service picker, or a session's model picker reads the
 cached AI service and model lists. Kora checks enabled services in the background
 every 15 minutes while private access and model settings allow it. Opening a menu
 does not refresh models, sign in, change a saved choice or send a model request.
@@ -612,7 +612,7 @@ Every spoken operation needs its short readback to complete under the normal spe
 
 ## Inspect or change the device-local provider mode
 
-Native Settings > Providers and exact typed/current-name activated commands:
+Native Settings > Models and exact typed/current-name activated commands:
 
 - `list provider settings` - Discover `settings.providers.default-mode`, choices/default, provenance and revision
 - `get settings.providers.default-mode` / `status settings.providers.default-mode` - Inspect saved/default/unavailable initial mode
@@ -638,7 +638,7 @@ Say or type these phrases, with the assistant name first when speaking. They ans
 
 Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This session" is the session in front; a spoken question can also use the last selected session. With no session, Kora asks you to select one and does not answer for the app default.
 
-When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Providers > Accounts**, refresh the service, or choose another model. Kora never substitutes another model. If the session in front uses on-device models only, the service and model lists also say that it can't use online services.
+When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Models**, refresh the service, or choose another model. Kora never substitutes another model. If the session in front uses on-device models only, the service and model lists also say that it can't use online services.
 
 ## Choose a model for one unsent message
 
@@ -679,7 +679,7 @@ These phrases change a model only after Kora reads the change back (or shows it,
 - `Make Sonnet my default for Claude` - That service's default model; the default service doesn't change
 - `number 2` / `option two` - Choose that entry from a numbered model list Kora just read back
 
-Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora reads back a numbered list of up to six, pinned models first, and says how many more match. Answer with `number 2` or `option 2` (spoken numbers work too), or say the change again with a fuller name, which Kora resolves against every model again; Kora then reads back that exact model as above, and you still confirm it separately. Answer the same way you asked, while the same session is in front, within two minutes. Otherwise, or if that model changed in the meantime, Kora changes nothing and asks you to say the model name again. A number outside the list asks for one in range. `cancel model change` discards the list. `number` and `option` phrases only answer a model list that is still waiting. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the session's model picker; for app defaults, use **Settings > Providers**. Kora never guesses a model or option. A spoken readback or list that can't be played under your speech settings cancels the change.
+Model names match the names Kora lists, including spoken numbers ("five point five"), and can omit the service name ("Sonnet 5.5" for "Claude Sonnet 5.5"). If several models match, Kora reads back a numbered list of up to six, pinned models first, and says how many more match. Answer with `number 2` or `option 2` (spoken numbers work too), or say the change again with a fuller name, which Kora resolves against every model again; Kora then reads back that exact model as above, and you still confirm it separately. Answer the same way you asked, while the same session is in front, within two minutes. Otherwise, or if that model changed in the meantime, Kora changes nothing and asks you to say the model name again. A number outside the list asks for one in range. `cancel model change` discards the list. `number` and `option` phrases only answer a model list that is still waiting. If a model needs an effort or context choice Kora can't keep, it asks you to name the effort or use the session's model picker; for app defaults, use **Settings > Models**. Kora never guesses a model or option. A spoken readback or list that can't be played under your speech settings cancels the change.
 
 In a session that uses on-device models only, `Use Copilot` and online model names are refused with that reason, and model names match only on-device models. A change you reviewed before the session became on-device only isn't applied when you confirm it. `Use the app default for this session` still works, and says when the app default is an online service the session can't use.
 
@@ -696,11 +696,11 @@ Reviewing uses the suggestion up. If anything it depends on changed, Kora says t
 
 Earlier conversation-worded model commands remain accepted as aliases; the session phrases above are preferred.
 
-`Pin Sonnet 5.5` keeps a model at the top of its service in the chat window's model picker, **Settings > Providers** and spoken model lists; `Unpin Sonnet 5.5` removes it. Kora acknowledges the change without asking you to confirm, because pins only change the order models are shown in: they never choose a model for a session or change a default. Names match the same way as model changes; several matches ask for the full name. `Unpin` also accepts the exact model ID of a pinned model that a service no longer offers. Each service holds up to 16 pins, saved on this computer only. If the saved pins can't be read, Kora says so and changes nothing; use **Reset pinned models** in the model picker or in the **Default service and model** actions cog in **Settings > Providers**.
+`Pin Sonnet 5.5` keeps a model at the top of its service in the chat window's model picker, **Settings > Models** and spoken model lists; `Unpin Sonnet 5.5` removes it. Kora acknowledges the change without asking you to confirm, because pins only change the order models are shown in: they never choose a model for a session or change a default. Names match the same way as model changes; several matches ask for the full name. `Unpin` also accepts the exact model ID of a pinned model that a service no longer offers. Each service holds up to 16 pins, saved on this computer only. If the saved pins can't be read, Kora says so and changes nothing; use **Reset pinned models** in the model picker or in the **Default model** actions cog in **Settings > Models**.
 
 ## Inspect or change app provider profiles
 
-Native **Settings > Providers** and exact typed/current-name activated commands share app-scoped configuration, not authentication or model execution:
+Native **Settings > Models** and exact typed/current-name activated commands share app-scoped configuration, not authentication or model execution:
 
 - `list app provider settings` - Discover desired/saved/effective service, exact current catalogue and scope
 - `get settings.providers.profile` / `status settings.providers.profile` - Inspect saved and effective tuple/account/catalogue state
@@ -725,7 +725,7 @@ Individual setters never persist partial profiles or change the desired default 
 
 Initially desired Local requires installation observation, not endpoint response, model readiness or generation consent. Missing/unknown installation is Unset. Models appear only from a current admitted catalogue. Shipped unavailable deployment approvals do not enable hosted accounts. Saved desired hosted service does not sign in, enable a provider, approve egress or send an inference request.
 
-In **Settings > Providers**, open the **Default service and model** actions cog and choose **Refresh** (accessible name **Refresh services and models**). It targets the selected service, including an unsaved service choice, without saving it. Reselect the current advertised choices after refresh, then independently review and confirm any field change. The exact refresh command targets the saved/default desired service. Ollama refresh revalidates the independently admitted runtime; it does not scan arbitrary endpoints or download models. Copilot and Claude refresh use their saved native sign-in. Missing, rejected or expired sign-in requires native sign-in, never dictated credentials. Catalogue revision/account/model changes can make the saved tuple unavailable; it remains saved without substitution.
+In **Settings > Models**, open the **Default model** actions cog and choose **Refresh selected service**. You can also choose a service in the sidebar and refresh just that service from its cog. It targets the selected service, including an unsaved service choice, without saving it. Reselect the current advertised choices after refresh, then independently review and confirm any field change. The exact refresh command targets the saved/default desired service. Ollama refresh revalidates the independently admitted runtime; it does not scan arbitrary endpoints or download models. Copilot and Claude refresh use their saved native sign-in. Missing, rejected or expired sign-in requires native sign-in, never dictated credentials. Catalogue revision/account/model changes can make the saved tuple unavailable; it remains saved without substitution.
 
 For local model-assisted configuration, submit an original Session request such as `ask about AI service settings: Which models can I select for Claude?`. That exact prefix selects the seven provider tools below and a local-only request; absent local readiness stays unavailable rather than falling back online. Results are lower-trust observations or proposals, never write, sign-in or execution authority. Ordinary conversation, six-observation, hosted, constrained and tools-none turns cannot use these provider tools until a model runtime's tool phase is approved for them. `Ollama` is also accepted as an exact app default-service setter alias for `Local`.
 

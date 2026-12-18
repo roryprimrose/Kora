@@ -100,7 +100,7 @@ ignored) selects All settings and resolves only its one owning editor result;
 matching ID prefixes or mentions in another setting's description are excluded.
 A unique exact setting title also takes precedence over incidental text matches.
 
-Setting IDs start with `settings.` and follow the visible tree: page, group
+Setting IDs start with `settings.` and normally follow the visible tree: page, group
 (when present), then setting, using lowercase kebab-case segments. For example,
 `settings.appearance.startup.autostart` and `settings.models.local-enabled`.
 Whole leading paths such as `settings.appearance` or
@@ -108,7 +108,11 @@ Whole leading paths such as `settings.appearance` or
 node. Plain page names also select their page; dotted paths require `settings.`.
 Readiness and Maintenance have no individual inputs; `settings.readiness` and
 `settings.maintenance` open those pages. Unknown dotted paths show no matches.
-This is a hard rename: previous IDs and compatibility aliases no longer work.
+Models is a presentation regrouping, not an ID migration. Existing `settings.models.*`
+and `settings.providers.*` row IDs keep their meaning. `Providers` and `settings.providers`
+still open the same compact overview as `settings.models`.
+Exact rows and keyword search can find setup even for an unused service.
+Outside this regrouping, the previous hard rename still applies.
 Preference files and stored value formats are unchanged.
 The [migration table](Settings_Id_Migration.md) lists the previous IDs and removed
 aliases alongside their current IDs, including the Escape-hiding setting.
@@ -150,9 +154,10 @@ use the same renamed IDs; no old ID grants access to these operations.
 
 Each setting-specific cog appends **Copy Setting ID** to its existing menu.
 Every cog copies its owning row's canonical ID directly, without a submenu
-or a list of input IDs. Providers uses `settings.providers.default-mode` and
-`settings.providers.profile` for its two workflow sections; those cogs offer
-Refresh and Copy Setting ID, not Reset. Existing provider command resets remain
+or a list of input IDs. Models retains `settings.providers.default-mode` and
+`settings.providers.profile` for the session mode and default model. Their cogs
+offer refresh and Copy Setting ID, not Reset. The default model cog also offers
+the existing pending service change review. Existing provider command resets remain
 separate admitted operations.
 Collection IDs identify the collection, not an item selected inside it.
 Category-only refresh cogs do not invent individual setting IDs.
@@ -858,7 +863,7 @@ Full R04/R10/D-009, installed/native, acoustic and forensic acceptance remain op
 
 ### Delivered R10 Durable Provider Mode Preference - 2026-10-09
 
-Native **Settings > Providers** offers explicit Inspect/Save/Reset using host-held choices; exact typed/current-name activated input uses `list provider settings`, `get`/`status settings.providers.default-mode`, `set settings.providers.default-mode to LocalOnly|LocalFirst|HostedPreferred` and `reset settings.providers.default-mode` ([native workflow](../src/Kora.Application/ViewModels/MainViewModel.ProviderModeConfiguration.cs), [parser](../src/Kora.Application/Configuration/ProviderModeCommand.cs)).
+Native **Settings > Models > Default model** offers the new-session mode dropdown and Refresh using host-held choices; exact typed/current-name activated input uses `list provider settings`, `get`/`status settings.providers.default-mode`, `set settings.providers.default-mode to LocalOnly|LocalFirst|HostedPreferred` and `reset settings.providers.default-mode` ([native workflow](../src/Kora.Application/ViewModels/MainViewModel.ProviderModeConfiguration.cs), [parser](../src/Kora.Application/Configuration/ProviderModeCommand.cs)).
 
 Only the device-local initial provider mode is delivered. Unsaved/default/reset means **LocalOnly**. Discovery reports schema, enum choices/default, device scope, revision, saved/default/unavailable provenance, desired mode, timing, reset effect and recovery; it does not claim an effective provider or available hosted adapter ([result contract](../src/Kora.Application/Configuration/ProviderModeCommandResult.cs)).
 
@@ -1982,7 +1987,7 @@ Choosing a model row in Settings, or in the chat window's model picker, fills in
 No available model is invented when a service catalogue is unavailable. Desired service can be saved unresolved; saved and effective states remain separate. Unknown/stale/expired/cross-service/account-changed tuples fail closed, without nearby values or local/hosted fallback.
 Sign-in remains unavailable without independent deployment/account approval; credentials are accepted only in the native secure channel. Settings displays the retained saved tuple and selected-service recovery status.
 
-The [provider settings tools and refresh contract](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) completes native/activated-voice refresh and local-model inspection/proposals. Explicit refresh revalidates the selected native service (the desired service for exact commands), and can fetch a complete fresh hosted catalogue only with the saved Copilot or Claude sign-in. No credential discovery, sign-in, model acquisition, inference or fallback is authorized by refresh. A changed revision requires explicit reselection, never silent rebinding.
+The [provider settings tools and refresh contract](Internal_Model_Tools.md#provider-settings-observations-proposals-and-explicit-refresh) covers native/activated-voice refresh and local-model inspection/proposals. A service cog revalidates that named service without selecting it. The Default model cog checks the selected service; exact commands retain their own service targeting. A fresh hosted catalogue requires the saved Copilot or Claude sign-in. No credential discovery, sign-in, model acquisition, inference or fallback is authorized by refresh. A changed revision requires explicit reselection, never silent rebinding.
 
 Model lists load independently of Settings and chat menus and refresh every
 15 minutes through one explicitly started host-owned service. Opening a menu

@@ -49,7 +49,7 @@ public sealed partial class MainViewModel
             installedVoicePersistence, installedVoiceReviewWork,
             responseModeSuggestionWork, settingsUndoWork,
             responseReadPlanQuiescence, responseReadQuiescence,
-            AuditPersistence, outputDiscoveryPersistence,
+            AuditPersistence, outputDiscoveryPersistence, JoinDependencyStartupCheckAsync(),
             outputCatalog.WaitForQuiescenceAsync()).ConfigureAwait(false);
         if (communicationActivity is not null)
         { await communicationActivity.JoinAsync().ConfigureAwait(false); }

@@ -65,6 +65,8 @@ public sealed partial class App : Avalonia.Application
     internal static bool AppliesStartupPresentation { get; set; }
     // Created before the UI starts and started once the startup windows have rendered.
     internal static Kora.Application.Hosting.DeferredStartupRetention? StartupRetention { get; set; }
+    // Marked on the UI thread until queued startup UI work goes idle, then written once.
+    internal static StartupPhaseTimings? StartupTimings { get; set; }
     private ManualStartupPresentationController? manualStartupPresentation;
     internal DetailWindowController? Details => detailWindow;
 
@@ -74,7 +76,12 @@ public sealed partial class App : Avalonia.Application
     private DesktopInstanceOwnershipBridge OwnershipBridge =>
         ownershipBridge ??= Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        StartupTimings?.Mark(StartupPhase.AvaloniaPlatformSetup);
+        AvaloniaXamlLoader.Load(this);
+        StartupTimings?.Mark(StartupPhase.ApplicationXamlLoad);
+    }
 
     public override void OnFrameworkInitializationCompleted()
         => HostRequestRunner.Run(RequestOrigin.HostSystem, InitializeFramework,
@@ -85,17 +92,16 @@ public sealed partial class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            StartupTimings?.Mark(StartupPhase.AvaloniaFrameworkStartup);
             ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
             Services.GetRequiredService<AppearanceConfigurationService>().ConfigureNativePresenceStartupDefault(
                 PresenceRendererSelection.UseNative(Environment.GetEnvironmentVariable(PresenceRendererSelection.EnvironmentVariable)));
             viewModel = Services.GetRequiredService<MainViewModel>();
-            if (!OwnershipBridge.RequiresStartupRecovery)
-            {
-                globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
-                    new Kora.Windows.Input.GlobalPushToTalkHotkey());
-                GlobalPttQuiescence = globalPushToTalk.InitializeAsync();
-                viewModel.StartWakeWordStartupCheck();
-            }
+            StartupTimings?.Mark(StartupPhase.MainViewModelConstruction);
+            globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
+                new Kora.Windows.Input.GlobalPushToTalkHotkey());
+            GlobalPttQuiescence = globalPushToTalk.InitializeAsync();
+            viewModel.StartWakeWordStartupCheck();
             viewModelForShutdown = viewModel;
             Services.GetRequiredService<DesktopSessionWorkspaceAccess>().Bind(viewModel);
             viewModel.BindWebSummaryWorkflow(Services.GetRequiredService<Kora.Application.Network.WebSummaryWorkflow>());
@@ -228,7 +234,7 @@ public sealed partial class App : Avalonia.Application
             customizations.Bind();
             customizations.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Customizations, view));
-            if (!OwnershipBridge.RequiresStartupRecovery) { BindBundledRuntimeSetup(); }
+            BindBundledRuntimeSetup();
             viewModel.BindSkillReviewNavigation(new CustomizationSkillReviewNavigation(customizations, sharedSkillSources,
                 eligible => settingsWindow!.TryShowSkillRuntimeSetup(eligible)),
                 () => OwnershipBridge.AdmissionRevision);
@@ -397,7 +403,7 @@ public sealed partial class App : Avalonia.Application
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Revoking += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Failed += viewModel.ReportSessionRetentionFailure;
-            if (!OwnershipBridge.RequiresStartupRecovery) { sessionRetention.Start(); }
+            sessionRetention.Start();
             viewModel.BindSessionCommands(Services.GetRequiredService<Kora.Application.Hosting.SessionWorkspaceService>(),
                 Services.GetRequiredService<SessionRequestCommandService>(),
                 Services.GetRequiredService<ConversationSearchCommandService>(),
@@ -529,9 +535,18 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
             BindInstallerShutdown(host, dispatcher, desktop);
             desktop.Exit += OnDesktopExit;
+            StartupTimings?.Mark(StartupPhase.DesktopFrameworkInitialization);
             // Background priority runs after the shown windows have laid out and rendered.
-            Avalonia.Threading.Dispatcher.UIThread.Post(static () => StartupRetention?.Start(),
-                Avalonia.Threading.DispatcherPriority.Background);
+            Avalonia.Threading.Dispatcher.UIThread.Post(static () =>
+            {
+                if (StartupTimings is { } timings)
+                {
+                    timings.Mark(StartupPhase.StartupUiIdle);
+                    timings.WriteTo(Services.GetRequiredService<ILoggerFactory>().CreateLogger("Kora.Desktop"));
+                    StartupTimings = null;
+                }
+                StartupRetention?.Start();
+            }, Avalonia.Threading.DispatcherPriority.Background);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -540,12 +555,6 @@ public sealed partial class App : Avalonia.Application
     private async Task ApplyStartupPresentationAsync()
     {
         var host = viewModel ?? throw new InvalidOperationException("The startup presentation host is unavailable.");
-        if (OwnershipBridge.RequiresStartupRecovery)
-        {
-            host.ShowApplication();
-            host.ShowSettings();
-            return;
-        }
         manualStartupPresentation ??= new(Services.GetRequiredService<StartupPresentationConfigurationService>(),
             host, (expanded, admitted) => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
                 .ShowStartupWorkspace(expanded, admitted));
@@ -577,6 +586,7 @@ public sealed partial class App : Avalonia.Application
         desktopLifetime?.Dispose();
         desktopLifetime = null;
         installerShutdownHost?.BindInstallerShutdown(null);
+        installerShutdownHost?.BindExitRefusalReporter(null);
         installerShutdownHost = null;
         presenceRendererTimer.Stop();
         presenceRendererTimer.Tick -= OnPresenceRendererTick;

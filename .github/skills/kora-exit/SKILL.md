@@ -50,8 +50,11 @@ silently switch configuration because authentication or target matching failed.
 running binaries or contact package feeds.
 
 The client uses Kora's existing per-user named-pipe namespace. Both sides verify
-the current user/session, canonical executable, exact build and retained process
-lifetime. The request has no task, launch, ticket or ownership-transfer payload.
+the current user/session, canonical executable and deployment folder,
+configuration, version/build ID and retained process lifetime. Unreferenced files
+a build adds to the running owner's folder no longer block exit, but always exit
+before building: a build cannot replace the pinned images and only adds to them.
+The request has no task, launch, ticket or ownership-transfer payload.
 It invokes normal Exit, not installer maintenance or forced termination.
 
 Idle/empty input exits without an extra confirmation. Existing unsent-input,
@@ -77,6 +80,10 @@ report the unresolved review and stop.
   non-elevated interactive session. The error output gives the reason. Long test
   runs often outlast the screen-lock timeout, so ask the user to unlock and retry
   once; do not treat a locked-session refusal as an application fault.
+- A refusal prints the owner's reason after "Kora did not accept graceful exit."
+  and the owner logs `A command-line exit request was refused: {ExitRefusal}`.
+  Act on that reason; an owner built before this change replies only with a
+  generic denial and needs one normal exit from the tray.
 - A timeout may leave a native review or shutdown operation pending. Do not
   launch duplicate requests, assume cancellation, or build over the owner.
 - Clean ownership/resource release is separate from process exit. Never remove

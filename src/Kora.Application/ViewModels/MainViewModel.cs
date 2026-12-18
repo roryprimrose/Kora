@@ -639,7 +639,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         listeningStop = new(voiceRecognition, logger);
         RefreshCommand = CreateCommand(
             RefreshAsync,
-            () => !IsBusy && !IsLocalModelSetupActive && !IsPowerShellSetupActive && !IsCopilotCliSetupActive);
+            () => !IsBusy && !IsDependencyCheckActive && !IsLocalModelSetupActive && !IsPowerShellSetupActive && !IsCopilotCliSetupActive);
         RunTypedCommand = CreateCommand(
             RunTypedCommandAsync,
             () => CanRunTypedText(CommandText),
@@ -841,7 +841,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
     }
 
-    public bool CanInstallLocalModel => !IsStartupRecoveryHeld && !IsBusy && !IsLocalModelSetupActive
+    public bool CanInstallLocalModel => !IsBusy && !IsDependencyCheckActive && !IsLocalModelSetupActive
         && !IsPowerShellSetupActive && !IsCopilotCliSetupActive;
 
     public bool IsPowerShellSetupActive
@@ -856,7 +856,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
     }
 
-    public bool CanInstallPowerShell => !IsStartupRecoveryHeld && !IsBusy && !IsPowerShellSetupActive
+    public bool CanInstallPowerShell => !IsBusy && !IsDependencyCheckActive && !IsPowerShellSetupActive
         && !IsLocalModelSetupActive && !IsCopilotCliSetupActive;
 
     public string PowerShellSetupStatus
@@ -1365,7 +1365,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     }
 
     public bool CanDownloadSpeechProvider =>
-        !IsStartupRecoveryHeld && SelectedSpeechProvider is
+        SelectedSpeechProvider is
         {
             IsBuiltIn: false,
             IsInstalled: false,
@@ -1373,7 +1373,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         && !IsSpeechProviderOperationActive;
 
     public bool CanRemoveSpeechProvider =>
-        !IsStartupRecoveryHeld && SelectedSpeechProvider is
+        SelectedSpeechProvider is
         {
             IsBuiltIn: false,
             IsInstalled: true,
@@ -1981,14 +1981,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         isInitializing = true;
         try
         {
-            if (IsStartupRecoveryHeld)
-            {
-                InitializeRecoverySettings();
-                return;
-            }
             var startupRevision = ObserveVoiceStartupRevision();
             var startupPrivacy = privacyObservation.Current.TopologyRevision;
             StartWakeWordStartupCheck();
+            StartDependencyStartupCheck();
             if (markdownDisplay is not null)
             {
                 try { await markdownDisplay.ObserveAsync(CancellationToken.None); }
@@ -2013,7 +2009,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 ApplicationLog.Error(logger, exception, "Loading ongoing voice consent");
                 voiceConsent = false;
                 HoldVoiceInput("The microphone is off because saved listening permission could not be read. Review listening permission before using voice.");
-                await RefreshAsync();
+                await RefreshAsync(probeDependencies: false);
                 ShowFailure("Voice consent could not be read.",
                     "Saved listening permission could not be read, so the microphone stays off. Review listening permission before using voice. The cause is not known from this message.",
                     [new(ResponseActionKind.OpenSettings, "Review listening permission", "settings.speech-audio.input.listening-permission")]);
@@ -2023,7 +2019,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             OnPropertyChanged(nameof(HasVoiceConsent));
             OnPropertyChanged(nameof(NeedsVoiceConsent));
             OnPropertyChanged(nameof(IsMicrophoneUnavailable));
-            await RefreshAsync();
+            await RefreshAsync(probeDependencies: false);
 #pragma warning disable VSTHRD003 // Joins only the inert startup check owned by this view model before automatic capture admission.
             await WakeWordStartupCheck;
 #pragma warning restore VSTHRD003
@@ -2513,19 +2509,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         var evidence = new ExitAttemptEvidence();
         voluntaryShutdownRunning = true;
-        quarantinedExitRequest = (IsPrivacyPresentationHeld || IsStartupRecoveryHeld)
+        quarantinedExitRequest = IsPrivacyPresentationHeld
             && HostActivity.Current is { Request: { Origin: RequestOrigin.LocalUi, InvocationId: null } request }
                 ? request : null;
         SetApplicationExitStatus("Closing: waiting for input, submitted work and resources to finish.");
         var closeDispatched = false;
         try
         {
-            if (IsStartupRecoveryHeld && !CanReviewApplicationExit)
-            {
-                evidence.Reject(ExitReason.HostNotEligible,
-                    "Closing stopped because access to this app is unavailable. Use the unlocked window that owns it.");
-                return;
-            }
             await pauseProviderCatalogue();
             evidence.Phase = ExitPhase.BundledActions;
             if (bundledActionShutdown is not null) { await bundledActionShutdown(); }
@@ -2615,13 +2605,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
     }
 
-    private async Task RefreshAsync()
+    private Task RefreshAsync() => RefreshAsync(probeDependencies: true);
+
+    private async Task RefreshAsync(bool probeDependencies)
     {
-        if (IsStartupRecoveryHeld)
-        {
-            InitializeRecoverySettings();
-            return;
-        }
         if (IsBusy)
         {
             ShowInformation("Readiness check is busy.", "Wait for the current operation to finish before refreshing readiness.");
@@ -2643,16 +2630,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             ShowInformation("Local model setup is running.", "Wait for setup to finish before refreshing readiness.");
             return;
         }
+        if (probeDependencies && IsDependencyCheckActive)
+        {
+            ShowInformation("Kora is checking PowerShell and the on-device model.", "Readiness updates when the check finishes.");
+            return;
+        }
 
 
         ApplicationLog.Debug(logger, "Refreshing devices, preferences, and dependency readiness");
         IsBusy = true;
         try
         {
-            var statuses = await dependencyBootstrapper.ProbeAsync();
-            ApplyDependencyStatuses(statuses);
-            dependencyBootstrapper.Tasks.Remove("environment.check");
-            OnPropertyChanged(nameof(SetupTasks));
+            if (probeDependencies)
+            {
+                var statuses = await dependencyBootstrapper.ProbeAsync();
+                ApplyDependencyStatuses(statuses);
+                dependencyBootstrapper.Tasks.Remove("environment.check");
+                OnPropertyChanged(nameof(SetupTasks));
+            }
 
             MicrophoneAccessStatus = microphoneAccessService.GetStatus();
             assistantNameConfiguration.Reload();

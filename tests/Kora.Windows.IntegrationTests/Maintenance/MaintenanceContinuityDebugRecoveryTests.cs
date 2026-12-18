@@ -28,9 +28,7 @@ public sealed class MaintenanceContinuityDebugRecoveryTests : IDisposable
             lifetimeReads++;
             return true;
         });
-        var inspect = () => recovery.CanStart;
-        inspect.Should().Throw<InvalidDataException>();
-        recovery.Invoking(value => value.Prepare()).Should().Throw<InvalidDataException>();
+        recovery.Invoking(value => value.Inspect()).Should().Throw<InvalidDataException>();
         lifetimeReads.Should().Be(0);
         File.ReadAllBytes(marker).Should().Equal(ownerBytes);
         File.ReadAllBytes(marker + ".debug-recovery").Should().Equal(guardBytes);
@@ -50,9 +48,7 @@ public sealed class MaintenanceContinuityDebugRecoveryTests : IDisposable
         File.Exists(marker).Should().BeFalse();
         File.Exists(marker + ".debug-recovery").Should().BeFalse();
         var recovery = new DebugOwnerRecovery(marker, sid, new(123, 456, 789), _ => true);
-        recovery.CanStart.Should().BeTrue();
-        recovery.Prepare();
-        recovery.Recovered.Should().BeFalse();
+        recovery.Inspect().Should().Be(PreviousOwnerRecovery.None);
     }
 
     public void Dispose()

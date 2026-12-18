@@ -25,12 +25,10 @@ public sealed class DebugOwnerRecoveryTests
             calls++;
             return true;
         });
-        next.CanStart.Should().BeTrue();
-        next.Prepare();
-        next.Recovered.Should().BeTrue();
-        calls.Should().Be(2);
-        File.Exists(fixture.Marker).Should().BeFalse();
-        File.Exists(fixture.Record).Should().BeFalse();
+        next.Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkStopped);
+        calls.Should().Be(1);
+        File.Exists(fixture.Marker).Should().BeTrue();
+        File.Exists(fixture.Record).Should().BeTrue();
     }
 
     [WindowsFact]
@@ -39,35 +37,34 @@ public sealed class DebugOwnerRecoveryTests
         using var fixture = new Fixture();
         fixture.Begin().End(false);
         var next = fixture.Next(_ => false);
-        next.CanStart.Should().BeFalse();
-        var recover = next.Prepare;
+        var recover = next.Inspect;
         recover.Should().Throw<InvalidOperationException>().WithMessage("*no verified clean exit*");
         File.Exists(fixture.Marker).Should().BeTrue();
         File.Exists(fixture.Record).Should().BeTrue();
     }
 
     [WindowsFact]
-    public void Outstanding_work_blocks_recovery_without_assuming_process_death_stopped_it()
+    public void Outstanding_work_is_recorded_as_unverified_without_assuming_process_death_stopped_it()
     {
         using var fixture = new Fixture();
         var previous = fixture.Begin();
         using var work = previous.BeginWork();
         previous.End(false);
-        fixture.Next(_ => true).CanStart.Should().BeFalse();
+        fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
     }
 
     [WindowsFact]
-    public void Only_explicitly_completed_work_releases_its_durable_hold()
+    public void Only_explicitly_completed_work_counts_as_stopped()
     {
         using var fixture = new Fixture();
         var previous = fixture.Begin();
         using var first = previous.BeginWork();
         using var second = previous.BeginWork();
         first.Complete();
-        fixture.Next(_ => true).CanStart.Should().BeFalse();
+        fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
         second.Complete();
         previous.End(false);
-        fixture.Next(_ => true).CanStart.Should().BeTrue();
+        fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkStopped);
         var duplicate = second.Complete;
         duplicate.Should().Throw<ObjectDisposedException>();
     }
@@ -82,7 +79,7 @@ public sealed class DebugOwnerRecoveryTests
         admit.Should().Throw<InvalidOperationException>();
         var close = () => previous.End(true);
         close.Should().Throw<InvalidOperationException>().WithMessage("*remains uncertain*");
-        fixture.Next(_ => true).CanStart.Should().BeFalse();
+        fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
     }
 
     [WindowsFact]
@@ -97,14 +94,11 @@ public sealed class DebugOwnerRecoveryTests
     }
 
     [WindowsFact]
-    public void Legacy_dirty_bit_is_not_reinterpreted_as_safe()
+    public void Legacy_dirty_bit_is_recorded_as_unverified_not_as_safe()
     {
         using var fixture = new Fixture();
         File.WriteAllBytes(fixture.Marker, [1]);
-        var next = fixture.Next(_ => true);
-        next.CanStart.Should().BeFalse();
-        var recover = next.Prepare;
-        recover.Should().Throw<InvalidOperationException>();
+        fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
         File.ReadAllBytes(fixture.Marker).Should().Equal([1]);
     }
 
@@ -116,7 +110,7 @@ public sealed class DebugOwnerRecoveryTests
         using var work = previous.BeginWork();
         previous.End(false);
         File.Delete(fixture.Marker);
-        fixture.Next(_ => true).CanStart.Should().BeFalse();
+        fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
     }
 
     [Theory]
@@ -129,7 +123,7 @@ public sealed class DebugOwnerRecoveryTests
         using var fixture = new Fixture();
         fixture.Begin().End(false);
         File.WriteAllBytes(fixture.Record, new byte[length]);
-        var recover = () => fixture.Next(_ => true).CanStart;
+        var recover = () => fixture.Next(_ => true).Inspect();
         recover.Should().Throw<InvalidDataException>();
         File.Exists(fixture.Marker).Should().BeTrue();
     }
@@ -149,7 +143,7 @@ public sealed class DebugOwnerRecoveryTests
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(offset), value);
         SHA256.HashData(bytes.AsSpan(0, 28), bytes.AsSpan(28));
         File.WriteAllBytes(fixture.Record, bytes);
-        var recover = () => fixture.Next(_ => true).CanStart;
+        var recover = () => fixture.Next(_ => true).Inspect();
         recover.Should().Throw<InvalidDataException>();
     }
 
@@ -163,7 +157,7 @@ public sealed class DebugOwnerRecoveryTests
         var bytes = File.ReadAllBytes(fixture.Record);
         bytes[24] = 0;
         File.WriteAllBytes(fixture.Record, bytes);
-        var recover = () => fixture.Next(_ => true).CanStart;
+        var recover = () => fixture.Next(_ => true).Inspect();
         recover.Should().Throw<InvalidDataException>();
     }
 
@@ -173,7 +167,7 @@ public sealed class DebugOwnerRecoveryTests
         using var fixture = new Fixture();
         fixture.Begin().End(false);
         var next = fixture.Next(_ => throw new UnauthorizedAccessException("Cannot query owner."));
-        var recover = next.Prepare;
+        var recover = next.Inspect;
         recover.Should().Throw<UnauthorizedAccessException>();
         File.Exists(fixture.Record).Should().BeTrue();
     }
@@ -204,7 +198,7 @@ public sealed class DebugOwnerRecoveryTests
         overflow.Should().Throw<InvalidOperationException>();
         foreach (var lease in leases) { lease.Complete(); lease.Dispose(); }
         previous.End(false);
-        fixture.Next(_ => true).CanStart.Should().BeTrue();
+        fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkStopped);
     }
 
     [WindowsFact]
@@ -213,13 +207,14 @@ public sealed class DebugOwnerRecoveryTests
         using var fixture = new Fixture();
         var current = DebugOwnerRecovery.CurrentOwner();
         fixture.Begin(current).End(false);
-        fixture.Next().CanStart.Should().BeFalse();
+        var live = () => fixture.Next().Inspect();
+        live.Should().Throw<InvalidOperationException>();
         fixture.Begin(current with { CreationTime = current.CreationTime - 1 }).End(false);
-        fixture.Next().CanStart.Should().BeTrue();
+        fixture.Next().Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkStopped);
     }
 
     [WindowsFact]
-    public void Abandoned_mutex_acquisition_still_requires_a_safe_recovery_record()
+    public void Abandoned_mutex_acquisition_without_a_record_is_recorded_as_unverified()
     {
         using var fixture = new Fixture();
         File.WriteAllBytes(fixture.Marker, [1]);
@@ -230,8 +225,7 @@ public sealed class DebugOwnerRecoveryTests
         DebugOwnerRecovery.AcquireForRecovery(mutex, TimeSpan.Zero).Should().BeTrue();
         try
         {
-            var recover = fixture.Next(_ => true).Prepare;
-            recover.Should().Throw<InvalidOperationException>();
+            fixture.Next(_ => true).Inspect().Should().Be(PreviousOwnerRecovery.ExternalWorkUnverified);
         }
         finally { mutex.ReleaseMutex(); }
     }

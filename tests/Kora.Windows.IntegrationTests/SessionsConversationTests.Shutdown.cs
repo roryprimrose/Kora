@@ -94,6 +94,52 @@ public sealed partial class SessionsConversationTests
         model.CanRefreshWork.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("finish")]
+    [InlineData("close")]
+    public async Task ShutdownWaitsForARunningConversationReadInsteadOfRefusingToClose(string outcome)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gated = false;
+        var reader = new SearchReader(async (session, cursor, limit, token) =>
+            {
+                if (gated) { entered.TrySetResult(); await release.Task; }
+                return await f.Store.ReadConversationPageAsync(session, cursor, limit, token);
+            },
+            readDraft: f.Store.ReadConversationDraftAsync, readMetadata: f.Store.ReadMetadataAsync);
+        await using var composed = new Composition(f, conversationReader: reader);
+        var model = composed.Model;
+        var owner = new SessionsPresentationOwner(model);
+        try
+        {
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.DecideComposerDraft = () => throw new InvalidOperationException("Empty input needs no discard review.");
+            gated = true;
+            var reading = model.ReadConversationAsync();
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+            model.CanRead.Should().BeFalse();
+
+            var closing = owner.PrepareShutdown();
+            await Task.Delay(TimeSpan.FromMilliseconds(200), f.Token);
+            closing.IsCompleted.Should().BeFalse("closing waits for the conversation step that is still running");
+
+            if (outcome is "close") { model.Close(); }
+            else { release.TrySetResult(); }
+            var closed = await closing.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+
+            closed.Should().Be(outcome is "finish");
+            if (outcome is "finish") { model.ConversationStatus.Should().NotContain("couldn't be closed"); }
+            release.TrySetResult();
+            await reading.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+        }
+        finally { release.TrySetResult(); owner.Revoke(); }
+    }
+
     [Fact]
     public async Task HeldConversationSourceWithoutUnsentTextDoesNotBlockVoluntaryShutdown()
     {

@@ -15,6 +15,7 @@ internal sealed partial class SessionsViewModel
     private SessionWorkRow? selectedWork;
     private long selectionEpoch;
     private bool presentingWork;
+    private TaskCompletionSource? foregroundSettled;
     public IReadOnlyList<SessionWorkRow> WorkRecords => workRecords;
     public IReadOnlyList<SessionWorkQuestion> PendingQuestions => workSnapshot?.PendingQuestions ?? [];
     public SessionWorkRow? SelectedWorkRecord => selectedWork;
@@ -38,6 +39,25 @@ internal sealed partial class SessionsViewModel
         if (!passiveObservationHeld) { return; }
         passiveObservationHeld = false;
         OnPropertyChanged(nameof(CanRefreshWork));
+    }
+
+    // Exit right after startup or while a session opens waits for that foreground step instead of refusing to close.
+    // Readiness is still decided by CanRead afterwards; a timeout or closed/unowned model leaves that check to refuse.
+    internal async Task JoinForegroundOperationAsync(TimeSpan limit)
+    {
+        if (ForegroundSettled) { return; }
+        foregroundSettled ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+        try { await foregroundSettled.Task.WaitAsync(limit); }
+        catch (TimeoutException) { }
+    }
+
+    private bool ForegroundSettled => !busy && !protectingComposer || closed || !access.CanInspect;
+
+    private void SignalForegroundSettled()
+    {
+        if (foregroundSettled is not { } settled || !ForegroundSettled) { return; }
+        foregroundSettled = null;
+        settled.TrySetResult();
     }
     public bool CanInspectWork => CanRead && selectedWork is not null;
     public bool CanCancelWork => CanCancelQueueEntry || CanCancelTask;

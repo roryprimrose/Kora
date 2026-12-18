@@ -11,7 +11,7 @@ internal sealed class OwnerContinuity : IDisposable
     private readonly string path;
     private readonly string sid;
     private FileStream? marker;
-    internal bool RequiresRecovery { get; private set; }
+    internal PreviousOwnerRecovery PreviousOwner { get; private set; }
 #if DEBUG
     internal DebugOwnerRecovery DebugRecovery { get; }
 #endif
@@ -26,11 +26,7 @@ internal sealed class OwnerContinuity : IDisposable
 #endif
     }
 
-#if DEBUG
-    internal bool HasUncleanOwner => !DebugRecovery.CanStart;
-#else
-    internal bool HasUncleanOwner => File.Exists(path);
-#endif
+    internal bool HasUncleanOwner => File.Exists(path) || File.Exists(path + ".debug-recovery");
 
     internal void Begin()
     {
@@ -39,23 +35,17 @@ internal sealed class OwnerContinuity : IDisposable
             throw new InvalidOperationException("The previous assistant has no verified clean exit; continuity is already active.");
         }
 #if DEBUG
-        if (!DebugRecovery.CanStart)
-        {
-            DebugRecovery.RequireDepartedOwner();
-            BeginRestrictedRecovery();
-            return;
-        }
-        DebugRecovery.Prepare();
+        var previous = DebugRecovery.Inspect();
 #else
-        if (File.Exists(path))
+        if (File.Exists(path + ".debug-recovery"))
         {
-            if (File.Exists(path + ".debug-recovery"))
-            {
-                throw new InvalidDataException("A recovery or installer reservation requires its owning build to verify it. No assistant work was admitted.");
-            }
-            BeginRestrictedRecovery();
-            return;
+            throw new InvalidDataException("A recovery or installer reservation requires its owning build to verify it. No assistant work was admitted.");
         }
+        var previous = File.Exists(path) ? PreviousOwnerRecovery.ExternalWorkUnverified : PreviousOwnerRecovery.None;
+#endif
+        if (File.Exists(path)) { DeletePreviousMarker(); }
+#if DEBUG
+        DebugRecovery.DeletePreviousRecord();
 #endif
         if (File.Exists(path))
         {
@@ -66,42 +56,25 @@ internal sealed class OwnerContinuity : IDisposable
         marker = CoordinationNative.CreateUserContinuityFile(path, sid);
         marker.WriteByte(1);
         marker.Flush(flushToDisk: true);
+        PreviousOwner = previous;
 #if DEBUG
         DebugRecovery.Begin();
 #endif
     }
 
-    private void BeginRestrictedRecovery()
+    // The caller holds the owner mutex, so the previous owner has departed. Only a validated owner bit is
+    // replaced; the startup audit, not this file, records that its external work is unconfirmed.
+    private void DeletePreviousMarker()
     {
-        FileStream? recovered = null;
-        try
+        using var previous = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Delete);
+        CoordinationNative.VerifyMutexDescriptor(
+            previous.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access),
+            $"D:P(A;;FA;;;{sid})");
+        if (previous.Length != 1 || previous.ReadByte() != 1)
         {
-            if (File.Exists(path))
-            {
-                recovered = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-                CoordinationNative.VerifyMutexDescriptor(
-                    recovered.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access),
-                    $"D:P(A;;FA;;;{sid})");
-                if (recovered.Length != 1 || recovered.ReadByte() != 1)
-                {
-                    throw new InvalidDataException("The previous ownership marker is malformed or belongs to maintenance. Recovery did not change it.");
-                }
-            }
-            else
-            {
-                recovered = CoordinationNative.CreateUserContinuityFile(path, sid);
-                recovered.WriteByte(1);
-                recovered.Flush(flushToDisk: true);
-            }
-            // Retain the original evidence and its exclusive handle, not a fictional clean exit.
-            marker = recovered;
-            RequiresRecovery = true;
+            throw new InvalidDataException("The previous ownership marker is malformed or belongs to maintenance. Recovery did not change it.");
         }
-        catch
-        {
-            recovered?.Dispose();
-            throw;
-        }
+        File.Delete(path);
     }
 
     internal void End(bool safelyDisposed)
@@ -113,10 +86,6 @@ internal sealed class OwnerContinuity : IDisposable
 
         marker.Dispose();
         marker = null;
-        if (RequiresRecovery)
-        {
-            return;
-        }
 #if DEBUG
         DebugRecovery.End(safelyDisposed);
 #endif

@@ -16,6 +16,29 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Interrupted-run recovery is automatic - 2026-12-17
+
+The product owner requested automated recovery "without the user even having to
+know about it" and chose no fence for any unverifiable earlier effect, including
+an unconfirmed setup installer.
+
+- After an interrupted run, every build starts normally once it owns the
+  instance mutexes. The restricted Settings recovery mode, its notice and its
+  pauses on listening, requests, tools, setup, handoff and retention are removed.
+- The earlier owner is classified, its validated marker is replaced with a fresh
+  one, and one typed `instance.recovery` audit records `Succeeded` only when a
+  Debug record proves a dead owner with no outstanding external work; otherwise
+  the outcome is `Unknown`. Normal no-replay task recovery then records
+  Interrupted/Unknown work. Nothing is replayed, resumed or marked complete.
+- Live owners, unknown process lifetime, malformed/inaccessible evidence and
+  installer reservations still fail startup explicitly. Ownership, consent,
+  permission and action admission are unchanged.
+
+This supersedes the restricted-recovery behaviour in
+[Instance coordination](Instance_Coordination.md). The
+[continuity owner](../src/Kora.Windows/Coordination/OwnerContinuity.cs) performs
+classification; [Program](../src/Kora/Program.cs) writes the audit.
+
 ## Native model selection confirms this chat's online processing - 2026-12-13
 
 The product owner requested removing the extra online-model confirmation after

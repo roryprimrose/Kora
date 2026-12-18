@@ -29,22 +29,26 @@ public sealed class LocalInferenceDependencyProbeTests
     }
 
     [Fact]
-    public async Task ProbeAsync_marks_pinned_model_ready_only_after_real_inference_check()
+    public async Task ProbeAsync_marks_installed_pinned_model_ready_without_loading_it()
     {
+        var paths = new List<string>();
         using var client = new HttpClient(new StubHandler(request =>
-            Task.FromResult(request.RequestUri!.AbsolutePath switch
+        {
+            paths.Add(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(request.RequestUri.AbsolutePath switch
             {
                 "/api/version" => Json("""{"version":"0.35.1"}"""),
-                "/api/tags" => Json("""{"models":[{"name":"qwen3:1.7b","digest":"8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"}]}"""),
-                "/api/generate" => Json("""{"done":true,"response":"OK"}"""),
-                _ => throw new InvalidOperationException("Unexpected endpoint"),
-            })));
+                "/api/tags" => Json(Tags(WindowsOllamaSetupService.ModelDigest)),
+                _ => throw new InvalidOperationException("The model must not be loaded at startup"),
+            });
+        }));
         var probe = new LocalInferenceDependencyProbe(client);
 
         var status = await probe.ProbeAsync(TestContext.Current.CancellationToken);
 
         status.Readiness.Should().Be(DependencyReadiness.Ready);
-        status.Detail.Should().Contain("passed");
+        status.Detail.Should().Contain("installed");
+        paths.Should().Equal("/api/version", "/api/tags");
     }
 
     [Fact]
@@ -111,24 +115,6 @@ public sealed class LocalInferenceDependencyProbeTests
             .ProbeAsync(TestContext.Current.CancellationToken);
 
         status.Readiness.Should().Be(DependencyReadiness.Incompatible);
-    }
-
-    [Fact]
-    public async Task ProbeAsync_reports_invalid_generation_response_as_failed()
-    {
-        using var client = new HttpClient(new StubHandler(request =>
-            Task.FromResult(request.RequestUri!.AbsolutePath switch
-            {
-                "/api/version" => Json("""{"version":"0.35.1"}"""),
-                "/api/tags" => Json(Tags(WindowsOllamaSetupService.ModelDigest)),
-                "/api/generate" => Json("[]"),
-                _ => throw new InvalidOperationException("Unexpected endpoint"),
-            })));
-
-        var status = await new LocalInferenceDependencyProbe(client)
-            .ProbeAsync(TestContext.Current.CancellationToken);
-
-        status.Readiness.Should().Be(DependencyReadiness.Failed);
     }
 
     private static string Tags(string digest) =>

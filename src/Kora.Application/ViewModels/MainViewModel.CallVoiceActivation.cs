@@ -18,15 +18,13 @@ public sealed partial class MainViewModel
     private bool callVoiceActivationVoiceEnablementActive;
     private long callVoiceActivationVoiceEnablementRevision;
 
-    public string CallVoiceActivationVoiceEnablementStatus => IsStartupRecoveryHeld
-        ? "Call-time voice settings are unavailable during startup recovery. Local appearance settings remain available; this window cannot enable call-time voice."
-        : callVoiceActivationVoiceEnablement is { } value
+    public string CallVoiceActivationVoiceEnablementStatus => callVoiceActivationVoiceEnablement is { } value
         ? "Allow voice to enable call voice activation: " + value + ". This preference can only be changed by clicking here."
         : "Allow voice to enable call voice activation: not confirmed. Voice enabling is unavailable; inspect this native setting.";
     public bool IsCallVoiceActivationVoiceEnablementOn => callVoiceActivationVoiceEnablement?.Enabled == true;
     /// <summary>Settings reads the saved choice only where the store is bound and call controls are admitted.</summary>
-    public bool CanInspectCallVoiceActivationVoiceEnablement => !IsStartupRecoveryHeld
-        && callVoiceActivationVoiceEnablementPreferences is not null;
+    public bool CanInspectCallVoiceActivationVoiceEnablement =>
+        callVoiceActivationVoiceEnablementPreferences is not null;
 
     public void BindCallVoiceActivationVoiceEnablementPreferences(LocalCallVoiceActivationVoiceEnablementPreferences preferences)
     {

@@ -38,6 +38,29 @@ public sealed class InstallerShutdownHandshakeTests
     }
 
     [Fact]
+    public async Task ApplicationExitShowsTheOwnersRefusalReasonInsteadOfAGenericDenial()
+    {
+        var reason = InstanceExitRefusedException.Describe(InstanceExitRefusal.DifferentDeployment);
+        using var pipe = new DuplexStream(await FramesAsync(
+            new InstanceMessage(InstanceProtocol.Version, "Denied", Detail: reason)));
+        var command = () => InstanceShutdownHandshake.RequestStopAsync(pipe, _ => Task.CompletedTask,
+            "Exit", TestContext.Current.CancellationToken);
+        (await command.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Be($"Kora did not accept graceful exit. {reason} No process was killed.");
+    }
+
+    [Fact]
+    public async Task ApplicationExitShowsWhyAnAcceptedExitDidNotComplete()
+    {
+        using var pipe = new DuplexStream(await FramesAsync(Acknowledged(),
+            new InstanceMessage(InstanceProtocol.Version, "Busy", Detail: "Exit was cancelled.")));
+        var command = () => InstanceShutdownHandshake.RequestStopAsync(pipe,
+            token => Task.Delay(Timeout.Infinite, token), "Exit", TestContext.Current.CancellationToken);
+        (await command.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should()
+            .Be("Kora cancelled or could not complete graceful exit. Exit was cancelled. No process was killed.");
+    }
+
+    [Fact]
     public async Task MalformedTerminalFrameIsNotPipeClosureEvenWhenProcessExited()
     {
         var bytes = await FramesAsync(Acknowledged());

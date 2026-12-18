@@ -8,6 +8,7 @@ using Kora.Core.Hosting;
 using Kora.Windows.Coordination;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Kora;
 
@@ -37,5 +38,8 @@ public sealed partial class App
             return closeRequested;
         });
         desktop.Exit += (_, _) => coordinator.BindInstallerShutdown(null);
+        var exitLogger = Services.GetRequiredService<ILogger<App>>();
+        coordinator.BindExitRefusalReporter(reason => ExitRequestRefused(exitLogger, reason));
+        desktop.Exit += (_, _) => coordinator.BindExitRefusalReporter(null);
     }
 }

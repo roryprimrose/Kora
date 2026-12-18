@@ -20,6 +20,7 @@ internal sealed class ConversationCancellationLease(
     private ConversationExecutionProgress progress = new(ConversationExecutionStep.GeneratingAnswer, 0, 0);
     private ConversationResourceStatus? resources;
     private ConversationCheckIn? checkIn;
+    private bool slowOnDevice;
     private bool accepted;
     private Task signal = Task.CompletedTask;
     private Task dispatchControl = Task.CompletedTask;
@@ -73,9 +74,19 @@ internal sealed class ConversationCancellationLease(
             {
                 return new(currentTarget, phase, outcome, taskState,
                     phase == ConversationExecutionPhase.Running ? progress : null, resources,
-                    phase == ConversationExecutionPhase.Running ? checkIn : null);
+                    phase == ConversationExecutionPhase.Running ? checkIn : null, slowOnDevice);
             }
         }
+    }
+
+    internal void PresentSlowOnDevice()
+    {
+        lock (gate)
+        {
+            if (phase != ConversationExecutionPhase.Running || slowOnDevice) { return; }
+            slowOnDevice = true;
+        }
+        publish(Status);
     }
 
     internal void PresentCheckIn(ConversationCheckIn? observation)

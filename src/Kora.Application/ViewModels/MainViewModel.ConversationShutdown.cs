@@ -8,8 +8,6 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    private const string RecoveryExitInputUnavailable =
-        "Closing stopped because recovery input ownership could not be verified. No hidden input was discarded.";
     private Func<Task<bool>>? conversationShutdown;
     private Func<bool>? conversationShutdownCurrent;
     private Func<Func<bool>>? retiredConversationShutdown;
@@ -20,7 +18,7 @@ public sealed partial class MainViewModel
     private bool voluntaryShutdownRunning;
     private ApplicationLifecycleShutdown? handoffSubmittedWork;
 
-    public bool CanReviewApplicationExit => (IsPrivacyPresentationHeld || IsStartupRecoveryHeld) && !disposed && !auditEvidenceUnavailable
+    public bool CanReviewApplicationExit => IsPrivacyPresentationHeld && !disposed && !auditEvidenceUnavailable
         && !lifecycleAdmissionClosed && !hostExitRequested
         && sessionController.IsCurrentSessionUnlocked()
         && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked && callOwnershipEligible()
@@ -133,12 +131,7 @@ public sealed partial class MainViewModel
             }
             if (evidence is not null) { evidence.Phase = ExitPhase.ConversationAdmission; }
             var shutdown = conversationShutdown;
-            if (shutdown is null)
-            {
-                if (!IsStartupRecoveryHeld) { return static () => true; }
-                RejectConversationShutdownOwner(evidence, RecoveryExitInputUnavailable);
-                return null;
-            }
+            if (shutdown is null) { return static () => true; }
             var validation = conversationShutdownCurrent;
             var retired = retiredConversationShutdown;
             var heldExit = evidence is not null && CanReviewApplicationExit;
@@ -182,8 +175,7 @@ public sealed partial class MainViewModel
                 exitEvidence.Phase = ExitPhase.RetiredInputProof;
                 if (retired is null)
                 {
-                    var detail = IsStartupRecoveryHeld ? RecoveryExitInputUnavailable
-                        : "It couldn't check unsent messages while your conversations are hidden. Show your conversations before closing again.";
+                    const string detail = "It couldn't check unsent messages while your conversations are hidden. Show your conversations before closing again.";
                     exitEvidence.Reject(ExitReason.RetiredProofUnavailable, detail);
                     ShowInformation($"{AssistantName} didn't close.", detail);
                     return null;

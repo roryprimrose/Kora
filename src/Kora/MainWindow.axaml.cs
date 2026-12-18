@@ -293,13 +293,6 @@ public sealed partial class MainWindow : Window
             viewModel.AcknowledgeOptionalSpeechProviderOffer(offer, review);
         }
 
-        if (!viewModel.NeedsVoiceConsent && viewModel.Dependencies.Any(status =>
-            string.Equals(status.Id, "local.inference", StringComparison.Ordinal)
-            && status.Readiness != Kora.Core.Dependencies.DependencyReadiness.Ready))
-        {
-            viewModel.ShowReadiness();
-        }
-
         if (viewModel.IsListening)
         {
             DesktopLog.Debug(logger, "Hiding the main window after successful background startup");

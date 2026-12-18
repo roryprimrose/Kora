@@ -59,6 +59,7 @@ public sealed partial class SessionConversationService
         };
         var confirmed = false;
         OrdinaryTurnCheckIns? checkIns = null;
+        SlowOnDeviceAnswerWatch? slowOnDevice = null;
         async Task<ConversationSubmissionReceipt> CompleteBeforeDispatchAsync(ModelTurnReason reason)
         {
             running.BeginCompletion();
@@ -121,6 +122,8 @@ public sealed partial class SessionConversationService
                 { await metadataInvocation.AdmitCallerCommitAsync(dispatched, token).ConfigureAwait(false); }
                 if (ordinaryActiveDeadline && runtime is not null && turn.QuestionContinuation is null)
                 { checkIns = StartCheckIns(runtime, turn, running); }
+                if (turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama)
+                { slowOnDevice = new(turn.Lifetime, time, running.PresentSlowOnDevice); }
                 var dispatchReadback = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, token).ConfigureAwait(false);
                 if (dispatchReadback != dispatched.Message || !Current())
                 { throw new IOException("The original dispatch source readback is unconfirmed; no model turn was repeated."); }
@@ -131,6 +134,7 @@ public sealed partial class SessionConversationService
             var result = await executor.RunAsync(turn, () => running.CanContinue, running.Token, validateSource).ConfigureAwait(false);
             // An unanswered check-in retires with the turn; it is never replayed.
             checkIns?.Dispose();
+            slowOnDevice?.Dispose();
             if (!ReferenceEquals(turn.TerminalResult, result) || result.Provenance != turn.Provenance
                 || !Enum.IsDefined(result.Outcome) || !Enum.IsDefined(result.Reason)
                 || result.Outcome != ModelTurnOutcome.Succeeded && result.Response is not null)
@@ -251,6 +255,7 @@ public sealed partial class SessionConversationService
         finally
         {
             checkIns?.Dispose();
+            slowOnDevice?.Dispose();
             turn.PublishExecutionStep = null;
             turn.PublishResourceStatus = null;
             turn.PublishAnswer = null;

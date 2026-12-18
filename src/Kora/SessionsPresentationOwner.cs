@@ -11,6 +11,8 @@ namespace Kora;
 // Owns the native selected-session presentation, not session/work authority.
 internal sealed partial class SessionsPresentationOwner
 {
+    // Below the 100-second command-line exit wait, so a stuck step still reports a refusal instead of a timeout.
+    private static readonly TimeSpan ForegroundShutdownJoinLimit = TimeSpan.FromSeconds(30);
     private readonly SessionsViewModel model;
     private readonly EventHandler<RoutedEventArgs> conversationDetailClick;
     private readonly List<Window> surfaces = [];
@@ -52,6 +54,7 @@ internal sealed partial class SessionsPresentationOwner
                 await panel.Operation;
 #pragma warning restore VSTHRD003
             }
+            await model.JoinForegroundOperationAsync(ForegroundShutdownJoinLimit);
             if (!model.CanRead) { throw new InvalidOperationException("Finish the current native operation before voluntary shutdown."); }
             return await model.SaveUnsentForCloseAsync();
         }

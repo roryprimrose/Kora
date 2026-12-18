@@ -102,7 +102,12 @@ internal sealed partial class SessionsViewModel
                 var control = access.ControlRevision;
                 bool Current() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control
                     && selectionEpoch == epoch && selected == target && admitted?.Invoke() != false;
-                try { await conversation!.NameFromPromptAsync(target, prompt, origin, Current, lifetime.Token); }
+                try
+                {
+                    // The change event presents off the UI thread; apply the committed name before the read completes.
+                    var renamed = await conversation!.NameFromPromptAsync(target, prompt, origin, Current, lifetime.Token);
+                    if (Current()) { ApplyAutomaticName(target, renamed); }
+                }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 { Failure(logger, exception.GetType().Name); }
             }

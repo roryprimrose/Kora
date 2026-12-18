@@ -955,6 +955,14 @@ reentry and later attempts have independent evidence. Existing generic events
 101/102 remain compatible. Confirm actual process exit separately before
 replacing binaries.
 
+When Exit arrives while the Sessions window is running a foreground step, such
+as opening the chat session just after startup or reading a conversation page,
+conversation shutdown waits up to 30 seconds for that step to finish before it
+checks whether the session view can be read and saves unsent text. A closed or
+no-longer-owned session view ends the wait at once. If the step is still
+running after the wait, Exit is refused as before (`ConversationPreparation`,
+`OwnerNotConfirmed`) rather than skipping the unsent-text check.
+
 ## Test and dependency policies
 
 Tests that install process-wide activity listeners belong to the nonparallel

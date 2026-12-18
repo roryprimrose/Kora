@@ -1150,7 +1150,11 @@ internal sealed partial class SessionsViewModel(
             NotifySessionLifecycle();
             NotifyHistory();
         }
-        finally { notifying = false; }
+        finally
+        {
+            notifying = false;
+            SignalForegroundSettled();
+        }
     }
 
     private void NotifyHistory()

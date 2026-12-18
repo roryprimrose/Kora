@@ -321,6 +321,17 @@ A malformed returned SHA fails explicitly. A response without a commit identity
 still requires observed ref ancestry; ambiguous requests retain the existing
 restart checks. No response alone seals a prefix without commit verification.
 
+After saving batch completion or quiescent retirement, the App deletes that
+ticket's synthetic prefix refs using its existing Contents write permission.
+Reviewed recovery does the same only after saving and verifying a checkpoint
+that releases the ticket. Cleanup includes the next possible prefix ref, which
+may have been created before a construction conflict or interruption. Active or
+recovery-held tickets keep their refs; the durable queue-state branch and
+original PR branches are outside this cleanup. Missing refs are harmless; other
+failures are reported without changing the saved queue outcome or blocking
+continuation. Cleanup is best effort, not a sweep: an interruption after the
+checkpoint or a failed deletion can leave refs for separate reviewed cleanup.
+
 Construction stops at the first conflict instead of discarding a compatible
 prefix. Before any digest or dispatch exists, the controller seals a **new
 manifest containing only that contiguous prefix**, then requires its complete

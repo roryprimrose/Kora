@@ -55,7 +55,7 @@ function fixture(overrides = {}) {
     ...overrides,
   };
   const groups = {
-    git: ['getRef', 'createBlob', 'createTree', 'createCommit', 'updateRef', 'createRef'],
+    git: ['getRef', 'createBlob', 'createTree', 'createCommit', 'updateRef', 'createRef', 'deleteRef'],
     repos: ['getContent', 'getBranchProtection', 'compareCommits', 'getCollaboratorPermissionLevel', 'getCommit', 'merge'],
     pulls: ['list', 'get', 'updateBranch', 'merge', 'listFiles'],
     checks: ['create', 'update', 'listForRef'],
@@ -335,6 +335,31 @@ test('independent main early failure is negative terminal evidence, not successf
         parents: [{ sha: HEAD }, { sha: BASE }] });
       await assert.rejects(value.api.syntheticPrefix(active, 0), /parent identities/);
     }
+  });
+
+  test('terminal cleanup names only exact ticket refs, including a possible uncheckpointed prefix', async () => {
+    const ref = prefix => `heads/automation/merge-queue-batch/${TICKET}/${prefix}`;
+    const value = fixture({
+      deleteRef: args => {
+        if (args.ref === ref(1)) throw error(404);
+        if (args.ref === ref(2) || args.ref === ref(4)) throw error(422);
+        if (args.ref === ref(3)) throw error(403);
+      },
+      getRef: args => {
+        if (args.ref === ref(2)) throw error(404);
+        return { object: { sha: BASE } };
+      },
+    });
+    const prefixes = Array(4).fill({ sha: OTHER, tree: HEAD });
+    await assert.rejects(value.api.cleanupBatchRefs({ ticket: '../main', prefixes }), /Invalid terminal batch/);
+    assert.deepEqual(value.calls, []);
+    await value.api.cleanupBatchRefs({ ticket: TICKET, prefixes });
+    assert.deepEqual(value.calls.filter(([method]) => method === 'deleteRef').map(([, args]) => args),
+      [1, 2, 3, 4, 5].map(prefix => ({ owner: 'owner', repo: 'repo', ref: ref(prefix) })));
+    assert.deepEqual(value.calls.filter(([method]) => method === 'warning').map(([, message]) => message), [
+      `Could not delete ${ref(3)} after batch release (HTTP 403).`,
+      `Could not delete ${ref(4)} after batch release (HTTP 422).`,
+    ]);
   });
 
   test('synthetic merge response identifies the immutable prefix even while the ref still reports its old tip', async () => {

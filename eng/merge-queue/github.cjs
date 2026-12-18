@@ -2,6 +2,7 @@ const { createHash } = require('node:crypto');
 const { CHECKS, GATE, STATE_BRANCH, SHA, TICKET, invariant, validateState, title, candidateJobs, workflowJobs,
   requiredJobsState, terminalJobs, terminalRejectedAdmission, terminalRejectedPreflight,
   terminalRejectedDelivery } = require('./policy.cjs');
+const { MAX_MEMBERS } = require('./batch-policy.cjs');
 
 const FILE = 'queue.json';
 const WORKFLOW = 'ci.yml';
@@ -9,6 +10,7 @@ const DEFERRED_WAKE = 'merge-queue-deferred-wake.yml';
 const STATE_WRITE_RETRY_DELAYS = Object.freeze([1000, 2000, 4000]);
 const UNREADABLE_BLOB = /^tree\.sha ([0-9a-f]{40}) is not a valid blob(?: - |$)/;
 const MISSING_OBJECT = /^Object does not exist(?: - |$)/;
+const batchRef = (ticket, prefix) => `heads/automation/merge-queue-batch/${ticket}/${prefix}`;
 const rejection = error => {
   const message = error?.response?.data?.message ?? error?.message;
   return typeof message === 'string' ? message : '';
@@ -390,7 +392,7 @@ class GitHubQueue {
   async syntheticPrefix(active, index) {
     const previous = index ? active.prefixes[index - 1].sha : active.base;
     const head = active.members[index].head;
-    const ref = `heads/automation/merge-queue-batch/${active.ticket}/${index + 1}`;
+    const ref = batchRef(active.ticket, index + 1);
     let current;
     try { current = (await this.github.rest.git.getRef({ ...this.repo, ref })).data.object.sha; }
     catch (error) {
@@ -420,6 +422,31 @@ class GitHubQueue {
       || commit.parents.length === 2 && commit.parents[0] === previous && commit.parents[1] === head,
     'Synthetic prefix moved outside its expected parent identities.');
     return { sha: current, tree: commit.tree };
+  }
+  async cleanupBatchRefs({ ticket, prefixes }) {
+    invariant(typeof ticket === 'string' && TICKET.test(ticket) && Array.isArray(prefixes)
+      && prefixes.length <= MAX_MEMBERS, 'Invalid terminal batch ref inventory.');
+    // Construction can create the next ref before a conflict or interruption prevents its checkpoint.
+    const last = Math.min(prefixes.length + 1, MAX_MEMBERS);
+    for (let prefix = 1; prefix <= last; prefix++) {
+      const ref = batchRef(ticket, prefix);
+      const args = { ...this.repo, ref };
+      try {
+        await this.github.rest.git.deleteRef(args);
+      } catch (error) {
+        if (error?.status === 404) continue;
+        if (error?.status === 422) {
+          try { await this.github.rest.git.getRef(args); }
+          catch (lookupError) {
+            if (lookupError?.status === 404) continue;
+            this.notice(`Could not verify ${ref} after deletion was rejected (HTTP 422; lookup: ${
+              lookupError?.status ?? 'unknown error'}).`);
+            continue;
+          }
+        }
+        this.notice(`Could not delete ${ref} after batch release (${error?.status ? `HTTP ${error.status}` : 'unknown error'}).`);
+      }
+    }
   }
   async tipQualification(tip, { allowScheduled = false } = {}) {
     const runs = await this.completePages(this.github.rest.actions.listWorkflowRuns,

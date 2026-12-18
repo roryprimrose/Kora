@@ -1,4 +1,4 @@
-﻿using Kora.Application.Diagnostics;
+using Kora.Application.Diagnostics;
 using Kora.Application.Communication;
 using Kora.Core;
 using Kora.Core.Diagnostics;
@@ -350,6 +350,7 @@ public sealed partial class MainViewModel
             if (disposed) { return; }
             disposed = true;
         }
+        dependencyCheckCancellation.Cancel();
         RetireSessionRoutingVoice();
         RetireDetailsOffer();
         UnbindPresenceActivity();
@@ -1497,7 +1498,7 @@ public sealed partial class MainViewModel
             || Volatile.Read(ref pendingAuditWrites) != 0
             || Volatile.Read(ref stoppingAudioOperations) != 0
             || !IsHandoffReviewQuiescent || !copilotSetupQuiescent()
-            || speechPreparation?.IsQuiescent == false || IsBusy || IsWebPageRetrievalActive || IsWebSummaryActive
+            || speechPreparation?.IsQuiescent == false || IsBusy || IsDependencyCheckActive || IsWebPageRetrievalActive || IsWebSummaryActive
             || !clipboardPreview.IsQuiescent || clipboardExplanation?.IsQuiescent == false
             || filePreview?.IsQuiescent == false || sessionFiles?.IsQuiescent == false
             || IsLocalModelSetupActive || IsPowerShellSetupActive || IsCopilotCliSetupActive || IsSpeechProviderOperationActive

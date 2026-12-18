@@ -28,7 +28,8 @@ either is missing, local answers are unavailable and Kora never switches to an
 online service instead. Use **Refresh** in the **Default service and model**
 menu after installing or removing a model.
 Built-in commands still work without a model.
-Missing inference opens the Readiness tab on startup.
+If on-device answers take more than about 30 seconds, the chat suggests choosing
+an online model in the chat's model picker; Kora never switches for you.
 PowerShell has its own setup task, but an unhealthy PowerShell installation
 does not block local reasoning or the C# built-in commands.
 

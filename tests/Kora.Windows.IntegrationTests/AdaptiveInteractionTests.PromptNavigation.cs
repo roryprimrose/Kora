@@ -319,11 +319,21 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.ComposerBody = "one retained request for audit inspection";
             await f.Model.SubmitConversationAsync();
             var session = f.Model.SelectedSessionRecord!;
+            var window = f.Window!;
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            using var evidence = new EvidenceWindowController(f.Native.Main, f.Native.Evidence, f.Native.Access,
+                NullLogger<EvidenceViewModel>.Instance, f.Native.Access);
+            evidence.Bind();
+            evidence.BindWorkbench(() => window, view => window.ShowHostedView(
+                ((EvidenceViewModel)view.DataContext!).IsLogs ? WorkbenchActivity.Logs : WorkbenchActivity.Audit, view));
+            f.Commands.BindManagement(settings, evidenceController: evidence);
             await f.RunVoice("show session audit");
-            f.Window!.SessionView.DetailsVisible.Should().BeTrue(f.Native.Main.ResponseBody);
-            var result = f.Model.EvidenceDetails.Should().ContainSingle().Which;
-            result.Source.Should().Be(EvidenceSource.AuthorityAudit);
-            result.Page.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
+            var audit = (EvidenceViewModel)window.PresentedHostedView.Should().BeOfType<EvidenceView>(f.Native.Main.ResponseBody)
+                .Which.DataContext!;
+            window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
+            audit.Source.Should().Be(EvidenceSource.AuthorityAudit);
+            audit.SessionFilter.Should().Be(session.Authority.SessionId.Value.ToString("D"));
+            audit.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
             f.Model.SelectedSessionRecord!.Authority.Should().Be(session.Authority);
             f.Admission.Calls.Should().Be(1);
         });

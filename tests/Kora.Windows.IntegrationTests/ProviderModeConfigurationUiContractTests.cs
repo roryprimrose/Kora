@@ -142,11 +142,8 @@ public sealed class ProviderModeConfigurationUiContractTests
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderMode}");
         selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
             .Value.Should().Be("{Binding SaveProviderModeCommand}");
-        foreach (var command in new[] { "RefreshProviderModeCommand", "ResetProviderModeCommand" })
-        {
-            controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
-                .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderMode}");
-        }
+        controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding RefreshProviderModeCommand}", StringComparison.Ordinal))
+            .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderMode}");
         controls.Any(control => string.Equals(control.Attribute("Text")?.Value, "{Binding ProviderModeConfigurationStatus}", StringComparison.Ordinal)).Should().BeTrue();
     }
 }

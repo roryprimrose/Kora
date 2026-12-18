@@ -64,7 +64,7 @@ Fresh exact-session navigation does not resume/reorder/dispatch/cancel/enqueue, 
 
 Maintained evidence: [portable page/budget/gated-race tests](../../tests/Kora.Application.UnitTests/Hosting/SessionWorkspaceServiceTests.WorkOverview.cs) and [multiple real private SQLite sources](../../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteSessionQueueTests.WorkOverview.cs).
 
-[Headless native scroll/focus/navigation](../../tests/Kora.Windows.IntegrationTests/AllWorkWindowTests.cs) complements the [user limits](../../docs/windows-and-tray.md#all-work--attention-overview).
+[Headless native scroll/focus/navigation](../../tests/Kora.Windows.IntegrationTests/AllWorkWindowTests.cs) complements the [user limits](../../docs/windows-and-tray.md#questions-and-permission-requests-in-other-sessions).
 
 Exact experiment-equivalence assessment: these tests cover bounded passive consumer/source boundaries only. No complete experiment assertion set or maintained consumer is superseded. Preserve unique native/runtime/containment/storage-copy/crypto/capacity/hardware/recovery and legacy witness procedures; no experiment is removed, rerun or promoted by mocks.
 

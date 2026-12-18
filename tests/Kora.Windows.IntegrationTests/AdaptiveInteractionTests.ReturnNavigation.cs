@@ -137,7 +137,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Initialize();
             await f.Run("show sessions");
             await f.Run("select the first session");
-            await f.Run("show session logs");
+            (await f.Model.ReadEvidenceDetailsAsync(Kora.Core.Diagnostics.EvidenceSource.Log)).Should().BeTrue(f.Model.Status);
             var view = f.Window!.SessionView;
             var back = view.FindControl<Button>("BackToConversation")!;
             back.IsEnabled.Should().BeFalse();

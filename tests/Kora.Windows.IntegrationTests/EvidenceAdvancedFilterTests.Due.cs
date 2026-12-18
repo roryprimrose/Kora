@@ -120,7 +120,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             viewer.UntilDueFilter.Should().BeEmpty();
             reader.Queries.Should().HaveCount(2);
             await viewer.SearchAsync();
-            reader.Queries[^1].Should().Be(new EvidenceQuery());
+            reader.Queries[^1].Should().Be(new EvidenceQuery { Order = EvidenceOrder.NewestFirst });
             reader.Checkpoints[^1].Should().BeNull();
             viewer.Close();
         }

@@ -270,7 +270,7 @@ public sealed partial class CustomizationWindowTests
             view.IsPowerShellWarningVisible.Should().BeTrue();
             await ActivateEditor(window);
             var readinessLink = window.GetVisualDescendants().OfType<HyperlinkButton>()
-                .Single(link => Equals(link.Content, "Open Readiness"));
+                .Single(link => link.Content is TextBlock { Text: "Open Readiness" });
             readinessLink.IsEnabled.Should().BeTrue();
             var feedback = readinessLink.Parent.Should().BeOfType<FeedbackActionsView>().Subject;
             readinessLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

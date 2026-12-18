@@ -3,7 +3,7 @@
 This page explains a restricted tool for sharing **reviewed Active conversation
 names and identifiers** with one local AI request. It does not share conversation
 messages or choose a destination for you. To find a conversation yourself,
-use [the session list](windows-and-tray.md#search-the-session-list).
+use [the session list](windows-and-tray.md#search-session-metadata-in-session-management).
 
 ## Availability
 

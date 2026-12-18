@@ -36,7 +36,10 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
     private bool disposed;
     private int operations;
     private Task work = Task.CompletedTask;
+    private Task runtimeObservation = Task.CompletedTask;
+    private int runtimeObservationSequence;
     internal Task Operation => work.WaitAsync(CancellationToken.None);
+    internal Task RuntimeObservation => runtimeObservation.WaitAsync(CancellationToken.None);
 
     internal CopilotAccountWindowController(MainViewModel main, CopilotAccountBroker accounts,
         AudioControlAdmission admission, ILogger<CopilotAccountWindowController> logger,
@@ -59,7 +62,23 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         var status = accounts.ReadStatus();
         main.PublishCopilotAccount(status.State == ProviderSignInState.SignedIn, status.Message,
             status.State is ProviderSignInState.SignInAgain or ProviderSignInState.Unavailable);
-        _ = ObserveRuntime();
+        if (runtime is not null) { runtimeObservation = ObserveRuntimeInBackgroundAsync(++runtimeObservationSequence); }
+    }
+
+    // Verifying the CLI signature takes most of a second, so the UI thread keeps the unobserved "checking" state
+    // until it finishes. Running Copilot still verifies through the locator itself, and sign-in rechecks it.
+    private async Task ObserveRuntimeInBackgroundAsync(int sequence)
+    {
+        CopilotRuntimeStatus observed;
+        try { observed = await Task.Run(runtime!.Observe).ConfigureAwait(true); }
+        catch (ObjectDisposedException) { return; }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            SetupFailed(logger, exception.GetType().Name);
+            return;
+        }
+        if (disposed || sequence != runtimeObservationSequence) { return; }
+        main.ApplyCopilotCliStatus(CopilotCliSetupService.Describe(observed));
     }
 
     private CopilotRuntimeStatus? ObserveRuntime()
@@ -67,6 +86,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         CopilotRuntimeStatus? observed;
         try { observed = runtime?.Observe(); }
         catch (ObjectDisposedException) { return null; }
+        runtimeObservationSequence++;
         if (observed is not null) { main.ApplyCopilotCliStatus(CopilotCliSetupService.Describe(observed)); }
         return observed;
     }

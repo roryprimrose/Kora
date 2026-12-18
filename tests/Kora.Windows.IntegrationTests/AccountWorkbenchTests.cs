@@ -130,6 +130,8 @@ public sealed class AccountWorkbenchTests
             native.Main.IsCopilotSignedIn.Should().Be(action is "sign-out");
             if (action is "unavailable")
             {
+                await controller.RuntimeObservation;
+                Dispatcher.UIThread.RunJobs();
                 native.Main.CopilotAccountStatus.Should().Be("Not signed in.");
                 native.Main.CopilotCliSetupStatus.Should().Contain("Install GitHub Copilot CLI");
                 native.Main.ShouldOfferCopilotCliSetup.Should().BeTrue();
@@ -214,6 +216,44 @@ public sealed class AccountWorkbenchTests
             }
         });
     }
+    [Fact]
+    public async Task Copilot_runtime_verification_runs_off_the_ui_thread_and_publishes_when_finished()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var native = NativeUxTestFixture.Create(OwnedStorageFixture.ScratchParent());
+            await native.InitializeAsync();
+            var f = new CopilotAccountBrokerTests.Fixture { Approved = true };
+            await using var broker = f.Create();
+            await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
+            using var paths = new OwnedStorageFixture();
+            using var release = new ManualResetEventSlim();
+            var verifiedOnUiThread = true;
+            using var untrusted = new CopilotRuntimeLocator(paths, f.Time, NullLogger<CopilotRuntimeLocator>.Instance,
+                () => [typeof(AccountWorkbenchTests).Assembly.Location], _ =>
+                {
+                    verifiedOnUiThread = Dispatcher.UIThread.CheckAccess();
+                    release.Wait(TimeSpan.FromSeconds(10));
+                    throw new InvalidDataException("unsigned");
+                }, _ => null);
+
+            using var controller = new CopilotAccountWindowController(native.Main, broker, admission,
+                NullLogger<CopilotAccountWindowController>.Instance, untrusted);
+
+            controller.RuntimeObservation.IsCompleted.Should().BeFalse("startup does not wait for the signature check");
+            native.Main.CopilotCliDependency.Should().BeNull("the CLI stays unobserved until verification finishes");
+            native.Main.CopilotCliSetupStatus.Should().Be("Checking the GitHub Copilot CLI.");
+            release.Set();
+            await controller.RuntimeObservation;
+            Dispatcher.UIThread.RunJobs();
+
+            verifiedOnUiThread.Should().BeFalse();
+            native.Main.CopilotCliDependency!.Readiness.Should().NotBe(Kora.Core.Dependencies.DependencyReadiness.Ready,
+                "an unverified CLI stays unavailable once the check finishes");
+            native.Main.IsCopilotAccountActionAvailable.Should().BeFalse();
+        });
+    }
+
     [Fact]
     public async Task Copilot_sign_in_from_Settings_runs_in_place_without_opening_a_pane()
     {

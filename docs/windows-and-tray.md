@@ -792,11 +792,10 @@ After a safely released replacement exits, the original process acts only as a
 native lifecycle supervisor and offers an explicit return. It has no assistant,
 speech or capture services. Accept revalidates the exact original bytes and
 normal ownership/readiness; decline or dismissal never restarts automatically.
-Release retains the strict unclean-owner blocker after an unverified exit.
-Debug-only automatic recovery can proceed on an explicit launch when its
-versioned recovery record proves the previous owner is dead and no external work
-remains. Legacy markers without that record, unknown process lifetime and
-uncertain external work still block recovery. Process death alone is not proof of
+After an unverified exit, the next launch recovers automatically: it records the
+interruption in the audit log and starts normally without replaying earlier
+work. A still-running earlier owner, unknown process lifetime or damaged
+recovery evidence still blocks startup. Process death alone is not proof of
 worker quiescence. Follow the native blocker rather than deleting files without
 checking interrupted work. Recovery never replays tasks or automatically
 relaunches Kora. An older owner without activation-only protocol support reports

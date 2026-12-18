@@ -565,6 +565,9 @@ public sealed class ProviderCatalogueRefreshServiceTests : IDisposable
             var ready = WaitFor(state => state.Generation == 1);
             await Service.StartAsync(Token);
             await ready;
+            // Publication can precede batch cleanup; subsequent refreshes must not join startup.
+            await Service.PauseAndJoinAsync().WaitAsync(TimeSpan.FromSeconds(10), Token);
+            Service.Resume();
         }
         internal async Task WaitFor(Func<ProviderCatalogueRefreshState, bool> predicate)
         {

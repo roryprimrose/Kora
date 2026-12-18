@@ -88,11 +88,17 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         body.Children.Add(navigation);
         Grid.SetColumn(results, 1);
         body.Children.Add(results);
-        var layout = new Grid { RowDefinitions = new("Auto,Auto,*"), RowSpacing = 12 };
-        layout.Children.Add(search);
-        Grid.SetRow(resultStatus, 1);
-        layout.Children.Add(resultStatus);
-        Grid.SetRow(body, 2);
+        // The result count and search share one row so the settings list starts higher.
+        var header = new Grid { ColumnSpacing = 16 };
+        header.ColumnDefinitions.Add(new(1, GridUnitType.Star));
+        header.ColumnDefinitions.Add(new(1, GridUnitType.Star) { MaxWidth = search.MaxWidth });
+        resultStatus.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(search, 1);
+        header.Children.Add(search);
+        header.Children.Add(resultStatus);
+        var layout = new Grid { RowDefinitions = new("Auto,*"), RowSpacing = 12 };
+        layout.Children.Add(header);
+        Grid.SetRow(body, 1);
         layout.Children.Add(body);
         Content = layout;
         SizeChanged += OnSizeChanged;

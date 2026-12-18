@@ -86,10 +86,21 @@ use the [Kora exit skill](../.github/skills/kora-exit/SKILL.md), not installer
 impersonation, raw unverified pipe writes or tray automation.
 
 The existing per-user pipe authenticates both process tokens/lifetimes and pinned
-application images. Exit additionally requires the same build digest and canonical
-executable path, so another checkout/configuration cannot silently stop the owner.
+application images. Exit additionally requires the same canonical executable and
+deployment folder, configuration, version and build ID, so another
+checkout/configuration cannot silently stop the owner. The owner keeps every file of
+its startup closure open without write/delete sharing, so the same executable still
+runs that exact closure. Exit therefore ignores the whole-folder digest, which also
+counts unreferenced files added later, for example by a build attempted while Kora
+runs ([exit policy](../src/Kora.Windows/Coordination/InstanceExitPolicy.cs)).
+Launch handoff still compares the full digest.
 The message carries no launch, task, ticket or ownership-transfer authority.
 Concurrent handoff, installer stop, restart and exit attempts remain exclusive.
+
+A refused exit returns a typed reason (different deployment, still starting or
+stopping, another lifecycle operation, or a locked/other-desktop session). The
+client prints it and the owner logs it as a warning
+([refusals](../src/Kora.Windows/Coordination/InstanceExitRefusedException.cs)).
 
 An idle/empty state needs no extra generic confirmation; the existing unsent-input,
 editor and submitted-work reviews still apply whenever needed. The host uses normal
@@ -211,50 +222,39 @@ flag, selects that partition. Coordination alone uses the shared device-local
 non-sensitive dirty bit (no sessions, identities, tickets or grants), cleared
 only after verified clean disposal. It persists when the final mutex handle
 vanishes after a crash: mutex disappearance cannot prove orphaned workers or
-remote effects stopped. Crash/uncertain disposal blocks overlapping assistant execution and automatic
-return, but does not permanently block opening the application. After acquiring
-the lifecycle and owner mutexes, a manual launch can open Settings in restricted
-recovery. It retains an exclusive handle to the original, ACL-validated one-byte
-marker and preserves its bytes across exit and repeated launches. This is not a
-clean-exit receipt: listening, requests, tools, setup, handoff, automatic retention
-and task recovery remain held. Independent local appearance preferences remain
-usable; the persistent Settings notice explains the held operations. No previous
-work is replayed, declared stopped, or marked complete. Malformed/inaccessible
-markers and installer reservations still fail explicitly.
+remote effects stopped, so a live owner is never overlapped.
 
-Recovery Settings does not inspect or enable unavailable call-time voice controls.
-Unknown call state remains protected but is not described as an active call.
-An original local Exit can close an empty recovery host after a privacy hold
-without revealing hidden content. It uses the normal retired-input proofs,
-submitted-work checks and resource joins; missing or changed proofs, pending
-work, unconfirmed ownership or a locked session still refuse closure. Successful
-process exit does not clear the earlier unclean-owner evidence.
+An interrupted run recovers automatically on the next launch, in every build
+([decision](Decision_Register.md#interrupted-run-recovery-is-automatic---2026-12-17)).
+After acquiring the lifecycle and owner mutexes, including abandoned mutexes,
+the new owner classifies the earlier owner, validates and removes its exact
+ACL-checked one-byte marker, writes its own fresh marker and starts normally.
+There is no restricted Settings mode, notice, red presence or paused listening,
+requests, tools or setup. Earlier external work is never replayed, resumed,
+declared stopped or marked complete: the host writes one typed
+`instance.recovery` audit record (`Succeeded`/`dead-owner-no-external-work`
+when the previous owner is proven dead with no outstanding external work,
+otherwise `Unknown`/`previous-external-work-unverified`), then runs normal
+audited no-replay task recovery, which records intent-only work as Interrupted
+and dispatched work without a receipt as Unknown. No action is fenced for an
+unverifiable earlier effect such as an unconfirmed setup installer. Later
+operations use their ordinary admission, consent and verification.
 
-Automatic recovery of assistant execution is compiled only under `#if DEBUG`.
-A Debug owner also writes
-a restricted, versioned `unclean-owner.debug-recovery` record with its PID,
-process creation time, Windows session and bounded outstanding external-work
-count. Atomic publication and a checksum reject partial or corrupted records.
-An explicit Debug launch may recover after acquiring the ownership/lifecycle
-mutexes, including abandoned mutexes, only when that record proves the previous
-process lifetime ended and no external work remains. PID reuse is distinguished
-by creation time; inaccessible/unknown lifetime is not death. The new host writes
-a typed recovery audit before normal audited no-replay task recovery and
-assistant admission.
-
+A Debug owner also writes a restricted, versioned `unclean-owner.debug-recovery`
+record with its PID, process creation time, Windows session and bounded
+outstanding external-work count. Atomic publication and a checksum reject
+partial or corrupted records. PID reuse is distinguished by creation time.
+A record whose owner is still running, inaccessible/unknown process lifetime,
+malformed or inaccessible markers/records and installer reservations still fail
+startup explicitly; Release treats a Debug record as unsupported evidence.
 Debug dependency launchers record external work before starting PowerShell
 verification, installers, an owned Ollama server, model download or verification
-inference. A hold is released only after verified completion; disposing an
-incomplete hold preserves uncertainty and closes further external-work admission.
-An owned server retains its hold until its process has actually stopped. Live
-owners and unsupported/corrupted records still block startup. A valid dead owner
-with outstanding work, or a legacy dirty bit without a recovery record, may
-open only the restricted Settings recovery described above; its evidence remains
-unchanged and execution stays unavailable. The Debug identity records and external-work
-tracking hooks remain Debug-only; Release can open only restricted Settings recovery
-for a validated legacy marker, not automatically resume assistant execution.
-No crash-triggered relaunch, task replay, force-kill of unrelated processes or
-automatic return acceptance is introduced.
+inference. Work counts as stopped only after verified completion; disposing an
+incomplete hold preserves uncertainty and closes further external-work admission,
+which classifies the next recovery as Unknown. An owned server retains its hold
+until its process has actually stopped. Post-handoff return still refuses while
+any marker or record exists. No crash-triggered relaunch, task replay,
+force-kill of unrelated processes or automatic return acceptance is introduced.
 
 Focused portable transaction/framing and uniquely named OS-object tests do not
 launch the assistant, display questions, capture audio, change session state or

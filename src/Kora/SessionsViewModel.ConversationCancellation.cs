@@ -27,6 +27,15 @@ internal sealed partial class SessionsViewModel
         ? answer.Update.Answer : string.Empty;
     public bool HasProvisionalAnswer => ProvisionalAnswer.Length != 0;
 
+    internal const string SlowOnDeviceText =
+        " The on-device model is slow on this computer. For faster answers, choose an online model in this chat's model picker.";
+
+    // Suggests an online model only when this chat may use one; it never changes the model or resends anything.
+    private string SlowOnDeviceSuggestion(ConversationExecutionStatus observation) =>
+        observation is { SlowOnDevice: true, Phase: ConversationExecutionPhase.Running }
+        && providers?.OnDeviceOnly(observation.Target.Request.SessionId) != true
+            ? SlowOnDeviceText : string.Empty;
+
     public string RunningConversationStatus => closed || !access.CanInspect ? string.Empty
         : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } observed
             && conversation?.IsExecutionProgressCurrent(observed) != true
@@ -47,7 +56,7 @@ internal sealed partial class SessionsViewModel
                 ConversationExecutionStep.GeneratingAnswer => "Thinking…",
                 ConversationExecutionStep.ReadingObservation => "Reading results…",
                 _ => "Working…",
-            },
+            } + SlowOnDeviceSuggestion(runningConversation),
             ConversationExecutionPhase.Cancelling => "Stopping…",
             ConversationExecutionPhase.Completing => "Finishing…",
             ConversationExecutionPhase.Unconfirmed => "Couldn't confirm how this reply ended. Check it in Session management.",
@@ -133,7 +142,7 @@ internal sealed partial class SessionsViewModel
                 _ => $"{AssistantNameDisplay.Current.Name} isn't sure how this message ended. Check the conversation before sending it again.",
             }) + (observation.Resources is { } resources
                 ? $" Running now: {resources.OwnedLeases} of {resources.EffectiveCeiling} allowed at once; waiting: {resources.WaitingRequests}."
-                : string.Empty);
+                : string.Empty) + SlowOnDeviceSuggestion(observation);
             // The conversation status reports a terminal turn that produced no answer.
             if (observation.Phase == ConversationExecutionPhase.Terminal) { routineRunningConversationStatus = runningConversationStatus; }
             NotifyConversationCancellation();

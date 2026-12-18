@@ -15,7 +15,7 @@ internal static class InstanceShutdownHandshake
         {
             throw new InvalidOperationException(requestKind is "InstallerStop"
                 ? "Kora did not approve installer shutdown. Close Kora normally and retry; incompatible older releases cannot be stopped by setup."
-                : "Kora did not accept graceful exit. The owner may be incompatible, busy or denied; no process was killed.");
+                : ExitFailure("Kora did not accept graceful exit.", reply, "The owner may be incompatible, busy or denied; no process was killed."));
         }
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var exited = waitForExit(waiting.Token);
@@ -23,10 +23,10 @@ internal static class InstanceShutdownHandshake
         {
             try
             {
-                _ = await InstanceProtocol.ReadAsync(pipe, waiting.Token).ConfigureAwait(false);
+                var outcome = await InstanceProtocol.ReadAsync(pipe, waiting.Token).ConfigureAwait(false);
                 throw new InvalidOperationException(requestKind is "InstallerStop"
                     ? "Kora declined or could not complete the reviewed shutdown. No package changes were admitted."
-                    : "Kora cancelled or could not complete graceful exit. No process was killed.");
+                    : ExitFailure("Kora cancelled or could not complete graceful exit.", outcome, "No process was killed."));
             }
             catch (IOException)
             {
@@ -41,4 +41,10 @@ internal static class InstanceShutdownHandshake
             catch (OperationCanceledException) when (waiting.IsCancellationRequested) { }
         }
     }
+
+    // The detail comes from the authenticated owner of this user's session; it explains, never authorizes.
+    private static string ExitFailure(string summary, InstanceMessage reply, string fallback) =>
+        reply.Kind is "Denied" or "Busy" && reply.Detail.Length != 0
+            ? $"{summary} {reply.Detail} No process was killed."
+            : $"{summary} {fallback}";
 }

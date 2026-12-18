@@ -85,9 +85,11 @@ internal static class Program
         }
         var ownershipBridge = new DesktopInstanceOwnershipBridge();
         WindowsInstanceCoordinator coordinator;
+        Task storagePreparation;
         try
         {
             startupTimings.Mark(StartupPhase.ManagedEntryPreparation);
+            storagePreparation = StartupStoragePreparation.Start();
             coordinator = new WindowsInstanceCoordinator(ownershipBridge);
             startupTimings.Mark(StartupPhase.InstanceVerification);
         }
@@ -117,7 +119,6 @@ internal static class Program
                 }
                 else
                 {
-                    if (coordinator.RequiresStartupRecovery) { ownershipBridge.HoldStartupRecovery(); }
                     var safelyDisposed = false;
                     ServiceProvider? provider = null;
                     PresenceSwitchTimingCapture? presenceTiming = null;
@@ -141,6 +142,8 @@ internal static class Program
                             static () => new WindowsOllamaSetupService(),
 #endif
                             settingOverrides, startupTimings);
+                        // Preparation is complete by now; joining observes any failure instead of leaving it unobserved.
+                        storagePreparation.GetAwaiter().GetResult();
                         startupTimings.Mark(StartupPhase.ServiceRegistration);
                         provider = services.BuildServiceProvider();
                         startupTimings.Mark(StartupPhase.ServiceProviderConstruction);
@@ -160,17 +163,8 @@ internal static class Program
                             }
                             startupTimings.Mark(StartupPhase.AuditRetentionPreparation);
                             var diagnosticConfiguration = provider.GetRequiredService<DiagnosticRetentionConfigurationService>();
-#if DEBUG
-                            if (coordinator.RecoveredDebugOwner)
-                            {
-                                provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>().Write(
-                                    new Kora.Core.Auditing.SecurityAuditEvent(startup.Request.RequestId.Value,
-                                        Kora.Core.Auditing.SecurityAuditCategory.ApplicationExecution,
-                                        "instance.debug-recovery", Kora.Core.Auditing.SecurityAuditOutcome.Succeeded,
-                                        Kora.Core.Auditing.SecurityAuditInitiator.System, "application.current",
-                                        reasonCode: "dead-owner-no-external-work"));
-                            }
-#endif
+                            WritePreviousOwnerRecoveryAudit(provider, startup.Request.RequestId.Value,
+                                coordinator.PreviousOwnerRecovery);
                             try { diagnosticConfiguration.Observe(); }
                             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
                             {
@@ -180,23 +174,17 @@ internal static class Program
                             startupTimings.Mark(StartupPhase.DiagnosticRetentionPreparation);
                             DesktopLog.Information(startupLogger, "Starting Kora desktop host");
                             startupTimings.WriteTo(startupLogger);
-                            if (coordinator.RequiresStartupRecovery)
-                            {
-                                provider.GetRequiredService<ISecurityAuditLog>().Write(
-                                    new SecurityAuditEvent(startup.Request.RequestId.Value,
-                                        SecurityAuditCategory.ApplicationExecution, "instance.recovery-hold",
-                                        SecurityAuditOutcome.Unknown, SecurityAuditInitiator.System,
-                                        "application.current", reasonCode: "previous-external-work-unverified"));
-                            }
-                            else
-                            {
-                                Task.Run(() => provider.GetRequiredService<DurableHostRecovery>()
-                                    .RecoverAsync(CancellationToken.None)).GetAwaiter().GetResult();
-                                provider.GetRequiredService<SessionRetentionConfigurationService>().Observe();
-                                provider.GetRequiredService<ArtifactCatalogueReloadService>().Start();
-                                // Retention prunes history-sized data, so it starts after the window is shown.
-                                App.StartupRetention = CreateStartupRetention(provider, auditConfiguration, startupLogger);
-                            }
+                            // Unconfirmed earlier work is recorded as interrupted or unknown, never replayed.
+                            Task.Run(() => provider.GetRequiredService<DurableHostRecovery>()
+                                .RecoverAsync(CancellationToken.None)).GetAwaiter().GetResult();
+                            startupTimings.Mark(StartupPhase.DurableHostRecovery);
+                            provider.GetRequiredService<SessionRetentionConfigurationService>().Observe();
+                            startupTimings.Mark(StartupPhase.SessionRetentionPreparation);
+                            provider.GetRequiredService<ArtifactCatalogueReloadService>().Start();
+                            startupTimings.Mark(StartupPhase.ArtifactCatalogueStart);
+                            App.StartupTimings = startupTimings;
+                            // Retention prunes history-sized data, so it starts after the window is shown.
+                            App.StartupRetention = CreateStartupRetention(provider, auditConfiguration, startupLogger);
                             startup.Complete(HostOperationOutcome.Completed);
                         }
                         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -242,6 +230,7 @@ internal static class Program
                         provider = null;
                         App.Services = null!;
                         App.StartupRetention = null;
+                        App.StartupTimings = null;
 
                         try
                         {
@@ -297,6 +286,19 @@ internal static class Program
             CancellationToken.None);
         recovery.Complete(HostOperationOutcome.Completed);
         return receipt;
+    }
+
+    // Earlier external work that cannot be confirmed is recorded, not replayed or treated as finished.
+    private static void WritePreviousOwnerRecoveryAudit(ServiceProvider provider, Guid requestId,
+        PreviousOwnerRecovery recovery)
+    {
+        if (recovery == PreviousOwnerRecovery.None) { return; }
+        var stopped = recovery == PreviousOwnerRecovery.ExternalWorkStopped;
+        provider.GetRequiredService<ISecurityAuditLog>().Write(new SecurityAuditEvent(requestId,
+            SecurityAuditCategory.ApplicationExecution, "instance.recovery",
+            stopped ? SecurityAuditOutcome.Succeeded : SecurityAuditOutcome.Unknown,
+            SecurityAuditInitiator.System, "application.current",
+            reasonCode: stopped ? "dead-owner-no-external-work" : "previous-external-work-unverified"));
     }
 
     private static DeferredStartupRetention CreateStartupRetention(ServiceProvider provider,
@@ -966,7 +968,6 @@ internal static class Program
             // Presentation eligibility reuses one session-lock query per UI dispatcher turn; other consumers stay live.
             var session = DispatcherTurnSessionController.ForUiDispatcher(provider.GetRequiredService<ISessionController>());
             var main = ActivatorUtilities.CreateInstance<MainViewModel>(provider, session);
-            if (ownershipBridge.RequiresStartupRecovery) { main.HoldStartupRecovery(); }
             main.BindSessionPermissionDefaults(provider.GetRequiredService<SessionPermissionDefaultPreferences>());
             main.BindCallVoiceActivationVoiceEnablementPreferences(
                 provider.GetRequiredService<LocalCallVoiceActivationVoiceEnablementPreferences>());

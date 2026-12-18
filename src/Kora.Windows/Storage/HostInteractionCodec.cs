@@ -33,6 +33,28 @@ internal static class HostInteractionCodec
         return json;
     }
 
+    // Builds the serializer contracts reachable from persisted record roots before their first decode, without reading
+    // stored data. Decode stays the only authority: a contract that cannot be prepared here is reported when decoded.
+    internal static void PrepareMetadata(IEnumerable<Type> roots)
+    {
+        ArgumentNullException.ThrowIfNull(roots);
+        var pending = new Stack<Type>(roots);
+        var prepared = new HashSet<Type>();
+        while (pending.TryPop(out var type))
+        {
+            if (!prepared.Add(type)) { continue; }
+            JsonTypeInfo contract;
+            try { contract = Options.GetTypeInfo(type); }
+            catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException or ArgumentException)
+            {
+                continue;
+            }
+            foreach (var property in contract.Properties) { pending.Push(property.PropertyType); }
+            if (contract.ElementType is { } element) { pending.Push(element); }
+            if (contract.KeyType is { } key) { pending.Push(key); }
+        }
+    }
+
     internal static T Decode<T>(string json)
     {
         if (System.Text.Encoding.UTF8.GetByteCount(json) > MaximumBytes)

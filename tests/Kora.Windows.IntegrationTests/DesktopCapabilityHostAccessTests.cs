@@ -6,28 +6,6 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed class DesktopCapabilityHostAccessTests
 {
-    [Fact]
-    public async Task Startup_recovery_keeps_activation_and_local_presentation_but_never_reopens_work_admission()
-    {
-        var bridge = new DesktopInstanceOwnershipBridge();
-        bridge.HoldStartupRecovery();
-        var activated = false;
-        bridge.BindCallbacks(_ => { activated = true; return Task.CompletedTask; },
-            _ => throw new InvalidOperationException("Recovery cannot hand off uncertain work."),
-            _ => Task.CompletedTask);
-        using var privacy = new Privacy();
-        var access = new DesktopCapabilityHostAccess(bridge, new Session(), privacy);
-        bridge.IsReady.Should().BeTrue();
-        bridge.IsPresentationAdmissionOpen.Should().BeTrue();
-        access.IsCurrentHost.Should().BeFalse();
-        (await bridge.QuiesceForHandoffAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
-        await bridge.ActivateExistingAsync(TestContext.Current.CancellationToken);
-        activated.Should().BeTrue();
-        bridge.UnbindCallbacks();
-        bridge.BindCallbacks(_ => Task.CompletedTask, _ => Task.FromResult(true));
-        access.IsCurrentHost.Should().BeFalse();
-    }
-
     [Theory]
     [InlineData("accepted")]
     [InlineData("decline")]

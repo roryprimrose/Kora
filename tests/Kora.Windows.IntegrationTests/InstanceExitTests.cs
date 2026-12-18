@@ -11,13 +11,17 @@ public sealed class InstanceExitTests
     [InlineData("user")]
     [InlineData("session")]
     [InlineData("build")]
+    [InlineData("version")]
+    [InlineData("configuration")]
     [InlineData("path")]
+    [InlineData("folder")]
+    [InlineData("digest")]
     [InlineData("epoch")]
     [InlineData("transaction")]
     [InlineData("ticket")]
     [InlineData("detail")]
     [InlineData("kind")]
-    [InlineData("version")]
+    [InlineData("protocol")]
     public void ExitCannotTargetAnotherIdentityOrCarryLifecycleAuthority(string change)
     {
         var owner = Identity(10);
@@ -27,18 +31,26 @@ public sealed class InstanceExitTests
         {
             case "user": caller = caller with { UserSid = "another-fixture-user" }; break;
             case "session": caller = caller with { SessionId = 2 }; break;
-            case "build": caller = caller with { Build = caller.Build with { ContentDigest = new string('b', 64) } }; break;
+            case "build": caller = caller with { Build = caller.Build with { BuildId = "another-build" } }; break;
+            case "version": caller = caller with { Build = caller.Build with { Version = "2" } }; break;
+            case "configuration": caller = caller with { Build = caller.Build with { IsDebug = false } }; break;
             case "path": caller = caller with { Build = caller.Build with { ExecutablePath = @"C:\another\Kora.exe" } }; break;
+            case "folder": caller = caller with { Build = caller.Build with { DeploymentIdentity = @"C:\another" } }; break;
+            case "digest": caller = caller with { Build = caller.Build with { ContentDigest = "unproven" } }; break;
             case "epoch": request = request with { Epoch = Guid.NewGuid() }; break;
             case "transaction": request = request with { Transaction = Guid.NewGuid() }; break;
             case "ticket": request = request with { Ticket = new string('a', 64) }; break;
             case "detail": request = request with { Detail = "untrusted task data" }; break;
             case "kind": request = request with { Kind = "InstallerStop" }; break;
-            case "version": request = request with { Version = InstanceProtocol.Version + 1 }; break;
+            case "protocol": request = request with { Version = InstanceProtocol.Version + 1 }; break;
         }
         var apply = () => InstanceExitPolicy.RequireRequest(request, owner, caller);
-        if (change is "user" or "session" or "build" or "path")
-        { apply.Should().Throw<InvalidOperationException>(); }
+        if (change is "user" or "session") { apply.Should().Throw<InvalidOperationException>(); }
+        else if (change is "build" or "version" or "configuration" or "path" or "folder" or "digest")
+        {
+            apply.Should().Throw<InstanceExitRefusedException>()
+                .Which.Reason.Should().Be(InstanceExitRefusal.DifferentDeployment);
+        }
         else { apply.Should().Throw<InvalidDataException>(); }
     }
 
@@ -46,7 +58,19 @@ public sealed class InstanceExitTests
     public void ExitAdmitsOnlyTheSameCanonicalExecutableAndBuild()
     {
         var owner = Identity(10);
-        var caller = Identity(20) with { Build = owner.Build with { ExecutablePath = @"c:\FIXTURE\kora.EXE" } };
+        var caller = Identity(20) with
+        {
+            Build = owner.Build with { ExecutablePath = @"c:\FIXTURE\kora.EXE", DeploymentIdentity = @"c:\FIXTURE" },
+        };
+        var apply = () => InstanceExitPolicy.RequireRequest(new(InstanceProtocol.Version, "Exit"), owner, caller);
+        apply.Should().NotThrow();
+    }
+
+    [Fact]
+    public void ExitStillReachesTheOwnerAfterABuildAddsFilesToItsFolder()
+    {
+        var owner = Identity(10);
+        var caller = Identity(20) with { Build = owner.Build with { ContentDigest = new string('b', 64) } };
         var apply = () => InstanceExitPolicy.RequireRequest(new(InstanceProtocol.Version, "Exit"), owner, caller);
         apply.Should().NotThrow();
     }

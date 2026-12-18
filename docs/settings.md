@@ -930,8 +930,9 @@ finalization, digest verification, inference testing and readiness refresh.
 A newly installed package gets a bounded grace period to start its own runtime;
 transient startup timeouts are retried before Kora starts a fallback owned
 server. Terminal success or failure replaces the current phase in the same
-status area. Missing local
-inference opens this tab on startup. PowerShell readiness
+status area. When Kora starts, it checks this tab in the background after the
+window opens: on-device answers count as ready when Ollama is running and the
+model is installed. PowerShell readiness
 does not gate local reasoning or the current C# built-ins. Scripts a model
 writes run with the PowerShell 7 shown here; if it isn't ready they don't run.
 Neither setup button grants permission to run a script: each script still asks

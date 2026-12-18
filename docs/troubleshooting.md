@@ -28,7 +28,8 @@ either is missing, local answers are unavailable and Kora never switches to an
 online service instead. Use **Refresh** in the **Default service and model**
 menu after installing or removing a model.
 Built-in commands still work without a model.
-Missing inference opens the Readiness tab on startup.
+If on-device answers take more than about 30 seconds, the chat suggests choosing
+an online model in the chat's model picker; Kora never switches for you.
 PowerShell has its own setup task, but an unhealthy PowerShell installation
 does not block local reasoning or the C# built-in commands.
 
@@ -41,17 +42,16 @@ different-build handoff. Locked-session privacy is unchanged. If the owner is
 busy, unreachable or too old to support activation-only requests, resolve or
 close it explicitly; the new Release process does not bypass ownership.
 
-Release still requires explicit reconciliation after an unverified exit.
-Only Debug builds compile automatic recovery: a user-initiated launch can
-recover when the restricted `unclean-owner.debug-recovery` record proves the
-previous process lifetime ended and no tracked external work remains. Normal
-audited task recovery then records Interrupted/Unknown outcomes without replay.
-Missing legacy recovery metadata, malformed records, inaccessible process
-identity and outstanding/uncertain external work remain explicit blockers.
-Reconcile installers, owned runtimes and uncertain effects before manually
-removing the exact marker/recovery files named by the native error. Do not clear
-a live owner's files, terminate unrelated services or treat a process-name
-snapshot as proof of resource quiescence. No automatic restart is enabled.
+After an unexpected exit, Kora recovers automatically on the next launch, in
+every build. It writes an `instance.recovery` audit record, then normal audited
+task recovery records interrupted work as Interrupted or Unknown without
+replaying it. Nothing stays paused, and no earlier setup or tool work is resumed.
+Startup still stops with an explicit error when the earlier owner is still
+running, its process identity can't be read, or its marker or Debug recovery
+record is damaged or inaccessible, or when installer maintenance is unfinished.
+Close or finish the reported owner or installer. Do not delete marker or recovery
+files, terminate unrelated services or treat a process-name snapshot as proof
+that work stopped. No automatic restart is enabled.
 
 ## Private durable storage cannot reopen after interruption
 

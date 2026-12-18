@@ -7,6 +7,7 @@ namespace Kora.Windows.Coordination;
 public sealed partial class WindowsInstanceCoordinator
 {
     private bool exitPending;
+    private Action<InstanceExitRefusal>? exitRefusalReporter;
 
     public static async Task<InstanceExitResult> RequestExitAsync(CancellationToken cancellationToken)
     {
@@ -55,17 +56,17 @@ public sealed partial class WindowsInstanceCoordinator
     private async Task HandleExitAsync(NamedPipeServerStream pipe, VerifiedInstanceProcess peer,
         InstanceMessage request, CancellationToken cancellationToken)
     {
-        InstanceExitPolicy.RequireRequest(request, original.Identity, peer.Identity);
         Func<CancellationToken, Task<bool>> shutdown;
-        lock (sync)
+        try
         {
-            if (!ownsMutex || !callbacks.IsReady || applicationShutdown is null || pending is not null
-                || restartRequested || installerShutdownPending || exitPending || !peer.IsAlive || !prompt.IsEligible())
-            {
-                throw new InvalidOperationException("The owner is busy, unavailable or outside current interactive ownership.");
-            }
-            shutdown = applicationShutdown;
-            exitPending = true;
+            InstanceExitPolicy.RequireRequest(request, original.Identity, peer.Identity);
+            shutdown = AdmitExit(peer);
+        }
+        catch (InstanceExitRefusedException refused)
+        {
+            ReportExitRefusal(refused.Reason);
+            await ReplyAsync(pipe, "Denied", refused.Message, cancellationToken).ConfigureAwait(false);
+            return;
         }
         try
         {
@@ -77,5 +78,39 @@ public sealed partial class WindowsInstanceCoordinator
             }
         }
         finally { lock (sync) { exitPending = false; } }
+    }
+
+    public void BindExitRefusalReporter(Action<InstanceExitRefusal>? reporter)
+    {
+        lock (sync) { exitRefusalReporter = reporter; }
+    }
+
+    private Func<CancellationToken, Task<bool>> AdmitExit(VerifiedInstanceProcess peer)
+    {
+        lock (sync)
+        {
+            if (!peer.IsAlive) { throw new InvalidOperationException("The exit caller has already exited."); }
+            if (!ownsMutex || !callbacks.IsReady || applicationShutdown is not { } shutdown)
+            {
+                throw new InstanceExitRefusedException(InstanceExitRefusal.NotReady);
+            }
+            if (pending is not null || restartRequested || installerShutdownPending || exitPending)
+            {
+                throw new InstanceExitRefusedException(InstanceExitRefusal.LifecycleBusy);
+            }
+            if (!prompt.IsEligible())
+            {
+                throw new InstanceExitRefusedException(InstanceExitRefusal.SessionIneligible);
+            }
+            exitPending = true;
+            return shutdown;
+        }
+    }
+
+    private void ReportExitRefusal(InstanceExitRefusal reason)
+    {
+        Action<InstanceExitRefusal>? reporter;
+        lock (sync) { reporter = exitRefusalReporter; }
+        reporter?.Invoke(reason);
     }
 }

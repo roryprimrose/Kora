@@ -56,4 +56,24 @@ public sealed class ConversationExecutionProgressTests
         lease.Status.Should().Be(prior);
         if (retirement is "cancelled" or "completing" or "terminal") { lease.Status.Progress.Should().BeNull(); }
     }
+
+    [Fact]
+    public async Task Slow_on_device_flag_publishes_once_and_only_while_the_turn_is_running()
+    {
+        var target = new ConversationCancellationTarget(Guid.NewGuid(), HostRequest.Create(RequestOrigin.LocalUi),
+            new(1), new(1), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddMinutes(1));
+        var statuses = new List<ConversationExecutionStatus>();
+        await using var lease = new ConversationCancellationLease(target, static () => true, statuses.Add, default,
+            TestContext.Current.CancellationToken);
+
+        lease.PresentSlowOnDevice();
+        statuses.Should().BeEmpty("a turn that has not been dispatched is not answering yet");
+        lease.Status.SlowOnDevice.Should().BeFalse();
+
+        lease.Dispatched(new(2));
+        lease.PresentSlowOnDevice();
+        lease.PresentSlowOnDevice();
+        statuses.Should().ContainSingle().Which.SlowOnDevice.Should().BeTrue();
+        lease.Status.SlowOnDevice.Should().BeTrue();
+    }
 }

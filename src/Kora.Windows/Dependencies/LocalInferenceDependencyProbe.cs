@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text.Json;
 
@@ -15,7 +14,6 @@ public sealed class LocalInferenceDependencyProbe(HttpClient client) : ISetupDep
 
     private static readonly Uri VersionEndpoint = new("http://127.0.0.1:11434/api/version");
     private static readonly Uri ModelsEndpoint = new("http://127.0.0.1:11434/api/tags");
-    private static readonly Uri GenerateEndpoint = new("http://127.0.0.1:11434/api/generate");
 
     public async ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken)
     {
@@ -75,40 +73,8 @@ public sealed class LocalInferenceDependencyProbe(HttpClient client) : ISetupDep
                         $"The installed {WindowsOllamaSetupService.Model} has an unexpected digest. Kora will not replace it automatically.");
                 }
 
-                using var inferenceTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                inferenceTimeout.CancelAfter(TimeSpan.FromSeconds(90));
-                using var request = new HttpRequestMessage(HttpMethod.Post, GenerateEndpoint)
-                {
-                    Content = JsonContent.Create(new
-                    {
-                        model = WindowsOllamaSetupService.Model,
-                        prompt = "Respond with OK.",
-                        stream = false,
-                    }),
-                };
-                using var inference = await client.SendAsync(request, inferenceTimeout.Token);
-                if (!inference.IsSuccessStatusCode)
-                {
-                    return Status(DependencyReadiness.Failed,
-                        $"The pinned local model returned HTTP {(int)inference.StatusCode} during its inference check.");
-                }
-
-                using var result = await JsonDocument.ParseAsync(
-                    await inference.Content.ReadAsStreamAsync(inferenceTimeout.Token),
-                    cancellationToken: inferenceTimeout.Token);
-                if (result.RootElement.ValueKind != JsonValueKind.Object
-                    || !result.RootElement.TryGetProperty("done", out var done)
-                    || done.ValueKind != JsonValueKind.True
-                    || !result.RootElement.TryGetProperty("response", out var answer)
-                    || answer.ValueKind != JsonValueKind.String
-                    || string.IsNullOrWhiteSpace(answer.GetString()))
-                {
-                    return Status(DependencyReadiness.Failed,
-                        "The pinned local model did not complete its inference check.");
-                }
-
                 return Status(DependencyReadiness.Ready,
-                    $"{WindowsOllamaSetupService.Model} passed its local inference check. Unmatched requests can be answered locally; built-in commands remain deterministic.");
+                    $"Ollama is running and {WindowsOllamaSetupService.Model} is installed, so on-device answers are available. Built-in commands work without it.");
             }
 
             return Status(DependencyReadiness.NeedsConfiguration,
@@ -128,7 +94,7 @@ public sealed class LocalInferenceDependencyProbe(HttpClient client) : ISetupDep
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Status(DependencyReadiness.Failed, "The local Ollama endpoint or model inference check timed out.");
+            return Status(DependencyReadiness.Failed, "Ollama didn't respond within 3 seconds at 127.0.0.1:11434.");
         }
         catch (JsonException exception)
         {

@@ -792,6 +792,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         private object? state;
         private TimerCallback? checkIn;
         internal int CheckInTimers { get; private set; }
+        internal int SlowOnDeviceTimers { get; private set; }
         public override DateTimeOffset GetUtcNow() => Now;
         public override long GetTimestamp() => Timestamp ?? Now.UtcTicks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
@@ -801,6 +802,11 @@ public sealed partial class ModelTurnHostTests : IDisposable
             {
                 checkIn = callback;
                 CheckInTimers++;
+                return new FakeTimer();
+            }
+            if (dueTime == SlowOnDeviceAnswerWatch.Threshold && dueTime != ExpectedDeadline && dueTime != AdditionalExpectedDeadline)
+            {
+                SlowOnDeviceTimers++;
                 return new FakeTimer();
             }
             this.callback = callback;

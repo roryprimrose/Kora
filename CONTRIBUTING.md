@@ -929,10 +929,19 @@ durations in memory until the existing host logger and retention-policy reads
 have completed. Event 304 reports milliseconds since the preceding checkpoint
 and since managed `Main` entry; its log timestamp is the later emission time.
 The checkpoints distinguish instance verification, ownership, file logging,
-store initialization, service composition and policy preparation without
-recording content, paths or identities. They do not measure process-to-`Main`
-time, window display or a rendered frame, and are not emitted if startup stops
-before the existing startup-log boundary.
+store initialization, service composition, policy preparation, Avalonia
+platform and XAML setup, main view-model construction and desktop framework
+initialization without recording content, paths or identities. The final
+`StartupUiIdle` checkpoint is marked by a background-priority dispatcher post
+after the startup windows have laid out and rendered, immediately before
+deferred startup retention starts. They do not measure process-to-`Main` time
+and are not emitted if startup stops before the existing startup-log boundary.
+
+From managed entry, a background warm-up runs SQLite's one-time setup and
+builds the interaction store's JSON serializer metadata while ownership and
+logging are prepared; startup joins it before service registration. It reads no
+stored data and only fills process caches, so a warm-up failure leaves the
+normal store path to build the same metadata on first use.
 
 Voluntary Exit emits one typed terminal diagnostic for each invocation: event
 125 identifies the phase, actual rejected check or unconfirmed owner, outcome
@@ -945,6 +954,14 @@ The attempt's first actual failure is retained through final reporting;
 reentry and later attempts have independent evidence. Existing generic events
 101/102 remain compatible. Confirm actual process exit separately before
 replacing binaries.
+
+When Exit arrives while the Sessions window is running a foreground step, such
+as opening the chat session just after startup or reading a conversation page,
+conversation shutdown waits up to 30 seconds for that step to finish before it
+checks whether the session view can be read and saves unsent text. A closed or
+no-longer-owned session view ends the wait at once. If the step is still
+running after the wait, Exit is refused as before (`ConversationPreparation`,
+`OwnerNotConfirmed`) rather than skipping the unsent-text check.
 
 ## Test and dependency policies
 

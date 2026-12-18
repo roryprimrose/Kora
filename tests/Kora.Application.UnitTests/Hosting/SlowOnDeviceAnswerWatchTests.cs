@@ -41,6 +41,21 @@ public sealed class SlowOnDeviceAnswerWatchTests
     }
 
     [Fact]
+    public void EarlyFireJustBeforeTheThresholdRechecksAfterOneSecond()
+    {
+        var clock = new OrdinaryTurnCheckInsTests.Clock();
+        var presented = 0;
+        using var watch = new SlowOnDeviceAnswerWatch(new(Request, clock), clock, () => presented++);
+        clock.Advance(TimeSpan.FromSeconds(29.5));
+        clock.Timers.Single().Fire();
+        presented.Should().Be(0);
+        clock.Timers.Single().Due.Should().Be(TimeSpan.FromSeconds(1), "re-checks are never scheduled sooner than one second");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        clock.Timers.Single().Fire();
+        presented.Should().Be(1);
+    }
+
+    [Fact]
     public void FinishedTurnIsNeverFlagged()
     {
         var clock = new OrdinaryTurnCheckInsTests.Clock();

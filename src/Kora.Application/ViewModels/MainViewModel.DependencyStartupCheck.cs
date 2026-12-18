@@ -20,7 +20,10 @@ public sealed partial class MainViewModel
         get => isDependencyCheckActive;
         private set
         {
-            if (SetProperty(ref isDependencyCheckActive, value)) { NotifySetupAvailability(); }
+            // Start and finish alternate strictly, so every assignment is a change.
+            isDependencyCheckActive = value;
+            OnPropertyChanged();
+            NotifySetupAvailability();
         }
     }
 

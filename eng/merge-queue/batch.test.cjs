@@ -58,6 +58,10 @@ class BatchFake {
     if (index === 0) this.commits.set(active.members[0].head, { tree: prefix.tree, parents: [BASE] });
     return prefix;
   }
+  async cleanupBatchRefs(active) {
+    assert.equal(this.state.active, null, 'Cleanup requires a saved lane release.');
+    this.calls.push(['cleanup', active.ticket, active.prefixes.length]);
+  }
   async dispatch(active) {
     this.calls.push(['dispatch', clone(active)]);
     this.workflowRuns = [{ id: 9, run_attempt: 1, head_sha: active.base, status: 'completed',
@@ -1296,10 +1300,12 @@ test('final merge confirmation and completion proof survive interrupted checkpoi
           await assert.rejects(until(api, 'batch-completed'), /Interrupted completion checkpoint/);
           assert.equal(count(api, 'merge'), members);
           assert.equal(count(api, 'dispatch'), 1);
+          assert.equal(count(api, 'cleanup'), 0);
           if (!persisted) {
             assert.equal(api.state.active.members.at(-1).merged, undefined);
             assert.deepEqual(api.state.completedTip, previousTip);
             assert.equal(await step(api), 'batch-completed');
+            assert.deepEqual(api.calls.filter(call => call[0] === 'cleanup'), [['cleanup', TICKET, members]]);
           }
           const tip = api.state.completedTip;
           assert.equal(api.state.active, null);
@@ -1323,6 +1329,27 @@ test('final merge confirmation and completion proof survive interrupted checkpoi
       }
     }
   }
+});
+
+test('a construction conflict releases its ticket refs only after the terminal retirement save', async () => {
+  const api = new BatchFake();
+  api.conflict = true;
+  assert.equal(await step(api), 'retiring');
+  assert.equal(count(api, 'cleanup'), 0);
+
+  const save = api.save.bind(api);
+  api.save = async state => {
+    assert.equal(state.active, null);
+    throw new Error('Interrupted retirement checkpoint');
+  };
+  await assert.rejects(step(api), /Interrupted retirement checkpoint/);
+  assert.equal(api.state.active.phase, 'retiring');
+  assert.equal(count(api, 'cleanup'), 0);
+
+  api.save = save;
+  assert.equal(await step(api), 'retired');
+  assert.deepEqual(api.calls.filter(call => call[0] === 'cleanup'), [['cleanup', TICKET, 0]]);
+  assert.equal(api.calls.at(-1)[0], 'wake');
 });
 
 test('affirmative merge response alone, wrong parent/tree and unexpected main never establish completion', async () => {
@@ -1422,9 +1449,11 @@ test('reviewed migration, rollback and partial repair are checkpointed, authoriz
   api.quiet = true;
   api.administratorAllowed = false;
   await assert.rejects(changeBatchState(api, options('repair-batch')), /administrator/);
+  assert.equal(count(api, 'cleanup'), 0);
   api.administratorAllowed = true;
   const repair = options('repair-batch');
   assert.equal(await changeBatchState(api, repair), 'repair-batch');
+  assert.deepEqual(api.calls.filter(call => call[0] === 'cleanup'), [['cleanup', TICKET, 5]]);
   assert.equal(api.state.history[0].batch.members[0].merged, api.base);
   assert.equal(api.state.active, null);
   assert.equal(api.state.completedTip, null);

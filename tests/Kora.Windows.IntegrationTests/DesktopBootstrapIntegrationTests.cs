@@ -143,6 +143,7 @@ public sealed class DesktopBootstrapIntegrationTests
             fixture.Ownership.IsReady.Should().BeTrue();
             fixture.Lifecycle.HasInstallerBinding.Should().BeTrue();
             fixture.Main.IsVoiceEnabled.Should().BeFalse();
+            await fixture.Main.DependencyStartupCheck.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
             fixture.Main.Dependencies.Should().Contain(status => string.Equals(status.Id, "local.inference", StringComparison.Ordinal)
                 && status.Readiness == DependencyReadiness.Blocked);
             fixture.Voice.StartCalls.Should().Be(0);
@@ -163,6 +164,31 @@ public sealed class DesktopBootstrapIntegrationTests
             fixture.Calls.SubscriberCount.Should().Be(0);
             fixture.ForbiddenNetworkCalls.Should().Be(0);
             fixture.PowerShell.ForbiddenCalls.Should().Be(0);
+        });
+
+    [Fact]
+    public Task Window_startup_finishes_before_a_slow_dependency_check_and_applies_it_afterwards() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            await using var fixture = new BootstrapFixture();
+            fixture.Probe.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.BuildProvider();
+            fixture.StartDesktop();
+
+            await fixture.RunWindowStartupAsync();
+
+            fixture.Main.DependencyStartupCheck.IsCompleted.Should().BeFalse("the window must not wait for the probe");
+            fixture.Main.RefreshCommand.CanExecute(null).Should().BeFalse("a second probe would race the startup check");
+            fixture.Main.Dependencies.Should().NotContain(status => status.Readiness == DependencyReadiness.Blocked);
+            fixture.Probe.Gate.SetResult();
+            await fixture.Main.DependencyStartupCheck.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+            fixture.Main.Dependencies.Should().Contain(status => string.Equals(status.Id, "local.inference", StringComparison.Ordinal)
+                && status.Readiness == DependencyReadiness.Blocked);
+            fixture.Main.RefreshCommand.CanExecute(null).Should().BeTrue();
+            fixture.ForbiddenNetworkCalls.Should().Be(0);
+            await fixture.StopDesktopAsync();
         });
 
     [Fact]
@@ -423,6 +449,7 @@ public sealed class DesktopBootstrapIntegrationTests
         internal bool HasInstallerBinding { get; private set; }
         public void BindInstallerShutdown(Func<CancellationToken, Task<bool>>? shutdown) =>
             HasInstallerBinding = shutdown is not null;
+        public void BindExitRefusalReporter(Action<InstanceExitRefusal>? reporter) { }
         public void RequestRestartAfterQuiescence() =>
             throw new InvalidOperationException("Bootstrap must not restart an application.");
     }
@@ -462,11 +489,13 @@ public sealed class DesktopBootstrapIntegrationTests
     private sealed class UnavailableProbe : IDependencyProbe
     {
         internal int Calls { get; private set; }
-        public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken)
+        internal TaskCompletionSource? Gate { get; set; }
+        public async ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken)
         {
             Calls++;
-            return ValueTask.FromResult(new DependencyStatus("local.inference", "Unavailable fixture runtime",
-                DependencyReadiness.Blocked, "Bootstrap has no qualified provider."));
+            if (Gate is { } gate) { await gate.Task.WaitAsync(cancellationToken); }
+            return new DependencyStatus("local.inference", "Unavailable fixture runtime",
+                DependencyReadiness.Blocked, "Bootstrap has no qualified provider.");
         }
     }
 

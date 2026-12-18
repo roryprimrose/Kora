@@ -568,6 +568,7 @@ public sealed partial class App : Avalonia.Application
         desktopLifetime?.Dispose();
         desktopLifetime = null;
         installerShutdownHost?.BindInstallerShutdown(null);
+        installerShutdownHost?.BindExitRefusalReporter(null);
         installerShutdownHost = null;
         presenceRendererTimer.Stop();
         presenceRendererTimer.Tick -= OnPresenceRendererTick;

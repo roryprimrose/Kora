@@ -86,10 +86,21 @@ use the [Kora exit skill](../.github/skills/kora-exit/SKILL.md), not installer
 impersonation, raw unverified pipe writes or tray automation.
 
 The existing per-user pipe authenticates both process tokens/lifetimes and pinned
-application images. Exit additionally requires the same build digest and canonical
-executable path, so another checkout/configuration cannot silently stop the owner.
+application images. Exit additionally requires the same canonical executable and
+deployment folder, configuration, version and build ID, so another
+checkout/configuration cannot silently stop the owner. The owner keeps every file of
+its startup closure open without write/delete sharing, so the same executable still
+runs that exact closure. Exit therefore ignores the whole-folder digest, which also
+counts unreferenced files added later, for example by a build attempted while Kora
+runs ([exit policy](../src/Kora.Windows/Coordination/InstanceExitPolicy.cs)).
+Launch handoff still compares the full digest.
 The message carries no launch, task, ticket or ownership-transfer authority.
 Concurrent handoff, installer stop, restart and exit attempts remain exclusive.
+
+A refused exit returns a typed reason (different deployment, still starting or
+stopping, another lifecycle operation, or a locked/other-desktop session). The
+client prints it and the owner logs it as a warning
+([refusals](../src/Kora.Windows/Coordination/InstanceExitRefusedException.cs)).
 
 An idle/empty state needs no extra generic confirmation; the existing unsent-input,
 editor and submitted-work reviews still apply whenever needed. The host uses normal

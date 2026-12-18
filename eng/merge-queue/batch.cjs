@@ -249,6 +249,7 @@ async function reconcileBatch(api, { now = new Date(), ticket = randomUUID() } =
       enrollment: retry[0].enrollment, reason: active.reason });
     state.active = null;
     await save();
+    await api.cleanupBatchRefs(active);
     await api.wake();
     return 'retired';
   }
@@ -327,6 +328,7 @@ async function reconcileBatch(api, { now = new Date(), ticket = randomUUID() } =
         state.singletonRetries = state.singletonRetries.filter(item => !active.members.some(done =>
           done.number === item.number && done.head === item.head && done.enrollment === item.enrollment));
         await save();
+        await api.cleanupBatchRefs(active);
         await api.wake();
         return 'batch-completed';
       }

@@ -188,6 +188,7 @@ async function changeBatchState(api, { context, inputs, attempt, now = new Date(
   const expected = api.commit;
   invariant(JSON.stringify(await api.load()) === JSON.stringify(next) && api.commit === expected
     && api.commit !== inputs.recovery_checkpoint, 'Batch state readback changed.');
+  if (state.active?.kind === 'batch' && next.active === null) await api.cleanupBatchRefs(state.active);
   if (['resume-batch', 'repair-batch', 'repair-controller', 'repair-completed-tip'].includes(operation)) await api.wake();
   return operation;
 }

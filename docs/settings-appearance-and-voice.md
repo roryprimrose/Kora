@@ -276,8 +276,10 @@ and unacknowledged failures prevent presence auto-hide. Once these finish,
 a fresh inactivity period starts. Listening/capture is not required for the
 timer to run, and hiding presence does not stop listening or work.
 
-The response window uses its own timer. **Always show** disables only response
-auto-hide; it does not pin presence. Question/approval prompts and response
+The response window uses its own timer. **Always show** prevents response
+auto-hide; it does not pin presence. In Debug builds it also shows Chat at
+normal startup unless another startup view is selected or privacy, calls or
+output settings prevent it. You can still hide Chat. Question/approval prompts and response
 action links keep the response visible until resolved or dismissed.
 Changing one timeout does not change the other. Previously saved response
 timeout values are retained when upgrading.

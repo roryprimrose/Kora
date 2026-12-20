@@ -20,7 +20,7 @@ public sealed partial class ModelTurnHost
         var session = await sessionProfiles.ReadProviderProfile(context.Request.SessionId, token).ConfigureAwait(false);
         if (session.Held || !session.Session.IsActive || session.Session.SessionId != context.Request.SessionId || !Live())
         { throw new InvalidOperationException("The Claude history preparation session is unavailable."); }
-        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session.Desired, token).ConfigureAwait(false);
+        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token).ConfigureAwait(false);
         if (resolved.Tuple is not { Service: ProviderService.Claude } profile
             || resolved.Selection is not { } selection || !resolved.Current())
         { throw new InvalidOperationException("The exact Claude history preparation profile is unavailable."); }

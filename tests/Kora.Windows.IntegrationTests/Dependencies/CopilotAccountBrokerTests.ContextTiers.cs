@@ -10,6 +10,38 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 
 public sealed partial class CopilotAccountBrokerTests
 {
+#if DEBUG
+    [Fact]
+    public void Catalogue_comparison_redacts_unrecognized_metadata_without_changing_eligibility()
+    {
+        var model = new Model
+        {
+            Id = "private-identifier", Name = "GPT-6.3 Astra\nprivate",
+            Policy = new() { State = new ModelPolicyState("private-state") },
+            Capabilities = new() { Limits = new() { MaxContextWindowTokens = 8192 } },
+        };
+        var fields = CopilotCatalogueModels.ComparisonFields(model);
+        fields.Id.Should().BeNull();
+        fields.Label.Should().BeNull();
+        fields.Policy.Should().Be("Other");
+        fields.Context.Should().Be(8192);
+        CopilotCatalogueModels.IsEligible(model).Should().BeFalse();
+        model.Policy.State = ModelPolicyState.Enabled;
+        model.Name = "GPT-6.3 Astra";
+        var known = CopilotCatalogueModels.ComparisonFields(model);
+        known.Id.Should().BeNull();
+        known.Label.Should().Be("GPT-6.3 Astra");
+        known.Policy.Should().Be("Enabled");
+        CopilotCatalogueModels.IsEligible(model).Should().BeTrue();
+        model.Policy = new();
+        CopilotCatalogueModels.ComparisonFields(model).Policy.Should().Be("Incomplete");
+        CopilotCatalogueModels.IsEligible(model).Should().BeFalse();
+        model.Policy = null;
+        CopilotCatalogueModels.ComparisonFields(model).Policy.Should().Be("NotSupplied");
+        CopilotCatalogueModels.IsEligible(model).Should().BeTrue();
+    }
+#endif
+
     internal static ModelBilling TieredBilling(long standard = 272_000, long longer = 1_000_000) => new()
     {
         Multiplier = 1,

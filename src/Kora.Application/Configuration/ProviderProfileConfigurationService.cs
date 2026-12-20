@@ -6,6 +6,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Core.Storage;
 using Kora.Core.Tools;
 using Kora.Tools.Providers;
 
@@ -31,7 +32,7 @@ public sealed class ProviderProfileConfigurationService(
     private long revision;
     private bool held = true;
     private bool applying;
-    private string? recovery = "I check your AI services when you open Providers or a session's model picker, because checking reads Ollama on this PC and your signed-in AI accounts. To check them again, "
+    private string? recovery = "I check your AI services when you open Models or a session's model picker, because checking reads Ollama on this PC and your signed-in AI accounts. To check them again, "
         + Presentation.SettingsText.RefreshFromActionsMenu + ".";
     private ProviderSettingsSuggestion? suggestion;
     private ProviderProfilePreferences? displayPreferences;
@@ -199,17 +200,17 @@ public sealed class ProviderProfileConfigurationService(
                 && (desired.Service != ProviderService.Local || current.Installation == LocalProviderInstallation.Installed)
                 && ProviderProfileRules.Resolve(tuple, current.For(desired.Service), time.GetUtcNow()) is not null ? tuple : null;
             var status = held ? "AI service settings or their saved outcome could not be confirmed. Check your saved selections and refresh this setting; no replacement was selected."
-                : desired!.Service == ProviderService.Unset ? "No default AI service is selected. Choose one in Settings, Providers."
+                : desired!.Service == ProviderService.Unset ? "No default AI service is selected. Choose one in Settings, Models."
                 : effective is not null ? "The selected account, model and options match the current model list. This does not by itself make the runtime ready or approve sending data."
                 : current!.For(desired.Service).Status == ProviderCatalogueStatus.AuthenticationRequired
-                    ? "Sign in to the selected service under Accounts in Settings, Providers. Sign-in does not approve a request or bypass its other checks."
-                    : "Your selected service and model choices are kept, but a complete current model list for that account is unavailable. Use Refresh from Default service and model's actions menu in Settings, Providers.";
+                    ? "Sign in to the selected service under Settings, Models. Sign-in does not approve a request or bypass its other checks."
+                    : "Your provider and model choices are kept, but Kora doesn't have the current model list for that account. In Settings > Models, choose Refresh selected service from the For new chats actions menu.";
             return new(revision, saved, desired, effective, status, recovery,
                 current?.Installation ?? LocalProviderInstallation.Unknown, !held);
         }
     }
 
-    private static bool Same(ProviderProfilePreferences? left, ProviderProfilePreferences? right) => string.Equals(left?.Serialize(), right?.Serialize(), StringComparison.Ordinal);
+    internal static bool Same(ProviderProfilePreferences? left, ProviderProfilePreferences? right) => string.Equals(left?.Serialize(), right?.Serialize(), StringComparison.Ordinal);
     private ProviderProfilePreferences? Read(bool readBack = false) => readBack ? preferences.ReadBack() : preferences.Load();
     private static ProviderService Initial(LocalProviderInstallation installation) =>
         ProviderProfileRules.InitialService(installation);
@@ -218,6 +219,8 @@ public sealed class ProviderProfileConfigurationService(
     public async Task<ProviderSelectionSnapshot> RefreshAsync(RequestOrigin requestOrigin, Func<bool> eligible, CancellationToken token,
         ProviderService? refreshService = null)
     {
+        if (refreshService is { } target && !ProviderProfileRules.ServiceChoices.Contains(target))
+        { throw new InvalidOperationException("This service is no longer supported. Choose an available model in Settings > Models."); }
         Enter();
         var expected = 0L;
         try
@@ -235,7 +238,7 @@ public sealed class ProviderProfileConfigurationService(
                     session = authority;
                     origin = request.Origin;
                     remainsAdmitted = eligible;
-                    choices = Array.AsReadOnly(Enum.GetValues<ProviderService>().Select(service =>
+                    choices = Array.AsReadOnly(ProviderProfileRules.ServiceChoices.Select(service =>
                         new ProviderProfileChoice(desired.Select(service), revision, owner, authority, request.Origin, eligible)).ToArray());
                     issued.Clear();
                     issued.UnionWith(choices);
@@ -581,14 +584,12 @@ public sealed class ProviderProfileConfigurationService(
                     || choice.Tuple is { } tuple && ProviderProfileRules.Resolve(tuple, completed.For(tuple.Service), time.GetUtcNow()) is null
                     || !MigrationCurrent(choice, completed))
                 { throw new InvalidOperationException("Provider profile/account/catalogue changed before confirmation."); }
-                preferences.ConfirmWrite();
-                try
+                preferences.ConfirmWrite(() =>
                 {
                     if (!Same(Read(), choice.Value) || expected != revision || !eligible() || token.IsCancellationRequested
                         || !MigrationCurrent(choice, CatalogueRefresh?.Get().Observation ?? completed))
                     { throw new InvalidDataException("Provider profile confirmation is no longer exact/current."); }
-                }
-                catch { preferences.BeginWrite(); throw; }
+                });
                 observation = completed;
                 displayPreferences = choice.Value;
                 displayHeld = false;
@@ -603,18 +604,24 @@ public sealed class ProviderProfileConfigurationService(
     }
 
     // The turn consumer observes again; settings snapshots are never dispatch or account authority.
+    internal Task<(ProviderProfileTuple? Tuple, ModelProviderSelection? Selection, Func<bool> Current, ProviderModelBinding? Binding)> ResolveTurnAsync(
+        Func<bool> eligible, SessionProviderProfile profile, CancellationToken token,
+        ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null) =>
+        ResolveTurnAsync(eligible, profile.Desired, token, reviewedService, localRequest, profile.Baseline);
+
     internal async Task<(ProviderProfileTuple? Tuple, ModelProviderSelection? Selection, Func<bool> Current, ProviderModelBinding? Binding)> ResolveTurnAsync(
         Func<bool> eligible, SessionProviderOverrides overrides, CancellationToken token,
-        ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null)
+        ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null, SessionProviderBaseline? baseline = null)
     {
         if (!eligible()) { throw new InvalidOperationException("Provider profile host admission is closed."); }
         var current = await catalogue.ObserveAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         lock (gate)
         {
-            if (applying || !eligible() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider profile admission changed during observation."); }
-            var value = Read();
-            var resolved = value ?? new ProviderProfilePreferences(Initial(current.Installation), []);
+            if (baseline is null && applying || !eligible() || token.IsCancellationRequested)
+            { throw new InvalidOperationException("Provider profile admission changed during observation."); }
+            var value = baseline is null ? Read() : null;
+            var resolved = baseline?.Read() ?? value ?? new ProviderProfilePreferences(Initial(current.Installation), []);
             if (localRequest is not null && localRequest.Service is not (ProviderService.Local or ProviderService.Copilot or ProviderService.Claude))
             { throw new InvalidOperationException("Request-only selection requires an existing Local, Copilot or Claude route."); }
             var service = localRequest?.Service ?? reviewedService ?? overrides.EffectiveService(resolved);
@@ -624,7 +631,7 @@ public sealed class ProviderProfileConfigurationService(
                 || service == ProviderService.Local && current.Installation != LocalProviderInstallation.Installed
                 ? null : ProviderProfileRules.Resolve(tuple, current.For(service), time.GetUtcNow());
             var expected = revision;
-            bool Current() => !applying && revision == expected && eligible() && Same(Read(), value)
+            bool Current() => eligible() && (baseline is not null || !applying && revision == expected && Same(Read(), value))
                 && model is not null && current.For(service).IsCurrent(time.GetUtcNow());
             // Turns carry the exact snapshot they were admitted against, never a saved model binding.
             return (model is null ? null : ProviderProfileRules.Capture(tuple, current.For(service), time.GetUtcNow()), model?.Selection, Current, model?.Binding);

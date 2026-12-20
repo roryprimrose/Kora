@@ -51,8 +51,7 @@ public sealed partial class SessionProviderProfileConfigurationService(
         var saved = await store.ReadProviderProfile(session, token).ConfigureAwait(false);
         if (saved.Session.SessionId != session) { throw new InvalidDataException("Provider policy observation belongs to another exact session."); }
         var current = await catalogue.ObserveAsync(token).ConfigureAwait(false);
-        var app = preferences.Load() ?? new ProviderProfilePreferences(
-            current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
+        var app = saved.Baseline?.Read() ?? ReadLegacyDefaults(current);
         if (!admitted() || token.IsCancellationRequested) { throw new InvalidOperationException("Provider inspection lost private session/input admission."); }
         var now = time.GetUtcNow();
         var mode = modes?.Observe(session, saved.HostedProcessing) ?? ModelProviderMode.HostedPreferred;
@@ -127,8 +126,9 @@ public sealed partial class SessionProviderProfileConfigurationService(
         {
             from = await Inspect(source, origin, admission, token).ConfigureAwait(false);
             to = await Inspect(destination, origin, admission, token).ConfigureAwait(false);
-            if (from.Saved.Held || from.Origin != to.Origin || from.AppRevision != to.AppRevision
-                || !string.Equals(from.App.Serialize(), to.App.Serialize(), StringComparison.Ordinal)
+            if (from.Saved.Held || from.Saved.Desired.Service == ProviderService.Codex
+                || from.Origin != to.Origin
+                || (from.Saved.Baseline is null || to.Saved.Baseline is null) && from.AppRevision != to.AppRevision
                 || !SameObservation(from.Observation, to.Observation)
                 || from.Saved.Desired.Binding is not null && ResolveEffective(from.Saved.Desired, to.App, to.Observation) is null)
             { throw new InvalidOperationException("Source binding, app, account or catalogue is unavailable or changed. Nothing was rebound or substituted."); }
@@ -142,11 +142,19 @@ public sealed partial class SessionProviderProfileConfigurationService(
         }
     }
 
-    public SessionProviderProposal SelectService(SessionProviderDraft draft, ProviderService service) =>
-        Issue(draft, new(service, draft.Saved.Desired.Model, draft.Saved.Desired.Reasoning, draft.Saved.Desired.Context, draft.Saved.Desired.Binding), SessionProviderField.Service);
+    public SessionProviderProposal SelectService(SessionProviderDraft draft, ProviderService service)
+    {
+        if (!ProviderProfileRules.ServiceChoices.Contains(service))
+        { throw new InvalidOperationException("Choose a supported service for this session."); }
+        return Issue(draft, new(service, draft.Saved.Desired.Model, draft.Saved.Desired.Reasoning, draft.Saved.Desired.Context, draft.Saved.Desired.Binding), SessionProviderField.Service);
+    }
 
     public SessionProviderProposal Reset(SessionProviderDraft draft, SessionProviderField? field = null) =>
-        Issue(draft, field is { } selected ? draft.Saved.Desired.Reset(selected) : SessionProviderOverrides.Inherit, field);
+        field is { } selected ? Issue(draft, draft.Saved.Desired.Reset(selected), field)
+            : Issue(draft, SessionProviderOverrides.Inherit, null, resetBaseline: SessionProviderBaseline.Capture(preferences.Load()));
+
+    private ProviderProfilePreferences ReadLegacyDefaults(ProviderCatalogueObservation current) =>
+        preferences.Load() ?? new(ProviderProfileRules.InitialService(current.Installation), []);
 
     public SessionProviderProposal SelectField(SessionProviderDraft draft, SessionProviderField field, ProviderChoiceId id)
     {
@@ -193,7 +201,7 @@ public sealed partial class SessionProviderProfileConfigurationService(
 
     private SessionProviderProposal Issue(SessionProviderDraft draft, SessionProviderOverrides desired, SessionProviderField? field,
         SessionProviderDraft? source = null, SessionHostedProcessingAuthorization? hostedProcessing = null,
-        ProviderProfileChangeKind kind = ProviderProfileChangeKind.UserSelection)
+        ProviderProfileChangeKind kind = ProviderProfileChangeKind.UserSelection, SessionProviderBaseline? resetBaseline = null)
     {
         lock (gate)
         {
@@ -209,8 +217,9 @@ public sealed partial class SessionProviderProfileConfigurationService(
                 source?.Observation.Catalogues.Min(item => item.ValidUntil) ?? DateTimeOffset.MaxValue,
             }.Min();
             if (expiresAt <= now) { throw new InvalidOperationException("The provider observation expired. Refresh before reviewing changes."); }
-            var proposal = new SessionProviderProposal(draft, desired, field, ResolveEffective(desired, draft.App, draft.Observation),
-                expiresAt, source, hostedProcessing, kind);
+            var app = resetBaseline?.Read() ?? draft.App;
+            var proposal = new SessionProviderProposal(draft, desired, field, ResolveEffective(desired, app, draft.Observation),
+                expiresAt, source, hostedProcessing, kind, resetBaseline);
             proposals.Add(proposal);
             return proposal;
         }
@@ -245,8 +254,6 @@ public sealed partial class SessionProviderProfileConfigurationService(
                 try
                 {
                     var current = await catalogue.ObserveAsync(token).ConfigureAwait(false);
-                    var app = preferences.Load() ?? new ProviderProfilePreferences(
-                        current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, []);
                     var destination = await store.ReadProviderProfile(request.SessionId, token).ConfigureAwait(false);
                     if (!SameProfile(proposal.Draft.Saved, destination))
                     { throw new InvalidOperationException("The exact destination policy or lifecycle changed; review again."); }
@@ -256,6 +263,12 @@ public sealed partial class SessionProviderProfileConfigurationService(
                         if (!SameProfile(source.Saved, latest))
                         { throw new InvalidOperationException("The exact source policy or lifecycle changed; nothing was copied."); }
                     }
+                    var app = proposal.ResetBaseline?.Read() ?? destination.Baseline?.Read() ?? ReadLegacyDefaults(current);
+                    bool DefaultsCurrent() => proposal.ResetBaseline is { } reset
+                        ? SessionProviderBaseline.Capture(preferences.Load()) == reset
+                        : destination.Baseline is not null && (proposal.Source is null || proposal.Source.Saved.Baseline is not null)
+                            || appConfiguration.Get().Revision == proposal.Draft.AppRevision
+                                && string.Equals(ReadLegacyDefaults(current).Serialize(), proposal.Draft.App.Serialize(), StringComparison.Ordinal);
                     bool CatalogueCurrent()
                     {
                         var latest = CatalogueRefresh?.Get().Observation ?? current;
@@ -265,10 +278,7 @@ public sealed partial class SessionProviderProfileConfigurationService(
                                 && (tuple.Service != ProviderService.Local || latest.Installation == LocalProviderInstallation.Installed);
                     }
                     bool Live() => admitted() && eligible()
-                        && string.Equals(app.Serialize(), proposal.Draft.App.Serialize(), StringComparison.Ordinal)
-                        && string.Equals((preferences.Load() ?? new ProviderProfilePreferences(
-                            current.Installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset, [])).Serialize(),
-                            app.Serialize(), StringComparison.Ordinal)
+                        && DefaultsCurrent()
                         && CatalogueCurrent()
                         && (proposal.Kind == ProviderProfileChangeKind.UserSelection
                             || PlanLegacyThinking(proposal.Draft, CatalogueRefresh?.Get().Observation ?? current) is { } upgraded
@@ -277,11 +287,10 @@ public sealed partial class SessionProviderProfileConfigurationService(
                             current.For(proposal.Desired.Binding.Service), time.GetUtcNow()) is not null)
                         // Preference/admission callbacks may synchronously retire the review.
                         && ProposalLive(proposal) && IsApplying(proposal) && !token.IsCancellationRequested
-                        && (!proposal.AuthorizesHostedProcessing || modes?.CanAuthorizeHostedProcessing(request.SessionId) == true)
-                        && appConfiguration.Get().Revision == proposal.Draft.AppRevision;
+                        && (!proposal.AuthorizesHostedProcessing || modes?.CanAuthorizeHostedProcessing(request.SessionId) == true);
                     if (!Live()) { throw new InvalidOperationException("App, account, catalogue, installation or original session review changed; no choice was substituted."); }
                     var result = await store.CommitProviderProfile(request, proposal.Draft.Saved,
-                        new SessionProviderProfileUpdate(proposal.Desired, proposal.HostedProcessing), Live,
+                        new SessionProviderProfileUpdate(proposal.Desired, proposal.HostedProcessing, proposal.ResetBaseline), Live,
                         proposal.Source?.Saved, proposal.Kind, token).ConfigureAwait(false);
                     activity.Complete(HostOperationOutcome.Completed);
                     return result;
@@ -329,6 +338,7 @@ public sealed partial class SessionProviderProfileConfigurationService(
     private static bool SameProfile(SessionProviderProfile expected, SessionProviderProfile current) =>
         !expected.Held && !current.Held && expected.Session == current.Session && expected.Revision == current.Revision
         && expected.HostedProcessing == current.HostedProcessing
+        && expected.Baseline == current.Baseline
         && string.Equals(expected.Desired.Serialize(), current.Desired.Serialize(), StringComparison.Ordinal);
 
     private static bool SameObservation(ProviderCatalogueObservation before, ProviderCatalogueObservation after) =>

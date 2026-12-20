@@ -154,6 +154,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     public int MatchCount { get; private set; }
     internal TextBox SearchField => search;
     internal TreeView SectionTree => navigation;
+    internal bool ShowingOverview { get; private set; }
+    internal string SelectedGroup => SelectedScope.Group;
     internal IReadOnlyCollection<string> SettingIds => settingsById.Keys;
     internal string? ExactSettingId
     {
@@ -272,7 +274,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         Initialize();
         var entry = FindSetting(id) ?? throw new InvalidOperationException("Settings does not define the setting: " + id);
         Filter = string.Empty;
-        SelectedItem = entry.Page;
+        if (!SettingsSearch.GetShowInGroup(entry.Control)) { ShowFilter(entry.Id); }
+        else if (!SettingsSearch.GetShowInOverview(entry.Control)) { ShowGroup(entry.Page, entry.Group); }
+        else { SelectedItem = entry.Page; }
         // The page becomes visible in this pass; its card position is only known after layout.
         Dispatcher.UIThread.Post(() =>
         {
@@ -337,8 +341,30 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     }
     private void OnEntryChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property == SettingsSearch.ValueProperty) { ApplyFilter(); }
+        if (args.Property == SettingsSearch.NeedsAttentionProperty) { UpdateSectionWarnings(); }
+        if (args.Property == SettingsSearch.ValueProperty || args.Property == SettingsSearch.ShowInOverviewProperty
+            || args.Property == SettingsSearch.ShowInGroupProperty) { ApplyFilter(); }
     }
+
+    private void UpdateSectionWarnings()
+    {
+        // A collapsed or unselected section can still contain a match. Don't navigate or re-run the search.
+        var affected = new HashSet<Scope>();
+        foreach (var entry in entries)
+        {
+            if (!entry.MatchesFilter || !SettingsSearch.GetNeedsAttention(entry.Control)) { continue; }
+            affected.Add(new(entry.Page, entry.Group));
+            affected.Add(new(entry.Page, string.Empty));
+        }
+        foreach (var (node, scope) in scopes)
+        {
+            var warning = scope.Page is null ? affected.Count > 0 : affected.Contains(scope);
+            if (node.Classes.Contains("needs-attention") == warning) { continue; }
+            node.Classes.Set("needs-attention", warning);
+            AutomationProperties.SetName(node, warning ? $"{node.Header}, needs attention" : (string)node.Header!);
+        }
+    }
+
     private void OnLabelChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
         if (args.Property == TextBlock.TextProperty) { ApplyFilter(); }
@@ -359,10 +385,18 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         {
             var query = Filter.Trim();
             var exact = FindSetting(query);
+            // Model settings moved in the tree, not in the public command and deep-link contract.
+            var providerPath = query.Equals("settings.providers", StringComparison.OrdinalIgnoreCase)
+                || query.Equals("Providers", StringComparison.OrdinalIgnoreCase);
+            var modelPath = query.Equals("settings.models.default-model", StringComparison.OrdinalIgnoreCase)
+                || query.Equals("Default model", StringComparison.OrdinalIgnoreCase)
+                || query.Equals("Default service and model", StringComparison.OrdinalIgnoreCase)
+                || query.Equals("For new chats", StringComparison.OrdinalIgnoreCase);
+            var path = providerPath ? "settings.models" : modelPath ? "settings.models.for-new-chats" : query;
             var namespaceNode = scopes.FirstOrDefault(pair =>
-                query.Length > 0 && (string.Equals(pair.Value.Namespace, query, StringComparison.OrdinalIgnoreCase)
+                path.Length > 0 && (string.Equals(pair.Value.Namespace, path, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Page is not null && pair.Value.Group.Length == 0
-                    && string.Equals(pair.Value.Namespace["settings.".Length..], query, StringComparison.OrdinalIgnoreCase))).Key;
+                    && string.Equals(pair.Value.Namespace["settings.".Length..], path, StringComparison.OrdinalIgnoreCase))).Key;
             var isIdPath = query.Contains('.', StringComparison.Ordinal)
                 && query.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-');
             if (exact is null && namespaceNode is null && !isIdPath && query.Length > 0)
@@ -381,6 +415,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             else if (exact is not null && SelectedScope.Page is not null)
             { navigation.SelectedItem = scopes.Single(pair => pair.Value.Page is null).Key; }
             var scope = SelectedScope;
+            ShowingOverview = scope.Group.Length == 0 && (query.Length == 0 || namespaceNode is not null);
             // Searching or choosing a section is explicit navigation: its destination must be shown immediately.
             if (query.Length > 0 || scope.Page is not null) { revealedPages = Items.Count; }
             var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -391,20 +426,24 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
                 var matches = namespaceNode is not null
-                    ? string.Equals(entry.Id, scopes[namespaceNode].Namespace, StringComparison.OrdinalIgnoreCase)
-                        || entry.Id.StartsWith(scopes[namespaceNode].Namespace + ".", StringComparison.OrdinalIgnoreCase)
+                    ? scope.Page is null || ReferenceEquals(scope.Page, entry.Page)
+                        && (scope.Group.Length == 0 || string.Equals(scope.Group, entry.Group, StringComparison.Ordinal))
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+                entry.MatchesFilter = matches;
                 if (matches)
                 {
                     matchingScopes.Add(new(entry.Page, string.Empty));
                     matchingScopes.Add(new(entry.Page, entry.Group));
                 }
-                entry.Control.IsVisible = matches && (scope.Page is null || ReferenceEquals(scope.Page, entry.Page))
+                entry.Control.IsVisible = matches && (!ShowingOverview || SettingsSearch.GetShowInOverview(entry.Control))
+                    && (query.Length != 0 && namespaceNode is null || SettingsSearch.GetShowInGroup(entry.Control))
+                    && (scope.Page is null || ReferenceEquals(scope.Page, entry.Page))
                     && (scope.Group.Length == 0 || string.Equals(scope.Group, entry.Group, StringComparison.Ordinal));
             }
             foreach (var (node, category) in scopes)
             { node.IsVisible = category.Page is null || matchingScopes.Contains(category); }
+            UpdateSectionWarnings();
             for (var index = 0; index < Items.Count; index++)
             {
                 var page = Items[index];
@@ -462,5 +501,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         private static string Segment(string title) =>
             string.Join("-", title.ToLowerInvariant().Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries));
     }
-    private sealed record Entry(Control Control, SettingsPage Page, string Group, string Id, TextBlock[] Text);
+    private sealed record Entry(Control Control, SettingsPage Page, string Group, string Id, TextBlock[] Text)
+    {
+        public bool MatchesFilter { get; set; }
+    }
 }

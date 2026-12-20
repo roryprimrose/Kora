@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Error(logger, exception, "Preparing device-local provider mode choices");
             if (!disposed && presentationCurrent())
-            { ReportHostInteractionFailure("AI service mode couldn't be read.", "Use Refresh beside the Providers heading to check the saved mode. Your saved choice is unchanged."); }
+            { ReportHostInteractionFailure("AI service mode couldn't be read.", "Use Refresh beside AI service mode for new sessions to check the saved mode. Your saved choice is unchanged."); }
         }
         finally
         {

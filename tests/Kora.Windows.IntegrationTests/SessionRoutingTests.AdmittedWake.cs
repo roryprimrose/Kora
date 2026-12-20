@@ -142,7 +142,7 @@ public sealed partial class SessionRoutingTests
                 pcm = Task.Run(() => { pcmContext.Value = true; session.Wake(); }, TestContext.Current.CancellationToken);
                 await observationEntered.Task.WaitAsync(TestContext.Current.CancellationToken);
                 releaseStatus.Set();
-                (await statusRead.WaitAsync(TestContext.Current.CancellationToken)).Should().Contain("Using Local name wake and Windows activated commands");
+                (await statusRead.WaitAsync(TestContext.Current.CancellationToken)).Should().Contain("Using " + SpeechInputProfileCatalogue.NativeWakeProfile.Name);
                 // Status holds the actual configuration lock and probes the voice runtime while PCM is observing.
                 if (retireDuringObservation)
                 {
@@ -509,6 +509,8 @@ public sealed partial class SessionRoutingTests
             main.BindVoiceOwnershipGate(static () => true);
             await main.SetVoiceConsentAsync(true);
             main.IsVoiceEnabled.Should().BeTrue();
+            main.IsWakeWordOn.Should().BeTrue(main.WakeWordStatus);
+            Voice.State.Should().Be(HandsFreeVoiceState.WakeListening, main.ListeningStatus);
         }
 
         public async ValueTask DisposeAsync()
@@ -529,7 +531,7 @@ public sealed partial class SessionRoutingTests
     {
         // Automatic name listening is opt-in, so wake regressions start from the saved Listen-for-name choice.
         public SpeechInputSelection? Load() => SpeechInputProfileCatalogue.NativeWakeSelection;
-        public SpeechInputSelection? ReadBack() => SpeechInputProfileCatalogue.NativeWakeSelection;
+        public SpeechInputSelection? ReadBack() => Load();
         public void BeginWrite() =>
             throw new InvalidOperationException("Wake regressions do not begin preference writes.");
         public void Save(SpeechInputSelection selection) =>
@@ -558,7 +560,8 @@ public sealed partial class SessionRoutingTests
             openings.Writer.TryWrite(session).Should().BeTrue();
             return Task.FromResult<IHandsFreeAudioSession>(session);
         }
-        internal async Task<NativeWakeSession> NextAsync() => await openings.Reader.ReadAsync(TestContext.Current.CancellationToken);
+        internal async Task<NativeWakeSession> NextAsync() =>
+            await openings.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         internal void ReleaseAll()
         {
             foreach (var session in sessions)

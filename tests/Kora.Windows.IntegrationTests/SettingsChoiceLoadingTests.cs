@@ -1,7 +1,9 @@
 using System.Reflection;
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.Headless;
@@ -20,7 +22,9 @@ using Kora.Core.Providers;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Application.Hosting;
+using Kora.Application.Infrastructure;
 using Kora.Controls;
+using Kora.Windows.IntegrationTests.Dependencies;
 using Kora.Windows.Storage;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -30,6 +34,444 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SettingsChoiceLoadingTests
 {
+    private static readonly string[] NewChatQueries =
+        ["Default model", "settings.models.default-model", "settings.models.for-new-chats", "For new chats"];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpenReadinessFromUnavailableModelsShowsTheReadinessPageInTheSameWorkbench(bool ollamaWithoutDefault)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await using var admission = new AudioControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var preferences = new BrowserPreferences(ollamaWithoutDefault ? ProviderService.Unset : ProviderService.Copilot);
+            var source = new BrowserCatalogue(f.Time) { CopilotUnavailable = true };
+            await using var cache = new ProviderCatalogueRefreshService(source, f.Time, NullLogger<ProviderCatalogueRefreshService>.Instance);
+            cache.BindAdmission(static () => new(true, new(true, true)), static _ => true);
+            var configuration = new ProviderProfileConfigurationService(preferences, cache, admission, f.Audit, f.Time);
+            await f.InitializeAsync(null, modelProbe: new LocalReadyProbe(), providerProfileConfiguration: configuration);
+            f.Main.HostedModelsEnabled = true;
+            await f.Main.PreferenceUpdate;
+            f.Main.BindProviderCatalogueLifecycle(cache);
+            await cache.StartAsync(f.Token);
+            (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+            var calls = source.Calls;
+            var window = new ResponseWindow(f.Main);
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            controller.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            try
+            {
+                f.Main.ShowSettings();
+                HeadlessSession.SetActivation(window, true);
+                var view = controller.CurrentView!;
+                var browser = view.FindControl<SettingsBrowser>("SettingsTabs")!;
+                if (ollamaWithoutDefault) { browser.ShowGroup(view.FindControl<SettingsPage>("ProvidersTab")!, "Ollama"); }
+                else { browser.SelectedItem = view.FindControl<SettingsPage>("ProvidersTab"); }
+                await view.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var link = view.GetVisualDescendants().OfType<HyperlinkButton>().Single(button =>
+                    button.IsEffectivelyVisible && AutomationProperties.GetName(button) is "Open readiness settings");
+                var feedback = link.FindAncestorOfType<FeedbackActionsView>()!;
+                link.BringIntoView();
+                window.UpdateLayout();
+                using (window.CaptureRenderedFrame()) { }
+                link.IsEffectivelyEnabled.Should().BeTrue();
+                var click = link.TranslatePoint(new Point(link.Bounds.Width / 2, link.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(click, MouseButton.Left);
+                window.MouseUp(click, MouseButton.Left);
+                await feedback.WhenIdleAsync();
+                Dispatcher.UIThread.RunJobs();
+                await WaitForReadinessAsync(f);
+                window.UpdateLayout();
+                using (window.CaptureRenderedFrame()) { }
+                browser.SelectedItem?.Name.Should().Be("ReadinessTab");
+                ReferenceEquals(window.PresentedHostedView, view).Should().BeTrue();
+                view.IsNativePresented.Should().BeTrue();
+                browser.IsSettingVisible("settings.providers.profile").Should().BeFalse();
+                var heading = view.FindControl<SettingsPage>("ReadinessTab")!.GetVisualDescendants()
+                    .OfType<TextBlock>().Single(text => text.Text is "Synthetic Ollama");
+                heading.IsEffectivelyVisible.Should().BeTrue();
+                var point = heading.TranslatePoint(new Point(4, 4), window)!.Value;
+                ReferenceEquals(window.InputHitTest(point), heading).Should().BeTrue();
+                source.Calls.Should().Be(calls);
+                preferences.Writes.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private sealed class LocalReadyProbe : ISetupDependencyProbe
+    {
+        public string TaskId => "local.inference";
+        public string TaskName => "Synthetic Ollama";
+        public ValueTask<DependencyStatus> ProbeAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new DependencyStatus(TaskId, TaskName, DependencyReadiness.Ready, "Local model installed."));
+    }
+
+    [Fact]
+    public async Task ReadinessKeepsStatusAlignedWithAndWithoutActionsAndWrappedPaths()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await f.InitializeAsync(null, modelProbe: new LocalReadyProbe());
+            var owner = new Window { Width = 1040, Height = 900 };
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            controller.BindWorkbench(() => owner, view => { owner.Content = view; owner.Show(); });
+            try
+            {
+                f.Main.ShowSettings();
+                var view = controller.CurrentView!;
+                view.ShowReadiness();
+                await WaitForReadinessAsync(f);
+                f.Main.Dependencies.Add(new("fixture.setup.denied", "Synthetic PowerShell", DependencyReadiness.Ready, "Installed."));
+                f.Main.Dependencies.Add(new("synthetic", "Other dependency", DependencyReadiness.NeedsConfiguration, "Check setup."));
+                var path = "C:\\" + new string('a', 200) + "\\copilot.exe";
+                f.Main.ApplyCopilotCliStatus(new("copilot.cli", "Synthetic CLI", DependencyReadiness.Ready, path));
+                int[] widths = [1040, 560];
+                foreach (var width in widths)
+                {
+                    owner.Width = width;
+                    Dispatcher.UIThread.RunJobs();
+                    owner.UpdateLayout();
+                    using (owner.CaptureRenderedFrame()) { }
+                    var text = view.FindControl<SettingsPage>("ReadinessTab")!.GetVisualDescendants()
+                        .OfType<TextBlock>().Where(block => block.IsEffectivelyVisible).ToArray();
+                    var labels = text.Where(block => block.Text is "Ready" or "Needs configuration").ToArray();
+                    labels.Should().HaveCount(4);
+                    var left = labels.Select(label => label.TranslatePoint(default, owner)!.Value.X).ToArray();
+                    (left.Max() - left.Min()).Should().BeLessThanOrEqualTo(1);
+                    var detail = text.Single(block => string.Equals(block.Text, path, StringComparison.Ordinal));
+                    detail.TextLayout.TextLines.Count.Should().BeGreaterThan(1);
+                    detail.TranslatePoint(new Point(detail.Bounds.Width, 0), owner)!.Value.X.Should().BeLessThan(left.Min());
+                    view.FindControl<SettingActionsButton>("PowerShellActions")!.IsEffectivelyVisible.Should().BeTrue();
+                    view.FindControl<SettingActionsButton>("CopilotCliActions")!.IsEffectivelyVisible.Should().BeFalse();
+                }
+            }
+            finally { owner.Close(); }
+        });
+    }
+
+    private static async Task WaitForReadinessAsync(NativeUxFixtureSession fixture)
+    {
+        var command = fixture.Main.RefreshCommand;
+        if (command.CanExecute(null)) { return; }
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, EventArgs args)
+        {
+            if (command.CanExecute(null)) { ready.TrySetResult(); }
+        }
+        command.CanExecuteChanged += OnChanged;
+        try { await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), fixture.Token); }
+        finally { command.CanExecuteChanged -= OnChanged; }
+    }
+
+    [Fact]
+    public async Task EmptyModelsOverviewKeepsSetupDiscoverableWithoutBlankModelLists()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                browser.ShowFilter("Models");
+                var page = browser.SelectedItem!;
+                page.Header.Should().Be("Models");
+                browser.Items.Should().NotContain(item => item.Header == "Providers");
+                browser.IsSettingVisible("settings.providers.profile").Should().BeTrue();
+                browser.IsSettingVisible("settings.models.hosted-enabled").Should().BeTrue();
+                browser.IsSettingVisible("settings.models.claude.account").Should().BeFalse();
+                browser.IsSettingVisible("settings.models.github-copilot.account").Should().BeFalse();
+                browser.IsSettingVisible("settings.models.local-enabled").Should().BeFalse();
+                window.FindControl<Expander>("DefaultModelChooser")!.IsVisible.Should().BeFalse();
+                foreach (var alias in NewChatQueries)
+                {
+                    browser.ShowFilter(alias);
+                    browser.IsSettingVisible("settings.providers.profile").Should().BeTrue(alias);
+                    browser.IsSettingVisible("settings.models.github-copilot.account").Should().BeFalse(alias);
+                }
+                foreach (var (title, id) in new[]
+                {
+                    ("GitHub Copilot", "settings.models.github-copilot.account"),
+                    ("Claude", "settings.models.claude.account"),
+                    ("Ollama", "settings.models.local-enabled"),
+                })
+                {
+                    browser.ShowGroup(page, title);
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    browser.IsSettingVisible(id).Should().BeTrue(title);
+                    browser.IsSettingVisible("settings.providers.profile").Should().BeFalse();
+                    browser.IsSettingVisible("settings.models.claude-reply-size").Should().BeFalse();
+                    window.GetVisualDescendants().OfType<ModelPickerList>().Should().NotContain(list => list.IsEffectivelyVisible);
+                }
+                browser.ShowFilter("settings.models.codex");
+                browser.MatchCount.Should().Be(0);
+                browser.ShowFilter("settings.models.codex.availability");
+                browser.MatchCount.Should().Be(0);
+                browser.ShowFilter("Codex");
+                browser.MatchCount.Should().Be(0);
+                browser.ShowFilter("settings.models.github-copilot");
+                window.FindControl<StackPanel>("CopilotDetails")!.IsEffectivelyVisible.Should().BeTrue();
+                browser.ShowFilter("settings.providers");
+                browser.SelectedItem.Should().BeSameAs(page);
+                browser.IsSettingVisible("settings.providers.default-mode").Should().BeTrue();
+                browser.ShowFilter("settings.models.claude-reply-size");
+                browser.MatchCount.Should().Be(1);
+                browser.IsSettingVisible("settings.models.claude-reply-size").Should().BeTrue();
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Settings_warnings_follow_matching_sections_without_changing_selection_or_search()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, syntheticVoice: true);
+            await f.InitializeAsync();
+            f.Main.BindVoiceOwnershipGate(static () => true);
+            await f.Main.SetVoiceConsentAsync(true);
+            f.Main.HostedModelsEnabled = true;
+            await f.Main.PreferenceUpdate;
+            var window = new ResponseWindow(f.Main);
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            controller.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            try
+            {
+                f.Main.ShowSettings();
+                HeadlessSession.SetActivation(window, true);
+                var browser = controller.CurrentView!.FindControl<SettingsBrowser>("SettingsTabs")!;
+                var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
+                var speech = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Speech & audio");
+                var models = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Models");
+                var rail = window.FindControl<Button>("SettingsActivity")!;
+                var badge = window.FindControl<Avalonia.Controls.Shapes.Ellipse>("SettingsWarningBadge")!;
+                CheckWarnings();
+                badge.IsVisible.Should().BeFalse();
+                f.Main.PublishCopilotAccount(true, "Saved.", renewalRefused: true);
+                CheckWarnings("All settings", "Models");
+                badge.IsEffectivelyVisible.Should().BeTrue();
+                ControlAutomationPeer.CreatePeerForElement(rail)!.GetName().Should().Contain("needs attention");
+                models.IsExpanded.Should().BeFalse();
+                models.IsExpanded = true;
+                f.Voice.SyntheticMicrophoneRemoved = true;
+                await f.Main.RefreshMicrophonesAsync();
+                CheckWarnings("All settings", "Speech & audio", "Models", "GitHub Copilot");
+                speech.IsExpanded.Should().BeFalse();
+                speech.IsExpanded = true;
+                CheckWarnings("All settings", "Speech & audio", "Input", "Models", "GitHub Copilot");
+
+                browser.ShowFilter("settings.models.github-copilot.account");
+                CheckWarnings("All settings", "Models", "GitHub Copilot");
+                f.Main.PublishCopilotAccount(true, "Signed in.");
+                CheckWarnings();
+                browser.Filter.Should().Be("settings.models.github-copilot.account");
+                browser.MatchCount.Should().Be(1);
+                browser.SearchField.IsFocused.Should().BeTrue();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(all);
+                badge.IsVisible.Should().BeTrue("the microphone is still unavailable");
+                browser.Filter = string.Empty;
+                CheckWarnings("All settings", "Speech & audio", "Input");
+                f.Voice.SyntheticMicrophoneRemoved = false;
+                await f.Main.RefreshMicrophonesAsync();
+                CheckWarnings();
+                badge.IsVisible.Should().BeFalse();
+                ControlAutomationPeer.CreatePeerForElement(rail)!.GetName().Should().Be("Settings workbench view");
+
+                void CheckWarnings(params string[] expected)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    using (window.CaptureRenderedFrame()) { }
+                    var nodes = browser.SectionTree.GetVisualDescendants().OfType<TreeViewItem>()
+                        .Where(node => node.IsEffectivelyVisible).ToArray();
+                    var markers = browser.SectionTree.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(text => text.IsEffectivelyVisible && text.Text is "!").ToArray();
+                    markers.Select(text => text.FindAncestorOfType<TreeViewItem>()!.Header).Should().BeEquivalentTo(expected);
+                    foreach (var node in nodes)
+                    {
+                        var title = (string)node.Header!;
+                        ControlAutomationPeer.CreatePeerForElement(node)!.GetName().Should().Be(
+                            expected.Contains(title, StringComparer.Ordinal) ? title + ", needs attention" : title);
+                    }
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Copilot_refusal_uses_one_click_and_an_unattended_code_expires_without_a_second_prompt()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await using var admission = new AudioControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var now = f.Time.GetUtcNow();
+            var account = new CopilotAccountBrokerTests.Fixture
+            {
+                Saved = new("ghu_old", "selected-user", now, "ghr_old", now.AddDays(5)),
+                ApprovalExpiresAt = now.AddDays(1),
+                Refresh = """{"error":"incorrect_client_credentials"}""",
+            };
+            account.Time.Now = now;
+            await using var broker = account.Create();
+            var preferences = new BrowserPreferences();
+            var source = new BrowserCatalogue(account.Time)
+            {
+                CopilotUnavailable = true,
+                BeforeCheck = async service =>
+                {
+                    if (service == ProviderService.Copilot)
+                    { await broker.RefreshCatalogueFromOwnedHostAsync(static () => true, f.Token); }
+                },
+                CopilotCatalogue = broker.ReadCurrent,
+            };
+            await using var cache = new ProviderCatalogueRefreshService(source, account.Time, NullLogger<ProviderCatalogueRefreshService>.Instance);
+            cache.BindAdmission(static () => new(true, new(true, true)), static _ => true);
+            await f.InitializeAsync(null, providerProfileConfiguration:
+                new ProviderProfileConfigurationService(preferences, cache, admission, f.Audit, account.Time));
+            f.Main.HostedModelsEnabled = true;
+            await f.Main.PreferenceUpdate;
+            f.Main.BindProviderCatalogueLifecycle(cache);
+            var pins = new PinnedModelService(new LocalPinnedModelPreferences(f), NullLogger<PinnedModelService>.Instance);
+            pins.Pin(ProviderService.Copilot, new("model-1"));
+            pins.Pin(ProviderService.Copilot, new("model-2"));
+            f.Main.BindPinnedModels(pins);
+            broker.StatusChanged += (_, _) => App.RevalidateCatalogueAccount(cache, ProviderService.Copilot, broker.ReadCurrent());
+            await cache.StartAsync(f.Token);
+            (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+            cache.Get().For(ProviderService.Copilot).Phase.Should().Be(ProviderCatalogueRefreshPhase.Failed);
+            using var controller = new CopilotAccountWindowController(f.Main, broker, admission,
+                NullLogger<CopilotAccountWindowController>.Instance);
+            f.Main.ApplyCopilotCliStatus(new("copilot.cli", "Synthetic CLI", DependencyReadiness.Ready, "Installed."));
+            var window = new SettingsWindow(f.Main);
+            controller.BindSettingsHost(() => window.View);
+            try
+            {
+                window.Show();
+                window.Activate();
+                Dispatcher.UIThread.RunJobs();
+                window.View.ShowFilter("settings.models.github-copilot.account");
+                await window.View.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                var warning = window.FindControl<TextBlock>("CopilotAccountLabel")!;
+                warning.IsEffectivelyVisible.Should().BeTrue();
+                warning.Text.Should().Be("GitHub is not signed in.");
+                window.FindControl<TextBlock>("CopilotModelsStatus")!.IsEffectivelyVisible.Should().BeFalse();
+                var accountRow = window.FindControl<Grid>("CopilotAccountRow")!;
+                var details = window.FindControl<StackPanel>("CopilotDetails")!;
+                details.GetVisualDescendants().OfType<ModelPickerList>().Single().IsEffectivelyVisible.Should().BeFalse();
+                details.GetVisualDescendants().OfType<TextBlock>().Where(item => item.IsEffectivelyVisible)
+                    .Select(item => item.Text).Should().Equal("GitHub is not signed in.", "Sign in with GitHub");
+                var accountButton = window.FindControl<Button>("CopilotAccountButton")!;
+                accountButton.IsEffectivelyEnabled.Should().BeTrue();
+                accountButton.Content.Should().Be("Sign in with GitHub");
+                ControlAutomationPeer.CreatePeerForElement(accountButton)!.GetName().Should().Be("Sign in with GitHub");
+                var priorRequests = account.GitHub.Count;
+                var previous = account.Saved;
+                previous.Should().NotBeNull();
+                account.CredentialWrites.Should().Be(0);
+                account.CredentialDeletes.Should().Be(0);
+                account.FailWrite = entry => entry.ActionId is "model.copilot.sign-out"
+                    && entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Requested;
+                accountButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                account.Saved.Should().BeSameAs(previous);
+                account.CredentialDeletes.Should().Be(0);
+                account.GitHub.Should().HaveCount(priorRequests);
+                accountRow.IsEffectivelyVisible.Should().BeTrue();
+                account.FailWrite = null;
+                var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var expire = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                account.WaitForPoll = (_, token) =>
+                {
+                    waiting.TrySetResult();
+                    return expire.Task.WaitAsync(token);
+                };
+                accountButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                accountRow.IsEffectivelyVisible.Should().BeFalse();
+                account.CredentialDeletes.Should().Be(1);
+                account.Saved.Should().BeNull();
+                account.GitHub.Should().HaveCount(priorRequests + 1);
+                var panel = controller.PresentedInline!;
+                panel.Parent.Should().BeSameAs(window.View.CopilotSignInPanel);
+                panel.GetVisualDescendants().OfType<Button>().Where(item => item.IsEffectivelyVisible)
+                    .Select(item => item.Content).Should().Equal("Copy code", "Open GitHub");
+                var code = panel.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+                code.Text.Should().Be("ABCD-1234");
+                account.Time.Now += TimeSpan.FromMinutes(15);
+                expire.SetResult();
+                await Assert.ThrowsAsync<TimeoutException>(() => controller.Operation);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                code.Text.Should().BeNullOrEmpty();
+                code.IsVisible.Should().BeFalse();
+                panel.GetVisualDescendants().OfType<Button>().Should().NotContain(item => item.IsEffectivelyVisible);
+                account.GitHub.Should().HaveCount(priorRequests + 1, "an expired code cannot be polled");
+                account.CredentialWrites.Should().Be(0);
+                accountRow.IsEffectivelyVisible.Should().BeTrue();
+                accountButton.IsEffectivelyEnabled.Should().BeTrue();
+                accountButton.Content.Should().Be("Sign in with GitHub");
+                account.WaitForPoll = null;
+                accountButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await controller.Operation;
+                (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                account.CredentialDeletes.Should().Be(1);
+                account.CredentialWrites.Should().Be(1);
+                account.GitHub.Should().HaveCount(priorRequests + 3);
+                f.Main.CopilotRenewalRefused.Should().BeFalse();
+                accountRow.IsEffectivelyVisible.Should().BeTrue();
+                warning.Text.Should().NotBe("GitHub is not signed in.");
+                accountButton.Content.Should().Be("Sign out");
+                accountRow.GetVisualDescendants().OfType<TextBlock>().Should().Contain(block => block.IsEffectivelyVisible
+                    && block.Text == "Signing out removes the sign-in from this PC and stops Copilot in all chats.");
+                var rows = window.FindControl<StackPanel>("CopilotDetails")!.GetVisualDescendants().OfType<Button>()
+                    .Where(button => button.Classes.Contains("model-row") && button.IsEffectivelyVisible)
+                    .Select(button => button.DataContext.Should().BeOfType<Kora.Application.Presentation.ChatModelRow>().Which).ToArray();
+                rows.Should().HaveCount(2).And.OnlyContain(row => row.Service == ProviderService.Copilot && row.IsPinned);
+                rows.Single(row => row.Model is not null).Model!.Id.Value.Should().Be("model-1");
+                var unavailable = rows.Single(row => row.Model is null);
+                unavailable.PinnedId!.Value.Should().Be("model-2");
+                unavailable.Enabled.Should().BeFalse();
+                preferences.Writes.Should().Be(0);
+
+                account.Time.Now += TimeSpan.FromHours(8);
+                await Assert.ThrowsAsync<InvalidDataException>(() => HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                    () => broker.RefreshAsync(static () => true, f.Token)));
+                Dispatcher.UIThread.RunJobs();
+                controller.PresentedInline.Should().BeNull("the previous model instructions no longer apply");
+                warning.Text.Should().Be("GitHub is not signed in.");
+                accountButton.Content.Should().Be("Sign in with GitHub");
+                var requests = account.GitHub.Count;
+                account.FailWrite = entry => entry.ActionId is "model.copilot.sign-out"
+                    && entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded;
+                accountButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                account.CredentialDeletes.Should().Be(2);
+                account.GitHub.Should().HaveCount(requests, "unconfirmed removal cannot start another sign-in");
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public async Task ActualSettingsModelRowsSwitchProvidersAfterPinningAndCachePublicationWithoutIncidentalDefaultWrites()
     {
@@ -65,14 +507,49 @@ public sealed class SettingsChoiceLoadingTests
                 source.Calls.Should().Be(calls, "opening Settings reads the cache, not the provider");
                 preferences.Writes.Should().Be(0);
                 preferences.Value!.Service.Should().Be(ProviderService.Unset);
-                window.FindControl<ComboBox>("ProviderServiceSelector").Should().BeNull();
+                var selector = window.FindControl<ComboBox>("ProviderServiceSelector")!;
+                selector.SelectedItem.Should().BeSameAs(f.Main.SelectedProviderServiceChoice);
+                f.Main.ProviderModelGroups.Should().BeEmpty();
                 var picker = window.FindControl<ModelPickerList>("ProviderModelPicker")!;
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                browser.ShowFilter("Models");
+                browser.IsSettingVisible("settings.models.github-copilot.account").Should().BeTrue();
+                browser.IsSettingVisible("settings.models.claude.account").Should().BeFalse();
+                browser.IsSettingVisible("settings.models.ollama.models").Should().BeTrue();
+                browser.ShowGroup(browser.SelectedItem!, "GitHub Copilot");
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var details = window.FindControl<StackPanel>("CopilotDetails")!;
+                details.IsEffectivelyVisible.Should().BeTrue();
+                details.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("model-row") && button.IsEffectivelyVisible)
+                    .Should().ContainSingle().Which.DataContext.Should().BeOfType<Kora.Application.Presentation.ChatModelRow>()
+                    .Which.Service.Should().Be(ProviderService.Copilot);
+                source.Calls.Should().Be(calls);
+                var check = window.FindControl<MenuItem>("RefreshCopilot")!;
+                await ((AsyncCommand)check.Command!).ExecuteAsync();
+                Dispatcher.UIThread.RunJobs();
+                source.Calls.Should().Be(calls + 1);
+                source.LastService.Should().Be(ProviderService.Copilot);
+                preferences.Writes.Should().Be(0);
+                f.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
+                browser.ShowGroup(browser.SelectedItem!, "For new chats");
+                var chooser = window.FindControl<Expander>("DefaultModelChooser")!;
                 Button Row(ProviderService service) => picker.GetVisualDescendants().OfType<Button>().Single(button =>
                     button.IsEffectivelyVisible && button.Classes.Contains("model-row")
                     && button.DataContext is Kora.Application.Presentation.ChatModelRow row && row.Service == service);
                 var writes = 0;
                 foreach (var service in new[] { ProviderService.Copilot, ProviderService.Local, ProviderService.Copilot, ProviderService.Local })
                 {
+                    selector.SelectedItem = f.Main.ProviderServiceChoices.Single(choice => choice.Service == service);
+                    preferences.Writes.Should().Be(writes, "programmatic selection is not a user gesture");
+                    await f.Main.SaveProviderServiceCommand.ExecuteAsync();
+                    Dispatcher.UIThread.RunJobs();
+                    preferences.Writes.Should().Be(++writes);
+                    preferences.Value.Service.Should().Be(service);
+                    f.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(row => row.Service == service);
+                    chooser.IsExpanded = true;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
                     var matchingPins = picker.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Where(button =>
                         button.IsEffectivelyVisible && button.Classes.Contains("model-pin")
                         && button.DataContext is Kora.Application.Presentation.ChatModelRow row && row.Service == service).ToArray();
@@ -104,26 +581,189 @@ public sealed class SettingsChoiceLoadingTests
                     preferences.Value.For(service)!.ModelBinding.Should().Be(Kora.Testing.TestModelBindings.For("same-model"));
                     (f.Main.LocalModelsEnabled, f.Main.HostedModelsEnabled).Should().Be((true, true));
                 }
-                f.Main.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Status.Should().Contain("Sign in under Accounts");
-                f.Main.ProviderModelGroups.Single(group => group.Service == ProviderService.Codex).Status.Should().Contain("Not supported");
+                f.Main.GetProviderModelGroups(f.Main.ProviderDisplay, string.Empty)
+                    .Single(group => group.Service == ProviderService.Claude).Status.Should().Contain("Sign in under Models");
+                f.Main.ProviderModelGroups.Should().NotContain(group => group.Service == ProviderService.Codex);
                 f.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(row =>
                     row.Service == ProviderService.Local || row.Service == ProviderService.Copilot);
                 source.ClaudeSignedIn = true;
                 await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
                     () => cache.RefreshAsync(ProviderService.Claude, static () => true, f.Token));
                 Dispatcher.UIThread.RunJobs();
-                f.Main.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Rows.Should()
+                f.Main.GetProviderModelGroups(f.Main.ProviderDisplay, string.Empty)
+                    .Single(group => group.Service == ProviderService.Claude).Rows.Should()
                     .ContainSingle().Which.Enabled.Should().BeTrue("the account owner's newly published current metadata enables the row");
                 preferences.Writes.Should().Be(writes, "sign-in metadata never selects the service");
-                f.Main.ProviderServiceChoices.Should().HaveCount(5, "canonical service/reset and typed routes remain available internally");
+                f.Main.ProviderServiceChoices.Select(choice => choice.Service).Should()
+                    .Equal(ProviderService.Unset, ProviderService.Local, ProviderService.Copilot, ProviderService.Claude);
+                browser.ShowFilter("Models");
+                browser.IsSettingVisible("settings.models.claude.account").Should().BeTrue();
+                f.Main.HostedModelsEnabled = false;
+                await f.Main.PreferenceUpdate;
+                Dispatcher.UIThread.RunJobs();
+                browser.IsSettingVisible("settings.models.github-copilot.account").Should().BeFalse();
+                browser.IsSettingVisible("settings.models.claude.account").Should().BeFalse();
+                browser.IsSettingVisible("settings.models.ollama.models").Should().BeTrue();
+                f.Main.LocalModelsEnabled = false;
+                await f.Main.PreferenceUpdate;
+                Dispatcher.UIThread.RunJobs();
+                browser.IsSettingVisible("settings.models.local-enabled").Should().BeTrue("a disabled saved default needs recovery");
+                window.FindControl<TextBlock>("OllamaModelsStatus")!.Text.Should().Contain("turned off");
+                preferences.Writes.Should().Be(writes);
             }
             finally { window.Close(); }
         });
     }
 
-    private sealed class BrowserPreferences : IProviderProfilePreferences
+    [Theory]
+    [InlineData(ProviderService.Local, "Ollama", "Ollama")]
+    [InlineData(ProviderService.Copilot, "GitHub Copilot", "Copilot")]
+    public async Task ServicePageChecksMissingModelsAndRecoversWithoutSelectingADefault(
+        ProviderService service, string title, string prefix)
     {
-        public ProviderProfilePreferences? Value { get; private set; } = new(ProviderService.Unset, []);
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await using var admission = new AudioControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var preferences = new BrowserPreferences();
+            var source = new BrowserCatalogue(f.Time) { LocalUnavailable = true, CopilotUnavailable = true };
+            source.BeforeCheck = target => target == ProviderService.Copilot
+                ? Task.FromException(new InvalidDataException("Synthetic private renewal failure")) : Task.CompletedTask;
+            await using var cache = new ProviderCatalogueRefreshService(source, f.Time, NullLogger<ProviderCatalogueRefreshService>.Instance);
+            var configuration = new ProviderProfileConfigurationService(preferences, cache, admission, f.Audit, f.Time);
+            await f.InitializeAsync(null, modelProbe: new LocalReadyProbe(), providerProfileConfiguration: configuration);
+            await f.Main.RefreshCommand.ExecuteAsync();
+            f.Main.LocalModelDependency!.Readiness.Should().Be(DependencyReadiness.Ready);
+            f.Main.LocalModelsEnabled = true;
+            await f.Main.PreferenceUpdate;
+            f.Main.HostedModelsEnabled = true;
+            await f.Main.PreferenceUpdate;
+            f.Main.LocalModelsEnabled.Should().BeTrue();
+            f.Main.PublishCopilotAccount(true, "Signed in.");
+            cache.BindAdmission(static () => new(true, new(true, true)), static _ => true);
+            f.Main.BindProviderCatalogueLifecycle(cache);
+            await cache.StartAsync(f.Token);
+            (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+            await cache.PauseAndJoinAsync();
+            cache.Resume();
+            var calls = source.Calls;
+            var window = new SettingsWindow(f.Main);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                window.Show();
+                window.Activate();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                var page = window.FindControl<SettingsPage>("ProvidersTab")!;
+                browser.SelectedItem = page;
+                await window.View.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var status = window.FindControl<TextBlock>(prefix + "ModelsStatus")!;
+                var details = window.FindControl<StackPanel>(prefix + "Details")!;
+                var picker = details.Children.OfType<ModelPickerList>().Single();
+                var refresh = window.FindControl<MenuItem>("Refresh" + prefix)!;
+                status.IsEffectivelyVisible.Should().BeTrue($"the enabled service is installed or signed in: {status.Text}, {cache.Get().Observation.Installation}");
+                status.Text.Should().Contain(service == ProviderService.Local ? "couldn't verify" : "couldn't refresh")
+                    .And.NotContain("No AI service is selected").And.NotContain("Synthetic private").And.NotContain("To install");
+                f.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().NotContain(row => row.Enabled);
+                source.Calls.Should().Be(calls, "the overview only reads cached metadata");
+
+                if (service == ProviderService.Copilot)
+                {
+                    await ((AsyncCommand)refresh.Command!).ExecuteAsync();
+                    Dispatcher.UIThread.RunJobs();
+                    source.Calls.Should().Be(++calls, "re-reading the held profile must not retry the failed network request");
+                    status.Text.Should().Contain("couldn't refresh GitHub Copilot").And.Contain("cause is unknown")
+                        .And.NotContain("No AI service").And.NotContain("Synthetic private");
+                    f.Main.IsCopilotSignedIn.Should().BeTrue();
+                    f.Main.ProviderServiceChoices.Should().NotBeEmpty();
+                    picker.IsEffectivelyVisible.Should().BeFalse();
+                }
+
+                if (service == ProviderService.Local) { f.Main.LocalModelsEnabled = false; }
+                else { f.Main.HostedModelsEnabled = false; }
+                await f.Main.PreferenceUpdate;
+                browser.ShowGroup(page, title);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                refresh.IsEnabled.Should().BeFalse();
+                status.Text.Should().Contain("turned off");
+                source.Calls.Should().Be(calls, "disabled services must not be checked on page entry");
+                browser.ShowGroup(page, "For new chats");
+                if (service == ProviderService.Local) { f.Main.LocalModelsEnabled = true; }
+                else { f.Main.HostedModelsEnabled = true; }
+                await f.Main.PreferenceUpdate;
+                configuration.HoldUnavailable();
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                source.BeforeCheck = target =>
+                {
+                    target.Should().Be(service);
+                    entered.TrySetResult();
+                    return release.Task;
+                };
+                browser.ShowGroup(page, title);
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+                await window.View.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                status.Text.Should().Contain("Checking " + title);
+                status.IsEffectivelyVisible.Should().BeTrue();
+                picker.IsEffectivelyVisible.Should().BeFalse();
+                refresh.IsEnabled.Should().BeFalse();
+                browser.ShowGroup(page, "For new chats");
+                browser.ShowGroup(page, title);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                source.Calls.Should().Be(calls + 1);
+                source.LocalUnavailable = false;
+                source.CopilotUnavailable = false;
+                release.SetResult();
+                (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                status.Text.Should().Contain("1 model available").And.Contain("Last checked:");
+                picker.IsEffectivelyVisible.Should().BeTrue();
+                picker.GetVisualDescendants().OfType<Button>().Should().ContainSingle(button =>
+                    button.IsEffectivelyVisible && !button.IsEffectivelyEnabled && button.Classes.Contains("model-row"));
+                browser.ShowGroup(page, "For new chats");
+                browser.ShowGroup(page, title);
+                source.Calls.Should().Be(calls + 1, "a fresh list is reused");
+
+                var manual = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var manualStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                source.BeforeCheck = _ => { manualStarted.TrySetResult(); return manual.Task; };
+                var operation = ((AsyncCommand)refresh.Command!).ExecuteAsync();
+                Dispatcher.UIThread.RunJobs();
+                status.Text.Should().Contain("Checking " + title);
+                await manualStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+                Dispatcher.UIThread.RunJobs();
+                status.Text.Should().Contain("Checking " + title);
+                picker.IsEffectivelyVisible.Should().BeTrue("a current verified list is kept during a refresh");
+                manual.SetException(new InvalidDataException("Synthetic private failure"));
+                await operation;
+                Dispatcher.UIThread.RunJobs();
+                status.Text.Should().Contain("couldn't refresh").And.Contain("last verified list")
+                    .And.NotContain("Synthetic private").And.NotContain("Sign in");
+                source.BeforeCheck = null;
+                await ((AsyncCommand)refresh.Command!).ExecuteAsync();
+                Dispatcher.UIThread.RunJobs();
+                status.Text.Should().Contain("1 model available").And.Contain("Last checked:").And.NotContain("couldn't");
+                preferences.Writes.Should().Be(0);
+                f.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
+                f.Main.IsCopilotSignedIn.Should().BeTrue();
+            }
+            finally
+            {
+                release.TrySetResult();
+                window.Close();
+            }
+        });
+    }
+
+    private sealed class BrowserPreferences(ProviderService service = ProviderService.Unset) : IProviderProfilePreferences
+    {
+        public ProviderProfilePreferences? Value { get; private set; } = new(service, []);
         public int Writes { get; private set; }
         public ProviderProfilePreferences? Load() => Value;
         public ProviderProfilePreferences? ReadBack() => Value;
@@ -135,18 +775,26 @@ public sealed class SettingsChoiceLoadingTests
     private sealed class BrowserCatalogue(TimeProvider time) : IProviderCapabilityRefresh
     {
         internal int Calls { get; private set; }
+        internal ProviderService LastService { get; private set; }
         internal long Revision { get; set; } = 1;
         internal bool ClaudeSignedIn { get; set; }
-        public Task<ProviderCatalogueObservation> RefreshAsync(ProviderService service, Func<bool> admitted, CancellationToken token)
+        internal bool CopilotUnavailable { get; set; }
+        internal Func<ProviderCapabilityCatalogue?>? CopilotCatalogue { get; init; }
+        internal bool LocalUnavailable { get; set; }
+        internal Func<ProviderService, Task>? BeforeCheck { get; set; }
+        public async Task<ProviderCatalogueObservation> RefreshAsync(ProviderService service, Func<bool> admitted, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             admitted().Should().BeTrue();
             Calls++;
+            LastService = service;
+            if (BeforeCheck is { } check) { await check(service).WaitAsync(token); }
             var now = time.GetUtcNow();
-            return Task.FromResult(new ProviderCatalogueObservation(LocalProviderInstallation.Installed,
+            return new ProviderCatalogueObservation(LocalProviderInstallation.Installed,
                 Enum.GetValues<ProviderService>().Where(item => item != ProviderService.Unset).Select(item =>
                 {
-                    var status = item is ProviderService.Local or ProviderService.Copilot || item == ProviderService.Claude && ClaudeSignedIn ? ProviderCatalogueStatus.Current
+                    if (item == ProviderService.Copilot && CopilotCatalogue?.Invoke() is { } verified) { return verified; }
+                    var status = item == ProviderService.Local && !LocalUnavailable || item == ProviderService.Copilot && !CopilotUnavailable || item == ProviderService.Claude && ClaudeSignedIn ? ProviderCatalogueStatus.Current
                         : item == ProviderService.Claude ? ProviderCatalogueStatus.AuthenticationRequired : ProviderCatalogueStatus.Unavailable;
                     var selection = ModelProviderSelection.OllamaCandidate with
                     { Provider = item switch { ProviderService.Local => ModelProviderIdentity.Ollama, ProviderService.Claude => ModelProviderIdentity.Claude,
@@ -155,7 +803,7 @@ public sealed class SettingsChoiceLoadingTests
                         new(Revision), now.AddMinutes(-1), now.AddMinutes(10), status != ProviderCatalogueStatus.Current ? [] :
                         [new(new("same-model"), "Same model name", selection, [new(new("effort"), "Provider managed", true)],
                             [new(new("context"), "Provider managed", true)], Kora.Testing.TestModelBindings.For("same-model"))]);
-                }).ToArray()));
+                }).ToArray());
         }
     }
 

@@ -120,6 +120,7 @@ public sealed partial class ResponseWindow
 
     private void ApplyPlacement(bool expanded)
     {
+        scaleFitRequested = false;
         var bounds = expanded ? expandedBounds : compactBounds;
         applyingPlacement = true;
         try
@@ -127,7 +128,7 @@ public sealed partial class ResponseWindow
             WindowState = WindowState.Normal;
             if (bounds is not null)
             {
-                Position = new PixelPoint(bounds.X, bounds.Y);
+                MoveIfNeeded(new PixelPoint(bounds.X, bounds.Y));
                 Width = bounds.Width;
                 Height = bounds.Height;
             }

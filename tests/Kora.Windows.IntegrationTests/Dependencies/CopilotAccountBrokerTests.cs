@@ -14,6 +14,7 @@ using Kora.Core.Storage;
 using Kora.Application.Dependencies;
 using Kora.Windows.Credentials;
 using Kora.Windows.Dependencies;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -354,6 +355,37 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
     }
 
     [Fact]
+    public async Task Authenticated_catalogue_requires_a_context_limit_and_honours_each_supplied_policy()
+    {
+        var f = new Fixture();
+        var models = f.Client.Models;
+        models.Add(new() { Id = "optional", Capabilities = new() { Limits = new() { MaxContextWindowTokens = 8192 } } });
+        models.Add(new() { Id = "no-limit", Capabilities = new() { Limits = new() } });
+        models.Add(new() { Id = "zero-limit", Capabilities = new() { Limits = new() { MaxContextWindowTokens = 0 } } });
+        foreach (var state in new[] { ModelPolicyState.Disabled, ModelPolicyState.Unconfigured, new("future"), default })
+        {
+            models.Add(new()
+            {
+                Id = "restricted-" + state.Value,
+                Policy = new() { State = state },
+                Capabilities = new() { Limits = new() { MaxContextWindowTokens = 8192 } },
+            });
+        }
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        await f.SignInAsync(broker);
+        var catalogue = broker.ReadCurrent()!;
+        catalogue.Models.Select(model => model.Id.Value).Should().Equal("model-1", "optional");
+        var selected = f.Profile(catalogue) with { Model = new("optional") };
+        (await broker.ResolveAsync(selected, Token)).Should().NotBeNull();
+
+        models[1].Policy = new() { State = ModelPolicyState.Disabled };
+        await broker.RefreshAsync(static () => true, Token);
+        broker.ReadCurrent()!.Models.Should().ContainSingle().Which.Id.Value.Should().Be("model-1");
+        (await broker.ResolveAsync(selected, Token)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task Sign_in_publishes_display_metadata_and_an_exact_account_for_each_advertised_effort()
     {
         var f = new Fixture();
@@ -510,6 +542,30 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Expired_device_code_never_polls_again_or_accepts_late_approval(bool expireDuringPoll)
+    {
+        var f = new Fixture();
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+        var code = await broker.BeginSignInAsync(static () => true, Token);
+        f.Time.Now = code.ExpiresAt.AddSeconds(-1);
+        if (expireDuringPoll) { f.OnPoll = () => f.Time.Now = code.ExpiresAt; }
+        else { f.WaitForPoll = (wait, _) => { f.Time.Now += wait; return Task.CompletedTask; }; }
+        var approved = false;
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            broker.CompleteSignInAsync(code, static () => true, Token, () => approved = true));
+        f.Delays.Should().Equal(TimeSpan.FromSeconds(1));
+        f.GitHub.Should().HaveCount(expireDuringPoll ? 2 : 1);
+        approved.Should().BeFalse();
+        f.CredentialWrites.Should().Be(0);
+        f.Starts.Should().Be(0);
+        f.Audits.Last().Outcome.Should().Be(SecurityAuditOutcome.Unknown);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => broker.CompleteSignInAsync(code, static () => true, Token));
+    }
+
+    [Theory]
     [InlineData("denied", typeof(ProviderSignInRejectedException))]
     [InlineData("expired", typeof(TimeoutException))]
     [InlineData("no-copilot", typeof(ProviderSignInRejectedException))]
@@ -599,6 +655,82 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
         f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
             ("model.copilot.token-refresh", SecurityAuditOutcome.Requested), ("model.copilot.token-refresh", SecurityAuditOutcome.Succeeded),
             ("model.copilot.credential-use", SecurityAuditOutcome.Requested), ("model.copilot.credential-use", SecurityAuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task Owned_catalogue_renews_expired_access_before_authenticating_and_listing_current_models()
+    {
+        var f = new Fixture();
+        await using (var first = f.Create())
+        {
+            using var setup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+            await f.SignInAsync(first);
+        }
+        f.Time.Now += TimeSpan.FromHours(9);
+        f.GitHub.Clear();
+        f.Audits.Clear();
+        f.Client.Models[0].Id = "new-model";
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+
+        await broker.RefreshCatalogueFromOwnedHostAsync(static () => true, Token);
+
+        f.GitHub.Should().ContainSingle().Which.Should().Be("client_id=Iv23synthetic01&grant_type=refresh_token&refresh_token=ghr_synthetic");
+        f.Options!.GitHub.Token.Should().Be("ghu_rotated");
+        f.Options.GitHub.UseLoggedInUser.Should().BeFalse();
+        f.Saved!.RefreshSecret.Should().Be("ghr_rotated");
+        var catalogue = broker.ReadCurrent()!;
+        catalogue.Models.Should().ContainSingle().Which.Id.Value.Should().Be("new-model");
+        (await broker.ResolveAsync(f.Profile(catalogue), Token)).Should().NotBeNull();
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.copilot.token-refresh", SecurityAuditOutcome.Requested), ("model.copilot.token-refresh", SecurityAuditOutcome.Succeeded),
+            ("model.copilot.catalogue-refresh", SecurityAuditOutcome.Requested), ("model.copilot.catalogue-refresh", SecurityAuditOutcome.Succeeded));
+    }
+
+    [Theory]
+    [InlineData("""{"error":"incorrect_client_credentials","error_description":"private-detail"}""", "IncorrectClientCredentials")]
+    [InlineData("""{"error":"private-detail"}""", "OtherOAuthError")]
+    [InlineData("""{"error":{"detail":"private-detail"}}""", "InvalidError")]
+    [InlineData("private-detail", "InvalidResponse")]
+    [InlineData("""{"access_token":"ghu_private-detail","token_type":"bearer","expires_in":28800,"refresh_token":"ghr_private-detail"}""", "InvalidRefreshLifetime")]
+    public async Task Unconfirmed_owned_renewal_reports_only_a_bounded_reason_without_erasure_or_replay(string response, string reason)
+    {
+        var log = new RenewalLogger();
+        var f = new Fixture { Refresh = response, Logger = log };
+        await using var broker = f.Create();
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request))
+        { await f.SignInAsync(broker); }
+        var saved = f.Saved;
+        f.Time.Now += TimeSpan.FromHours(9);
+        f.GitHub.Clear();
+        f.Audits.Clear();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Windows, HostOperation.Runtime);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => broker.RefreshCatalogueFromOwnedHostAsync(static () => true, Token));
+
+        log.Reasons.Should().Equal(reason);
+        f.Audits.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("model.copilot.token-refresh", SecurityAuditOutcome.Requested), ("model.copilot.token-refresh", SecurityAuditOutcome.Unknown));
+        f.GitHub.Should().ContainSingle();
+        f.Saved.Should().BeSameAs(saved);
+        f.CredentialWrites.Should().Be(1);
+        f.CredentialDeletes.Should().Be(0);
+        f.Starts.Should().Be(1);
+        broker.ReadCurrent().Should().BeNull();
+    }
+
+    private sealed class RenewalLogger : ILogger<CopilotAccountBroker>
+    {
+        internal List<string> Reasons { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            exception.Should().BeNull();
+            formatter(state, exception).Should().NotContain("private-detail");
+            var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(state);
+            Reasons.Add(fields.Single(pair => string.Equals(pair.Key, "RefreshFailure", StringComparison.Ordinal)).Value!.ToString()!);
+        }
     }
 
     [Theory]
@@ -726,6 +858,7 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
     {
         internal const string TokenJson = """{"access_token":"ghu_synthetic","expires_in":28800,"refresh_token":"ghr_synthetic","refresh_token_expires_in":15897600,"token_type":"bearer","scope":""}""";
         internal bool Approved { get; set; } = true;
+        internal ILogger<CopilotAccountBroker> Logger { get; init; } = NullLogger<CopilotAccountBroker>.Instance;
         internal bool Registered { get; init; } = true;
         internal int Starts { get; private set; }
         internal CopilotClientOptions? Options { get; private set; }
@@ -740,16 +873,24 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
         internal int CredentialDeletes { get; private set; }
         internal List<string> GitHub { get; } = [];
         internal List<TimeSpan> Delays { get; } = [];
+        internal Func<TimeSpan, CancellationToken, Task>? WaitForPoll { get; set; }
+        internal Action? OnPoll { get; set; }
         internal List<string> Polls { get; set; } = [];
         internal string Refresh { get; set; } = """{"access_token":"ghu_rotated","expires_in":28800,"refresh_token":"ghr_rotated","refresh_token_expires_in":15897600,"token_type":"bearer","scope":""}""";
+        internal Func<Task<string>>? Rotate { get; set; }
+        internal bool FailCredentialWrite { get; set; }
         internal HttpStatusCode GitHubStatus { get; set; } = HttpStatusCode.OK;
         internal string DeviceCodeJson { get; set; } = """{"device_code":"synthetic-device","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}""";
         private CopilotDeploymentApproval? deployment;
         private CopilotDeploymentApproval Deployment => deployment ??= new(@"Q:\owned\copilot.exe", @"Q:\owned\work",
             @"Q:\owned\state", new Dictionary<string, string>(StringComparer.Ordinal), ApprovalExpiresAt);
         internal CopilotAccountBroker Create() => new(this, this, Registered ? new GitHubAppClientId("Iv23synthetic01") : null, Time, this,
-            options => { Starts++; Options = options; return Client; }, NullLogger<CopilotAccountBroker>.Instance,
-            () => new HttpClient(new GitHubHandler(this)), (wait, _) => { Delays.Add(wait); return Task.CompletedTask; });
+            options => { Starts++; Options = options; return Client; }, Logger,
+            () => new HttpClient(new GitHubHandler(this)), (wait, token) =>
+            {
+                Delays.Add(wait);
+                return WaitForPoll?.Invoke(wait, token) ?? Task.CompletedTask;
+            });
         internal ProviderProfileTuple Profile(ProviderCapabilityCatalogue catalogue) => new(ProviderService.Copilot, catalogue.Account!,
             catalogue.Revision, catalogue.Models[0].Id, new("default"), new("default"));
 
@@ -763,7 +904,12 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
         public ValueTask<CopilotDeploymentApproval?> ResolveAsync(CancellationToken token) => ValueTask.FromResult(Approved ? Deployment : null);
         public ProviderCredentialRecord? Read(ProviderCredentialSlot slot)
         { CredentialReads++; return slot == ProviderCredentialSlot.GitHubCopilot ? Saved : null; }
-        public void Write(ProviderCredentialSlot slot, ProviderCredentialRecord record) { CredentialWrites++; Saved = record; }
+        public void Write(ProviderCredentialSlot slot, ProviderCredentialRecord record)
+        {
+            CredentialWrites++;
+            if (FailCredentialWrite) { throw new IOException("Synthetic store failure."); }
+            Saved = record;
+        }
         public bool Delete(ProviderCredentialSlot slot) { CredentialDeletes++; var existed = Saved is not null; Saved = null; return existed; }
         public void Write(SecurityAuditEvent auditEvent)
         {
@@ -783,7 +929,8 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
                 var body = request.RequestUri!.AbsoluteUri switch
                 {
                     "https://github.com/login/device/code" => fixture.DeviceCodeJson,
-                    "https://github.com/login/oauth/access_token" when form.Contains("grant_type=refresh_token", StringComparison.Ordinal) => fixture.Refresh,
+                    "https://github.com/login/oauth/access_token" when form.Contains("grant_type=refresh_token", StringComparison.Ordinal) =>
+                        fixture.Rotate is { } rotate ? await rotate() : fixture.Refresh,
                     "https://github.com/login/oauth/access_token" => Next(),
                     _ => throw new InvalidOperationException("Unexpected GitHub endpoint."),
                 };
@@ -792,6 +939,7 @@ public sealed partial class CopilotAccountBrokerTests : IDisposable
 
             private string Next()
             {
+                fixture.OnPoll?.Invoke();
                 if (fixture.Polls.Count == 0) { return TokenJson; }
                 var next = fixture.Polls[0];
                 fixture.Polls.RemoveAt(0);

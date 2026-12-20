@@ -15,6 +15,7 @@ public sealed class ProviderProfileConfigurationUiContractTests
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
         foreach (var (selected, source, apply) in new[]
         {
+            ("SelectedProviderServiceChoice", "ProviderServiceChoices", "SaveProviderServiceCommand"),
             ("SelectedProviderReasoning", "ProviderReasoningChoices", "ApplyProviderProfileCommand"),
             ("SelectedProviderContext", "ProviderContextChoices", "ApplyProviderProfileCommand"),
         })
@@ -31,8 +32,6 @@ public sealed class ProviderProfileConfigurationUiContractTests
         var picker = controls.Single(control => string.Equals(control.Name.LocalName, "ModelPickerList", StringComparison.Ordinal));
         picker.Attribute("Groups")!.Value.Should().Be("{Binding ProviderModelGroups}");
         picker.Attribute("SettingsPresentation")!.Value.Should().Be("True");
-        controls.Where(control => string.Equals(control.Attribute("SelectedItem")?.Value,
-            "{Binding SelectedProviderServiceChoice}", StringComparison.Ordinal)).Should().BeEmpty("service and model are one explicit row choice, not a browsing filter");
         picker.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderProfile}");
         // The Settings page already scrolls; an inner fixed-height scroll region cut rows in half.
         picker.Ancestors().Should().NotContain(control => control.Name.LocalName == "ScrollViewer");
@@ -62,7 +61,7 @@ public sealed class ProviderProfileConfigurationUiContractTests
                 refresh.Parent!.Name.LocalName.Should().Be("MenuFlyout");
                 refresh.Parent.Elements().First().Should().BeSameAs(refresh);
                 refresh.Ancestors().Single(control => control.Name.LocalName is "SettingActionsButton")
-                    .Attribute("SettingName")!.Value.Should().Be("Default service and model");
+                    .Attribute("SettingName")!.Value.Should().Be("For new chats");
             }
             controls.SelectMany(control => control.Attributes()).Should().NotContain(attribute =>
                 string.Equals(attribute.Value, "{Binding ResetProviderModeCommand}", StringComparison.Ordinal)
@@ -74,8 +73,7 @@ public sealed class ProviderProfileConfigurationUiContractTests
         foreach (var (action, click, status) in new[]
         {
             ("ClaudeAccountAction", "OnClaudeAccountClicked", "ClaudeAccountStatus"),
-            // Copilot shows its sign-in state in the setup steps' status line (#1200).
-            ("CopilotAccountAction", "OnCopilotAccountClicked", "CopilotSetupStatus"),
+            ("CopilotAccountAction", "OnCopilotAccountClicked", "CopilotAccountStatus"),
         })
         {
             var account = controls.Single(control => string.Equals(control.Attribute("Content")?.Value, "{Binding " + action + "}", StringComparison.Ordinal));

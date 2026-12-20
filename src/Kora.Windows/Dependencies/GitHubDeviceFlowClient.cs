@@ -22,6 +22,13 @@ internal sealed class GitHubDeviceFlowClient(GitHubAppClientId client, TimeProvi
 
     internal enum PollStatus { Pending, SlowDown, Expired, Denied, Authorized }
 
+    internal enum RefreshFailure
+    {
+        InvalidResponse, InvalidError, IncorrectClientCredentials, UnsupportedGrantType, BadVerificationCode,
+        DeviceFlowDisabled, OtherOAuthError, InvalidAccessToken, InvalidTokenType, InvalidAccessLifetime,
+        InvalidRefreshToken, InvalidRefreshLifetime,
+    }
+
     internal sealed record PollResult(PollStatus Status, UserToken? Token = null);
 
     /// <summary>A GitHub user access token and its optional rotation material.</summary>
@@ -68,37 +75,73 @@ internal sealed class GitHubDeviceFlowClient(GitHubAppClientId client, TimeProvi
     }
 
     /// <summary>Rotates the token pair; returns <see langword="null"/> when GitHub definitively rejects the refresh token.</summary>
-    internal async Task<UserToken?> RefreshAsync(string refreshToken, CancellationToken token)
+    internal async Task<UserToken?> RefreshAsync(string refreshToken, Action<RefreshFailure> report, CancellationToken token)
     {
-        using var json = await PostAsync(TokenEndpoint, [new("client_id", client.Value), new("grant_type", "refresh_token"),
-            new("refresh_token", refreshToken)], token).ConfigureAwait(false);
+        JsonDocument response;
+        try
+        {
+            response = await PostAsync(TokenEndpoint, [new("client_id", client.Value), new("grant_type", "refresh_token"),
+                new("refresh_token", refreshToken)], token).ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            report(RefreshFailure.InvalidResponse);
+            throw;
+        }
+        using var json = response;
         var root = json.RootElement;
         if (root.TryGetProperty("error", out var error))
         {
-            return error.GetString() is "bad_refresh_token" or "invalid_grant" ? null
-                : throw new InvalidDataException("GitHub refused to refresh the Copilot sign-in for this app registration.");
+            var code = error.ValueKind == JsonValueKind.String ? error.GetString() : null;
+            if (code is "bad_refresh_token" or "invalid_grant") { return null; }
+            // Only host-defined categories may leave the response parser, never arbitrary OAuth fields.
+            report(code switch
+            {
+                null or "" => RefreshFailure.InvalidError,
+                "incorrect_client_credentials" => RefreshFailure.IncorrectClientCredentials,
+                "unsupported_grant_type" => RefreshFailure.UnsupportedGrantType,
+                "bad_verification_code" => RefreshFailure.BadVerificationCode,
+                "device_flow_disabled" => RefreshFailure.DeviceFlowDisabled,
+                _ => RefreshFailure.OtherOAuthError,
+            });
+            throw new InvalidDataException("GitHub did not confirm the Copilot sign-in refresh.");
         }
-        return ReadToken(root);
+        return ReadToken(root, report);
     }
 
-    private UserToken ReadToken(JsonElement root)
+    private UserToken ReadToken(JsonElement root, Action<RefreshFailure>? report = null)
     {
-        var access = Text(root, "access_token", 1024);
-        if (!access.StartsWith("ghu_", StringComparison.Ordinal) && !access.StartsWith("gho_", StringComparison.Ordinal)
-            || !string.Equals(Text(root, "token_type", 32), "bearer", StringComparison.OrdinalIgnoreCase))
-        { throw new InvalidDataException("GitHub returned a token type Copilot does not accept."); }
-        var now = time.GetUtcNow();
-        DateTimeOffset? expires = root.TryGetProperty("expires_in", out _) ? now.AddSeconds(Seconds(root, "expires_in", 60, 31_536_000)) : null;
-        string? refresh = null;
-        DateTimeOffset? refreshExpires = null;
-        if (root.TryGetProperty("refresh_token", out _))
+        var reason = RefreshFailure.InvalidAccessToken;
+        try
         {
-            refresh = Text(root, "refresh_token", 1024);
-            if (!refresh.StartsWith("ghr_", StringComparison.Ordinal) || expires is null)
-            { throw new InvalidDataException("GitHub returned an incomplete refresh token."); }
-            refreshExpires = now.AddSeconds(Seconds(root, "refresh_token_expires_in", 60, 63_072_000));
+            var access = Text(root, "access_token", 1024);
+            if (!access.StartsWith("ghu_", StringComparison.Ordinal) && !access.StartsWith("gho_", StringComparison.Ordinal))
+            { throw new InvalidDataException("GitHub returned a token type Copilot does not accept."); }
+            reason = RefreshFailure.InvalidTokenType;
+            if (!string.Equals(Text(root, "token_type", 32), "bearer", StringComparison.OrdinalIgnoreCase))
+            { throw new InvalidDataException("GitHub returned a token type Copilot does not accept."); }
+            var now = time.GetUtcNow();
+            reason = RefreshFailure.InvalidAccessLifetime;
+            DateTimeOffset? expires = root.TryGetProperty("expires_in", out _) ? now.AddSeconds(Seconds(root, "expires_in", 60, 31_536_000)) : null;
+            string? refresh = null;
+            DateTimeOffset? refreshExpires = null;
+            if (root.TryGetProperty("refresh_token", out _))
+            {
+                if (expires is null) { throw new InvalidDataException("GitHub returned an incomplete refresh token."); }
+                reason = RefreshFailure.InvalidRefreshToken;
+                refresh = Text(root, "refresh_token", 1024);
+                if (!refresh.StartsWith("ghr_", StringComparison.Ordinal))
+                { throw new InvalidDataException("GitHub returned an incomplete refresh token."); }
+                reason = RefreshFailure.InvalidRefreshLifetime;
+                refreshExpires = now.AddSeconds(Seconds(root, "refresh_token_expires_in", 60, 63_072_000));
+            }
+            return new(access, expires, refresh, refreshExpires);
         }
-        return new(access, expires, refresh, refreshExpires);
+        catch (InvalidDataException)
+        {
+            report?.Invoke(reason);
+            throw;
+        }
     }
 
     private async Task<JsonDocument> PostAsync(Uri endpoint, IEnumerable<KeyValuePair<string, string>> form, CancellationToken token)

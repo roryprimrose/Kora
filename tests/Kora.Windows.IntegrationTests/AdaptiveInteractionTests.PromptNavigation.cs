@@ -319,21 +319,15 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.ComposerBody = "one retained request for audit inspection";
             await f.Model.SubmitConversationAsync();
             var session = f.Model.SelectedSessionRecord!;
-            var window = f.Window!;
-            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
-            using var evidence = new EvidenceWindowController(f.Native.Main, f.Native.Evidence, f.Native.Access,
-                NullLogger<EvidenceViewModel>.Instance, f.Native.Access);
-            evidence.Bind();
-            evidence.BindWorkbench(() => window, view => window.ShowHostedView(
-                ((EvidenceViewModel)view.DataContext!).IsLogs ? WorkbenchActivity.Logs : WorkbenchActivity.Audit, view));
-            f.Commands.BindManagement(settings, evidenceController: evidence);
+            var reader = new RequestAuditReader((ICommittedAuthorityAuditReader)f.Native.Interactions);
+            f.BindHistory(new(reader, f.Native.Access, f.Native.Time, NullLogger<DurableEvidenceQuery>.Instance));
             await f.RunVoice("show session audit");
-            var audit = (EvidenceViewModel)window.PresentedHostedView.Should().BeOfType<EvidenceView>(f.Native.Main.ResponseBody)
-                .Which.DataContext!;
-            window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
-            audit.Source.Should().Be(EvidenceSource.AuthorityAudit);
-            audit.SessionFilter.Should().Be(session.Authority.SessionId.Value.ToString("D"));
-            audit.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
+            var result = f.History;
+            f.Window!.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
+            reader.Requests.Should().ContainSingle().Which.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            result.SessionFilter.Should().Be(session.Authority.SessionId.Value.ToString("D"));
+            result.Source.Should().Be(EvidenceSource.AuthorityAudit);
+            result.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
             f.Model.SelectedSessionRecord!.Authority.Should().Be(session.Authority);
             f.Admission.Calls.Should().Be(1);
         });

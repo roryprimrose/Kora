@@ -48,7 +48,7 @@ public sealed partial class WindowsOllamaModelSource(IWindowsOllamaRuntimeObserv
             ObjectDisposedException.ThrowIf(disposed, this);
             var runtime = receipt is { } current && await observation.IsCurrentAsync(current.Runtime, cancellationToken).ConfigureAwait(false)
                 ? current.Runtime : await observation.FindAsync(cancellationToken).ConfigureAwait(false);
-            if (runtime is null) { return Unavailable("runtime-not-running"); }
+            if (runtime is null) { return Unavailable("runtime-unverified"); }
             var metadata = await observation.ReadAsync(runtime, cancellationToken).ConfigureAwait(false);
             if (metadata is null) { return Unavailable("runtime-metadata-unavailable"); }
             var installed = metadata.Models.Where(model => WindowsOllamaInstalledModel.IsValidName(model.Name))

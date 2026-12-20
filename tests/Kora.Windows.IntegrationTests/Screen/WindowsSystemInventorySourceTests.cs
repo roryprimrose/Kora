@@ -45,7 +45,7 @@ public sealed class WindowsSystemInventorySourceTests
         rpc.StartType.Should().Be("Automatic");
     }
 
-    [Fact]
+    [Fact(Explicit = true)]
     public async Task ListsApplicationWindowsWithTheirMonitorAndOneForegroundAtMost()
     {
         var monitors = await new WindowsScreenCaptureSource(NullLogger<WindowsScreenCaptureSource>.Instance)

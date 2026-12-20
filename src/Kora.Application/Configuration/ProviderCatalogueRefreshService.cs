@@ -11,8 +11,7 @@ public sealed partial class ProviderCatalogueRefreshService(
     IProviderCapabilityRefresh source, TimeProvider time, ILogger<ProviderCatalogueRefreshService> logger)
     : IHostedService, IProviderCapabilityCatalogue, IProviderCapabilityRefresh, IAsyncDisposable
 {
-    private static readonly ProviderService[] Services =
-        [ProviderService.Local, ProviderService.Copilot, ProviderService.Claude, ProviderService.Codex];
+    private static IReadOnlyList<ProviderService> Services => ProviderProfileRules.ActiveServices;
     private readonly Lock gate = new();
     private readonly SemaphoreSlim signal = new(0, 1);
     private readonly CancellationTokenSource lifetime = new();
@@ -70,6 +69,26 @@ public sealed partial class ProviderCatalogueRefreshService(
         }
     }
 
+    // Page entry is demand for missing metadata, not a forced refresh or a second discovery owner.
+    internal void RequestMissing(ProviderService service)
+    {
+        if (!Services.Contains(service))
+        { throw new ArgumentOutOfRangeException(nameof(service)); }
+        lock (gate)
+        {
+            if (!started || paused || stopped || !admission().Allows(service) || refreshing.Contains(service)
+                || pending.Contains(service)) { return; }
+            var current = observation.For(service);
+            if (current.IsCurrent(time.GetUtcNow()) && remainsCurrent(current)
+                && (service != ProviderService.Local || observation.Installation == LocalProviderInstallation.Installed))
+            { return; }
+            pending.Add(service);
+            states[service] = states[service] with { Phase = ProviderCatalogueRefreshPhase.Refreshing, Failure = null };
+            Wake();
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public void BindAdmission(Func<ProviderCatalogueAdmission> read, Func<ProviderCapabilityCatalogue, bool> current)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -84,11 +103,10 @@ public sealed partial class ProviderCatalogueRefreshService(
         {
             var allowed = stopped ? new ProviderCatalogueAdmission(false, null) : admission();
             var now = time.GetUtcNow();
-            var catalogues = Services.Select(service => observation.For(service) is { } current
-                && allowed.Allows(service)
+            var catalogues = observation.Catalogues.Select(current => allowed.Allows(current.Service)
                 && (current.IsCurrent(now) && remainsCurrent(current)
                     || current.Status == ProviderCatalogueStatus.AuthenticationRequired && current.ObservedAt <= now && now < current.ValidUntil)
-                    ? current : Unavailable(service, now)).ToArray();
+                    ? current : Unavailable(current.Service, now)).ToArray();
             var visible = Services.Select(service => !allowed.PrivateHostAvailable
                 ? new ProviderCatalogueServiceState(service, ProviderCatalogueRefreshPhase.WaitingForAdmission, null, null)
                 : states[service].Phase == ProviderCatalogueRefreshPhase.Current && !catalogues.Single(item => item.Service == service).IsCurrent(now)
@@ -189,9 +207,15 @@ public sealed partial class ProviderCatalogueRefreshService(
             var completion = new TaskCompletionSource<ProviderCatalogueObservation>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (!waiters.TryGetValue(service, out var list)) { waiters.Add(service, list = []); }
             list.Add(completion);
-            if (!refreshing.Contains(service)) { pending.Add(service); Wake(); }
+            if (!refreshing.Contains(service))
+            {
+                pending.Add(service);
+                states[service] = states[service] with { Phase = ProviderCatalogueRefreshPhase.Refreshing, Failure = null };
+                Wake();
+            }
             result = completion.Task;
         }
+        Changed?.Invoke(this, EventArgs.Empty);
         return JoinManualAsync(result, admitted, token);
     }
 
@@ -306,6 +330,7 @@ public sealed partial class ProviderCatalogueRefreshService(
                 var failures = new Dictionary<ProviderService, Exception>();
                 try
                 {
+                    Changed?.Invoke(this, EventArgs.Empty);
                     foreach (var service in batch)
                     {
                         using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
@@ -334,6 +359,7 @@ public sealed partial class ProviderCatalogueRefreshService(
                     {
                         if (!stopped && !paused && epoch == expected && !cancellation.IsCancellationRequested)
                         {
+                            var checkedAt = time.GetUtcNow();
                             foreach (var service in batch)
                             {
                                 if (results.TryGetValue(service, out var result))
@@ -346,13 +372,14 @@ public sealed partial class ProviderCatalogueRefreshService(
                                     Replace(service, current, service == ProviderService.Local ? result.Installation : null);
                                     states[service] = new(service, current.IsCurrent(time.GetUtcNow())
                                         ? ProviderCatalogueRefreshPhase.Current : ProviderCatalogueRefreshPhase.Unavailable,
-                                        current.IsCurrent(time.GetUtcNow()) ? current : null, null);
+                                        current.IsCurrent(time.GetUtcNow()) ? current : null, null) { CheckedAt = checkedAt };
                                 }
                                 else
                                 {
                                     states[service] = states[service] with
                                     {
                                         Phase = ProviderCatalogueRefreshPhase.Failed,
+                                        CheckedAt = checkedAt,
                                         Failure = states[service].LastSuccessful is { } previous && previous.IsCurrent(time.GetUtcNow())
                                             && remainsCurrent(previous)
                                             ? "The model list couldn't be refreshed. The last checked list remains available while valid. Use Refresh to check again."
@@ -409,5 +436,5 @@ public sealed partial class ProviderCatalogueRefreshService(
         new(service, ProviderCatalogueStatus.Unavailable, null, new(1), now, now.AddMinutes(1), []);
 
     private static ProviderCatalogueObservation Empty(DateTimeOffset now) =>
-        new(LocalProviderInstallation.Unknown, Services.Select(service => Unavailable(service, now)).ToArray());
+        new(LocalProviderInstallation.Unknown, Services.Append(ProviderService.Codex).Select(service => Unavailable(service, now)).ToArray());
 }

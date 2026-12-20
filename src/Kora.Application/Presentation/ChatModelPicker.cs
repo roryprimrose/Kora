@@ -11,8 +11,10 @@ namespace Kora.Application.Presentation;
 /// </summary>
 internal static class ChatModelPicker
 {
-    private static readonly ProviderService[] Order =
-        [ProviderService.Local, ProviderService.Copilot, ProviderService.Claude, ProviderService.Codex];
+    internal const string OllamaNotVerified = "Ollama is installed, but Kora couldn't verify the running app and its model list. "
+        + "Check Readiness, then choose Refresh Ollama models in the actions menu.";
+    internal const string OllamaEmpty = "Ollama reported no available models. Check Readiness, then choose Refresh Ollama models in the actions menu.";
+    internal const string OllamaUnknown = "Kora couldn't verify the Ollama installation. Open Readiness to check it.";
 
     public static string ChipLabel(SessionProviderDraft? draft)
     {
@@ -43,7 +45,7 @@ internal static class ChatModelPicker
     {
         var query = search?.Trim() ?? string.Empty;
         var groups = new List<ChatModelGroup>();
-        foreach (var service in Order)
+        foreach (var service in ProviderProfileRules.ActiveServices)
         {
             var title = SettingsText.Service(service) + (service == ProviderService.Local ? string.Empty : " · Online");
             var state = ProviderProfileRules.Explain(service, null, draft.Observation, draft.ObservedAt);
@@ -57,7 +59,7 @@ internal static class ChatModelPicker
             var (pinned, other) = Sections(service, listable ? draft.Observation.For(service).Models : [], listable, pins, query, model =>
             {
                 var current = draft.Effective is { } effective && effective.Service == service && effective.Model == model.Id;
-                return (Marks(("App default", model.Id == appModel), ("Current", current)), current);
+                return (Marks(("Starting model", model.Id == appModel), ("Current", current)), current);
             }, blocked);
             if (query.Length != 0 && pinned.Count == 0 && other.Count == 0) { continue; }
             var status = blocked is not null ? ModelSelectionText.OnlineServiceInOnDeviceChat(service, state)
@@ -82,13 +84,15 @@ internal static class ChatModelPicker
     }
 
     public static IReadOnlyList<ChatModelGroup> SettingsGroups(ProviderSelectionSnapshot snapshot, string? search,
-        PinnedModels? pins, ModelPickerSections sections, ProviderCatalogueRefreshState? refresh, ModelExecutionSettings? execution)
+        PinnedModels? pins, ModelPickerSections sections, ProviderCatalogueRefreshState? refresh, ModelExecutionSettings? execution,
+        ProviderService? onlyService = null)
     {
         var query = search?.Trim() ?? string.Empty;
         var groups = new List<ChatModelGroup>();
         var allPinned = new List<ChatModelRow>();
-        foreach (var service in Order)
+        foreach (var service in ProviderProfileRules.ActiveServices)
         {
+            if (onlyService is not null && onlyService != service) { continue; }
             var status = SettingsServiceStatus(snapshot, service, refresh, execution);
             var models = execution is null || (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled)
                 ? [] : snapshot.Models(service);
@@ -97,7 +101,7 @@ internal static class ChatModelPicker
                 SettingsText.Service(service).Contains(query, StringComparison.OrdinalIgnoreCase) ? string.Empty : query, model =>
                 {
                     var current = snapshot.App.Service == service && saved?.Id == model.Id;
-                    return (Marks(("Current default", current), ("Saved for this service", !current && saved?.Id == model.Id)), current);
+                    return (Marks(("For new chats", current), ("Saved for this provider", !current && saved?.Id == model.Id)), current);
                 });
             ChatModelRow Capture(ChatModelRow row) => row with
             {
@@ -124,21 +128,28 @@ internal static class ChatModelPicker
         if (execution is null) { return "Model settings aren't confirmed. Check AI model access in Settings before choosing a model."; }
         if (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled)
         { return (service == ProviderService.Local ? "On-device models are turned off." : "Online models are turned off.")
-            + " Change AI model access in Settings to use this service."; }
+            + (service == ProviderService.Local ? " Turn on Allow on-device models under Models > Ollama."
+                : " Turn on Allow online models under Models > For new chats."); }
         var current = snapshot.Observation.For(service);
-        if (current.IsCurrent(snapshot.ObservedAt)
-            && (service != ProviderService.Local || snapshot.Observation.Installation == LocalProviderInstallation.Installed))
-        { return refresh?.For(service).Failure; }
-        if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
-        { return "Sign in under Accounts above to see this service's models."; }
         var phase = refresh?.For(service).Phase;
         if (phase is ProviderCatalogueRefreshPhase.NotLoaded or ProviderCatalogueRefreshPhase.Refreshing)
         { return "Checking this service in the background. Your saved default is unchanged."; }
-        if (service == ProviderService.Codex)
-        { return "Not supported in Kora yet. Choose another service."; }
+        if (current.IsCurrent(snapshot.ObservedAt)
+            && (service != ProviderService.Local || snapshot.Observation.Installation == LocalProviderInstallation.Installed))
+        {
+            if (refresh?.For(service).Failure is { } lastFailure) { return lastFailure; }
+            return service == ProviderService.Local && current.Models.Count == 0 ? OllamaEmpty : null;
+        }
+        if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
+        { return $"Sign in under Models > {SettingsText.Service(service)} to see this service's models."; }
         if (phase == ProviderCatalogueRefreshPhase.WaitingForAdmission)
         { return "Private access isn't available. Unlock the window that owns Settings to see this service's models."; }
         if (refresh?.For(service).Failure is { } failure) { return failure; }
+        if (service == ProviderService.Local && current.Status == ProviderCatalogueStatus.Unavailable)
+        {
+            if (snapshot.Observation.Installation == LocalProviderInstallation.Installed) { return OllamaNotVerified; }
+            if (snapshot.Observation.Installation == LocalProviderInstallation.Unknown) { return OllamaUnknown; }
+        }
         return ModelSelectionText.Unavailable(SettingsText.Service(service), service,
             ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt));
     }
@@ -182,12 +193,12 @@ internal static class ChatModelPicker
         ProviderSelectionAvailability appState, string? blocked)
     {
         // The label already states the reason, so it is also the accessible name.
-        if (blocked is not null) { return new(service, null, "App default · unavailable: " + blocked, null, string.Empty, false, false); }
+        if (blocked is not null) { return new(service, null, "Starting model · unavailable: " + blocked, null, string.Empty, false, false); }
         var available = appState == ProviderSelectionAvailability.Available;
         var label = available
-            ? "App default · " + draft.Observation.For(service).Models.Single(model => model.Id == appTuple!.Model).Label
-            : "App default · unavailable: " + (appState == ProviderSelectionAvailability.NoSavedChoice
-                ? "no default model is saved" : ModelSelectionText.Reason(service, appState));
+            ? "Starting model · " + draft.Observation.For(service).Models.Single(model => model.Id == appTuple!.Model).Label
+            : "Starting model · unavailable: " + (appState == ProviderSelectionAvailability.NoSavedChoice
+                ? "no model was saved for this provider" : ModelSelectionText.Reason(service, appState));
         var current = draft.Availability == ProviderSelectionAvailability.Available && draft.Saved.Desired.Binding is null
             && draft.EffectiveService == service;
         return new(service, null, label, null, string.Empty, current, available);

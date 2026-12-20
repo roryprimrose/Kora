@@ -5,7 +5,7 @@ You can use Kora without an AI account or a microphone. Type **Kora, help**
 
 **AI answers come from the on-device Ollama model or an online service you sign in to.**
 Install Ollama and a model from **Settings > Readiness**, then choose which
-installed model answers under **Settings > Providers** or in a session's model picker. Every on-device answer is
+installed model answers under **Settings > Models** or in a session's model picker. Every on-device answer is
 labelled "Answered by the on-device model; check important facts." Built-in
 commands, speech, local previews and manual editors work without a model.
 

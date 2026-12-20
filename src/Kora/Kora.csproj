@@ -34,6 +34,9 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="KoraGitHubAppClientId" Value="$(KoraGitHubAppClientId)" />
+    <RuntimeHostConfigurationOption Include="Kora.CopilotCatalogueProbe"
+        Condition="'$(Configuration)' == 'Debug' And '$(KoraCopilotCatalogueProbe)' != ''"
+        Value="$(MSBuildProjectDirectory)\..\..\.scratch\$(KoraCopilotCatalogueProbe)\catalogue.once" />
   </ItemGroup>
 
   <ItemGroup>

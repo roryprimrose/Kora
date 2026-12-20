@@ -318,6 +318,138 @@ public sealed partial class AdaptiveInteractionTests
         });
     }
 
+    // SetRenderScaling's public wrapper drains the dispatcher around every call. Drive the same
+    // headless backend directly to deliver Win32's scale and rectangle changes in one UI turn.
+    private static Action<double> HeadlessScaleChange(Window window) =>
+        window.PlatformImpl?.GetType().GetInterface("Avalonia.Headless.IHeadlessWindow")?
+            .GetMethod("SetRenderScaling")?.CreateDelegate<Action<double>>(window.PlatformImpl)
+        ?? throw new InvalidOperationException("The headless scale change callback is unavailable.");
+
+    [Fact]
+    public async Task Expanded_monitor_crossing_waits_for_the_native_rectangle_and_keeps_caption_targets_aligned()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var laptop = new PixelRect(-2400, 0, 2400, 1800);
+            var desktop = new PixelRect(0, 0, 5120, 1440);
+            var saved = new MemoryPlacement();
+            var observations = 0;
+            var destination = (laptop, 2d);
+            var window = new ResponseWindow(f.Native.Main, null, null,
+                point => laptop.Contains(point) ? (laptop, 2) : (desktop, 1), saved,
+                liveWorkingArea: () => { observations++; return destination; });
+            try
+            {
+                window.SetRenderScaling(2);
+                window.ShowResponse();
+                await window.PlacementOperation;
+                window.Position = new(-2300, 70);
+                window.ShowSessions(true, activate: false);
+                window.Position = new(-2200, 90);
+                Dispatcher.UIThread.RunJobs();
+                var notifyScale = HeadlessScaleChange(window);
+                notifyScale(1);
+                observations.Should().Be(0, "fitting inside ScalingChanged can move the HWND back to the old monitor");
+                // Most of the window is on the desktop; the top-left corner is still on the laptop.
+                destination = (desktop, 1);
+                window.Position = new(-50, 200);
+                window.Width = 916;
+                window.Height = 1100;
+                Dispatcher.UIThread.RunJobs();
+                observations.Should().Be(1);
+                window.Position.Should().Be(new PixelPoint(0, 200));
+                AssertFrameAndCaption(916, 1100, 1);
+
+                window.Width = 1000;
+                window.Height = 760;
+                Dispatcher.UIThread.RunJobs();
+                AssertFrameAndCaption(1000, 760, 1);
+                observations = 0;
+                notifyScale(1.5);
+                notifyScale(2);
+                destination = (laptop, 2);
+                window.Position = new(-1800, 400);
+                Dispatcher.UIThread.RunJobs();
+                observations.Should().Be(1, "only the final monitor is fitted");
+                window.Position.Should().Be(new PixelPoint(-2000, 280));
+                AssertFrameAndCaption(1000, 760, 2);
+                window.HideResponse();
+                await window.PlacementOperation;
+                saved.Value!.Expanded.Should().Be(new WorkbenchBounds(-2000, 280, 1000, 760, 2));
+                saved.Value.Compact!.X.Should().Be(-2300);
+                f.Admission.Calls.Should().Be(0);
+
+                void AssertFrameAndCaption(int width, int height, int scale)
+                {
+                    window.UpdateLayout();
+                    using (window.CaptureRenderedFrame()) { }
+                    using var frame = window.CaptureRenderedFrame();
+                    frame!.PixelSize.Should().Be(new PixelSize(width * scale, height * scale));
+                    var surface = window.FindControl<Grid>("WindowSurface")!;
+                    surface.Bounds.Size.Should().Be(new Size(width, height));
+                    var maximize = window.FindControl<Button>("MaximizeWorkbench")!;
+                    var center = maximize.TranslatePoint(new Point(23, 16), window)!.Value;
+                    center.X.Should().BeApproximately(width - 69, 0.5);
+                    var hit = (Visual)window.InputHitTest(center)!;
+                    hit.GetSelfAndVisualAncestors().Should().Contain(maximize);
+                }
+            }
+            finally
+            {
+                window.Close();
+                await window.PlacementOperation;
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Pending_monitor_fit_cannot_reposition_a_restored_mode_or_closed_window()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var reads = 0;
+            var window = new ResponseWindow(f.Native.Main, null, null, _ =>
+            {
+                reads++;
+                return (new PixelRect(0, 0, 3200, 2400), 1);
+            });
+            try
+            {
+                window.ShowSessions(true, activate: false);
+                Dispatcher.UIThread.RunJobs();
+                var notifyScale = HeadlessScaleChange(window);
+                var moves = 0;
+                window.PositionChanged += (_, _) => moves++;
+                notifyScale(1.5);
+                Dispatcher.UIThread.RunJobs();
+                moves.Should().Be(0, "an in-bounds window must not be sent back through the native Move path");
+
+                notifyScale(2);
+                window.ShowSessions(false, activate: false);
+                window.ShowSessions(true, activate: false);
+                var afterModeSwitch = reads;
+                Dispatcher.UIThread.RunJobs();
+                reads.Should().Be(afterModeSwitch);
+
+                notifyScale(1);
+                window.WindowState = WindowState.Maximized;
+                window.WindowState = WindowState.Normal;
+                var afterRestore = reads;
+                Dispatcher.UIThread.RunJobs();
+                reads.Should().Be(afterRestore);
+                notifyScale(2);
+            }
+            finally { window.Close(); }
+            var afterClose = reads;
+            Dispatcher.UIThread.RunJobs();
+            reads.Should().Be(afterClose);
+        });
+    }
+
     [Fact]
     public async Task Mode_switch_restores_each_monitors_placement_before_native_scaling_catches_up_and_rehomes_a_removed_display()
     {

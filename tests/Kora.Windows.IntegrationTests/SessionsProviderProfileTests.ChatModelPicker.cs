@@ -192,13 +192,13 @@ public sealed partial class SessionsProviderProfileTests
         viewer.ComposerBody = "Keep this message";
         await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
         viewer.ConversationStatus.Should().Be("I couldn't answer because no AI service is selected. "
-            + "Choose a service in Settings, Providers. Nothing was sent. Your message is still here.");
+            + "Choose an available model in this chat's model picker. Nothing was sent. Your message is still here.");
         viewer.ComposerBody.Should().Be("Keep this message");
         viewer.ConversationStatusFeedback.Should().NotBeNull();
         var feedback = viewer.ConversationStatusFeedback!;
         feedback.IsCurrent.Should().BeTrue();
         feedback.Actions.Should().ContainSingle().Which.Should().Be(new Kora.Application.ViewModels.ResponseAction(
-            Kora.Application.ViewModels.ResponseActionKind.OpenSettings, "Open Providers", "settings.providers"));
+            Kora.Application.ViewModels.ResponseActionKind.OpenSettings, "Open Models", "settings.providers"));
         viewer.ComposerBody = "Changed message";
         feedback.IsCurrent.Should().BeFalse();
 
@@ -222,7 +222,7 @@ public sealed partial class SessionsProviderProfileTests
 
         await viewer.OpenChatModelsAsync();
         await viewer.ApplyChatModelAsync(viewer.ChatModelGroups.Single(group => group.Service == ProviderService.Claude).Rows.Single());
-        viewer.ChatModelStatus.Should().Be("That choice isn't available because Claude isn't available to me yet. Choose another service.");
+        viewer.ChatModelStatus.Should().Be("That choice isn't available because Claude isn't available to me yet. Choose an available model in this chat's model picker.");
         (await f.Store.ReadProviderProfile(session, f.Token)).Revision.Should().Be(picked.Revision);
         prefs.Load()!.Serialize().Should().Be(appBytes);
     }
@@ -255,7 +255,7 @@ public sealed partial class SessionsProviderProfileTests
         await viewer.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
 
         viewer.ConversationStatus.Should().Be("I couldn't answer because no default GitHub Copilot model is saved. "
-            + "Choose a GitHub Copilot model in Settings, Providers. Say 'what Copilot models are available' to hear them. "
+            + "Choose an available model in this chat's model picker. "
             + "Nothing was sent. Your message is still here.");
         viewer.ConversationStatusFeedback!.Actions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.providers");
         viewer.ComposerBody.Should().Be("Keep this message");

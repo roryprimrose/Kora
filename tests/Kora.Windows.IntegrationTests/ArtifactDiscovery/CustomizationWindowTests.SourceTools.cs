@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -271,6 +272,7 @@ public sealed partial class CustomizationWindowTests
             await ActivateEditor(window);
             var readinessLink = window.GetVisualDescendants().OfType<HyperlinkButton>()
                 .Single(link => link.Content is TextBlock { Text: "Open Readiness" });
+            AutomationProperties.GetName(readinessLink).Should().Be("Open Readiness");
             readinessLink.IsEnabled.Should().BeTrue();
             var feedback = readinessLink.Parent.Should().BeOfType<FeedbackActionsView>().Subject;
             readinessLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -26,6 +26,7 @@ public sealed partial class MainViewModel
     };
     private readonly ProviderProfileConfigurationService? providerProfileConfiguration;
     private ProviderProfileChoice? selectedProviderServiceChoice;
+    private bool publishingProviderChoices;
     private ProviderCatalogueModel? selectedProviderProfileModel;
     private ProviderProfileOption? selectedProviderReasoning;
     private ProviderProfileOption? selectedProviderContext;
@@ -130,7 +131,14 @@ public sealed partial class MainViewModel
         get => selectedProviderServiceChoice;
         set
         {
+            if (publishingProviderChoices) { return; }
+            var previousService = selectedProviderServiceChoice?.Service;
             if (!SetProperty(ref selectedProviderServiceChoice, value)) { return; }
+            if (previousService != value?.Service)
+            {
+                ProviderModelSearch = string.Empty;
+                providerModelSelectionError = null;
+            }
             providerModelDraftSnapshot = null;
             providerServiceDraftRevision = checked(providerServiceDraftRevision + 1);
             ShowSavedProviderModel();
@@ -216,7 +224,7 @@ public sealed partial class MainViewModel
                 (_, null) => "a conversation size",
                 _ => null,
             };
-            return missing is null ? string.Empty : $"Choose {missing} for {model.Label} to make it your default model.";
+            return missing is null ? string.Empty : $"Choose {missing} to use {model.Label} for new chats.";
         }
     }
 
@@ -269,29 +277,33 @@ public sealed partial class MainViewModel
                         ? "The model list is loading in the background. Your saved choices are unchanged."
                         : "Models are checked automatically every 15 minutes while private access and model settings allow it. Your saved choices are unchanged.";
                 }
-                return "AI services haven't been loaded in this window. Open Providers or a session's model picker to load them. To check again, "
+                return "AI services haven't been loaded in this window. Open Models or a session's model picker to load them. To check again, "
                     + SettingsText.RefreshFromActionsMenu + ". Loading won't change your saved choices.";
             }
             if (SelectedProviderServiceChoice is not { } choice || choice.Service == ProviderService.Unset)
-            { return "No AI service is selected. Choose a model below to set its service and model together. Built-in commands still work without a model."; }
+            { return "Choose a provider and model for new chats, or choose a model in each chat. Built-in commands still work without a model."; }
             var current = providerProfileConfiguration?.CatalogueFor(choice);
             var name = SettingsText.Service(choice.Service);
             if (providerProfileConfiguration?.CatalogueRefresh?.Get().For(choice.Service).Failure is { } refreshFailure)
             { return refreshFailure; }
             if (current is null)
             { return $"{AssistantName} hasn't checked {name} in this window yet, or the last check didn't finish. To check it now, {SettingsText.RefreshFromActionsMenu}."; }
-            if (choice.Service == ProviderService.Local && providerProfileConfiguration!.Get().Installation != LocalProviderInstallation.Installed)
+            if (choice.Service == ProviderService.Local)
             {
-                return $"{AssistantName} couldn't confirm that Ollama is installed on this PC. Install Ollama, then " + SettingsText.RefreshFromActionsMenu
-                    + $". {AssistantName} won't switch to another service automatically.";
+                var installation = providerProfileConfiguration!.Get().Installation;
+                if (installation == LocalProviderInstallation.Unknown) { return ChatModelPicker.OllamaUnknown; }
+                if (installation == LocalProviderInstallation.Missing)
+                {
+                    return $"{AssistantName} couldn't confirm that Ollama is installed on this PC. Install Ollama, then " + SettingsText.RefreshFromActionsMenu
+                        + $". {AssistantName} won't switch to another service automatically.";
+                }
+                if (!current.IsCurrent(providerProfileConfiguration.Time.GetUtcNow())) { return ChatModelPicker.OllamaNotVerified; }
             }
             if (current.Status == ProviderCatalogueStatus.AuthenticationRequired)
-            { return $"Sign in to {name} under Accounts above to see its models. Enter credentials only in the sign-in window; do not speak them."; }
+            { return $"Sign in to {name} under Models > {name} to see its models. Enter credentials only in the sign-in window; do not speak them."; }
             var models = ProviderProfileModels.Count switch
             {
-                0 when choice.Service == ProviderService.Local => "No on-device models are ready. "
-                    + ModelSelectionText.OnDeviceModelRecovery + " Then " + SettingsText.RefreshFromActionsMenu
-                    + ". Installing Ollama alone doesn't make a model ready. Your saved choice is kept; no other service is selected automatically.",
+                0 when choice.Service == ProviderService.Local => ChatModelPicker.OllamaEmpty,
                 0 => $"{name} has no models available right now. Check that you're signed in and your plan includes models, then "
                     + SettingsText.RefreshFromActionsMenu + ". Your saved choice is kept; no other service is selected automatically.",
                 1 => "1 model available.",
@@ -302,7 +314,13 @@ public sealed partial class MainViewModel
         }
     }
 
-    public Presentation.SettingsFeedbackActions? ProviderSelectedServiceStatusFeedback
+    private static ResponseAction OpenReadinessSettings =>
+        new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness");
+
+    public SettingsFeedbackActions OllamaReadinessFeedback => new([OpenReadinessSettings],
+        () => !disposed && CanRevealPrivatePresentation);
+
+    public SettingsFeedbackActions? ProviderSelectedServiceStatusFeedback
     {
         get
         {
@@ -312,9 +330,23 @@ public sealed partial class MainViewModel
                 || catalogue.Status == ProviderCatalogueStatus.AuthenticationRequired || ProviderProfileModels.Count != 0)
             { return null; }
             var revision = providerServiceDraftRevision;
-            return new([new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness")],
-                () => !disposed && revision == providerServiceDraftRevision && ReferenceEquals(choice, SelectedProviderServiceChoice)
-                    && ReferenceEquals(catalogue, configuration.CatalogueFor(choice)) && ProviderProfileModels.Count == 0);
+            var source = CaptureSettingsFeedbackSource();
+            var generation = configuration.CatalogueRefresh?.Get().Generation;
+            bool StillEmpty()
+            {
+                // Switching pages retires the model editor's write admission. The link only needs the
+                // original, still-empty observation; native navigation guards the visible source.
+                if (disposed || !source() || revision != providerServiceDraftRevision || !ReferenceEquals(choice, SelectedProviderServiceChoice)
+                    || !configuration.Choices.Contains(choice) || configuration.Display is not { } display
+                    || display.Models(choice.Service).Count != 0)
+                { return false; }
+                var current = display.Observation.For(choice.Service);
+                // The cache projects a new unavailable placeholder on each read, even within one generation.
+                return ReferenceEquals(catalogue, current) || generation is not null
+                    && catalogue.Status == ProviderCatalogueStatus.Unavailable && current.Status == ProviderCatalogueStatus.Unavailable
+                    && configuration.CatalogueRefresh?.Get().Generation == generation;
+            }
+            return new([OpenReadinessSettings], StillEmpty);
         }
     }
 
@@ -338,16 +370,21 @@ public sealed partial class MainViewModel
     {
         if (disposed) { return; }
         Interlocked.Increment(ref providerProfileSynchronizations);
-        // Publish the new choices first: a selector given a choice from a list it has not received yet shows no selection.
-        OnPropertyChanged(nameof(ProviderServiceChoices));
         var pendingService = providerModelDraftSnapshot is not null ? SelectedProviderServiceChoice?.Service : null;
         var configuration = providerProfileConfiguration!.Get();
-        if (providerModelDraftSnapshot is not null && !string.Equals(providerModelDraftSnapshot.App.Serialize(), configuration.Desired!.Serialize(), StringComparison.Ordinal))
+        if (providerModelDraftSnapshot is not null && !ProviderProfileConfigurationService.Same(providerModelDraftSnapshot.App, configuration.Desired))
         { providerModelDraftSnapshot = null; }
+        // Replacing the list can clear the bound selector before it receives the reissued choice.
+        publishingProviderChoices = true;
+        try { OnPropertyChanged(nameof(ProviderServiceChoices)); }
+        finally { publishingProviderChoices = false; }
         if (providerModelDraftSnapshot is null)
         { SelectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == configuration.Desired?.Service); }
         else
-        { selectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == pendingService); }
+        {
+            selectedProviderServiceChoice = ProviderServiceChoices.FirstOrDefault(choice => choice.Service == pendingService);
+            OnPropertyChanged(nameof(SelectedProviderServiceChoice));
+        }
         if (providerModelDraftSnapshot is null) { ShowSavedProviderModel(); }
         OnPropertyChanged(nameof(ProviderProfileModels));
         OnPropertyChanged(nameof(ProviderModelGroups));
@@ -415,9 +452,9 @@ public sealed partial class MainViewModel
     }
 
     public string ProviderDefaultPolicyStatus => providerProfileConfiguration?.Get().Desired?.Service is
-        ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex
+        ProviderService.Copilot or ProviderService.Claude
         && providerModeConfiguration?.Get().Desired == Kora.Core.Dependencies.ModelProviderMode.LocalOnly
-        ? "Your online default doesn't change the On-device only mode for new sessions. To prefer this default in new sessions, change AI service mode above. Existing chats keep their own processing permissions."
+        ? "Choosing an online provider doesn't change the On-device only mode for new sessions. To use this provider, change AI service mode for new sessions. Existing chats keep their own processing permissions."
         : string.Empty;
 
     /// <summary>Runs the approved device-local definition upgrade from a currently visible private native chat.</summary>
@@ -443,7 +480,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal async Task ExecuteProviderProfileCommandAsync(ProviderProfileCommand command, SecurityAuditInitiator initiator,
         ProviderProfileChoice? nativeChoice = null, bool settingsPage = false, Func<bool>? presentationCurrent = null,
-        CancellationToken cancellationToken = default)
+        bool preserveSelection = false, CancellationToken cancellationToken = default)
     {
         if (!CanChangeProviderProfile)
         {
@@ -459,6 +496,7 @@ public sealed partial class MainViewModel
         bool Eligible() => !disposed && remainsEligible() && presentationCurrent?.Invoke() != false;
         var callRevision = CallPolicyRevision;
         providerProfileControlActive = true;
+        var previousSelection = preserveSelection ? SelectedProviderServiceChoice?.Service : null;
         ProviderService? refreshedService = null;
         string? failureReason = null;
         OnPropertyChanged(nameof(CanChangeProviderProfile));
@@ -475,7 +513,25 @@ public sealed partial class MainViewModel
                     refreshedService = command.Refresh
                         ? command.Service ?? service.Get().Desired!.Service
                         : (ProviderService?)null;
-                    await service.RefreshAsync(origin, Eligible, cancellationToken, refreshedService);
+                    if (refreshedService == ProviderService.Codex)
+                    {
+                        ShowInformation("Saved service unavailable.", "Choose a supported model in Settings > Models. Your saved choice is unchanged.");
+                        return;
+                    }
+                    var beforeCheck = service.CatalogueRefresh?.Get().Generation;
+                    try { await service.RefreshAsync(origin, Eligible, cancellationToken, refreshedService); }
+                    catch (Exception exception) when (settingsPage && preserveSelection && refreshedService is { } target
+                        && exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException
+                            or TimeoutException or HttpRequestException
+                        && service.CatalogueRefresh?.Get() is { } after && after.Generation > beforeCheck
+                        && after.For(target).Phase == ProviderCatalogueRefreshPhase.Failed && Eligible())
+                    {
+                        // A failed named check is shown inline. Reissue choices only through a fresh admitted
+                        // read of the preferences and cache, never by clearing a hold or repeating provider I/O.
+                        ApplicationLog.Error(logger, exception, "Refreshing the selected model list");
+                        await service.RefreshAsync(origin, Eligible, cancellationToken);
+                        return;
+                    }
                 }
             }
             var saved = false;
@@ -617,10 +673,9 @@ public sealed partial class MainViewModel
         {
             providerProfileControlActive = false;
             if (providerFieldPreview is null) { SynchronizeProviderProfileConfiguration(); }
-            if (refreshedService is { } refreshed)
-            { SelectedProviderServiceChoice = ProviderServiceChoices.SingleOrDefault(choice => choice.Service == refreshed); }
-            else if (command.Operation == AppearanceCommandOperation.Get && command.Service is { } observedService)
-            { SelectedProviderServiceChoice = ProviderServiceChoices.SingleOrDefault(choice => choice.Service == observedService); }
+            var selection = preserveSelection ? previousSelection : settingsPage ? refreshedService : null;
+            if (selection is { } selected)
+            { SelectedProviderServiceChoice = ProviderServiceChoices.SingleOrDefault(choice => choice.Service == selected); }
             OnPropertyChanged(nameof(CanChangeProviderProfile));
             NotifyProviderFieldControls();
         }
@@ -631,7 +686,7 @@ public sealed partial class MainViewModel
     private static string SignInOutcome(ProviderService? target) => target switch
     {
         ProviderService.Claude => "Opened Claude sign-in; enter the API key in that window. Nothing was sent or saved",
-        ProviderService.Copilot => "Opened GitHub Copilot sign-in; continue in that window. Nothing was sent or saved",
+        ProviderService.Copilot => "Opened GitHub Copilot settings. Choose Sign in with GitHub to continue. Nothing was sent or saved",
         _ => "Unavailable: choose Claude or GitHub Copilot as the default service to sign in; no account credentials accessed",
     };
 }

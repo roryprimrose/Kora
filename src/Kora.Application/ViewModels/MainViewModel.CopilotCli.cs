@@ -23,7 +23,7 @@ public sealed partial class MainViewModel
         ? "Update GitHub Copilot CLI" : "Install GitHub Copilot CLI";
 
     /// <summary>Signing in needs a verified CLI; signing out is always available. Unobserved state defers to the sign-in window's own check.</summary>
-    public bool IsCopilotAccountActionAvailable => IsCopilotSignedIn
+    public bool IsCopilotAccountActionAvailable => CanSignOutOfCopilot
         || CopilotCliDependency is null or { Readiness: DependencyReadiness.Ready };
 
     public bool IsCopilotCliSetupActive
@@ -88,7 +88,7 @@ public sealed partial class MainViewModel
             var status = await dependencySetup.InstallCopilotCliAsync(progress, cancellation.Token);
             UpsertDependencyStatus(status, value => CopilotCliSetupStatus = value);
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Succeeded);
-            ShowInformation("GitHub Copilot CLI is ready.", "You can now sign in with GitHub under Settings, Providers.");
+            ShowInformation("GitHub Copilot CLI is ready.", "You can now sign in with GitHub under Settings, Models.");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

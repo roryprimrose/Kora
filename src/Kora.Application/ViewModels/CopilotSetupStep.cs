@@ -1,6 +1,6 @@
 namespace Kora.Application.ViewModels;
 
-/// <summary>One step of the GitHub Copilot setup progress line in Settings, Providers.</summary>
+/// <summary>One step of the GitHub Copilot setup progress line in Settings, Models.</summary>
 public sealed record CopilotSetupStep(string Title, CopilotSetupStepState State, bool IsLast)
 {
     public bool IsPending => State == CopilotSetupStepState.Pending;

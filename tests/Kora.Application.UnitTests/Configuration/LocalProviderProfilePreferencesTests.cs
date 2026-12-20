@@ -20,6 +20,19 @@ public sealed class LocalProviderProfilePreferencesTests : IDisposable
     }
 
     [Fact]
+    public void FailedConfirmationRestoresTheReadFenceUntilValidationSucceeds()
+    {
+        var preferences = Create();
+        preferences.BeginWrite();
+        preferences.Save(new(ProviderService.Local, []));
+        preferences.Invoking(item => item.ConfirmWrite(() => throw new IOException("Readback failed")))
+            .Should().Throw<IOException>();
+        Create().Invoking(item => item.Load()).Should().Throw<InvalidDataException>();
+        preferences.ConfirmWrite(() => preferences.Load()!.Service.Should().Be(ProviderService.Local));
+        Create().Load()!.Service.Should().Be(ProviderService.Local);
+    }
+
+    [Fact]
     public void AtomicReadbackFenceAndRestartPreserveExactTuplesAndUnrelatedSettings()
     {
         var value = new ProviderProfilePreferences(ProviderService.Claude,

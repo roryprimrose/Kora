@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace Kora.Core.Providers;
 
-/// <summary>Exact sparse desired session policy. Null fields inherit; a binding never supplies execution authority.</summary>
+/// <summary>Exact sparse desired session policy. Null fields refer to the chat's captured defaults; a binding is not execution authority.</summary>
 public sealed class SessionProviderOverrides
 {
     public const int MaximumUtf8Bytes = 4096;

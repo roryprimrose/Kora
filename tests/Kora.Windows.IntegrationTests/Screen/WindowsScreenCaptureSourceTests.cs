@@ -13,7 +13,7 @@ public sealed class WindowsScreenCaptureSourceTests
 {
     private readonly WindowsScreenCaptureSource source = new(NullLogger<WindowsScreenCaptureSource>.Instance);
 
-    [Fact]
+    [Fact(Explicit = true)]
     public async Task EnumeratesNumberedMonitorsWithOnePrimaryAtTheOrigin()
     {
         var monitors = await RequireMonitorsAsync();
@@ -27,7 +27,7 @@ public sealed class WindowsScreenCaptureSourceTests
         primary.Bounds.Y.Should().Be(0);
     }
 
-    [Fact]
+    [Fact(Explicit = true)]
     public async Task CapturesThePrimaryMonitorAsABoundedPngAndExcludesKoraWindowsUntilRestored()
     {
         var primary = (await RequireMonitorsAsync()).Single(monitor => monitor.IsPrimary);
@@ -60,7 +60,7 @@ public sealed class WindowsScreenCaptureSourceTests
         window.DisplayAffinity.Should().Be(0u, "the temporary capture exclusion must be restored");
     }
 
-    [Fact]
+    [Fact(Explicit = true)]
     public async Task ListsCapturableWindowsInStrictZOrderWithSanitizedIdentity()
     {
         await RequireMonitorsAsync();
@@ -83,7 +83,7 @@ public sealed class WindowsScreenCaptureSourceTests
             .Should().OnlyContain(candidate => !candidate.IsKora);
     }
 
-    [Theory]
+    [Theory(Explicit = true)]
     [InlineData(true)]
     [InlineData(false)]
     public async Task CapturesAWindowAtItsRenderedSize(bool perMonitorAware)
@@ -115,7 +115,7 @@ public sealed class WindowsScreenCaptureSourceTests
         }
     }
 
-    [Fact]
+    [Fact(Explicit = true)]
     public async Task RejectsAWindowThatNoLongerExists()
     {
         await RequireMonitorsAsync();

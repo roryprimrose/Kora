@@ -798,7 +798,8 @@
                       <TextBlock Text="{Binding ChatPinsStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0"
                           IsVisible="{Binding ChatPinsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       <WrapPanel Margin="6,0,6,6">
-                        <Button x:Name="ChatModelAppDefaults" Content="Use app defaults for this session" Click="OnChatModelAppDefaults" />
+                        <Button x:Name="ChatModelAppDefaults" Content="Use current new-chat settings" Click="OnChatModelAppDefaults"
+                                AutomationProperties.HelpText="Apply the current For new chats choices to this chat once. Later changes won’t affect it." />
                         <Button x:Name="ChatModelRefresh" Content="Refresh" Click="OnChatModelRefresh"
                             AutomationProperties.Name="Refresh models without changing this session" />
                         <Button x:Name="ChatModelResetPins" Content="Reset pinned models" Click="OnChatModelResetPins"

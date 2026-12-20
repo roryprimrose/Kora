@@ -92,7 +92,7 @@ public sealed class ModelChangeWorkflowTests
 
         (await Review(f, workflow, new(ModelChangeKind.SessionService, ProviderService.Claude))).Should().Be(new ModelChangeOutcome("Model not changed.",
             "Claude for this session isn't available because no default Claude model is saved. "
-            + "Choose a Claude model in Settings, Providers. Say 'what Claude models are available' to hear them."));
+            + "Choose a Claude model in Settings, Models. Say 'what Claude models are available' to hear them."));
         (await Review(f, workflow, new(ModelChangeKind.SessionReset), chat: false)).Title.Should().Be("Select a session first.");
         (await new ModelChangeWorkflow(null, null).ReviewAsync(new(ModelChangeKind.SessionReset), f.Session.SessionId, RequestOrigin.LocalUi,
             () => true, f.Token)).Title.Should().Be("Model change unavailable.");
@@ -319,7 +319,7 @@ public sealed class ModelChangeWorkflowTests
 
     [Theory]
     [InlineData("split model", "Make On-device (Ollama) Split model with Effort and Split window your default")]
-    [InlineData("wide model", "Choose Wide model's effort level and context size in Settings, Providers. Nothing was changed.")]
+    [InlineData("wide model", "Choose Wide model's effort level and context size in Settings, Models. Nothing was changed.")]
     public async Task AppModelsKeepSavedOptionsOnlyWhenBothAreOfferedOtherwiseNeedSingleOptions(string name, string expected)
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
@@ -349,7 +349,7 @@ public sealed class ModelChangeWorkflowTests
         f.Profiles.Catalogue.OnlyService = ProviderService.Local;
 
         (await Review(f, Workflow(f), new(ModelChangeKind.AppModel, ProviderService.Local, "compatible model"))).Text
-            .Should().Be("Choose Same inert label's effort level and context size in Settings, Providers. Nothing was changed.");
+            .Should().Be("Choose Same inert label's effort level and context size in Settings, Models. Nothing was changed.");
     }
 
     [Fact]

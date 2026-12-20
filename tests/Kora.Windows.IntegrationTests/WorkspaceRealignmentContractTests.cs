@@ -71,10 +71,14 @@ public sealed class WorkspaceRealignmentContractTests
     }
 
     [Fact]
-    public void EvidenceTraceAndAuditQueriesRemainInTheirDiagnosticSurface()
+    public void ActivityHistoryOffersScopedSearchAndPageDetailsInsteadOfEngineeringQueryFields()
     {
-        Names("EvidenceView.axaml").Should().Contain(["ScopeChoice", "TimePeriod", "Level", "AuditResult",
-            "SearchText", "Records", "RawData", "LiteralQuery"]);
+        var controls = Names("EvidenceView.axaml");
+        controls.Should().Contain(["ScopeChoice", "ScopeSearch", "TimePeriod", "Level", "AuditResult",
+            "SearchText", "ResetFilters", "Records", "Next", "RawData", "LiteralQuery", "EvidenceBody"]);
+        controls.Should().NotIntersectWith(["SpanId", "TraceSource", "TraceSourceVersion",
+            "ActivityName", "ActivityKind", "TraceFlags", "ParentSpanId", "OperationOutcome",
+            "FromAuditSequence", "UntilAuditSequence", "FromDueUtc", "UntilDueUtc"]);
     }
 
     [Fact]

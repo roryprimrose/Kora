@@ -1,5 +1,6 @@
 using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
+using Kora.Core.Providers;
 
 namespace Kora.Application.ViewModels;
 
@@ -13,6 +14,20 @@ public sealed partial class MainViewModel
 
     public long ProviderCatalogueGeneration => providerCatalogueRefresh?.Get().Generation ?? 0;
     public bool IsProviderCataloguePreparationAvailable => providerCatalogueRefresh?.IsPreparationAvailable != false;
+    internal ProviderCatalogueRefreshState? ModelCatalogueState => providerCatalogueRefresh?.Get();
+
+    internal void RequestMissingModels(ProviderService service)
+    {
+        if (!CanChangeProviderProfile || !CanRevealPrivatePresentation || !CanObserveChatModelExecution) { return; }
+        if (service switch
+        {
+            ProviderService.Local => LocalModelsEnabled,
+            ProviderService.Copilot => HostedModelsEnabled && IsCopilotSignedIn,
+            ProviderService.Claude => HostedModelsEnabled && IsClaudeSignedIn,
+            _ => false,
+        })
+        { providerCatalogueRefresh?.RequestMissing(service); }
+    }
 
     public void BindProviderCatalogueLifecycle(ProviderCatalogueRefreshService refresh)
     {
@@ -48,7 +63,7 @@ public sealed partial class MainViewModel
             {
                 ApplicationLog.Error(logger, failure, "Reading saved model choices for cached display");
                 ReportHostInteractionFailure("Saved model choices couldn't be read.",
-                    "Check your saved choices in Settings > Providers before choosing a model.");
+                    "Check your saved choices in Settings > Models before choosing a model.");
             }
             OnPropertyChanged(nameof(ProviderCatalogueGeneration));
             var available = IsProviderCataloguePreparationAvailable;
@@ -61,6 +76,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(SelectedProviderProfileModel));
             OnPropertyChanged(nameof(ProviderModelGroups));
             OnPropertyChanged(nameof(ProviderSelectedServiceStatus));
+            OnPropertyChanged(nameof(ProviderSelectedServiceStatusFeedback));
             OnPropertyChanged(nameof(ProviderDefaultPolicyStatus));
         });
     }

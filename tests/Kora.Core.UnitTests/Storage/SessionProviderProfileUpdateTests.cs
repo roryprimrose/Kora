@@ -7,6 +7,21 @@ namespace Kora.Core.UnitTests.Storage;
 public sealed class SessionProviderProfileUpdateTests
 {
     [Fact]
+    public void ExplicitlyCapturedUnsetSurvivesReadbackAndDiffersFromLegacyMissingDefaults()
+    {
+        var legacy = new SessionProviderProfileUpdate(SessionProviderOverrides.Inherit, SessionHostedProcessingAuthorization.ExistingSessionMode);
+        var captured = legacy with { Baseline = SessionProviderBaseline.Capture(null) };
+        var restored = SessionProviderProfileUpdate.Parse(captured.Serialize());
+
+        SessionProviderProfileUpdate.Parse(legacy.Serialize()).Baseline.Should().BeNull();
+        restored.Baseline.Should().Be(captured.Baseline);
+        restored.Desired.ResolveDesired(restored.Baseline!.Read()).Should().BeNull();
+        restored.Desired.EffectiveService(restored.Baseline.Read()).Should().Be(ProviderService.Unset);
+        var corrupt = () => SessionProviderProfileUpdate.Parse(captured.Serialize().Replace("\"Tuples\":[]", "\"Tuples\":null", StringComparison.Ordinal));
+        corrupt.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
     public void ProcessingAndDesiredChoiceRoundTripWithoutChangingLegacyDesiredBytes()
     {
         var desired = new SessionProviderOverrides(ProviderService.Copilot);
@@ -27,6 +42,7 @@ public sealed class SessionProviderProfileUpdateTests
     [InlineData("not json")]
     [InlineData("{\"Schema\":\"3\"}")]
     [InlineData("{\"Schema\":4}")]
+    [InlineData("{\"Schema\":5}")]
     [InlineData("null")]
     [InlineData("{\"Schema\":3,\"Desired\":{},\"HostedProcessing\":0}")]
     [InlineData("{\"Schema\":3,\"Desired\":null,\"HostedProcessing\":0}")]

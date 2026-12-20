@@ -619,7 +619,7 @@ The final confirmation names immutable target identity/revisions and displays th
 
 ## Exact-session provider policy
 
-The [durable sparse provider override](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) belongs to one exact existing eligible session. Schema 9 adds only its audited private policy table; legacy sessions inherit without fabricated choices and old immutable history/audit bytes remain unchanged.
+The [durable provider choice](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) belongs to one exact session. A chat captures confirmed defaults at creation; schema 26 also captures the pre-change defaults for retained legacy chats without rewriting their existing policy or audit bytes. Defaults and overrides carry no execution authority and are deleted with the session.
 
 Native selected-session and exact typed/current-name activated review/confirmation share original-user/private admission, generation/policy/app/catalogue/account fences. Session retention/disposition inventory and remove the policy; passive status does not renew activity or create dispatch authority. Provider-neutral turn admission captures immutable resolution and policy revision; later policy edits never mutate an admitted turn. Generic routing, one-turn directives, authentication/providers and buffered-bootstrap rerouting remain unavailable.
 

@@ -12,6 +12,48 @@ public sealed class ChatModelPickerTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
 
+    [Fact]
+    public void SearchingForCodexKeepsCopilotModelsButNeverSurfacesTheRetiredProviderOrItsPins()
+    {
+        var pins = PinnedModels.Empty.Pin(ProviderService.Codex, new("codex-1"));
+        var observation = new ProviderCatalogueObservation(LocalProviderInstallation.Missing,
+            Observation().Catalogues.Select(item => item.Service == ProviderService.Copilot
+                ? new ProviderCapabilityCatalogue(item.Service, item.Status, item.Account, item.Revision, item.ObservedAt,
+                    item.ValidUntil, [Model(ModelProviderIdentity.Copilot, 1, "GPT Codex")])
+                : item).ToArray());
+        var app = new ProviderProfilePreferences(ProviderService.Codex, []);
+        var draft = new SessionProviderDraft(new(new(new(Guid.NewGuid()), new(1), true), 0, SessionProviderOverrides.Inherit, false),
+            app, observation, null, RequestOrigin.LocalUi, static () => true, 1, ProviderSelectionAvailability.ServiceUnavailable, Now);
+        var chat = ChatModelPicker.Build(draft, "codex", pins, new());
+        var settings = ChatModelPicker.SettingsGroups(new(app, observation, Now), "codex", pins, new(), null, new(true, true));
+        foreach (var groups in new[] { chat, settings })
+        {
+            var row = groups.Should().ContainSingle().Which.Rows.Should().ContainSingle().Which;
+            row.Service.Should().Be(ProviderService.Copilot);
+            row.Label.Should().Be("GPT Codex");
+            row.Enabled.Should().BeTrue();
+            row.IsCurrent.Should().BeFalse();
+        }
+        app.Service.Should().Be(ProviderService.Codex);
+    }
+
+    [Theory]
+    [InlineData(LocalProviderInstallation.Installed, ProviderCatalogueStatus.Unavailable, "couldn't verify the running app")]
+    [InlineData(LocalProviderInstallation.Unknown, ProviderCatalogueStatus.Unavailable, "couldn't verify the Ollama installation")]
+    [InlineData(LocalProviderInstallation.Installed, ProviderCatalogueStatus.Current, "Ollama reported no available models")]
+    public void OllamaInstallationDoesNotAuthorizeModelsOrImplyAnEmptyVerifiedList(
+        LocalProviderInstallation installation, ProviderCatalogueStatus status, string detail)
+    {
+        var baseline = Observation();
+        var observation = new ProviderCatalogueObservation(installation, baseline.Catalogues.Select(item =>
+            item.Service == ProviderService.Local ? new ProviderCapabilityCatalogue(item.Service, status,
+                status == ProviderCatalogueStatus.Current ? new("account") : null, new(1), Now, Now.AddMinutes(1), []) : item).ToArray());
+        var group = ChatModelPicker.SettingsGroups(new(new(ProviderService.Unset, []), observation, Now),
+            null, PinnedModels.Empty, new(), null, new(true, false)).Single(item => item.Service == ProviderService.Local);
+        group.Rows.Should().BeEmpty();
+        group.Status.Should().Contain(detail).And.Contain("Readiness").And.NotContain("install one");
+    }
+
     [Theory]
     [InlineData("private", "Private access isn't available")]
     [InlineData("failure", "Synthetic bounded metadata recovery")]
@@ -53,8 +95,12 @@ public sealed class ChatModelPickerTests
         groups[0].Rows.Should().OnlyContain(row => row.Enabled && ReferenceEquals(row.SettingsSnapshot, snapshot));
         groups[0].Rows.Select(row => row.PinLabel).Should().Equal("Unpin GPT Five on GitHub Copilot", "Unpin Sonnet 5.5 on Claude");
         groups.Skip(1).SelectMany(group => group.Rows).Should().NotContain(row => row.Model!.Id.Value == "model-1");
-        groups.Should().HaveCount(5);
+        groups.Should().HaveCount(4);
+        var scoped = ChatModelPicker.SettingsGroups(snapshot, null, pins, new(), null, new(true, true), ProviderService.Copilot);
+        scoped.SelectMany(group => group.Rows).Should().ContainSingle().Which.Service.Should().Be(ProviderService.Copilot);
         var chat = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, pins, new());
+        chat.Single(group => group.Service == ProviderService.Claude).Other.Should().ContainSingle().Which.Enabled.Should().BeTrue();
+        chat.Single(group => group.Service == ProviderService.Copilot).Pinned.Should().ContainSingle().Which.Enabled.Should().BeTrue();
         chat.Should().OnlyContain(group => group.IsPlainGroup && !group.IsServiceSection);
         chat
             .SelectMany(group => group.Rows).Should().OnlyContain(row => row.SettingsSnapshot == null, "Settings provenance supplies no chat processing authority");
@@ -157,7 +203,7 @@ public sealed class ChatModelPickerTests
     }
 
     [Theory]
-    [InlineData("auth", "Sign in under Accounts")]
+    [InlineData("auth", "Sign in under Models")]
     [InlineData("checking", "Checking this service")]
     [InlineData("off", "Online models are turned off")]
     [InlineData("expired", "out of date")]
@@ -255,17 +301,16 @@ public sealed class ChatModelPickerTests
         // advice is neither circular nor hides a missing sign-in.
         groups.Skip(1).Select(group => group.Status).Should().Equal(
             "GitHub Copilot can't be used in this session because it uses on-device models only." + Mode,
-            "Claude can't be used in this session because it uses on-device models only." + Mode,
-            "Codex isn't available because Codex isn't available to me yet. Choose another service. This session also uses on-device models only." + Mode);
+            "Claude can't be used in this session because it uses on-device models only." + Mode);
         groups.Select(group => group.Status).Should().NotContain(status => status!.Contains("use on-device for this session", StringComparison.Ordinal));
         groups.Skip(1).SelectMany(group => group.Defaults).Should().OnlyContain(row => !row.Enabled
-            && row.Label == "App default · unavailable: this session uses on-device models only"
+            && row.Label == "Starting model · unavailable: this session uses on-device models only"
             && row.AccessibleName == row.Label && !row.CanShowDetails);
         var claude = groups.Single(group => group.Service == ProviderService.Claude);
         claude.Pinned.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.Label == "Opus 5" && !row.Enabled
             && row.CanPin && row.Badges == "Unavailable" && !row.CanShowDetails
             && row.AccessibleName == "Opus 5, Unavailable, this session uses on-device models only");
-        claude.Other.Should().ContainSingle().Which.Badges.Should().Be("3× · App default · Unavailable");
+        claude.Other.Should().ContainSingle().Which.Badges.Should().Be("3× · Starting model · Unavailable");
         groups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.IsCurrent);
         ChatModelPicker.ChipLabel(draft).Should().Be("Model unavailable");
     }
@@ -288,11 +333,11 @@ public sealed class ChatModelPickerTests
         var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, pins, new());
         var claude = groups.Single(group => group.Service == ProviderService.Claude);
 
-        (claude.Other[0].CanShowDetails, claude.Other[0].AccessibleName).Should().Be((true, "Sonnet 5.5, 3×, App default, Current"));
+        (claude.Other[0].CanShowDetails, claude.Other[0].AccessibleName).Should().Be((true, "Sonnet 5.5, 3×, Starting model, Current"));
         claude.Other[1].AccessibleName.Should().Be("Opus 5");
         claude.Pinned[0].AccessibleName.Should().Be("retired, Unavailable, Claude no longer offers this model.");
         groups.Single(group => group.Service == ProviderService.Copilot).Other[0].AccessibleName.Should().Be("GPT Five, 0.33×, Retiring soon");
-        claude.Defaults[0].AccessibleName.Should().Be("App default · Sonnet 5.5");
+        claude.Defaults[0].AccessibleName.Should().Be("Starting model · Sonnet 5.5");
     }
 
     [Fact]
@@ -301,18 +346,18 @@ public sealed class ChatModelPickerTests
         var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, null, new());
 
         groups.Select(group => group.Title).Should().Equal("On-device (Ollama)", "GitHub Copilot · Online",
-            "Claude · Online", "Codex · Online");
+            "Claude · Online");
         groups[0].Status.Should().Be("On-device (Ollama) isn't available because Ollama isn't installed or couldn't be confirmed. "
             + "Open Settings, Readiness and choose Install from the on-device AI model's actions menu when offered. Review and confirm the installation separately.");
         groups[0].Rows.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row =>
-            row.Model == null && !row.Enabled && row.Label == "App default · unavailable: Ollama isn't installed or couldn't be confirmed");
+            row.Model == null && !row.Enabled && row.Label == "Starting model · unavailable: Ollama isn't installed or couldn't be confirmed");
         groups[1].Status.Should().BeNull();
-        groups[1].Rows[0].Label.Should().Be("App default · unavailable: no default model is saved");
+        groups[1].Rows[0].Label.Should().Be("Starting model · unavailable: no model was saved for this provider");
         groups[1].Rows[1].Should().Match<ChatModelRow>(row => row.Label == "GPT Five" && row.Notice == "Retiring soon"
             && row.Badges == "0.33×" && !row.IsCurrent && row.Enabled);
         groups[2].Rows.Should().HaveCount(3);
-        groups[2].Rows[0].Should().Match<ChatModelRow>(row => row.Label == "App default · Sonnet 5.5" && row.IsCurrent && row.Enabled);
-        groups[2].Rows[1].Should().Match<ChatModelRow>(row => row.Badges == "3× · App default · Current" && row.IsCurrent);
+        groups[2].Rows[0].Should().Match<ChatModelRow>(row => row.Label == "Starting model · Sonnet 5.5" && row.IsCurrent && row.Enabled);
+        groups[2].Rows[1].Should().Match<ChatModelRow>(row => row.Badges == "3× · Starting model · Current" && row.IsCurrent);
         groups[2].Rows[2].Should().Match<ChatModelRow>(row => row.Badges == string.Empty && !row.IsCurrent);
     }
 
@@ -322,7 +367,7 @@ public sealed class ChatModelPickerTests
         var groups = ChatModelPicker.Build(Draft(new(model: new("model-2"), binding: Claude("model-2"))), null, null, new());
 
         groups[2].Rows[0].IsCurrent.Should().BeFalse();
-        groups[2].Rows[1].Badges.Should().Be("3× · App default");
+        groups[2].Rows[1].Badges.Should().Be("3× · Starting model");
         groups[2].Rows[2].Badges.Should().Be("Current");
     }
 
@@ -397,7 +442,7 @@ public sealed class ChatModelPickerTests
         local.Title.Should().Be("On-device (Ollama)");
         local.Status.Should().BeNull();
         var appDefault = local.Defaults.Should().ContainSingle().Which;
-        appDefault.Label.Should().Be("App default · unavailable: no default model is saved");
+        appDefault.Label.Should().Be("Starting model · unavailable: no model was saved for this provider");
         appDefault.AccessibleName.Should().Be(appDefault.Label);
         appDefault.Enabled.Should().BeFalse();
         local.Other.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.Label == "Qwen" && row.Enabled);
@@ -439,17 +484,17 @@ public sealed class ChatModelPickerTests
         var groups = ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, pins, sections);
 
         var claude = groups.Single(group => group.Service == ProviderService.Claude);
-        claude.Defaults.Should().ContainSingle().Which.Label.Should().Be("App default · Sonnet 5.5");
+        claude.Defaults.Should().ContainSingle().Which.Label.Should().Be("Starting model · Sonnet 5.5");
         claude.Pinned.Select(row => row.Label).Should().Equal("Opus 5", "retired", "Sonnet 5.5");
         claude.Pinned.Should().OnlyContain(row => row.IsPinned && row.CanPin);
         claude.Pinned[1].Should().Match<ChatModelRow>(row => row.Model == null && !row.Enabled && row.Badges == "Unavailable"
             && row.Notice == "Claude no longer offers this model." && row.PinTarget == new ProviderChoiceId("retired")
             && row.PinLabel == "Unpin retired");
-        claude.Pinned[2].Badges.Should().Be("3× · App default · Current");
+        claude.Pinned[2].Badges.Should().Be("3× · Starting model · Current");
         claude.Other.Should().BeEmpty();
         (claude.HasPinned, claude.CollapsibleOther, claude.PlainOther).Should().Be((true, false, true));
-        var codex = groups.Single(group => group.Service == ProviderService.Codex);
-        codex.Pinned.Should().ContainSingle().Which.Notice.Should().Be("Codex's model list isn't available right now.");
+        groups.Should().NotContain(group => group.Service == ProviderService.Codex);
+        pins.For(ProviderService.Codex).Should().ContainSingle("hiding a retired service doesn't delete saved pins");
         var copilot = groups.Single(group => group.Service == ProviderService.Copilot);
         copilot.Other.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => !row.IsPinned && row.CanPin
             && row.PinLabel == "Pin GPT Five" && row.PinTarget == new ProviderChoiceId("model-1"));

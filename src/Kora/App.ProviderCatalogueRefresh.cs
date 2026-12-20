@@ -77,6 +77,12 @@ public sealed partial class App
     private void RevalidateCatalogueAccount(ProviderService service, ProviderCapabilityCatalogue? live)
     {
         if (modelCatalogue is not { } refresh) { return; }
+        RevalidateCatalogueAccount(refresh, service, live);
+    }
+
+    internal static void RevalidateCatalogueAccount(ProviderCatalogueRefreshService refresh, ProviderService service,
+        ProviderCapabilityCatalogue? live)
+    {
         var state = refresh.Get();
         var cached = state.For(service).LastSuccessful;
         if (cached?.Account == live?.Account

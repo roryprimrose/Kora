@@ -94,8 +94,6 @@ public sealed partial class App : Avalonia.Application
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             StartupTimings?.Mark(StartupPhase.AvaloniaFrameworkStartup);
             ownershipBridge = Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
-            Services.GetRequiredService<AppearanceConfigurationService>().ConfigureNativePresenceStartupDefault(
-                PresenceRendererSelection.UseNative(Environment.GetEnvironmentVariable(PresenceRendererSelection.EnvironmentVariable)));
             viewModel = Services.GetRequiredService<MainViewModel>();
             StartupTimings?.Mark(StartupPhase.MainViewModelConstruction);
             globalPushToTalk = new(viewModel, Services.GetRequiredService<GlobalPttConfigurationService>(),
@@ -467,7 +465,6 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<ILogger<CopilotAccountWindowController>>(),
                 Services.GetRequiredService<Kora.Windows.Dependencies.CopilotRuntimeLocator>(),
                 Services.GetRequiredService<Kora.Core.Network.ExternalBrowser.IExternalBrowserLauncher>());
-            copilotAccountWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner);
             var copilotSettings = settingsWindow;
             copilotAccountWindow.BindSettingsHost(() => copilotSettings?.CurrentView);
             viewModel.BindFilePreview(Services.GetRequiredService<Kora.Tools.Files.LocalFilePreview>(), fileWindow,
@@ -565,9 +562,6 @@ public sealed partial class App : Avalonia.Application
             DesktopLog.Error(logger!, exception, "Applying confirmed manual startup presentation");
             host.ReportHostInteractionFailure($"{AssistantNameDisplay.Current.Name} couldn't show its windows the way your startup setting asks. Open them from the tray icon instead.");
         }
-#if DEBUG
-        Services.GetRequiredService<SettingOverrideArguments>().ShowStartup(host);
-#endif
         Services.GetRequiredService<MaintenanceViewModel>().InitializeConfiguredChecks();
     }
 

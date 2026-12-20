@@ -163,7 +163,7 @@ public sealed partial class WindowsOllamaToolTransportTests
         WindowsOllamaToolProcessObservation.MatchesListener(duplicate, 4242).Should().BeFalse();
     }
 
-    private static byte[] Listener(int process, uint address)
+    internal static byte[] Listener(int process, uint address)
     {
         var bytes = new byte[28];
         BinaryPrimitives.WriteUInt32LittleEndian(bytes, 1);

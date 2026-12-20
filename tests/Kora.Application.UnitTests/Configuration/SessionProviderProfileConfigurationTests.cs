@@ -592,7 +592,10 @@ public sealed partial class SessionProviderProfileConfigurationTests
                     || !string.Equals(desired.Serialize(), source.Desired.Serialize(), StringComparison.Ordinal)))
                 { throw new InvalidOperationException(); }
                 owner.Snapshot = owner.Snapshot with
-                { Revision = owner.Snapshot.Revision + 1, Desired = desired, HostedProcessing = update.HostedProcessing };
+                {
+                    Revision = owner.Snapshot.Revision + 1, Desired = desired, HostedProcessing = update.HostedProcessing,
+                    Baseline = update.Baseline ?? owner.Snapshot.Baseline,
+                };
                 if (owner.FailReadback)
                 {
                     owner.Snapshot = owner.Snapshot with { Held = true };

@@ -39,17 +39,18 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>All cached services and global pins. Browsing never changes an app default.</summary>
-    public IReadOnlyList<ChatModelGroup> ProviderModelGroups
-    {
-        get
-        {
-            if (providerProfileConfiguration?.Display is not { } snapshot) { return []; }
-            return ChatModelPicker.SettingsGroups(snapshot, providerModelSearch, pinnedModels?.Current, providerModelSections,
-                providerProfileConfiguration.CatalogueRefresh?.Get(),
-                CanObserveChatModelExecution ? ObserveChatModelExecution() : null);
-        }
-    }
+    /// <summary>The confirmed provider's models and pins. Viewing setup for another provider never selects it.</summary>
+    public IReadOnlyList<ChatModelGroup> ProviderModelGroups => ProviderDisplay is { } snapshot
+        ? GetProviderModelGroups(snapshot, providerModelSearch, snapshot.App.Service) : [];
+
+    internal ProviderSelectionSnapshot? ProviderDisplay => providerProfileConfiguration?.Display;
+    internal ProviderService SavedModelService => providerProfileConfiguration?.Get().Saved?.Service ?? ProviderService.Unset;
+
+    internal IReadOnlyList<ChatModelGroup> GetProviderModelGroups(ProviderSelectionSnapshot? snapshot, string search,
+        ProviderService? onlyService = null) =>
+        snapshot is null ? [] : ChatModelPicker.SettingsGroups(snapshot, search, pinnedModels?.Current, providerModelSections,
+            providerProfileConfiguration?.CatalogueRefresh?.Get(),
+            CanObserveChatModelExecution ? ObserveChatModelExecution() : null, onlyService);
 
     /// <summary>Why pins are unavailable or the last native pin change failed; null when there is nothing to report.</summary>
     public string? ProviderModelPinStatus => providerModelPinStatus ?? (pinnedModels is { Current: null } ? PinnedModelService.UnreadableText : null);
@@ -64,10 +65,11 @@ public sealed partial class MainViewModel
     {
         ArgumentNullException.ThrowIfNull(row);
         if (!CanChangeProviderProfile || !row.Enabled || row.Model is not { } model || row.SettingsSnapshot is not { } snapshot
+            || row.Service != snapshot.App.Service || row.Service != ProviderDisplay?.App.Service
             || providerProfileConfiguration!.Choices.SingleOrDefault(choice => choice.Service == row.Service) is not { } service
             || !CanObserveChatModelExecution || (row.Service == ProviderService.Local ? !LocalModelsEnabled : !HostedModelsEnabled))
         {
-            providerModelSelectionError = "This model choice can't be confirmed. Choose an available model from the current list; your saved default is unchanged.";
+            providerModelSelectionError = "This model choice can't be confirmed. Choose an available model for the selected provider. Your saved choice is unchanged.";
             OnPropertyChanged(nameof(ProviderProfileDraftStatus));
             return false;
         }
@@ -149,8 +151,8 @@ public sealed partial class MainViewModel
     private static ((ProviderService Service, ProviderChoiceId Id, string Label)? Target, string? Refusal) ResolvePin(
         ProviderSelectionSnapshot snapshot, string name)
     {
-        var candidates = Enum.GetValues<ProviderService>()
-            .Where(service => service != ProviderService.Unset && ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt)
+        var candidates = ProviderProfileRules.ActiveServices
+            .Where(service => ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt)
                 == ProviderSelectionAvailability.NoSavedChoice)
             .SelectMany(service => snapshot.Models(service).Select(model => (Service: service, Id: model.Id, Label: model.Label))).ToArray();
         return Resolve(candidates, name, "No available service offers " + name
@@ -162,7 +164,7 @@ public sealed partial class MainViewModel
     {
         if (pins is null) { return (null, PinnedModelService.UnreadableText); }
         // A pinned model may have left the catalogue; its exact ID still names it.
-        var candidates = Enum.GetValues<ProviderService>().SelectMany(service => pins.For(service).Select(id => (Service: service, Id: id,
+        var candidates = ProviderProfileRules.ActiveServices.SelectMany(service => pins.For(service).Select(id => (Service: service, Id: id,
             Label: snapshot.Observation.For(service).Models.FirstOrDefault(model => model.Id == id)?.Label ?? id.Value))).ToArray();
         return Resolve(candidates, name, "No pinned model matches " + name + ". Nothing was unpinned.");
     }

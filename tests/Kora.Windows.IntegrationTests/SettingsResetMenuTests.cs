@@ -51,7 +51,7 @@ public sealed class SettingsResetMenuTests
         { "GetManualCallStatusCommand", "Manual call mode", null, "Show last known call status" },
         { "RefreshInCallFeedbackCommand", "Responses during calls", "CanInspectInCallFeedbackNative", "Inspect in-call feedback preference only" },
         { "RefreshProviderModeCommand", "AI service preferences", "CanChangeProviderMode", "Refresh service mode" },
-        { "RefreshProviderProfileCommand", "Default service and model", "CanChangeProviderProfile", "Refresh services and models" },
+        { "RefreshProviderProfileCommand", "For new chats", "CanChangeProviderProfile", "Refresh models for the selected service" },
     };
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class SettingsResetMenuTests
         var item = cog.Descendants().Single(element =>
             string.Equals(element.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal));
         item.Name.LocalName.Should().Be("MenuItem");
-        item.Attribute("Header")!.Value.Should().Be("Refresh");
+        item.Attribute("Header")!.Value.Should().Be(command is "RefreshProviderProfileCommand" ? "Refresh selected service" : "Refresh");
         item.Attribute("AutomationProperties.Name")!.Value.Should().Be(accessibleName);
         item.Attribute("IsEnabled")?.Value.Should().Be(guard is null ? null : "{Binding " + guard + "}");
         var menu = item.Parent!;
@@ -194,7 +194,7 @@ public sealed class SettingsResetMenuTests
             .Should().BeEmpty();
         // Readiness re-checks from its page cog; it has no saved setting, so it isn't a migrated setting refresh.
         LoadSettings().Descendants().Count(element => element.Name.LocalName is "MenuItem"
-            && element.Attribute("Header")?.Value is "Refresh").Should().Be(MigratedRefreshes.Count + 1);
+            && element.Attribute("Header")?.Value is "Refresh" or "Refresh selected service").Should().Be(MigratedRefreshes.Count + 1);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class SettingsResetMenuTests
                 "{Binding ResetMarkdownDisplaySettingCommand}", "{Binding ResetEnterSubmitsCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(77);
+            .Should().Be(80);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Conversations working at once",
@@ -272,8 +272,7 @@ public sealed class SettingsResetMenuTests
     [InlineData("Sessions", 3, 3, 2)]
     [InlineData("Logging", 2, 2, 2)]
     [InlineData("Calls", 6, 5, 3)]
-    [InlineData("Models", 4, 4, 0)]
-    [InlineData("Providers", 2, 0, 2)]
+    [InlineData("Models", 3, 1, 2)]
     [InlineData("Readiness", 1, 0, 1)]
     public async Task Every_tab_has_top_right_cogs_with_live_named_reset_commands(
         string tabName, int expectedCogs, int expectedResets, int expectedRefreshes)
@@ -317,8 +316,8 @@ public sealed class SettingsResetMenuTests
                     ("Responses", "settings.responses.presentation.speech-text-word-emphasis", "Caption word emphasis", fixture.Main.ResetCaptionEmphasisCommand),
                     ("Responses", "settings.responses.presentation.speech-text-screen", "Caption screen", null),
                     ("Sessions", "settings.sessions.retention.inactive-sessions", "Session inactivity retention", fixture.Main.ResetSessionRetentionCommand),
-                    ("Providers", "settings.providers.default-mode", "AI service preferences", null),
-                    ("Providers", "settings.providers.profile", "Default service and model", null),
+                    ("Models", "settings.providers.default-mode", "AI service preferences", null),
+                    ("Models", "settings.providers.profile", "For new chats", null),
                 };
                 foreach (var row in rowOwners.Where(row => string.Equals(row.Page, tabName, StringComparison.Ordinal)))
                 {
@@ -351,7 +350,7 @@ public sealed class SettingsResetMenuTests
                     ControlAutomationPeer.CreatePeerForElement(cog)!.GetName()
                         .Should().Be($"{cog.SettingName} actions");
                     var flyout = (MenuFlyout)cog.Flyout!;
-                    if (string.Equals(tabName, "Providers", StringComparison.Ordinal))
+                    if (cog.SettingName is "AI service preferences")
                     { flyout.Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal("Refresh", "Copy Setting ID"); }
                     try
                     {
@@ -371,6 +370,11 @@ public sealed class SettingsResetMenuTests
                             {
                                 item.Items.Should().BeEmpty();
                                 item.Command.Should().BeOfType<AsyncCommand>();
+                                continue;
+                            }
+                            if (item.Header is "Review pending service change")
+                            {
+                                cog.SettingName.Should().Be("For new chats");
                                 continue;
                             }
                             if (cog.FindAncestorOfType<CaptionDisplaySelector>() is not null)
@@ -410,7 +414,7 @@ public sealed class SettingsResetMenuTests
                                 item.IsEffectivelyEnabled.Should().Be(admitted,
                                     cog.SettingName + " / " + item.Header + " must track its actual command and admission guard");
                             }
-                            if (item.Header is "Refresh") { refreshes++; }
+                            if (item.Header is "Refresh" or "Refresh selected service") { refreshes++; }
                             else if (item.Header is "Open Windows microphone settings")
                             {
                                 item.Command.Should().BeSameAs(fixture.Main.OpenMicrophonePrivacySettingsCommand);
@@ -498,7 +502,7 @@ public sealed class SettingsResetMenuTests
                 await window.View.ProviderChoicesOperation;
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-                fixture.Main.ProviderServiceChoices.Should().HaveCount(5);
+                fixture.Main.ProviderServiceChoices.Should().HaveCount(4);
                 fixture.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
                 catalogue.Observations.Should().BeGreaterThan(0);
@@ -513,7 +517,9 @@ public sealed class SettingsResetMenuTests
 
                 catalogue.Observations.Should().Be(observations, "browsing locally never observes providers");
                 fixture.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
-                fixture.Main.ProviderModelGroups.Should().HaveCount(4);
+                fixture.Main.ProviderModelGroups.Should().BeEmpty("no provider was chosen for new chats");
+                fixture.Main.GetProviderModelGroups(fixture.Main.ProviderDisplay, string.Empty).Select(group => group.Service)
+                    .Should().BeEquivalentTo([ProviderService.Local, ProviderService.Copilot, ProviderService.Claude]);
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
                 catalogue.RefreshCount.Should().Be(0, "the cog retains a separate forced refresh");
             }
@@ -592,11 +598,13 @@ public sealed class SettingsResetMenuTests
             var original = new ProviderProfileTuple(ProviderService.Claude, new("account"), new(1),
                 new("model"), new("effort"), new("window"));
             var local = original with { Service = ProviderService.Local };
-            var saved = new ProviderProfilePreferences(ProviderService.Local, [local, original]);
+            var saved = new ProviderProfilePreferences(ProviderService.Claude, [local, original]);
             preferences.Save(saved);
             var catalogue = new RefreshCatalogue(fixture.Time, available);
             var configuration = new ProviderProfileConfigurationService(preferences, catalogue, admission, fixture.Audit, fixture.Time);
             await fixture.InitializeAsync(null, providerProfileConfiguration: configuration);
+            fixture.Main.HostedModelsEnabled = true;
+            await fixture.Main.PreferenceUpdate;
             await configuration.RefreshAsync(RequestOrigin.LocalUi, () => fixture.Access.Open, fixture.Token);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             fixture.Main.SelectedProviderServiceChoice = fixture.Main.ProviderServiceChoices.Single(choice =>
@@ -607,11 +615,11 @@ public sealed class SettingsResetMenuTests
             {
                 window.Show();
                 var tabs = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
-                tabs.SelectedItem = tabs.Items.OfType<Kora.Controls.SettingsPage>().Single(tab => tab.Header is "Providers");
+                tabs.SelectedItem = tabs.Items.OfType<Kora.Controls.SettingsPage>().Single(tab => tab.Header is "Models");
                 await window.View.ProviderChoicesOperation;
                 window.UpdateLayout();
                 var cog = window.GetVisualDescendants().OfType<SettingActionsButton>().Single(button =>
-                    button.SettingName is "Default service and model");
+                    button.SettingName is "For new chats");
                 cog.BringIntoView();
                 window.UpdateLayout();
                 using (window.CaptureRenderedFrame()) { }
@@ -626,12 +634,12 @@ public sealed class SettingsResetMenuTests
                 var flyout = (MenuFlyout)cog.Flyout!;
                 flyout.IsOpen.Should().BeTrue();
                 var items = flyout.Items.OfType<MenuItem>().ToArray();
-                items.Select(item => item.Header).Should().Equal("Refresh", "Copy Setting ID");
+                items.Select(item => item.Header).Should().Equal("Refresh selected service", "Review pending service change", "Copy Setting ID");
                 items[^1].Items.Should().BeEmpty();
                 items[^1].Command.Should().NotBeNull();
                 var refresh = items[0];
                 refresh.Command.Should().BeSameAs(fixture.Main.RefreshProviderProfileCommand);
-                ControlAutomationPeer.CreatePeerForElement(refresh)!.GetName().Should().Be("Refresh services and models");
+                ControlAutomationPeer.CreatePeerForElement(refresh)!.GetName().Should().Be("Refresh models for the selected service");
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
                 var operation = ((AsyncCommand)refresh.Command!).ExecuteAsync();
                 await catalogue.Started.Task;
@@ -667,8 +675,10 @@ public sealed class SettingsResetMenuTests
                 fixture.Main.ProviderProfileModels.Select(model => model.Id.Value).Should().Equal("model", "model-next");
                 fixture.Main.SelectedProviderProfileModel = fixture.Main.ProviderProfileModels.Single(model => model.Id.Value is "model-next");
                 // Picking a row in the shared model picker selects it, then applies the profile like this command.
+                window.FindControl<Expander>("DefaultModelChooser")!.IsExpanded = true;
+                window.UpdateLayout();
                 window.GetVisualDescendants().OfType<ModelPickerList>().Single(picker =>
-                    string.Equals(AutomationProperties.GetName(picker), "Models across all services", StringComparison.Ordinal))
+                    string.Equals(AutomationProperties.GetName(picker), "Models for the selected provider", StringComparison.Ordinal))
                     .IsEffectivelyEnabled.Should().BeTrue();
                 await fixture.Main.ApplyProviderProfileCommand.ExecuteAsync();
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize(), "the new model's options are not chosen yet");
@@ -692,7 +702,48 @@ public sealed class SettingsResetMenuTests
         });
     }
 
-    private sealed class RefreshCatalogue(TimeProvider time, bool available) : IProviderCapabilityCatalogue, IProviderCapabilityRefresh
+    [Fact]
+    public async Task LeavingModelsDuringNamedRefreshRetiresItsAdmissionWithoutSavingOrPublishingNewChoices()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await using var admission = new AudioControlAdmission(fixture.Interactions, fixture.Interactions, new(fixture.Tasks));
+            var preferences = new LocalProviderProfilePreferences(fixture);
+            var saved = new ProviderProfilePreferences(ProviderService.Local, []);
+            preferences.Save(saved);
+            var catalogue = new RefreshCatalogue(fixture.Time, available: true, retireDuringRefresh: true);
+            var configuration = new ProviderProfileConfigurationService(preferences, catalogue, admission, fixture.Audit, fixture.Time);
+            await fixture.InitializeAsync(null, providerProfileConfiguration: configuration);
+            fixture.Main.HostedModelsEnabled = true;
+            await fixture.Main.PreferenceUpdate;
+            var window = new SettingsWindow(fixture.Main);
+            try
+            {
+                window.Show();
+                window.Activate();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                browser.ShowGroup(window.FindControl<SettingsPage>("ProvidersTab")!, "Claude");
+                await window.View.ProviderChoicesOperation;
+                window.UpdateLayout();
+                var refresh = window.FindControl<MenuItem>("RefreshClaude")!;
+                var operation = ((AsyncCommand)refresh.Command!).ExecuteAsync();
+                await catalogue.Started.Task.WaitAsync(fixture.Token);
+                catalogue.RefreshedService.Should().Be(ProviderService.Claude);
+                browser.SelectedItem = window.FindControl<SettingsPage>("AppearanceTab");
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                catalogue.Release.SetResult();
+                await operation;
+                preferences.Load()!.Serialize().Should().Be(saved.Serialize());
+                fixture.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().NotContain(row =>
+                    row.Model != null && string.Equals(row.Model.Id.Value, "model-next", StringComparison.Ordinal));
+                fixture.Main.CanChangeProviderProfile.Should().BeTrue();
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private sealed class RefreshCatalogue(TimeProvider time, bool available, bool retireDuringRefresh = false) : IProviderCapabilityCatalogue, IProviderCapabilityRefresh
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -714,7 +765,7 @@ public sealed class SettingsResetMenuTests
             admitted().Should().BeTrue();
             Started.SetResult();
             await Release.Task.WaitAsync(token);
-            admitted().Should().BeTrue();
+            admitted().Should().Be(!retireDuringRefresh);
             return Observe(refreshed: true);
         }
 

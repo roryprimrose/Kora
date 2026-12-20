@@ -137,6 +137,8 @@ public sealed class SessionComposerLifecycleTests
                 f.Workspace.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
                 f.Compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
                 f.Interaction.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().BeNullOrEmpty();
+                await model.ListReloadOperation.WaitAsync(TimeSpan.FromSeconds(10), f.Native.Token);
+                await f.WhenSettledAsync().WaitAsync(TimeSpan.FromSeconds(10), f.Native.Token);
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == f.Other.Authority.SessionId));
             }

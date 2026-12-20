@@ -81,6 +81,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             ?? throw new InvalidOperationException("The provider settings tab is unavailable.");
         DataContext = viewModel;
         nativeLifetime = new(this, owner, () => model.CanRevealPrivatePresentation);
+        InitializeModelPages();
         nativeLifetime.PresentationChanged += OnNativePresentationChanged;
         nativeLifetime.ActivationChanged += OnNativeActivationChanged;
         owner.Closed += OnHostClosed;
@@ -97,7 +98,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
                 if (Current() && model.CanChangeProviderProfile) { await model.PrepareProviderProfileAsync(Current); }
             });
         }, exception => model.ReportHostInteractionFailure(exception, "AI services couldn't be checked.",
-            "The AI service list couldn't be loaded. Open Providers and choose Refresh from Default service and model's actions menu."));
+            "The AI service list couldn't be loaded. Open Models, choose a service and refresh its models from the actions menu."));
         settingsTabs.SelectionChanged += (_, _) =>
         {
             BindCallActivationReviewLifetime();
@@ -107,6 +108,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         };
         settingsTabs.ResultsChanged += (_, _) =>
         {
+            UpdateProviderDetails();
             var id = settingsTabs.ExactSettingId;
             if (!string.Equals(preparedSettingId, id, StringComparison.Ordinal))
             {
@@ -162,8 +164,18 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     // Readiness has no saved settings, so it re-checks whenever it is shown; its cog can also refresh it.
     private void RecheckReadinessWhenShown()
     {
-        if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
-        { model.RefreshCommand.Execute(null); }
+        if (!nativePresented || !ReferenceEquals(settingsTabs.SelectedItem, readinessTab)) { return; }
+        if (settingsTabs.ExactSettingId is "settings.readiness")
+        {
+            // A probe marks the app busy. Let the feedback link finish its synchronous admission checks first.
+            var current = CapturePresentation();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (current() && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
+                { model.RefreshCommand.Execute(null); }
+            });
+        }
+        else if (model.RefreshCommand.CanExecute(null)) { model.RefreshCommand.Execute(null); }
     }
     // Response-mode, caption and speaker choices need a user request to load, so they load when Settings is shown.
     private void PrepareResponseChoicesWhenShown()
@@ -181,19 +193,21 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     private void PrepareProvidersWhenShown()
     {
-        var choicesVisible = nativePresented && settingsTabs.IsSettingVisible("settings.providers.profile");
+        var choicesVisible = nativePresented && providersTab.IsVisible && (settingsTabs.IsSettingVisible(ProviderProfileCommand.ProfileOption)
+            || settingsTabs.IsSettingVisible(ProviderModeCommand.OptionId) || serviceSections.Any(page => page.Section.IsVisible));
         if (providerChoicesVisible != choicesVisible)
         {
             providerChoicesVisible = choicesVisible;
             Interlocked.Increment(ref providerChoicesRevision);
         }
-        var shown = nativePresented && (ReferenceEquals(settingsTabs.SelectedItem, providersTab)
-            || string.Equals(settingsTabs.Filter, "settings.providers", StringComparison.Ordinal)
-            || settingsTabs.Filter.StartsWith("settings.providers.", StringComparison.Ordinal));
+        var shown = choicesVisible && (ReferenceEquals(settingsTabs.SelectedItem, providersTab)
+            || !string.IsNullOrWhiteSpace(settingsTabs.Filter));
         var newlyShown = shown && !providerPagePresented;
         providerPagePresented = shown;
-        if (newlyShown) { PrepareProviderChoices(); }
+        var entered = ObserveModelPage(shown);
+        if (newlyShown || entered && model.ProviderDisplay is null) { PrepareProviderChoices(); }
         else if (shown) { PrepareProviderModeChoices(); }
+        CheckEnteredService();
     }
 
     private void PrepareProviderChoices()
@@ -204,6 +218,12 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     private void OnProviderAccountChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainViewModel.ProviderModelGroups) or nameof(MainViewModel.IsCopilotSignedIn)
+            or nameof(MainViewModel.IsClaudeSignedIn) or nameof(MainViewModel.ProviderProfileConfigurationStatus)
+            or nameof(MainViewModel.IsCopilotSignInActive) or nameof(MainViewModel.HasCopilotAccessIssue))
+        { UpdateModelPages(); }
+        if (args.PropertyName is nameof(MainViewModel.CanChangeProviderProfile))
+        { CheckEnteredService(); }
         if (providerPagePresented && args.PropertyName is nameof(MainViewModel.NeedsProviderModePreparation)
             or nameof(MainViewModel.CanChangeProviderMode))
         { PrepareProviderModeChoices(); }

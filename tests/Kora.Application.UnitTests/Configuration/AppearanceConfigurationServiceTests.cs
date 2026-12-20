@@ -14,6 +14,23 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed partial class AppearanceConfigurationServiceTests
 {
+    [Fact]
+    public void Explicit_startup_value_pins_an_unsaved_default_but_does_not_rewrite_a_saved_value()
+    {
+        var fixture = new Fixture();
+        const AppearanceOption option = AppearanceOption.NativePresenceRenderer;
+        AppearanceProposal Proposal() => fixture.Service.Propose(option, new AppearanceValue.Toggle(false),
+            fixture.Service.Get(option).Revision, SecurityAuditInitiator.TypedCommand, RequestOrigin.LocalUi, () => true);
+
+        fixture.Service.Apply(Proposal(), TestContext.Current.CancellationToken).Outcome.Should().Be(AppearanceApplyOutcome.Unchanged);
+        fixture.Service.ApplyExplicit(Proposal()).Outcome.Should().Be(AppearanceApplyOutcome.Applied);
+        fixture.Service.ApplyExplicit(Proposal()).Outcome.Should().Be(AppearanceApplyOutcome.Unchanged);
+        fixture.Store.Writes.Should().Be(1);
+        var restored = fixture.CreateService();
+        restored.ConfigureNativePresenceStartupDefault(true);
+        restored.Get(option).Value.GetToggle().Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false, AppearanceOption.Theme)]
     [InlineData(true, AppearanceOption.Theme)]

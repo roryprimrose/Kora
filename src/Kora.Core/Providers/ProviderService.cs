@@ -11,6 +11,6 @@ public enum ProviderService
     Copilot,
     /// <summary>Anthropic Claude.</summary>
     Claude,
-    /// <summary>OpenAI Codex.</summary>
+    /// <summary>Reserved for previously saved profiles and wire observations. Not a selectable service.</summary>
     Codex,
 }

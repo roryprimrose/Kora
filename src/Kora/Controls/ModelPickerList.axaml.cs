@@ -106,7 +106,7 @@ public sealed partial class ModelPickerList : UserControl
         var row = focused?.DataContext as ChatModelRow;
         var restore = row is not null && focused!.GetVisualAncestors().Contains(this);
         var pin = focused?.Classes.Contains("model-pin") == true;
-        var next = Groups?.Cast<ChatModelGroup>().ToArray() ?? [];
+        var next = Groups?.Cast<ChatModelGroup>().Where(group => group.Rows.Count > 0).ToArray() ?? [];
         for (var index = 0; index < next.Length; index++)
         {
             var group = next[index];

@@ -217,9 +217,8 @@ public sealed partial class MainViewModel
             {
                 OnPropertyChanged(nameof(LocalModelsEnabled));
                 OnPropertyChanged(nameof(HostedModelsEnabled));
-
-
-
+                NotifyCopilotAccountAction();
+                OnPropertyChanged(nameof(ProviderModelGroups));
             }
         }
     }

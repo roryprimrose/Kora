@@ -33,7 +33,7 @@ public sealed partial class SessionsProviderProfileTests
             .GetGuid().Should().Be(f.Source.Value);
         review.RootElement.GetProperty("destination").GetProperty("Session").GetProperty("SessionId").GetProperty("Value")
             .GetGuid().Should().Be(f.Destination.Value);
-        review.RootElement.GetProperty("previous").GetProperty("Service").GetInt32().Should().Be((int)ProviderService.Codex);
+        review.RootElement.GetProperty("previous").GetProperty("Service").GetInt32().Should().Be((int)ProviderService.Copilot);
         review.RootElement.GetProperty("proposed").GetProperty("Model").ValueKind.Should().Be(JsonValueKind.Null);
         review.RootElement.GetProperty("ResultingEffective").ValueKind.Should().Be(JsonValueKind.Null);
         review.RootElement.GetProperty("sourceStatus").GetString().Should().Contain("Unavailable");
@@ -92,7 +92,7 @@ public sealed partial class SessionsProviderProfileTests
         f.Viewer.ProviderCopySource = f.Viewer.ProviderCopySources.Single(entry => entry.Authority.SessionId == f.Destination);
         f.Viewer.CanReviewProviderCopy.Should().BeFalse();
         await f.Viewer.ReviewProviderCopy();
-        (await f.Storage.Store.ReadProviderProfile(f.Destination, f.Storage.Token)).Desired.Service.Should().Be(ProviderService.Codex);
+        (await f.Storage.Store.ReadProviderProfile(f.Destination, f.Storage.Token)).Desired.Service.Should().Be(ProviderService.Copilot);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed partial class SessionsProviderProfileTests
                     await profiles.Confirm(profiles.SelectService(source, ProviderService.Claude), RequestOrigin.LocalUi, () => true, f.Storage.Token);
                 }
                 var destination = await profiles.Inspect(f.Destination, RequestOrigin.LocalUi, () => true, f.Storage.Token);
-                await profiles.Confirm(profiles.SelectService(destination, ProviderService.Codex), RequestOrigin.LocalUi, () => true, f.Storage.Token);
+                await profiles.Confirm(profiles.SelectService(destination, ProviderService.Copilot), RequestOrigin.LocalUi, () => true, f.Storage.Token);
                 var sink = new WindowsSqliteEvidenceSink(f.Storage.Paths);
                 sink.Initialize();
                 f.Viewer = new(workspace,

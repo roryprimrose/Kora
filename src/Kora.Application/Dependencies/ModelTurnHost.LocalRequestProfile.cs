@@ -25,7 +25,7 @@ public sealed partial class ModelTurnHost
         if (!Live() || session.Held || !target.Authority.IsActive || session.Session != target.Authority
             || await workspace.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
         { throw new InvalidOperationException("Select the exact current Active conversation and private original request."); }
-        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session.Desired, token,
+        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token,
             localRequest: profile).ConfigureAwait(false);
         if (resolved.Tuple != profile || resolved.Selection is null || !resolved.Current())
         { throw new InvalidOperationException("The complete tuple is not currently advertised. No substitution, authentication or model acquisition."); }
@@ -36,7 +36,7 @@ public sealed partial class ModelTurnHost
             var actual = await sessionProfiles.ReadProviderProfile(target.Authority.SessionId, cancellation).ConfigureAwait(false);
             var metadata = await workspace.ReadMetadataAsync(target.Authority.SessionId, cancellation).ConfigureAwait(false);
             if (!resolved.Current()) { return false; }
-            var fresh = await providerProfileConfiguration.ResolveTurnAsync(Live, actual.Desired, cancellation,
+            var fresh = await providerProfileConfiguration.ResolveTurnAsync(Live, actual, cancellation,
                 localRequest: profile).ConfigureAwait(false);
             return actual.Session == session.Session && actual.Revision == session.Revision && !actual.Held
                 && string.Equals(actual.Desired.Serialize(), session.Desired.Serialize(), StringComparison.Ordinal)

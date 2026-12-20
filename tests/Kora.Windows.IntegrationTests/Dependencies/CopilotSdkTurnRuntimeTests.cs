@@ -70,17 +70,45 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
         fixture.Client.Prompt.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Model_without_an_applicable_policy_still_requires_final_transmission_approval()
+    {
+        var fixture = new Fixture();
+        fixture.Client.Models[0].Policy = null;
+        var reviews = 0;
+        fixture.Review = _ => { reviews++; return ValueTask.FromResult(true); };
+        using var root = fixture.Root();
+        (await fixture.Run(Token)).Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        fixture.Client.Configuration!.Model.Should().Be(fixture.Profile.Model.Value);
+        reviews.Should().Be(1);
+        fixture.Network.Sends.Should().Be(1);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("disabled")]
+    [InlineData("unconfigured")]
     [InlineData("unknown")]
-    public async Task Missing_or_denied_model_policy_does_not_create_a_session(string? state)
+    public async Task Newly_restricted_or_incomplete_model_policy_does_not_create_a_session(string? state)
     {
         var fixture = new Fixture();
-        fixture.Client.Models[0].Policy = state is null ? null : new() { State = new ModelPolicyState(state) };
+        fixture.Client.Models[0].Policy = new() { State = state is null ? default : new ModelPolicyState(state) };
         using var root = fixture.Root();
         (await fixture.Run(Token)).Outcome.Should().Be(ModelTurnOutcome.Unavailable);
         fixture.Client.Configuration.Should().BeNull();
+        fixture.Network.Sends.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Absent_model_policy_does_not_allow_a_missing_context_limit()
+    {
+        var fixture = new Fixture();
+        fixture.Client.Models[0].Policy = null;
+        fixture.Client.Models[0].Capabilities = new() { Limits = new() };
+        using var root = fixture.Root();
+        (await fixture.Run(Token)).Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        fixture.Client.Configuration.Should().BeNull();
+        fixture.Network.Sends.Should().Be(0);
     }
 
     [Fact]

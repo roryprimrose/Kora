@@ -27,7 +27,7 @@ internal sealed partial class SessionsViewModel
         providerSurfaceOpen = open;
         if (!open) { ClearProviderReview(); }
     }
-    public IReadOnlyList<ProviderService> ProviderServices { get; } = Enum.GetValues<ProviderService>();
+    public IReadOnlyList<ProviderService> ProviderServices => ProviderProfileRules.ServiceChoices;
     public ProviderService ProviderService { get => providerService; set { providerService = value; InvalidateProviderProposal(); OnPropertyChanged(); } }
     public IReadOnlyList<ProviderCatalogueModel> ProviderModels => providerDraft?.Catalogue?.Models ?? [];
     public ProviderCatalogueModel? ProviderModel

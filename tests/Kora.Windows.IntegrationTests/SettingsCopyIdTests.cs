@@ -21,7 +21,7 @@ public sealed class SettingsCopyIdTests
     [InlineData("Show presence", "settings.appearance.presence.show")]
     [InlineData("Maximum spoken summary words", "settings.speech-audio.output.summary-words")]
     [InlineData("Maximum spoken summary sentences", "settings.speech-audio.output.summary-sentences")]
-    [InlineData("Default service and model", "settings.providers.profile")]
+    [InlineData("For new chats", "settings.providers.profile")]
     [InlineData("Listen for Kora", "settings.speech-audio.input.automatic-listening")]
     [InlineData("Voice routing times", "settings.speech-audio.input.voice-routing-times")]
     [InlineData("Session inactivity retention", "settings.sessions.retention.inactive-sessions")]

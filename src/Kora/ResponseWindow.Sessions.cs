@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 using Kora.Application.ViewModels;
 
@@ -14,6 +15,8 @@ public sealed partial class ResponseWindow
     private Size expandedSize = new(1120, 820);
     private long sessionPresentationEpoch;
     private volatile bool sessionWindowClosed;
+    private bool scaleFitPosted;
+    private bool scaleFitRequested;
     internal bool IsExpanded { get; private set; }
     internal bool IsSessionWorkspacePresented => IsVisible && WindowState != WindowState.Minimized && SessionWorkspace.IsVisible;
     internal bool IsSessionListPresented => IsSessionWorkspacePresented && SessionWorkspace.IsSessionSidebarPresented;
@@ -130,6 +133,7 @@ public sealed partial class ResponseWindow
         ResponseLayout.MinHeight = expanded ? 0 : 570;
         if (IsExpanded != expanded)
         {
+            scaleFitRequested = false;
             placementRevision++;
             CaptureModePlacement();
             if (WindowState == WindowState.Normal)
@@ -148,7 +152,7 @@ public sealed partial class ResponseWindow
                 var bounds = expanded ? expandedBounds : compactBounds;
                 Width = bounds is not null ? bounds.Width : size.Width;
                 Height = bounds is not null ? bounds.Height : size.Height;
-                if (bounds is not null) { Position = new(bounds.X, bounds.Y); }
+                if (bounds is not null) { MoveIfNeeded(new(bounds.X, bounds.Y)); }
                 KeepOnScreen();
                 if (placementLoaded && expanded && expandedRestoreState == WindowState.Maximized)
                 { WindowState = WindowState.Maximized; }
@@ -171,9 +175,14 @@ public sealed partial class ResponseWindow
         if (!expanded || SessionWorkspace.IsVisible) { _ = SessionWorkspace.OpenMostRecentChat(); }
     }
 
-    private void KeepOnScreen()
+    private void MoveIfNeeded(PixelPoint target)
     {
-        if (getWorkingArea(Position) is not { } screen) { return; }
+        if (Position != target) { Position = target; }
+    }
+
+    private void KeepOnScreen((PixelRect Area, double Scaling)? destination = null)
+    {
+        if ((destination ?? getWorkingArea(Position)) is not { } screen) { return; }
         var area = screen.Area;
         var scale = screen.Scaling;
         if (!IsExpanded)
@@ -185,17 +194,31 @@ public sealed partial class ResponseWindow
         Height = Math.Min(Height, Math.Max(MinHeight, area.Height / scale));
         var width = (int)Math.Ceiling(Width * scale);
         var height = (int)Math.Ceiling(Height * scale);
-        Position = new(Math.Max(area.X, Math.Min(Position.X, area.Right - width)),
-            Math.Max(area.Y, Math.Min(Position.Y, area.Bottom - height)));
+        MoveIfNeeded(new(Math.Max(area.X, Math.Min(Position.X, area.Right - width)),
+            Math.Max(area.Y, Math.Min(Position.Y, area.Bottom - height))));
     }
 
     private void OnResponseScalingChanged(object? sender, EventArgs args)
     {
-        if (!positionInitialized || applyingPlacement || WindowState != WindowState.Normal) { return; }
+        // Win32 reports the new scale before applying the suggested rectangle. Moving here can
+        // re-read the old monitor's DPI for hit testing while the compositor uses the new scale.
+        if (!positionInitialized || applyingPlacement || !IsVisible || WindowState != WindowState.Normal) { return; }
+        scaleFitRequested = true;
+        if (scaleFitPosted) { return; }
+        scaleFitPosted = true;
+        Dispatcher.UIThread.Post(FitAfterScaleChange, DispatcherPriority.Background);
+    }
+
+    private void FitAfterScaleChange()
+    {
+        scaleFitPosted = false;
+        if (!scaleFitRequested) { return; }
+        scaleFitRequested = false;
+        if (sessionWindowClosed || !IsVisible || applyingPlacement || WindowState != WindowState.Normal) { return; }
         applyingPlacement = true;
         try
         {
-            KeepOnScreen();
+            KeepOnScreen(getLiveWorkingArea?.Invoke());
         }
         finally { applyingPlacement = false; }
         CaptureNormalBounds();
@@ -217,6 +240,7 @@ public sealed partial class ResponseWindow
     {
         if (args.Property == IsVisibleProperty || args.Property == WindowStateProperty)
         {
+            scaleFitRequested = false;
             Interlocked.Increment(ref sessionPresentationEpoch);
             if (!IsVisible) { SessionWorkspace.HideDetails(); }
         }

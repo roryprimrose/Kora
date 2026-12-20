@@ -12,7 +12,7 @@ public sealed record SessionProviderProfileCommand(AppearanceCommandOperation Op
     Guid? Confirmation = null, string? Error = null, string? Choice = null, Guid? SourceSession = null)
 {
     public const string Syntax = "get providers.session.profile for <session-id> | "
-        + "set providers.session.service for <session-id> to Unset|Local|Copilot|Claude|Codex | "
+        + "set providers.session.service for <session-id> to Unset|Local|Copilot|Claude | "
         + "set providers.session.<model|reasoning|context> for <session-id> to <exact-option-id> for <account-id> at <catalogue-revision> | "
         + "set providers.session.<model|reasoning|context|profile> for <session-id> to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision> | "
         + "reset providers.session.<service|model|reasoning|context|profile> for <session-id> | "
@@ -61,7 +61,7 @@ public sealed record SessionProviderProfileCommand(AppearanceCommandOperation Op
             || !parts[4].Equals("to", StringComparison.OrdinalIgnoreCase)) { return Invalid(); }
         if (field == SessionProviderField.Service && parts.Length == 6)
         {
-            foreach (var service in Enum.GetValues<ProviderService>())
+            foreach (var service in ProviderProfileRules.ServiceChoices)
             { if (service.ToString().Equals(parts[5], StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Set, session, field, service); } }
             return Invalid();
         }

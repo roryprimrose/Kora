@@ -124,7 +124,7 @@ internal sealed partial class SessionsViewModel
         set { chatModelSearch = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(ChatModelGroups)); }
     }
     public string? ChatModelStatus => chatModelStatus
-        ?? (providerDraft is { EffectiveService: not ProviderService.Unset } draft
+        ?? (providerDraft is { } draft && ProviderProfileRules.ActiveServices.Contains(draft.EffectiveService)
             ? providers?.CatalogueRefresh?.Get().For(draft.EffectiveService).Failure : null)
         ?? (SuggestionWaiting ? ModelSelectionText.SuggestionWaiting : null);
     public bool IsChatModelDetailOpen => chatDetailModel is not null;
@@ -201,13 +201,6 @@ internal sealed partial class SessionsViewModel
                             ? await providers.UpgradeLegacyThinkingAsync(draft, Current, lifetime.Token) : null;
                         if (migrated is not null)
                         {
-                            providers.Discard(draft);
-                            draft = null;
-                            draft = await providers.Inspect(target.SessionId, RequestOrigin.LocalUi, Current, lifetime.Token);
-                        }
-                        else if (providers.PlanInitialPick(draft, execution) is { } desired)
-                        {
-                            await providers.ApplyNativeAsync(draft, desired, Current, lifetime.Token);
                             providers.Discard(draft);
                             draft = null;
                             draft = await providers.Inspect(target.SessionId, RequestOrigin.LocalUi, Current, lifetime.Token);
@@ -305,7 +298,7 @@ internal sealed partial class SessionsViewModel
     {
         if (providers?.CatalogueRefresh is not { } cache) { return previous; }
         var current = cache.Get().Observation;
-        var app = providers.CachedAppDefaults ?? previous.App;
+        var app = previous.App;
         var now = providers.Time.GetUtcNow();
         var availability = previous.Saved.Desired.Explain(app, current, now);
         var mode = providers.ObserveMode(previous.Saved);
@@ -381,7 +374,8 @@ internal sealed partial class SessionsViewModel
         }
         if (plan.Desired is not { } desired)
         {
-            chatModelStatus = ModelSelectionText.Unavailable("That choice", pick.Service, plan.Availability);
+            chatModelStatus = "That choice isn't available because " + ModelSelectionText.Reason(pick.Service, plan.Availability)
+                + ". " + ModelSelectionText.ChatRecovery(pick.Service, plan.Availability);
             OnPropertyChanged(nameof(ChatModelStatus));
             return;
         }
@@ -457,19 +451,19 @@ internal sealed partial class SessionsViewModel
             var enabled = execution is null || draft.EffectiveService switch
             {
                 ProviderService.Local => execution.LocalModelsEnabled,
-                ProviderService.Copilot or ProviderService.Claude or ProviderService.Codex => execution.HostedModelsEnabled,
+                ProviderService.Copilot or ProviderService.Claude => execution.HostedModelsEnabled,
                 _ => true,
             };
             if (!enabled)
             {
                 var name = draft.EffectiveService == ProviderService.Local ? "On-device" : "Online";
-                return ($"{name} models are turned off. Open Settings > Models to turn them on. Nothing was sent. Your message is still here.",
+                return ($"{name} models are turned off. Turn them on in Settings > Models or choose an available model in this chat's model picker. Nothing was sent. Your message is still here.",
                     "settings.models", "Open Settings > Models");
             }
             return draft.Availability == ProviderSelectionAvailability.Available ? null
                 : ("I couldn't answer because " + ModelSelectionText.Reason(draft.EffectiveService, draft.Availability)
-                    + ". " + ModelSelectionText.Recovery(draft.EffectiveService, draft.Availability)
-                    + " Nothing was sent. Your message is still here.", "settings.providers", "Open Providers");
+                    + ". " + ModelSelectionText.ChatRecovery(draft.EffectiveService, draft.Availability)
+                    + " Nothing was sent. Your message is still here.", "settings.providers", "Open Models");
         }
         finally { providers.Discard(draft); }
     }
@@ -501,8 +495,7 @@ internal sealed partial class SessionsViewModel
         chatModelLabel = ChatModelPicker.ChipLabel(draft);
         chatModelDescription = ModelSelectionText.ChatModel(draft);
         chatModelEpoch = selectionEpoch;
-        chatModelStatus = draft.Availability is ProviderSelectionAvailability.ServiceUnset or ProviderSelectionAvailability.NoSavedChoice
-            ? chatModelDescription : null;
+        chatModelStatus = draft.Availability == ProviderSelectionAvailability.Available ? null : chatModelDescription;
         NotifyChatModelChoice();
     }
 

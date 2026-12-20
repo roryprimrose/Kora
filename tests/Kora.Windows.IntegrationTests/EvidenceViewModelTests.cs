@@ -287,12 +287,14 @@ public sealed class EvidenceViewModelTests
             .And.NotContain("Technical tools").And.NotContain("Export this page")
             .And.NotContain("WebView").And.NotContain("SelectableTextBlock").And.NotContain("MaxLength");
         document.Descendants().Where(element => element.Name.LocalName is "TextBox")
-            .Select(element => element.Attribute("Text")!.Value).Should().BeEquivalentTo(["{Binding ScopeSearch}", "{Binding SafeText}", "{Binding FindQuery}"]);
+            .Select(element => element.Attribute("Text")!.Value).Should().BeEquivalentTo(
+                ["{Binding ScopeSearch}", "{Binding SafeText}", "{Binding FindQuery}"]);
         source.Should().NotContain("Advanced filters (optional)").And.NotContain("Search by exact fields")
             .And.NotContain("{Binding Sources}").And.Contain("{Binding Severity}").And.Contain("{Binding AuditOutcome}");
         foreach (var field in document.Descendants().Where(element => string.Equals(element.Name.LocalName, "TextBox", StringComparison.Ordinal)))
         {
             field.Attribute("ContextMenu")!.Value.Should().Be("{x:Null}");
+            field.Attribute("ContextFlyout")!.Value.Should().Be("{x:Null}");
             field.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
         Read("EvidenceView.axaml.cs").Should().Contain("RoutingStrategies.Tunnel")

@@ -6,6 +6,7 @@ public sealed record ResponseWindowCommand(
     AppearanceCommandOperation Operation, ResponseWindowOption? Option = null, bool? Value = null,
     ResponseWindowTopmostMode? TopmostMode = null, EscapeHidesKoraMode? EscapeHides = null)
 {
+    internal const string ConfigurationAction = "configuration.response-window";
     public const string AlwaysShowId = "settings.appearance.response-window.always-show";
     public const string TopmostId = "settings.appearance.response-window.topmost";
     public const string EscapeHidesId = "settings.appearance.response-window.escape-hides";

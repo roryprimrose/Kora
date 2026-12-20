@@ -146,7 +146,10 @@ public sealed class ProviderProfileRulesTests
         models[0] = Model();
         options[0] = Option("replacement");
         var tuple = Tuple() with { Service = service, Context = new("selectable") };
-        ProviderProfileRules.Resolve(tuple, catalogue, Now)!.Selection.Should().Be(selection);
+        var resolved = ProviderProfileRules.Resolve(tuple, catalogue, Now);
+        if (service == ProviderService.Codex)
+        { resolved.Should().BeNull("a legacy provider identity can be read but cannot authorize a new selection"); }
+        else { resolved!.Selection.Should().Be(selection); }
         catalogue.Models[0].Context[0].InputTokenLimit.Should().Be(4096);
         catalogue.Models[0].Context[0].ToString().Should().Be("Exact preset");
         catalogue.Models[0].Context[0].ProviderManaged.Should().BeFalse();

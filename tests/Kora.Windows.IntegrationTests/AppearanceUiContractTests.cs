@@ -129,7 +129,7 @@ public sealed class AppearanceUiContractTests
             copy.Should().NotContain(jargon);
         }
         copy.Should().Contain("Keep diagnostic records").And.Contain("applies to new records")
-            .And.Contain("check important facts").And.Contain("Sign in to an online AI service");
+            .And.Contain("check important facts").And.Contain("Choose a provider under Models to sign in. Turning this on sends nothing by itself.");
     }
 
     private static readonly string[] MouseEvents =
@@ -216,6 +216,17 @@ public sealed class AppearanceUiContractTests
                     id.Should().MatchRegex("^settings\\.[a-z0-9]+(?:-[a-z0-9]+)*(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)*$");
                     if (page.Attribute("ShowsSettingCount")?.Value is "False")
                     { id.Should().Be(pagePath, "status pages have page-only navigation paths"); }
+                    else if (pagePath is "settings.models" && id is "settings.providers.profile" or "settings.providers.default-mode"
+                        or "settings.models.hosted-enabled" or "settings.models.claude-reply-size" or "settings.models.local-enabled"
+                        or "settings.models.on-device-reply-size")
+                    {
+                        group.Should().Be(id switch
+                        {
+                            "settings.models.claude-reply-size" => "Claude",
+                            "settings.models.local-enabled" or "settings.models.on-device-reply-size" => "Ollama",
+                            _ => "For new chats",
+                        }, "moving an existing setting must preserve its command ID");
+                    }
                     else
                     {
                         id.Should().StartWith(prefix + ".", "the ID follows the visible section tree");
@@ -289,6 +300,12 @@ public sealed class AppearanceUiContractTests
             foreach (var group in grouped.Select(GroupOf).Distinct(StringComparer.Ordinal))
             {
                 var first = grouped.First(element => string.Equals(GroupOf(element), group, StringComparison.Ordinal));
+                if (header is "Models")
+                {
+                    first.Elements(avalonia + "Grid").First().Elements(avalonia + "TextBlock").First()
+                        .Attribute("Text")!.Value.Should().Be(group, "each model heading shares its row with its actions menu");
+                    continue;
+                }
                 first.Attribute(controls + "SettingsSearch.Id").Should().BeNull($"{header} > {group} starts with its heading");
                 first.Elements(avalonia + "TextBlock").First().Attribute("Text")!.Value.Should().Be(group,
                     $"the {header} page shows the {group} heading from the section tree");
@@ -324,7 +341,8 @@ public sealed class AppearanceUiContractTests
             "appearance save failures are reported as notices, not as command help above the settings");
         document.Descendants().Any(element => string.Equals(element.Attribute("SelectedItem")?.Value, "{Binding SelectedAppearanceOption}", StringComparison.Ordinal)).Should().BeFalse();
         var composition = File.ReadAllText(Path.Combine(root, "src", "Kora", "Program.cs"));
-        composition.Should().Contain("AddSingleton<AppearanceConfigurationService>()");
+        composition.Should().Contain("AddSingleton<AppearanceConfigurationService>(provider =>")
+            .And.Contain("configuration.ConfigureNativePresenceStartupDefault(");
     }
 
     [Theory]

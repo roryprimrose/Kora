@@ -35,7 +35,7 @@ public sealed partial class MainViewModelTests
                 break;
             case "profile":
                 await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
-                f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Codex);
+                f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Claude);
                 await f.ViewModel.SaveProviderServiceCommand.ExecuteAsync();
                 break;
         }

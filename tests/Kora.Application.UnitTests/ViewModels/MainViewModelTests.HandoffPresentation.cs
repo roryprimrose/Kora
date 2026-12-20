@@ -11,6 +11,7 @@ public sealed partial class MainViewModelTests
     {
         var f = new Fixture();
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         f.ViewModel.ConfigureCopilotAccount();
         var requests = 0;
         f.ViewModel.CopilotAccountSetupRequested += (_, _) => requests++;
@@ -63,6 +64,7 @@ public sealed partial class MainViewModelTests
     {
         var f = new Fixture();
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         f.ViewModel.BindHandoffReviewQuiescence(static () => false);
         (await f.ViewModel.TryPrepareHandoffAsync()).Should().BeFalse();
         f.ViewModel.BindHandoffReviewQuiescence(static () => true);

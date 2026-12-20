@@ -358,7 +358,7 @@ public sealed class AccountWorkbenchTests
                 settings.Show();
                 settings.View.RefreshNativePresentation();
                 settings.View.IsNativePresented.Should().BeTrue();
-                settings.View.ShowFilter("settings.providers.default-service");
+                settings.View.ShowFilter("settings.providers.profile");
                 Dispatcher.UIThread.RunJobs();
                 settings.UpdateLayout();
 

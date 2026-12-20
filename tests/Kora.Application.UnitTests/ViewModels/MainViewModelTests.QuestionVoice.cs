@@ -64,6 +64,7 @@ public sealed partial class MainViewModelTests
         f.Voice.DefaultMicrophoneId = "mic";
         f.ViewModel.BindVoiceOwnershipGate(static () => true);
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         return f;
     }
 

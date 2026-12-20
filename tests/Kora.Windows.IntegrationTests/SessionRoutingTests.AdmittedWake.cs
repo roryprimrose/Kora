@@ -215,8 +215,8 @@ public sealed partial class SessionRoutingTests
     [Theory]
     [InlineData(false, "compare these plans")]
     [InlineData(true, "compare these plans")]
-    [InlineData(false, "Nova explains these plans")]
-    [InlineData(true, "Nova explains these plans")]
+    [InlineData(false, "Kora explains these plans")]
+    [InlineData(true, "Kora explains these plans")]
     public async Task IdleTypingThenNativeWakeShowsDestinationWithoutTakingFocus(bool expanded, string body)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -467,6 +467,9 @@ public sealed partial class SessionRoutingTests
         {
             internal Action? BeforeAvailabilityRead { get; set; }
             public SpeechInputGeneration ProfileGeneration => runtime.ProfileGeneration;
+            public IReadOnlyList<SpeechInputProfile> GetProfiles(string assistantName) => runtime.GetProfiles(assistantName);
+            public string? GetUnavailableReason(SpeechInputSelection selection, string assistantName) =>
+                runtime.GetUnavailableReason(selection, assistantName);
             public bool IsProfileAvailable
             {
                 get
@@ -477,9 +480,6 @@ public sealed partial class SessionRoutingTests
 
             }
             public void InitializeProfile(SpeechInputSelection? selection) => runtime.InitializeProfile(selection);
-            public string? GetUnavailableReason(SpeechInputSelection selection, string assistantName) =>
-                runtime.GetUnavailableReason(selection, assistantName);
-            public IReadOnlyList<SpeechInputProfile> GetProfiles(string assistantName) => runtime.GetProfiles(assistantName);
             public Task<ISpeechInputProfileSwitch> RetireProfileAsync(CancellationToken token) => runtime.RetireProfileAsync(token);
         }
 
@@ -495,7 +495,7 @@ public sealed partial class SessionRoutingTests
             }
         }
 
-        internal async Task Initialize(bool expanded, string assistantName = "Nova")
+        internal async Task Initialize(bool expanded, string assistantName = SpeechInputProfileCatalogue.WakeName)
         {
             Composition.Ui.AutoAllowAdvice = false;
             await Composition.Initialize(expanded, voiceRecognition: Voice, speechInputConfiguration: configuration);
@@ -529,6 +529,7 @@ public sealed partial class SessionRoutingTests
 
     private sealed class NativeWakePreferences : ISpeechInputPreferences
     {
+        // Automatic name listening is opt-in, so wake regressions start from the saved Listen-for-name choice.
         public SpeechInputSelection? Load() => SpeechInputProfileCatalogue.NativeWakeSelection;
         public SpeechInputSelection? ReadBack() => Load();
         public void BeginWrite() =>
@@ -545,10 +546,10 @@ public sealed partial class SessionRoutingTests
         private readonly ConcurrentBag<NativeWakeSession> sessions = [];
         public bool IsAvailable => true;
         internal int Opens { get; private set; }
-        internal string AssistantName { get; set; } = "Nova";
+        internal string AssistantName { get; set; } = SpeechInputProfileCatalogue.WakeName;
         public bool SupportsProfile(string assistantName, SpeechInputSelection selection) =>
-            selection == SpeechInputProfileCatalogue.NativeWakeSelection
-            && (string.Equals(assistantName, AssistantName, StringComparison.Ordinal) || assistantName is SpeechInputProfileCatalogue.WakeName);
+            string.Equals(assistantName, AssistantName, StringComparison.Ordinal)
+                && selection == SpeechInputProfileCatalogue.NativeWakeSelection;
         public Task<IHandsFreeAudioSession> OpenAsync(HandsFreeAudioBinding binding, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

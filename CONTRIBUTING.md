@@ -552,6 +552,7 @@ Already-explicit qualification cases must appear exactly once as `NotExecuted`, 
 Partitions explicitly select `--explicit off`; unexpected skips, omitted or duplicate cases,
 executed explicit cases, failure, cancellation, missing or skipped jobs cannot pass.
 This does not authorize or qualify the separately gated [actual-native evaluation](tests/Kora.Windows.IntegrationTests/Audio/README.md#separately-authorized-actual-native-execution).
+Run [interactive screen qualification](tests/Kora.Windows.IntegrationTests/Screen/README.md) separately on an active, unlocked Windows desktop with a monitor.
 Payload/bootstrap fixtures still run once in the build producer.
 This scheduling isolates competing test processes without removing tests or
 changing test/product or 30-minute Windows job timeouts. Run

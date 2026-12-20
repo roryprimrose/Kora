@@ -555,11 +555,17 @@ internal sealed partial class SessionsViewModel
             if (hadSearch && !closed)
             { contentSearchStatus = "Private access changed, so the search was cleared. Enter your search again when sessions are available."; }
         }
-        foreach (var name in new[] { nameof(ContentQuery), nameof(ContentQueryInvalid), nameof(HasContentSearch),
-            nameof(CanEditContentQuery), nameof(CanFilterContentSessions), nameof(ContentSearchStatus), nameof(CanCancelContentSearch), nameof(Sessions),
-            nameof(SelectedContentOccurrence), nameof(SelectedListSession), nameof(ContentMatchPosition), nameof(CanPreviousContentMatch), nameof(CanNextContentMatch),
-            nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
-        { OnPropertyChanged(name); }
+        var previous = notifying;
+        notifying = true;
+        try
+        {
+            foreach (var name in new[] { nameof(ContentQuery), nameof(ContentQueryInvalid), nameof(HasContentSearch),
+                nameof(CanEditContentQuery), nameof(CanFilterContentSessions), nameof(ContentSearchStatus), nameof(CanCancelContentSearch), nameof(Sessions),
+                nameof(SelectedContentOccurrence), nameof(SelectedListSession), nameof(ContentMatchPosition), nameof(CanPreviousContentMatch), nameof(CanNextContentMatch),
+                nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
+            { OnPropertyChanged(name); }
+        }
+        finally { notifying = previous; }
     }
 
     internal enum ContentField { User, Assistant, Command, Title, Reply }

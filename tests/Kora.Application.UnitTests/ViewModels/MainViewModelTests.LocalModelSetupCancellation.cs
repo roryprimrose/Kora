@@ -24,6 +24,7 @@ public sealed partial class MainViewModelTests
         fixture.Probe.Status = new("local.inference", "Local model inference (Ollama)",
             DependencyReadiness.Missing, "Model missing.");
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         fixture.Probe.Status = fixture.Probe.Status with { Readiness = readiness, Detail = "Final verification." };
         fixture.Probe.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var setupStates = new List<SetupTask>();
@@ -49,9 +50,11 @@ public sealed partial class MainViewModelTests
 
         try
         {
-            while (fixture.LocalModel.Calls == 0)
+            var token = TestContext.Current.CancellationToken;
+            while (fixture.LocalModel.Calls == 0 && !install.IsCompleted)
             {
-                await continuation.RunNextAsync(TestContext.Current.CancellationToken);
+                var next = continuation.WaitForPostAsync(token);
+                if (await Task.WhenAny(install, next) == next) { await continuation.RunNextAsync(token); }
             }
             fixture.LocalModel.Calls.Should().Be(1);
             fixture.ViewModel.IsLocalModelSetupActive.Should().BeTrue();

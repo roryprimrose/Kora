@@ -7048,6 +7048,7 @@ public sealed partial class MainViewModelTests : IDisposable
             fixture.Voice.Microphones = [new MicrophoneDevice("0", "Headset")];
             fixture.Voice.DefaultMicrophoneId = "0";
             await fixture.ViewModel.InitializeAsync();
+            await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
             await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
             await fixture.ViewModel.RefreshCommand.ExecuteAsync();
             fixture.Voice.ResetInteractionState();

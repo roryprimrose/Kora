@@ -271,8 +271,8 @@ public sealed partial class CustomizationWindowTests
             view.IsPowerShellWarningVisible.Should().BeTrue();
             await ActivateEditor(window);
             var readinessLink = window.GetVisualDescendants().OfType<HyperlinkButton>()
-                .Single(link => AutomationProperties.GetName(link) is "Open Readiness");
-            readinessLink.Content.Should().BeOfType<TextBlock>().Which.Text.Should().Be("Open Readiness");
+                .Single(link => link.Content is TextBlock { Text: "Open Readiness" });
+            AutomationProperties.GetName(readinessLink).Should().Be("Open Readiness");
             readinessLink.IsEnabled.Should().BeTrue();
             var feedback = readinessLink.Parent.Should().BeOfType<FeedbackActionsView>().Subject;
             readinessLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

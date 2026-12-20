@@ -58,6 +58,7 @@ public sealed class VoiceCaptureTimingUiTests
                 new LocalVoiceCaptureTimingPreferences(fixture).Load().Should().Be(preferences.Load());
                 var actions = descendants.OfType<Kora.Controls.SettingActionsButton>().Single(button =>
                     string.Equals(button.SettingName, "Longest speech", StringComparison.Ordinal));
+                actions.ResetCommand.Should().BeSameAs(fixture.Main.ResetMaximumCaptureCommand);
                 actions.Focus().Should().BeTrue();
                 window.KeyPress(Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None,
                     Avalonia.Input.PhysicalKey.Enter, "\r");

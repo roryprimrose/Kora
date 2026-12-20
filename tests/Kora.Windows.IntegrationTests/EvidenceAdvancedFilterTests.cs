@@ -508,9 +508,9 @@ public sealed partial class EvidenceAdvancedFilterTests
         if (source == EvidenceSource.CombinedLog)
         {
             viewer.Records.Select(record => record.Reference.Source).Should().Equal(EvidenceSource.DailyLog, EvidenceSource.Log);
+            viewer.Records[1].CommittedUtc.Should().Be(Edge);
             viewer.Records[0].CommittedUtc.Should().BeNull();
             viewer.Records[0].DailyProvenance.Should().NotBeNull();
-            viewer.Records[1].CommittedUtc.Should().Be(Edge);
         }
         viewer.SpanFilter = new string('f', 16);
         await viewer.SearchAsync();

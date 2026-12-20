@@ -27,7 +27,7 @@
         <StackPanel Spacing="4" Margin="0,0,10,6">
           <TextBlock Text="Scope" />
           <TextBox x:Name="ScopeSearch" Text="{Binding ScopeSearch}" PlaceholderText="Find an active or done session" MaxWidth="260"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Find a session scope" />
+                     ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Find a session scope" />
           <ComboBox x:Name="ScopeChoice" ItemsSource="{Binding ScopeChoices}" SelectedItem="{Binding SelectedScope}" MinWidth="200" MaxWidth="280"
                     AutomationProperties.Name="Activity scope" />
           <Button x:Name="MoreScopes" Content="Load more sessions" IsVisible="{Binding CanLoadMoreScopes}" />

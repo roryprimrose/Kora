@@ -6,7 +6,7 @@ exit. Closing a window usually leaves the app running.
 **Start here:** [tray controls](#tray-icon), [show and choose conversations](sessions-window.md#expand-and-collapse-the-interaction-window),
 [unsent messages](sessions-window.md#exact-session-conversation-and-composer),
 [find saved content](sessions-window.md#find-content-across-conversations),
-[work needing attention](#all-work--attention-overview), or
+[work needing attention](#questions-and-permission-requests-in-other-sessions), or
 [file previews](#native-local-file-inspection).
 
 The expanded conversation and compact conversation share the selected
@@ -73,7 +73,7 @@ Choosing, reading, searching and sending in conversations, including reviews,
 Details, holds and stopping work, is described in
 [Sessions and conversations](sessions-window.md).
 
-## All work / attention overview
+## Questions and permission requests in other sessions
 
 The conversation shows when another session needs an answer or permission.
 Choose **Open next conversation**, or explicitly ask **Kora, open next request**
@@ -94,7 +94,7 @@ the selected session to read its work again. Existing readers keep their
 complete-record limits, omitted results and page continuation; removing the
 panel does not remove these safeguards ([work observation contract](../Design/UI_Workspace_And_Windows.md#delivered-bounded-passive-all-work--attention-overview---2026-10-11)).
 
-## Search the session list
+## Search session metadata in Session management
 
 Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
 Names remain labels, never action authority.

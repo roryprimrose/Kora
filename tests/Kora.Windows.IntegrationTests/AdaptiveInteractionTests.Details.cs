@@ -318,10 +318,13 @@ public sealed partial class AdaptiveInteractionTests
             f.BindHistory(f.Native.Evidence);
             await f.RunVoice("show session logs");
             var page = f.History;
+            page.HasPage.Should().BeTrue(f.Native.Main.ResponseBody);
+            page.Source.Should().Be(EvidenceSource.Log);
             f.Window!.ActiveActivity.Should().Be(WorkbenchActivity.Logs);
             page.SessionFilter.Should().Be(target.Authority.SessionId.Value.ToString("D"));
             page.Records.Should().Contain(record => string.Equals(record.Text, "private selected log body", StringComparison.Ordinal));
             page.Records.Should().OnlyContain(record => record.Host!.SessionId == target.Authority.SessionId);
+            page.Records.Should().NotContain(record => string.Equals(record.Text, "other session log body", StringComparison.Ordinal));
             page.ResultText.Should().NotContain("other session log body");
             speech.Texts.Should().ContainSingle().Which.Should().Be(
                 "Show diagnostic logs for the selected session: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
@@ -358,6 +361,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             await f.Run("select the first session");
             var original = f.Model.SelectedSessionRecord!;
+            SeedLog(sink, original.Authority.SessionId, "late private log body");
             f.BindHistory(evidence);
             var operation = f.RunVoice("show session logs");
             EvidenceViewModel history;
@@ -492,7 +496,8 @@ public sealed partial class AdaptiveInteractionTests
             Seed(id, "first exact source record");
             // The seed's span arrives later under buffered delivery and would change the snapshot's related segment.
             await f.Native.FlushEvidenceAsync();
-            (await f.Model.ReadEvidenceDetailsAsync(EvidenceSource.Log)).Should().BeTrue();
+            // Session commands open the Logs workbench; the inline pane is read through its own Read session logs action.
+            (await f.Model.ReadEvidenceDetailsAsync(EvidenceSource.Log)).Should().BeTrue(f.Model.Status);
             var snapshot = f.Model.EvidenceDetails.Single();
             snapshot.Page.Records.Should().ContainSingle(record => record.Reference.Id.Value == id);
             var view = f.Window!.SessionView;

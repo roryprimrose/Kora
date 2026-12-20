@@ -162,17 +162,22 @@ public sealed class InstanceListenerTests
 
         private async Task HandleAsync(NamedPipeServerStream pipe, int index)
         {
+            var phase = "reading the activation request";
             try
             {
                 var request = await InstanceProtocol.ReadAsync(pipe, Token);
                 request.Kind.Should().Be("Activate");
+                phase = "waiting for release";
                 await Release[index].Task.WaitAsync(Token);
+                phase = "writing the activation response";
                 await InstanceProtocol.WriteAsync(pipe, new(InstanceProtocol.Version, "Activated"), Token);
                 Interlocked.Increment(ref completed);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Failures.Enqueue(exception);
+                Failures.Enqueue(new InvalidOperationException(
+                    $"Handler {index + 1} failed while {phase} (fixture wait cancelled: {Token.IsCancellationRequested}).",
+                    exception));
             }
             finally
             {
@@ -206,9 +211,18 @@ public sealed class InstanceListenerTests
 
         internal async Task ReadResponsesAsync()
         {
-            foreach (var pending in responses)
+            InstanceMessage[] replies;
+            try
             {
-                var response = await pending;
+                replies = await Task.WhenAll(responses);
+            }
+            catch (Exception exception) when (!Failures.IsEmpty && exception is IOException or OperationCanceledException)
+            {
+                throw new AggregateException("An activation response was missing and one or more handlers failed.",
+                    Failures.Prepend(exception));
+            }
+            foreach (var response in replies)
+            {
                 response.Kind.Should().Be("Activated");
             }
         }

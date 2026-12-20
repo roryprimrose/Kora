@@ -179,27 +179,32 @@ device**. A moving bar appears beside it unless motion is reduced in Kora or Win
 It shows that the search is active, not how much time remains.
 
 Times are local, with presets or a custom local date/time range. Results are newest first.
-Even a page with no matches may have **Load older records**. A partial search can't tell you
+Even a page with no matches may have **More records**. A partial search can't tell you
 that nothing happened. Select a row to see the recorded result and any
-known explanation. **View raw data** shows the original page, including
-identifiers, read-only. Activity history doesn't support export. **Ctrl+F**
-opens Find in that raw page only. No new search runs.
+known explanation. **Technical references** shows exact identifiers separately.
+Activity history has no whole-page raw viewer, dedicated Find, AI question panel,
+copy or export action.
 For one conversation message, choose **Show audit record** on that message.
 
-Follow **Request outcomes** on an audit record to read that exact original host request and audit
-correlation. The fresh read stays in its source and original session, without
-the search filters; **Next page** continues the bounded snapshot. The summary
-separates committed interaction audit from diagnostic audit copies and shows
-recorded outcomes. Requested-only means pending **or** missing terminal
-evidence, not success or proof that work is still running. Select an event to
-read its exact outcome/reason and retention state. Missing or unavailable
-evidence is not replaced with another request.
+Follow **This request** on an audit record to read only records matching its
+original session, request and audit reference. This does not include the full
+history of an action: another request can have a different audit reference.
+The read stays in its source, without the search filters; **More records**
+continues the bounded snapshot. Each receipt keeps its recorded outcome.
+A request or approval is not confirmation that the operation finished.
 
-**Supporting diagnostics** separately reads events linked to the same operation
+**Application logs** separately reads events linked to the same operation
 in the original session. The heading identifies the record you followed.
 **Back to results** or **Alt+Left** returns to the original search page and
 selected event without another read. It doesn't refresh older results.
 If private access or the selected session changes, start a new search.
+
+**Related activity** shows each connected receipt separately, with its outcome
+first and its local time. Matching action names, times or connections do not
+prove that the records form one attempt. **Starting record** is distinct from
+selection. Application messages, recorded operations and diagnostic audit
+copies keep their source labels where mixed. Details explain only recorded
+facts; they do not guess an impact or recommend an unrecorded recovery.
 
 For technical connections, follow **Linked record** on the event to inspect a
 recorded parent or explicit causal link. Missing/foreign segments stay
@@ -689,25 +694,10 @@ Failure stderr receipts also contain only fixed classifications and commit
 state, not rendered exceptions or private paths. Unconfirmed completion never
 means rolled back, and no failure receipt authorizes an automatic retry.
 
-**Literal Find** searches only the exact serialized page already displayed
-after a successful complete explicit Evidence read, including its literal JSON
-escapes, citations and disclosure. It performs no new query or storage read.
-Find first/next/previous is case-sensitive, preserves spaces, selects one
-nonoverlapping literal and never wraps. The focused inert match shows its
-end-exclusive UTF-16 location without changing the page or cited-record
-selection. No-match is page-local, not a retained-source search or all-clear.
-Incomplete/failed/unavailable/content-omitted results cannot enable Find.
-
-Queries must be nonempty well-formed one-line text, at most 256 UTF-16
-characters and 512 UTF-8 bytes, without controls or Unicode format/separator
-characters. Invalid input is rejected visibly, never truncated. The query
-is volatile and never saved, logged/audited as content, copied/exported,
-spoken or sent to a model. Clear clears query/match without reading.
-Every read, page replacement, filter/source edit, cancellation, failure,
-ownership/privacy invalidation and close clears Find; late results cannot
-restore it. These controls do not change typed audit authority or source
-availability. [Contract and tests](../Design/Information_Display.md#delivered-bounded-native-evidence-inspection)
-are bounded automated evidence, not installed accessibility qualification.
+Select a result to inspect its formatted details and exact technical references.
+The retired raw-page and Find controls do not change source availability, typed
+audit authority or private clipboard protections. [Presentation checks](../tests/Kora.Windows.IntegrationTests/EvidencePresentationTests.cs)
+are automated evidence, not installed accessibility qualification.
 
 Editing any filter clears results, selection and Next,
 cancels an in-flight read and requires a fresh **Search**; old/late

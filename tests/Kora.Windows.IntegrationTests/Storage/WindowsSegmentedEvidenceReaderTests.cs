@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 using AwesomeAssertions;
@@ -10,6 +11,7 @@ using Kora.Windows.Storage;
 
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests.Storage;
 
@@ -17,6 +19,259 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class WindowsSegmentedEvidenceReaderTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [WindowsFact]
+    public async Task Committed_audit_pivot_recovers_interrupted_validation_without_widening_the_operation()
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        await fixture.GrantAsync("once");
+        var clock = new IntegrityClock();
+        var sink = LogsStore(fixture.Paths, clock);
+        var log = new QueryLogger();
+        var segmented = Reader(new("store", 1, [new("legacy", 0, sink)]), log);
+        var reader = new WindowsEvidenceReader(segmented, new WindowsDailyEvidenceReader(fixture.Paths), fixture.Store);
+        var viewer = new EvidenceViewModel(WindowsDailyEvidenceReaderTests.Service(reader), () => true,
+            NullLogger<EvidenceViewModel>.Instance, fixture.Time, EvidenceSource.AuthorityAudit);
+        await viewer.SearchAsync();
+        var audit = viewer.Records.First(record => record.ApprovalId is not null);
+        var provenance = audit.AuthorityProvenance!;
+        var exact = new TraceSnapshot(provenance.TraceId, provenance.SpanId, null,
+            ActivityTraceFlags.Recorded, "Kora.Application", "1", "session.request", ActivityKind.Internal);
+        var expected = WriteSpan(exact, audit.Host!);
+        WriteSpan(exact, HostRequest.Create(RequestOrigin.LocalUi));
+        WriteSpan(exact with { TraceId = ActivityTraceId.CreateRandom().ToHexString() }, audit.Host!);
+        WriteSpan(exact with { SpanId = ActivitySpanId.CreateRandom().ToHexString() }, audit.Host!);
+        viewer.Select(audit);
+
+        await viewer.ReadActivityAsync();
+
+        viewer.Records.Should().ContainSingle().Which.Reference.Should().Be(new EvidenceReference(EvidenceSource.Span, expected));
+        log.EventIds.Should().Equal(217);
+        viewer.CanNext.Should().BeFalse();
+        viewer.BackToResults().Should().BeSameAs(audit);
+        clock.Persistent = true;
+        await viewer.ReadActivityAsync();
+        viewer.HasPage.Should().BeFalse();
+        viewer.Records.Should().BeEmpty();
+        viewer.CanNext.Should().BeFalse();
+        log.EventIds.Should().Equal(217, 218, 217);
+        log.Events[1].Keys.Should().BeEquivalentTo(["Source", "RetryState", "{OriginalFormat}"]);
+        log.Events[1]["Source"]!.ToString().Should().Be("All");
+        log.Events[1]["RetryState"]!.ToString().Should().Be("ThisSegment");
+        viewer.BackToResults().Should().BeSameAs(audit);
+        viewer.Close();
+
+        HostId<EvidenceIdentity> WriteSpan(TraceSnapshot trace, HostRequest host)
+        {
+            var id = new HostId<EvidenceIdentity>(Guid.NewGuid());
+            sink.WriteActivity(new(id, trace, host, fixture.Time.Now, fixture.Time.Now, HostOperationOutcome.Completed, []));
+            return id;
+        }
+    }
+
+    [WindowsFact]
+    public async Task Linked_diagnostics_retry_only_the_exact_first_page_not_a_broader_search_or_continuation()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var clock = new IntegrityClock();
+        var store = LogsStore(paths, clock, out var seed);
+        var log = new QueryLogger();
+        var service = WindowsDailyEvidenceReaderTests.Service(Reader(new("store", 1, [new("legacy", 0, store)]), log));
+        using var inspection = Root();
+        var query = OperationDiagnostics(seed) with { Limit = 1 };
+        foreach (var broad in new[] { new EvidenceQuery(), query with { SessionId = null }, query with { TraceId = null },
+            query with { SpanId = null }, query with { Record = new(EvidenceSource.Log, seed.EvidenceId) } })
+        {
+            clock.InterruptNext = true;
+            var search = () => service.QueryAsync(broad, null, Token).AsTask();
+            await search.Should().ThrowAsync<EvidenceValidationInterruptedException>();
+            log.Events[^1]["RetryState"]!.ToString().Should().Be("NotEligible");
+        }
+        clock.InterruptNext = true;
+        var first = await service.QueryAsync(query, null, Token);
+        first.Records.Should().ContainSingle().Which.Reference.Source.Should().Be(EvidenceSource.Log);
+        first.Cursor.Should().NotBeNull();
+        clock.InterruptNext = true;
+        var next = () => service.QueryAsync(query, first.Cursor, Token).AsTask();
+        await next.Should().ThrowAsync<EvidenceValidationInterruptedException>();
+        log.Events[^1]["RetryState"]!.ToString().Should().Be("NotEligible");
+        var second = await next();
+        second.Records.Should().ContainSingle().Which.Reference.Should().NotBe(first.Records.Single().Reference);
+    }
+
+    [WindowsFact]
+    public async Task Logs_refresh_recovers_from_one_interrupted_integrity_check_without_skipping_history()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var clock = new IntegrityClock();
+        var store = LogsStore(paths, clock);
+        var viewer = LogsViewer(store);
+
+        await viewer.SearchAsync();
+
+        viewer.HasPage.Should().BeTrue(viewer.ActivityStatus);
+        viewer.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Level == "Information");
+        var first = viewer.Records.Select(record => record.Reference).ToHashSet();
+        viewer.CanNext.Should().BeTrue();
+        store.PersistedReadOnlyValidationCount.Should().Be(1);
+        await viewer.NextAsync();
+        viewer.Records.Should().NotBeEmpty().And.NotContain(record => first.Contains(record.Reference));
+        clock.InterruptNext = true;
+        await viewer.NextAsync();
+        viewer.HasPage.Should().BeFalse();
+        viewer.CanNext.Should().BeFalse();
+        viewer.ActivityStatus.Should().Contain("checking saved activity");
+        viewer.Close();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Logs_refresh_shares_one_integrity_retry_across_all_segments_before_returning_any_rows(bool linked)
+    {
+        using var first = new OwnedStorageFixture();
+        using var second = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var legacy = LogsStore(first, new IntegrityClock(), out var seed);
+        var active = LogsStore(second, new IntegrityClock());
+        var log = new QueryLogger();
+        var reader = Reader(new("store", 1, [new("legacy", 0, legacy), new("active", 0, active)]), log);
+        using var inspection = Root();
+        var now = new Clock().Now;
+        var query = linked ? OperationDiagnostics(seed) : new EvidenceQuery
+        {
+            Source = EvidenceSource.Log, Order = EvidenceOrder.NewestFirst, FromUtc = now.AddHours(-1),
+            UntilUtc = now, Severity = EvidenceSeverity.Information,
+        };
+
+        var search = () => reader.ReadAsync(query, null, inspection.Request, now, Token).AsTask();
+        await search.Should().ThrowAsync<EvidenceValidationInterruptedException>();
+        legacy.PersistedReadOnlyValidationCount.Should().Be(1);
+        active.PersistedReadOnlyValidationCount.Should().Be(0);
+        log.EventIds.Should().Equal(218, 217);
+        log.Events[0]["RetryState"]!.ToString().Should().Be("EarlierSegment");
+
+        var fresh = await search();
+        fresh.Candidates.Should().NotBeEmpty();
+        fresh.Snapshot.Segmented!.Segments.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    public async Task Cancellation_at_the_first_interrupt_or_during_retry_stops_validation_and_releases_the_lease(
+        int cancelAt, bool linked)
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        using var cancellation = new CancellationTokenSource();
+        var clock = new IntegrityClock(read => { if (read == cancelAt) { cancellation.Cancel(); } });
+        var store = LogsStore(paths, clock, out var seed);
+        var log = new QueryLogger();
+        var reader = Reader(new("store", 1, [new("legacy", 0, store)]), log);
+        using var inspection = Root();
+        var query = linked ? OperationDiagnostics(seed) : new EvidenceQuery { Source = EvidenceSource.Log };
+        var search = () => reader.ReadAsync(query, null,
+            inspection.Request, new Clock().Now, cancellation.Token).AsTask();
+
+        var cancelled = await search.Should().ThrowAsync<OperationCanceledException>();
+        cancelled.Which.CancellationToken.Should().Be(cancellation.Token);
+        log.EventIds.Should().NotContain(218);
+        clock.Reads.Should().Be(cancelAt);
+        store.PersistedReadOnlyValidationCount.Should().Be(0);
+        using var released = store.AcquireReadLease(Token);
+    }
+
+    [WindowsFact]
+    public async Task Logs_refresh_refuses_persistent_validation_interruption_and_releases_the_lease()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var clock = new IntegrityClock { Persistent = true };
+        var store = LogsStore(paths, clock);
+        var viewer = LogsViewer(store);
+
+        await viewer.SearchAsync();
+
+        viewer.HasPage.Should().BeFalse();
+        viewer.CanNext.Should().BeFalse();
+        viewer.ActivityStatus.Should().Contain("checking saved activity").And.Contain("Choose Refresh")
+            .And.NotContain("SQLite").And.NotContain("Exception");
+        clock.Persistent = false;
+        await viewer.SearchAsync();
+        viewer.Records.Should().NotBeEmpty();
+        viewer.Close();
+    }
+
+    [WindowsFact]
+    public async Task Logs_refresh_distinguishes_a_competing_lease_and_recovers_after_release()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var store = new WindowsSqliteEvidenceSink(paths, timeProvider: new Clock());
+        var expected = Seed(store, 1).Single();
+        var viewer = LogsViewer(store);
+        using (store.AcquireReadLease(Token))
+        {
+            await viewer.SearchAsync();
+
+            viewer.HasPage.Should().BeFalse();
+            viewer.CanNext.Should().BeFalse();
+            viewer.ActivityStatus.Should().Contain("in use").And.Contain("Choose Refresh")
+                .And.NotContain("operation.lock").And.NotContain("Exception");
+        }
+        await viewer.SearchAsync();
+        viewer.Records.Should().ContainSingle().Which.Reference.Id.Should().Be(expected.EvidenceId);
+        viewer.Close();
+    }
+
+    private static EvidenceQuery OperationDiagnostics(DiagnosticEnvelope seed) => new()
+    {
+        Source = EvidenceSource.All, Order = EvidenceOrder.NewestFirst, SessionId = seed.Host!.SessionId,
+        TraceId = seed.Trace!.TraceId, SpanId = seed.Trace.SpanId,
+    };
+
+    private static WindowsSqliteEvidenceSink LogsStore(OwnedStorageFixture paths, TimeProvider integrityClock) =>
+        LogsStore(paths, integrityClock, out _);
+
+    private static WindowsSqliteEvidenceSink LogsStore(OwnedStorageFixture paths, TimeProvider integrityClock,
+        out DiagnosticEnvelope seed)
+    {
+        var sink = new WindowsSqliteEvidenceSink(paths, WindowsSqliteEvidenceSink.PartitionName,
+            null, new Clock(), null, null, null, null, integrityClock);
+        seed = Seed(sink, 1)[0];
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(paths, seed, 2048);
+        return sink;
+    }
+
+    private static EvidenceViewModel LogsViewer(WindowsSqliteEvidenceSink store) =>
+        new(WindowsDailyEvidenceReaderTests.Service(Reader(new("store", 1, [new("legacy", 0, store)]))),
+            () => true, NullLogger<EvidenceViewModel>.Instance, new Clock(), EvidenceSource.Log);
+
+    private sealed class IntegrityClock(Action<int>? onRead = null) : TimeProvider
+    {
+        private long ticks;
+        internal int Reads { get; private set; }
+        internal bool InterruptNext { get; set; } = true;
+        internal bool Persistent { get; set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp()
+        {
+            var current = ticks;
+            Reads++;
+            onRead?.Invoke(Reads);
+            if (Persistent || InterruptNext)
+            {
+                ticks += TimeSpan.FromSeconds(6).Ticks;
+                InterruptNext = false;
+            }
+            return current;
+        }
+    }
 
     [WindowsFact]
     public async Task Active_scan_deadline_refuses_the_page_and_releases_the_store_for_subsequent_writes()
@@ -36,6 +291,7 @@ public sealed class WindowsSegmentedEvidenceReaderTests
             var search = async () => await reader.ReadAsync(query, null, inspection.Request, DateTimeOffset.UtcNow, Token);
             var failure = await search.Should().ThrowAsync<SqliteException>();
             failure.Which.SqliteErrorCode.Should().Be(SQLitePCL.raw.SQLITE_INTERRUPT);
+            log.EventIds.Should().Equal(216);
             var fields = log.Events.Should().ContainSingle().Which;
             fields.Keys.Should().BeEquivalentTo(["Phase", "SqliteCode", "SqliteExtendedCode", "{OriginalFormat}"]);
             fields["Phase"]!.ToString().Should().Be("Execute");
@@ -63,6 +319,7 @@ public sealed class WindowsSegmentedEvidenceReaderTests
 
     private sealed class QueryLogger : ILogger<WindowsSegmentedEvidenceReader>
     {
+        internal List<int> EventIds { get; } = [];
         internal List<Dictionary<string, object?>> Events { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
@@ -70,7 +327,7 @@ public sealed class WindowsSegmentedEvidenceReaderTests
             Func<TState, Exception?, string> formatter)
         {
             exception.Should().BeNull();
-            eventId.Id.Should().Be(216);
+            EventIds.Add(eventId.Id);
             Events.Add(((IEnumerable<KeyValuePair<string, object?>>)(object)state!).ToDictionary(StringComparer.Ordinal));
         }
     }
@@ -503,11 +760,11 @@ public sealed class WindowsSegmentedEvidenceReaderTests
         File.ReadAllBytes(path).Should().Equal(bytes);
     }
 
-    private static WindowsSegmentedEvidenceReader Reader(EvidenceSegmentReadSet set) => new((read, token) =>
+    private static WindowsSegmentedEvidenceReader Reader(EvidenceSegmentReadSet set, QueryLogger? logger = null) => new((read, token) =>
     {
         token.ThrowIfCancellationRequested();
         return read(set);
-    });
+    }, logger: logger);
 
     private static DiagnosticEnvelope[] Seed(WindowsSqliteEvidenceSink sink, int count)
     {

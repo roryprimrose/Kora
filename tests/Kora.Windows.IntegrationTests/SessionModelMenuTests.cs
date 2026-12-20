@@ -426,15 +426,19 @@ public sealed class SessionModelMenuTests
             await model.SelectAsync(model.Sessions.Single());
             var view = new SessionInteractionView { DataContext = model };
             var window = new Window { Content = view, Width = 1200, Height = 900 };
+            SessionPermissionControlsTests.PrepareChatPopupTheme(window, true);
             window.Show();
             HeadlessSession.SetActivation(window, true);
             try
             {
                 Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
+                // Headless pointer input uses the last rendered hit-test tree, not just the measured layout.
+                SessionPermissionControlsTests.RenderChatPopup(window);
                 var chip = view.FindControl<ToggleButton>("ModelChip")!;
                 var menu = view.FindControl<Popup>("ModelMenu")!;
                 var centre = chip.TranslatePoint(new Avalonia.Point(chip.Bounds.Width / 2, chip.Bounds.Height / 2), window)!.Value;
+                var hit = window.InputHitTest(centre) as Visual;
+                (hit?.GetSelfAndVisualAncestors().Contains(chip) == true).Should().BeTrue("the model chip must receive the first click");
                 async Task Click()
                 {
                     window.MouseDown(centre, Avalonia.Input.MouseButton.Left);

@@ -61,14 +61,14 @@ public sealed partial class AdaptiveInteractionTests
                 RenderComposerToolbar(window);
                 window.IsExpanded.Should().Be(expanded);
                 var toolbar = (Grid)permission.Parent!.Parent!;
-                toolbar.Bounds.Height.Should().Be(24, "the footer no longer needs a 28px button row");
+                toolbar.Bounds.Height.Should().Be(28, "the footer preserves a usable minimum action target");
                 var controls = new Control[] { permission, model }.Concat(actions).ToArray();
                 Rect? previous = null;
                 foreach (var control in controls)
                 {
                     control.IsEffectivelyVisible.Should().BeTrue();
-                    control.Bounds.Height.Should().Be(24);
-                    control.Bounds.Width.Should().BeGreaterThanOrEqualTo(24, "every toolbar target stays usable");
+                    control.Bounds.Height.Should().Be(28);
+                    control.Bounds.Width.Should().BeGreaterThanOrEqualTo(28, "every toolbar target stays usable");
                     var bounds = new Rect(control.TranslatePoint(default, border)!.Value, control.Bounds.Size);
                     bounds.Left.Should().BeGreaterThanOrEqualTo(border.BorderThickness.Left + border.Padding.Left);
                     bounds.Right.Should().BeLessThanOrEqualTo(border.Bounds.Width - border.BorderThickness.Right - border.Padding.Right);
@@ -82,10 +82,10 @@ public sealed partial class AdaptiveInteractionTests
                 }
                 foreach (var action in actions)
                 {
-                    action.Bounds.Size.Should().Be(new Size(24, 24));
+                    action.Bounds.Size.Should().Be(new Size(28, 28));
                     var glyph = (Control)action.Content!;
-                    glyph.Bounds.Size.Should().Be(new Size(14, 14));
-                    glyph.TranslatePoint(new Point(7, 7), action)!.Value.Should().Be(new Point(12, 12));
+                    glyph.Bounds.Size.Should().Be(new Size(16, 16));
+                    glyph.TranslatePoint(new Point(8, 8), action)!.Value.Should().Be(new Point(14, 14));
                     AutomationProperties.GetName(action).Should().NotBeNullOrWhiteSpace();
                     ToolTip.GetTip(action).Should().NotBeNull();
                 }

@@ -250,10 +250,10 @@ public sealed class ChatModelPickerTests
         new(ProviderService.Claude, new("account"), new(1), new(model), new("high"), new("window"));
 
     private static SessionProviderDraft Draft(SessionProviderOverrides desired, bool held = false, bool onDeviceOnly = false,
-        bool canReviewHosted = false)
+        bool canReviewHosted = false, ProviderCatalogueObservation? observed = null)
     {
         var app = new ProviderProfilePreferences(ProviderService.Claude, [Claude("model-1")]);
-        var observation = Observation();
+        var observation = observed ?? Observation();
         // Mirrors inspection: an online effective service in an on-device-only chat is unavailable for that reason.
         var availability = onDeviceOnly ? ProviderSelectionAvailability.OnDeviceOnly : desired.Explain(app, observation, Now);
         return new(new(new(new(Guid.NewGuid()), new(1), true), 0, desired, held), app, observation,
@@ -313,6 +313,94 @@ public sealed class ChatModelPickerTests
         claude.Other.Should().ContainSingle().Which.Badges.Should().Be("3× · Starting model · Unavailable");
         groups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.IsCurrent);
         ChatModelPicker.ChipLabel(draft).Should().Be("Model unavailable");
+    }
+
+    private static ChatModelGroup HostedGroup(HostedModelAccount account, ProviderCatalogueRefreshPhase phase,
+        ProviderService service = ProviderService.Claude, ProviderCatalogueStatus status = ProviderCatalogueStatus.Unavailable,
+        bool restricted = false, bool empty = false, bool cached = true)
+    {
+        var original = Observation();
+        var observation = new ProviderCatalogueObservation(original.Installation, original.Catalogues.Select(item =>
+            item.Service != service || status == ProviderCatalogueStatus.Current && !empty ? item
+                : new ProviderCapabilityCatalogue(service, status, status == ProviderCatalogueStatus.Current ? item.Account : null,
+                    item.Revision, item.ObservedAt, item.ValidUntil, [])).ToArray());
+        var refresh = cached ? new ProviderCatalogueRefreshState(1, observation, observation.Catalogues.Select(item =>
+            new ProviderCatalogueServiceState(item.Service, phase, null,
+                phase == ProviderCatalogueRefreshPhase.Failed ? "Refresh failed." : null)).ToArray()) : null;
+        var pins = PinnedModels.Empty.Pin(service, new("retired"));
+        var draft = Draft(SessionProviderOverrides.Inherit, onDeviceOnly: restricted, observed: observation);
+        return ChatModelPicker.Build(draft, null, pins, new(), refresh, _ => account).Single(group => group.Service == service);
+    }
+
+    [Fact]
+    public void AccountEvidenceSurvivesUnavailableMetadataWithoutRepeatingTheFailureAsADefault()
+    {
+        var copilot = HostedGroup(HostedModelAccount.SignedOut, ProviderCatalogueRefreshPhase.Unavailable, ProviderService.Copilot);
+        copilot.Status.Should().Be("You're not signed in.");
+        copilot.RecoveryName.Should().Be("Sign in with GitHub");
+        copilot.Defaults.Should().BeEmpty();
+        copilot.Rows.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => row.IsPinned && !row.Enabled && row.CanPin);
+
+        var claude = HostedGroup(HostedModelAccount.SignedOut, ProviderCatalogueRefreshPhase.Unavailable,
+            status: ProviderCatalogueStatus.AuthenticationRequired);
+        claude.Defaults.Should().BeEmpty();
+        claude.RecoveryLabel.Should().Be("Sign in to Claude");
+        var rejected = HostedGroup(HostedModelAccount.SignInAgain, ProviderCatalogueRefreshPhase.Failed);
+        rejected.Status.Should().Be("Kora can't use the saved sign-in.");
+        rejected.RecoveryName.Should().Be("Sign in again · Claude");
+        var blocked = HostedGroup(HostedModelAccount.SignedOut, ProviderCatalogueRefreshPhase.Unavailable, restricted: true);
+        blocked.Status.Should().StartWith("You're not signed in. This session also uses on-device models only.");
+        blocked.RecoveryLabel.Should().BeNull();
+    }
+
+    [Fact]
+    public void UnknownAndFailedChecksNeitherAssumeExpiryNorAskForCredentials()
+    {
+        var pending = HostedGroup(HostedModelAccount.Unknown, ProviderCatalogueRefreshPhase.NotLoaded);
+        pending.Status.Should().Contain("hasn't checked");
+        pending.RecoveryName.Should().Be("Check availability · Claude");
+        var unknown = HostedGroup(HostedModelAccount.Unknown, ProviderCatalogueRefreshPhase.Unavailable);
+        unknown.Status.Should().Be("Kora couldn't confirm which models are available.");
+        unknown.RecoveryLabel.Should().Be("Check availability");
+        var outage = HostedGroup(HostedModelAccount.SignedIn, ProviderCatalogueRefreshPhase.Unavailable);
+        outage.Status.Should().StartWith("You're signed in");
+        outage.RecoveryLabel.Should().Be("Check availability");
+        var failed = HostedGroup(HostedModelAccount.SignedIn, ProviderCatalogueRefreshPhase.Failed);
+        failed.Status.Should().Contain("couldn't refresh");
+        failed.RecoveryLabel.Should().Be("Check availability");
+        var retained = HostedGroup(HostedModelAccount.SignedIn, ProviderCatalogueRefreshPhase.Failed, status: ProviderCatalogueStatus.Current);
+        retained.Status.Should().Contain("last checked list");
+        retained.Defaults.Should().ContainSingle().Which.Enabled.Should().BeTrue();
+        retained.RecoveryLabel.Should().Be("Check availability");
+        var empty = HostedGroup(HostedModelAccount.SignedIn, ProviderCatalogueRefreshPhase.Current,
+            status: ProviderCatalogueStatus.Current, empty: true);
+        empty.Status.Should().Contain("offered no models");
+        empty.Defaults.Should().BeEmpty();
+        HostedGroup(HostedModelAccount.Unknown, ProviderCatalogueRefreshPhase.Unavailable,
+            status: ProviderCatalogueStatus.AuthenticationRequired, cached: false).Status.Should().Contain("Settings > Models > Claude");
+    }
+
+    [Fact]
+    public void SetupPrivacyAndLoadingHoldsGiveSpecificGuidanceWithoutAccountActions()
+    {
+        foreach (var (account, phase, reason) in new[]
+        {
+            (HostedModelAccount.Unknown, ProviderCatalogueRefreshPhase.Refreshing, "checking the model list"),
+            (HostedModelAccount.SignedOut, ProviderCatalogueRefreshPhase.WaitingForAdmission, "private access"),
+            (HostedModelAccount.Unavailable, ProviderCatalogueRefreshPhase.Unavailable, "can't access this account"),
+            (HostedModelAccount.CliRequired, ProviderCatalogueRefreshPhase.Unavailable, "verified GitHub Copilot CLI"),
+            (HostedModelAccount.SigningIn, ProviderCatalogueRefreshPhase.Unavailable, "sign-in is in progress"),
+            (HostedModelAccount.SettingsUnknown, ProviderCatalogueRefreshPhase.WaitingForAdmission, "couldn't confirm"),
+            (HostedModelAccount.OnlineDisabled, ProviderCatalogueRefreshPhase.WaitingForAdmission, "Online models are off"),
+        })
+        {
+            var group = HostedGroup(account, phase, ProviderService.Copilot);
+            group.Status.Should().Contain(reason);
+            group.RecoveryName.Should().BeNull();
+            group.Defaults.Should().BeEmpty();
+        }
+        ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, null, new(), account: _ => HostedModelAccount.SignedOut)
+            .Should().NotContain(group => group.Service == ProviderService.Codex);
     }
 
     [Fact]

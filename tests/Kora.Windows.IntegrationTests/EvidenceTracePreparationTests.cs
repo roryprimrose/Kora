@@ -110,7 +110,7 @@ public sealed class EvidenceTracePreparationTests
     }
 
     [WindowsFact]
-    public async Task PreparationRetiresRowsSelectionDetailsFindActionsAndCursorIncludingSameValueAndLatePages()
+    public async Task PreparationRetiresRowsSelectionDetailsActionsAndCursorIncludingSameValueAndLatePages()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -121,9 +121,6 @@ public sealed class EvidenceTracePreparationTests
             await model.SearchAsync();
             model.Select(model.Records[0]);
             var segment = model.Segments.Single();
-            model.FindQuery = "needle";
-            model.FindLiteral(Kora.Core.Context.SnapshotFindDirection.First);
-            model.HasFindSelection.Should().BeTrue();
             model.CanReadTrace.Should().BeTrue();
             model.CanNext.Should().BeTrue();
             await f.Run(Command);
@@ -266,10 +263,6 @@ public sealed class EvidenceTracePreparationTests
         model.Records.Should().BeEmpty();
         model.Segments.Should().BeEmpty();
         model.ResultText.Should().BeEmpty();
-        model.FindQuery.Should().BeEmpty();
-        model.FindMatchText.Should().BeEmpty();
-        model.HasFindSelection.Should().BeFalse();
-        model.CanFind.Should().BeFalse();
         model.CanReadTrace.Should().BeFalse();
         model.CanNext.Should().BeFalse();
     }
@@ -278,8 +271,7 @@ public sealed class EvidenceTracePreparationTests
     {
         foreach (var property in typeof(EvidenceViewModel).GetProperties()
             .Where(property => property.CanWrite && property.PropertyType == typeof(string)
-                && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal)
-                && !string.Equals(property.Name, nameof(EvidenceViewModel.FindQuery), StringComparison.Ordinal)))
+                && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal)))
         {
             property.SetValue(model, "retained-" + property.Name);
         }
@@ -296,8 +288,7 @@ public sealed class EvidenceTracePreparationTests
 
     private static IReadOnlyList<KeyValuePair<string, object?>> OtherFilters(EvidenceViewModel model) =>
         typeof(EvidenceViewModel).GetProperties().Where(property => property.CanWrite
-            && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal)
-            && !string.Equals(property.Name, nameof(EvidenceViewModel.FindQuery), StringComparison.Ordinal))
+            && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal))
             .Select(property => KeyValuePair.Create(property.Name, property.GetValue(model))).ToArray();
 
     private sealed class Fixture : IDisposable

@@ -181,6 +181,8 @@ public sealed class ModelSelectionTextTests
             + "This session also uses on-device models only. Choose an online model in this chat's model picker. Independent host restrictions still apply.");
         ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Copilot, ProviderSelectionAvailability.NoSavedChoice).Should().Be(
             "GitHub Copilot can't be used in this session because it uses on-device models only. Choose an online model in this chat's model picker. Independent host restrictions still apply.");
+        ModelSelectionText.OnlineServiceInOnDeviceChat(ProviderService.Claude, ProviderSelectionAvailability.ServiceUnavailable, "You're not signed in.").Should().Be(
+            "You're not signed in. This session also uses on-device models only. Choose an on-device model.");
     }
 
     [Theory]

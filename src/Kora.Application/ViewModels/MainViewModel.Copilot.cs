@@ -1,3 +1,5 @@
+using Kora.Application.Presentation;
+
 namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
@@ -8,6 +10,8 @@ public sealed partial class MainViewModel
     private bool isCopilotSignedIn;
     public event EventHandler? CopilotAccountSetupRequested;
     internal event Action<Func<bool>>? CopilotSettingsActionRequested;
+    internal HostedModelAccount CopilotPickerAccount { get; set; }
+    internal Func<bool>? OpenCopilotSignInSettings { get; set; }
     public void ConfigureCopilotAccount() => CopilotAccountSetupRequested?.Invoke(this, EventArgs.Empty);
 
     internal void ConfigureCopilotAccountFromSettings(Func<bool> current)

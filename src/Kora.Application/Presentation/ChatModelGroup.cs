@@ -21,6 +21,18 @@ public sealed class ChatModelGroup(ProviderService service, string title, string
     public ProviderService Service { get; } = service;
     public string Title { get; } = title;
     public string? Status => status;
+    internal enum RecoveryAction { None, CheckAvailability, SignIn, SignInAgain }
+    internal RecoveryAction Recovery { get; init; }
+    internal Kora.Core.Authorization.WorkSessionAuthorization? Session { get; init; }
+    public string? RecoveryLabel => Recovery switch
+    {
+        RecoveryAction.CheckAvailability => "Check availability",
+        RecoveryAction.SignIn => Service == ProviderService.Copilot ? "Sign in with GitHub" : "Sign in to Claude",
+        RecoveryAction.SignInAgain => "Sign in again",
+        _ => null,
+    };
+    public string? RecoveryName => Recovery is RecoveryAction.CheckAvailability or RecoveryAction.SignInAgain
+        ? RecoveryLabel + " · " + SettingsText.Service(Service) : RecoveryLabel;
     public IReadOnlyList<ChatModelRow> Defaults => defaults;
     public IReadOnlyList<ChatModelRow> Pinned => pinned;
     public IReadOnlyList<ChatModelRow> Other => other;

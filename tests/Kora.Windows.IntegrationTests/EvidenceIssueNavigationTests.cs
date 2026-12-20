@@ -446,7 +446,6 @@ public sealed class EvidenceIssueNavigationTests
                 model.Records.Should().BeEmpty();
                 model.ResultText.Should().BeEmpty();
                 model.HasIssueChoice.Should().BeFalse();
-                model.HasFindSelection.Should().BeFalse();
                 model.CanNext.Should().BeFalse();
                 reader.Queries.Should().ContainSingle();
             }

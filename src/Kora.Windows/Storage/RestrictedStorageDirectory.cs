@@ -117,7 +117,8 @@ internal sealed partial class RestrictedStorageDirectory
             {
                 if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(5))
                 {
-                    throw new IOException("The private storage admission lease timed out.", exception);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw new StorageLeaseTimeoutException(exception);
                 }
                 // This is bounded blocking admission, not a queued background writer.
                 if (cancellationToken.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(20)))

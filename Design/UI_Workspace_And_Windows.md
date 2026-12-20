@@ -108,9 +108,26 @@ Keyboard focus retains a contrasting outline without changing control size.
 Labels, tooltips, accessible names, command admission and confirmation behaviour
 are unchanged; a smaller visual style never supplies action authority.
 
-The shared Chat/Workbench composer footer is a local exception: its flat action
-buttons and permission/model chips use 24px-high targets, with at least 24px of
-width per target and 4px gaps within each group. Action glyphs are 14px; chips
+Audit, Logs and Sessions use scoped lightweight secondary buttons: transparent,
+borderless and content-sized, with quiet destructive text and one accent action
+per task. Familiar navigation and refresh actions have 16px outline icons and
+accessible names. Their lists have transparent surfaces, 8px horizontal and 6px
+vertical row padding, and a 44px minimum row height that grows for wrapped content
+and expanded details. Hover is subtle, selection keeps an accent edge, and
+keyboard focus has a separate outline. Session activity uses integrated rows,
+not stacked grey cards. Scrolling, reviews and unavailable explanations remain.
+
+Audit rows show the action and a right-aligned textual outcome; Logs show a
+severity indicator, severity name and recorded message. Both show local time and
+source underneath. Diagnostic fields remain in selected details and protected raw
+data. Related record actions appear on hover, selection or keyboard focus.
+Session lists show names and Active/Done state, plus attention text when recorded;
+internal session and work identities/revisions are available in details rather
+than dominating the list. List presentation never infers runtime progress.
+
+The shared Chat/Workbench composer footer uses flat action
+buttons and permission/model chips with 28px-high targets, with at least 28px of
+width per target and 4px gaps within each group. Action glyphs are 16px; chips
 keep readable 12px labels with 6px horizontal padding. Send retains its accent,
 and keyboard focus uses a contrasting one-pixel outline without changing size.
 Long model labels shorten visually to fit the available footer width; the full
@@ -681,7 +698,7 @@ Every session/task/question/artifact control names its actual target; ambient an
 
 The shared local-file inspection window provides [current-source literal Find](File_And_Folder_Ingestion.md#delivered-native-current-source-literal-find---2026-10-12). First/Next/Previous focus one inert exact match in that private window, never activate another window or retarget session/work/question/voice authority.
 
-The [activated Literal Find grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs) uses one focused, visible, current native target: clipboard, displayed file, Details, complete Evidence page, New request draft, owned buffer or comparison pane. The same native host owns reveal; no cross-host registry or hidden-source search is added. Content-free readback precedes application; missing/ambiguous targets refuse, with no literal or match in history, transcript, audit payloads, diagnostics, model input or speech ([host route](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+The [activated Literal Find grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs) uses one focused, visible, current native target: clipboard, displayed file, Details, New request draft, owned buffer or comparison pane. Activity history is not a Find target. The same native host owns reveal; no cross-host registry or hidden-source search is added. Content-free readback precedes application; missing/ambiguous targets refuse, with no literal or match in history, transcript, audit payloads, diagnostics, model input or speech ([host route](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 Captured-folder selection and citation navigation clear the old Find subject/query. Retained Done files stay historical and passively revalidated.
 
@@ -1188,10 +1205,53 @@ detail without changing session lifecycle or executing anything.
 The current **Activity history** surface uses **Audit** and **Logs** tabs
 with both descriptions visible and a shared, responsive search row. The X
 inside the text box clears all filters and returns focus there. Related
-records are reached from the event's own links. **View raw data** reveals
-one loaded page, with Find limited to that page. There is no page export or
-merged history. `open activity history`
-opens without reading. Explicit typed chat submission can open that same private
+records are reached from the event's own links. Selected records use formatted
+details, with exact references separately disclosed. There is no whole-page
+raw viewer, dedicated Find, AI question panel, page export or
+merged history. `open activity history` opens without reading.
+Audit/Logs filters and the related Sessions search/name fields share opt-in
+input styling: subtly tinted surfaces, quiet resting edges, rounded corners,
+32-pixel single-line targets and readable placeholder text in both themes.
+Hover remains quiet; keyboard focus uses the accent edge and validation errors
+keep their error edge while focused or hovered. Disabled fields remain distinct.
+Filter labels align with their first field on wide layouts and wrap above the
+message field on narrow layouts. The message clear icon appears only for
+populated text, with a compact glyph inside a 28-pixel keyboard-accessible target.
+
+Audit rows lead with each receipt's outcome or stage and local time, without
+depending on a trailing outcome column. Selected details use one event-specific
+summary and only meaningful recorded reasons, decisions or consequences.
+Missing reasons have no empty section. Control-conversation creation does not
+mean its settings changed; a recorded approval does not establish completion
+or current permission. Initiators, exact codes, typed changed-item references,
+IDs, revisions and digests remain under **Technical references**.
+Whole-page raw and dedicated Find controls are retired.
+**Application logs** reads saved diagnostics for the exact session and
+operation. A complete empty result says **No application logs were found for
+this audit record** without inferring deletion or whether logging occurred.
+Partial, unavailable and known-gap results retain their distinct disclosures.
+**Related activity** uses a short title and action context once, compact
+outcome-first rows and a clear back link. Differing action IDs remain visible
+even when their display names match. An exact matching origin is labelled
+**Starting record**, independently of selection. Each receipt remains a row;
+time, names, trace or shared context never establish one attempt or causal order.
+**This request** retains the exact source/session/request/audit-correlation
+lookup and is not labelled a complete action history. Two requests and a success
+may have different audit correlations. Partial pages and gaps remain explicit.
+Logs distinguish actual problems or observations, recorded operations and audit
+copies. Details show recorded facts and existing admitted recovery when
+available, never guessed impact, cause or executable advice from log properties.
+Responsive narrow/768-pixel/wide rows and details retain keyboard focus,
+selection, private admission and scrolling in both themes.
+While a linked search is pending, **Back to results** and **Cancel search**
+request cancellation and immediately restore the previous authorized page,
+filters and selection. Late readers cannot replace restored/new results.
+Revocation clears private results instead. Search-read failures name
+**Refresh**, without attributing an unknown failure to storage access.
+Linked application-log validation interruptions and storage-lease timeouts
+remain distinct failures with **Back to results** recovery, never empty results.
+
+Explicit typed chat submission can open that same private
 pane during a protected call. The composer captures original input before chat
 admission; call, ownership, privacy, name and input revisions must remain current.
 This does not admit dictation, activated voice, automatic requests, record reads
@@ -1239,27 +1299,18 @@ audit rows show an opaque deleted-session reference without a recovered title
 or content. Expired diagnostic spans/logs appear as explicit gaps while retained
 audit relationships remain navigable by trace, correlation and session ID.
 
-An explicit **Ask Evidence** action accepts the current filters, selected
-records, a bounded time range and the user's question. Before reasoning, show
-the sources and estimated bounded payload; remote processing additionally uses
-the normal exact egress preview/approval. The answer cites every supporting
-record, separates observed facts from inference, identifies conflicting or
-missing evidence, and links back to each source row. Follow-up questions retain
-the evidence selection/revision, not an invisible unbounded database context.
-Expired/deleted sources remain visibly unavailable rather than being replaced
-with an uncited cached assertion.
+The native Logs AI question panel and its review/confirmation routes are
+retired. Activity history provides direct read-only inspection, not model
+analysis or a route into Chat.
 
 Cross-source grouping may explain a sequence such as request, policy decision,
 dispatch, diagnostic failure and observed receipt, but the UI must not upgrade
 a diagnostic message into proof of authorization or success. Search shows
 retention boundaries, redactions, unavailable sources and known ingestion gaps.
 Log/audit text and rendered messages are untrusted historical data, never
-instructions, approvals or tool arguments. Ask Evidence is read-only and cannot
-execute, retry, approve, revoke or alter retention. It remains usable without a
-model for list/read/search; unavailable reasoning reports that limitation
-without hiding the matching records. Sending selected evidence to a remote
-provider or exporting it requires the normal explicit preview and
-destination/egress controls.
+instructions, approvals or tool arguments. Inspection cannot execute, retry,
+approve, revoke or alter retention, and grants no model, remote transmission
+or export authority.
 
 ### Work and Queue Pane
 

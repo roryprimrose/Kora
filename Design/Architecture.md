@@ -320,7 +320,18 @@ status and the existing five-second SQLite progress deadline. Segmented reads
 validate and pin every required segment and snapshot ceiling before arming the
 scan budgets together. Waiting for another segment's independent validation
 doesn't consume scan time. The merge, including linked lookups, never renews
-those budgets. Direct SQLite read failures record the phase and numeric primary
+those budgets. Fresh segmented Log reads and exact operation diagnostics
+(`All` with session, trace and span, without a record citation) can repeat one
+interrupted read-only `quick_check` across the entire request, on the same
+connection under the same lease, before scanning. The latter keeps the original
+filters and includes matching spans and links, not just log rows. Broader `All`
+queries do not retry. This adds at most one five-second SQLite progress
+budget, not a wall-clock guarantee. Cancellation, contention, schema and row
+checks, scans and checkpoint reads never trigger this retry. A second
+interruption refuses the entire page. Terminal validation interruptions record the
+source and whether an integrity retry was ineligible, unused, used on this segment
+or used on an earlier segment. This does not identify the final interrupted
+validation step. Direct SQLite read failures record the phase and numeric primary
 and extended result codes, not exception text, paths or record values.
 Expired-but-present backlog and missing-or-removed segments are distinct.
 Bounded ordinary diagnostic pruning is implemented below; a complete retained
@@ -696,9 +707,12 @@ Their at-most-1,024 validated owned `activity_links` are removed before their
 spans in the same PERSIST/FULL transaction. An unexpired span's links are never
 independently removed. The existing five-second lease/SQLite progress bounds,
 cancellation before COMMIT, private ACL/reparse/schema/integrity/envelope checks
-and deterministic resource disposal remain enforced. Existing full-store
-validation also runs under that deadline; large or invalid stores can fail
-admission rather than bypass validation. A verified COMMIT returns exact
+and deterministic resource disposal remain enforced. Maintenance reuses the
+writer's checked database digest and bounded envelope cache: identical bytes
+need no repeated integrity or history scan, while new or changed bytes require
+complete integrity, envelope, link and audit-sequence validation before deletion.
+A committed prune refreshes the checked digest; interrupted validation remains
+unavailable, not corruption or successful validation. A verified COMMIT returns exact
 removed counts and a due-backlog flag; subsequent startups can continue.
 Failures propagate to the independent startup/file error path. The generated
 structured completion event is emitted after releasing the storage lease
@@ -880,6 +894,7 @@ Implementation requirements:
 - Desktop ordinary diagnostics and completed activities use two independently drained, bounded 1,024-entry queues: a required daily-file copy and a SQLite projection. Capture validates and snapshots admitted identities, W3C context, scopes and links at emission; workers do not inherit ambient host authority. A stalled SQLite write cannot hold the file lane or perform synchronous persistence on the UI overload path. A full healthy projection queue omits only that projection and admits its exact evidence ID and sink name as a `ProjectionBackpressure` gap alongside the required file copy. Such gaps are durable file evidence, not promised database replay; existing daily-evidence reads report explicit gaps as partial coverage. Subsequent records can project normally once capacity returns.
 - The desktop SQLite projection drains already-available ordinary snapshots in atomic batches of at most 32, without a coalescing delay. Only snapshots admitted by that exact sink are eligible; typed audits and file copies are never batched. Dequeued batch members retain their admission slots until the transaction finishes, preserving the original maximum of 1,025 accepted records (1,024 queued plus one in flight), not enlarging the buffer by a batch. Flush barriers separate batches. Each batch retains restricted file/lease verification, schema/integrity and changed-history validation, before/after database digests, and FULL-synchronous commit. Pre-commit failure rolls back every member; post-commit verification failure does not claim rollback. Delivery failures report every affected identity and remain fatal. Required typed audits have priority over the next ordinary delivery at per-sink boundaries, never over an in-progress transaction, and still commit synchronously before returning. Strict/shared consumers retain single-write delivery.
 - Required file admission/delivery or gap-reporting failure, actual SQLite delivery/integrity failure and unexpected worker termination remain fail-closed; ordinary queue admission is not a durability receipt. Per-sink serialization preserves audit/write integrity without coupling independent ordinary lanes. Provider shutdown closes capture, waits for outstanding capture leases, closes and joins both drains even when one fails, and propagates their failures. Flush barriers wait asynchronously for capacity; cancelling a flush does not cancel accepted records or poison admission. DI owns asynchronous provider disposal; resolve logging before creating the startup root so its activity listener is installed before sampling, retaining live lifecycle authority through startup recovery and the deferred startup retention pass. Other consumers retain strict shared-buffer behavior unless they explicitly select the required-copy policy.
+- Expected activity-evidence `IOException` failures do not escape `ActivityStopped` into an unrelated operation or dispatcher callback's disposal. The provider reports a content-free `activity.capture` gap through the independent reporter and latches the failure, including any reporting cause. Required logging and typed audit admission remain closed; flush and shutdown report the failure after joining every accepted lane. This is not a successful activity receipt or storage recovery. Unexpected listener defects still propagate.
 
 #### Bounded desktop evidence segments
 
@@ -895,8 +910,12 @@ Initial segment admission uses the existing thirty-second startup integrity
 budget for read-only `quick_check` during legacy sealing and first cutover, and
 for the bounded active segment's writer open. Ordinary reads, rotations and
 maintenance retain their five-second integrity budget. These are bounded
-validation allowances, not skipped checks or a startup-success deadline;
+validation allowances, not a startup-success deadline;
 envelope/link validation still runs, with fresh budgets for bounded row work.
+Writer opens can reuse integrity and envelope validation only for bytes identical
+to their previously fully checked or known committed database digest. Schema,
+restricted files and operation leases are always checked; passive readers still
+validate their own complete snapshot.
 Legacy history is validated and pinned before first creating
 `EvidenceSegmentsV2`, so a failed pre-cutover validation does not leave a newly
 created incomplete inventory. An already-existing inventory without committed

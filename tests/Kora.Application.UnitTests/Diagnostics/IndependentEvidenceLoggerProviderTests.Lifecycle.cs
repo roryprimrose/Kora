@@ -22,12 +22,18 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         try
         {
             await FaultLastGapAfterDelivery(provider, copy, projection);
+            EvidenceGap? attemptedGap = null;
+            copy.BeforeGapReport = gap => attemptedGap = gap;
             var complete = CompleteActivity;
-            complete.Should().Throw<IOException>().WithMessage("*durable admission is closed*");
-            using var composer = new Hosting.NewRequestComposerTests();
-            await FluentActions.Awaiting(composer.PostRetentionMetadataChangeIsRevalidatedBeforeModelAdmissionWithoutReplayingIntent)
-                .Should().ThrowAsync<IOException>().WithMessage("*durable admission is closed*");
+            complete.Should().NotThrow();
+            var log = () => Log(provider.CreateLogger("closed-capture"), 0);
+            log.Should().Throw<IOException>().WithMessage("*durable admission is closed*");
+            await FluentActions.Awaiting(() => provider.FlushAsync(TestContext.Current.CancellationToken))
+                .Should().ThrowAsync<IOException>();
             copy.Activities.Should().BeEmpty();
+            (attemptedGap?.Sink).Should().Be("activity.capture");
+            copy.Gaps.Should().NotContain(gap => gap.Sink == "activity.capture",
+                "the failed reporter must not claim a durable gap");
         }
         finally
         {
@@ -45,7 +51,7 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
     }
 
     [Fact]
-    public async Task Faulted_listener_fails_speech_review_promptly_instead_of_waiting_for_an_unreachable_callback()
+    public async Task Faulted_listener_does_not_abort_activity_completion_but_keeps_required_audit_closed()
     {
         using var copy = new Sink("copy");
         using var projection = new Sink("projection", blocked: true);
@@ -53,9 +59,15 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         try
         {
             await FaultLastGapAfterDelivery(provider, copy, projection);
-            using var speech = new Configuration.SpeechInputConfigurationServiceTests();
-            await FluentActions.Awaiting(() => speech.ReviewAndConfirmationKeepOneOriginalRequestAndDoNotRetireBeforeDecision(true))
-                .Should().ThrowAsync<IOException>().WithMessage("*durable admission is closed*");
+            var complete = CompleteActivity;
+            complete.Should().NotThrow();
+            var state = new TrustedAuditState(new(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
+                "fixture.approve", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "fixture.target"));
+            var audit = () => provider.CreateLogger("closed-audit").Log(LogLevel.Information, new EventId(1),
+                state, null, static (_, _) => "unused");
+            audit.Should().Throw<IOException>().WithMessage("*durable admission is closed*");
+            copy.Audits.Should().BeEmpty();
+            projection.Audits.Should().BeEmpty();
         }
         finally
         {

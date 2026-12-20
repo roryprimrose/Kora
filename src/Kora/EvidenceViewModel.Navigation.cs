@@ -5,37 +5,21 @@ namespace Kora;
 internal sealed partial class EvidenceViewModel
 {
     internal enum LinkedView { Request, Diagnostics, Trace, Segment }
-    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord Selection, string Status, string Text);
+    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord? Selection, string Status, string Text);
 
     // Keep one bounded page, never a stack of earlier pages or any review/approval state.
     private Results? results;
+    private Results? pendingResults;
+    private LinkedView? linkedView;
     private string relationship = string.Empty;
     private long? pageAccessRevision;
     private Func<bool>? sessionCurrent;
-    private bool rawDataOpen;
 
     public bool IsLinked => results is not null;
+    public bool CanBackToResults => !closed && IsLinked;
+    public bool CanCancelSearch => !closed && busy;
     public string Relationship => relationship;
     public bool ShowSearch => !IsLinked;
-    public bool HasRawData => CanQuery && Records.Count > 0;
-    public bool RawDataOpen
-    {
-        get => rawDataOpen;
-        set
-        {
-            if (rawDataOpen == value) { return; }
-            if (value && (!HasRawData || !ScopeCurrent()))
-            {
-                RetirePresentation();
-                return;
-            }
-            rawDataOpen = value;
-            if (!value) { ClearFind(); }
-            OnPropertyChanged(nameof(RawDataOpen));
-            OnPropertyChanged(nameof(RawPageText));
-        }
-    }
-    public string RawPageText => RawDataOpen && HasRawData ? ResultText : string.Empty;
 
     internal bool OffersRequest(EvidenceRecord record) => inspectedRequest is null && IsTypedRequest(record);
     internal bool OffersDiagnostics(EvidenceRecord record) => currentQuery?.SpanId is null
@@ -69,15 +53,41 @@ internal sealed partial class EvidenceViewModel
     private bool ScopeCurrent() => (pageAccessRevision is null || accessRevision?.Invoke() == pageAccessRevision)
         && sessionCurrent?.Invoke() != false;
 
+    internal bool IsStartingRecord(EvidenceRecord record) => results?.Selection?.Reference == record.Reference;
+
+    internal bool ShowRowAction(EvidenceRecord record) => linkedView != LinkedView.Trace
+        || record.Audit is null || results?.Selection?.Audit is not { } origin
+        || !string.Equals(origin.ActionId, record.Audit.ActionId, StringComparison.Ordinal);
+
+    internal bool ShowRowSource(EvidenceRecord record) => record.Reference.Source is not (EvidenceSource.AuthorityAudit or EvidenceSource.Log)
+        || Records.Any(item => item.Reference.Source != record.Reference.Source);
+
     internal EvidenceRecord? BackToResults()
     {
-        if (busy || closed || results is not { } original) { return null; }
+        if (closed || results is not { } original) { return null; }
+        return RestoreResults(original);
+    }
+
+    internal EvidenceRecord? CancelSearch()
+    {
+        if (closed || !busy) { return null; }
+        var original = results ?? pendingResults;
+        if (original is not null) { return RestoreResults(original); }
+        InterruptRead();
+        Clear("Search cancelled. Choose Refresh to search again.");
+        Notify();
+        return null;
+    }
+
+    private EvidenceRecord? RestoreResults(Results original)
+    {
+        InterruptRead();
         if (!canInspect() || !ScopeCurrent())
         {
             RetirePresentation();
             return null;
         }
-        var revision = ++filterRevision;
+        var revision = filterRevision;
         Clear(original.Status);
         if (closed || filterRevision != revision || !canInspect() || !ScopeCurrent())
         {
@@ -92,20 +102,48 @@ internal sealed partial class EvidenceViewModel
         return selected;
     }
 
+    private void InterruptRead()
+    {
+        filterRevision++;
+        var cancellation = readCancellation;
+        readCancellation = null;
+        pendingResults = null;
+        busy = false;
+        IsSearching = false;
+        cancellation?.Cancel();
+    }
+
+    private string? LinkedDiagnosticsStatus()
+    {
+        if (linkedView != LinkedView.Diagnostics || page is null || currentQuery is null) { return null; }
+        if (page.DailyReport is { IngestionGaps: > 0 })
+        { return "Application log coverage is incomplete. Saved activity has recorded gaps. Choose Back to results."; }
+        if (page.Records.Count != 0 || page.Cursor is not null || currentQuery.Record is not null
+            || page.Status is not (EvidencePageStatus.Available or EvidencePageStatus.MissingOrRemoved)
+            || HasUnavailableSource(page, currentQuery.Source))
+        { return null; }
+        return results?.Selection?.Audit is not null
+            ? "No application logs were found for this audit record."
+            : "No application logs were found for this record.";
+    }
+
     private void ForgetResults()
     {
         results = null;
+        pendingResults = null;
+        linkedView = null;
         relationship = string.Empty;
     }
 
     private void NotifyNavigation()
     {
         OnPropertyChanged(nameof(IsLinked));
+        OnPropertyChanged(nameof(DestinationTitle));
+        OnPropertyChanged(nameof(DestinationDescription));
+        OnPropertyChanged(nameof(CanBackToResults));
+        OnPropertyChanged(nameof(CanCancelSearch));
         OnPropertyChanged(nameof(Relationship));
         OnPropertyChanged(nameof(ShowSearch));
-        OnPropertyChanged(nameof(HasRawData));
-        OnPropertyChanged(nameof(RawDataOpen));
-        OnPropertyChanged(nameof(RawPageText));
         OnPropertyChanged(nameof(SearchScope));
         OnPropertyChanged(nameof(HasSearchScope));
     }

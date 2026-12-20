@@ -552,10 +552,12 @@ The [durable query](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs)
 The [prompt regressions](../tests/Kora.Windows.IntegrationTests/AdaptiveInteractionTests.PromptNavigation.cs) cover original channels and late input/view/privacy withdrawal while physically joining cancellation-ignoring reads. This adds no automatic speech, model disclosure, clipboard/export, audit write or approval operation.
 
 In the explicit Evidence window, select a typed **Audit** or **AuthorityAudit**
-record and choose **Request outcomes**. The existing bounded reader freshly
+record and choose **This request**. The existing bounded reader freshly
 resolves its original session, host request and typed audit correlation within
-the same source, independently of the search filters. **Next page** preserves
-that exact query and signed snapshot. A readable summary distinguishes requested,
+the same source, independently of the search filters. **More records** preserves
+that exact query and signed snapshot. This is one audit-reference connection,
+not the full history of an action; other requests can have different correlations.
+Each receipt distinguishes requested,
 recorded terminal failure/denial/cancellation/unknown/success, incomplete pages,
 and missing/unavailable evidence. Requested-only evidence means pending **or**
 missing terminal evidence, never proof of running work or success. Select each
@@ -564,7 +566,7 @@ Committed interaction audit remains explicitly distinct from the typed
 diagnostic audit projection; file copies and lookalike flags cannot enter this
 navigation.
 
-**Supporting diagnostics** explicitly leaves the audit source for the
+**Application logs** explicitly leaves the audit source for the
 existing SQLite diagnostic projection, using only the selected record's retained
 trace/span and original host session. **Linked record** on the result follows
 a recorded parent or explicit link. Each hop is a fresh bounded
@@ -635,51 +637,26 @@ state. Portable parser/Application tests, maintained Release/analyzers and raw
 Unrelated E/Q, providers, hardware, installed accessibility and retired
 experiments are not implementation prerequisites or newly qualified here.
 
-**View raw data** is offered only on a loaded page with records. Its
-**Find first / Find next / Find previous / Clear Find** controls inspect only
-the exact immutable serialized `ResultText` page already returned by an explicit
-successful Search, Next, trace or segment read. They do not query a retained
-source, reopen storage, expand omitted bodies, change filters/cursors or select
-a different cited record/segment. Available complete pages alone enable Find;
-failed, unsupported, unavailable, partial, scan-limited, changed, timed-out or
-content-omitted results do not. All's disclosed unavailable Session/Conversation
-sources remain unavailable, not searchable history.
-
-The authoritative [SnapshotLiteralFind](../src/Kora.Core/Context/SnapshotLiteralFind.cs)
-policy preserves exact case, spaces and serialized escapes, with a nonempty
-well-formed one-line query bounded to 256 UTF-16 characters / 512 UTF-8 bytes.
-Controls, Unicode format/line/paragraph separators and malformed/over-limit
-queries are rejected visibly without truncation, normalization or regex.
-One nonoverlapping match is presented as a focused inert native literal
-selection with its end-exclusive UTF-16 location; the original serialized
-page is unchanged. Direction ends never wrap or claim global absence; no-match
-means only absence in that page, not retained-source absence or an all-clear.
-Ctrl+F opens the raw page and focuses Find, Enter finds first, F3/Shift+F3
-moves next/previous while open. Collapsing the page clears Find and the
-displayed raw text. Each replacement starts collapsed.
-
-The query is volatile presentation state: no persistence, content logging/audit,
-clipboard transfer/export, speech, model context or authority. Query edits
-retire the match; Clear retires query/match without reading. Every evidence read,
-page replacement, basic/advanced filter or source edit, cancellation/failure,
-private ownership revocation and close retires query/match/selection. Admission
-and presentation revision checks suppress late publication and focus.
-[Evidence Find tests](../tests/Kora.Windows.IntegrationTests/EvidenceLiteralFindTests.cs)
-exercise native/headless behavior, not installed accessibility or full
-qualification. General Ask Evidence, source search beyond existing filters,
-copy/export and new audit authority remain unavailable.
+Audit and Logs show selected-record details, not a whole-page raw viewer.
+Dedicated Find controls, shortcuts and voice bindings are retired here; normal
+search filters and other admitted viewers' Find routes are unchanged. Removing
+these controls does not remove private clipboard protection or presentation
+admission. IDs and exact references remain separately disclosed.
+[Presentation regressions](../tests/Kora.Windows.IntegrationTests/EvidencePresentationTests.cs)
+cover the retired controls and retained ordinary search/privacy behavior.
+General Ask Evidence, source search beyond existing filters, copy/export and
+new audit authority remain unavailable.
 
 The confirmed device-local [reader text scale](#bounded-native-reader-text-scale)
-also applies to only the admitted complete immutable serialized page body and
-its focused inert literal-Find span. New windows and live confirmed changes
+also applies to admitted selected-record details. New windows and live confirmed changes
 use each control's original font size/line height, not cumulative scaling.
 Filters, result navigation, provenance labels, status/errors, controls,
 accessible names and window dimensions retain their typography. Incomplete
 pages retain baseline typography; replacement, source/private closure,
-failure/cancellation and close retire scaled match/content state, including
+failure/cancellation and close retire scaled content state, including
 late callbacks. Unavailable preference evidence explicitly retires the reader,
 never silently substitutes 100. Serialization bytes, content-owned line breaks,
-UTF-16 offsets, record selection, continuations and evidence reads are unchanged.
+record selection, continuations and evidence reads are unchanged.
 This adds no content, copy/export, persistence or activity authority and makes
 no installed accessibility claim.
 
@@ -701,9 +678,25 @@ not a history stack, review or new read. Edits, privacy loss and closure discard
 changed access or selected-session admission blocks return.
 Rows and original-message audit details use the same local-time, source and
 recorded-outcome presentation. They don't infer completion from a request,
-an approval or a diagnostic. View raw data retains the exact bounded page;
-Find still operates only on that page. Presets resolve once at Search; Next
+an approval or a diagnostic. Exact references remain on demand rather than
+exposing a whole serialized page. Presets resolve once at Search; Next
 keeps those UTC bounds and the original signed snapshot in saved order.
+
+Linked views use **Related activity**, **Application logs** or **This request**
+with the starting action as short context. Related rows lead with the actual
+outcome/stage and local time, not a clipped trailing column. Matching action
+names are not repeated on every row; differing action IDs retain their labels.
+The exact **Starting record** marker is separate from selection. No receipts
+are merged by names, time, trace or shared context. Partial pages, known gaps,
+unavailable sources and content limits retain explicit disclosures.
+
+Selected Audit details are one event-specific summary with useful recorded
+reason, decision or consequence only; missing reasons have no placeholder.
+Approval receipts do not become execution-completion claims. Supporting
+metadata and every typed changed-item reference remain on demand.
+Logs distinguish messages, operation outcomes and audit copies, without
+inferring impact/cause or safe recovery from arbitrary diagnostic properties.
+Existing admitted **Review problem report** remains available when supported.
 
 **AuthorityAudit** is a separate opt-in source for the real schema-v3
 interaction store's committed typed `security_audit_events`. It is not the
@@ -742,7 +735,7 @@ resistance or an externally anchored checkpoint; files remain unencrypted and
 user-modifiable. Native installed/accessibility acceptance remains open.
 
 The tray's **Help > Diagnostics** entry opens **Activity history**. Neither
-the search area nor View raw data exposes a manual identifier form or
+the search area nor selected details expose a manual identifier form or
 technical source picker. Related-record actions pass exact identifiers
 internally; this is not the clipboard-capable passive detail viewer.
 Search starts a fresh bounded snapshot;
@@ -803,7 +796,7 @@ versioned complete semantic digest and authenticated continuation
 ([admission](../src/Kora.Application/Diagnostics/DurableEvidenceQuery.cs)).
 The [internal predicates](../src/Kora/EvidenceViewModel.Filters.cs) use existing no-read
 edit/Clear/Escape retirement of rows, selection/detail, cursor and stale callbacks
-([headless tests](../tests/Kora.Windows.IntegrationTests/EvidenceLiteralFindTests.Due.cs)).
+([headless tests](../tests/Kora.Windows.IntegrationTests/EvidenceViewModelTests.cs)).
 No body/path read, schema, retention write/prune/expiry/lifecycle or log capture
 change is added; this is bounded I delivery, not E/Q or provider enablement.
 
@@ -843,7 +836,7 @@ continuation in [query admission](../src/Kora.Application/Diagnostics/DurableEvi
 Existing scan/result/byte limits, source/privacy/cancellation/retention fences
 remain unchanged. Filter edits, Clear filters and Escape read nothing and
 retire rows, selection/detail, cursor and stale callbacks
-([native filters](../src/Kora/EvidenceViewModel.Filters.cs), [headless tests](../tests/Kora.Windows.IntegrationTests/EvidenceLiteralFindTests.Metadata.cs)).
+([native filters](../src/Kora/EvidenceViewModel.Filters.cs), [headless tests](../tests/Kora.Windows.IntegrationTests/EvidenceTracePreparationTests.cs)).
 These are observed diagnostic correlation only, not complete traces, causality,
 current session, identity, authority, approval or ownership. No schema, trace
 tags/baggage, read authority, device/provider/model or runtime qualification is added.
@@ -964,36 +957,12 @@ DPI, contrast, installed or power-loss acceptance; those trials remain open.
 
 ### Reviewed local diagnostic-page answers
 
-The native Evidence reader offers a separate [Ask Evidence review](../docs/evidence-answers.md)
-for one explicitly loaded ordinary SQLite **Log** page. Review includes the
-complete immutable serialized page, stable record citations and bounded original
-question, followed by separate one-shot LocalOnly/tool-free confirmation.
-There is no retrieval, ranking, file read, remote fallback, historical replay or
-authority inferred from correlation fields. Empty, partial, omitted, expired,
-unqualified and over-budget pages fail closed; source expiry is never renewed.
-
-The [shared LocalOnly source-use risk policy](Security_Data_Flows.md#reviewed-localonly-source-use-risk-admission)
-and local-runtime qualification remain independent prerequisites. The composed
-policy screens the entire page and original question; unqualified runtimes
-remain unavailable. Qualified execution reuses the canonical reviewed-context
-conversation service for fresh host-created destination admission, original
-question retention, response validation before final retention and exact durable
-readback. The receipt-only local-context runner is not used as answer persistence.
-Validated output labels recorded-fact claims separately from inference and
-rejects malformed or out-of-page citations; citation identity is not semantic
-verification. Source navigation displays only the exact frozen record.
-Conversation, diagnostic and audit retention remain independent. Cancellation
-and privacy/control/window/source changes suppress late disclosure and retain
-resource ownership until joined. Deterministic fake qualification does not
-enable production source use or replace installed/provider/accessibility trials.
-
-Evidence-answer retirement clears review authority, citations and private answer
-presentation before invoking cancellation subscribers. A failing subscriber is
-reported through the existing content-free diagnostic and an explicit native
-status; it does not interrupt filter/page/privacy/close cleanup or release the
-in-flight answer before its physical join. Reentrant cancellation cannot reuse
-the retired review ([retirement](../src/Kora/EvidenceViewModel.EvidenceAnswers.cs),
-[deterministic regressions](../tests/Kora.Windows.IntegrationTests/EvidenceAnswerWindowTests.cs)).
+The native Logs question panel and its answer review/confirmation routes are
+retired. Activity history supports [direct record inspection](../docs/evidence-answers.md).
+Former answer voice phrases remain reserved refusals, not free-form Chat input.
+Ordinary exact-session log search/paging and request-audit reads retain their
+original authority and content-free speech. No new model, conversation, remote,
+copy/export or retention authority is introduced.
 
 The [bounded question window](UI_Workspace_And_Windows.md#delivered-bounded-question-window)
 has an explicit **Review exact record** route through the audited
@@ -2266,7 +2235,7 @@ Original typed input or current-name-prefixed activated voice uses the same admi
 The existing revision-bound proposal refuses concurrent changes rather than overwriting or recalculating. No clamp, guessed value, selected-window inference or new policy layer is introduced
 ([proposal](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [exact examples](../docs/commands-settings-tasks.md#natural-exact-app-theme-and-native-reader-text-scale)).
 
-Only content typography scales: shared DetailWindow Rendered blocks, exact Source and continuous text; native original file/folder and retained attachment source bodies; exact source citation/literal-match spans; native volatile clipboard snapshot source body; admitted complete immutable serialized Evidence page body and its inert focused literal-Find span; currently observed native speech-caption content text. Newly created windows inherit the confirmed preference. Repeated changes apply against each control's original font/line-height, never cumulatively ([binding](../src/Kora/NativeReaderTypography.cs), [detail](../src/Kora/DetailWindow.axaml.cs), [file](../src/Kora/LocalFilePreviewView.cs), [span](../src/Kora/LocalFilePreviewView.Citations.cs), [clipboard](../src/Kora/ClipboardPreviewView.cs), [Evidence](../src/Kora/EvidenceWindow.axaml.cs), [caption](../src/Kora/SpeechCaptionWindow.axaml.cs)).
+Only content typography scales: shared DetailWindow Rendered blocks, exact Source and continuous text; native original file/folder and retained attachment source bodies; exact source citation/literal-match spans; native volatile clipboard snapshot source body; admitted selected-record Evidence details; currently observed native speech-caption content text. Newly created windows inherit the confirmed preference. Repeated changes apply against each control's original font/line-height, never cumulatively ([binding](../src/Kora/NativeReaderTypography.cs), [detail](../src/Kora/DetailWindow.axaml.cs), [file](../src/Kora/LocalFilePreviewView.cs), [span](../src/Kora/LocalFilePreviewView.Citations.cs), [clipboard](../src/Kora/ClipboardPreviewView.cs), [Evidence](../src/Kora/EvidenceView.axaml.cs), [caption](../src/Kora/SpeechCaptionWindow.axaml.cs)).
 
 Trusted chrome, consent/approval/question controls, search inputs/results, provenance/citation locations, errors and renderer status retain their own typography and scrolling. This does not scale entire windows or transform content. Immutable source strings/bytes, search offsets and citations are not rewritten; content access, copy/export, caption enablement, call policy, permissions and persistence consent remain separate ([detail shell](../src/Kora/DetailWindow.axaml), [file reader](../src/Kora/LocalFilePreviewView.cs), [clipboard reader](../src/Kora/ClipboardPreviewView.cs)).
 

@@ -2161,6 +2161,19 @@ the loaded bounded page; the same session projection owns native and spoken
 positions. Group headings are decorations, not selectable rows. Existing
 page ordering applies within each lifecycle group.
 
+Right-click, the Menu key and Shift+F10 open a session row's actions without
+selecting or opening it. The sidebar **...** menu stays available; **Next page**
+is a list action, not a row action. Rename, Mark done or Resume, Delete,
+Permissions and Session management target the invoked row, not the previously
+selected conversation. Navigation preserves per-session unsent input. Recheck
+the exact session, generation, metadata revision and presentation before acting;
+never substitute a row with the same name or position. Rename uses the existing
+name validation and metadata operation for both Active and Done sessions.
+
+Eligible Active rows reserve space on the right for a **Mark done** tick shown
+on pointer hover or keyboard focus. Both the tick and the row menu open the
+same review as the selected session's menu, not an immediate lifecycle change.
+
 The selected conversation's menu offers Mark done, Resume and Delete.
 Done/Resume show an inline exact-target review, including the intentional
 target-only unsent-input retirement when text is present. Cancel preserves

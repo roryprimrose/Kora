@@ -77,9 +77,12 @@ fresh five-second SQLite progress budgets for schema checks and each row
 advance, independently of time spent in earlier validation phases or decoding
 earlier bounded envelopes. Audit-sequence and
 foreign-key queries remain separately bounded, and cancellation stops validation.
-An interrupted validation means evidence is unavailable, not proven corrupt or
-successfully validated. Retain the database and journal; do not delete them to
-work around the failure.
+When you start a Logs search, Kora can repeat an interrupted integrity check
+once before reading results. If checking saved activity still fails, no results
+are shown. This does not mean the data is corrupt. If saved activity is in use,
+wait for the other operation to finish. Choose **Refresh** to start a fresh
+search. Keep the database and journal; do not delete them to work around a
+failure.
 
 Segmented evidence startup applies the same 30-second allowance to read-only
 legacy sealing, segment-state checks and initial identity admission. It validates

@@ -22,7 +22,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class DetailLiteralFindWindowTests
 {
     [Fact]
-    public Task ActivatedFindUsesTheNativeOwnedBufferAndCompleteEvidencePageReveal() => HeadlessSession.RunAsync(async () =>
+    public Task ActivatedFindUsesTheNativeOwnedBufferButCannotRetargetActivityHistory() => HeadlessSession.RunAsync(async () =>
     {
         var speech = new ExternalBrowserTests.BrowserSpeech();
         using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true) { SpeechOverride = speech };
@@ -55,20 +55,28 @@ public sealed class DetailLiteralFindWindowTests
             owner.Content = evidence;
             owner.UpdateLayout();
             await model.SearchAsync();
-            model.CanFind.Should().BeTrue();
+            model.HasPage.Should().BeTrue();
             var page = model.ResultText;
-            var raw = evidence.FindControl<Expander>("RawData")!;
-            raw.IsEffectivelyVisible.Should().BeTrue();
-            raw.IsExpanded.Should().BeFalse();
-            raw.IsExpanded = true;
+            evidence.FindControl<Expander>("RawData").Should().BeNull();
             owner.UpdateLayout();
-            model.RawPageText.Should().Be(page);
-            evidence.FindControl<TextBox>("LiteralQuery")!.Focus().Should().BeTrue();
-            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text Status");
-            evidence.FindControl<NamedTextBlock>("LiteralMatch")!.IsFocused.Should().BeTrue();
-            model.FindMatchText.Should().Be("Status");
-            await ClipboardLiteralFindWindowTests.SendFindVoice(native, "clear find");
-            model.FindQuery.Should().BeEmpty();
+            evidence.FindControl<TextBox>("LiteralQuery").Should().BeNull();
+            evidence.FindControl<TextBox>("SearchText")!.Focus().Should().BeTrue();
+            var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName is nameof(native.Main.Transcript)
+                    && native.Main.Transcript.StartsWith("Literal Find refused", StringComparison.Ordinal))
+                { refused.TrySetResult(); }
+            }
+            native.Main.PropertyChanged += Changed;
+            try
+            {
+                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find text Status");
+                await refused.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            }
+            finally { native.Main.PropertyChanged -= Changed; }
+            evidence.FindControl<NamedTextBlock>("LiteralMatch").Should().BeNull();
+            native.Main.Transcript.Should().Contain("No other request was dispatched");
             model.ResultText.Should().Be(page);
             speech.Text.Should().NotContain("Status");
             model.Close();

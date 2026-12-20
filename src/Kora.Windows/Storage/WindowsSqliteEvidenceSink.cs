@@ -225,45 +225,55 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         command.ExecuteNonQuery();
     }
 
-    private SqliteConnection OpenDatabase(bool created, TimeSpan? integrityTimeout = null, bool timeAudit = false)
+    private SqliteConnection OpenDatabase(bool created, TimeSpan? integrityTimeout = null, bool timeAudit = false,
+        CancellationToken cancellationToken = default)
     {
         var connection = timeAudit ? database.OpenForRendererAudit(created, integrityTimeout)
-            : integrityTimeout is { } timeout ? database.Open(created, timeout) : database.Open(created);
-        if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditDigestBeforeStarted); }
-        var observedDigest = database.ComputeDatabaseDigest();
-        if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditDigestBeforeReturned); }
-        if (validatedDatabaseDigest is null
-            || !CryptographicOperations.FixedTimeEquals(validatedDatabaseDigest, observedDigest))
+            : database.OpenDeferringIntegrity(created, cancellationToken);
+        try
         {
-            if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditHistoryStarted); }
-            ValidateDatabase(connection, cache: validationCache, validationTime: timeProvider);
-            var validatedDigest = database.ComputeDatabaseDigest();
-            if (!CryptographicOperations.FixedTimeEquals(observedDigest, validatedDigest))
+            if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditDigestBeforeStarted); }
+            var observedDigest = database.ComputeDatabaseDigest();
+            if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditDigestBeforeReturned); }
+            if (validatedDatabaseDigest is null
+                || !CryptographicOperations.FixedTimeEquals(validatedDatabaseDigest, observedDigest))
             {
-                connection.Dispose();
-                throw new InvalidDataException("The evidence database changed while its persisted envelopes were being validated.");
+                // Only identical, fully checked bytes may reuse integrity and envelope validation.
+                if (!timeAudit) { RestrictedSqliteDatabase.ValidateDeferredIntegrity(connection, cancellationToken, integrityTimeout); }
+                if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditHistoryStarted); }
+                ValidateDatabase(connection, cache: validationCache, validationTime: timeProvider,
+                    cancellationToken: cancellationToken);
+                var validatedDigest = database.ComputeDatabaseDigest();
+                if (!CryptographicOperations.FixedTimeEquals(observedDigest, validatedDigest))
+                {
+                    throw new InvalidDataException("The evidence database changed while its persisted envelopes were being validated.");
+                }
+                validatedDatabaseDigest = validatedDigest;
+                if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditHistoryReturned); }
             }
-            validatedDatabaseDigest = validatedDigest;
-            if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditHistoryReturned); }
+            RestrictedSqliteDatabase.ResetProgressBudget(connection, cancellationToken);
+            if (maximumPages is { } limit)
+            {
+                using var capacity = connection.CreateCommand();
+                capacity.CommandText = "PRAGMA page_size;";
+                if ((long)capacity.ExecuteScalar()! != 4096)
+                {
+                    throw new InvalidDataException("The bounded evidence segment has an unrecognized page size.");
+                }
+                capacity.CommandText = $"PRAGMA max_page_count={limit};";
+                if ((long)capacity.ExecuteScalar()! != limit)
+                {
+                    throw new InvalidDataException("The bounded evidence segment exceeds its admitted page capacity.");
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return connection;
         }
-        RestrictedSqliteDatabase.ResetProgressBudget(connection);
-        if (maximumPages is { } limit)
+        catch
         {
-            using var capacity = connection.CreateCommand();
-            capacity.CommandText = "PRAGMA page_size;";
-            if ((long)capacity.ExecuteScalar()! != 4096)
-            {
-                connection.Dispose();
-                throw new InvalidDataException("The bounded evidence segment has an unrecognized page size.");
-            }
-            capacity.CommandText = $"PRAGMA max_page_count={limit};";
-            if ((long)capacity.ExecuteScalar()! != limit)
-            {
-                connection.Dispose();
-                throw new InvalidDataException("The bounded evidence segment exceeds its admitted page capacity.");
-            }
+            connection.Dispose();
+            throw;
         }
-        return connection;
     }
 
     private void TrustCommittedDatabase(bool timeAudit = false)
@@ -278,10 +288,11 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
     internal SqliteConnection OpenReadOnly(CancellationToken cancellationToken) =>
         OpenReadOnly(initialAdmission: false, cancellationToken);
 
-    internal SqliteConnection OpenReadOnly(bool initialAdmission, CancellationToken cancellationToken)
+    internal SqliteConnection OpenReadOnly(bool initialAdmission, CancellationToken cancellationToken,
+        RestrictedSqliteDatabase.ReadIntegrityRetry? retry = null)
     {
         var integrityTimeout = initialAdmission ? InitialIntegrityTimeout : RestrictedSqliteDatabase.DefaultProgressTimeout;
-        var connection = ValidateDatabase(database.OpenReadOnly(integrityTimeout, integrityTimeProvider, cancellationToken),
+        var connection = ValidateDatabase(database.OpenReadOnly(integrityTimeout, integrityTimeProvider, cancellationToken, retry),
             cancellationToken: cancellationToken, validationTime: timeProvider);
         Interlocked.Increment(ref persistedReadOnlyValidationCount);
         RestrictedSqliteDatabase.ResetProgressBudget(connection, cancellationToken);

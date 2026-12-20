@@ -191,7 +191,7 @@ Retained Find validates the exact private historical Session/storage source afte
 
 ### Activated voice for focused Literal Find
 
-Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, a complete Evidence page, the New request draft, an owned instruction buffer or one comparison pane. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name ([grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs)).
+Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, the New request draft, an owned instruction buffer or one comparison pane. Audit and Logs are not Find targets. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name ([grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs)).
 
 The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model ([native regression cases](../tests/Kora.Windows.IntegrationTests/DetailLiteralFindWindowTests.cs)).
 
@@ -343,18 +343,16 @@ Choose **Refresh** to read a fresh bounded page; passive restoration never reads
 [Privacy, limits and source distinctions](privacy-safety-and-logs.md#committed-authority-audit-inspection)
 describe its snapshot and recovery behavior.
 
-When results are available, expand **View raw data** to see this page only.
-On a complete page, use **Find first**, **Find next**, **Find previous**, or **Clear Find**.
-This native Find scans only the current serialized page in memory, not retained
-sources or bodies. Ctrl+F opens the raw page and focuses Find; Enter finds first; F3/Shift+F3 moves
-next/previous. One inert exact literal is focused with its UTF-16 location;
-case and spaces are exact, matches do not overlap or wrap, and page-local
-no-match is not an all-clear. The full page and selected citation stay unchanged.
-The volatile query has no copy/paste, export, speech, model or persistence route.
-All reads, filter/source edits, replacement, failures/cancellation and private
-closure clear it. Failed/unavailable/incomplete pages cannot enable Find.
-See [query bounds and retirement](privacy-safety-and-logs.md#logs); installed
-accessibility and general Ask Evidence/export remain unqualified/unavailable.
+Select a result for formatted details. **Technical references** contains exact
+identifiers when needed. Audit and Logs have no whole-page raw viewer, dedicated
+Find or AI question panel. Record content cannot be copied or exported here.
+
+Audit rows lead with the outcome and local time. **Related activity** keeps
+each connected receipt separate, with a distinct **Starting record** marker.
+**This request** shows only this request's matching audit reference, not the
+action's full history. **Application logs** distinguishes messages, operations
+and audit copies; it does not infer a cause or completion from their connection.
+Choose **More records** when another page is available.
 
 Use **When**, **Result** or **Minimum level**, and optional words to narrow the search.
 Logs include the selected level and higher levels.
@@ -362,6 +360,11 @@ Follow a link on the event itself without entering IDs.
 **Back to results** returns to the original page. The **X** in the search box removes
 the search limits, including a [prepared trace](commands.md#prepare-an-exact-evidence-trace-filter),
 without reading records.
+
+During a linked search, **Back to results** or **Cancel search** requests
+cancellation and immediately restores the previous authorized page.
+Interrupted validation and saved activity still being in use are failures,
+not empty results; their recovery names **Back to results**.
 
 Kora keeps a notification-area icon while running.
 Windows may initially place it under **Show hidden icons**. You can drag or pin

@@ -64,7 +64,7 @@ in memory separately for each session; it is not saved when Kora exits.
 - Review a model's proposed session memory - [Memory proposals](model-memory-proposals.md)
 - Keep a named local copy of a small text folder - [Knowledge folders](knowledge-sources.md)
 - Ask about a folder — currently unavailable - [Folder answers](folder-answers.md)
-- Ask about a diagnostic page — currently unavailable - [Evidence answers](evidence-answers.md)
+- Inspect activity records - [Activity details](evidence-answers.md)
 
 ## Reusable guidance, models and connected tools
 

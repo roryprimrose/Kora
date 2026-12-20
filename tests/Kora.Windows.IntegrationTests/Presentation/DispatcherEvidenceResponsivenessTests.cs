@@ -15,6 +15,69 @@ namespace Kora.Windows.IntegrationTests.Presentation;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DispatcherEvidenceResponsivenessTests(ITestOutputHelper output)
 {
+    [Fact]
+    public async Task Retention_failure_keeps_store_held_without_crashing_actual_dispatcher_activity_disposal()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var store = new WindowsSegmentedEvidenceSink(paths);
+        store.Initialize();
+        store.WriteDiagnostic(WindowsSqliteEvidenceSinkTests.Bootstrap());
+        var active = Path.Combine(paths.LocalRoot, WindowsSegmentedEvidenceSink.PartitionName,
+            "Artifacts", "segment-000000", "evidence.db");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = active, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
+        }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=PERSIST; PRAGMA synchronous=FULL;
+                UPDATE application_log_events SET event_name='Changed';
+                """;
+            command.ExecuteNonQuery();
+        }
+        var before = File.ReadAllBytes(active);
+        var prune = () => store.PruneOrdinaryDiagnostics(DateTimeOffset.UtcNow.AddDays(30),
+            TestContext.Current.CancellationToken);
+        prune.Should().Throw<InvalidDataException>();
+        var held = () => store.WriteDiagnostic(WindowsSqliteEvidenceSinkTests.Bootstrap());
+        held.Should().Throw<IOException>();
+
+        var health = new FileEvidenceHealth();
+        using var fileLogger = Kora.DailyFileLoggerFactory.Create(paths, health);
+        using var copy = new TrackedFile(new Kora.FileEvidenceSink(fileLogger, health));
+        var provider = new EvidenceLoggerProvider([copy, store], copy,
+            bufferDiagnostics: true, requiredOrdinaryCopy: copy);
+        try
+        {
+            await HeadlessSession.RunAsync(async () =>
+            {
+                var ran = false;
+                var heartbeat = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                new AvaloniaUiDispatcher().Post(() => ran = true);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    ran.Should().BeTrue();
+                    HostActivity.Current.Should().BeNull();
+                    heartbeat.TrySetResult();
+                });
+                await heartbeat.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            });
+            copy.Gaps.Should().Contain(gap => gap.Sink == "activity.capture"
+                && gap.Reason == EvidenceGapReason.SinkFailure);
+            await FluentActions.Awaiting(() => provider.FlushAsync(TestContext.Current.CancellationToken))
+                .Should().ThrowAsync<IOException>();
+            held.Should().Throw<IOException>();
+            File.ReadAllBytes(active).Should().Equal(before);
+        }
+        finally
+        {
+            await FluentActions.Awaiting(() => provider.DisposeAsync().AsTask()).Should().ThrowAsync<IOException>();
+            Serilog.Debugging.SelfLog.Disable();
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -374,11 +437,16 @@ public sealed class DispatcherEvidenceResponsivenessTests(ITestOutputHelper outp
     private sealed class TrackedFile(Kora.FileEvidenceSink file) : IDeferredEvidenceSink, IEvidenceGapReporter, IDisposable
     {
         private readonly SemaphoreSlim delivered = new(0);
+        internal ConcurrentQueue<EvidenceGap> Gaps { get; } = new();
         public string Name => file.Name;
         public void WriteDiagnostic(DiagnosticEnvelope envelope) => file.WriteDiagnostic(envelope);
         public void WriteActivity(CompletedActivityEnvelope envelope) => file.WriteActivity(envelope);
         public void WriteAudit(AuditEnvelope envelope) => file.WriteAudit(envelope);
-        public void Report(EvidenceGap gap) => file.Report(gap);
+        public void Report(EvidenceGap gap)
+        {
+            file.Report(gap);
+            Gaps.Enqueue(gap);
+        }
         public Action PrepareDiagnostic(DiagnosticEnvelope envelope) => Track(file.PrepareDiagnostic(envelope));
         public Action PrepareActivity(CompletedActivityEnvelope envelope) => Track(file.PrepareActivity(envelope));
         private Action Track(Action write) => () =>

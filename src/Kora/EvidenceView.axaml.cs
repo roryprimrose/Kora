@@ -1,5 +1,6 @@
 using System.ComponentModel;
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
@@ -13,7 +14,6 @@ using Kora.Application.ViewModels;
 using Kora.Controls;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
-using Kora.Core.Context;
 using Kora.Core.Presentation;
 
 namespace Kora;
@@ -84,12 +84,11 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
     {
         this.owner = owner;
         typographyHost?.EnsureReaderTypographyAvailable();
-        typographyHostForEvidenceAnswers = typographyHost;
         InitializeComponent();
         SearchRow.SizeChanged += (_, args) =>
         {
             var width = args.NewSize.Width;
-            var wrapFilters = width < 660;
+            var wrapFilters = width < 1000;
             var wrapActions = width < 440;
             Grid.SetColumnSpan(SearchFilters, wrapFilters ? 3 : 1);
             Grid.SetRow(SearchInput, wrapFilters ? 1 : 0);
@@ -98,6 +97,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             Grid.SetRow(SearchActions, wrapActions ? 2 : wrapFilters ? 1 : 0);
             Grid.SetColumn(SearchActions, wrapActions ? 0 : 2);
             Grid.SetColumnSpan(SearchActions, wrapActions ? 3 : 1);
+            SearchActions.Margin = wrapActions ? new(0, 0, 0, 6) : new(10, 24, 0, 6);
         };
         DataContextChanged += OnDataContextChanged;
         DataContext = model;
@@ -109,9 +109,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         Closed += (_, _) => reportWindow?.Close();
         Records.ItemTemplate = new FuncDataTemplate<EvidenceRecord>((record, _) =>
             record is null ? null : CreateRecordRow(record));
-        BindEvidenceAnswers(model);
-        var scaleBody = NativeReaderTypography.Capture(EvidenceBody);
-        var scaleMatch = NativeReaderTypography.Capture(LiteralMatch);
+        var scaleDetails = NativeReaderTypography.Capture(Details);
         var retired = false;
         var updatingTypography = false;
         model.PropertyChanged += OnPageChanged;
@@ -121,23 +119,12 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             retired = true;
             model.PropertyChanged -= OnPageChanged;
             if (typographyHost is not null) { typographyHost.PropertyChanged -= OnPreferenceChanged; }
-            scaleBody(ReaderTextScaleSettings.DefaultPercent);
-            scaleMatch(ReaderTextScaleSettings.DefaultPercent);
+            scaleDetails(ReaderTextScaleSettings.DefaultPercent);
         };
         UpdateTypography();
-        if (typographyHost is not null)
-        {
-            model.BindLiteralFindVoice(typographyHost,
-                () => !disposed && lifetime.IsActive && IsEffectivelyVisible && IsKeyboardFocusWithin
-                    && ReferenceEquals(DataContext, model) && model.RawDataOpen, FocusFind, Find);
-            Closed += (_, _) => typographyHost.UnbindLiteralFindVoice(model);
-        }
-        FindFirst.Click += (_, _) => Find(SnapshotFindDirection.First);
-        FindNext.Click += (_, _) => Find(SnapshotFindDirection.Next);
-        FindPrevious.Click += (_, _) => Find(SnapshotFindDirection.Previous);
-        ClearLiteral.Click += (_, _) => { if (model.EnsureFindAdmission()) { model.ClearFind(); } };
-        lifetime.ActivationChanged += (_, _) => { model.EnsureFindAdmission(); UpdateTypography(); };
+        lifetime.ActivationChanged += (_, _) => { model.EnsurePresentationAdmission(); UpdateTypography(); };
         Back.Click += (_, _) => ReturnToResults();
+        CancelSearch.Click += (_, _) => ReturnToResults(cancel: true);
         ResetFilters.Click += (_, args) =>
         {
             args.Handled = true;
@@ -185,14 +172,6 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             input.CopyingToClipboard += (_, args) => args.Handled = true;
             input.CuttingToClipboard += (_, args) => args.Handled = true;
         }
-        LiteralQuery.PastingFromClipboard += (_, args) => args.Handled = true;
-        AddHandler(ContextRequestedEvent, (_, args) =>
-        {
-            if (ReferenceEquals(args.Source, LiteralQuery) || ReferenceEquals(args.Source, LiteralMatch))
-            {
-                args.Handled = true;
-            }
-        }, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, (_, args) =>
         {
             if (args.Key == Key.Left && args.KeyModifiers == KeyModifiers.Alt && model.IsLinked)
@@ -202,26 +181,9 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 return;
             }
             if (args.KeyModifiers.HasFlag(KeyModifiers.Control) && args.Key is Key.C or Key.X or Key.Insert
-                || args.KeyModifiers.HasFlag(KeyModifiers.Shift) && args.Key == Key.Delete
-                || ReferenceEquals(args.Source, LiteralQuery) && (
-                    args.KeyModifiers.HasFlag(KeyModifiers.Control) && args.Key == Key.V
-                    || args.KeyModifiers.HasFlag(KeyModifiers.Shift) && args.Key == Key.Insert))
+                || args.KeyModifiers.HasFlag(KeyModifiers.Shift) && args.Key == Key.Delete)
             {
                 args.Handled = true;
-                return;
-            }
-            if (args.KeyModifiers.HasFlag(KeyModifiers.Control) && args.Key == Key.F)
-            {
-                args.Handled = true;
-                if (model.EnsureFindAdmission() && model.HasRawData && model.CanFind) { FocusFind(); }
-                return;
-            }
-            if (model.RawDataOpen && (args.Key == Key.F3 || args.Key == Key.Enter && ReferenceEquals(args.Source, LiteralQuery)))
-            {
-                args.Handled = true;
-                Find(args.Key == Key.F3
-                    ? args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? SnapshotFindDirection.Previous : SnapshotFindDirection.Next
-                    : SnapshotFindDirection.First);
                 return;
             }
             if (args.Key == Key.Escape && owner is EvidenceWindow) { Close(); args.Handled = true; }
@@ -233,11 +195,59 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             var revision = model.FilterRevision;
             var row = new StackPanel { Spacing = 2 };
             var summary = ActivityDisplay.Summary(record);
-            row.Children.Add(new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap });
+            var heading = new Grid { ColumnDefinitions = new("*,Auto"), RowDefinitions = new("Auto,Auto") };
+            var stage = new Grid { ColumnDefinitions = new("Auto,*") };
+            var outcome = new TextBlock { Name = "RecordStage", Text = ActivityDisplay.Outcome(record),
+                FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(outcome, 1);
+            stage.Children.Add(outcome);
+            heading.Children.Add(stage);
+            if (record.Audit is null && record.Level is not null)
+            {
+                var indicator = new Border { Width = 3, Height = 16, CornerRadius = new(1), Margin = new(0, 0, 6, 0),
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+                var brush = record.Level switch
+                {
+                    "Error" or "Critical" => "KoraErrorBrush",
+                    "Warning" => "KoraWarningBrush",
+                    _ => "KoraMutedForegroundBrush",
+                };
+                indicator.Bind(Border.BackgroundProperty, indicator.GetResourceObservable(brush));
+                stage.Children.Add(indicator);
+            }
+            var time = new TextBlock { Name = "RecordTime", Text = ActivityDisplay.Time(record),
+                Margin = new(12, 0, 0, 0), FontSize = 11, TextWrapping = TextWrapping.Wrap };
+            time.IsVisible = !string.IsNullOrEmpty(time.Text);
+            time.Bind(TextBlock.ForegroundProperty, time.GetResourceObservable("KoraMutedForegroundBrush"));
+            Grid.SetColumn(time, 1);
+            heading.Children.Add(time);
+            heading.SizeChanged += (_, args) =>
+            {
+                var narrow = args.NewSize.Width < 420;
+                Grid.SetColumnSpan(stage, narrow ? 2 : 1);
+                Grid.SetRow(time, narrow ? 1 : 0);
+                Grid.SetColumn(time, narrow ? 0 : 1);
+                Grid.SetColumnSpan(time, narrow ? 2 : 1);
+                time.Margin = narrow ? new(0) : new(12, 0, 0, 0);
+            };
+            row.Children.Add(heading);
+            if (model.ShowRowAction(record))
+            { row.Children.Add(new TextBlock { Name = "RecordAction", Text = ActivityDisplay.Title(record), TextWrapping = TextWrapping.Wrap }); }
+            if (model.ShowRowSource(record))
+            {
+                var source = new TextBlock { Name = "RecordSource", Text = ActivityDisplay.SourceName(record.Reference.Source),
+                    TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+                source.Bind(TextBlock.ForegroundProperty, source.GetResourceObservable("KoraMutedForegroundBrush"));
+                row.Children.Add(source);
+            }
+            if (model.IsStartingRecord(record))
+            { row.Children.Add(new TextBlock { Text = "Starting record", FontWeight = FontWeight.SemiBold }); }
+            Avalonia.Automation.AutomationProperties.SetName(row, summary);
             var links = new WrapPanel();
-            if (model.OffersRequest(record)) { Link("Request outcomes", model.ReadRequestAsync); }
-            if (model.OffersDiagnostics(record)) { Link("Supporting diagnostics", model.ReadActivityAsync); }
-            if (model.OffersTrace(record)) { Link("Follow this trace", model.ReadTraceAsync); }
+            links.Classes.Add("record-actions");
+            if (model.OffersRequest(record)) { Link("This request", model.ReadRequestAsync); }
+            if (model.OffersDiagnostics(record)) { Link("Application logs", model.ReadActivityAsync); }
+            if (model.OffersTrace(record)) { Link("Related activity", model.ReadTraceAsync); }
             if (model.OffersExceptionReport(record)) { Link("Review problem report", ReviewReport); }
             var number = 0;
             var missing = 0;
@@ -260,7 +270,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
 
             void Link(string label, Func<Task> read)
             {
-                var link = new HyperlinkButton { Content = label, Margin = new(0, 0, 12, 0), Padding = new(0) };
+                var link = new HyperlinkButton { Content = label, Margin = new(0, 0, 12, 0), Padding = new(0), MinHeight = 28 };
                 Avalonia.Automation.AutomationProperties.SetName(link, label + ": " + summary);
                 links.Children.Add(link);
                 bool Current() => !disposed && IsBoundTo(model) && IsNativePresented && link.IsAttachedToVisualTree()
@@ -280,12 +290,18 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             }
         }
 
-        void ReturnToResults()
+        void ReturnToResults(bool cancel = false)
         {
             restoring = true;
             try
             {
-                if (model.BackToResults() is not { } original) { return; }
+                var original = cancel ? model.CancelSearch() : model.BackToResults();
+                if (original is null)
+                {
+                    if (model.HasPage) { Records.Focus(); }
+                    else if (model.CanQuery) { SearchText.Focus(); }
+                    return;
+                }
                 Records.SelectedItem = original;
                 Records.ScrollIntoView(original);
                 UpdateLayout();
@@ -301,7 +317,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
 
         void OnPageChanged(object? sender, PropertyChangedEventArgs args)
         {
-            if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.CanFind), StringComparison.Ordinal)) { UpdateTypography(); }
+            if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.HasPage), StringComparison.Ordinal)) { UpdateTypography(); }
         }
 
         async Task RunIssueOperationAsync(Func<Task> operation)
@@ -332,10 +348,9 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 {
                     // Existing content keeps its last confirmed typography during an owned write.
                     // New windows still require confirmed evidence at constructor admission.
-                    if (!model.EnsureFindAdmission() || !model.CanFind)
+                    if (!model.EnsurePresentationAdmission() || !model.HasPage)
                     {
-                        scaleBody(ReaderTextScaleSettings.DefaultPercent);
-                        scaleMatch(ReaderTextScaleSettings.DefaultPercent);
+                        scaleDetails(ReaderTextScaleSettings.DefaultPercent);
                     }
                     return;
                 }
@@ -344,47 +359,23 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 {
                     retired = true;
                     model.Close();
-                    scaleBody(ReaderTextScaleSettings.DefaultPercent);
-                    scaleMatch(ReaderTextScaleSettings.DefaultPercent);
+                    scaleDetails(ReaderTextScaleSettings.DefaultPercent);
                     Close();
                     typographyHost!.ReportEvidencePresentationUnavailable();
                     return;
                 }
-                var admitted = model.EnsureFindAdmission();
-                var percent = admitted && model.CanFind && typographyHost is not null
+                var admitted = model.EnsurePresentationAdmission();
+                var percent = admitted && model.HasPage && typographyHost is not null
                     ? typographyHost.ReaderTextScalePercent : ReaderTextScaleSettings.DefaultPercent;
-                scaleBody(percent);
-                scaleMatch(model.HasFindSelection ? percent : ReaderTextScaleSettings.DefaultPercent);
-                if (!model.EnsureFindAdmission() || !model.CanFind)
+                scaleDetails(percent);
+                if (!model.EnsurePresentationAdmission() || !model.HasPage)
                 {
-                    scaleBody(ReaderTextScaleSettings.DefaultPercent);
-                    scaleMatch(ReaderTextScaleSettings.DefaultPercent);
+                    scaleDetails(ReaderTextScaleSettings.DefaultPercent);
                 }
-                else if (!model.HasFindSelection) { scaleMatch(ReaderTextScaleSettings.DefaultPercent); }
             }
             finally { updatingTypography = false; }
         }
 
-        bool FocusFind()
-        {
-            model.RawDataOpen = true;
-            UpdateLayout();
-            return model.EnsureFindAdmission() && model.CanFind && LiteralQuery.Focus();
-        }
-
-        void Find(SnapshotFindDirection direction)
-        {
-            if (!model.RawDataOpen) { return; }
-            model.FindLiteral(direction);
-            var revision = model.FindRevision;
-            if (!model.IsFindCurrent(revision) || !model.HasFindSelection) { return; }
-            UpdateLayout();
-            if (!model.IsFindCurrent(revision) || !model.HasFindSelection) { return; }
-            LiteralMatch.BringIntoView();
-            if (!model.IsFindCurrent(revision) || !model.HasFindSelection) { return; }
-            if (!LiteralMatch.Focus()) { model.FindFocusFailed(); }
-            model.IsFindCurrent(revision);
-        }
     }
 
     internal void BindSearchMotion(EvidenceViewModel model, MainViewModel main, IMotionPreferenceSource source)

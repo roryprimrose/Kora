@@ -106,8 +106,18 @@ internal sealed partial class EvidenceViewModel
     }
     public bool IsAudit => Source is EvidenceSource.AuthorityAudit or EvidenceSource.Audit;
     public bool IsLogs => Source == EvidenceSource.Log;
-    public string DestinationTitle => IsLogs ? "Logs" : "Audit";
-    public string DestinationDescription => IsLogs ? "App events, warnings and errors."
+    public string DestinationTitle => linkedView switch
+    {
+        LinkedView.Trace => "Related activity",
+        LinkedView.Diagnostics => "Application logs",
+        LinkedView.Request => "This request",
+        LinkedView.Segment => "Linked record",
+        _ => IsLogs ? "Logs" : "Audit",
+    };
+    public string DestinationDescription => linkedView == LinkedView.Request
+        ? "Records matching this request and audit reference, not the full history."
+        : linkedView == LinkedView.Trace ? "Connected records, not a complete action history."
+        : IsLinked ? string.Empty : IsLogs ? "App events, warnings and errors."
         : Source == EvidenceSource.Audit ? "Recorded diagnostic audit details; not committed interaction receipts."
         : "Requests, decisions and recorded outcomes.";
     public string SearchLabel => IsAudit ? "Action contains" : "Message or saved value contains";
@@ -306,8 +316,7 @@ internal sealed partial class EvidenceViewModel
 
     private void RetireFilterResults()
     {
-        filterRevision++;
-        readCancellation?.Cancel();
+        InterruptRead();
         Clear("Filters changed. Updating the displayed results.");
     }
 

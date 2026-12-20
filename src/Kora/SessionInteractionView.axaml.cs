@@ -788,6 +788,26 @@ internal sealed partial class SessionInteractionView : UserControl
     private void OnChatModelPin(object? sender, Kora.Controls.ModelPickerRowEventArgs args) =>
         (DataContext as SessionsViewModel)?.ToggleChatModelPin(args.Row);
 
+    private void OnChatModelRecovery(object? sender, Kora.Application.Presentation.ChatModelGroup group)
+    {
+        if (!ModelMenu.IsOpen || !IsConversationPresented || DataContext is not SessionsViewModel model) { return; }
+        Operation = RecoverAsync();
+
+        async Task RecoverAsync()
+        {
+            try
+            {
+                if (await model.RecoverChatModelsAsync(group) && ReferenceEquals(model, DataContext))
+                { ModelMenu.IsOpen = false; }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                model.SettingsFeedbackModel?.ReportHostInteractionFailure(exception, "The account action couldn't finish.",
+                    $"Check the account in Settings > Models > {Kora.Application.Presentation.SettingsText.Service(group.Service)}.");
+            }
+        }
+    }
+
     private void OnChatModelResetPins(object? sender, RoutedEventArgs args) => (DataContext as SessionsViewModel)?.ResetChatPins();
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Application.Voice;
 using Kora.Core.Hosting;
@@ -41,6 +42,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
     {
         this.main = main; this.accounts = accounts; this.admission = admission; this.logger = logger; this.browser = browser;
         main.ClaudeAccountSetupRequested += OnRequested;
+        main.OpenClaudeSignIn = () => Open(signInOnly: true);
         main.PrivacyClosureRequested += OnPrivacyClosed;
         main.BindClaudeShutdown(StopAsync);
         accounts.StatusChanged += OnStatusChanged;
@@ -53,17 +55,37 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
     private void PublishStatus()
     {
         if (disposed) { return; }
-        var status = accounts.ReadStatus();
+        PublishAccount(accounts.ReadStatus());
+    }
+
+    private void PublishAccount(ProviderSignInStatus status)
+    {
+        main.ClaudePickerAccount = status.State switch
+        {
+            ProviderSignInState.SignedOut => HostedModelAccount.SignedOut,
+            ProviderSignInState.SignInAgain => HostedModelAccount.SignInAgain,
+            ProviderSignInState.SignedIn => HostedModelAccount.SignedIn,
+            _ => HostedModelAccount.Unavailable,
+        };
         main.PublishClaudeAccount(status.State == ProviderSignInState.SignedIn, status.Message);
     }
 
-    private void OnRequested(object? sender, EventArgs args)
+    private void OnRequested(object? sender, EventArgs args) => Open(signInOnly: false);
+
+    private bool Open(bool signInOnly)
     {
-        if (disposed || !main.CanRevealPrivatePresentation || !work.IsCompleted) { return; }
-        if (view is not null) { view.Activate(); return; }
+        if (disposed || !main.CanRevealPrivatePresentation || !work.IsCompleted) { return false; }
+        if (view is not null)
+        {
+            if (signInOnly) { return false; }
+            view.Activate();
+            return true;
+        }
+        var current = accounts.ReadStatus();
+        if (signInOnly && current.State is not (ProviderSignInState.SignedOut or ProviderSignInState.SignInAgain))
+        { PublishAccount(current); return false; }
         var eligible = eligibility = main.CaptureHandoffPresentationEligibility();
         var cancellation = lifetime = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        var current = accounts.ReadStatus();
         var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         PrivateReviewView? opened = null;
         bool OriginalLive() => !disposed && ReferenceEquals(view, opened) && main.CanRevealPrivatePresentation && eligible();
@@ -77,6 +99,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
         opened.Closed += (_, _) => { if (ReferenceEquals(view, opened)) { Close(); } };
         opened.Show(current.State == ProviderSignInState.SignedIn ? "Sign out of Claude" : "Sign in to Claude");
         timer.Start();
+        return true;
     }
 
     private StackPanel CreateSignIn(ProviderSignInStatus current, TextBlock status, Func<bool> live, CancellationToken token)
@@ -231,6 +254,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
         if (disposed) { return; }
         disposed = true;
         main.ClaudeAccountSetupRequested -= OnRequested;
+        main.OpenClaudeSignIn = null;
         main.PrivacyClosureRequested -= OnPrivacyClosed;
         accounts.StatusChanged -= OnStatusChanged;
         OnPrivacyClosed(null, EventArgs.Empty);

@@ -98,8 +98,9 @@ internal static partial class ModelSelectionText
     /// An online service's picker status in a chat restricted to on-device models. The service's own problem, such as a
     /// missing sign-in, comes first because it also needs fixing; the chat's restriction and how to lift it follow.
     /// </summary>
-    public static string OnlineServiceInOnDeviceChat(ProviderService service, ProviderSelectionAvailability own)
+    public static string OnlineServiceInOnDeviceChat(ProviderService service, ProviderSelectionAvailability own, string? issue = null)
     {
+        if (issue is not null) { return issue + " This session also uses on-device models only. Choose an on-device model."; }
         var name = SettingsText.Service(service);
         if (own == ProviderSelectionAvailability.NoSavedChoice)
         { return name + " can't be used in this session because it uses on-device models only. " + OnlineServicesRecovery; }

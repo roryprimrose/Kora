@@ -24,7 +24,7 @@ internal sealed partial class EvidenceViewModel
 
     internal ExceptionReportViewModel PrepareExceptionReport()
     {
-        if (!EnsureFindAdmission() || !CanReportException || selected?.ExceptionReport is not { } signature)
+        if (!EnsurePresentationAdmission() || !CanReportException || selected?.ExceptionReport is not { } signature)
         {
             throw new InvalidOperationException("Select an available diagnostic with a retained normalised exception stack.");
         }

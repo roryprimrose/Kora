@@ -29,6 +29,157 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionLifecycleSidebarTests
 {
+    [Fact]
+    public async Task Row_menu_opens_without_selecting_and_renames_only_the_invoked_session()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Other);
+            f.Model.ComposerBody = "kept with the other session";
+            var menu = f.RightClick(f.Target);
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            f.Model.ComposerBody.Should().Be("kept with the other session");
+            menu.Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal(
+                "Rename", "Mark done", "Delete session...", "Permissions...", "Session management...");
+            await f.Choose(menu, "Rename");
+            var input = f.View.FindControl<TextBox>("SessionRenameInput")!;
+            input.IsEffectivelyVisible.Should().BeTrue(f.Model.Status);
+            input.IsFocused.Should().BeTrue();
+            input.Text.Should().Be(f.Target.Metadata!.Name.Value);
+            input.Text = " invalid ";
+            Dispatcher.UIThread.RunJobs();
+            f.View.FindControl<Button>("ConfirmSessionRename")!.IsEnabled.Should().BeFalse();
+            input.Text = "New name";
+            Dispatcher.UIThread.RunJobs();
+            await f.Click("ConfirmSessionRename");
+            await f.Settle();
+            var renamed = await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token);
+            renamed.Metadata!.Name.Value.Should().Be("New name");
+            renamed.Authority.Should().Be(f.Target.Authority);
+            await f.Select(f.Other);
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            f.Model.ComposerBody.Should().Be("kept with the other session");
+        });
+    }
+
+    [Fact]
+    public async Task Tick_preserves_layout_and_starts_only_a_review_for_the_hovered_active_session()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Target);
+            f.Model.ComposerBody = "target unsent";
+            await f.Select(f.Other);
+            f.Model.ComposerBody = "other unsent";
+            var row = f.Row(f.Target);
+            var tick = row.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("row-done"));
+            var title = row.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Text is "Target conversation");
+            var bounds = title.Bounds;
+            tick.IsVisible.Should().BeFalse();
+            f.Window.MouseMove(title.TranslatePoint(new Point(4, 4), f.Window)!.Value);
+            Dispatcher.UIThread.RunJobs();
+            f.Window.UpdateLayout();
+            using (f.Window.CaptureRenderedFrame()) { }
+            tick.IsEffectivelyVisible.Should().BeTrue();
+            AutomationProperties.GetName(tick).Should().Be("Mark done");
+            ToolTip.GetTip(tick).Should().Be("Mark done");
+            title.Bounds.Should().Be(bounds);
+            tick.TranslatePoint(default, row)!.Value.X.Should().BeGreaterThan(title.TranslatePoint(new Point(bounds.Width, 0), row)!.Value.X);
+            var point = tick.TranslatePoint(new Point(10, 10), f.Window)!.Value;
+            f.Window.MouseMove(point);
+            var hit = f.Window.InputHitTest(point) as Visual;
+            (hit?.GetSelfAndVisualAncestors().Contains(tick) == true).Should().BeTrue(
+                $"the tick at {point} with bounds {tick.Bounds} must be reachable, not {hit?.GetType().Name}");
+            f.Window.MouseDown(point, MouseButton.Left);
+            tick.IsPressed.Should().BeTrue();
+            f.Window.MouseUp(point, MouseButton.Left);
+            await f.Settle();
+            f.Model.CanConfirmSessionLifecycle.Should().BeTrue(f.Model.Status);
+            f.Model.SelectedSessionRecord.Should().Be(f.Target);
+            f.Model.SessionLifecycleReviewText.Should().Contain("Target conversation").And.Contain("haven't sent");
+            await f.Click("CancelSessionLifecycle");
+            f.Model.ComposerBody.Should().Be("target unsent");
+            await f.Select(f.Other);
+            f.Model.ComposerBody.Should().Be("other unsent");
+        });
+    }
+
+    [Fact]
+    public async Task Keyboard_menu_offers_resume_for_done_and_tick_only_for_active_rows()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Other);
+            var active = f.Row(f.Other);
+            active.Focus().Should().BeTrue();
+            var tick = active.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("row-done"));
+            tick.IsEffectivelyVisible.Should().BeTrue();
+            var done = f.Row(f.Done);
+            done.Focus().Should().BeTrue();
+            done.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("row-done"))
+                .IsVisible.Should().BeFalse();
+            f.Window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+            f.Window.KeyRelease(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+            Dispatcher.UIThread.RunJobs();
+            var menu = done.ContextMenu!;
+            menu.IsOpen.Should().BeTrue();
+            menu.Items.OfType<MenuItem>().Select(item => item.Header).Should().Contain("Resume session").And.NotContain("Mark done");
+            await f.Choose(menu, "Resume session");
+            f.Model.SelectedSessionRecord.Should().Be(f.Done);
+            f.Model.IsDoneConversation.Should().BeTrue();
+            f.Model.CanConfirmSessionLifecycle.Should().BeTrue(f.Model.Status);
+            f.Model.SessionLifecycleConfirmLabel.Should().Be("Resume session");
+        });
+    }
+
+    [Fact]
+    public async Task Menu_key_on_another_row_reviews_only_its_deletion_and_cancel_keeps_both_sessions()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Other);
+            var row = f.Row(f.Target);
+            row.Focus().Should().BeTrue();
+            f.Window.KeyPress(Key.Apps, RawInputModifiers.None, PhysicalKey.ContextMenu, null);
+            f.Window.KeyRelease(Key.Apps, RawInputModifiers.None, PhysicalKey.ContextMenu, null);
+            Dispatcher.UIThread.RunJobs();
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            await f.Choose(row.ContextMenu!, "Delete session...");
+            f.Model.SelectedSessionRecord.Should().Be(f.Target);
+            f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
+            await f.Click("CancelSessionDelete");
+            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            var sessions = await f.ReadMetadata();
+            sessions.Records.Should().Contain(f.Target).And.Contain(f.Other);
+        });
+    }
+
+    [Fact]
+    public async Task Changing_selection_after_opening_row_menu_cannot_retarget_delete_review()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Other);
+            var menu = f.RightClick(f.Target);
+            var delete = menu.Items.OfType<MenuItem>().Single(item => item.Header is "Delete session...");
+            await f.Select(f.Done);
+            delete.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await f.Settle();
+            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            f.Model.SelectedSessionRecord.Should().Be(f.Done);
+        });
+    }
+
     [Theory]
     [InlineData(SessionListFilter.All)]
     [InlineData(SessionListFilter.Done)]
@@ -607,6 +758,45 @@ public sealed class SessionLifecycleSidebarTests
         {
             View.FindControl<ListBox>("SessionList")!.SelectedItem = Model.Sessions.Single(row => row.Authority.SessionId == entry.Authority.SessionId);
             await View.Operation;
+            await Settle();
+        }
+
+        internal ListBoxItem Row(SessionWorkspaceEntry entry)
+        {
+            var list = View.FindControl<ListBox>("SessionList")!;
+            var item = Model.Sessions.Single(row => row.Authority.SessionId == entry.Authority.SessionId);
+            list.ScrollIntoView(item);
+            Window.UpdateLayout();
+            return (ListBoxItem)list.ContainerFromItem(item)!;
+        }
+
+        internal ContextMenu RightClick(SessionWorkspaceEntry entry)
+        {
+            var row = Row(entry);
+            var name = row.GetVisualDescendants().OfType<TextBlock>()
+                .Single(b => string.Equals(b.Text, entry.Metadata!.Name.Value, StringComparison.Ordinal));
+            var point = name.TranslatePoint(new Point(4, 4), Window)!.Value;
+            Window.MouseMove(point);
+            Window.MouseDown(point, MouseButton.Right);
+            Window.MouseUp(point, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            row.ContextMenu.Should().NotBeNull();
+            row.ContextMenu!.IsOpen.Should().BeTrue();
+            return row.ContextMenu;
+        }
+
+        internal async Task Choose(ContextMenu menu, string label)
+        {
+            menu.IsOpen.Should().BeTrue();
+            var item = menu.Items.OfType<MenuItem>()
+                .Single(option => string.Equals(option.Header as string, label, StringComparison.Ordinal));
+            item.IsEnabled.Should().BeTrue();
+            var host = TopLevel.GetTopLevel(item)!;
+            host.UpdateLayout();
+            var point = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), host)!.Value;
+            host.MouseMove(point);
+            host.MouseDown(point, MouseButton.Left);
+            host.MouseUp(point, MouseButton.Left);
             await Settle();
         }
 

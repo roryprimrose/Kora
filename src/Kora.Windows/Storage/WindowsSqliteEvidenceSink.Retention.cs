@@ -10,8 +10,7 @@ public sealed partial class WindowsSqliteEvidenceSink
         {
             // Retention may only open an already admitted partition, never create or replace one.
             using var lease = database.AcquireReadLease(cancellationToken);
-            using var connection = ValidateDatabase(database.Open(created: false, cancellationToken),
-                cancellationToken: cancellationToken, validationTime: timeProvider);
+            using var connection = OpenDatabase(created: false, cancellationToken: cancellationToken);
             using var transaction = connection.BeginTransaction();
             checkpoint?.BeforeWrite(connection, transaction);
             using var command = connection.CreateCommand();
@@ -42,6 +41,7 @@ public sealed partial class WindowsSqliteEvidenceSink
             cancellationToken.ThrowIfCancellationRequested();
             transaction.Commit();
             // Once COMMIT returns, late cancellation cannot turn this durable receipt into cancellation.
+            TrustCommittedDatabase();
             return new(logs, spans, links, hasMore);
         }
         catch (Exception exception) when (cancellationToken.IsCancellationRequested

@@ -198,8 +198,7 @@ public sealed partial class AdaptiveInteractionTests
             model.Source.Should().Be(EvidenceSource.AuthorityAudit);
             model.HasPage.Should().BeTrue();
             view.FindControl<TabControl>("HistoryTabs").Should().BeNull();
-            var raw = view.FindControl<Expander>("RawData")!;
-            raw.IsVisible.Should().BeTrue();
+            view.FindControl<Expander>("RawData").Should().BeNull();
             view.FindControl<Button>("Technical").Should().BeNull();
             view.FindControl<Button>("ExportPage").Should().BeNull();
             model.DestinationDescription.Should().Contain("decisions");
@@ -208,10 +207,12 @@ public sealed partial class AdaptiveInteractionTests
             var actions = view.FindControl<StackPanel>("SearchActions")!;
             var area = view.FindControl<StackPanel>("SearchArea")!;
             var clear = view.FindControl<Button>("ResetFilters")!;
+            clear.IsVisible.Should().BeFalse("an empty message filter has no clear icon");
             AutomationProperties.GetName(clear).Should().Be("Clear search text");
             input.InnerRightContent.Should().BeSameAs(clear);
             void CheckSearchWidth()
             {
+                if (string.IsNullOrEmpty(input.Text)) { input.Text = "Synthetic filter"; }
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -240,10 +241,12 @@ public sealed partial class AdaptiveInteractionTests
             CheckSearchWidth();
             var initialRow = area.Bounds.Width;
             var initialWidth = input.Bounds.Width;
+            Grid.GetRow(view.FindControl<StackPanel>("SearchInput")!).Should().Be(1);
             window.Width = 1250;
             CheckSearchWidth();
-            input.Bounds.Width.Should().BeGreaterThan(initialWidth);
-            (input.Bounds.Width - initialWidth).Should().BeApproximately(area.Bounds.Width - initialRow, 1);
+            area.Bounds.Width.Should().BeGreaterThan(initialRow);
+            Grid.GetRow(view.FindControl<StackPanel>("SearchInput")!).Should().Be(0);
+            input.Bounds.Width.Should().BeLessThan(initialWidth, "wide layouts share a row with labelled filters");
             window.Width = 460;
             CheckSearchWidth();
             window.Width = 720;
@@ -291,16 +294,11 @@ public sealed partial class AdaptiveInteractionTests
             view.FindControl<Button>("ExportPage").Should().BeNull();
             model.CanExportPage.Should().BeFalse();
             evidence.CaptureExportPicker().Should().BeNull();
-            raw.IsVisible.Should().BeTrue();
-            raw.IsExpanded.Should().BeFalse();
-            view.FindControl<TextBlock>("EvidenceBody")!.Text.Should().BeNullOrEmpty();
-            view.FindControl<TextBox>("LiteralQuery")!.Focus().Should().BeFalse();
-            raw.IsExpanded = true;
-            window.UpdateLayout();
-            raw.IsEffectivelyVisible.Should().BeTrue();
+            view.FindControl<Expander>("RawData").Should().BeNull();
+            view.FindControl<TextBlock>("EvidenceBody").Should().BeNull();
+            view.FindControl<TextBox>("LiteralQuery").Should().BeNull();
             view.FindControl<Button>("OpenTools").Should().BeNull();
             view.FindControl<Button>("LeaveTools").Should().BeNull();
-            view.FindControl<TextBlock>("EvidenceBody")!.Text.Should().Be(model.ResultText);
             model.ResultText.Should().NotBeEmpty("the explicit query must publish its actual bounded page outcome");
             window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
             opens.Should().Be(0);
@@ -313,18 +311,16 @@ public sealed partial class AdaptiveInteractionTests
             model.Records.Should().BeEmpty();
             model.ResultText.Should().BeEmpty();
             model.CanQuery.Should().BeFalse();
-            raw.IsExpanded.Should().BeFalse();
             window.FindControl<Button>("AuditActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await evidence.OpeningOperation;
             window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
             window.PresentedHostedView.Should().BeSameAs(view);
             model.CanQuery.Should().BeTrue();
             model.HasPage.Should().BeTrue();
-            raw.IsVisible.Should().BeTrue();
+            view.FindControl<Expander>("RawData").Should().BeNull();
             opens.Should().Be(0);
             window.ShowSessions(false, activate: false);
-            raw.IsExpanded.Should().BeFalse();
-            view.FindControl<TextBlock>("EvidenceBody")!.Text.Should().BeNullOrEmpty();
+            view.FindControl<TextBlock>("EvidenceBody").Should().BeNull();
             model.ResultText.Should().BeEmpty();
             model.Records.Should().BeEmpty();
             model.CanQuery.Should().BeFalse();

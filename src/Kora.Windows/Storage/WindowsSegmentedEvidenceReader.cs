@@ -9,7 +9,8 @@ namespace Kora.Windows.Storage;
 
 public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
 {
-    private enum ReadPhase { Admission, Snapshot, Execute, Advance, Project }
+    private enum ReadPhase { Admission, Validation, ValidationAfterEarlierRetry, Snapshot, Execute, Advance, Project }
+    private enum IntegrityRetryState { NotEligible, Unused, ThisSegment, EarlierSegment }
 
     private readonly Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments;
     private readonly TimeProvider queryClock;
@@ -43,12 +44,20 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         return new(Task.Run(() =>
         {
             var phase = ReadPhase.Admission;
+            // An operation's supporting diagnostics include spans and links, not only Log rows.
+            var operationDiagnostics = query is { Source: EvidenceSource.All, SessionId: not null,
+                TraceId: not null, SpanId: not null, Record: null };
+            // One allowance shared by all segments, never a continuation or export comparison.
+            var retry = checkpoint is null && (query.Source == EvidenceSource.Log || operationDiagnostics)
+                ? new RestrictedSqliteDatabase.ReadIntegrityRetry() : null;
             try
             {
-                return readSegments(set => Read(set, query, checkpoint, request, now, ref phase, cancellationToken), cancellationToken);
+                return readSegments(set => Read(set, query, checkpoint, request, now, ref phase, retry,
+                    cancellationToken), cancellationToken);
             }
             catch (Exception exception) when (cancellationToken.IsCancellationRequested
-                && exception is SqliteException or InvalidDataException)
+                && exception is SqliteException or InvalidDataException or StorageLeaseTimeoutException
+                    or EvidenceValidationInterruptedException)
             {
                 throw new OperationCanceledException("The evidence read was cancelled during admission or query.",
                     exception, cancellationToken);
@@ -58,11 +67,28 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 ReadFailed(logger, phase, exception.SqliteErrorCode, exception.SqliteExtendedErrorCode);
                 throw;
             }
+            catch (EvidenceValidationInterruptedException)
+            {
+                ValidationInterrupted(logger, query.Source, retry switch
+                {
+                    null => IntegrityRetryState.NotEligible,
+                    { Used: false } => IntegrityRetryState.Unused,
+                    _ when phase == ReadPhase.ValidationAfterEarlierRetry => IntegrityRetryState.EarlierSegment,
+                    _ => IntegrityRetryState.ThisSegment,
+                });
+                throw;
+            }
+            finally
+            {
+                // Logging can enqueue evidence writes. Keep it outside the store gate and segment leases.
+                if (retry is { Used: true }) { ValidationRetried(logger); }
+            }
         }, cancellationToken));
     }
 
     private EvidenceReadBatch Read(EvidenceSegmentReadSet set, EvidenceQuery query,
-        EvidenceReadCheckpoint? checkpoint, HostRequest request, DateTimeOffset now, ref ReadPhase phase, CancellationToken token)
+        EvidenceReadCheckpoint? checkpoint, HostRequest request, DateTimeOffset now, ref ReadPhase phase,
+        RestrictedSqliteDatabase.ReadIntegrityRetry? retry, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var prior = checkpoint?.Snapshot.Segmented;
@@ -95,7 +121,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 {
                     throw new InvalidDataException("The evidence segment offset or ceiling is invalid.");
                 }
-                readers.Add(new(view, ceiling, query, checkpoint?.After, request, ref phase, token));
+                readers.Add(new(view, ceiling, query, checkpoint?.After, request, ref phase, retry, token));
             }
             var snapshot = checkpoint?.Snapshot ?? new EvidenceSnapshot(0, 0, 0, 0,
                 Segmented: new(SegmentedEvidenceSnapshot.CurrentVersion, set.StoreIdentity, set.InventoryGeneration,
@@ -200,14 +226,22 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         internal EvidencePosition? Position { get; private set; }
 
         internal SegmentReader(EvidenceSegmentReadView view, EvidenceSnapshot? ceiling, EvidenceQuery query,
-            EvidencePosition? after, HostRequest request, ref ReadPhase phase, CancellationToken token)
+            EvidencePosition? after, HostRequest request, ref ReadPhase phase,
+            RestrictedSqliteDatabase.ReadIntegrityRetry? retry, CancellationToken token)
         {
             phase = ReadPhase.Admission;
             View = view;
             lease = view.Sink.AcquireReadLease(token);
             try
             {
-                Connection = view.Sink.OpenReadOnly(token);
+                phase = retry is { Used: true } ? ReadPhase.ValidationAfterEarlierRetry : ReadPhase.Validation;
+                try { Connection = view.Sink.OpenReadOnly(initialAdmission: false, token, retry); }
+                catch (IOException exception) when (exception.InnerException is SqliteException sqlite
+                    && sqlite.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT)
+                {
+                    token.ThrowIfCancellationRequested();
+                    throw new EvidenceValidationInterruptedException(exception);
+                }
                 try
                 {
                     phase = ReadPhase.Snapshot;

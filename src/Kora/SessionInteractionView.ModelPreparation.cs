@@ -88,6 +88,11 @@ internal sealed partial class SessionInteractionView
 
     private void OnModelPreparationEligibilityChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainViewModel.CopilotAccountStatus) or nameof(MainViewModel.ClaudeAccountStatus)
+            or nameof(MainViewModel.CopilotCliDependency) or nameof(MainViewModel.IsCopilotSignInActive)
+            or nameof(MainViewModel.ProviderCatalogueGeneration)
+            or nameof(MainViewModel.HostedModelsEnabled) or nameof(MainViewModel.CanChangeProviderProfile))
+        { observedModel?.NotifyChatModelAccounts(); }
         if (args.PropertyName is nameof(MainViewModel.IsProviderCataloguePreparationAvailable)
             or nameof(MainViewModel.ProviderProfileConfigurationStatus))
         { preparedModelVisibility = -1; ScheduleChatModelPreparation(); }

@@ -257,6 +257,15 @@ internal sealed partial class SessionsViewModel(
         var epoch = selectionEpoch;
         return () => !closed && selectionEpoch == epoch;
     }
+
+    internal Func<bool> CaptureRowNavigation(SessionWorkspaceEntry target)
+    {
+        var control = access.ControlRevision;
+        var search = contentEpoch;
+        var expectedSelection = selectionEpoch + (selected == target && SelectedListSession == target ? 0 : 1);
+        return () => CanRead && access.ControlRevision == control && contentEpoch == search
+            && selectionEpoch == expectedSelection && selected == target && SelectedListSession == target;
+    }
     internal async Task<AdmittedDetailContent> ResolvePickerAnswerAsync(Guid requestId,
         DetailContentReference reference, Func<bool> admitted, CancellationToken token)
     {
@@ -456,11 +465,12 @@ internal sealed partial class SessionsViewModel(
     public bool CanNextTasks => CanRead && tasks?.Next is not null;
     public bool CanEvidence => CanRead && selected is not null;
     public bool CanNextEvidence => CanEvidence && evidencePage?.Cursor is not null;
-    public bool CanDone => CanRead && access.CanControl && selected?.Authority.IsActive == true;
-    public bool CanResume => CanRead && access.CanControl && selected?.Authority.IsActive == false;
-    public bool CanCreate => CanRead && access.CanControl && !string.IsNullOrWhiteSpace(nameDraft);
+    public bool CanControlSessionRows => CanRead && access.CanControl;
+    public bool CanDone => CanControlSessionRows && selected?.Authority.IsActive == true;
+    public bool CanResume => CanControlSessionRows && selected?.Authority.IsActive == false;
+    public bool CanCreate => CanControlSessionRows && !string.IsNullOrWhiteSpace(nameDraft);
     public bool CanRename => CanCreate && selected is not null;
-    public bool CanPreviewDisposition => CanRead && access.CanControl && selected is not null;
+    public bool CanPreviewDisposition => CanControlSessionRows && selected is not null;
     public bool CanConfirmDisposition => CanPreviewDisposition && dispositionPreview is { } preview
         && selected == preview.Session && service.IsDispositionPreviewCurrent(preview) && dispositionNativeAdmission();
 
@@ -815,15 +825,18 @@ internal sealed partial class SessionsViewModel(
         status = string.Empty;
     });
 
-    public Task RenameAsync() => RunAsync(async () =>
+    public Task RenameAsync() => RenameAsync(null);
+
+    internal Task RenameAsync(SessionName? name) => RunAsync(async () =>
     {
         var target = RequireSelected();
         var epoch = selectionEpoch;
         var renamed = await service.RenameAsync(target.Authority.SessionId, target.Authority.Generation,
-            target.Metadata?.Revision.Value ?? 0, new(nameDraft), RequestOrigin.LocalUi, lifetime.Token);
+            target.Metadata?.Revision.Value ?? 0, name ?? new(nameDraft), RequestOrigin.LocalUi, lifetime.Token);
         if (closed || selectionEpoch != epoch || selected != target)
         { throw new OperationCanceledException("The original rename presentation was retired; inspect the exact committed receipt."); }
         selected = renamed;
+        nameDraft = renamed.Metadata!.Name.Value;
         Render();
         status = string.Empty;
     });
@@ -1145,6 +1158,7 @@ internal sealed partial class SessionsViewModel(
             OnPropertyChanged(nameof(CanNextTasks));
             OnPropertyChanged(nameof(CanEvidence));
             OnPropertyChanged(nameof(CanNextEvidence));
+            OnPropertyChanged(nameof(CanControlSessionRows));
             OnPropertyChanged(nameof(CanDone));
             OnPropertyChanged(nameof(CanResume));
             NotifySessionLifecycle();

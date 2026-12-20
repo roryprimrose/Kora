@@ -7,6 +7,7 @@
     xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core"
     xmlns:conversation="clr-namespace:Kora.Core.Conversation;assembly=Kora.Core">
   <UserControl.Styles>
+    <StyleInclude Source="/Controls/ActivityWorkspaceStyles.axaml" />
     <Style Selector="Button.icon, ToggleButton.icon">
       <Setter Property="Width" Value="28" />
       <Setter Property="Height" Value="28" />
@@ -120,9 +121,9 @@
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="ToggleButton.chip">
-      <Setter Property="Height" Value="24" />
-      <Setter Property="MinHeight" Value="24" />
-      <Setter Property="MinWidth" Value="24" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="MinWidth" Value="28" />
       <Setter Property="Padding" Value="6,0" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Background" Value="Transparent" />
@@ -132,17 +133,17 @@
       <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
     </Style>
     <Style Selector="Button.composer-action">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="CornerRadius" Value="3" />
     </Style>
     <Style Selector="Button.composer-action Path, Button.composer-action PathIcon">
-      <Setter Property="Width" Value="14" />
-      <Setter Property="Height" Value="14" />
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
     </Style>
     <Style Selector="Button.composer-action Path">
       <Setter Property="Stretch" Value="Uniform" />
@@ -197,7 +198,7 @@
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="WrapPanel.message-actions Button">
-      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="6,1" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="BorderThickness" Value="0" />
@@ -214,7 +215,7 @@
       <Setter Property="ToolTip.Tip" Value="{Binding $self.Text}" />
     </Style>
     <Style Selector="Button.link">
-      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="6,1" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="BorderThickness" Value="0" />
@@ -369,7 +370,7 @@
               <StackPanel>
                 <Button x:Name="MarkSessionDone" Content="Mark selected session done" IsEnabled="{Binding CanDone}" />
                 <Button x:Name="ResumeSession" Content="Resume selected session" IsEnabled="{Binding CanResume}" />
-                <Button x:Name="DeleteSession" Content="Delete selected session..." IsEnabled="{Binding CanPreviewDisposition}" />
+                <Button x:Name="DeleteSession" Classes="destructive" Content="Delete selected session..." IsEnabled="{Binding CanPreviewDisposition}" />
                 <Separator />
                 <Button x:Name="NextSessions" Content="Next page" IsEnabled="{Binding CanNext}" />
                 <Separator />
@@ -381,18 +382,13 @@
           </Popup>
         </StackPanel>
       </Grid>
-      <ComboBox Grid.Row="1" x:Name="SessionLifecycleFilter" ItemsSource="{Binding SessionFilters}" HorizontalAlignment="Stretch"
+      <ComboBox Grid.Row="1" x:Name="SessionLifecycleFilter" Classes="activity-input" ItemsSource="{Binding SessionFilters}" HorizontalAlignment="Stretch"
             SelectedItem="{Binding SessionFilter, Mode=TwoWay}" IsEnabled="{Binding CanFilterContentSessions}"
             AutomationProperties.Name="Show Active sessions, All grouped by Active and Done, or Done sessions only" />
       <StackPanel Grid.Row="2" Spacing="6" IsVisible="{Binding #ToggleSessionSearch.IsChecked}">
-        <TextBox x:Name="ContentQuery" Text="{Binding ContentQuery, Mode=TwoWay}"
+        <TextBox x:Name="ContentQuery" Classes="activity-input" Text="{Binding ContentQuery, Mode=TwoWay}"
             IsEnabled="{Binding CanEditContentQuery}" Classes.invalid="{Binding ContentQueryInvalid}" PlaceholderText="Search all conversations"
             AutomationProperties.Name="Search retained messages, answers and commands in all sessions as you type; Escape clears">
-          <TextBox.Styles>
-            <Style Selector="TextBox.invalid">
-              <Setter Property="BorderBrush" Value="Red" />
-            </Style>
-          </TextBox.Styles>
         </TextBox>
         <WrapPanel>
           <Button x:Name="ClearContentSearch" Content="Clear" IsEnabled="{Binding CanEditContentQuery}" />
@@ -410,6 +406,12 @@
           <Style Selector="ListBoxItem">
             <Setter Property="AutomationProperties.Name" Value="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}" />
           </Style>
+          <Style Selector="Button.row-done">
+            <Setter Property="IsVisible" Value="False" />
+          </Style>
+          <Style Selector="ListBoxItem:pointerover Button.row-done.active:not(:disabled), ListBoxItem:focus-within Button.row-done.active:not(:disabled)">
+            <Setter Property="IsVisible" Value="True" />
+          </Style>
         </ListBox.Styles>
         <ListBox.ItemTemplate>
           <DataTemplate>
@@ -424,11 +426,21 @@
                   </MultiBinding>
                 </TextBlock.Text>
               </TextBlock>
-            <Grid ColumnDefinitions="*,Auto" Margin="2">
+            <Grid ColumnDefinitions="*,Auto,26" Background="Transparent">
               <StackPanel Spacing="2">
                 <TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}"
                     TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="Done" IsVisible="{Binding !Authority.IsActive}" Classes="muted" FontSize="11" />
+                <TextBlock Text="Active" IsVisible="{Binding Authority.IsActive}" Classes="muted" FontSize="11" />
+                <TextBlock Text="Needs your attention" Classes="muted" FontSize="11">
+                  <TextBlock.IsVisible>
+                    <MultiBinding Converter="{StaticResource SessionAttention}">
+                      <Binding />
+                      <Binding Path="$parent[UserControl].DataContext" />
+                      <Binding Path="$parent[UserControl].DataContext.AttentionRevision" />
+                    </MultiBinding>
+                  </TextBlock.IsVisible>
+                </TextBlock>
               </StackPanel>
               <Ellipse Grid.Column="1" Width="8" Height="8" Margin="6,0,2,0" VerticalAlignment="Center"
                   Fill="{DynamicResource KoraAccentBrush}" ToolTip.Tip="Needs your attention">
@@ -440,6 +452,14 @@
                   </MultiBinding>
                 </Ellipse.IsVisible>
               </Ellipse>
+              <Button Grid.Column="2" Classes="icon row-done" Classes.active="{Binding Authority.IsActive}"
+                  Width="22" Height="22" MinWidth="22" MinHeight="22" HorizontalAlignment="Right" VerticalAlignment="Top"
+                  IsEnabled="{Binding $parent[UserControl].DataContext.CanControlSessionRows}"
+                  ToolTip.Tip="Mark done" AutomationProperties.Name="Mark done" Click="OnRowDone">
+                <Border Width="22" Height="22" Background="Transparent">
+                  <Path Data="M 2,8 L 6,12 L 14,4" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Button>
             </Grid>
             </StackPanel>
           </DataTemplate>
@@ -536,6 +556,19 @@
         </StackPanel>
       </Grid>
       <StackPanel Grid.Row="1" Spacing="6">
+        <Border x:Name="SessionRenamePanel" IsVisible="False" Classes="menu" Padding="12">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Rename session" />
+            <TextBox x:Name="SessionRenameInput" Classes="activity-input" AutomationProperties.Name="New session name"
+                IsUndoEnabled="False" />
+            <TextBlock x:Name="SessionRenameError" TextWrapping="Wrap" IsVisible="False"
+                Text="Enter a single-line name of up to 120 characters without spaces at either end, control characters or formatting marks." />
+            <WrapPanel>
+              <Button x:Name="ConfirmSessionRename" Content="Rename" />
+              <Button x:Name="CancelSessionRename" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
         <Border IsVisible="{Binding HasNativeRetryReview}" Classes="menu" Padding="12">
           <StackPanel Spacing="8">
             <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
@@ -655,15 +688,15 @@
                 AutomationProperties.HelpText="A record of questions, answers, work and decisions in this session. Past records are read-only; you can't approve anything here.">
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Border Padding="10" Margin="0,0,0,6" Background="{DynamicResource KoraSurfaceAltBrush}" CornerRadius="8">
-                    <StackPanel Spacing="4">
-                      <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" />
+                    <StackPanel Spacing="2">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Decision}" />
+                      </Grid>
                       <TextBlock Text="{Binding Question}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding Answer}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Decision, StringFormat='Outcome: {0}'}" />
                       <TextBlock Text="{Binding Availability, StringFormat='Retained content: {0}'}" Classes="muted" />
                     </StackPanel>
-                  </Border>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </controls:ScrollableListBox>
@@ -787,12 +820,13 @@
                 <Border Classes="menu chat-choice-menu" Width="400">
                   <StackPanel Spacing="4">
                     <StackPanel Spacing="4" IsVisible="{Binding IsChatModelListOpen}">
-                      <TextBox x:Name="ChatModelSearchBox" Text="{Binding ChatModelSearch, Mode=TwoWay}" Margin="6,6,6,0"
+                      <TextBox x:Name="ChatModelSearchBox" Classes="activity-input" Text="{Binding ChatModelSearch, Mode=TwoWay}" Margin="6,6,6,0"
                           PlaceholderText="Search models" AutomationProperties.Name="Search models for this session"
                           TextChanged="OnChatModelSearchChanged" />
                       <ScrollViewer x:Name="ChatModelScroll" MaxHeight="360">
                         <controls:ModelPickerList x:Name="ChatModelGroupList" Groups="{Binding ChatModelGroups}" Search="{Binding ChatModelSearch}"
                             RowInvoked="OnChatModelRow" DetailsRequested="OnChatModelDetails" PinToggled="OnChatModelPin"
+                            RecoveryRequested="OnChatModelRecovery"
                             AutomationProperties.Name="Models for this session, grouped by AI service" />
                       </ScrollViewer>
                       <TextBlock Text="{Binding ChatPinsStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0"

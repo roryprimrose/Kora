@@ -77,10 +77,22 @@ recently used Done session, or stays empty without creating a chat. Name search
 results are never chosen for you
 ([selection](../src/Kora/SessionsViewModel.RecentChat.cs#L43)).
 
+Right-click a session, or focus it and press **Shift+F10** or the **Menu** key.
+Opening the menu leaves your current conversation open. Choose an action to
+work with that row's session, even if another session has the same name.
+The menu also offers **Permissions...** and **Session management...**.
+
+To change a title, choose **Rename**, enter the new name and choose **Rename**
+to save it. Renaming a Done session leaves it Done.
+
 ### Finish, resume or delete a session
 
-Select a session, then open its **...** menu and choose **Mark session done**.
-Read the inline review and choose **Mark done** or **Cancel**. Marking done
+Hover over an Active session or focus it with the keyboard to show the
+**Mark done** tick on the right. Choose the tick or **Mark done** in the
+row menu to review the change. You can also use the selected session's
+**...** menu. The session stays Active until you confirm.
+
+Read the review and choose **Mark done** or **Cancel**. Marking done
 keeps history and ends session permissions. It discards that session's unsent
 message; the review warns when text is present. Other sessions' input is kept.
 Work that is running, waiting for an answer or has an uncertain outcome must
@@ -556,7 +568,7 @@ Audit results appear only in Details, not as new messages or result links in the
 Missing records or terminal evidence do not prove that work is running, succeeded or had an effect. The page labels its availability and whether more bounded evidence remains.
 With a conversation selected and a page explicitly read, say `<assistant>, read request audit` for the latest original request on that page. Say `<assistant>, next request audit page` to continue its selected signed snapshot. No selection, unread/empty pages, changed pages or stale messages refuse the route ([voice selection](../src/Kora/SessionsViewModel.RequestEvidence.cs)).
 
-Voice reads retain `ActivatedVoice` origin and a causal link; clicks retain `LocalUi`. Neither admits model access. The spoken result uses the configured assistant name, record count and page availability, with Details on screen; audit content, message text and identities are never spoken ([voice readback](../src/Kora.Application/ViewModels/MainViewModel.EvidenceAnswerVoice.cs)).
+Voice reads retain `ActivatedVoice` origin and a causal link; clicks retain `LocalUi`. Neither admits model access. The spoken result uses the configured assistant name, record count and page availability, with Details on screen; audit content, message text and identities are never spoken ([voice readback](../src/Kora.Application/ViewModels/MainViewModel.EvidenceVoice.cs)).
 
 The original retained message is revalidated before and after the read and during passive page revalidation. Message/source, selection, private-control or native-presenter retirement blocks late publication and old Next controls ([source fences](../src/Kora/SessionsViewModel.RequestEvidence.cs)).
 Reading leaves unsent input, session lifecycle, meaningful activity, grants and independent audit retention unchanged; no clipboard, export, audit-content speech or context-use authority is added ([page validation](../src/Kora/SessionsViewModel.Details.cs)).
@@ -808,6 +820,13 @@ Kora never picks a replacement for a missing or unavailable model.
 The model chip beside the permission chip shows **Service · Model · Effort** for the next message, **Choose a model** if you haven't selected one, or **Model unavailable** when the choice can't be used. Open it to search available models across providers, including unpinned models. Each provider shows its **Starting model** for this chat. Rows show cost multipliers, provider notices and **Current** for your selection. A provider that can't list models says why, for example that you need to sign in.
 
 Choosing a row changes only this chat. A model keeps the chat's effort and context size when it offers the same options, and otherwise uses its only option or the provider's default, such as **Provider default (Medium)**. If it needs your choice, select **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use current new-chat settings** replaces this chat's starting choices with the current settings once and clears its overrides. **Refresh** rereads the model list.
+
+Keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Opening or searching the picker doesn't check your account or sign you in.
+
+- **Check availability** checks only that service's model list using any saved sign-in. It doesn't change your model or send a message.
+- **Sign in with GitHub** opens **Settings > Models > GitHub Copilot**. Choose **Sign in with GitHub** there to start [GitHub's device sign-in](copilot-requests.md#sign-in-with-github).
+- **Sign in to Claude** opens the [private Claude API key form](claude-requests.md#sign-in-to-claude). Enter the key there, never in chat.
+- **Sign in again** appears when Kora can no longer use the saved sign-in. For GitHub Copilot, this also opens Settings. A failed model check alone doesn't mean your sign-in expired.
 
 Use the pin button on a model to keep it under **Pinned** at the top of its service; the remaining models are under **Other models**, which you can expand or collapse (it stays open while you search). Pins are saved on this computer only, are shared with **Settings > Models** and the `Pin`/`Unpin` phrases, and never change which model a session uses. A pinned model that a service no longer offers stays under **Pinned** as **Unavailable**, can't be chosen, and can be unpinned. If the saved pins can't be read, the picker says so and offers **Reset pinned models**; nothing else changes ([pin owner](../src/Kora.Application/Configuration/PinnedModelService.cs)).
 

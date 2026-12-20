@@ -1,76 +1,53 @@
-# Ask about one diagnostic page
+# Inspect activity records
 
-AI analysis requires both source-use policy admission and a qualified local
-model. If either is unavailable or refuses the request, no answer is claimed.
-You can still [inspect diagnostic records directly](privacy-safety-and-logs.md#read-only-evidence-inspection).
+Open **Audit** or **Logs** from the workbench rail. Choose **Refresh** to read
+a fresh page, then select a record for its formatted details. Use the filters
+to narrow the search. Activity history has no AI question panel, whole-page raw
+viewer, dedicated Find, copy or export action.
 
-Open **Logs** from the workbench rail, then **Refresh** if a fresh page is needed.
-Expand **Ask about this page**, enter an original question (at most
-256 characters / 512 UTF-8 bytes), then choose **Review complete page and question**.
-Inspect the complete immutable page, its stable record citations, question and
-local-use disclosure. This step does not request a model or create a conversation.
+Audit rows lead with the recorded outcome and local time. Select a row for one
+short explanation of what was requested, allowed or recorded as successful.
+A recorded approval is not proof that the operation finished. Reasons appear
+only when the record explains them; exact codes and identifiers remain under
+**Technical references**.
 
-Separately choose **Confirm one tool-free local answer in a new conversation**.
-Separate permission to use this diagnostic page and an available local model
-are both required. Missing admission reports **Unavailable** without inventing an answer.
+Use **Application logs** to read saved diagnostics for the selected audit
+record's session and operation. If the search completes with no matches, Kora
+says **No application logs were found for this audit record**. Partial searches
+and known gaps cannot establish that no logs exist.
 
-When independently admitted, one local-only, tool-free request creates a fresh
-**Local context** conversation and retains the original question and validated
-cited final answer. Facts are labelled as model claims, separately from interpretation.
-Kora checks references to the selected records, not whether a claim is true.
-Unsupported evidence produces
-an explicit unsupported answer; malformed or foreign citations never become a
-grounded success. Inspect retained results in **Sessions**.
+**Related activity** shows connected records in a compact list. The action
+appears once above matching rows; differing actions stay visible. **Starting
+record** marks the record you followed, not whichever row is selected.
+Each receipt remains separate. Matching times, names or connections do not
+prove that records describe one attempt.
+
+**This request** reads only records matching the selected session, request and
+audit reference. Other requests for the same action may have different
+references, so this is not its full history. Choose **More records** when another
+page is available.
+
+Logs distinguish application messages, recorded operations and audit copies.
+The message and any recorded operation outcome are shown as facts, not a
+guessed cause, impact or recovery. Use **Review problem report** when that action
+is available. Extra diagnostic fields remain under **Technical references**.
+
+**Back to results** restores the previous page and selection without reading.
+While a linked search is pending, **Cancel search** also returns immediately.
+If the read was interrupted while checking saved activity, or saved activity
+was still in use, choose **Back to results**; this is not an empty result.
+Privacy loss clears private results instead of restoring them.
 
 ## Voice
 
 Select a conversation in **Sessions**, then say your current activation name
-followed by **search evidence log** to open Evidence and read one bounded Log
-page for that exact conversation. Kora names the selected conversation before
-reading; it does not match a spoken conversation name. Other filters are cleared,
-but the selected conversation filter stays. Without a selected conversation,
-the request is refused. **Next evidence page** continues that same conversation's
-snapshot; it does not restart or broaden the search. Kora speaks only the
-conversation name, record count and whether more pages exist.
+followed by **search evidence log** to read a bounded Logs page for that exact
+conversation. **Next evidence page** continues the same snapshot without
+broadening its scope. Kora speaks only the conversation name, record count and
+whether more pages are available, not record content.
 
-With that conversation's complete Log page displayed, say **evidence question \<literal question\>**.
-The same question limits apply. Kora fills the native question and creates its
-review, then speaks a content-free disclosure: one local-only, tool-free request
-uses only this exact page and the on-screen question; a new Local context
-conversation retains the question and validated final answer under conversation
-retention, while diagnostic sources keep their independent expiry.
-The page, question and answer are never spoken. Global searches and answers
-remain available only through the native Evidence controls.
+The former **evidence question**, **confirm evidence answer** and
+**cancel evidence answer** commands are retired. They cannot start a model
+request, create a conversation or fall through to Chat.
 
-Separately say **confirm evidence answer** or **cancel evidence answer**.
-Automatic voice replies, when enabled and admitted, open exactly one reply
-window after the disclosure. Otherwise repeat the activation name with the
-confirmation or cancellation. Voice preserves its voice origin and audit channel;
-privacy, ownership, call policy, page and question currentness still gate use.
-If speech disclosure is forbidden, use the native review instead.
-
-**Show exact inert record** displays only a record already in the reviewed page.
-It performs no source read, command replay or historical-body reconstruction.
-No remote fallback, answer export, broader search, tools, actions or automatic retries
-are available.
-
-## Page privacy
-
-Activity history pages can't be exported. **View raw data** shows the current
-page on screen without sending it anywhere.
-
-Filters, paging, question edits, cancellation, privacy/ownership/control changes
-and closing the window retire the review and suppress late output. Cancellation
-does not claim resource release until actual work joins. Start a fresh explicit
-review for another question. Diagnostic expiry is not renewed; conversation,
-diagnostic and audit retention remain independent.
-
-If cancellation reports a notification failure, the review and displayed citations
-are still cleared. The original request remains owned until its work has actually
-joined; do not retry it while cancellation is pending
-([retirement behavior](../src/Kora/EvidenceViewModel.EvidenceAnswers.cs)).
-
-Only complete, unexpired ordinary SQLite Log pages qualify. Empty pages report
-NoEvidence. Partial, omitted, expired, file, audit and mixed-source pages are
-unavailable. The entire page must fit the model's 32 KiB serialized input limit;
-nothing is silently selected, ranked or truncated.
+See [privacy and source limits](privacy-safety-and-logs.md#read-only-evidence-inspection).

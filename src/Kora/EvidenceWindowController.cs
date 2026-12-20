@@ -2,7 +2,6 @@ using Avalonia.Threading;
 using Avalonia.Controls;
 
 using Kora.Application.Diagnostics;
-using Kora.Application.Diagnostics.EvidenceAnswers;
 using Kora.Application.Presentation;
 using static Kora.Application.Presentation.IPickerOpenerTarget;
 using Kora.Application.ViewModels;
@@ -18,7 +17,7 @@ namespace Kora;
 internal sealed class EvidenceWindowController(
     MainViewModel main, DurableEvidenceQuery query, IEvidenceQueryAccess access,
     ILogger<EvidenceViewModel> logger, ISessionWorkspaceAccess workspaceAccess,
-    EvidenceAnswerWorkflow? answers = null, TimeProvider? time = null,
+    TimeProvider? time = null,
     GitHubIssueReportWorkflow? problemReports = null, Kora.Core.Hosting.IApplicationInfo? applicationInfo = null,
     EvidencePageExportWindowController? exports = null, Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null,
     Kora.Application.Hosting.SessionWorkspaceService? sessions = null) : IDisposable
@@ -172,11 +171,6 @@ internal sealed class EvidenceWindowController(
                 model.BindProblemReporting(problemReports, signature => new(signature, applicationInfo.Version,
                     Environment.OSVersion.Version.ToString(), System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString()));
             }
-            if (answers is not null)
-            {
-                model.BindEvidenceAnswers(answers, main.CaptureEvidenceAnswerAdmission,
-                    () => workspaceAccess.ControlRevision, time ?? TimeProvider.System);
-            }
             try
             {
                 if (getWorkbench is not null && presentWorkbench is not null)
@@ -267,6 +261,12 @@ internal sealed class EvidenceWindowController(
 
     internal async Task<bool> PrepareEvidenceVoiceAsync(MainViewModel.EvidenceVoiceCapture request)
     {
+        if (request.Command.Operation is not (Kora.Core.Commands.EvidenceVoiceCommand.OperationKind.Search
+            or Kora.Core.Commands.EvidenceVoiceCommand.OperationKind.Next))
+        {
+            main.ReportHostInteractionFailure("That log operation is not available.");
+            return false;
+        }
         var failure = Open(() => request.IsAdmitted, EvidenceSource.Log);
         if (failure is not null) { ReportOpenFailure(failure); return false; }
         var target = view!;
@@ -275,8 +275,6 @@ internal sealed class EvidenceWindowController(
         var native = target.CapturePresentation();
         bool Presented() => !disposed && request.IsAdmitted && native() && revision == windowRevision
             && ReferenceEquals(view, target) && ReferenceEquals(target.DataContext, model);
-        if (request.Command.Operation == Kora.Core.Commands.EvidenceVoiceCommand.OperationKind.Question)
-        { return model.ReviewEvidenceAnswerVoice(request, Presented); }
         var read = await model.ReadLogAsync(request.Command.Operation == Kora.Core.Commands.EvidenceVoiceCommand.OperationKind.Next,
             request.Conversation.Target.Authority.SessionId, Presented, request.Conversation.IsCurrent);
         var filters = model.FilterRevision;

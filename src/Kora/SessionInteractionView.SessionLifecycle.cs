@@ -14,6 +14,7 @@ internal sealed partial class SessionInteractionView
 
     private void BindSessionLifecycle()
     {
+        BindSessionRowActions();
         BindLifecycleButton(MarkSessionDone, (model, current) => { model.ReviewSessionLifecycle(false, current); return Task.CompletedTask; });
         BindLifecycleButton(ChatMarkSessionDone, (model, current) => { model.ReviewSessionLifecycle(false, current); return Task.CompletedTask; });
         BindLifecycleButton(ResumeSession, (model, current) => { model.ReviewSessionLifecycle(true, current); return Task.CompletedTask; });
@@ -75,6 +76,9 @@ internal sealed partial class SessionInteractionView
 
     private void OnLifecycleModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (renameCurrent is not null && (!renameCurrent() || lifecycleModel is { HasSessionLifecycleReview: true }
+            or { HasSessionDeleteReview: true }))
+        { CloseSessionRename(); }
         if (args.PropertyName is nameof(SessionsViewModel.ComposerBody) && lifecycleModel is { } model
             && model.SessionLifecycleInputRevision != lifecycleInputRevision)
         {

@@ -1,6 +1,4 @@
 using Kora.Core.Artifacts;
-using Kora.Core.Context;
-using Kora.Core.Conversation;
 
 namespace Kora.Core.Commands;
 
@@ -17,7 +15,7 @@ public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Ope
         ["search evidence", "next evidence", AuditPhrase, "next request audit", QuestionPrefix, ConfirmPhrase, CancelPhrase];
 
     public static IReadOnlyList<string> FixedPhrases { get; } = Array.AsReadOnly(
-        new[] { SearchPhrase, NextPhrase, AuditPhrase, AuditNextPhrase, ConfirmPhrase, CancelPhrase, QuestionPrefix });
+        new[] { SearchPhrase, NextPhrase, AuditPhrase, AuditNextPhrase });
 
     public enum OperationKind { Invalid, Search, Next, Question, Confirm, Cancel, RequestAudit, RequestAuditNext }
     public override string ToString() => nameof(EvidenceVoiceCommand);
@@ -27,32 +25,18 @@ public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Ope
         if (string.IsNullOrWhiteSpace(input)) { return null; }
         var text = ArtifactCommandRouter.RemoveActivationPrefix(input, assistantName);
         var activated = !string.Equals(text, input, StringComparison.Ordinal);
-        const string prefix = QuestionPrefix;
         var operation = text.ToLowerInvariant() switch
         {
             SearchPhrase => OperationKind.Search,
             NextPhrase => OperationKind.Next,
             AuditPhrase => OperationKind.RequestAudit,
             AuditNextPhrase => OperationKind.RequestAuditNext,
-            ConfirmPhrase => OperationKind.Confirm,
-            CancelPhrase => OperationKind.Cancel,
             _ => OperationKind.Invalid,
         };
-        string? question = null;
-        if (text.StartsWith(prefix + " ", StringComparison.OrdinalIgnoreCase))
-        {
-            question = text[(prefix.Length + 1)..];
-            try
-            {
-                ConversationText.Validate(question, submission: true);
-                if (LocalFileRetrievalPolicy.TryQuery(question, out _)) { operation = OperationKind.Question; }
-            }
-            catch (InvalidDataException) { return new(OperationKind.Invalid, null, activated); }
-        }
         if (operation == OperationKind.Invalid
             && !Reserved.Any(reserved => text.StartsWith(reserved, StringComparison.OrdinalIgnoreCase)))
         { return null; }
         return new(input.Any(char.IsControl) ? OperationKind.Invalid : operation,
-            operation == OperationKind.Question ? question : null, activated);
+            null, activated);
     }
 }

@@ -311,6 +311,13 @@ overrides it), leaving each CI job time to upload the failed run's evidence.
 Tests themselves wait for an expected state with a bounded wait that reports
 what it last saw, never an unbounded loop or `Task.Delay(Timeout.Infinite)`.
 
+`MainViewModel.InitializeAsync` starts the optional dependency probe without
+joining it so the window can become available first. Tests that require applied
+dependency readiness or otherwise idle handoff resources must join
+`DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken)` before
+acting. Startup-in-progress tests instead hold the probe's fake completion gate
+and assert that readiness is pending and handoff remains denied.
+
 PR candidates run the four portable unit modules with unchanged 100% line and
 branch coverage. Windows integration/UI tests, their shared build and twelve
 partitions run only in post-merge main/release validation, not ordinary PR events

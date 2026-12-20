@@ -7,6 +7,33 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task Startup_readiness_and_handoff_require_the_owned_dependency_check_to_finish()
+    {
+        var f = new Fixture();
+        f.Probe.Status = new DependencyStatus(
+            "local.inference", "Local model inference (Ollama)",
+            DependencyReadiness.Ready, "Inference verified.");
+        f.Probe.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await f.ViewModel.InitializeAsync();
+
+        f.ViewModel.IsDependencyCheckActive.Should().BeTrue();
+        f.ViewModel.LocalModelDependency.Should().BeNull();
+        (await f.ViewModel.TryPrepareHandoffAsync()).Should().BeFalse();
+        f.ViewModel.CanRevealPrivatePresentation.Should().BeTrue();
+
+        f.Probe.Gate.SetResult();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
+
+        f.ViewModel.IsDependencyCheckActive.Should().BeFalse();
+        f.ViewModel.LocalModelDependency.Should().Be(f.Probe.Status);
+        await f.RunAsync("which models are enabled");
+        f.ViewModel.ResponseBody.Should().Contain("Local models are enabled and Ollama is ready.");
+        (await f.ViewModel.TryPrepareHandoffAsync()).Should().BeTrue();
+        f.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
+        f.ViewModel.Dispose();
+    }
+
     [Theory]
     [InlineData(StartupCheckClosure.Open, false)]
     [InlineData(StartupCheckClosure.Open, true)]

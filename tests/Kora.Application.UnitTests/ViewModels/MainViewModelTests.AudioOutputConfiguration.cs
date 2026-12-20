@@ -17,9 +17,29 @@ public sealed partial class MainViewModelTests
 {
     private static async Task LoadSavedOutputAsync(Fixture fixture, string outputId)
     {
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         fixture.AudioPreferences.OutputDeviceId = outputId;
         await fixture.ViewModel.RefreshCommand.ExecuteAsync();
         await fixture.ViewModel.ResponseOutputUpdate;
+    }
+
+    [Fact]
+    public async Task Saved_output_refresh_waits_for_startup_instead_of_ignoring_the_pinned_device()
+    {
+        var fixture = new Fixture(enableOutputConfiguration: true);
+        await using var admission = fixture.OutputAdmission;
+        fixture.Probe.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await fixture.ViewModel.InitializeAsync();
+
+        var loading = LoadSavedOutputAsync(fixture, "0");
+        loading.IsCompleted.Should().BeFalse();
+        fixture.ViewModel.RefreshCommand.CanExecute(null).Should().BeFalse();
+        fixture.ViewModel.SelectedOutputDevice.Should().Be(SystemAudioDevices.Output);
+
+        fixture.Probe.Gate.SetResult();
+        await loading.WaitAsync(TestContext.Current.CancellationToken);
+
+        fixture.ViewModel.SelectedOutputDevice!.Id.Should().Be("0");
     }
 
     [Fact]

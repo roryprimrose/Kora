@@ -17,7 +17,7 @@
     <PackageVersion Include="HotAvalonia" Version="3.1.5" />
     <PackageVersion Include="KokoroSharp" Version="0.8.5" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.343" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.354" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
@@ -36,7 +36,7 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
     <PackageVersion Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.2" />
     <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.2" />
-    <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.12.1" />
+    <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
     <PackageVersion Include="Microsoft.Win32.SystemEvents" Version="11.0.0" />
     <PackageVersion Include="MisakiSharp" Version="2.2.0" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />

@@ -143,6 +143,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 DELETE FROM scoped_grants WHERE session_id=$id;
                 DELETE FROM session_metadata WHERE session_id=$id;
                 DELETE FROM session_provider_profile WHERE session_id=$id;
+                DELETE FROM session_provider_baseline WHERE session_id=$id;
                 """, ("$id", Id(request.SessionId)));
             return new SessionDispositionReceipt(request.SessionId, removed.Generation, preview);
         }, cancellationToken, canControl, requireIdle: preview.StoppedWork is null).ConfigureAwait(false);
@@ -304,6 +305,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             "SELECT * FROM session_file WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM session_knowledge_source WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM session_provider_profile WHERE session_id=$id ORDER BY session_id;",
+            "SELECT * FROM session_provider_baseline WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM conversation_drafts WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM conversation_answer_reviews WHERE session_id=$id ORDER BY request_id;",
             "SELECT * FROM session_model_usage WHERE session_id=$id AND turn_id<>$terminalUsageTurn ORDER BY turn_id;",

@@ -73,8 +73,7 @@ Choosing, reading, searching and sending in conversations, including reviews,
 Details, holds and stopping work, is described in
 [Sessions and conversations](sessions-window.md).
 
-<a id="all-work--attention-overview"></a>
-## Questions and permission requests in other sessions
+## All work / attention overview
 
 The conversation shows when another session needs an answer or permission.
 Choose **Open next conversation**, or explicitly ask **Kora, open next request**
@@ -95,8 +94,7 @@ the selected session to read its work again. Existing readers keep their
 complete-record limits, omitted results and page continuation; removing the
 panel does not remove these safeguards ([work observation contract](../Design/UI_Workspace_And_Windows.md#delivered-bounded-passive-all-work--attention-overview---2026-10-11)).
 
-<a id="search-the-session-list"></a>
-## Search session metadata in Session management
+## Search the session list
 
 Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
 Names remain labels, never action authority.

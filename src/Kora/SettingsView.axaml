@@ -16,6 +16,23 @@
     Foreground="{DynamicResource KoraForegroundBrush}">
   <UserControl.Styles>
     <StyleInclude Source="/Controls/SettingsEditorStyles.axaml" />
+    <Style Selector="TextBlock.settings-description.needs-attention">
+      <Setter Property="Foreground" Value="{DynamicResource KoraErrorBrush}" />
+    </Style>
+    <Style Selector="TreeViewItem.needs-attention">
+      <Setter Property="HeaderTemplate">
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            <Border Width="12" Height="12" CornerRadius="6" VerticalAlignment="Center"
+                    Background="{DynamicResource KoraErrorBrush}">
+              <TextBlock Text="!" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource KoraWindowBackgroundBrush}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </StackPanel>
+        </DataTemplate>
+      </Setter>
+    </Style>
   </UserControl.Styles>
   <UserControl.Resources>
     <x:String x:Key="AccountDisclosure">Kora keeps your sign-in in Windows Credential Manager for this service only and removes it when you sign out. Online sessions send requests automatically and record each send in the audit log.</x:String>
@@ -548,7 +565,8 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.device" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding MicrophoneAvailabilityMessage}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.device" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding MicrophoneAvailabilityMessage}"
+                    controls:SettingsSearch.NeedsAttention="{Binding IsMicrophoneUnavailable}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Microphone" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -559,7 +577,7 @@
                       TextWrapping="Wrap" />
                   <TextBlock
                       Text="{Binding MicrophoneAvailabilityMessage}"
-                      Classes="settings-description"
+                      Classes="settings-description" Classes.needs-attention="{Binding IsMicrophoneUnavailable}"
                       TextWrapping="Wrap" />
                   <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding MicrophoneChoiceFeedback}" />
                 </StackPanel>
@@ -1858,7 +1876,7 @@
       <controls:SettingsPage x:Name="ProvidersTab" Header="Models">
           <StackPanel Margin="30,4,30,30" Spacing="16">
             <TextBlock Text="Models" FontSize="28" FontWeight="SemiBold" />
-            <StackPanel controls:SettingsSearch.Group="Default model" controls:SettingsSearch.Id="settings.providers.profile" Spacing="8">
+            <StackPanel controls:SettingsSearch.Group="For new chats" controls:SettingsSearch.Id="settings.providers.profile" Spacing="8">
               <controls:SettingsSearch.Value>
                 <MultiBinding StringFormat="{}{0} {1} {2} {3} {4}">
                   <Binding Path="ProviderProfileConfigurationStatus" />
@@ -1869,8 +1887,8 @@
                 </MultiBinding>
               </controls:SettingsSearch.Value>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <TextBlock Text="Default model" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <controls:SettingActionsButton Grid.Column="1" SettingName="Default model" IsEnabled="{Binding CanChangeProviderProfile}">
+                <TextBlock Text="For new chats" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <controls:SettingActionsButton Grid.Column="1" SettingName="For new chats" IsEnabled="{Binding CanChangeProviderProfile}">
                   <controls:SettingActionsButton.Flyout>
                     <MenuFlyout>
                       <MenuItem Header="Refresh selected service" Command="{Binding RefreshProviderProfileCommand}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Refresh models for the selected service" />
@@ -1880,16 +1898,25 @@
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
               </Grid>
+              <TextBlock Text="Choose a provider, then a model. Each provider remembers its own choices. Existing chats keep their models."
+                         Classes="settings-description" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBlock Text="Provider" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <ComboBox x:Name="ProviderServiceSelector" Grid.Column="1" ItemsSource="{Binding ProviderServiceChoices}"
+                          SelectedItem="{Binding SelectedProviderServiceChoice}" DisplayMemberBinding="{Binding Label}"
+                          IsEnabled="{Binding CanChangeProviderProfile}" PlaceholderText="Choose a provider"
+                          controls:SettingApply.Command="{Binding SaveProviderServiceCommand}" AutomationProperties.Name="Provider for new chats" />
+              </Grid>
               <TextBlock x:Name="ModelRecovery" Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-              <TextBlock x:Name="ModelSetup" Classes="settings-description" TextWrapping="Wrap" />
-              <Expander x:Name="DefaultModelChooser" HorizontalAlignment="Stretch" AutomationProperties.Name="Choose the default model">
+              <TextBlock x:Name="ModelSetup" Classes="settings-description" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <Expander x:Name="DefaultModelChooser" HorizontalAlignment="Stretch" AutomationProperties.Name="Model and pins for the selected provider">
                 <StackPanel Spacing="8">
-                  <TextBlock Text="Choose a model to make it your default. Pinning only changes the order." Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="Choose a model for new chats. Pin models for quick access in any chat. Pinning doesn’t select a model." Classes="settings-description" TextWrapping="Wrap" />
                   <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models"
-                           IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models across all services" />
+                           IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search the selected provider’s models" />
                   <controls:ModelPickerList x:Name="ProviderModelPicker" SettingsPresentation="True" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
                       IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
-                      AutomationProperties.Name="Models across all services" />
+                      AutomationProperties.Name="Models for the selected provider" />
                 </StackPanel>
               </Expander>
               <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
@@ -1919,7 +1946,7 @@
                 <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
               </StackPanel>
             </StackPanel>
-            <Border Classes="settings-card" controls:SettingsSearch.Group="Default model" controls:SettingsSearch.Id="settings.models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
+            <Border Classes="settings-card" controls:SettingsSearch.Group="For new chats" controls:SettingsSearch.Id="settings.models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Online models" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -1928,7 +1955,7 @@
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                   <TextBlock
-                      Text="Choose a service under Models to sign in. Turning this on sends nothing by itself."
+                      Text="This applies to all chats. Choose a provider under Models to sign in. Turning this on sends nothing by itself."
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
@@ -1942,7 +1969,7 @@
               </Grid>
             </Border>
 
-          <StackPanel controls:SettingsSearch.Group="Default model" controls:SettingsSearch.Id="settings.providers.default-mode" Spacing="6" controls:SettingsSearch.Value="{Binding SelectedProviderModeChoice.Label}">
+          <StackPanel controls:SettingsSearch.Group="For new chats" controls:SettingsSearch.Id="settings.providers.default-mode" Spacing="6" controls:SettingsSearch.Value="{Binding SelectedProviderModeChoice.Label}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <TextBlock Text="AI service mode for new sessions" Classes="settings-title" TextWrapping="Wrap" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="AI service preferences"
@@ -1962,7 +1989,8 @@
                       AutomationProperties.Name="AI service mode for new sessions" />
             <TextBlock Text="{Binding ProviderModeConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
           </StackPanel>
-          <StackPanel x:Name="CopilotSection" controls:SettingsSearch.Group="GitHub Copilot" controls:SettingsSearch.Id="settings.models.github-copilot.account" Spacing="8">
+          <StackPanel x:Name="CopilotSection" controls:SettingsSearch.Group="GitHub Copilot" controls:SettingsSearch.Id="settings.models.github-copilot.account" Spacing="8"
+                      controls:SettingsSearch.NeedsAttention="{Binding HasCopilotAccessIssue}">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="GitHub Copilot" FontSize="20" FontWeight="SemiBold" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="GitHub Copilot models" IsEnabled="{Binding CanChangeProviderProfile}">
@@ -1973,118 +2001,22 @@
                 </controls:SettingActionsButton.Flyout>
               </controls:SettingActionsButton>
             </Grid>
-            <TextBlock x:Name="CopilotModelsStatus" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock x:Name="CopilotModelsStatus" Classes="settings-description" Classes.needs-attention="{Binding HasCopilotAccessIssue}"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <StackPanel x:Name="CopilotDetails" Spacing="8">
-            <TextBlock Text="Uses the GitHub Copilot CLI on this PC and your Copilot plan." Classes="settings-description" TextWrapping="Wrap" />
-            <TextBlock Text="{StaticResource AccountDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
-            <Grid x:Name="CopilotSetupSteps" ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto" Margin="0,6"
-                  AutomationProperties.Name="GitHub Copilot setup steps">
-              <Grid.Styles>
-                <Style Selector="Ellipse.step">
-                  <Setter Property="Width" Value="22" />
-                  <Setter Property="Height" Value="22" />
-                  <Setter Property="StrokeThickness" Value="1.5" />
-                  <Setter Property="Fill" Value="Transparent" />
-                  <Setter Property="Stroke" Value="{DynamicResource KoraMutedForegroundBrush}" />
-                  <Setter Property="Opacity" Value="0.6" />
-                </Style>
-                <Style Selector="Ellipse.step.current">
-                  <Setter Property="Stroke" Value="{DynamicResource KoraAccentBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="Ellipse.step.done">
-                  <Setter Property="Fill" Value="{DynamicResource KoraSuccessBrush}" />
-                  <Setter Property="Stroke" Value="{DynamicResource KoraSuccessBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="Ellipse.step.failed">
-                  <Setter Property="Fill" Value="{DynamicResource KoraErrorBrush}" />
-                  <Setter Property="Stroke" Value="{DynamicResource KoraErrorBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="TextBlock.step-number">
-                  <Setter Property="FontSize" Value="11" />
-                  <Setter Property="FontWeight" Value="SemiBold" />
-                  <Setter Property="HorizontalAlignment" Value="Center" />
-                  <Setter Property="VerticalAlignment" Value="Center" />
-                  <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
-                  <Setter Property="Opacity" Value="0.7" />
-                </Style>
-                <Style Selector="TextBlock.step-number.current">
-                  <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="TextBlock.step-number.done, TextBlock.step-number.failed">
-                  <Setter Property="Foreground" Value="{DynamicResource KoraWindowBackgroundBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="TextBlock.step">
-                  <Setter Property="VerticalAlignment" Value="Center" />
-                  <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
-                  <Setter Property="Opacity" Value="0.7" />
-                </Style>
-                <Style Selector="TextBlock.step.current">
-                  <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
-                  <Setter Property="FontWeight" Value="SemiBold" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="TextBlock.step.done">
-                  <Setter Property="Foreground" Value="{DynamicResource KoraSuccessBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="TextBlock.step.failed">
-                  <Setter Property="Foreground" Value="{DynamicResource KoraErrorBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-                <Style Selector="Rectangle.step-line">
-                  <Setter Property="Height" Value="2" />
-                  <Setter Property="MinWidth" Value="16" />
-                  <Setter Property="Margin" Value="12,0" />
-                  <Setter Property="VerticalAlignment" Value="Center" />
-                  <Setter Property="Fill" Value="{DynamicResource KoraMutedForegroundBrush}" />
-                  <Setter Property="Opacity" Value="0.35" />
-                </Style>
-                <Style Selector="Rectangle.step-line.done">
-                  <Setter Property="Fill" Value="{DynamicResource KoraSuccessBrush}" />
-                  <Setter Property="Opacity" Value="1" />
-                </Style>
-              </Grid.Styles>
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[0]}"
-                          AutomationProperties.Name="{Binding AccessibleName}">
-                <Panel>
-                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                  <TextBlock Text="1" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                </Panel>
-                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
+            <Grid x:Name="CopilotAccountRow" ColumnDefinitions="*,Auto" ColumnSpacing="12"
+                  IsVisible="{Binding !IsCopilotSignInActive}">
+              <StackPanel VerticalAlignment="Center" Spacing="4">
+                <TextBlock x:Name="CopilotAccountLabel" Text="{Binding CopilotAccountStatus}" TextWrapping="Wrap"
+                           Classes.needs-attention="{Binding HasCopilotAccessIssue}" />
+                <TextBlock Text="Signing out removes the sign-in from this PC and stops Copilot in all chats." Classes="settings-description"
+                           IsVisible="{Binding CanSignOutOfCopilot}" TextWrapping="Wrap" />
               </StackPanel>
-              <Rectangle Grid.Column="1" Classes="step-line" Classes.done="{Binding CopilotSetupSteps[0].IsDone}" />
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[1]}"
-                          AutomationProperties.Name="{Binding AccessibleName}">
-                <Panel>
-                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                  <TextBlock Text="2" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                </Panel>
-                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-              </StackPanel>
-              <Rectangle Grid.Column="3" Classes="step-line" Classes.done="{Binding CopilotSetupSteps[1].IsDone}" />
-              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[2]}"
-                          AutomationProperties.Name="{Binding AccessibleName}">
-                <Panel>
-                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                  <TextBlock Text="3" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                </Panel>
-                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-              </StackPanel>
-              <Rectangle Grid.Column="5" Classes="step-line" Classes.done="{Binding CopilotSetupSteps[2].IsDone}" />
-              <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" DataContext="{Binding CopilotSetupSteps[3]}"
-                          AutomationProperties.Name="{Binding AccessibleName}">
-                <Panel>
-                  <Ellipse Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                  <TextBlock Text="4" Classes="step-number" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-                </Panel>
-                <TextBlock Text="{Binding Title}" Classes="step" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}" />
-              </StackPanel>
+              <Button x:Name="CopilotAccountButton" Grid.Column="1" Content="{Binding CopilotAccountAction}"
+                      Click="OnCopilotAccountClicked" AutomationProperties.Name="{Binding CopilotAccountAction}"
+                      IsVisible="{Binding IsCopilotAccountActionAvailable}" IsEnabled="{Binding CanChangeProviderProfile}" />
             </Grid>
+            <StackPanel x:Name="CopilotSignInHost" Spacing="12" />
             <TextBlock x:Name="CopilotSetupStatus" Text="{Binding CopilotSetupStatus}" Classes="settings-description" TextWrapping="Wrap"
                        IsVisible="{Binding CopilotSetupStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Button x:Name="ProvidersCopilotCliButton" Content="{Binding CopilotCliSetupAction}" Click="OnInstallProvidersCopilotCliClicked"
@@ -2099,10 +2031,6 @@
             </StackPanel>
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsCopilotCliSetupActive}" MaxWidth="400" HorizontalAlignment="Left"
                          AutomationProperties.Name="GitHub Copilot CLI setup in progress" />
-            <Button x:Name="CopilotAccountButton" Content="{Binding CopilotAccountAction}" Click="OnCopilotAccountClicked"
-                    AutomationProperties.Name="{Binding CopilotAccountAction}"
-                    IsVisible="{Binding IsCopilotAccountActionAvailable}" IsEnabled="{Binding CanChangeProviderProfile}" />
-            <StackPanel x:Name="CopilotSignInHost" Spacing="12" />
             </StackPanel>
           </StackPanel>
           <StackPanel x:Name="ClaudeSection" controls:SettingsSearch.Group="Claude" controls:SettingsSearch.Id="settings.models.claude.account" Spacing="8">
@@ -2116,7 +2044,7 @@
                 </controls:SettingActionsButton.Flyout>
               </controls:SettingActionsButton>
             </Grid>
-            <TextBlock x:Name="ClaudeModelsStatus" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock x:Name="ClaudeModelsStatus" Classes="settings-description" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <StackPanel x:Name="ClaudeDetails" Spacing="8">
               <TextBlock Text="{Binding ClaudeAccountStatus}" Classes="settings-description" TextWrapping="Wrap" />
               <TextBlock Text="{StaticResource AccountDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
@@ -2135,10 +2063,6 @@
                                              ResetCommand="{Binding ResetClaudeReplySizeCommand}" />
             </Grid>
           </Border>
-          <StackPanel x:Name="CodexSection" controls:SettingsSearch.Group="Codex" controls:SettingsSearch.Id="settings.models.codex.availability" Spacing="8">
-            <TextBlock Text="Codex" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock Text="Kora doesn’t support Codex yet. Choose another service under Models." Classes="settings-description" TextWrapping="Wrap" />
-          </StackPanel>
           <StackPanel x:Name="OllamaSection" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.ollama.models" Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Ollama" FontSize="20" FontWeight="SemiBold" />
@@ -2150,9 +2074,9 @@
                 </controls:SettingActionsButton.Flyout>
               </controls:SettingActionsButton>
             </Grid>
-            <TextBlock x:Name="OllamaModelsStatus" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock x:Name="OllamaModelsStatus" Classes="settings-description" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <StackPanel x:Name="OllamaDetails" Spacing="8">
-              <TextBlock Text="Use Readiness to check or set up Ollama on this PC." Classes="settings-description" TextWrapping="Wrap" />
+              <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding OllamaReadinessFeedback}" />
             </StackPanel>
           </StackPanel>
           <Border x:Name="OllamaAccess" Classes="settings-card" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.local-enabled" controls:SettingsSearch.Value="{Binding LocalModelsEnabled}">
@@ -2180,7 +2104,7 @@
       </controls:SettingsPage>
 
       <controls:SettingsPage x:Name="ReadinessTab" Header="Readiness" ShowsSettingCount="False">
-          <StackPanel controls:SettingsSearch.Id="settings.readiness" Margin="30,4,30,30" Spacing="16">
+          <StackPanel controls:SettingsSearch.Id="settings.readiness" Grid.IsSharedSizeScope="True" Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
                 <TextBlock Text="Readiness" FontSize="28" FontWeight="SemiBold" />
@@ -2199,7 +2123,12 @@
             </StackPanel>
 
             <Border Classes="settings-card" IsVisible="{Binding LocalModelDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <Grid ColumnDefinitions="*,Auto,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" SharedSizeGroup="ReadinessStatus" />
+                  <ColumnDefinition Width="32" />
+                </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding LocalModelDependency.Name}" Classes="settings-title" />
                 <controls:SettingActionsButton x:Name="LocalModelActions" Grid.Row="1" Grid.Column="2" SettingName="the on-device AI model" CanCopySettingId="False"
                                                IsVisible="{Binding ShouldOfferLocalModelSetup}">
@@ -2230,7 +2159,12 @@
               </Grid>
             </Border>
             <Border Classes="settings-card" IsVisible="{Binding PowerShellDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <Grid ColumnDefinitions="*,Auto,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" SharedSizeGroup="ReadinessStatus" />
+                  <ColumnDefinition Width="32" />
+                </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding PowerShellDependency.Name}" Classes="settings-title" />
                 <controls:SettingActionsButton x:Name="PowerShellActions" Grid.Row="1" Grid.Column="2" SettingName="PowerShell" CanCopySettingId="False">
                   <controls:SettingActionsButton.Flyout>
@@ -2273,7 +2207,12 @@
             </Border>
 
             <Border Classes="settings-card" IsVisible="{Binding CopilotCliDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" SharedSizeGroup="ReadinessStatus" />
+                  <ColumnDefinition Width="32" />
+                </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding CopilotCliDependency.Name}" Classes="settings-title" />
                 <controls:SettingActionsButton x:Name="CopilotCliActions" Grid.Row="1" Grid.Column="2" SettingName="the GitHub Copilot CLI" CanCopySettingId="False"
                                                IsVisible="{Binding ShouldOfferCopilotCliSetup}">
@@ -2307,7 +2246,12 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Border Classes="settings-card" Margin="-12,0,-12,10">
-                    <Grid ColumnDefinitions="*,Auto,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                    <Grid RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="ReadinessStatus" />
+                        <ColumnDefinition Width="32" />
+                      </Grid.ColumnDefinitions>
                       <TextBlock Text="{Binding Name}" Classes="settings-title" />
                       <StackPanel Grid.Row="1" Spacing="8">
                         <TextBlock

@@ -251,9 +251,20 @@ internal sealed class InteractionStorageFixture : IDisposable
     {
         if (Count("conversation_attempt_settlements") != 0 || Count("conversation_retry_links") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard retained retry authority."); }
+        RestoreVersion25ProviderProfileSchema();
         Mutate("DROP TABLE conversation_attempt_settlements; DROP TABLE conversation_retry_links;");
         Mutate("CREATE TABLE fixture_provider_profiles AS SELECT * FROM session_provider_profile; "
             + "DROP TABLE session_provider_profile; " + HostInteractionSchema.SessionProviderProfileTable
+            + "; INSERT INTO session_provider_profile SELECT * FROM fixture_provider_profiles; DROP TABLE fixture_provider_profiles;");
+    }
+
+    internal void RestoreVersion25ProviderProfileSchema()
+    {
+        if (Count("session_provider_baseline") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard captured defaults."); }
+        Mutate("DROP TABLE session_provider_baseline; "
+            + "CREATE TABLE fixture_provider_profiles AS SELECT * FROM session_provider_profile; "
+            + "DROP TABLE session_provider_profile; " + HostInteractionSchema.SessionProviderProcessingTable
             + "; INSERT INTO session_provider_profile SELECT * FROM fixture_provider_profiles; DROP TABLE fixture_provider_profiles;");
     }
 

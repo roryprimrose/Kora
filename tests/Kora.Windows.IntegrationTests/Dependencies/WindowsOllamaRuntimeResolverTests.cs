@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 using AwesomeAssertions;
 
 using Kora.Core.Dependencies;
@@ -7,6 +9,8 @@ using Kora.Testing;
 using Kora.Windows.Dependencies;
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Win32.SafeHandles;
+using ProcessProof = Kora.Windows.Dependencies.WindowsOllamaToolProcessObservation;
 
 namespace Kora.Windows.IntegrationTests.Dependencies;
 
@@ -14,6 +18,107 @@ public sealed class WindowsOllamaRuntimeResolverTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     internal const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    [Fact]
+    public async Task Limited_query_of_the_listener_owner_admits_models_but_a_changed_owner_cannot_reuse_the_receipt()
+    {
+        using var f = new Fixture();
+        var platform = new ListenerPlatform();
+        var proof = await ProcessProof.ObserveAsync(null, Token, platform);
+        proof.Stage.Should().Be(ProcessProof.Check.Verified);
+        var runtime = new WindowsOllamaModelSourceTests.Runtime(f.Time.Now) { Identity = proof.Identity };
+        using var source = new WindowsOllamaModelSource(runtime, f.Time, NullLogger<WindowsOllamaModelSource>.Instance);
+        var resolver = new WindowsOllamaRuntimeResolver(source, f, f.Time, NullLogger<WindowsOllamaRuntimeResolver>.Instance,
+            async (expected, token) => (await ProcessProof.ObserveAsync(expected, token, platform)).Identity is not null);
+
+        var current = (await resolver.ObserveAsync(Token)).For(ProviderService.Local);
+        current.Status.Should().Be(ProviderCatalogueStatus.Current);
+        current.Models.Should().ContainSingle().Which.Id.Value.Should().Be(WindowsOllamaModelSourceTests.Model);
+        source.ReadCurrent()!.Catalogue.Should().BeSameAs(current);
+        platform.Handles.Should().OnlyContain(handle => handle.IsClosed);
+
+        platform.ListenerPid = 4343;
+        var refused = (await resolver.ObserveAsync(Token)).For(ProviderService.Local);
+        refused.Status.Should().Be(ProviderCatalogueStatus.Unavailable);
+        refused.Models.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Discovery_rejects_a_denied_process_query_and_distinguishes_the_native_failure()
+    {
+        var platform = new ListenerPlatform { DenyImage = true };
+        var proof = await ProcessProof.ObserveAsync(null, Token, platform);
+        proof.Identity.Should().BeNull();
+        proof.Stage.Should().Be(ProcessProof.Check.ImagePath);
+        proof.NativeError.Should().Be(5);
+        platform.Handles.Should().ContainSingle().Which.IsClosed.Should().BeTrue();
+        platform.ExecutableReads.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task The_same_pid_cannot_hide_a_changed_process_user_session_image_or_listener()
+    {
+        var original = (await ProcessProof.ObserveAsync(null, Token, new ListenerPlatform())).Identity!;
+        async Task Refused(ListenerPlatform platform, ProcessProof.Check stage)
+        {
+            var proof = await ProcessProof.ObserveAsync(original, Token, platform);
+            proof.Identity.Should().BeNull();
+            proof.Stage.Should().Be(stage);
+            platform.Handles.Should().ContainSingle().Which.IsClosed.Should().BeTrue();
+        }
+        await Refused(new() { Sid = "different" }, ProcessProof.Check.User);
+        await Refused(new() { Session = 2 }, ProcessProof.Check.Session);
+        await Refused(new() { Path = @"C:\other\ollama.exe" }, ProcessProof.Check.ImagePath);
+        await Refused(new() { Started = original.StartedAt.AddTicks(1) }, ProcessProof.Check.CreationTime);
+        await Refused(new() { Image = [4, 5] }, ProcessProof.Check.Digest);
+        await Refused(new() { ReplaceDuringHash = true }, ProcessProof.Check.ListenerOwner);
+        await Refused(new() { ExitDuringHash = true }, ProcessProof.Check.ProcessLifetime);
+    }
+
+    private sealed class ListenerPlatform : ProcessProof.IPlatform
+    {
+        public string InstalledPath => @"C:\fake\ollama.exe";
+        internal int ListenerPid = 4242;
+        internal string Sid = "same";
+        internal int Session = 1;
+        internal string Path = @"C:\fake\ollama.exe";
+        internal DateTimeOffset Started = DateTimeOffset.UnixEpoch;
+        internal byte[] Image = [1, 2, 3];
+        internal bool DenyImage;
+        internal bool ReplaceDuringHash;
+        internal bool ExitDuringHash;
+        internal int ExecutableReads;
+        internal readonly List<SafeProcessHandle> Handles = [];
+
+        public byte[] Listeners(uint family) => family switch
+        {
+            2 => WindowsOllamaToolTransportTests.Listener(ListenerPid, 0x0100007F),
+            23 => [0, 0, 0, 0],
+            _ => throw new NotSupportedException(),
+        };
+
+        public SafeProcessHandle OpenProcess(uint access, int pid)
+        {
+            // A same-user server may allow query-limited + synchronize but not VM reads or full access.
+            if (access != 0x00101000 || pid != 4242) { throw new Win32Exception(5); }
+            var handle = new SafeProcessHandle(pid, ownsHandle: false);
+            Handles.Add(handle);
+            return handle;
+        }
+
+        public string ImagePath(SafeProcessHandle process) => DenyImage ? throw new Win32Exception(5) : Path;
+        public DateTimeOffset CreationTime(SafeProcessHandle process) => Started;
+        public (string Sid, int Session) Owner(SafeProcessHandle process) => (Sid, Session);
+        public (string? Sid, int Session) CurrentUser() => ("same", 1);
+        public bool IsAlive(SafeProcessHandle process) => !process.IsClosed && (!ExitDuringHash || ExecutableReads == 0);
+        public Stream OpenExecutable(string path)
+        {
+            path.Should().Be(InstalledPath);
+            ExecutableReads++;
+            if (ReplaceDuringHash) { ListenerPid = 4343; }
+            return new MemoryStream(Image, writable: false);
+        }
+    }
 
     [Theory]
     [InlineData("current", true)]

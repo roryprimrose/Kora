@@ -14,8 +14,37 @@ internal static class CopilotCatalogueModels
     // Context option IDs equal the SDK's ContextTier wire values, so the request value is the exact saved ID.
     internal static readonly ProviderChoiceId LongContext = new(Microsoft.Copilot.ContextTier.LongContext.Value);
 
-    internal static bool IsEligible(Model model) => model.Policy?.State == ModelPolicyState.Enabled
-        && model.Capabilities?.Limits?.MaxContextWindowTokens is > 0;
+    // models.list returns available models. Policy is optional, but a supplied policy must affirm enablement.
+    internal static bool IsEligible(Model model) => model.Capabilities?.Limits?.MaxContextWindowTokens is > 0
+        && (model.Policy is null || model.Policy.State == ModelPolicyState.Enabled);
+
+#if DEBUG
+    // Diagnostic labels only. Never use this list for selection or emit arbitrary provider text.
+    private static readonly string[] ComparisonLabels =
+    [
+        "Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5", "Claude Haiku 4.5",
+        "GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.2 Astra", "GPT-6.1 Sol", "GPT-6.1 Terra", "GPT-6 Luna",
+        "GPT-6 Astra", "GPT-6 Sol", "GPT-5.6 Sol", "GPT-5.6 Sol Fast (Internal only)", "GPT-5.6 Luna", "GPT-5.3-Codex",
+        "MAI Code 2.1 (Early Access)", "MAI Code 2", "MAI Code 2 Flash", "Gemini 4 Carbon", "Gemini 4 Neon",
+        "Gemini 4 Hydrogen", "Grok 4.7", "Copilot Fusion",
+    ];
+
+    private static readonly string[] ComparisonIds = ComparisonLabels
+        .Select(label => label.Split(" (", StringSplitOptions.None)[0].ToLowerInvariant().Replace(' ', '-'))
+        .SelectMany(id => new[] { id, id.Replace('.', '-') }).ToArray();
+
+    internal static (string? Id, string? Label, string Policy, long? Context) ComparisonFields(Model model)
+    {
+        var state = model.Policy?.State;
+        var policy = state is null ? "NotSupplied" : state is { Value.Length: 0 } ? "Incomplete"
+            : state == ModelPolicyState.Enabled ? "Enabled"
+            : state == ModelPolicyState.Disabled ? "Disabled" : state == ModelPolicyState.Unconfigured ? "Unconfigured" : "Other";
+        var context = model.Capabilities?.Limits?.MaxContextWindowTokens;
+        return (Array.Find(ComparisonIds, id => string.Equals(id, model.Id, StringComparison.Ordinal)),
+            Array.Find(ComparisonLabels, label => string.Equals(label, model.Name, StringComparison.OrdinalIgnoreCase)),
+            policy, context is >= 0 and <= int.MaxValue ? context : null);
+    }
+#endif
 
     internal static ProviderCatalogueModel Create(Model model, HostRevision revision, ProviderAccountId account)
     {

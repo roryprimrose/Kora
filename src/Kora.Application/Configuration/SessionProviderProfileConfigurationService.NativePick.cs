@@ -1,5 +1,4 @@
 using Kora.Core.Hosting;
-using Kora.Core.Configuration;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
 
@@ -32,40 +31,6 @@ public sealed partial class SessionProviderProfileConfigurationService
         async Task<SessionProviderProfile?> UpgradeAsync() =>
             await Confirm(Issue(draft, desired, null, kind: ProviderProfileChangeKind.LegacyOllamaThinkingDefaultV1),
                 RequestOrigin.LocalUi, visibleNativeHost, token).ConfigureAwait(false);
-    }
-
-    /// <summary>Plans a session-only initial choice; an existing model or session override is never replaced.</summary>
-    public SessionProviderOverrides? PlanInitialPick(SessionProviderDraft draft, ModelExecutionSettings execution)
-    {
-        ArgumentNullException.ThrowIfNull(execution);
-        if (draft.Saved.Held || draft.Saved.Desired is not { Service: null, Binding: null }
-            || draft.Availability is not (ProviderSelectionAvailability.ServiceUnset or ProviderSelectionAvailability.NoSavedChoice))
-        { return null; }
-        ProviderService[] services = draft.EffectiveService == ProviderService.Unset
-            ? [ProviderService.Local, ProviderService.Copilot, ProviderService.Claude, ProviderService.Codex]
-            : [draft.EffectiveService];
-        bool HasSavedChoice(ProviderService service) => draft.App.For(service) is not null;
-        foreach (var service in services.OrderByDescending(HasSavedChoice))
-        {
-            if (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled || draft.OnDeviceOnly)
-            { continue; }
-            if (draft.App.For(service) is not null)
-            {
-                if (PlanPick(draft, new(service)).Desired is { } saved) { return saved; }
-                continue;
-            }
-            var current = draft.Observation.For(service);
-            if (!current.IsCurrent(time.GetUtcNow())) { continue; }
-            foreach (var model in current.Models.OrderBy(model => model.Id.Value, StringComparer.Ordinal))
-            {
-                var reasoning = ProviderProfileRules.Prefill(model.Reasoning, null)
-                    ?? model.Reasoning.OrderBy(option => option.Id.Value, StringComparer.Ordinal).First();
-                var context = ProviderProfileRules.Prefill(model.Context, null)
-                    ?? model.Context.OrderBy(option => option.Id.Value, StringComparer.Ordinal).First();
-                if (PlanPick(draft, new(service, model.Id, reasoning.Id, context.Id)).Desired is { } desired) { return desired; }
-            }
-        }
-        return null;
     }
 
     /// <summary>
@@ -121,7 +86,8 @@ public sealed partial class SessionProviderProfileConfigurationService
             Discard(draft);
             throw new InvalidOperationException("This session uses on-device models only, so an online service wasn't chosen.");
         }
-        return await Confirm(Issue(draft, desired, null), RequestOrigin.LocalUi,
+        var proposal = desired.Service is null && desired.Binding is null ? Reset(draft) : Issue(draft, desired, null);
+        return await Confirm(proposal, RequestOrigin.LocalUi,
             () => eligible() && ModeAllows(session, desired, draft.Saved.HostedProcessing), token)
             .ConfigureAwait(false);
     }

@@ -20,7 +20,7 @@ public sealed class ModelSelectionCommandTests
     [InlineData("Kora which models can I use with GitHub Copilot", ModelSelectionQuery.Models, ProviderService.Copilot)]
     [InlineData("which ollama models are available", ModelSelectionQuery.Models, ProviderService.Local)]
     [InlineData("what models can I use with on device", ModelSelectionQuery.Models, ProviderService.Local)]
-    [InlineData("More Codex models.", ModelSelectionQuery.MoreModels, ProviderService.Codex)]
+    [InlineData("More Copilot models.", ModelSelectionQuery.MoreModels, ProviderService.Copilot)]
     [InlineData("Which model is this chat using?", ModelSelectionQuery.ChatModel, null)]
     [InlineData("what model is   this chat using", ModelSelectionQuery.ChatModel, null)]
     [InlineData("What's my default local model?", ModelSelectionQuery.DefaultModel, ProviderService.Local)]
@@ -36,6 +36,7 @@ public sealed class ModelSelectionCommandTests
     [InlineData("what Claude models are available and use one")]
     [InlineData("use Claude")]
     [InlineData("what Gemini models are available")]
+    [InlineData("More Codex models.")]
     [InlineData("list settings.providers.models for Claude")]
     [InlineData("")]
     public void OtherInputIsLeftForOtherCommands(string input) => ModelSelectionCommand.Parse(input, "Kora").Should().BeNull();

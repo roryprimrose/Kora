@@ -22,6 +22,72 @@ public sealed class ProviderCatalogueRefreshServiceTests : IDisposable
     public void Dispose() => listener.Dispose();
 
     [Fact]
+    public async Task DiscoveryChecksOnlyActiveServicesAndRetainsAnUnavailableLegacyObservation()
+    {
+        await using var f = new Fixture();
+        f.Admission = new(true, new(true, true));
+        f.Service.RevalidateAdmission();
+        await f.Start();
+        f.Source.Refreshes.Should().BeEquivalentTo([ProviderService.Local, ProviderService.Copilot, ProviderService.Claude]);
+        var state = f.Service.Get();
+        state.Services.Should().NotContain(entry => entry.Service == ProviderService.Codex);
+        state.Observation.For(ProviderService.Codex).Status.Should().Be(ProviderCatalogueStatus.Unavailable);
+        await f.Service.Invoking(service => service.RefreshAsync(ProviderService.Codex, static () => true, f.Token))
+            .Should().ThrowAsync<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public async Task PageDemandWithoutObserversStillRefreshesMissingMetadata()
+    {
+        await using var f = new Fixture();
+        f.Source.Status = ProviderCatalogueStatus.Unavailable;
+        await f.Start();
+        f.Source.Status = ProviderCatalogueStatus.Current;
+        f.Service.RequestMissing(ProviderService.Local);
+        await f.WaitFor(state => state.Generation == 2);
+        f.Service.Get().Observation.For(ProviderService.Local).Status.Should().Be(ProviderCatalogueStatus.Current);
+    }
+
+    [Fact]
+    public async Task PageDemandCoalescesMissingMetadataAndDoesNotBypassAdmissionOrRefreshCurrentResults()
+    {
+        await using var f = new Fixture();
+        f.Service.Invoking(service => service.RequestMissing(ProviderService.Codex)).Should().Throw<ArgumentOutOfRangeException>();
+        f.Service.RequestMissing(ProviderService.Local);
+        f.Source.Calls.Should().Be(0);
+        f.Source.Status = ProviderCatalogueStatus.Unavailable;
+        await f.Start();
+        f.Service.RequestMissing(ProviderService.Copilot);
+        f.Service.Get().For(ProviderService.Copilot).Phase.Should().Be(ProviderCatalogueRefreshPhase.WaitingForAdmission);
+        await f.Service.PauseAndJoinAsync();
+        f.Service.RequestMissing(ProviderService.Local);
+        f.Service.Get().For(ProviderService.Local).Phase.Should().Be(ProviderCatalogueRefreshPhase.Unavailable);
+        f.Service.Resume();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Source.Status = ProviderCatalogueStatus.Current;
+        f.Source.BeforeObservation = () => { entered.TrySetResult(); return release.Task; };
+        var checking = f.WaitFor(state => state.For(ProviderService.Local).Phase == ProviderCatalogueRefreshPhase.Refreshing);
+        try
+        {
+            f.Service.RequestMissing(ProviderService.Local);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+            await checking;
+            f.Service.RequestMissing(ProviderService.Local);
+            f.Source.Calls.Should().Be(2);
+        }
+        finally { release.TrySetResult(); }
+        await f.WaitFor(state => state.Generation == 2);
+        await f.Service.PauseAndJoinAsync();
+        f.Service.Resume();
+        var result = f.Service.Get().For(ProviderService.Local);
+        result.CheckedAt.Should().Be(f.Clock.GetUtcNow());
+        f.Service.RequestMissing(ProviderService.Local);
+        f.Service.Get().For(ProviderService.Local).Should().BeSameAs(result);
+        f.Source.Refreshes.Should().Equal(ProviderService.Local, ProviderService.Local);
+    }
+
+    [Fact]
     public async Task Initial_start_is_nonblocking_and_held_admission_resumes_without_a_menu_or_timer()
     {
         await using var f = new Fixture();

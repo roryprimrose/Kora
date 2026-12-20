@@ -10,7 +10,6 @@ public sealed class ProviderProfileCommandTests
     [InlineData(ProviderService.Local)]
     [InlineData(ProviderService.Copilot)]
     [InlineData(ProviderService.Claude)]
-    [InlineData(ProviderService.Codex)]
     public void ExplicitModelBrowsingAndRefreshDoNotRequestAServiceWrite(ProviderService service)
     {
         var list = ProviderProfileCommand.Parse("Kora, list settings.providers.models for " + service, "Kora")!;
@@ -99,7 +98,6 @@ public sealed class ProviderProfileCommandTests
     [InlineData(ProviderService.Local)]
     [InlineData(ProviderService.Copilot)]
     [InlineData(ProviderService.Claude)]
-    [InlineData(ProviderService.Codex)]
     public void ExplicitServiceChoicesAreTypedAndDoNotSelectModels(ProviderService service)
     {
         var command = ProviderProfileCommand.Parse("set settings.providers.default-service to " + service, "Kora")!;
@@ -135,6 +133,9 @@ public sealed class ProviderProfileCommandTests
     [Theory]
     [InlineData("set settings.providers.default-service to 1")]
     [InlineData("set settings.providers.default-service to Other")]
+    [InlineData("set settings.providers.default-service to Codex")]
+    [InlineData("refresh settings.providers.profile for Codex")]
+    [InlineData("list settings.providers.models for Codex")]
     [InlineData("set settings.providers.profile to model effort window")]
     [InlineData("set settings.providers.profile to model effort window FOR account at 1")]
     [InlineData("set settings.providers.profile to model effort window for account AT 1")]

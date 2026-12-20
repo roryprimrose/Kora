@@ -95,10 +95,13 @@ public sealed partial class WindowsSqliteHostInteractionStore
             }
             var authority = new WorkSessionAuthorization(request.SessionId, new(1), true);
             var metadata = new SessionMetadata(request.SessionId, new(1), name) { NameSource = source };
+            var baseline = CaptureProviderBaseline();
             var sequence = AppendAudit(connection, transaction, intent, authority, audit,
-                changes: [SessionChange(authority, 0), MetadataChange(metadata)]);
+                changes: baseline is null ? [SessionChange(authority, 0), MetadataChange(metadata)]
+                    : [SessionChange(authority, 0), MetadataChange(metadata), BaselineChange(authority.SessionId, baseline)]);
             WriteSession(connection, transaction, authority, 0, sequence);
             WriteMetadata(connection, transaction, metadata, sequence);
+            WriteProviderBaseline(connection, transaction, authority.SessionId, baseline, sequence);
             return new SessionWorkspaceEntry(authority, metadata);
         }, cancellationToken, canControl);
     }
@@ -182,14 +185,17 @@ public sealed partial class WindowsSqliteHostInteractionStore
 
     /// <summary>Commits a fresh host-owned session with its fixed name in the same audited transaction; never unnamed.</summary>
     private WorkSessionAuthorization WriteNamedHostSession(SqliteConnection connection, SqliteTransaction transaction,
-        HostTaskRecord intent, SecurityAuditEvent audit, HostId<SessionIdentity> id, string name)
+        HostTaskRecord intent, SecurityAuditEvent audit, HostId<SessionIdentity> id, string name,
+        Kora.Core.Providers.SessionProviderBaseline? baseline = null)
     {
         var session = new WorkSessionAuthorization(id, new(1), true);
         var metadata = new SessionMetadata(id, new(1), new(name));
         var sequence = AppendAudit(connection, transaction, intent, session, audit,
-            changes: [SessionChange(session, 0), MetadataChange(metadata)]);
+            changes: baseline is null ? [SessionChange(session, 0), MetadataChange(metadata)]
+                : [SessionChange(session, 0), MetadataChange(metadata), BaselineChange(session.SessionId, baseline)]);
         WriteSession(connection, transaction, session, state: 0, sequence);
         WriteMetadata(connection, transaction, metadata, sequence);
+        WriteProviderBaseline(connection, transaction, session.SessionId, baseline, sequence);
         return session;
     }
 

@@ -10,19 +10,6 @@ namespace Kora.Application.UnitTests.Configuration;
 [Collection("Host tracing")]
 public sealed class SessionProviderNativePickTests
 {
-    [Fact]
-    public async Task MalformedUnissuedPolicyCannotBeTreatedAsAnInitialModelSelection()
-    {
-        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
-        var original = await f.Inspect();
-        var malformed = new SessionProviderDraft(original.Saved with { Desired = null! },
-            original.App, original.Observation, null, RequestOrigin.LocalUi, static () => true,
-            original.AppRevision, ProviderSelectionAvailability.NoSavedChoice, original.ObservedAt);
-        f.Service.PlanInitialPick(malformed, new(true, true)).Should().BeNull();
-        f.Store.Tasks.Should().BeEmpty();
-        f.Snapshot.Revision.Should().Be(0);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -46,23 +33,6 @@ public sealed class SessionProviderNativePickTests
         }
         f.Store.Tasks.Should().BeEmpty();
         f.Snapshot.Revision.Should().Be(0);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task InitialChoiceDoesNotReplaceABrokenSavedChoiceOrRacePastCatalogueExpiry(bool expire)
-    {
-        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
-        f.Profiles.Catalogue.OnlyService = ProviderService.Local;
-        var saved = f.Profiles.Preferences.Value!.For(ProviderService.Local)!;
-        f.Profiles.Preferences.Value = new(ProviderService.Unset, expire ? [] : [saved with { Account = new("older-account") }]);
-        var draft = await f.Inspect();
-        if (expire) { f.Profiles.Time.AfterRead = () => f.Profiles.Time.Now = f.Profiles.Catalogue.Expiry; }
-        f.Service.PlanInitialPick(draft, new(true, true)).Should().BeNull();
-        f.Snapshot.Revision.Should().Be(0);
-        f.Store.Tasks.Should().BeEmpty();
-        f.Profiles.Preferences.Writes.Should().Be(0);
     }
 
     [Theory]
@@ -135,66 +105,44 @@ public sealed class SessionProviderNativePickTests
     }
 
     [Fact]
-    public async Task MissingInitialModelIsChosenThroughTheSessionWriterWithoutChangingAppDefaults()
+    public async Task CapturedUnsetStaysUnsetUntilAnExplicitNativeReset()
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
-        f.Profiles.Preferences.Value = new(ProviderService.Local, []);
-        f.Profiles.Catalogue.FieldCatalogue = true;
+        var current = f.Profiles.Preferences.Value!;
+        f.Snapshot = f.Snapshot with { Baseline = SessionProviderBaseline.Capture(null) };
         var draft = await f.Inspect();
 
-        var desired = f.Service.PlanInitialPick(draft, new(true, false));
-        await f.Service.ApplyNativeAsync(draft, desired!, () => f.Eligible, f.Token);
-
-        f.Snapshot.Desired.Model.Should().Be(new ProviderChoiceId("compatible-model"));
-        f.Snapshot.Desired.Reasoning.Should().Be(new ProviderChoiceId("exact-effort"));
-        f.Snapshot.Desired.Context.Should().Be(new ProviderChoiceId("exact-window"));
-        f.Snapshot.Revision.Should().Be(1);
-        f.Profiles.Preferences.Writes.Should().Be(0);
-        f.Service.PlanInitialPick(await f.Inspect(), new(true, false)).Should().BeNull();
-    }
-
-    [Theory]
-    [InlineData(ModelProviderMode.LocalOnly, ProviderService.Local)]
-    [InlineData(ModelProviderMode.HostedPreferred, ProviderService.Claude)]
-    public async Task InitialChoicePrefersAnAllowedSavedDefaultBeforeAnUnchosenModel(
-        ModelProviderMode mode, ProviderService expected)
-    {
-        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
-        var saved = f.Profiles.Preferences.Value!.For(ProviderService.Local)! with { Service = ProviderService.Claude };
-        f.Profiles.Preferences.Value = new(ProviderService.Unset, [saved]);
-        f.Modes.Mode = mode;
-
-        var desired = f.Service.PlanInitialPick(await f.Inspect(), new(true, true));
-
-        desired!.Service.Should().Be(expected);
+        draft.Availability.Should().Be(ProviderSelectionAvailability.ServiceUnset);
+        draft.Effective.Should().BeNull();
         f.Snapshot.Revision.Should().Be(0);
+        f.Store.Tasks.Should().BeEmpty();
+
+        var reset = await f.Service.ApplyNativeAsync(draft, SessionProviderOverrides.Inherit, () => f.Eligible, f.Token);
+        reset.Baseline.Should().Be(SessionProviderBaseline.Capture(current));
+        f.Profiles.Preferences.Value = new(ProviderService.Claude, []);
+        (await f.Inspect()).Effective.Should().Be(current.For(ProviderService.Local));
+        reset.Revision.Should().Be(1);
         f.Profiles.Preferences.Writes.Should().Be(0);
     }
 
-    [Theory]
-    [InlineData("explicit")]
-    [InlineData("binding")]
-    [InlineData("held")]
-    [InlineData("saved")]
-    [InlineData("unavailable")]
-    [InlineData("disabled")]
-    [InlineData("on-device-only")]
-    public async Task InitialChoiceDoesNotReplaceExistingPolicyOrSelectAnIneligibleModel(string state)
+    [Fact]
+    public async Task SparseServiceKeepsItsActualCapturedTupleWhileAResetRejectsChangedPreferences()
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
-        var bound = f.Profiles.Preferences.Value!.For(ProviderService.Local)!;
-        if (state is not "saved") { f.Profiles.Preferences.Value = new(ProviderService.Unset, []); }
-        if (state is "explicit") { f.Snapshot = f.Snapshot with { Desired = new(ProviderService.Local) }; }
-        if (state is "binding") { f.Snapshot = f.Snapshot with { Desired = new(model: bound.Model, binding: bound) }; }
-        if (state is "held") { f.Snapshot = f.Snapshot with { Held = true }; }
-        if (state is "unavailable") { f.Profiles.Catalogue.Status = ProviderCatalogueStatus.Unavailable; }
-        if (state is "on-device-only") { f.Modes.Mode = ModelProviderMode.LocalOnly; }
-        var execution = new Kora.Core.Configuration.ModelExecutionSettings(
-            state is not ("disabled" or "on-device-only"), state is not "disabled");
+        var local = f.Profiles.Preferences.Value!.For(ProviderService.Local)!;
+        var frozen = SessionProviderBaseline.Capture(new(ProviderService.Claude, [local]));
+        f.Snapshot = f.Snapshot with { Baseline = frozen, Desired = new(ProviderService.Local, reasoning: local.Reasoning, binding: local) };
+        f.Profiles.Preferences.Value = new(ProviderService.Copilot, []);
 
-        f.Service.PlanInitialPick(await f.Inspect(), execution).Should().BeNull();
+        var draft = await f.Inspect(RequestOrigin.ActivatedVoice);
+        draft.Effective.Should().Be(local);
+        var reset = f.Service.Reset(draft);
+        f.Profiles.Preferences.Value = new(ProviderService.Local, [local]);
+        await f.Service.Invoking(service => service.Confirm(reset, RequestOrigin.ActivatedVoice, () => f.Eligible, f.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+
+        f.Snapshot.Baseline.Should().Be(frozen);
         f.Snapshot.Revision.Should().Be(0);
-        f.Profiles.Preferences.Writes.Should().Be(0);
     }
 
     [Fact]

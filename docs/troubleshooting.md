@@ -25,7 +25,7 @@ different digest is not replaced automatically; inspect it before taking
 further action. On-device answers need Ollama running and the on-device model
 chosen in **Settings > Models** (or the session's model picker) installed; if
 either is missing, local answers are unavailable and Kora never switches to an
-online service instead. Use **Refresh** in the **Default model**
+online service instead. Use **Refresh Ollama models** in the **Ollama**
 menu after installing or removing a model.
 Built-in commands still work without a model.
 If on-device answers take more than about 30 seconds, the chat suggests choosing

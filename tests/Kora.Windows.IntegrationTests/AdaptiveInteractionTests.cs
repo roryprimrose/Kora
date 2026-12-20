@@ -318,6 +318,8 @@ public sealed partial class AdaptiveInteractionTests
         internal SessionsWindowController Sessions { get; private set; } = null!;
         private ResponseWindowController? responses;
         private WorkspaceSurfaceCommandController? commands;
+        private SettingsWindowController? settings;
+        private EvidenceWindowController? history;
         private DetailWindowController? details;
         internal ResponseWindow? Window { get; private set; }
         internal SessionsPresentationOwner? Owner { get; private set; }
@@ -364,6 +366,20 @@ public sealed partial class AdaptiveInteractionTests
 
         internal Task SelectConversation() =>
             Model.SelectAsync(Model.Sessions.Single(row => row.Authority == Conversation.Authority));
+
+        internal void BindHistory(Kora.Application.Diagnostics.DurableEvidenceQuery query)
+        {
+            var window = Window!;
+            settings = new(Native.Main, NullLogger<SettingsWindowController>.Instance);
+            history = new(Native.Main, query, Native.Access, NullLogger<EvidenceViewModel>.Instance, Native.Access);
+            history.Bind();
+            history.BindWorkbench(() => window, view => window.ShowHostedView(
+                ((EvidenceViewModel)view.DataContext!).IsLogs ? WorkbenchActivity.Logs : WorkbenchActivity.Audit, view));
+            Commands.BindManagement(settings, evidenceController: history);
+        }
+
+        internal EvidenceViewModel History => (EvidenceViewModel)Window!.PresentedHostedView
+            .Should().BeOfType<EvidenceView>(Native.Main.ResponseBody).Which.DataContext!;
 
         internal async Task Run(string phrase)
         {
@@ -413,6 +429,8 @@ public sealed partial class AdaptiveInteractionTests
         public void Dispose()
         {
             commands?.Dispose();
+            history?.Dispose();
+            settings?.Dispose();
             Sessions?.Dispose();
             responses?.Dispose();
             details?.Dispose();

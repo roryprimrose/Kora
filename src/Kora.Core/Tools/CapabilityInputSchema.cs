@@ -151,7 +151,7 @@ public static class CapabilityInputSchema
             writer.WriteStartObject("service");
             writer.WriteString("type", "string");
             writer.WriteStartArray("enum");
-            foreach (var service in Enum.GetValues<Providers.ProviderService>())
+            foreach (var service in Providers.ProviderProfileRules.ServiceChoices)
             {
                 if (service != Providers.ProviderService.Unset
                     || string.Equals(descriptor.Id, ProviderSettingsTools.Propose, StringComparison.Ordinal))
@@ -187,7 +187,7 @@ public static class CapabilityInputSchema
             writer.WriteStartObject("service");
             writer.WriteString("type", "string");
             writer.WriteStartArray("enum");
-            foreach (var service in Enum.GetValues<Providers.ProviderService>().Where(item => item != Providers.ProviderService.Unset))
+            foreach (var service in Providers.ProviderProfileRules.ActiveServices)
             { writer.WriteStringValue(service.ToString()); }
             writer.WriteEndArray();
             writer.WriteEndObject();

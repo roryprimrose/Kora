@@ -160,8 +160,12 @@ public sealed partial class AppearanceConfigurationService(
     public AppearanceApplyResult Apply(AppearanceProposal proposal, CancellationToken cancellationToken) =>
         Apply(proposal, null, 0, cancellationToken);
 
+    // An explicit startup value must survive even if it matches today's unsaved default.
+    internal AppearanceApplyResult ApplyExplicit(AppearanceProposal proposal) =>
+        Apply(proposal, null, 0, CancellationToken.None, persistIfMissing: true);
+
     private AppearanceApplyResult Apply(AppearanceProposal proposal, CallCommunicationPolicy? policy,
-        long callRevision, CancellationToken cancellationToken)
+        long callRevision, CancellationToken cancellationToken, bool persistIfMissing = false)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         var timeRenderer = proposal.Option == AppearanceOption.NativePresenceRenderer;
@@ -193,6 +197,7 @@ public sealed partial class AppearanceConfigurationService(
                 return new(AppearanceApplyOutcome.Stale, Get(proposal.Option), "Appearance changed. Inspect the current value and submit a new proposal.");
             }
             if (values[proposal.Option] == proposal.Value
+                && (!persistIfMissing || savedOptions.Contains(proposal.Option))
                 && (!proposal.RestoreDefault || !savedOptions.Contains(proposal.Option)))
             {
                 return new(AppearanceApplyOutcome.Unchanged, Get(proposal.Option));

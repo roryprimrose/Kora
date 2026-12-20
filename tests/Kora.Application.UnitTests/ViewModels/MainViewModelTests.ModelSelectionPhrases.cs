@@ -114,7 +114,7 @@ public sealed partial class MainViewModelTests
             (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody).Should().Be(target switch
             {
                 "foreground" or "last-selected" => ("This session's model",
-                    "This session uses On-device (Ollama) Advertised fake model with thinking level Provider-managed reasoning and conversation size Provider-managed context, the app default."),
+                    "This session uses On-device (Ollama) Advertised fake model with thinking level Provider-managed reasoning and conversation size Provider-managed context, saved for this chat."),
                 "none" or "typed-last-selected" or "stale-foreground" or "stale-last" =>
                     ("Select a session first.", "Open or select a session, then ask again. No app default was substituted."),
                 _ => ("This session's model is unavailable.", "Session model settings aren't available in this host."),

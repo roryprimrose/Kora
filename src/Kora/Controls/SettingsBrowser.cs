@@ -155,6 +155,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     internal TextBox SearchField => search;
     internal TreeView SectionTree => navigation;
     internal bool ShowingOverview { get; private set; }
+    internal string SelectedGroup => SelectedScope.Group;
     internal IReadOnlyCollection<string> SettingIds => settingsById.Keys;
     internal string? ExactSettingId
     {
@@ -340,9 +341,30 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     }
     private void OnEntryChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
+        if (args.Property == SettingsSearch.NeedsAttentionProperty) { UpdateSectionWarnings(); }
         if (args.Property == SettingsSearch.ValueProperty || args.Property == SettingsSearch.ShowInOverviewProperty
             || args.Property == SettingsSearch.ShowInGroupProperty) { ApplyFilter(); }
     }
+
+    private void UpdateSectionWarnings()
+    {
+        // A collapsed or unselected section can still contain a match. Don't navigate or re-run the search.
+        var affected = new HashSet<Scope>();
+        foreach (var entry in entries)
+        {
+            if (!entry.MatchesFilter || !SettingsSearch.GetNeedsAttention(entry.Control)) { continue; }
+            affected.Add(new(entry.Page, entry.Group));
+            affected.Add(new(entry.Page, string.Empty));
+        }
+        foreach (var (node, scope) in scopes)
+        {
+            var warning = scope.Page is null ? affected.Count > 0 : affected.Contains(scope);
+            if (node.Classes.Contains("needs-attention") == warning) { continue; }
+            node.Classes.Set("needs-attention", warning);
+            AutomationProperties.SetName(node, warning ? $"{node.Header}, needs attention" : (string)node.Header!);
+        }
+    }
+
     private void OnLabelChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
         if (args.Property == TextBlock.TextProperty) { ApplyFilter(); }
@@ -366,7 +388,11 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             // Model settings moved in the tree, not in the public command and deep-link contract.
             var providerPath = query.Equals("settings.providers", StringComparison.OrdinalIgnoreCase)
                 || query.Equals("Providers", StringComparison.OrdinalIgnoreCase);
-            var path = providerPath ? "settings.models" : query;
+            var modelPath = query.Equals("settings.models.default-model", StringComparison.OrdinalIgnoreCase)
+                || query.Equals("Default model", StringComparison.OrdinalIgnoreCase)
+                || query.Equals("Default service and model", StringComparison.OrdinalIgnoreCase)
+                || query.Equals("For new chats", StringComparison.OrdinalIgnoreCase);
+            var path = providerPath ? "settings.models" : modelPath ? "settings.models.for-new-chats" : query;
             var namespaceNode = scopes.FirstOrDefault(pair =>
                 path.Length > 0 && (string.Equals(pair.Value.Namespace, path, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Page is not null && pair.Value.Group.Length == 0
@@ -404,6 +430,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                         && (scope.Group.Length == 0 || string.Equals(scope.Group, entry.Group, StringComparison.Ordinal))
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+                entry.MatchesFilter = matches;
                 if (matches)
                 {
                     matchingScopes.Add(new(entry.Page, string.Empty));
@@ -416,6 +443,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             }
             foreach (var (node, category) in scopes)
             { node.IsVisible = category.Page is null || matchingScopes.Contains(category); }
+            UpdateSectionWarnings();
             for (var index = 0; index < Items.Count; index++)
             {
                 var page = Items[index];
@@ -473,5 +501,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         private static string Segment(string title) =>
             string.Join("-", title.ToLowerInvariant().Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries));
     }
-    private sealed record Entry(Control Control, SettingsPage Page, string Group, string Id, TextBlock[] Text);
+    private sealed record Entry(Control Control, SettingsPage Page, string Group, string Id, TextBlock[] Text)
+    {
+        public bool MatchesFilter { get; set; }
+    }
 }

@@ -272,8 +272,14 @@ public sealed partial class WindowsProfileSkillReaderTests : IDisposable
         await action.Should().ThrowAsync<OperationCanceledException>();
         var selection = async () => await reader.SelectAsync(SourceRoot, cancellation.Token);
         await selection.Should().ThrowAsync<OperationCanceledException>();
+        // Prove file and directory pin release separately: Windows can deny a populated tree's
+        // immediate return rename even when the reader has already released every handle.
+        var movedFile = Path.Combine(root, "released.md");
+        File.Move(SkillFile, movedFile);
         Directory.Move(SourceRoot, SourceRoot + "-moved");
         Directory.Move(SourceRoot + "-moved", SourceRoot);
+        File.Move(movedFile, SkillFile);
+        File.ReadAllText(SkillFile).Should().Be(Text);
     }
 
     [WindowsFact]

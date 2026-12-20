@@ -106,8 +106,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.FileAccessTables, MigrateConversationMessageLimit),
             providerProcessingMigration: new(23, 24,
                 HostInteractionSchema.ConversationMessageTables, MigrateProviderProcessing),
-            conversationRetryMigration: new(24, HostInteractionSchema.Version,
-                HostInteractionSchema.ProviderProcessingTables, MigrateConversationRetry));
+            conversationRetryMigration: new(24, 25,
+                HostInteractionSchema.ProviderProcessingTables, MigrateConversationRetry),
+            providerBaselineMigration: new(25, HostInteractionSchema.Version,
+                HostInteractionSchema.ConversationRetryTables, MigrateProviderBaselines));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -246,9 +248,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 throw new InvalidOperationException("The durable work-session identity already exists.");
             }
             var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
+            var baseline = CaptureProviderBaseline();
             var sequence = AppendAudit(connection, transaction, intent, session, audit,
-                changes: [SessionChange(session, 0)]);
+                changes: baseline is null ? [SessionChange(session, 0)] : [SessionChange(session, 0), BaselineChange(session.SessionId, baseline)]);
             WriteSession(connection, transaction, session, state: 0, sequence);
+            WriteProviderBaseline(connection, transaction, session.SessionId, baseline, sequence);
             return session;
         }, cancellationToken);
 
@@ -262,7 +266,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             {
                 throw new InvalidOperationException("The durable work-session identity already exists.");
             }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, name.Value);
+            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, name.Value, CaptureProviderBaseline());
         }, cancellationToken);
     }
 
@@ -1393,7 +1397,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
     private static bool IsValidAuthorityChange(AuthorityChange change) =>
         change is not null && change.Digest is not null && IsHex(change.Digest, 64) && change.Revision > 0
         && change.Kind is ("session" or "observation" or "question" or "grant" or "metadata" or "task" or "wait"
-            or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-provider-profile"
+            or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-provider-profile" or "session-provider-baseline"
             or "conversation-draft" or "conversation-message" or "session-permission" or "session-admission" or "answer-review"
             or "session-source" or "kora-entry" or "file-access-rule" or "conversation-retry" or "attempt-settlement")
         && Guid.TryParseExact(change.Id, "D", out var id) && id != Guid.Empty && Same(change.Id, id.ToString("D"));

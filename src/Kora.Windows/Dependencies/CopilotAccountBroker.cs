@@ -42,6 +42,9 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
     private ICopilotSdkClient? heldClient;
     private Task? heldOperation;
     private string? rejection;
+    private byte[]? uncommittedRotation;
+    private SavedGrant? displayedGrant;
+    private readonly ConditionalWeakTable<CopilotSignInCode, SignInAttempt> signIns = new();
     private long retryAfterTicks;
     private long epoch;
     private bool disposed;
@@ -67,6 +70,11 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
     /// <summary>Whether this build carries a GitHub App registration for device-flow sign-in.</summary>
     public bool HasRegistration => flow is not null;
 
+    public bool RenewalRefused
+    {
+        get { ReadStatus(out var grant); return grant?.RenewalRefused == true; }
+    }
+
     /// <inheritdoc />
     public ProviderCapabilityCatalogue? ReadCurrent()
     {
@@ -83,19 +91,35 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
     {
         lock (stateGate)
         {
-            if (disposed) { return new(ProviderSignInState.Unavailable, "GitHub Copilot sign-in has closed."); }
-            if (flow is null) { return new(ProviderSignInState.Unavailable, "This build has no GitHub sign-in registration."); }
-            if (rejection is { } reason) { return new(ProviderSignInState.SignInAgain, reason); }
-            if (catalogue is not null && signedInLogin is { } login) { return new(ProviderSignInState.SignedIn, "Signed in to GitHub as " + login + "."); }
+            if (!disposed && displayedGrant?.RenewalRefused != true && catalogue is not null && signedInLogin is { } login)
+            { return new(ProviderSignInState.SignedIn, "Signed in to GitHub as " + login + "."); }
         }
+        return ReadStatus(out _);
+    }
+
+    internal ProviderSignInStatus ReadStatus(out SavedGrant? grant)
+    {
+        grant = null;
         try
         {
-            if (credentials.Read(ProviderCredentialSlot.GitHubCopilot) is not { } saved)
-            { return new(ProviderSignInState.SignedOut, "Not signed in."); }
-            var who = "Signed in to GitHub as " + saved.Subject + ".";
-            return time.GetUtcNow().UtcTicks < Interlocked.Read(ref retryAfterTicks)
-                ? new(ProviderSignInState.SignedIn, who + " Kora couldn't reach GitHub Copilot at its last check.")
-                : new(ProviderSignInState.SignedIn, who);
+            lock (stateGate)
+            {
+                if (disposed) { return new(ProviderSignInState.Unavailable, "GitHub Copilot sign-in has closed."); }
+                if (flow is null) { return new(ProviderSignInState.Unavailable, "This build has no GitHub sign-in registration."); }
+                if (rejection is { } reason) { return new(ProviderSignInState.SignInAgain, reason); }
+                var saved = credentials.Read(ProviderCredentialSlot.GitHubCopilot);
+                if (saved is null)
+                {
+                    displayedGrant = null;
+                    return new(ProviderSignInState.SignedOut, "Not signed in.");
+                }
+                if (displayedGrant?.Matches(saved) != true) { displayedGrant = new(saved, renewalRefused: false); }
+                grant = displayedGrant;
+                var who = saved.Subject is null ? "Signed in to GitHub." : "Signed in to GitHub as " + saved.Subject + ".";
+                return time.GetUtcNow().UtcTicks < Interlocked.Read(ref retryAfterTicks)
+                    ? new(ProviderSignInState.SignedIn, who + " Kora couldn't reach GitHub Copilot at its last check.")
+                    : new(ProviderSignInState.SignedIn, who);
+            }
         }
         catch (InvalidDataException)
         { return new(ProviderSignInState.SignInAgain, "The saved GitHub sign-in can't be read. Sign in again, or sign out to remove it."); }
@@ -113,11 +137,8 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
         {
             try
             {
-                if (credentials.Read(ProviderCredentialSlot.GitHubCopilot) is { } saved)
-                {
-                    await AuthenticateStoredAsync(saved, Kind.StoredUse, static () => true, token).ConfigureAwait(false);
-                    if (CurrentCatalogue(await deployments.ResolveAsync(token).ConfigureAwait(false)) is { } refreshed) { return refreshed; }
-                }
+                await AuthenticateAsync(Kind.StoredUse, static () => true, token).ConfigureAwait(false);
+                if (CurrentCatalogue(await deployments.ResolveAsync(token).ConfigureAwait(false)) is { } refreshed) { return refreshed; }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -171,22 +192,58 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
     /// unavailable. GitHub authorizations can only be revoked by the user in GitHub settings, because revoking a token
     /// server-side needs the app's client secret.
     /// </summary>
-    public void SignOut()
+    public void SignOut() => SignOutCore(null);
+
+    internal Action PrepareSignOut(SavedGrant expected, Func<bool> eligible)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(eligible);
+        long reviewedEpoch;
+        lock (stateGate) { reviewedEpoch = epoch; }
+        var consumed = false;
+        return () =>
+        {
+            if (Interlocked.Exchange(ref consumed, true))
+            { throw new InvalidOperationException("The GitHub sign-in confirmation has already been used."); }
+            SignOutCore(() => eligible() && !disposed && epoch == reviewedEpoch && ReferenceEquals(expected, displayedGrant)
+                && credentials.Read(ProviderCredentialSlot.GitHubCopilot) is { } current && expected.Matches(current));
+        };
+    }
+
+    private void SignOutCore(Func<bool>? stillCurrent)
     {
         var issuer = HostActivity.RequireCurrent();
         if (issuer.Request.Origin != RequestOrigin.LocalUi || issuer.Request.InvocationId is not null)
         { throw new InvalidOperationException("GitHub Copilot sign-out requires original native input."); }
         var requested = Audit("model.copilot.sign-out", SecurityAuditInitiator.LocalUser, issuer);
         audit.Write(requested);
-        Revoke();
-        try { credentials.Delete(ProviderCredentialSlot.GitHubCopilot); }
+        var failure = SecurityAuditOutcome.Failed;
+        try
+        {
+            lock (stateGate)
+            {
+                if (stillCurrent is not null && (issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown
+                    || !stillCurrent()))
+                {
+                    failure = SecurityAuditOutcome.Denied;
+                    throw new InvalidOperationException("The reviewed GitHub sign-in or private presentation changed.");
+                }
+                epoch++;
+                RevokeCore();
+                if (!credentials.Delete(ProviderCredentialSlot.GitHubCopilot) && stillCurrent is not null)
+                { throw new IOException("GitHub sign-in removal could not be confirmed."); }
+                displayedGrant = null;
+                rejection = null;
+                signedInLogin = null;
+                Interlocked.Exchange(ref retryAfterTicks, 0);
+            }
+        }
         catch
         {
-            audit.Write(requested.WithOutcome(SecurityAuditOutcome.Failed));
+            audit.Write(requested.WithOutcome(failure));
             Changed();
             throw;
         }
-        lock (stateGate) { rejection = null; signedInLogin = null; Interlocked.Exchange(ref retryAfterTicks, 0); }
         audit.Write(requested.WithOutcome(SecurityAuditOutcome.Succeeded));
         Changed();
     }
@@ -265,16 +322,16 @@ public sealed partial class CopilotAccountBroker : ICopilotExecutionAccountSourc
         { throw new InvalidOperationException("Catalogue metadata refresh requires the current private owning host."); }
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
-        if (flow is not null && credentials.Read(ProviderCredentialSlot.GitHubCopilot) is { } saved)
-        { await AuthenticateStoredAsync(saved, Kind.CatalogueRefresh, admitted, linked.Token).ConfigureAwait(false); }
+        if (flow is not null)
+        { await AuthenticateAsync(Kind.CatalogueRefresh, admitted, linked.Token).ConfigureAwait(false); }
     }
 
     /// <summary>Explicit catalogue refresh with the saved sign-in; nothing happens when nobody is signed in.</summary>
     public async Task RefreshAsync(Func<bool> eligible, CancellationToken token)
     {
-        if (flow is not null && credentials.Read(ProviderCredentialSlot.GitHubCopilot) is { } saved)
+        if (flow is not null)
         {
-            await AuthenticateStoredAsync(saved, Kind.Refresh, eligible, token).ConfigureAwait(false);
+            await AuthenticateAsync(Kind.Refresh, eligible, token).ConfigureAwait(false);
             return;
         }
         token.ThrowIfCancellationRequested();

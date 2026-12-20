@@ -164,8 +164,18 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     // Readiness has no saved settings, so it re-checks whenever it is shown; its cog can also refresh it.
     private void RecheckReadinessWhenShown()
     {
-        if (nativePresented && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
-        { model.RefreshCommand.Execute(null); }
+        if (!nativePresented || !ReferenceEquals(settingsTabs.SelectedItem, readinessTab)) { return; }
+        if (settingsTabs.ExactSettingId is "settings.readiness")
+        {
+            // A probe marks the app busy. Let the feedback link finish its synchronous admission checks first.
+            var current = CapturePresentation();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (current() && ReferenceEquals(settingsTabs.SelectedItem, readinessTab) && model.RefreshCommand.CanExecute(null))
+                { model.RefreshCommand.Execute(null); }
+            });
+        }
+        else if (model.RefreshCommand.CanExecute(null)) { model.RefreshCommand.Execute(null); }
     }
     // Response-mode, caption and speaker choices need a user request to load, so they load when Settings is shown.
     private void PrepareResponseChoicesWhenShown()
@@ -194,8 +204,10 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
             || !string.IsNullOrWhiteSpace(settingsTabs.Filter));
         var newlyShown = shown && !providerPagePresented;
         providerPagePresented = shown;
-        if (newlyShown) { PrepareProviderChoices(); }
+        var entered = ObserveModelPage(shown);
+        if (newlyShown || entered && model.ProviderDisplay is null) { PrepareProviderChoices(); }
         else if (shown) { PrepareProviderModeChoices(); }
+        CheckEnteredService();
     }
 
     private void PrepareProviderChoices()
@@ -207,8 +219,11 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
     private void OnProviderAccountChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(MainViewModel.ProviderModelGroups) or nameof(MainViewModel.IsCopilotSignedIn)
-            or nameof(MainViewModel.IsClaudeSignedIn) or nameof(MainViewModel.ProviderProfileConfigurationStatus))
+            or nameof(MainViewModel.IsClaudeSignedIn) or nameof(MainViewModel.ProviderProfileConfigurationStatus)
+            or nameof(MainViewModel.IsCopilotSignInActive) or nameof(MainViewModel.HasCopilotAccessIssue))
         { UpdateModelPages(); }
+        if (args.PropertyName is nameof(MainViewModel.CanChangeProviderProfile))
+        { CheckEnteredService(); }
         if (providerPagePresented && args.PropertyName is nameof(MainViewModel.NeedsProviderModePreparation)
             or nameof(MainViewModel.CanChangeProviderMode))
         { PrepareProviderModeChoices(); }

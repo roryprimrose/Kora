@@ -81,6 +81,19 @@ internal static partial class ModelSelectionText
     public static string Unavailable(string subject, ProviderService service, ProviderSelectionAvailability availability) =>
         subject + " isn't available because " + Reason(service, availability) + ". " + Recovery(service, availability);
 
+    public static string ChatRecovery(ProviderService service, ProviderSelectionAvailability availability)
+    {
+        const string Choose = "Choose an available model in this chat's model picker.";
+        return availability switch
+        {
+            ProviderSelectionAvailability.SignInRequired or ProviderSelectionAvailability.CatalogueExpired
+                or ProviderSelectionAvailability.LocalNotInstalled => Recovery(service, availability) + " " + Choose,
+            ProviderSelectionAvailability.ServiceUnavailable when service == ProviderService.Local => OnDeviceModelRecovery + " " + Choose,
+            ProviderSelectionAvailability.OnDeviceOnly => OnDeviceOnlyRecovery,
+            _ => Choose,
+        };
+    }
+
     /// <summary>
     /// An online service's picker status in a chat restricted to on-device models. The service's own problem, such as a
     /// missing sign-in, comes first because it also needs fixing; the chat's restriction and how to lift it follow.
@@ -136,7 +149,7 @@ internal static partial class ModelSelectionText
 
     public static string Services(ProviderSelectionSnapshot snapshot, bool onDeviceOnlyChat = false)
     {
-        var parts = Enum.GetValues<ProviderService>().Where(service => service != ProviderService.Unset).Select(service =>
+        var parts = ProviderProfileRules.ActiveServices.Select(service =>
         {
             var state = ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt);
             return SettingsText.Service(service) + ": " + (state == ProviderSelectionAvailability.NoSavedChoice
@@ -202,13 +215,13 @@ internal static partial class ModelSelectionText
         if (draft.Availability is ProviderSelectionAvailability.ServiceUnset or ProviderSelectionAvailability.NoSavedChoice)
         { return "No model is selected for this session. Choose one from the model picker. Choosing a model doesn't send a message."; }
         if (draft.Availability != ProviderSelectionAvailability.Available)
-        { return Unavailable("This session's model", service, draft.Availability); }
+        { return "This session's model isn't available because " + Reason(service, draft.Availability) + ". " + ChatRecovery(service, draft.Availability); }
         // Inspection derives Effective from the same Available verdict.
         var tuple = draft.Effective!;
         var model = draft.Observation.For(service).Models.Single(item => item.Id == tuple.Model);
         var explicitChoice = draft.Saved.Desired.Service is not null || draft.Saved.Desired.Binding is not null;
         return "This session uses " + SettingsText.Service(service) + " " + Describe(model, tuple)
-            + (explicitChoice ? ", set for this session." : ", the app default.")
+            + (explicitChoice ? ", set for this session." : ", saved for this chat.")
             + (ChangedSinceChosen(draft) ? " " + ChangedNotice("This model") : string.Empty);
     }
 

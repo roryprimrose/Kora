@@ -40,13 +40,15 @@ public sealed partial class ModelTurnHostTests
     [InlineData(SessionProviderField.Model, "exact-model")]
     [InlineData(SessionProviderField.Reasoning, "exact-effort")]
     [InlineData(SessionProviderField.Context, "exact-window")]
-    public async Task ConfirmedSessionFieldPolicyFeedsFutureAdmissionsWhileNullsRemainDynamicAndAdmittedTurnImmutable(SessionProviderField field, string id)
+    public async Task ConfirmedSessionFieldPolicyKeepsOtherCapturedFieldsAndTheAdmittedTurn(SessionProviderField field, string id)
     {
         using var f = new Fixture();
         await using var writer = new Kora.Application.UnitTests.Configuration.SessionProviderProfileConfigurationTests.Fixture(current: true);
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         f.ProfileCatalogue.FieldCatalogue = true;
         f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        f.SessionBaseline = SessionProviderBaseline.Capture(f.ProfilePreferences.Value);
+        writer.Snapshot = writer.Snapshot with { Baseline = f.SessionBaseline };
         writer.Profiles.Catalogue.FieldCatalogue = true;
         var host = f.ConfiguredProfiles();
         using var root = f.Root();
@@ -66,9 +68,9 @@ public sealed partial class ModelTurnHostTests
         var next = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
         var expected = field switch
         {
-            SessionProviderField.Model => app with { Model = new(id) },
-            SessionProviderField.Reasoning => app with { Reasoning = new(id) },
-            _ => app with { Context = new(id) },
+            SessionProviderField.Model => Profile() with { Model = new(id) },
+            SessionProviderField.Reasoning => Profile() with { Reasoning = new(id) },
+            _ => Profile() with { Context = new(id) },
         };
         next.Turn!.Profile.Should().Be(expected);
         next.Turn.SessionPolicyRevision.Should().Be(saved.Revision);
@@ -81,13 +83,14 @@ public sealed partial class ModelTurnHostTests
     [InlineData(ProviderProfileField.Model)]
     [InlineData(ProviderProfileField.Reasoning)]
     [InlineData(ProviderProfileField.Context)]
-    public async Task RealAppFieldWriterChangesOnlyLaterInheritedTurnsAndPreservesExplicitSessionFields(ProviderProfileField field)
+    public async Task RealAppFieldWriterDoesNotChangeLaterTurnsInAnExistingChat(ProviderProfileField field)
     {
         using var f = new Fixture();
         using var root = f.Root();
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         f.ProfileCatalogue.FieldCatalogue = true;
         f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        f.SessionBaseline = SessionProviderBaseline.Capture(f.ProfilePreferences.Value);
         var host = f.ConfiguredProfiles();
         var captured = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
         captured.Turn!.Profile.Should().Be(Profile());
@@ -112,12 +115,7 @@ public sealed partial class ModelTurnHostTests
         (await host.RunAsync(captured.Turn, Token)).Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         f.Adapter.Profile.Should().Be(Profile());
         var next = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
-        if (field == ProviderProfileField.Model)
-        {
-            // The test host has no independently qualified registration for the newly advertised model.
-            next.Turn.Should().BeNull();
-        }
-        else { next.Turn!.Profile.Should().Be(updated); }
+        next.Turn!.Profile.Should().Be(Profile());
         var sessionField = field switch
         {
             ProviderProfileField.Model => SessionProviderField.Model,
@@ -218,12 +216,13 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Fact]
-    public async Task NextTurnResolvesLatestAppTupleButDoesNotMutateOrCancelAnAdmittedTurn()
+    public async Task AppProviderChangeDoesNotRerouteLaterOrAdmittedTurnsInAnExistingChat()
     {
         using var f = new Fixture();
         using var root = f.Root();
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
         f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        f.SessionBaseline = SessionProviderBaseline.Capture(f.ProfilePreferences.Value);
         var host = f.ConfiguredProfiles();
         var admitted = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
         admitted.Turn!.Profile.Should().Be(Profile());
@@ -232,7 +231,7 @@ public sealed partial class ModelTurnHostTests
         f.Adapter.Profile.Should().Be(Profile());
         f.Adapter.Provenance!.Selection.Provider.Should().Be(ModelProviderIdentity.Ollama);
         var subsequent = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
-        subsequent.Result.Reason.Should().Be(ModelTurnReason.InvalidPolicy);
+        subsequent.Turn!.Profile.Should().Be(Profile());
         f.Adapter.Calls.Should().Be(1);
         f.ProviderPreferences.Mode.Should().BeNull();
     }
@@ -274,10 +273,25 @@ public sealed partial class ModelTurnHostTests
         f.Adapter.Calls.Should().Be(1);
     }
 
+    [Fact]
+    public async Task LegacyCodexTupleCannotAdmitATurnOrChooseAnotherProvider()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Codex, [Profile(ProviderService.Codex), Profile()]);
+        f.ProviderPreferences.Mode = ModelProviderMode.HostedPreferred;
+        var result = await f.ConfiguredProfiles().AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
+        result.Result.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        result.Result.Reason.Should().Be(ModelTurnReason.UnregisteredModel);
+        result.Turn.Should().BeNull();
+        f.Adapter.Calls.Should().Be(0);
+        f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Codex);
+    }
+
     [Theory]
     [InlineData(ProviderService.Copilot)]
     [InlineData(ProviderService.Claude)]
-    [InlineData(ProviderService.Codex)]
     public async Task ExplicitHostedTupleStillRequiresModeQualificationAndEgressAuthority(ProviderService service)
     {
         using var f = new Fixture();
@@ -288,12 +302,8 @@ public sealed partial class ModelTurnHostTests
         var host = f.ConfiguredProfiles();
         var result = await host.AdmitAsync(ModelTurnChoice.Default, f.Context(), null, Token);
         result.Result.Outcome.Should().Be(ModelTurnOutcome.DeniedEgress);
-        result.Result.Provenance!.Selection.Provider.Should().Be(service switch
-        {
-            ProviderService.Copilot => ModelProviderIdentity.Copilot,
-            ProviderService.Claude => ModelProviderIdentity.Claude,
-            _ => ModelProviderIdentity.Codex,
-        });
+        result.Result.Provenance!.Selection.Provider.Should().Be(service == ProviderService.Copilot
+            ? ModelProviderIdentity.Copilot : ModelProviderIdentity.Claude);
         result.Turn.Should().BeNull();
         f.Adapter.Calls.Should().Be(0);
         f.ProviderPreferences.Mode = ModelProviderMode.LocalFirst;

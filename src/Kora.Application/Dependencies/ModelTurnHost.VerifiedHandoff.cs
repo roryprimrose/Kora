@@ -23,7 +23,7 @@ public sealed partial class ModelTurnHost
         var session = await sessionProfiles.ReadProviderProfile(policy.Session, token).ConfigureAwait(false);
         if (session.Held || !session.Session.IsActive || session.Session.SessionId != policy.Session || !Live())
         { return null; }
-        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session.Desired, token,
+        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token,
             ProviderService.Copilot).ConfigureAwait(false);
         if (resolved.Selection is not { } selection || !resolved.Current())
         { return null; }

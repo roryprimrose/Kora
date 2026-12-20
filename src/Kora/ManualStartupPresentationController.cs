@@ -33,5 +33,9 @@ internal sealed class ManualStartupPresentationController(StartupPresentationCon
         if (!Eligible()) { throw new InvalidOperationException("Manual startup presentation admission changed before native publication."); }
         if (saved is StartupPresentation.Workspace or StartupPresentation.Compact)
         { showWorkspace(saved == StartupPresentation.Workspace, Eligible); }
+#if DEBUG
+        else if (main.IsResponseAlwaysVisible && main.State != Core.AssistantState.Hidden)
+        { main.ShowPresentation(); }
+#endif
     }
 }

@@ -42,7 +42,7 @@ public sealed class EvidenceViewModelTests
         search.FromUtc.Should().Be(new DateTimeOffset(2026, 12, 14, 14, 0, 0, TimeSpan.Zero));
         search.UntilUtc.Should().Be(clock.Now);
         search.Severity.Should().Be(EvidenceSeverity.Information);
-        viewer.ActivityStatus.Should().Contain("scan limit").And.Contain("Next page").And.NotContain("End of");
+        viewer.ActivityStatus.Should().Contain("scan limit").And.Contain("Load older records").And.NotContain("End of");
         clock.Now = clock.Now.AddMinutes(2);
         await viewer.NextAsync();
         reader.Queries[1].Should().Be(search);
@@ -53,7 +53,11 @@ public sealed class EvidenceViewModelTests
         viewer.CanNext.Should().BeFalse();
         reader.Queries.Should().HaveCount(2);
         await viewer.SearchAsync();
-        reader.Queries[2].Should().Be(new EvidenceQuery { Source = EvidenceSource.Log });
+        reader.Queries[2].Should().Be(new EvidenceQuery
+        {
+            Source = EvidenceSource.Log, Order = EvidenceOrder.NewestFirst, Severity = EvidenceSeverity.Information,
+            FromUtc = clock.Now.AddHours(-1), UntilUtc = clock.Now,
+        });
         viewer.Close();
     }
 
@@ -283,12 +287,14 @@ public sealed class EvidenceViewModelTests
             .And.NotContain("Technical tools").And.NotContain("Export this page")
             .And.NotContain("WebView").And.NotContain("SelectableTextBlock").And.NotContain("MaxLength");
         document.Descendants().Where(element => element.Name.LocalName is "TextBox")
-            .Select(element => element.Attribute("Text")!.Value).Should().BeEquivalentTo(["{Binding SafeText}", "{Binding FindQuery}"]);
+            .Select(element => element.Attribute("Text")!.Value).Should().BeEquivalentTo(
+                ["{Binding ScopeSearch}", "{Binding SafeText}", "{Binding FindQuery}"]);
         source.Should().NotContain("Advanced filters (optional)").And.NotContain("Search by exact fields")
             .And.NotContain("{Binding Sources}").And.Contain("{Binding Severity}").And.Contain("{Binding AuditOutcome}");
         foreach (var field in document.Descendants().Where(element => string.Equals(element.Name.LocalName, "TextBox", StringComparison.Ordinal)))
         {
             field.Attribute("ContextMenu")!.Value.Should().Be("{x:Null}");
+            field.Attribute("ContextFlyout")!.Value.Should().Be("{x:Null}");
             field.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
         Read("EvidenceView.axaml.cs").Should().Contain("RoutingStrategies.Tunnel")

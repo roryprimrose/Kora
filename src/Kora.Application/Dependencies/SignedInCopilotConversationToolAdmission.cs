@@ -42,15 +42,16 @@ public sealed class SignedInCopilotConversationToolAdmission(
         if (saved.Held || saved.Session != session) { return null; }
         var catalogue = catalogues.ReadCurrent();
         if (catalogue is null || catalogue.Service != ProviderService.Copilot) { return null; }
-        var app = preferences.Load();
-        var desired = saved.Desired.ResolveDesired(app ?? new(ProviderService.Unset, []));
+        var app = saved.Baseline is null ? preferences.Load() : null;
+        var desired = saved.Desired.ResolveDesired(saved.Baseline?.Read() ?? app ?? new(ProviderService.Unset, []));
         var tuple = ProviderProfileRules.Capture(desired, catalogue, time.GetUtcNow());
         if (tuple is null) { return null; }
         var current = await sessions.ReadProviderProfile(session.SessionId, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         return !current.Held && current.Session == session && current.Revision == saved.Revision
+            && current.Baseline == saved.Baseline
             && string.Equals(current.Desired.Serialize(), saved.Desired.Serialize(), StringComparison.Ordinal)
-            && string.Equals(preferences.Load()?.Serialize(), app?.Serialize(), StringComparison.Ordinal)
+            && (saved.Baseline is not null || string.Equals(preferences.Load()?.Serialize(), app?.Serialize(), StringComparison.Ordinal))
             && ReferenceEquals(catalogues.ReadCurrent(), catalogue) && catalogue.IsCurrent(time.GetUtcNow())
                 ? tuple : null;
     }

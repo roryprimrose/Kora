@@ -1,6 +1,7 @@
 using System.Globalization;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
+using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -33,25 +34,18 @@ public sealed class SettingOverrideArgumentsTests
     [InlineData("chat-window", EscapeHidesKoraMode.ChatWindow)]
     [InlineData("workbench", EscapeHidesKoraMode.Workbench)]
     [InlineData("both", EscapeHidesKoraMode.Both)]
-    public void EscapeOverrideIsVolatileAndCannotBeSavedOrReset(string value, EscapeHidesKoraMode mode)
+    public async Task EscapeChoicePersistsWithoutReplacingOtherWindowFields(string value, EscapeHidesKoraMode mode)
     {
         var store = new Store();
         var saved = Preferences(store);
-        var original = ResponseWindowSettings.Default with { EscapeHides = EscapeHidesKoraMode.Workbench };
+        var original = new ResponseWindowSettings(true, ResponseWindowTopmostMode.ExpandedOnly, new(30, 40));
         saved.SaveResponseWindowSettings(original);
-        store.Writes = 0;
-        var effective = SettingOverrideArguments.Parse(["--settings.appearance.response-window.escape-hides=" + value]).Apply(saved);
-        effective.LoadResponseWindowSettings()!.EscapeHides.Should().Be(mode);
-        store.Writes.Should().Be(0);
-        effective.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { Position = new(30, 40) });
-        saved.LoadResponseWindowSettings().Should().Be(original with { Position = new(30, 40) });
-        effective.Invoking(x => x.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with
-        { EscapeHides = mode == EscapeHidesKoraMode.Never ? EscapeHidesKoraMode.Both : EscapeHidesKoraMode.Never }))
-            .Should().Throw<InvalidOperationException>();
+        await SaveAsync(store, "--settings.appearance.response-window.escape-hides=" + value);
+        Preferences(store).LoadResponseWindowSettings().Should().Be(original with { EscapeHides = mode });
     }
 
     [Fact]
-    public void OverridesAreEffectiveBeforeStartupWithoutWritesAndUnrelatedResponseEditsPreserveSavedFields()
+    public async Task NormalAndManualLaunchesSaveOnlySuppliedSettingsAndDoNotPinThem()
     {
         var store = new Store();
         var saved = Preferences(store);
@@ -59,42 +53,37 @@ public sealed class SettingOverrideArgumentsTests
         saved.SaveResponseWindowSettings(original);
         saved.SaveThemeMode(ApplicationThemeMode.Light);
         store.Writes = 0;
-        var args = SettingOverrideArguments.Parse([
+        await SaveAsync(store,
             "--settings.appearance.response-window.always-show=true",
             "--manual-startup",
             "--settings.appearance.theme-and-reading.theme=dark",
-            "--settings.appearance.response-window.response-timeout=60"]);
-        ManualStartupPresentationController.AppliesToLaunch(args.RemainingArguments).Should().BeTrue();
-        var effective = args.Apply(saved);
-        effective.LoadResponseWindowSettings().Should().Be(original with { AlwaysShow = true });
-        effective.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark);
-        effective.LoadResponseTimeoutSeconds().Should().Be(60);
-        store.Writes.Should().Be(0);
+            "--settings.appearance.response-window.response-timeout=60");
+        store.Writes.Should().Be(3);
+        Preferences(store).LoadResponseWindowSettings().Should().Be(original with { AlwaysShow = true });
+        Preferences(store).LoadThemeMode().Should().Be(ApplicationThemeMode.Dark);
+        Preferences(store).LoadResponseTimeoutSeconds().Should().Be(60);
 
-        effective.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with
-        { TopmostMode = ResponseWindowTopmostMode.ExpandedOnly, Position = new(30, 40) });
-        Preferences(store).LoadResponseWindowSettings().Should().Be(original with
-        { TopmostMode = ResponseWindowTopmostMode.ExpandedOnly, Position = new(30, 40) });
+        await SaveAsync(store, "--settings.appearance.response-window.always-show=false");
+        saved.LoadResponseWindowSettings().Should().Be(original);
+        saved.SaveThemeMode(ApplicationThemeMode.Light);
         Preferences(store).LoadThemeMode().Should().Be(ApplicationThemeMode.Light);
-        Preferences(store).LoadResponseTimeoutSeconds().Should().BeNull();
-        effective.LoadResponseWindowSettings()!.AlwaysShow.Should().BeTrue();
+        saved.ResetRegisteredOption(AppearanceOption.Theme);
+        Preferences(store).LoadThemeMode().Should().BeNull();
+        Preferences(store).LoadResponseTimeoutSeconds().Should().Be(60);
     }
 
     [Fact]
-    public void MissingSavedResponsePreferencesAndBothOverridesNeverLeakThroughPositionSaves()
+    public async Task MultipleWindowFieldsCommitAsOneAuditedWrite()
     {
         var store = new Store();
-        var effective = SettingOverrideArguments.Parse([
+        await SaveAsync(store,
             "--settings.appearance.response-window.always-show=true",
-            "--settings.appearance.response-window.topmost=always"]).Apply(Preferences(store));
-        effective.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { Position = new(50, 60) });
-        Preferences(store).LoadResponseWindowSettings().Should().Be(ResponseWindowSettings.Default with { Position = new(50, 60) });
-        var writes = store.Writes;
-        effective.Invoking(x => x.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { AlwaysShow = false }))
-            .Should().Throw<InvalidOperationException>();
-        effective.Invoking(x => x.SaveResponseWindowSettings(effective.LoadResponseWindowSettings()! with { TopmostMode = ResponseWindowTopmostMode.Never }))
-            .Should().Throw<InvalidOperationException>();
-        store.Writes.Should().Be(writes);
+            "--settings.appearance.response-window.topmost=always",
+            "--settings.appearance.response-window.escape-hides=both");
+        Preferences(store).LoadResponseWindowSettings().Should().Be(new ResponseWindowSettings(true,
+            ResponseWindowTopmostMode.Always, null) { EscapeHides = EscapeHidesKoraMode.Both });
+        store.Writes.Should().Be(1);
+        store.Outcomes.Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
     }
 
     [Theory]
@@ -112,10 +101,11 @@ public sealed class SettingOverrideArgumentsTests
     [InlineData("settings.appearance.presence.speech-scale-amount=100", AppearanceOption.SpeechScaleAmount)]
     [InlineData("settings.appearance.presence.native-presence-renderer=false", AppearanceOption.NativePresenceRenderer)]
     [InlineData("settings.appearance.response-window.conversation-on-right=true", AppearanceOption.ConversationOnRight)]
-    public void AppearanceOverridesUseExistingValidationAndRefuseResetWithoutPersistence(string assignment, AppearanceOption option)
+    public async Task AppearanceSettingsRoundTripThroughFreshPreferences(string assignment, AppearanceOption option)
     {
         var store = new Store();
-        var effective = SettingOverrideArguments.Parse(["--" + assignment]).Apply(Preferences(store));
+        await SaveAsync(store, "--" + assignment);
+        var effective = Preferences(store);
         var value = option switch
         {
             AppearanceOption.Theme => effective.LoadThemeMode()!.Value.ToString().ToLowerInvariant(),
@@ -135,21 +125,19 @@ public sealed class SettingOverrideArgumentsTests
             _ => throw new ArgumentOutOfRangeException(nameof(option)),
         };
         value.Should().Be(assignment[(assignment.IndexOf('=') + 1)..]);
-        effective.Invoking(x => x.ResetRegisteredOption(option)).Should().Throw<InvalidOperationException>();
-        store.Writes.Should().Be(0);
+        store.Outcomes.Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
     }
 
     [Theory]
-    [InlineData("appearance-theme.txt", "settings.appearance.theme-and-reading.theme=dark")]
-    [InlineData("response-window.txt", "settings.appearance.response-window.always-show=true")]
-    public void OverridesDoNotConcealMalformedSavedState(string file, string assignment)
+    [InlineData("appearance-theme.txt")]
+    [InlineData("response-window.txt")]
+    public async Task MalformedSavedStateStopsTheWholeBatchBeforeWriting(string file)
     {
         var store = new Store();
         store.Values[file] = "invalid";
-        var effective = SettingOverrideArguments.Parse(["--" + assignment]).Apply(Preferences(store));
-        Action read = string.Equals(file, "response-window.txt", StringComparison.Ordinal)
-            ? () => effective.LoadResponseWindowSettings() : () => effective.LoadThemeMode();
-        read.Should().Throw<InvalidDataException>();
+        var save = () => SaveAsync(store, "--settings.appearance.theme-and-reading.theme=dark",
+            "--settings.appearance.response-window.always-show=true");
+        await save.Should().ThrowAsync<InvalidDataException>();
         store.Writes.Should().Be(0);
     }
 
@@ -179,46 +167,90 @@ public sealed class SettingOverrideArgumentsTests
         FluentActions.Invoking(() => SettingOverrideArguments.Parse([command])).Should().Throw<ArgumentException>();
 
     [Fact]
-    public void OverriddenAppearanceWritesAndReaderCommitStartAreRefusedButUnrelatedWritesRemainAvailable()
+    public async Task ReaderScaleCanBeEditedAfterStartupWithTheNormalCommitProtocol()
     {
         var store = new Store();
-        var effective = SettingOverrideArguments.Parse([
-            "--settings.appearance.theme-and-reading.theme=dark",
-            "--settings.appearance.theme-and-reading.reader-text-scale=125"]).Apply(Preferences(store));
-        effective.Invoking(x => x.SaveThemeMode(ApplicationThemeMode.Light)).Should().Throw<InvalidOperationException>();
-        effective.Invoking(x => x.BeginReaderTextScaleWrite()).Should().Throw<InvalidOperationException>();
-        effective.Invoking(x => x.SaveReaderTextScalePercent(150)).Should().Throw<InvalidOperationException>();
-        store.Writes.Should().Be(0);
-        effective.SavePresenceDisplayEnabled(false);
-        Preferences(store).LoadPresenceDisplayEnabled().Should().BeFalse();
-        Preferences(store).LoadThemeMode().Should().BeNull();
-        Preferences(store).LoadReaderTextScalePercent().Should().BeNull();
+        await SaveAsync(store, "--settings.appearance.theme-and-reading.reader-text-scale=125");
+        var saved = Preferences(store);
+        saved.LoadReaderTextScalePercent().Should().Be(125);
+        saved.BeginReaderTextScaleWrite();
+        saved.SaveReaderTextScalePercent(150);
+        saved.ReadBackReaderTextScalePercent().Should().Be(150);
+        saved.ConfirmReaderTextScaleWrite();
+        Preferences(store).LoadReaderTextScalePercent().Should().Be(150);
     }
 
-    [Fact]
-    public void MultipleSettingsAndUnrelatedOptionsAreRoutedIndependently()
+    [Theory]
+    [InlineData("--exit")]
+    [InlineData("--recover-evidence-cutover")]
+    [InlineData("--future-option=value")]
+    [InlineData("--settings.appearance.response-window.always-show=invalid")]
+    [InlineData("--settings.appearance.theme-and-reading.theme=light")]
+    public async Task InvalidOrSpecialLaunchDoesNotWriteEarlierValues(string argument)
     {
-        var args = SettingOverrideArguments.Parse([
-            "--future-option=value", "--settings.appearance.theme-and-reading.theme=dark", "--future-mode", "value",
-            "--settings.appearance.response-window.always-show=true", "--provider.config=file"]);
-        args.RemainingArguments.Should().Equal("--future-option=value", "--future-mode", "value", "--provider.config=file");
         var store = new Store();
-        var effective = args.Apply(Preferences(store));
-        effective.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark);
-        effective.LoadResponseWindowSettings()!.AlwaysShow.Should().BeTrue();
+        var save = () => SaveAsync(store, "--settings.appearance.theme-and-reading.theme=dark", argument);
+        await save.Should().ThrowAsync<ArgumentException>();
         store.Writes.Should().Be(0);
+        store.Outcomes.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingOrLostOwnershipPreventsWrites(bool loseAfterRequest)
+    {
+        var store = new Store { Eligible = loseAfterRequest, RevokeOnRequest = loseAfterRequest };
+        var save = () => SaveAsync(store, "--settings.appearance.response-window.always-show=true");
+        await save.Should().ThrowAsync<InvalidOperationException>();
+        store.Writes.Should().Be(0);
+        store.Outcomes.Should().NotContain(SecurityAuditOutcome.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("--settings.appearance.theme-and-reading.theme=dark")]
+    [InlineData("--settings.appearance.response-window.always-show=true")]
+    public async Task PersistenceFailureStopsStartupWithoutReportingSuccess(string argument)
+    {
+        var store = new Store { FailWrite = true };
+        var save = () => SaveAsync(store, argument);
+        await save.Should().ThrowAsync<Exception>();
+        store.Outcomes.Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed);
+        store.Values.Should().BeEmpty();
+    }
+
+    private static Task SaveAsync(Store store, params string[] arguments)
+    {
+        var args = SettingOverrideArguments.Parse(arguments);
+        var preferences = Preferences(store);
+        return args.SaveAsync(preferences, new(preferences, store, NullLogger<AppearanceConfigurationService>.Instance),
+            new(store), () => store.Eligible);
     }
 
     private static LocalAppearancePreferences Preferences(Store store) =>
         new(store, NullLogger<LocalAppearancePreferences>.Instance);
 
-    private sealed class Store : IPreferenceStore
+    private sealed class Store : IPreferenceStore, ISecurityAuditLog
     {
+        internal bool FailWrite { get; init; }
+        internal bool Eligible { get; set; } = true;
+        internal bool RevokeOnRequest { get; init; }
+        internal List<SecurityAuditOutcome> Outcomes { get; } = [];
+        public void Write(SecurityAuditEvent auditEvent)
+        {
+            Outcomes.Add(auditEvent.Outcome);
+            if (RevokeOnRequest && auditEvent.Outcome == SecurityAuditOutcome.Requested) { Eligible = false; }
+        }
         internal Dictionary<string, string> Values { get; } = new(StringComparer.Ordinal);
         internal int Writes { get; set; }
         public string? ReadText(string fileName) => Values.GetValueOrDefault(fileName);
         public string[]? ReadLines(string fileName) => ReadText(fileName)?.Split('\n');
-        public void WriteText(string fileName, string contents) { Values[fileName] = contents; Writes++; }
+        public void WriteText(string fileName, string contents)
+        {
+            if (FailWrite) { throw new IOException("Fixture save failed."); }
+            Values[fileName] = contents;
+            Writes++;
+        }
         public void WriteLines(string fileName, IEnumerable<string> contents) => WriteText(fileName, string.Join('\n', contents));
         public void Delete(string fileName) { Values.Remove(fileName); Writes++; }
     }

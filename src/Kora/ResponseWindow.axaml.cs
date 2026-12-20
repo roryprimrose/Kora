@@ -33,6 +33,7 @@ public sealed partial class ResponseWindow : Window
     private bool openedBefore;
     private readonly DetailWindowController? details;
     private readonly Func<PixelPoint, (PixelRect Area, double Scaling)?> getWorkingArea;
+    private readonly Func<(PixelRect Area, double Scaling)?>? getLiveWorkingArea;
     internal Action? PrepareDocumentHost { get; set; }
 
 #if !DEBUG
@@ -50,7 +51,8 @@ public sealed partial class ResponseWindow : Window
 
     internal ResponseWindow(MainViewModel viewModel, DetailWindowController? detailController,
         TimeProvider? timeProvider, Func<PixelPoint, (PixelRect Area, double Scaling)?>? workingArea,
-        IWorkbenchPlacementPreferences? placementPreferences = null, ILogger? placementLogger = null)
+        IWorkbenchPlacementPreferences? placementPreferences = null, ILogger? placementLogger = null,
+        Func<(PixelRect Area, double Scaling)?>? liveWorkingArea = null)
     {
         this.viewModel = viewModel;
         details = detailController;
@@ -59,6 +61,12 @@ public sealed partial class ResponseWindow : Window
             var screen = Screens.ScreenFromPoint(position) ?? Screens.ScreenFromWindow(this) ?? Screens.Primary;
             return screen is null ? null : (screen.WorkingArea, screen.Scaling);
         });
+        getLiveWorkingArea = liveWorkingArea;
+        if (workingArea is null)
+        {
+            getLiveWorkingArea ??= () => Screens.ScreenFromWindow(this) is { } screen
+                ? (screen.WorkingArea, screen.Scaling) : null;
+        }
         responseInactivity = new(timeProvider ?? TimeProvider.System);
         InitializeComponent();
         if (details is not null)
@@ -236,6 +244,8 @@ public sealed partial class ResponseWindow : Window
     private void OnClosed(object? sender, EventArgs eventArgs)
     {
         sessionWindowClosed = true;
+        ScalingChanged -= OnResponseScalingChanged;
+        scaleFitRequested = false;
         placementLifetime.Cancel();
         placementLifetime.Dispose();
         viewModel.RetireCurrentResponseSpeech();
@@ -421,7 +431,7 @@ public sealed partial class ResponseWindow : Window
         if (savedPosition is not null
             && IsPositionOnConnectedScreen(savedPosition))
         {
-            Position = new PixelPoint(savedPosition.X, savedPosition.Y);
+            MoveIfNeeded(new PixelPoint(savedPosition.X, savedPosition.Y));
         }
         else
         {
@@ -453,10 +463,10 @@ public sealed partial class ResponseWindow : Window
         var height = (int)Math.Ceiling(Height * scale);
         var scaledMargin = (int)Math.Ceiling(margin * scale);
         var scaledPresenceHeight = (int)Math.Ceiling(presenceHeight * scale);
-        Position = new PixelPoint(
+        MoveIfNeeded(new PixelPoint(
             screen.WorkingArea.Right - width - scaledMargin,
             Math.Max(
                 screen.WorkingArea.Y + scaledMargin,
-                screen.WorkingArea.Bottom - height - scaledPresenceHeight - scaledMargin));
+                screen.WorkingArea.Bottom - height - scaledPresenceHeight - scaledMargin)));
     }
 }

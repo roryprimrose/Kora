@@ -86,10 +86,11 @@ event for the startup exception.
 Run `.\eng\Test-Run.ps1` to check launcher ordering, failure handling and working
 directory restoration with fake commands; it never updates source or opens Kora.
 
-### Temporary Debug UI setting overrides
+### Saving Debug UI settings at startup
 
-For an authorized UI validation launch, keep the session visible while the desktop
-tool is being activated without changing the saved preference:
+Debug UI arguments **change saved preferences**. Only use them when the user
+has authorized that change. For example, to show Chat on this and later
+normal Debug launches, including launches without arguments:
 
 ```powershell
 dotnet run --project .\src\Kora\Kora.csproj --configuration Debug --no-build --no-restore -- --settings.appearance.response-window.always-show=true
@@ -97,9 +98,12 @@ dotnet run --project .\src\Kora\Kora.csproj --configuration Debug --no-build --n
 
 Build the current Debug source first. When launching the executable directly,
 pass `--settings.appearance.response-window.always-show=true` as its arguments.
-This shows the Chat window after startup and disables its inactivity auto-hide for that
-process. Explicit Hide/Close, privacy, ownership and output-policy gates remain
-authoritative. This does not keep the separate particle presence visible.
+Once saved, launch without arguments, even with a tool that can't supply them.
+**Always show** also disables idle auto-hide. It doesn't replace a selected
+Workbench, keep the separate presence visible, or override explicit Hide/Close,
+privacy, call, ownership or output policy. To undo it, select **Hide when idle**
+under **Settings > Appearance > Response visibility**, reset that setting, or
+use `--settings.appearance.response-window.always-show=false` on a new Debug launch.
 
 Use one `--{setting_id}=value` argument per UI preference, for example
 `--settings.appearance.response-window.always-show=true --settings.appearance.theme-and-reading.theme=dark`. Exact IDs from the
@@ -109,23 +113,19 @@ and `settings.appearance.response-window.always-show` / `settings.appearance.res
 using their existing types and ranges. Topmost accepts
 `never`, `compact`, `expanded`, `always`, or legacy `true`/`false`.
 Escape hides Kora accepts `never`, `chat-window`, `workbench`, or `both`;
-for example `--response-window.escape-hides=never`. Its default is Never.
+for example `--settings.appearance.response-window.escape-hides=never`. Its default is Never.
 No voice, consent, privacy, model, permission, retention or startup-registration
 setting is admitted. Duplicate IDs and malformed/unsupported values fail startup
 explicitly; Release builds reject the argument.
 
-Overrides are in memory only, including across preference refresh. Restart
-without the arguments to return to saved values. An overridden setting cannot
-be saved or reset during that run; unrelated changes still persist normally.
-Position/topmost edits never copy an overridden visibility field to disk.
-Saved-state corruption is still reported, not hidden by the override.
-Remaining arguments retain their normal behavior, including `--manual-startup`;
-only the `--appearance.` and `--response-window.` namespaces are consumed here.
-Unrelated options (including `--name=value`) remain available to other CLI
-handlers, and `--` ends override parsing.
-Do not combine overrides with the standalone `--exit` or evidence-recovery commands.
-Exit the exact owned instance first: launching against an existing owner does
-not apply new overrides to that process.
+Pass settings alone or with `--manual-startup`, not with other options,
+`--exit` or evidence recovery. `--` ends settings parsing. Launching against
+an existing owner does not change its preferences. Only the new, admitted
+owner saves the supplied values, before loading the UI. They remain editable
+and resettable normally. Existing window position and unspecified choices
+are preserved. Invalid arguments cause no writes. Saves are atomic per file,
+not across the batch: if a save fails, startup stops. Start without arguments
+and inspect **Settings > Appearance** before making further changes.
 
 ### Live XAML design iteration
 
@@ -149,7 +149,7 @@ shared styles/resources, and save to update the running UI without rebuilding:
 
 ```powershell
 dotnet restore .\src\Kora\Kora.csproj --locked-mode -p:KoraHotReload=true
-dotnet run --project .\src\Kora\Kora.csproj --configuration Debug -p:KoraHotReload=true --no-restore -- --settings.appearance.response-window.always-show=true
+dotnet run --project .\src\Kora\Kora.csproj --configuration Debug -p:KoraHotReload=true --no-restore
 ```
 
 Exit any existing Kora instance first. This starts the real application with its

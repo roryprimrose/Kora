@@ -15,7 +15,11 @@ public sealed class SettingsSearch : AvaloniaObject
         AvaloniaProperty.RegisterAttached<SettingsSearch, Control, bool>("ShowInOverview", true);
     public static readonly AttachedProperty<bool> ShowInGroupProperty =
         AvaloniaProperty.RegisterAttached<SettingsSearch, Control, bool>("ShowInGroup", true);
+    public static readonly AttachedProperty<bool> NeedsAttentionProperty =
+        AvaloniaProperty.RegisterAttached<SettingsSearch, Control, bool>("NeedsAttention");
 
+    public static bool GetNeedsAttention(Control control) => control.GetValue(NeedsAttentionProperty);
+    public static void SetNeedsAttention(Control control, bool value) => control.SetValue(NeedsAttentionProperty, value);
     public static bool GetShowInOverview(Control control) => control.GetValue(ShowInOverviewProperty);
     public static void SetShowInOverview(Control control, bool value) => control.SetValue(ShowInOverviewProperty, value);
     public static bool GetShowInGroup(Control control) => control.GetValue(ShowInGroupProperty);

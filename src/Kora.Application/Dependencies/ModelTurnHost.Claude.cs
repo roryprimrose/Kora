@@ -40,7 +40,7 @@ public sealed partial class ModelTurnHost
         var session = await sessionProfiles.ReadProviderProfile(issuer.Request.SessionId, token).ConfigureAwait(false);
         if (session.Held || !session.Session.IsActive || session.Session.SessionId != issuer.Request.SessionId || !Live())
         { return new(Finish(ModelTurnOutcome.Denied, ModelTurnReason.SessionNotAdmitted)); }
-        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session.Desired, token).ConfigureAwait(false);
+        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token).ConfigureAwait(false);
         if (!Live() || !resolved.Current() || resolved.Tuple is not { Service: ProviderService.Claude } profile)
         { return new(Finish(ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel)); }
         if (selection is not null && (!await sourceCurrent!(token).ConfigureAwait(false) || !Live()))

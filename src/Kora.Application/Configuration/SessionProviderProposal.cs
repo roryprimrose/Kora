@@ -8,7 +8,8 @@ public sealed class SessionProviderProposal
     internal SessionProviderProposal(SessionProviderDraft draft, SessionProviderOverrides desired, SessionProviderField? field,
         ProviderProfileTuple? effective, DateTimeOffset expiresAt, SessionProviderDraft? source = null,
         SessionHostedProcessingAuthorization? hostedProcessing = null,
-        ProviderProfileChangeKind kind = ProviderProfileChangeKind.UserSelection)
+        ProviderProfileChangeKind kind = ProviderProfileChangeKind.UserSelection,
+        SessionProviderBaseline? resetBaseline = null)
     {
         _ = ProviderProfileChanges.Reason(kind);
         Kind = kind;
@@ -19,6 +20,7 @@ public sealed class SessionProviderProposal
         ExpiresAt = expiresAt;
         Source = source;
         HostedProcessing = hostedProcessing ?? draft.Saved.HostedProcessing;
+        ResetBaseline = resetBaseline;
     }
     public SessionProviderDraft Draft { get; }
     public SessionProviderOverrides Desired { get; }
@@ -32,4 +34,5 @@ public sealed class SessionProviderProposal
     public DateTimeOffset ExpiresAt { get; }
     public Guid ConfirmationId { get; } = Guid.NewGuid();
     internal ProviderProfileChangeKind Kind { get; }
+    internal SessionProviderBaseline? ResetBaseline { get; }
 }

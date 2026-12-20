@@ -47,26 +47,80 @@ public sealed partial class MainViewModelTests
         changed.Should().Contain(["CopilotSetupSteps", "CopilotSetupStatus", "CopilotSignInPhase"]);
         f.ViewModel.CopilotSetupStatus.Should().Be(cli switch
         {
-            null => "Checking the GitHub Copilot CLI.",
-            DependencyReadiness.Ready => signedIn ? "Signed in to GitHub as octocat." : string.Empty,
+            null or DependencyReadiness.Ready => string.Empty,
             _ => "CLI detail.",
         });
     }
 
     [Fact]
-    public async Task Copilot_setup_status_shows_only_account_states_that_need_action()
+    public async Task Copilot_sign_in_action_returns_when_browser_approval_times_out_or_setup_ends()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var states = new List<bool>();
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(MainViewModel.IsCopilotSignInActive))
+            { states.Add(f.ViewModel.IsCopilotSignInActive); }
+        };
+        f.ViewModel.PublishCopilotSignInPhase(CopilotSignInPhase.WaitingForApproval);
+        f.ViewModel.PublishCopilotSignInPhase(CopilotSignInPhase.Idle);
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign in with GitHub");
+        f.ViewModel.PublishCopilotSignInPhase(CopilotSignInPhase.WaitingForApproval);
+        f.ViewModel.PublishCopilotSignInPhase(CopilotSignInPhase.Finishing);
+        f.ViewModel.PublishCopilotSignInPhase(CopilotSignInPhase.FinishFailed);
+        states.Should().Equal(true, false, true, true, false);
+    }
+
+    [Fact]
+    public async Task Refused_renewal_offers_sign_in_without_reporting_setup_complete()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        f.ViewModel.HostedModelsEnabled = true;
+        await f.ViewModel.PreferenceUpdate;
+        f.ViewModel.PublishCopilotAccount(true, "Renewal failed.", renewalRefused: true);
+        f.ViewModel.CopilotSetupStatus.Should().BeEmpty();
+        f.ViewModel.ApplyCopilotCliStatus(CopilotCliStatus(DependencyReadiness.Ready));
+        f.ViewModel.HasCopilotAccessIssue.Should().BeTrue();
+        f.ViewModel.CopilotSetupStatus.Should().BeEmpty();
+        f.ViewModel.CopilotSetupSteps.Select(step => step.State).Should().Equal(D, D, D, P);
+        f.ViewModel.CopilotAccountStatus.Should().Be("GitHub is not signed in.");
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign in with GitHub");
+        f.ViewModel.IsCopilotAccountActionAvailable.Should().BeTrue();
+        f.ViewModel.HostedModelsEnabled = false;
+        await f.ViewModel.PreferenceUpdate;
+        f.ViewModel.HasCopilotAccessIssue.Should().BeFalse();
+        f.ViewModel.CopilotRenewalRefused.Should().BeTrue();
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign out");
+        f.ViewModel.HostedModelsEnabled = true;
+        await f.ViewModel.PreferenceUpdate;
+        f.ViewModel.HasCopilotAccessIssue.Should().BeTrue();
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign in with GitHub");
+        f.ViewModel.PublishCopilotAccount(false, "Signed out.");
+        f.ViewModel.HasCopilotAccessIssue.Should().BeFalse();
+        f.ViewModel.CopilotSetupSteps.Select(step => step.State).Should().Equal(D, D, C, P);
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign in with GitHub");
+        f.ViewModel.PublishCopilotAccount(true, "Signed in.");
+        f.ViewModel.HasCopilotAccessIssue.Should().BeFalse();
+        f.ViewModel.CopilotRenewalRefused.Should().BeFalse();
+        f.ViewModel.CopilotAccountAction.Should().Be("Sign out");
+        f.ViewModel.CopilotSetupSteps.Select(step => step.State).Should().Equal(D, D, D, D);
+    }
+
+    [Fact]
+    public async Task Copilot_account_row_owns_the_status_and_distinguishes_an_unavailable_account()
     {
         var f = await Fixture.CreateInitializedAsync();
         f.ViewModel.ApplyCopilotCliStatus(CopilotCliStatus(DependencyReadiness.Ready));
-        f.ViewModel.ApplyCopilotCliStatus(CopilotCliStatus(DependencyReadiness.Ready));
 
         f.ViewModel.PublishCopilotAccount(false, "Not signed in.");
-        f.ViewModel.CopilotSetupStatus.Should().BeEmpty("the Sign in step and button already say what to do");
-        f.ViewModel.PublishCopilotAccount(false, "Your GitHub sign-in expired. Sign in again.", needsAttention: true);
-        f.ViewModel.CopilotSetupStatus.Should().Be("Your GitHub sign-in expired. Sign in again.");
+        f.ViewModel.CopilotAccountStatus.Should().Be("GitHub is not signed in.");
+        f.ViewModel.CanSignOutOfCopilot.Should().BeFalse();
+        f.ViewModel.PublishCopilotAccount(false, "Windows Credential Manager is unavailable.", needsAttention: true);
+        f.ViewModel.CopilotAccountStatus.Should().Be("Windows Credential Manager is unavailable.");
+        f.ViewModel.CopilotSetupStatus.Should().BeEmpty();
         f.ViewModel.PublishCopilotAccount(true, "Signed in to GitHub as octocat.", needsAttention: true);
-        f.ViewModel.CopilotSetupStatus.Should().Be("Signed in to GitHub as octocat.");
-        f.ViewModel.PublishCopilotAccount(false, "Not signed in.");
+        f.ViewModel.CanSignOutOfCopilot.Should().BeTrue();
+        f.ViewModel.CopilotAccountStatus.Should().Be("Signed in to GitHub as octocat.");
         f.ViewModel.CopilotSetupStatus.Should().BeEmpty();
         Assert.Throws<ArgumentOutOfRangeException>(() => f.ViewModel.PublishCopilotSignInPhase((CopilotSignInPhase)99));
     }

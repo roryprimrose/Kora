@@ -576,6 +576,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         }
         internal HostActivity Root() => HostActivity.BeginRoot(Request, HostActivityLayer.Application, HostOperation.Request);
         internal Kora.Core.Providers.SessionProviderOverrides SessionOverrides { get; set; } = Kora.Core.Providers.SessionProviderOverrides.Inherit;
+        internal Kora.Core.Providers.SessionProviderBaseline? SessionBaseline { get; set; }
         internal long SessionProfileRevision { get; set; }
         internal bool SessionProfileHeld { get; set; }
         internal SessionHostedProcessingAuthorization HostedProcessing { get; set; }
@@ -583,7 +584,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal Func<SessionProviderProfile>? ProfileRead { get; set; }
         public ValueTask<SessionProviderProfile> ReadProviderProfile(HostId<SessionIdentity> session, CancellationToken token)
         {
-            var result = ProfileRead?.Invoke() ?? new SessionProviderProfile(Session, SessionProfileRevision, SessionOverrides, SessionProfileHeld, HostedProcessing);
+            var result = ProfileRead?.Invoke() ?? new SessionProviderProfile(Session, SessionProfileRevision, SessionOverrides, SessionProfileHeld, HostedProcessing, SessionBaseline);
             AfterProfileRead?.Invoke();
             return ValueTask.FromResult(result);
         }

@@ -152,13 +152,34 @@ runs the GitHub App device flow with the committed public client ID
 value keeps sign-in unavailable). It polls with GitHub's interval and
 `slow_down` backoff, then confirms the account through the verified runtime
 (`AuthenticateAsync` with `UseLoggedInUser=false`, host github.com) and reads the
-enabled models before saving the `ghu_`/`ghr_` pair in Windows Credential
+eligible models before saving the `ghu_`/`ghr_` pair in Windows Credential
 Manager. Device-flow tokens refresh without a client secret; Kora refreshes when
 less than 30 minutes remain and never inside a running turn's lease. A definitive
 refresh or authentication rejection removes the saved sign-in and requires
 sign-in again; transient failures keep it. Stable account IDs and content-derived
 catalogue revisions keep saved tuples across restart. Sign-in, refresh, use,
-rejection and sign-out are audited without content.
+rejection and sign-out are audited without content. An `incorrect_client_credentials`
+renewal response is not a definitive user rejection. The saved sign-in remains
+in place until the user chooses **Sign in with GitHub** in Settings. That click
+authorizes audited removal of only the exact refused grant, rechecked after
+the audit request, followed by the normal device flow. Display, navigation
+and transient failures never authorize removal. A code that expires during
+the wait or poll cannot authorize setup; a new click requests a fresh code.
+The stored subject is a reusable GitHub login, not an immutable user
+ID. Neither that login nor the derived profile binding proves continuity for
+a new authorization. Native device sign-in requires an empty credential slot;
+it cannot replace a saved sign-in in place.
+
+The [SDK 2.0.4 client](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/dotnet/src/Client.cs#L2154-L2183)
+reads the authenticated user's available models through `models.list`. Its
+[policy object is optional](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/dotnet/src/Generated/Rpc.cs#L18175-L18178);
+when present, [state is required](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/nodejs/src/generated/rpc.ts#L36575-L36583).
+The [shared eligibility rule](../src/Kora.Windows/Dependencies/CopilotCatalogueModels.cs)
+requires a positive context limit and either no SDK policy object or an explicit
+`enabled` state. The .NET SDK represents both omitted and null policy objects
+as null. An empty object, `disabled`, `unconfigured` and unknown states do
+not qualify. Discovery and the fresh turn client use the same rule. Model
+availability never grants hosted processing, session or transmission authority.
 
 Registrations claim the explicit `UserSignedInCopilotAccount` gate alongside
 final-request, account and integrated-host admission, never `AllPathLifecycle`.

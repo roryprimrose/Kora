@@ -164,10 +164,10 @@ public sealed partial class MainViewModelTests
         f.Voice.DefaultMicrophoneId = "voice-fixture";
         await f.ViewModel.InitializeAsync();
         var session = policy.Session.SessionId.Value.ToString("D");
-        await f.RaiseActivatedTranscriptAsync("Kora, set providers.session.service for " + session + " to Codex", 1);
+        await f.RaiseActivatedTranscriptAsync("Kora, set providers.session.service for " + session + " to Copilot", 1);
         using var body = JsonDocument.Parse(f.ViewModel.ResponseBody);
         await f.RaiseActivatedTranscriptAsync("Kora, " + body.RootElement.GetProperty("confirmation").GetString(), 1);
-        policy.Snapshot.Desired.Service.Should().Be(ProviderService.Codex);
+        policy.Snapshot.Desired.Service.Should().Be(ProviderService.Copilot);
         policy.Store.Tasks.Should().OnlyContain(task => task.Request.Origin == Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
 
     }

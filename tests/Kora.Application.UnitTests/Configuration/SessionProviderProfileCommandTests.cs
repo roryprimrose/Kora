@@ -57,7 +57,6 @@ public sealed class SessionProviderProfileCommandTests
     [InlineData("Local", ProviderService.Local)]
     [InlineData("Copilot", ProviderService.Copilot)]
     [InlineData("Claude", ProviderService.Claude)]
-    [InlineData("Codex", ProviderService.Codex)]
     public void ExactDesiredServiceDoesNotImplyAccountOrExecution(string text, ProviderService service)
     {
         var command = SessionProviderProfileCommand.Parse("set providers.session.service for " + Session + " to " + text, "Kora")!;
@@ -119,6 +118,7 @@ public sealed class SessionProviderProfileCommandTests
     [InlineData("get providers.session.profile at d7fd283b-5d96-4300-8c93-67a119d564c4")]
     [InlineData("get providers.session.other for d7fd283b-5d96-4300-8c93-67a119d564c4")]
     [InlineData("set providers.session.service for d7fd283b-5d96-4300-8c93-67a119d564c4 to Other")]
+    [InlineData("set providers.session.service for " + Session + " to Codex")]
     [InlineData("set providers.session.service for d7fd283b-5d96-4300-8c93-67a119d564c4 to Claude extra")]
     [InlineData("set providers.session.profile for d7fd283b-5d96-4300-8c93-67a119d564c4 to m r c for a at 01")]
     [InlineData("set providers.session.profile for d7fd283b-5d96-4300-8c93-67a119d564c4 to m r c for a at 0")]

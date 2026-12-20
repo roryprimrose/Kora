@@ -39,7 +39,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 {
     private const string ApplicationRestartAction = "application.restart";
     private const string PresencePositionConfigurationAction = "configuration.presence-position";
-    private const string ResponseWindowConfigurationAction = "configuration.response-window";
     private const string CallAwareConfigurationAction = "configuration.call-aware-policy";
     private const string CurrentApplicationTarget = "application.current";
     private const string CurrentMachineTarget = "machine.current";
@@ -791,6 +790,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         hostedModelsEnabled = enableHostedModels;
         OnPropertyChanged(nameof(LocalModelsEnabled));
         OnPropertyChanged(nameof(HostedModelsEnabled));
+        NotifyCopilotAccountAction();
         OnPropertyChanged(nameof(HostedModelExecutionDescription));
         OnPropertyChanged(nameof(ProviderModelGroups));
 
@@ -3568,7 +3568,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
         if (!suppressResponseWindowPreferenceSave
             && !await SavePreferenceAsync(() => appearancePreferences.SaveResponseWindowSettings(value),
-                ResponseWindowConfigurationAction, initiator, "response window settings", reportFailure: reportFailure))
+                ResponseWindowCommand.ConfigurationAction, initiator, "response window settings", reportFailure: reportFailure))
         {
             OnPropertyChanged(nameof(IsResponseAlwaysVisible));
             OnPropertyChanged(nameof(IsResponseWindowTopmost));

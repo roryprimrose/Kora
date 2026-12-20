@@ -376,7 +376,7 @@ internal sealed partial class SessionsViewModel
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 Failure(logger, exception.GetType().Name);
-                SetConversationSettingsFeedback("The model selected in Settings could not be found. Nothing was sent. Check Default model and choose an available model.",
+                SetConversationSettingsFeedback("Kora couldn't confirm this chat's model. Nothing was sent. Choose an available model in this chat's model picker.",
                     "settings.providers", "Open Models", feedbackSource);
                 NotifyConversation();
                 return;

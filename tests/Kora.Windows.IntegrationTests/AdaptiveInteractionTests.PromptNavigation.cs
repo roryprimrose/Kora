@@ -319,11 +319,15 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.ComposerBody = "one retained request for audit inspection";
             await f.Model.SubmitConversationAsync();
             var session = f.Model.SelectedSessionRecord!;
+            var reader = new RequestAuditReader((ICommittedAuthorityAuditReader)f.Native.Interactions);
+            f.BindHistory(new(reader, f.Native.Access, f.Native.Time, NullLogger<DurableEvidenceQuery>.Instance));
             await f.RunVoice("show session audit");
-            f.Window!.SessionView.DetailsVisible.Should().BeTrue(f.Native.Main.ResponseBody);
-            var result = f.Model.EvidenceDetails.Should().ContainSingle().Which;
+            var result = f.History;
+            f.Window!.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
+            reader.Requests.Should().ContainSingle().Which.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+            result.SessionFilter.Should().Be(session.Authority.SessionId.Value.ToString("D"));
             result.Source.Should().Be(EvidenceSource.AuthorityAudit);
-            result.Page.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
+            result.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
             f.Model.SelectedSessionRecord!.Authority.Should().Be(session.Authority);
             f.Admission.Calls.Should().Be(1);
         });

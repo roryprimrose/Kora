@@ -124,13 +124,15 @@ internal static class SettingsText
     {
         if (!state.ConfigurationAvailable) { return Unavailable(state.Recovery); }
         var service = state.Desired?.Service ?? ProviderService.Unset;
-        return $"Default service: {Service(service)}. "
+        if (service == ProviderService.Codex)
+        { return "Your saved service is no longer supported. Choose a provider and model for new chats."; }
+        return $"Provider for new chats: {Service(service)}. "
             + (state.Effective is { } profile
                 ? Describe(profile, catalogue)
                 : "No model is ready to use with these settings."
                     + (state.Desired?.For(service) is { } retained
-                        ? " Your saved choice is kept: " + Describe(retained, catalogue) + " Use Refresh selected service in Default model's actions menu, or choose another model. No replacement was selected."
-                        : " Choose a model from the current list when the service is available."))
+                        ? " Your saved choice is kept: " + Describe(retained, catalogue) + " No replacement was selected."
+                        : " Choose a provider and an available model for new chats."))
             + " " + Source(state.Saved is null ? "default" : "saved");
     }
 
@@ -142,7 +144,7 @@ internal static class SettingsText
         if (catalogue is null || ProviderProfileRules.Resolve(profile, catalogue, catalogue.ObservedAt) is not { } model)
         {
             return "The model and option names cannot be confirmed for this account. "
-                + "Use Refresh selected service in Default model's actions menu.";
+                + "Use Refresh selected service in the For new chats actions menu.";
         }
         var reasoning = model.Reasoning.Single(option => option.Id == profile.Reasoning);
         var context = model.Context.Single(option => option.Id == profile.Context);

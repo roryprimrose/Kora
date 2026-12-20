@@ -16,7 +16,7 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
     public const string ServiceOption = "settings.providers.default-service";
     public const string ProfileOption = "settings.providers.profile";
     public const string Syntax = "list app provider settings | get/status settings.providers.profile | "
-        + "set settings.providers.default-service to Unset|Local|Copilot|Claude|Codex | reset settings.providers.default-service | "
+        + "set settings.providers.default-service to Unset|Local|Copilot|Claude | reset settings.providers.default-service | "
         + "set settings.providers.profile to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision> | "
         + "set settings.providers.<model|reasoning|context> to <exact-id> for <account-id> at <catalogue-revision> | "
         + "confirm/cancel settings.providers.profile <host-issued-confirmation-id> | "
@@ -27,12 +27,12 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
         "status settings.providers.model", "status settings.providers.reasoning", "status settings.providers.context",
         "get " + ServiceOption, "list settings.providers.models", "reset " + ServiceOption, "reset " + ProfileOption, "refresh " + ProfileOption,
         "list settings.providers.models for Local", "list settings.providers.models for Copilot",
-        "list settings.providers.models for Claude", "list settings.providers.models for Codex",
+        "list settings.providers.models for Claude",
         "refresh " + ProfileOption + " for Local", "refresh " + ProfileOption + " for Copilot",
-        "refresh " + ProfileOption + " for Claude", "refresh " + ProfileOption + " for Codex",
+        "refresh " + ProfileOption + " for Claude",
         "review settings.providers.suggestion", "cancel settings.providers.suggestion", "sign in settings.providers.default-service",
         "set " + ServiceOption + " to Unset", "set " + ServiceOption + " to Local",
-        "set " + ServiceOption + " to Ollama", "set " + ServiceOption + " to Copilot", "set " + ServiceOption + " to Claude", "set " + ServiceOption + " to Codex"];
+        "set " + ServiceOption + " to Ollama", "set " + ServiceOption + " to Copilot", "set " + ServiceOption + " to Claude"];
 
     public static ProviderProfileCommand? Parse(string input, string assistantName)
     {
@@ -74,7 +74,7 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
         }
         if (text.Equals("list app provider settings", StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.List); }
         if (text.Equals("list settings.providers.models", StringComparison.OrdinalIgnoreCase)) { return new(AppearanceCommandOperation.Get); }
-        foreach (var service in Enum.GetValues<ProviderService>().Where(service => service != ProviderService.Unset))
+        foreach (var service in ProviderProfileRules.ActiveServices)
         {
             if (text.Equals("list settings.providers.models for " + service, StringComparison.OrdinalIgnoreCase))
             { return new(AppearanceCommandOperation.Get, Service: service); }
@@ -101,7 +101,7 @@ public sealed record ProviderProfileCommand(AppearanceCommandOperation Operation
         {
             if (text[prefix.Length..].Equals("Ollama", StringComparison.OrdinalIgnoreCase))
             { return new(AppearanceCommandOperation.Set, ProviderService.Local); }
-            foreach (var service in Enum.GetValues<ProviderService>())
+            foreach (var service in ProviderProfileRules.ServiceChoices)
             {
                 if (text[prefix.Length..].Equals(service.ToString(), StringComparison.OrdinalIgnoreCase))
                 { return new(AppearanceCommandOperation.Set, service); }

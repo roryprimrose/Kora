@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using Kora.Windows.Coordination;
+using Kora.Windows.Storage;
 using Microsoft.Win32.SafeHandles;
 
 namespace Kora.Windows.Dependencies;
@@ -11,67 +13,148 @@ namespace Kora.Windows.Dependencies;
 /// <summary>Read-only identity checks. Never discovers a substitute process, starts a server or installs a runtime.</summary>
 internal static partial class WindowsOllamaToolProcessObservation
 {
+    private const long MaximumExecutableBytes = 268435456;
+    private static readonly NativePlatform Native = new();
+
+    internal enum Check
+    {
+        Verified, Ipv4Listener, Ipv6Listener, ListenerOwner, OpenProcess, ImagePath, CreationTime,
+        ProcessToken, User, Session, ProcessLifetime, Executable, Digest,
+    }
+
+    internal readonly record struct Observation(WindowsOllamaRuntimeIdentity? Identity, Check Stage, int NativeError = 0);
+
     internal static Task<bool> IsCurrentAsync(WindowsOllamaToolEndpointBinding binding, CancellationToken token) =>
         IsCurrentAsync(new WindowsOllamaRuntimeIdentity(binding.ProcessId, binding.ProcessStartedAt,
             binding.ExecutablePath, binding.ExecutableSha256), token);
 
     internal static async Task<bool> IsCurrentAsync(WindowsOllamaRuntimeIdentity binding, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(binding);
+        return (await ObserveAsync(binding, token).ConfigureAwait(false)).Identity is not null;
+    }
+
+    internal static async Task<Observation> ObserveAsync(WindowsOllamaRuntimeIdentity? expected, CancellationToken token,
+        IPlatform? platform = null)
+    {
         token.ThrowIfCancellationRequested();
+        platform ??= Native;
+        var stage = Check.Ipv4Listener;
+        int Listener()
+        {
+            stage = Check.Ipv4Listener;
+            var owner = ListenerOwner(platform.Listeners(2));
+            if (owner == 0) { return 0; }
+            stage = Check.Ipv6Listener;
+            return HasNoIpv6Listener(platform.Listeners(23)) ? owner : 0;
+        }
+
         try
         {
-            using var process = Process.GetProcessById(binding.ProcessId);
-            using var current = Process.GetCurrentProcess();
-            if (process.HasExited || process.SessionId != current.SessionId
-                || process.StartTime.ToUniversalTime() != binding.StartedAt.UtcDateTime
-                || !string.Equals(process.MainModule?.FileName, binding.ExecutablePath, StringComparison.OrdinalIgnoreCase)
-                || !HasCurrentUser(process.SafeHandle) || !OwnsOnlyLoopbackListener(binding.ProcessId))
-            { return false; }
-            await using var executable = new FileStream(binding.ExecutablePath, FileMode.Open, FileAccess.Read,
-                FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var pid = Listener();
+            if (pid == 0) { return new(null, stage); }
+            if (expected is not null && pid != expected.ProcessId) { return new(null, Check.ListenerOwner); }
+
+            // Keep the same handle across the hash. Reading the image name requires neither module enumeration
+            // nor permission to read the server's memory.
+            stage = Check.OpenProcess;
+            using var process = platform.OpenProcess(CoordinationNative.QueryLimitedInformation | CoordinationNative.Synchronize, pid);
+            if (process.IsInvalid) { return new(null, stage, Marshal.GetLastPInvokeError()); }
+            stage = Check.ImagePath;
+            var path = platform.InstalledPath;
+            if (!string.Equals(platform.ImagePath(process), path, StringComparison.OrdinalIgnoreCase)
+                || expected is not null && !string.Equals(expected.ExecutablePath, path, StringComparison.OrdinalIgnoreCase))
+            { return new(null, stage); }
+            stage = Check.CreationTime;
+            var startedAt = platform.CreationTime(process);
+            if (expected is not null && startedAt != expected.StartedAt) { return new(null, stage); }
+            stage = Check.ProcessToken;
+            var owner = platform.Owner(process);
+            var current = platform.CurrentUser();
+            if (string.IsNullOrEmpty(current.Sid) || !string.Equals(owner.Sid, current.Sid, StringComparison.Ordinal))
+            { return new(null, Check.User); }
+            if (owner.Session != current.Session) { return new(null, Check.Session); }
+            stage = Check.ProcessLifetime;
+            if (!platform.IsAlive(process)) { return new(null, stage); }
+            stage = Check.Executable;
+            await using var executable = platform.OpenExecutable(path);
+            if (executable.Length is <= 0 or > MaximumExecutableBytes) { return new(null, stage); }
             var digest = await SHA256.HashDataAsync(executable, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            return string.Equals(Convert.ToHexString(digest), binding.ExecutableSha256, StringComparison.OrdinalIgnoreCase)
-                && !process.HasExited && process.StartTime.ToUniversalTime() == binding.StartedAt.UtcDateTime
-                && OwnsOnlyLoopbackListener(binding.ProcessId);
+            var hash = Convert.ToHexString(digest);
+            if (expected is not null && !string.Equals(hash, expected.ExecutableSha256, StringComparison.OrdinalIgnoreCase))
+            { return new(null, Check.Digest); }
+            var finalOwner = Listener();
+            if (finalOwner == 0) { return new(null, stage); }
+            if (finalOwner != pid) { return new(null, Check.ListenerOwner); }
+            stage = Check.ProcessLifetime;
+            if (!platform.IsAlive(process)) { return new(null, stage); }
+            token.ThrowIfCancellationRequested();
+            return new(new(pid, startedAt, path, hash), Check.Verified);
         }
-        catch (Exception exception) when (exception is Win32Exception or ArgumentException or InvalidOperationException
-            or IOException or UnauthorizedAccessException)
+        catch (Win32Exception exception) { return new(null, stage, exception.NativeErrorCode); }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
+            or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            // Inaccessible, vanished or changed identity is explicit unavailability, never permission to use loopback.
-            return false;
+            return new(null, stage);
         }
     }
 
-    private static bool HasCurrentUser(SafeProcessHandle process)
+    internal interface IPlatform
     {
-        if (!OpenProcessToken(process, 0x0008, out var token)) { return false; }
-        using (token)
-        using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
-        using (var current = WindowsIdentity.GetCurrent(TokenAccessLevels.Query))
-        { return identity.User is not null && identity.User == current.User; }
+        string InstalledPath { get; }
+        byte[] Listeners(uint family);
+        SafeProcessHandle OpenProcess(uint access, int pid);
+        string ImagePath(SafeProcessHandle process);
+        DateTimeOffset CreationTime(SafeProcessHandle process);
+        (string Sid, int Session) Owner(SafeProcessHandle process);
+        (string? Sid, int Session) CurrentUser();
+        bool IsAlive(SafeProcessHandle process);
+        Stream OpenExecutable(string path);
     }
 
-    private static bool OwnsOnlyLoopbackListener(int processId)
+    private sealed class NativePlatform : IPlatform
     {
-        var ipv4 = ReadListeners(2);
-        var ipv6 = ReadListeners(23);
-        return ipv4 is not null && ipv6 is not null && MatchesListener(ipv4, processId) && HasNoIpv6Listener(ipv6);
+        public string InstalledPath => WindowsOllamaSetupService.InstalledExecutablePath;
+        public byte[] Listeners(uint family) => ReadListeners(family);
+        public SafeProcessHandle OpenProcess(uint access, int pid) => CoordinationNative.OpenProcess(access, false, pid);
+        public string ImagePath(SafeProcessHandle process) => CoordinationNative.ReadImagePath(process);
+        public DateTimeOffset CreationTime(SafeProcessHandle process) =>
+            CoordinationNative.GetProcessTimes(process, out var creation, out _, out _, out _)
+                ? new DateTimeOffset(DateTime.FromFileTimeUtc(creation)) : throw new Win32Exception(Marshal.GetLastPInvokeError());
+        public (string Sid, int Session) Owner(SafeProcessHandle process)
+        {
+            var (sid, session, _) = CoordinationNative.ReadProcessTokenIdentity(process);
+            return (sid, session);
+        }
+        public (string? Sid, int Session) CurrentUser()
+        {
+            using var current = Process.GetCurrentProcess();
+            using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+            return (identity.User?.Value, current.SessionId);
+        }
+        public bool IsAlive(SafeProcessHandle process) => CoordinationNative.WaitForSingleObject(process, 0) == 258;
+        public Stream OpenExecutable(string path)
+        {
+            RestrictedStorageDirectory.RejectReparseAncestors(path);
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }
     }
 
-    private static unsafe byte[]? ReadListeners(uint family)
+    private static unsafe byte[] ReadListeners(uint family)
     {
         const uint insufficientBuffer = 122;
         const uint ownerPidListener = 3;
         uint size = 0;
-        if (GetExtendedTcpTable(null, ref size, false, family, ownerPidListener, 0) != insufficientBuffer
-            || size is < 4 or > 1_048_576)
-        { return null; }
+        var result = GetExtendedTcpTable(null, ref size, false, family, ownerPidListener, 0);
+        if (result != insufficientBuffer) { throw new Win32Exception((int)result); }
+        if (size is < 4 or > 1_048_576) { throw new InvalidDataException("Invalid TCP listener table size."); }
         var bytes = new byte[size];
         fixed (byte* buffer = bytes)
         {
-            if (GetExtendedTcpTable(buffer, ref size, false, family, ownerPidListener, 0) != 0)
-            { return null; }
+            result = GetExtendedTcpTable(buffer, ref size, false, family, ownerPidListener, 0);
+            if (result != 0) { throw new Win32Exception((int)result); }
         }
         return bytes.AsSpan(0, checked((int)size)).ToArray();
     }
@@ -91,28 +174,28 @@ internal static partial class WindowsOllamaToolProcessObservation
         return true;
     }
 
-    internal static bool MatchesListener(ReadOnlySpan<byte> table, int processId)
+    internal static bool MatchesListener(ReadOnlySpan<byte> table, int processId) =>
+        processId > 0 && ListenerOwner(table) == processId;
+
+    private static int ListenerOwner(ReadOnlySpan<byte> table)
     {
         const int rowSize = 24;
-        if (table.Length < 4) { return false; }
+        if (table.Length < 4) { return 0; }
         var count = BinaryPrimitives.ReadUInt32LittleEndian(table);
-        if (count > (table.Length - 4) / rowSize) { return false; }
-        var found = false;
+        if (count > (table.Length - 4) / rowSize) { return 0; }
+        var owner = 0;
         for (var index = 0; index < count; index++)
         {
             var row = table.Slice(4 + index * rowSize, rowSize);
             if (BinaryPrimitives.ReadUInt16BigEndian(row[8..]) != 11434) { continue; }
-            if (found || BinaryPrimitives.ReadUInt32LittleEndian(row[4..]) != 0x0100007F
-                || BinaryPrimitives.ReadUInt32LittleEndian(row[20..]) != processId)
-            { return false; }
-            found = true;
+            if (owner != 0 || BinaryPrimitives.ReadUInt32LittleEndian(row) != 2
+                || BinaryPrimitives.ReadUInt32LittleEndian(row[4..]) != 0x0100007F)
+            { return 0; }
+            owner = BinaryPrimitives.ReadInt32LittleEndian(row[20..]);
+            if (owner <= 0) { return 0; }
         }
-        return found;
+        return owner;
     }
-
-    [LibraryImport("advapi32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
 
     [LibraryImport("iphlpapi.dll")]
     private static unsafe partial uint GetExtendedTcpTable(byte* table, ref uint size,

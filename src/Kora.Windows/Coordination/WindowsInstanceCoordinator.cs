@@ -70,6 +70,15 @@ public sealed partial class WindowsInstanceCoordinator : IInstanceCoordinator, I
     public PreviousOwnerRecovery PreviousOwnerRecovery => continuity.PreviousOwner;
 #if DEBUG
     public IDebugRecoveryWorkTracker DebugRecovery => continuity.DebugRecovery;
+
+    public bool CanSaveStartupSettings()
+    {
+        lock (sync)
+        {
+            return ownsMutex && !callbacks.IsReady && !evidenceRecoveryReserved && pending is null
+                && !restartRequested && !installerShutdownPending && !exitPending && prompt.IsEligible();
+        }
+    }
 #endif
 
     public static void ReportStartupFailure(string message)

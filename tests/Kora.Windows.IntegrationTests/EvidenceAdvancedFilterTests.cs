@@ -335,7 +335,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             Set(viewer, field, " \t ");
         }
         await viewer.SearchAsync();
-        reader.Queries.Should().ContainSingle().Which.Should().Be(new EvidenceQuery());
+        reader.Queries.Should().ContainSingle().Which.Should().Be(new EvidenceQuery { Order = EvidenceOrder.NewestFirst });
         viewer.Close();
     }
 
@@ -507,10 +507,10 @@ public sealed partial class EvidenceAdvancedFilterTests
         viewer.Records.Should().OnlyContain(record => record.Host == owner && record.Audit == null && record.AuthorityProvenance == null);
         if (source == EvidenceSource.CombinedLog)
         {
-            viewer.Records.Select(record => record.Reference.Source).Should().Equal(EvidenceSource.Log, EvidenceSource.DailyLog);
-            viewer.Records[0].CommittedUtc.Should().Be(Edge);
-            viewer.Records[1].CommittedUtc.Should().BeNull();
-            viewer.Records[1].DailyProvenance.Should().NotBeNull();
+            viewer.Records.Select(record => record.Reference.Source).Should().Equal(EvidenceSource.DailyLog, EvidenceSource.Log);
+            viewer.Records[0].CommittedUtc.Should().BeNull();
+            viewer.Records[0].DailyProvenance.Should().NotBeNull();
+            viewer.Records[1].CommittedUtc.Should().Be(Edge);
         }
         viewer.SpanFilter = new string('f', 16);
         await viewer.SearchAsync();

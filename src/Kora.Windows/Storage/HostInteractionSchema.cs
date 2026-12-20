@@ -6,7 +6,7 @@ internal static class HostInteractionSchema
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
     // Version 22 admits schema-2 session provider policy (per-model bindings); no table changes.
-    internal const int Version = 25;
+    internal const int Version = 26;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,
@@ -348,5 +348,15 @@ internal static class HostInteractionSchema
             audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
         """,
     ];
-    internal static readonly string[] CurrentTables = [.. ProviderProcessingTables, .. RetryTables];
+    internal static readonly string[] ConversationRetryTables = [.. ProviderProcessingTables, .. RetryTables];
+    internal static readonly string ProviderBaselineProfileTable = SessionProviderProcessingTable.Replace("8192", "16384", StringComparison.Ordinal);
+    internal const string SessionProviderBaselineTable = """
+        CREATE TABLE session_provider_baseline(
+            session_id TEXT PRIMARY KEY NOT NULL REFERENCES work_sessions(session_id),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 8192),
+            audit_sequence INTEGER REFERENCES security_audit_events(sequence)) STRICT
+        """;
+    internal static readonly string[] CurrentTables = [.. ConversationRetryTables.Select(table =>
+        string.Equals(table, SessionProviderProcessingTable, StringComparison.Ordinal) ? ProviderBaselineProfileTable : table),
+        SessionProviderBaselineTable];
 }

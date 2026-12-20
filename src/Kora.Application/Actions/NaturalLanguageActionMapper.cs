@@ -171,8 +171,8 @@ public sealed class NaturalLanguageActionMapper
             var saved = await profiles.ReadProviderProfile(context.Request.SessionId, cancellation).ConfigureAwait(false);
             return !saved.Held && saved.Session.IsActive && saved.Session.SessionId == context.Request.SessionId
                 && saved.Session.Generation == turn.SessionGeneration && saved.Revision == turn.SessionPolicyRevision
-                && appProfiles.Get().Revision == appRevision && turn.Profile is { } profile
-                && (await appProfiles.ResolveTurnAsync(current, saved.Desired, cancellation).ConfigureAwait(false)).Tuple == profile;
+                && (saved.Baseline is not null || appProfiles.Get().Revision == appRevision) && turn.Profile is { } profile
+                && (await appProfiles.ResolveTurnAsync(current, saved, cancellation).ConfigureAwait(false)).Tuple == profile;
         }
         ModelTurnResult result;
         try { result = await execution.RunAsync(turn, admitted, token).ConfigureAwait(false); }

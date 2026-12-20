@@ -4,7 +4,7 @@ using Kora.Application.Configuration;
 namespace Kora.Application.Presentation;
 
 /// <summary>
-/// One picker row: a service's app default when Model and PinnedId are null, one exact advertised model, or a pinned
+/// One picker row: a provider's starting model for this chat when Model and PinnedId are null, one exact advertised model, or a pinned
 /// ID that the current catalogue doesn't offer (shown unavailable, never substituted). Unavailable gives the reason a
 /// listed row is disabled for this chat.
 /// </summary>
@@ -15,7 +15,7 @@ public sealed record ChatModelRow(ProviderService Service, ProviderCatalogueMode
     /// <summary>Settings display provenance only; activation revalidates it through the app configuration owner.</summary>
     public ProviderSelectionSnapshot? SettingsSnapshot { get; init; }
 
-    /// <summary>The exact model ID a pin toggle changes; null for an app-default row.</summary>
+    /// <summary>The exact model ID a pin toggle changes; null for a starting-model row.</summary>
     public ProviderChoiceId? PinTarget => Model?.Id ?? PinnedId;
     public bool SameIdentity(ChatModelRow other) => Service == other.Service && PinTarget == other.PinTarget
         && Model?.Binding == other.Model?.Binding

@@ -14,7 +14,7 @@ public sealed class ProviderSettingsGet
             && (desired.Service != ProviderService.Local || observation.Installation == LocalProviderInstallation.Installed)
             && ProviderProfileRules.Resolve(tuple, observation.For(desired.Service), now) is not null ? tuple : null;
         return new(desired, saved is not null, effective, observation.Installation,
-            observation.Catalogues.Select(catalogue => Availability(catalogue, observation.Installation, now)).ToArray());
+            ProviderProfileRules.ActiveServices.Select(service => Availability(observation.For(service), observation.Installation, now)).ToArray());
     }
 
     internal static ProviderServiceAvailability Availability(ProviderCapabilityCatalogue catalogue,

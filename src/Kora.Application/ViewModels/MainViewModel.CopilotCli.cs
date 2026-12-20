@@ -23,7 +23,7 @@ public sealed partial class MainViewModel
         ? "Update GitHub Copilot CLI" : "Install GitHub Copilot CLI";
 
     /// <summary>Signing in needs a verified CLI; signing out is always available. Unobserved state defers to the sign-in window's own check.</summary>
-    public bool IsCopilotAccountActionAvailable => IsCopilotSignedIn
+    public bool IsCopilotAccountActionAvailable => CanSignOutOfCopilot
         || CopilotCliDependency is null or { Readiness: DependencyReadiness.Ready };
 
     public bool IsCopilotCliSetupActive

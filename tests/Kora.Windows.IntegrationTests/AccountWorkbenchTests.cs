@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
+using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.ViewModels;
 using Kora.Application.Voice;
@@ -111,7 +112,10 @@ public sealed class AccountWorkbenchTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var native = NativeUxTestFixture.Create(OwnedStorageFixture.ScratchParent());
-            await native.InitializeAsync();
+            await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
+            await native.InitializeAsync(null, providerProfileConfiguration: new ProviderProfileConfigurationService(
+                new LocalProviderProfilePreferences(native), new SessionsProviderProfileTests.Catalogue(native.Time),
+                admission, native.Audit, native.Time));
             var f = new CopilotAccountBrokerTests.Fixture { Approved = action is not "unavailable" };
             var pending = new TaskCompletionSource<Microsoft.Copilot.GetAuthStatusResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (action is "hold-authentication") { f.Client.Authenticate = _ => pending.Task; }
@@ -121,7 +125,6 @@ public sealed class AccountWorkbenchTests
                 using var setup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
                 await f.SignInAsync(broker);
             }
-            await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
             using var paths = new OwnedStorageFixture();
             using var missing = action is "unavailable" ? new CopilotRuntimeLocator(paths, f.Time,
                 NullLogger<CopilotRuntimeLocator>.Instance, () => [@"Q:\absent\copilot.exe"], _ => { }, _ => null) : null;
@@ -132,42 +135,78 @@ public sealed class AccountWorkbenchTests
             {
                 await controller.RuntimeObservation;
                 Dispatcher.UIThread.RunJobs();
-                native.Main.CopilotAccountStatus.Should().Be("Not signed in.");
+                native.Main.CopilotAccountStatus.Should().Be("GitHub is not signed in.");
                 native.Main.CopilotCliSetupStatus.Should().Contain("Install GitHub Copilot CLI");
                 native.Main.ShouldOfferCopilotCliSetup.Should().BeTrue();
                 native.Main.IsCopilotAccountActionAvailable.Should().BeFalse();
             }
-            native.Main.CopilotAccountAction.Should().Be(action is "sign-out" ? "Sign out of GitHub Copilot" : "Sign in with GitHub");
+            native.Main.CopilotAccountAction.Should().Be(action is "sign-out" ? "Sign out" : "Sign in with GitHub");
             var shell = new ResponseWindow(native.Main);
-            controller.BindWorkbench(() => shell);
+            using var settings = new SettingsWindowController(native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => shell, view => shell.ShowHostedView(WorkbenchActivity.Settings, view));
+            controller.BindSettingsHost(() => settings.CurrentView);
             var windows = new List<Window>();
             using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => windows.Add(window));
             try
             {
-                native.Main.ConfigureCopilotAccount();
+                var before = f.GitHub.Count;
+                using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
+                { native.Main.ConfigureCopilotAccount(); }
+                HeadlessSession.SetActivation(shell, true);
+                var view = settings.CurrentView!;
+                await view.ProviderChoicesOperation;
                 Dispatcher.UIThread.RunJobs();
-                var view = controller.PresentedView!;
-                var buttons = view.GetVisualDescendants().OfType<Button>().ToArray();
-                view.GetVisualDescendants().OfType<TextBox>().Should().BeEmpty("GitHub sign-in never asks for a pasted token");
+                shell.UpdateLayout();
+                var details = view.FindControl<StackPanel>("CopilotDetails")!;
+                details.IsEffectivelyVisible.Should().BeTrue("a generic request only navigates to the account");
+                details.GetVisualDescendants().OfType<TextBox>().Should().BeEmpty("GitHub sign-in never asks for a pasted token");
+                f.GitHub.Should().HaveCount(before);
+                f.CredentialDeletes.Should().Be(0);
+                controller.PresentedInline.Should().BeNull();
+                var button = view.FindControl<Button>("CopilotAccountButton")!;
+                button.IsEffectivelyVisible.Should().Be(action is not "unavailable");
                 if (action is "sign-out")
                 {
-                    PointerClick(buttons.Single(button => button.Content is "Sign out"));
+                    details.GetVisualDescendants().OfType<TextBlock>().Should().ContainSingle(block =>
+                        block.IsEffectivelyVisible && string.Equals(block.Text, "Signed in to GitHub as selected-user.", StringComparison.Ordinal));
+                    button.Content.Should().Be("Sign out");
+                    f.FailWrite = entry =>
+                    {
+                        if (entry.ActionId is "model.copilot.sign-out" && entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Requested)
+                        { button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+                        return false;
+                    };
+                }
+                if (action is not "unavailable" and not "hide")
+                {
+                    button.IsEffectivelyEnabled.Should().BeTrue();
+                    button.BringIntoView();
+                    PointerClick(button);
+                }
+                if (action is "sign-out")
+                {
                     f.Saved.Should().BeNull();
-                    controller.PresentedView.Should().BeNull();
+                    f.CredentialDeletes.Should().Be(1);
+                    f.GitHub.Should().HaveCount(before);
+                    controller.PresentedInline.Should().BeNull();
                     native.Main.IsCopilotSignedIn.Should().BeFalse();
-                    native.Main.CopilotAccountStatus.Should().Be("Not signed in.");
+                    native.Main.CopilotAccountStatus.Should().Be("GitHub is not signed in.");
+                    button.Content.Should().Be("Sign in with GitHub");
+                    windows.Distinct().Should().Equal(shell);
                     return;
                 }
-                view.GetVisualDescendants().OfType<Button>().Select(button => button.Content as string).Should().NotContain(
-                    ["Sign in with GitHub", "Get a new code"],
-                    "choosing Sign in with GitHub in Settings starts the device flow; starting again uses that same button");
                 if (action is "sign-in" or "hold-authentication")
                 {
                     if (action is "hold-authentication")
                     {
                         await f.Client.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), native.Token);
                         Dispatcher.UIThread.RunJobs();
-                        view.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text.Should().Be("ABCD-1234");
+                        var panel = controller.PresentedInline!;
+                        panel.Parent.Should().BeSameAs(view.CopilotSignInPanel);
+                        var buttons = panel.GetVisualDescendants().OfType<Button>().ToArray();
+                        buttons.Select(item => item.Content as string).Should().NotContain(["Sign in with GitHub", "Get a new code"]);
+                        panel.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text.Should().BeNullOrEmpty(
+                            "the device code is cleared as soon as GitHub approves");
                         var clipboard = TopLevel.GetTopLevel(view)!.Clipboard!;
                         (await clipboard.TryGetTextAsync()).Should().Be("ABCD-1234", "the device code is copied for pasting on GitHub");
                         buttons.Single(button => button.Content is "Copy code").IsEffectivelyVisible.Should().BeFalse(
@@ -176,11 +215,11 @@ public sealed class AccountWorkbenchTests
                         view.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text)
                             .Should().Contain("GitHub approved the registered Kora GitHub App. Finishing setup…");
                         Withdraw(shell, "hide");
-                        controller.PresentedView.Should().BeNull();
+                        controller.PresentedInline.Should().BeNull();
                         await f.Client.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), native.Token);
                         broker.IsQuiescent.Should().BeFalse("the cancelled authentication still owns the runtime until it joins");
                         native.Main.ConfigureCopilotAccount();
-                        controller.PresentedView.Should().BeNull("owned sign-in work blocks a new window until it joins");
+                        controller.PresentedInline.Should().BeNull("owned sign-in work blocks a new flow until it joins");
                         pending.TrySetResult(f.Client.Auth);
                         Func<Task> joined = () => controller.Operation;
                         await joined.Should().ThrowAsync<OperationCanceledException>();
@@ -199,12 +238,14 @@ public sealed class AccountWorkbenchTests
                     f.Options!.GitHub.UseLoggedInUser.Should().BeFalse();
                     native.Main.IsCopilotSignedIn.Should().BeTrue();
                     native.Main.CopilotAccountStatus.Should().Be("Signed in to GitHub as selected-user.");
+                    controller.PresentedInline.Should().BeNull("the account row replaces sign-in progress");
+                    button.Content.Should().Be("Sign out");
                     (await broker.ObserveAsync(native.Token)).Models.Should().NotBeEmpty();
                 }
                 else { f.Starts.Should().Be(0); }
                 Withdraw(shell, "hide");
-                controller.PresentedView.Should().BeNull();
-                view.Content.Should().BeNull();
+                controller.PresentedInline.Should().BeNull();
+                view.CopilotSignInPanel!.Children.Should().BeEmpty();
                 native.Main.ResponseBody.Should().NotContain("ghu_").And.NotContain("ghr_");
                 if (action is "unavailable") { f.GitHub.Should().BeEmpty(); f.Saved.Should().BeNull(); }
                 windows.Distinct().Should().Equal(shell);
@@ -216,6 +257,46 @@ public sealed class AccountWorkbenchTests
             }
         });
     }
+    [Fact]
+    public async Task Stale_sign_in_click_cannot_sign_out_a_new_account_or_start_a_device_flow()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var native = NativeUxTestFixture.Create(OwnedStorageFixture.ScratchParent());
+            await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
+            await native.InitializeAsync(null, providerProfileConfiguration: new ProviderProfileConfigurationService(
+                new LocalProviderProfilePreferences(native), new SessionsProviderProfileTests.Catalogue(native.Time),
+                admission, native.Audit, native.Time));
+            var f = new CopilotAccountBrokerTests.Fixture();
+            await using var broker = f.Create();
+            using var controller = new CopilotAccountWindowController(native.Main, broker, admission,
+                NullLogger<CopilotAccountWindowController>.Instance);
+            var settings = new SettingsWindow(native.Main);
+            controller.BindSettingsHost(() => settings.View);
+            try
+            {
+                settings.Show();
+                settings.View.RefreshNativePresentation();
+                native.Main.ConfigureCopilotAccount();
+                await settings.View.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
+                var button = settings.FindControl<Button>("CopilotAccountButton")!;
+                button.Content.Should().Be("Sign in with GitHub");
+                button.IsEffectivelyEnabled.Should().BeTrue();
+                var newer = f.Saved = new("ghu_newer", "new-account");
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                button.Content.Should().Be("Sign out");
+                f.Saved.Should().BeSameAs(newer);
+                f.CredentialDeletes.Should().Be(0);
+                f.GitHub.Should().BeEmpty();
+                f.Audits.Should().BeEmpty();
+                controller.PresentedInline.Should().BeNull();
+            }
+            finally { settings.Close(); }
+        });
+    }
+
     [Fact]
     public async Task Copilot_runtime_verification_runs_off_the_ui_thread_and_publishes_when_finished()
     {
@@ -260,10 +341,12 @@ public sealed class AccountWorkbenchTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var native = NativeUxTestFixture.Create(OwnedStorageFixture.ScratchParent());
-            await native.InitializeAsync();
             var f = new CopilotAccountBrokerTests.Fixture { Approved = true };
             await using var broker = f.Create();
             await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
+            await native.InitializeAsync(null, providerProfileConfiguration: new ProviderProfileConfigurationService(
+                new LocalProviderProfilePreferences(native), new SessionsProviderProfileTests.Catalogue(native.Time),
+                admission, native.Audit, native.Time));
             using var controller = new CopilotAccountWindowController(native.Main, broker, admission,
                 NullLogger<CopilotAccountWindowController>.Instance);
             var settings = new SettingsWindow(native.Main);
@@ -280,10 +363,15 @@ public sealed class AccountWorkbenchTests
                 settings.UpdateLayout();
 
                 native.Main.ConfigureCopilotAccount();
+                await settings.View.ProviderChoicesOperation;
                 Dispatcher.UIThread.RunJobs();
 
-                controller.PresentedView.Should().BeNull("Settings shows sign-in in place, not in a separate pane");
-                controller.PresentedInline!.Parent.Should().BeSameAs(settings.View.CopilotSignInPanel);
+                f.GitHub.Should().BeEmpty();
+                var button = settings.FindControl<Button>("CopilotAccountButton")!;
+                button.IsEffectivelyVisible.Should().BeTrue();
+                button.IsEffectivelyEnabled.Should().BeTrue();
+                button.BringIntoView();
+                PointerClick(button);
                 for (var attempt = 0; f.Saved is null && attempt < 20; attempt++)
                 {
                     await controller.Operation;

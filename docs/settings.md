@@ -4,6 +4,11 @@ Use Settings to choose how Kora looks, listens, speaks and stores information.
 Opening a page or editing a field does not itself approve a download, an action
 or sending information to an AI service.
 
+If a dot appears on **Settings**, follow the **!** marks in the settings tree.
+Clear the search to see all affected sections. **Speech & audio > Input** shows
+what to do if your microphone is unavailable. **Models > GitHub Copilot** shows
+when you need to [sign in with GitHub](copilot-requests.md#sign-in-with-github).
+
 **Find a setting:** [appearance](settings-appearance-and-voice.md#appearance), [speech and audio](settings-appearance-and-voice.md#speech-and-audio),
 [response mode](settings-appearance-and-voice.md#responses), [calls](settings-appearance-and-voice.md#calls), [AI services](#models),
 [approvals](#approvals), [session retention](#per-session-retention-status-and-hold),
@@ -230,6 +235,9 @@ In **Settings > Appearance > When Kora starts**, choose what Kora shows when it 
 - **Workbench**
 
 The choice saves as soon as you pick it. **Reset setting** in the cog menu returns to the default ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+
+In Debug builds, **Always show** under **Response visibility** also shows Chat
+when you start with the tray option. Choose **Hide when idle** to turn this off.
 
 Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. These commands choose **Nothing (tray icon only)** or **Workbench**; **Chat window** is chosen in Settings ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
@@ -643,19 +651,25 @@ Complete readback includes the exact external version/URL for Open, or the netwo
 
 ## Models
 
-Open **Settings > Models** to choose your default model. The overview shows
+Open **Settings > Models > For new chats** to choose a provider, then a model.
+Each provider remembers its own model and options. Existing chats keep their
+choices. In any chat, use the model picker to choose another available model
+from any enabled provider, whether pinned or not. The overview shows
 connected services you allow and keeps your saved choice visible if it stops
-working. Expand **Models** in the sidebar to find **GitHub Copilot**, **Claude**,
-**Codex** or **Ollama**, including services you haven't set up.
+working. Expand **Models** in the sidebar to find **GitHub Copilot**, **Claude**
+or **Ollama**, including services you haven't set up. If a saved service is no
+longer supported, choose another provider explicitly. Kora won't switch for you.
 
 The model-location controls set where Kora is allowed to use AI:
 
 - **Allow on-device models** under **Ollama** is on by default. Answers come from the installed
-  Ollama model chosen under **Default model** or in a session's model picker, while Ollama is
+  Ollama model chosen under **For new chats** or in a session's model picker, while Ollama is
   running. Turning it off cancels an in-flight local request and prevents
   later requests from reaching Ollama.
 - The on-device service lists the models already installed in the running
-  Ollama. **Readiness > Install** downloads **qwen3:1.7b**. Use **Refresh Ollama models** in
+  Ollama. In **Models > Ollama**, choose **Open readiness settings** to check
+  the on-device setup, even if you haven't chosen a default model. Opening
+  Readiness doesn't install anything. **Readiness > Install** downloads **qwen3:1.7b**. Use **Refresh Ollama models** in
   the **Ollama** cog menu after installing or removing a
   model. Listing reads only `127.0.0.1:11434`; it never downloads or starts a
   model. If the chosen model isn't installed, on-device answers are
@@ -663,7 +677,7 @@ The model-location controls set where Kora is allowed to use AI:
   model or service for you. No model has passed Kora's answer-quality checks,
   so every on-device answer is labelled
   "Answered by the on-device model; check important facts."
-- **Allow online models** under **Default model** is off by default. Sign in to Copilot or Claude under
+- **Allow online models** under **For new chats** is off by default. This switch affects all chats. Sign in to Copilot or Claude under
   [Accounts](#accounts); Kora then sends their requests automatically and
   records each send. Enabling this permission neither signs in nor sends data,
   and there is no automatic cloud fallback.
@@ -695,7 +709,7 @@ Use **which models are enabled**, **enable/disable local models**, or
 **enable/disable hosted models** as typed or activated voice commands to read
 or change the same settings. Model-setting writes are security audited.
 
-The **Default model** controls save your preferred service and
+The **For new chats** provider and model controls save your preferred service and
 model. They do not install a runtime, enable answers or approve transmission.
 Reviews for a provider switch, memory use or file-based answers retain their
 own availability and consent requirements.
@@ -706,19 +720,32 @@ provider fallback or confidence-based handoff.
 ### Accounts
 
 In **Settings > Models**, select the service in the sidebar to see its sign-in status and available actions.
+If that service is allowed and has no current model list, Kora checks it when
+you open its page. Online checks use the service's saved sign-in. You don't
+need to set a default first. A saved sign-in doesn't guarantee a list can be
+retrieved. The page shows when it's checking, the result and the last check time.
+
+For **Ollama**, **Ready** in Readiness means the installation check passed.
+Kora separately verifies the running app and its installed models before offering
+them. If that check fails, the list is unknown, not necessarily empty. Check
+**Open readiness settings**, then use **Refresh Ollama models** in the cog menu.
+Neither check starts Ollama, downloads a model or sends it a request for an answer.
 
 - **Claude**: **Sign in to Claude** opens a private window where you paste a Claude API key. Kora checks it with Anthropic, then saves it in Windows Credential Manager for your Windows account. When signed in, the button becomes **Sign out of Claude**, which deletes the saved key. See [Claude sign-in](claude-requests.md#sign-in-to-claude).
-- **GitHub Copilot**: Kora runs Copilot through the GitHub Copilot CLI on this PC and shows whether it's installed and supported. If it's missing or too old, select **Install GitHub Copilot CLI** or **Update GitHub Copilot CLI**, then **Install and verify**; **Sign in with GitHub** is available once the CLI is verified. It shows a sign-in code, copies it to your clipboard and opens github.com/login/device so you can paste it and approve Kora. When signed in, the button becomes **Sign out of GitHub Copilot**. See [Install the GitHub Copilot CLI](copilot-requests.md#install-the-github-copilot-cli) and [Sign in with GitHub](copilot-requests.md#sign-in-with-github).
+- **GitHub Copilot**: Choose **Sign in with GitHub** and approve the request in your browser. If the code expires, choose **Sign in with GitHub** again. If the CLI is missing or too old, choose **Install GitHub Copilot CLI** or **Update GitHub Copilot CLI**, then **Install and verify** first. When signed in, Kora shows your GitHub username beside **Sign out**. **Sign out** immediately removes the sign-in from this PC and stops Copilot in all chats. See [Install the GitHub Copilot CLI](copilot-requests.md#install-the-github-copilot-cli) and [Sign in with GitHub](copilot-requests.md#sign-in-with-github).
 
-Sign-in and sign-out are native-only. The exact `sign in settings.providers.default-service` command can open the window for the desired service, but every step still needs your clicks, and a saved credential is never shown again. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
+Sign-in and sign-out require your clicks. The `sign in settings.providers.default-service` command opens the GitHub Copilot page in Settings or the Claude sign-in window. It never signs you out or starts GitHub authentication. When a session uses an online service, Submit sends its requests automatically and records each send in the audit log.
 
 ### App default service and desired profiles
 
-**Settings > Models > Default model** is configuration only. Initially the desired service is **On-device (Ollama)** if a supported Ollama installation is observed; otherwise **Not selected**. Unknown installation is not selected. A detected executable is not a running runtime, an available model, consent to generate, or account/egress authorization.
+**Settings > Models > For new chats** starts with **On-device (Ollama)** if Kora detects a supported installation, otherwise **Not selected**. Detecting Ollama does not mean a model is ready or give Kora permission to use it.
 
-1. Open **Default model** and expand your current model or **Choose a model**. Kora loads the list in the background and checks it every 15 minutes while private access and model settings allow it. Opening the page or a menu does not refresh it.
-2. Browse every service's models in its collapsible section, or search across services. **Pinned** shows pinned models from all services first, with their service names; they appear only once. Pinning, searching and opening sections never change your default. Services that need sign-in or are unavailable explain why; Codex is not supported yet.
-3. Pick a model to save its service and complete model settings as your app default together. Kora keeps your saved thinking level and conversation size when offered, otherwise uses the only option or the service's marked default, such as **Provider default (Medium)**. If an option has several choices and no default, choose it below; nothing is saved until the choice is complete. **Current default** appears only after the save is confirmed. Other services' saved models are kept. If pins can't be read, use **Reset pinned models** from the actions cog. When a conversation size publishes its limit, the page shows its maximum input size. If a change can't be saved, Kora explains it and keeps the previous saved choice.
+1. Under **For new chats**, choose a **Provider**. Kora saves that choice and shows the model, thinking level and conversation size you last saved for that provider. If there is no saved model, Kora won't pick one for you.
+2. Expand your current model or **Choose a model**. Search this provider's models and pin any you want to find quickly in chats. Pinning, searching, opening a provider's setup page and refreshing never select a provider or model. If pins can't be read, use **Reset pinned models** in the chat picker.
+3. Pick a model. Kora keeps your saved thinking level and conversation size when offered, otherwise uses the only option or the provider's marked default, such as **Provider default (Medium)**. If there are several options without a default, choose one below. Kora saves the model once the choice is complete and marks it **For new chats**. When a conversation size publishes its limit, the page shows its maximum input size.
+
+Kora checks model lists every 15 minutes while private access and model settings allow it. The overview and model picker use that list without starting another check.
+
 Typed [individual edits](commands.md#inspect-or-change-app-provider-profiles) retain the saved other fields, app default service and other service tuples. A model edit never replaces incompatible reasoning/context IDs: use the complete draft/save above to choose all dependents explicitly. Missing/stale complete bases and changed selection/ownership/privacy/call/session/generation/app/account/catalogue state reject confirmation. No individual app field reset exists; selected-service tuple reset remains unresolved, not a substitute.
 
 For ordinary on-device conversations, **Model default** lets the chosen model
@@ -736,12 +763,12 @@ Off choice made with the new model settings remains Off. Strict skill, agent and
 definition-authoring operations still require their supported Off profile.
 
 To check one service, use its cog, for example **Refresh GitHub Copilot models**.
-This doesn't switch your default. **Refresh selected service** in the **Default model**
+This doesn't switch providers. **Refresh selected service** in the **For new chats**
 cog checks the current selection. Existing rows and your choice stay visible while it runs. If the
 check fails, Kora explains it and keeps the previous list available only while
 it is still valid for the same account. Nothing is selected or sent by refresh.
 
-**On-device (Ollama)** offers the models installed in the running Ollama; choose one as the on-device default model or in a session's model picker. Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production. Codex authentication remains unavailable ([composition](../src/Kora/ProviderProfileComposition.cs)).
+**On-device (Ollama)** offers the models installed in the running Ollama; choose one as the on-device default model or in a session's model picker. Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production.
 
 Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
 
@@ -755,13 +782,13 @@ Saving a Claude profile doesn't send anything. Settings-routed Claude answers ar
 
 ### Exact session provider overrides
 
-In **Sessions**, select an existing exact session, expand **AI service for this session**, then **Refresh**. Status separately shows saved sparse values, inherited flags/app values, effective resolved/unavailable tuple and current catalogue/account provenance.
+In **Sessions**, select a chat, expand **AI service for this session**, then **Refresh** to see its saved choices and availability.
 
-Service/model/reasoning/context each start as **Inherit app**. Review one exact desired field, then use **Confirm** separately. **Inherit app service/model/reasoning/context** resets just one field; **Use app defaults for this session** reviews clearing all four. Cancel/close saves nothing. Session overrides never write app preferences.
+Reset a single field to the chat's starting choice, or select **Apply current new-chat settings once** to replace the chat's starting choices and clear all four overrides. Review the changes, then choose **Confirm**. Cancel or close to keep the previous choices. Later changes in Settings don't affect this chat. Chat choices never change Settings.
 
-Choose only one model, reasoning or context option in the independent field pickers; the other two choices come from the current effective tuple, not the separate full-profile draft. Review shows old/new whole effective tuples and sparse changes. Only the selected field becomes explicit. Missing/incompatible state requires complete-profile recovery; retained nulls inherit later app edits. Changing a picker invalidates confirmation.
+Choose one model, thinking level or conversation size at a time. The other two choices come from the chat's current model settings. If they aren't compatible, choose a complete model and options in the chat picker. Changing a picker invalidates confirmation.
 
-Service can remain desired/unresolved. Model-dependent saves require the current exact advertised catalogue, available for Copilot and Claude only after signing in under Accounts. Production qualification remains separate. A service override inherits that service's app tuple, not another service's IDs. Stale session/selection/generation/policy/app revision or catalogue/account changes refuse confirmation without substitution.
+A provider can remain selected even when unavailable. Model changes require a current list, available for Copilot and Claude only after signing in under [Accounts](#accounts). Changing the provider alone uses that provider's starting choices for this chat. If the account, available models or chat changes during review, Kora refuses the change rather than choosing a replacement.
 
 Later edits affect future admitted provider-neutral turns only. Existing LocalOnly/handoff/envelope boundaries and the buffered local bootstrap reasoner are unchanged; no authentication, network/model call or egress is enabled. [Exact commands and recovery](commands.md#inspect-or-change-an-exact-session-provider-profile) share the same private durable session-policy workflow.
 

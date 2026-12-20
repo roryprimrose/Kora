@@ -57,12 +57,14 @@ public sealed partial class SessionProviderProfileConfigurationService
     /// </summary>
     internal SessionProviderProposal? ReviewSuggestion(SessionProviderDraft draft, SessionModelSuggestion suggestion)
     {
-        if (!SameProfile(suggestion.Base, draft.Saved) || !string.Equals(suggestion.App, draft.App.Serialize(), StringComparison.Ordinal))
+        if (!SameProfile(suggestion.Base, draft.Saved)) { return null; }
+        var reset = suggestion.Input.Reset ? SessionProviderBaseline.Capture(preferences.Load()) : null;
+        if (!string.Equals(suggestion.App, reset?.Payload ?? draft.App.Serialize(), StringComparison.Ordinal))
         { return null; }
         var planned = Plan(draft, suggestion.Input).Desired;
         if (planned is null || !string.Equals(planned.Serialize(), suggestion.Proposal.Policy.Serialize(), StringComparison.Ordinal))
         { return null; }
-        return suggestion.Input.Reset ? Reset(draft) : ReviewPick(draft, planned);
+        return reset is not null ? Issue(draft, planned, null, resetBaseline: reset) : ReviewPick(draft, planned);
     }
 
     /// <summary>
@@ -107,10 +109,11 @@ public sealed partial class SessionProviderProfileConfigurationService
                 return new(CapabilityOutcome.Unavailable, "session-model-" + reason);
             }
             var expiresAt = new[] { draft.ObservedAt.Add(SuggestionLifetime), draft.Observation.Catalogues.Min(item => item.ValidUntil) }.Min();
+            var app = request.Reset ? SessionProviderBaseline.Capture(preferences.Load()).Read() : draft.App;
             SessionModelProposal proposal;
             try
             {
-                proposal = new ProviderSessionPropose().Execute(request, planned, draft.App, draft.Observation, draft.ObservedAt,
+                proposal = new ProviderSessionPropose().Execute(request, planned, app, draft.Observation, draft.ObservedAt,
                     Guid.NewGuid(), expiresAt);
             }
             catch (InvalidOperationException)
@@ -118,7 +121,7 @@ public sealed partial class SessionProviderProfileConfigurationService
                 SuggestionRefused(logger, "binding-changed");
                 return new(CapabilityOutcome.Unavailable, "session-model-binding-changed");
             }
-            pending = new(proposal, request, draft.Saved, draft.App.Serialize(), issuer.Request);
+            pending = new(proposal, request, draft.Saved, app.Serialize(), issuer.Request);
             result = new(SessionProposal: proposal);
         }
         var reply = new CapabilityReply(CapabilityOutcome.Succeeded, ProviderSettingsTools.ResultReason, ProviderSettings: result);

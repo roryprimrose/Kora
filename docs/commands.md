@@ -91,7 +91,7 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Capture timings, summary limits and caption options have separate rows.
 Routing times and archive/deletion limits each share one row and one row ID.
 Old UI IDs no longer navigate; exact input commands keep their own identifiers.
-The default model and session mode cogs offer refresh and Copy Setting ID, not Reset.
+The **For new chats** and session mode cogs offer refresh and Copy Setting ID, not Reset.
 
 In a session's message box, start with your assistant name, for example `Kora, show setting settings.speech-audio.output.windows-rate`:
 
@@ -341,7 +341,8 @@ Opening **Models**, its service picker, or a session's model picker reads the
 cached AI service and model lists. Kora checks enabled services in the background
 every 15 minutes while private access and model settings allow it. Opening a menu
 does not refresh models, sign in, change a saved choice or send a model request.
-The provider cog retains **Refresh** for an explicit check.
+Opening a service's own Models page checks for a missing list if that service
+is allowed and any required sign-in is present. Its cog can refresh just that service.
 Calls is not manual-call activation; Responses does not restore retired/private content. Native visibility/lifetime observation remains authoritative ([navigation admission](../src/Kora.Application/ViewModels/MainViewModel.SettingsSectionNavigation.cs), [native tests](../tests/Kora.Windows.IntegrationTests/SettingsSectionNavigationTests.cs)).
 
 Malformed reserved section requests clarify in the transcript before model/question/approval routing. Pending questions, approvals and security previews are not answered or replaced.
@@ -636,7 +637,7 @@ Say or type these phrases, with the assistant name first when speaking. They ans
 - `What's my default Claude model?` - The saved default model, effort and context size for that service, or why it is unavailable
 - `Which model is this session using?` - The model, effort and context size the session in front will use next, and whether it is the app default or set for this session
 
-Service names are `Claude`, `Copilot` (or `GitHub Copilot`), `Codex` and `on-device` (or `local` or `Ollama`). "This session" is the session in front; a spoken question can also use the last selected session. With no session, Kora asks you to select one and does not answer for the app default.
+Service names are `Claude`, `Copilot` (or `GitHub Copilot`) and `on-device` (or `local` or `Ollama`). "This session" is the session in front; a spoken question can also use the last selected session. With no session, Kora asks you to select one and does not answer for the app default.
 
 When a model isn't available, the answer says why and how to recover, for example: sign in under **Settings > Models**, refresh the service, or choose another model. Kora never substitutes another model. If the session in front uses on-device models only, the service and model lists also say that it can't use online services.
 
@@ -670,12 +671,12 @@ This command does not also dictate a new message or execute a combined
 
 These phrases change a model only after Kora reads the change back (or shows it, when typed) and you separately say or type `confirm model change`; `cancel model change` discards it. Confirm the same way you asked, while the same session is in front; otherwise nothing changes.
 
-- `Use Copilot` / `Use Copilot for this session` / `switch this session to Claude` - This session uses that service and its default model, effort and context size from Settings. Refused with the reason if that service has no available default
+- `Use Copilot` / `Use Copilot for this session` / `switch this session to Claude` - Use that provider's starting model, effort and context size for this chat. Refused with the reason if that model isn't available
 - `Use Sonnet 5.5 for this session` - This session uses that exact model; it keeps this session's effort and context size when the model offers them
 - `Use Sonnet 5.5 with high effort` (optionally `for this session`) - The model with that effort level
 - `Use high effort for this session` / `Use the 1M context for this session` - One option of this session's current model
-- `Use the app default for this session` - Clears this session's choices
-- `Use Claude by default` - The app default service; each service keeps its own default model
+- `Use the app default for this session` - Apply the current **For new chats** choices to this chat once and clear its overrides
+- `Use Claude by default` - Choose Claude for new chats; each provider keeps its own model
 - `Make Sonnet my default for Claude` - That service's default model; the default service doesn't change
 - `number 2` / `option two` - Choose that entry from a numbered model list Kora just read back
 
@@ -696,7 +697,7 @@ Reviewing uses the suggestion up. If anything it depends on changed, Kora says t
 
 Earlier conversation-worded model commands remain accepted as aliases; the session phrases above are preferred.
 
-`Pin Sonnet 5.5` keeps a model at the top of its service in the chat window's model picker, **Settings > Models** and spoken model lists; `Unpin Sonnet 5.5` removes it. Kora acknowledges the change without asking you to confirm, because pins only change the order models are shown in: they never choose a model for a session or change a default. Names match the same way as model changes; several matches ask for the full name. `Unpin` also accepts the exact model ID of a pinned model that a service no longer offers. Each service holds up to 16 pins, saved on this computer only. If the saved pins can't be read, Kora says so and changes nothing; use **Reset pinned models** in the model picker or in the **Default model** actions cog in **Settings > Models**.
+`Pin Sonnet 5.5` keeps a model at the top of its provider's list in the chat picker, **Settings > Models** and spoken model lists; `Unpin Sonnet 5.5` removes it. Pins change the order without selecting a provider or model, so no confirmation is needed. If several names match, use the full name. `Unpin` also accepts the exact ID of a model no longer offered. Each provider holds up to 16 pins on this computer. If Kora can't read them, use **Reset pinned models** in the chat picker.
 
 ## Inspect or change app provider profiles
 
@@ -705,9 +706,9 @@ Native **Settings > Models** and exact typed/current-name activated commands sha
 - `list app provider settings` - Discover desired/saved/effective service, exact current catalogue and scope
 - `get settings.providers.profile` / `status settings.providers.profile` - Inspect saved and effective tuple/account/catalogue state
 - `refresh settings.providers.profile` - Explicitly refresh the desired service and its available models without changing saved preferences
-- `list settings.providers.models [for Local|Copilot|Claude|Codex]` - View the desired or explicitly addressed service's current models without saving a service change
-- `refresh settings.providers.profile for Local|Copilot|Claude|Codex` - Refresh one explicitly addressed service without changing saved preferences
-- `set settings.providers.default-service to Unset|Local|Copilot|Claude|Codex` - Explicit desired app service only; retain each service's tuple
+- `list settings.providers.models [for Local|Copilot|Claude]` - View the desired or explicitly addressed service's current models without saving a service change
+- `refresh settings.providers.profile for Local|Copilot|Claude` - Refresh one explicitly addressed service without changing saved preferences
+- `set settings.providers.default-service to Unset|Local|Copilot|Claude` - Explicit desired app service only; retain each service's tuple
 - `reset settings.providers.default-service` - Local if supported Ollama installation is observed, otherwise Unset; retain tuples
 - `set settings.providers.profile to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision>` - Save the selected service's complete exact advertised tuple, with current opaque account/revision
 - `get/status settings.providers.<model|reasoning|context>` - Inspect the same complete app profile and current catalogue
@@ -717,7 +718,7 @@ Native **Settings > Models** and exact typed/current-name activated commands sha
 - `review settings.providers.suggestion` - Review the current unsaved AI service/model tool suggestion under fresh original-user admission
 - `cancel settings.providers.suggestion` - Discard an unsaved tool suggestion without writing
 - `reset settings.providers.profile` - Clear only the selected service's tuple; no automatic replacement
-- `sign in settings.providers.default-service` - Opens the native sign-in window for the desired Claude or GitHub Copilot service; every sign-in step stays in that window. Other services report Unavailable; no credentials accessed
+- `sign in settings.providers.default-service` - Opens the Claude sign-in window or **Settings > Models > GitHub Copilot**. Only **Sign in with GitHub** starts GitHub sign-in. The command never signs you out
 
 IDs are exact, case-sensitive, bounded catalogue values; labels/marketing names are not IDs. The revision is a canonical positive integer. Choose all dependent values explicitly; unsupported/provider-managed values cannot be invented. Complete input is at most 1,024 UTF-8 bytes; discovery output is at most 64 KiB and never truncated.
 
@@ -725,7 +726,7 @@ Individual setters never persist partial profiles or change the desired default 
 
 Initially desired Local requires installation observation, not endpoint response, model readiness or generation consent. Missing/unknown installation is Unset. Models appear only from a current admitted catalogue. Shipped unavailable deployment approvals do not enable hosted accounts. Saved desired hosted service does not sign in, enable a provider, approve egress or send an inference request.
 
-In **Settings > Models**, open the **Default model** actions cog and choose **Refresh selected service**. You can also choose a service in the sidebar and refresh just that service from its cog. It targets the selected service, including an unsaved service choice, without saving it. Reselect the current advertised choices after refresh, then independently review and confirm any field change. The exact refresh command targets the saved/default desired service. Ollama refresh revalidates the independently admitted runtime; it does not scan arbitrary endpoints or download models. Copilot and Claude refresh use their saved native sign-in. Missing, rejected or expired sign-in requires native sign-in, never dictated credentials. Catalogue revision/account/model changes can make the saved tuple unavailable; it remains saved without substitution.
+In **Settings > Models**, open the **For new chats** actions cog and choose **Refresh selected service**. You can also choose a provider in the sidebar and refresh just that provider from its cog. Refreshing never changes your selection. The exact refresh command targets the saved provider. Ollama refresh checks the running app; it does not scan arbitrary endpoints or download models. Copilot and Claude refresh use their saved sign-in. Sign in through the app, never by dictating credentials. If a provider, account or model changes, your choice may become unavailable. Kora keeps it without substitution.
 
 For local model-assisted configuration, submit an original Session request such as `ask about AI service settings: Which models can I select for Claude?`. That exact prefix selects the seven provider tools below and a local-only request; absent local readiness stays unavailable rather than falling back online. Results are lower-trust observations or proposals, never write, sign-in or execution authority. Ordinary conversation, six-observation, hosted, constrained and tools-none turns cannot use these provider tools until a model runtime's tool phase is approved for them. `Ollama` is also accepted as an exact app default-service setter alias for `Local`.
 
@@ -734,7 +735,7 @@ For local model-assisted configuration, submit an original Session request such 
 - `providers.get_model` - Exact input example: `{"service":"Claude","model":"<exact-id>"}`. Result: Exact advertised reasoning/context choices for one current model
 - `providers.refresh` - Exact input example: `{"service":"Claude"}`. Result: Explicit service/catalogue refresh with current availability and model count
 - `providers.propose_settings` - Exact input example: `{"service":"Claude"}`. Result: Unsaved desired-service suggestion
-- `providers.session.get` - Exact input example: `{}`. Result: The asking session's saved choices, which fields are inherited, its effective model with labels, the service's app default and why it is unavailable
+- `providers.session.get` - Exact input example: `{}`. Result: The asking chat's saved choices, fields using its starting choices, current model with labels and any reason it's unavailable
 - `providers.session.propose` - Exact input examples: `{"service":"Claude"}`, `{"service":"Claude","model":"<exact-id>","account":"<account-id>","binding":<catalogue-revision>}` or `{"reset":true}`. Result: Unsaved suggestion for the asking session only; [review it](#review-a-models-suggestion-for-this-session) with `review model suggestion`
 
 The session tools have no session input: they always mean the session you asked in. A model suggestion may add exact `reasoning` and `context` IDs; omitted ones follow the model picker's rules, and a model needing a choice is refused. Unavailable, out-of-date or mismatched account/catalogue values are refused and nothing is suggested.
@@ -750,15 +751,15 @@ Protected/Unknown voice writes, stale previews, ownership/privacy/session change
 
 Use **Sessions > Selected-session provider overrides** or exact typed/current-name activated syntax. Session scope is explicit/default for these new mutations, never the app. `<session-id>` and confirmation IDs are canonical lowercase immutable GUIDs, not names or model-supplied destinations.
 
-- `get providers.session.profile for <session-id>` / `status providers.session.profile for <session-id>` - Saved sparse fields, inherited app values, effective resolved/unavailable state and catalogue provenance
-- `set providers.session.service for <session-id> to Unset|Local|Copilot|Claude|Codex` - Review desired service override; no authentication or execution
+- `get providers.session.profile for <session-id>` / `status providers.session.profile for <session-id>` - Saved overrides, the chat's starting choices, current availability and model list details
+- `set providers.session.service for <session-id> to Unset|Local|Copilot|Claude` - Review desired service override; no authentication or execution
 - `set providers.session.<model|reasoning|context> for <session-id> to <exact-option-id> for <account-id> at <catalogue-revision>` - Review one field from the current effective tuple; only this sparse field becomes explicit
 - `set providers.session.<model|reasoning|context|profile> for <session-id> to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision>` - Review one sparse field or all three dependent fields, bound to exact current advertised model/options/account/revision
-- `reset providers.session.<service|model|reasoning|context> for <session-id>` - Review inheritance for only that field
-- `reset providers.session.profile for <session-id>` - Review **Use app defaults for this session**, clearing all four overrides
+- `reset providers.session.<service|model|reasoning|context> for <session-id>` - Review restoring the chat's starting value for only that field
+- `reset providers.session.profile for <session-id>` - Review applying the current **For new chats** choices once and clearing all four overrides
 - `confirm providers.session.profile <host-issued-confirmation-id>` - Separately confirm only the exact still-current original-input review
 
-No exact eligible session means select one; no app fallback. Service resolution precedes inherited tuple resolution, so an overridden service uses that service's app tuple. App preferences are never written. Later app/session edits affect subsequent turns only; stale original input, session/generation/policy/app revision or catalogue/account invalidate review.
+Select an eligible session first. Changing the provider alone uses that provider's starting choices for this chat. Session commands never change Settings, and later changes to **For new chats** don't change existing chats. If the session, policy, settings, account or available models change during review, review the change again.
 
 Short setters retain the other effective choices and their exact null/explicit sparse state. Review shows both whole effective tuples before separate confirmation. Missing/unresolved tuples, incompatible models or rebinding previous explicit dependents require reset or the complete-profile route; no defaults, dependent clearing or successful-but-ineffective save. Existing full-triple syntax and resets remain available.
 

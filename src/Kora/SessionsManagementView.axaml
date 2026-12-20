@@ -283,7 +283,7 @@
       <StackPanel Spacing="6">
         <controls:NamedTextBlock Text="{Binding ProviderStatus}" TextWrapping="Wrap"
             AutomationProperties.Name="Exact selected session saved sparse fields, inherited flags, effective unavailable or resolved tuple, account and catalogue provenance; no generation or authentication" />
-        <TextBlock Text="Copy saved AI service choices from another session to this one. Choices that aren't set keep using your app defaults. Sign-ins and permissions aren't copied. You'll see the old and new values before you confirm." TextWrapping="Wrap" />
+        <TextBlock Text="Copy saved provider choices from another chat. Sign-ins and permissions aren't copied. You'll see the old and new values before you confirm." TextWrapping="Wrap" />
         <WrapPanel>
           <ComboBox ItemsSource="{Binding ProviderCopySources}" SelectedItem="{Binding ProviderCopySource, Mode=TwoWay}"
               IsEnabled="{Binding CanInspectProviders}" Width="400"
@@ -297,7 +297,7 @@
           <ComboBox ItemsSource="{Binding ProviderServices}" SelectedItem="{Binding ProviderService, Mode=TwoWay}"
               IsEnabled="{Binding CanReviewProviders}" AutomationProperties.Name="Desired service for this exact session; selecting grants nothing" />
           <Button x:Name="ReviewProviderService" Content="Review service override" IsEnabled="{Binding CanReviewProviders}" />
-          <Button x:Name="ResetProviderService" Content="Use app default service" IsEnabled="{Binding CanReviewProviders}" />
+          <Button x:Name="ResetProviderService" Content="Use this chat’s starting provider" IsEnabled="{Binding CanReviewProviders}" />
         </WrapPanel>
         <TextBlock Text="Change one value at a time. If the other values no longer work with it, use the full setup below." TextWrapping="Wrap" />
         <WrapPanel>
@@ -360,10 +360,10 @@
           <Button x:Name="ReviewProviderTuple" Content="Review choices" IsEnabled="{Binding CanReviewProviderModel}" />
         </WrapPanel>
         <WrapPanel>
-          <Button x:Name="ResetProviderModel" Content="Use app default model" IsEnabled="{Binding CanReviewProviders}" />
-          <Button x:Name="ResetProviderReasoning" Content="Use app default reasoning" IsEnabled="{Binding CanReviewProviders}" />
-          <Button x:Name="ResetProviderContext" Content="Use app default context" IsEnabled="{Binding CanReviewProviders}" />
-          <Button x:Name="ResetProviders" Content="Reset this session to app defaults..." IsEnabled="{Binding CanReviewProviders}" />
+          <Button x:Name="ResetProviderModel" Content="Use this chat’s starting model" IsEnabled="{Binding CanReviewProviders}" />
+          <Button x:Name="ResetProviderReasoning" Content="Use this chat’s starting thinking level" IsEnabled="{Binding CanReviewProviders}" />
+          <Button x:Name="ResetProviderContext" Content="Use this chat’s starting conversation size" IsEnabled="{Binding CanReviewProviders}" />
+          <Button x:Name="ResetProviders" Content="Apply current new-chat settings once..." IsEnabled="{Binding CanReviewProviders}" />
           <Button x:Name="ConfirmProviders" Content="Confirm" IsEnabled="{Binding CanConfirmProviders}" />
           <Button x:Name="CancelProviders" Content="Cancel" />
         </WrapPanel>

@@ -59,7 +59,7 @@ public sealed partial class ModelTurnHost
             session = await (sessionProfiles
                 ?? throw new InvalidOperationException("Retry session provider authority is unavailable."))
                 .ReadProviderProfile(target.Authority.SessionId, token).ConfigureAwait(false);
-            var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session.Desired, token).ConfigureAwait(false);
+            var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token).ConfigureAwait(false);
             expected ??= currentSelection ? resolved.Selection
                 : resolved.Selection?.Provider == ModelProviderIdentity.Ollama ? resolved.Selection : null;
             if (expected is null || session.Held || session.Session != target.Authority || resolved.Selection != expected || !resolved.Current())
@@ -81,7 +81,7 @@ public sealed partial class ModelTurnHost
             if (session is not null)
             {
                 var actual = await sessionProfiles!.ReadProviderProfile(target.Authority.SessionId, cancellation).ConfigureAwait(false);
-                var resolved = await providerProfileConfiguration!.ResolveTurnAsync(Live, actual.Desired, cancellation).ConfigureAwait(false);
+                var resolved = await providerProfileConfiguration!.ResolveTurnAsync(Live, actual, cancellation).ConfigureAwait(false);
                 if (actual != session || resolved.Selection != expected || resolved.Tuple != tuple || !resolved.Current())
                 { throw new InvalidOperationException("Reviewed provider, account, profile or session policy changed. Nothing may be sent."); }
             }

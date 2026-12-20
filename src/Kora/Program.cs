@@ -141,7 +141,7 @@ internal static class Program
                             static () => new WindowsPowerShellSetupService(),
                             static () => new WindowsOllamaSetupService(),
 #endif
-                            settingOverrides, startupTimings);
+                            startupTimings);
                         // Preparation is complete by now; joining observes any failure instead of leaving it unobserved.
                         storagePreparation.GetAwaiter().GetResult();
                         startupTimings.Mark(StartupPhase.ServiceRegistration);
@@ -187,6 +187,23 @@ internal static class Program
                             App.StartupRetention = CreateStartupRetention(provider, auditConfiguration, startupLogger);
                             startup.Complete(HostOperationOutcome.Completed);
                         }
+#if DEBUG
+                        if (settingOverrides.HasSettings)
+                        {
+                            try
+                            {
+                                settingOverrides.SaveAsync(provider.GetRequiredService<IAppearancePreferences>(),
+                                    provider.GetRequiredService<AppearanceConfigurationService>(),
+                                    provider.GetRequiredService<AuditedPreferenceWriter>(), coordinator.CanSaveStartupSettings)
+                                    .GetAwaiter().GetResult();
+                            }
+                            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                or InvalidDataException or InvalidOperationException)
+                            {
+                                throw new SettingOverrideArguments.SaveException(exception);
+                            }
+                        }
+#endif
                         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
                         safelyDisposed = true;
                     }
@@ -195,10 +212,14 @@ internal static class Program
                         failure = ExceptionDispatchInfo.Capture(exception);
                         Log.Fatal("Kora terminated unexpectedly. BootstrapDiagnostic: {BootstrapDiagnostic}; ExceptionType: {ExceptionType}.",
                             true, exception.GetType().FullName);
-                        WindowsInstanceCoordinator.ReportStartupFailure(
-                            exception is AuditRetentionUnavailableException
-                                ? "Audit retention is unconfirmed; required new audit and authority writes are held. Inspect device-local audit preference and required audit/intent receipts before explicit repair and restart; no fallback policy or automatic replay."
-                                : "Kora could not complete durable host startup or execution. No automatic task replay is permitted.");
+                        WindowsInstanceCoordinator.ReportStartupFailure(exception switch
+                        {
+#if DEBUG
+                            SettingOverrideArguments.SaveException => exception.Message,
+#endif
+                            AuditRetentionUnavailableException => "Audit retention is unconfirmed; required new audit and authority writes are held. Inspect device-local audit preference and required audit/intent receipts before explicit repair and restart; no fallback policy or automatic replay.",
+                            _ => "Kora could not complete durable host startup or execution. No automatic task replay is permitted.",
+                        });
                     }
                     finally
                     {
@@ -351,12 +372,10 @@ internal static class Program
         IInstanceLifecycleController coordinator,
         Func<WindowsPowerShellSetupService> createPowerShellSetup,
         Func<ILocalModelSetup> createLocalModelSetup,
-        SettingOverrideArguments? settingOverrides = null,
         StartupPhaseTimings? startupTimings = null)
     {
         ArgumentNullException.ThrowIfNull(createPowerShellSetup);
         ArgumentNullException.ThrowIfNull(createLocalModelSetup);
-        services.AddSingleton(settingOverrides ?? SettingOverrideArguments.Parse([]));
         var installerShutdown = coordinator as IWindowsInstallerShutdownHost
             ?? throw new InvalidOperationException("The Windows installer lifecycle owner is unavailable.");
         var diagnosticPolicy = new DiagnosticRetentionPolicy();
@@ -375,6 +394,9 @@ internal static class Program
         Task.Run(() => tasks.InitializeAsync(CancellationToken.None).AsTask()).GetAwaiter().GetResult();
         startupTimings?.Mark(StartupPhase.TaskStoreInitialization);
         var interactions = new WindowsSqliteHostInteractionStore(paths, tasks, auditPolicy: auditPolicy, sessionRetentionPolicy: sessionPolicy);
+        var providerProfiles = new LocalProviderProfilePreferences(paths);
+        interactions.BindProviderProfilePreferences(providerProfiles);
+        services.AddSingleton<Kora.Core.Providers.IProviderProfilePreferences>(providerProfiles);
         var sessionPermissionDefaults = new SessionPermissionDefaultPreferences(paths);
         _ = sessionPermissionDefaults.Load();
         interactions.BindSessionPermissionDefault(sessionPermissionDefaults.Load);
@@ -839,14 +861,17 @@ internal static class Program
             new LocalAssistantNamePreferences(
                 provider.GetRequiredService<IPreferenceStore>(),
                 provider.GetRequiredService<ILogger<LocalAssistantNamePreferences>>()));
-        services.AddSingleton<IAppearancePreferences>(provider =>
-        {
-            var preferences = new LocalAppearancePreferences(
+        services.AddSingleton<IAppearancePreferences>(provider => new LocalAppearancePreferences(
                 provider.GetRequiredService<IPreferenceStore>(),
-                provider.GetRequiredService<ILogger<LocalAppearancePreferences>>());
-            return settingOverrides?.Apply(preferences) ?? preferences;
+                provider.GetRequiredService<ILogger<LocalAppearancePreferences>>()));
+        services.AddSingleton<AppearanceConfigurationService>(provider =>
+        {
+            var configuration = new AppearanceConfigurationService(provider.GetRequiredService<IAppearancePreferences>(),
+                provider.GetRequiredService<ISecurityAuditLog>(), provider.GetRequiredService<ILogger<AppearanceConfigurationService>>());
+            configuration.ConfigureNativePresenceStartupDefault(
+                PresenceRendererSelection.UseNative(Environment.GetEnvironmentVariable(PresenceRendererSelection.EnvironmentVariable)));
+            return configuration;
         });
-        services.AddSingleton<AppearanceConfigurationService>();
         services.AddSingleton<AuditedPreferenceWriter>();
         services.AddSingleton<ISpeechCatalog>(provider => provider.GetRequiredService<ITextToSpeechService>());
         services.AddSingleton<IAudioOutputDeviceCatalog>(provider => provider.GetRequiredService<ITextToSpeechService>());

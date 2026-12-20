@@ -13,4 +13,13 @@ public interface IProviderProfilePreferences
     void Save(ProviderProfilePreferences preferences);
     /// <summary>Clears the fence only after authoritative audit, control receipt and readback.</summary>
     void ConfirmWrite();
+
+    /// <summary>Publishes a confirmed write after its final validation; no observer may see an unconfirmed result.</summary>
+    void ConfirmWrite(Action validate)
+    {
+        ArgumentNullException.ThrowIfNull(validate);
+        ConfirmWrite();
+        try { validate(); }
+        catch { BeginWrite(); throw; }
+    }
 }

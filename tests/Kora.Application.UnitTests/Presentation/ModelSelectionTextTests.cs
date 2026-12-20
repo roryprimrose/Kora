@@ -47,12 +47,30 @@ public sealed class ModelSelectionTextTests
     }
 
     [Fact]
+    public void ChatRecoveryDistinguishesProviderSetupFromChatOnlyChoices()
+    {
+        const string choose = "Choose an available model in this chat's model picker.";
+        ModelSelectionText.ChatRecovery(ProviderService.Local, ProviderSelectionAvailability.ServiceUnavailable)
+            .Should().Be(ModelSelectionText.OnDeviceModelRecovery + " " + choose);
+        ModelSelectionText.ChatRecovery(ProviderService.Claude, ProviderSelectionAvailability.ServiceUnavailable)
+            .Should().Be(choose);
+        ModelSelectionText.ChatRecovery(ProviderService.Claude, ProviderSelectionAvailability.OnDeviceOnly)
+            .Should().Be(ModelSelectionText.OnDeviceOnlyRecovery);
+        ModelSelectionText.ChatRecovery(ProviderService.Local, ProviderSelectionAvailability.LocalNotInstalled)
+            .Should().Contain("Install").And.EndWith(choose);
+        ModelSelectionText.ChatRecovery(ProviderService.Copilot, ProviderSelectionAvailability.CatalogueExpired)
+            .Should().Contain("Refresh").And.EndWith(choose);
+        ModelSelectionText.ChatRecovery(ProviderService.Copilot, ProviderSelectionAvailability.SignInRequired)
+            .Should().Contain("Sign in").And.EndWith(choose);
+    }
+
+    [Fact]
     public void ServicesSummaryCountsListableModelsAndExplainsTheRest()
     {
         var text = ModelSelectionText.Services(Snapshot());
 
         text.Should().Be("AI services. On-device (Ollama): 7 models. GitHub Copilot: you need to sign in to GitHub Copilot. "
-            + "Claude: 1 model. Codex: Codex isn't available to me yet. Default service: Claude.");
+            + "Claude: 1 model. Default service: Claude.");
     }
 
     [Fact]
@@ -120,13 +138,13 @@ public sealed class ModelSelectionTextTests
     public void ChatModelDistinguishesInheritedExplicitUnavailableAndHeldPolicy()
     {
         ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit))
-            .Should().Be("This session uses Claude Model 1 with thinking level Effort and conversation size Window, the app default.");
+            .Should().Be("This session uses Claude Model 1 with thinking level Effort and conversation size Window, saved for this chat.");
         ModelSelectionText.ChatModel(Draft(new(ProviderService.Claude)))
             .Should().Be("This session uses Claude Model 1 with thinking level Effort and conversation size Window, set for this session.");
         ModelSelectionText.ChatModel(Draft(new(model: new("model-1"), binding: ClaudeTuple())))
             .Should().EndWith(", set for this session.");
         ModelSelectionText.ChatModel(Draft(new(ProviderService.Copilot))).Should().Be(
-            "This session's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Models, GitHub Copilot.");
+            "This session's model isn't available because you need to sign in to GitHub Copilot. Sign in under Settings, Models, GitHub Copilot. Choose an available model in this chat's model picker.");
         ModelSelectionText.ChatModel(Draft(SessionProviderOverrides.Inherit, held: true)).Should()
             .StartWith("This session's last model change could not be confirmed")
             .And.Contain("Inspect its saved choice in Sessions").And.Contain("Nothing was retried");

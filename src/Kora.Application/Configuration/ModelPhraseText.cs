@@ -12,7 +12,7 @@ internal static class ModelPhraseText
     [
         ("on-device", ProviderService.Local), ("on device", ProviderService.Local), ("local", ProviderService.Local),
         ("ollama", ProviderService.Local), ("copilot", ProviderService.Copilot), ("github copilot", ProviderService.Copilot),
-        ("claude", ProviderService.Claude), ("codex", ProviderService.Codex),
+        ("claude", ProviderService.Claude),
     ];
 
     /// <summary>Removes the activation name, surrounding punctuation, case and repeated spaces; null when the input is not a phrase.</summary>

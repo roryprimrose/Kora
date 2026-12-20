@@ -12,6 +12,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("session")]
     [InlineData("model-bound")]
     [InlineData("session-no-app")]
+    [InlineData("captured")]
     public async Task SignedInToolAdmissionResolvesOnlyTheExactCachedProfileWithoutProviderOrPreferenceEffects(string route)
     {
         using var f = new Fixture();
@@ -19,7 +20,13 @@ public sealed partial class ModelTurnHostTests
         var tuple = Profile(ProviderService.Copilot);
         if (route is "model-bound")
         { tuple = ProviderProfileRules.Bind(tuple, source.Value!, f.Time.Now)!; }
-        if (route is "session" or "session-no-app")
+        if (route is "captured")
+        {
+            var captured = SessionProviderBaseline.Capture(new(ProviderService.Copilot, [tuple]));
+            f.ProfileRead = () => new(f.Session, 0, SessionProviderOverrides.Inherit, false, Baseline: captured);
+            f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        }
+        else if (route is "session" or "session-no-app")
         {
             f.SessionOverrides = new(ProviderService.Copilot, tuple.Model, tuple.Reasoning, tuple.Context, tuple);
             f.ProfilePreferences.Value = route is "session-no-app" ? null : new(ProviderService.Local, [Profile()]);

@@ -52,7 +52,7 @@ public sealed partial class ModelTurnHost : Kora.Application.Configuration.ISess
         if (mode is ModelProviderMode.LocalOnly or ModelProviderMode.Unknown) { return ConversationProviderRoute.Local; }
         if (mode == ModelProviderMode.LocalFirst) { return ConversationProviderRoute.LocalFirst; }
         var control = access.ControlRevision;
-        var resolved = await providerProfileConfiguration.ResolveTurnAsync(() => Eligible(control), saved.Desired, token)
+        var resolved = await providerProfileConfiguration.ResolveTurnAsync(() => Eligible(control), saved, token)
             .ConfigureAwait(false);
         return resolved.Tuple?.Service switch
         {

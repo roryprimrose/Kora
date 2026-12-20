@@ -137,11 +137,11 @@ Settings groups Always show / Hide when idle with its seconds timeout underneath
 Seconds inputs share number-only fields and visible spin buttons, with units in help text ([settings](../src/Kora/SettingsView.axaml), [shared styles](../src/Kora/Controls/SettingsEditorStyles.axaml)).
 
 For local Debug UI validation, the host supports
-[process-local presentation overrides](User_Configuration.md#debug-only-process-local-ui-overrides).
-Launch with `--settings.appearance.response-window.always-show=true` to show the
-Chat window after startup and keep it visible while the desktop tool is activated.
-This never persists the visibility change and never overrides explicit hide,
-privacy, ownership or output policy. Release rejects the argument.
+[saving presentation settings at startup](User_Configuration.md#debug-only-ui-settings-at-startup).
+With authorization, launch once with `--settings.appearance.response-window.always-show=true`.
+The saved choice shows Chat on subsequent normal Debug launches without arguments
+and prevents idle auto-hide. Explicit hide, privacy, ownership, call and output
+policy remain authoritative. Release rejects the argument.
 
 Approved outcome: participate in independent session conversations and inspect readable results.
 The concrete interaction is Show sessions, select a presented conversation, explicitly read its
@@ -687,9 +687,9 @@ Captured-folder selection and citation navigation clear the old Find subject/que
 
 ### Exact selected-session provider review
 
-**Sessions > Selected-session provider overrides** exposes saved sparse service/model/reasoning/context, inherited app fields and separately effective resolved/unavailable state with current catalogue/account provenance. Refresh/review and separate confirmation bind the exact selected session ID, generation/policy revision, private control and selection epoch; stale/hide/close changes never save or retarget.
+**Sessions > Selected-session provider overrides** exposes saved sparse service/model/reasoning/context, the chat's starting choices and separately effective resolved/unavailable state with current catalogue/account provenance. Refresh/review and separate confirmation bind the exact selected session ID, generation/policy revision, private control and selection epoch; stale/hide/close changes never save or retarget.
 
-Individual **Inherit app** resets only that field; **Use app defaults for this session** reviews clearing all four. The same [exact typed/current-name activated service](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) owns commits. No selection means select a session, never app fallback.
+Individual resets restore one field from the chat's starting choices; **Apply current new-chat settings once** reviews replacing those choices and clearing all four overrides. The same [exact typed/current-name activated service](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) owns commits. No selection means select a session, never app fallback.
 
 The independent model/reasoning/context pickers change only one sparse field from the current effective tuple; reasoning/context options come from the effective model, not the separate complete-profile draft. Review displays the field, old/new whole effective tuple, sparse changes and revisions. Missing/incompatible tuples require complete-profile recovery; picker changes invalidate native confirmation and cancel writes nothing.
 
@@ -713,8 +713,8 @@ layout.
 gains a model chip beside the permission chip on every named-session composer,
 shared by Sessions and the compact surface. Its label is
 `Service · Model · Effort`, for example **Claude · Sonnet 5.5 · High**. Context
-size appears in the tooltip and detail view. Inherited values are marked
-"(app default)" in the tooltip. An unavailable effective profile shows a
+size appears in the tooltip and detail view. Starting values are marked
+"saved for this chat" in the tooltip. An unavailable effective profile shows a
 warning glyph and **Unavailable**, and the accessible name includes the reason.
 New request and Auto-route composers show no chip.
 
@@ -728,14 +728,14 @@ cannot be chosen.
 
 - a search box that filters labels and IDs across all services locally, with no
   network request;
-- service groups in fixed order Local, Copilot, Claude, Codex, each headed by
+- service groups in fixed order Local, Copilot, Claude, each headed by
   account state (signed in, **Sign in**, or the unavailable reason with its
-  recovery button) and an **App default** row naming that service's default;
+  recovery button) and a **Starting model** row naming that provider's saved model for this chat;
 - within each group, **Pinned** then a collapsible **Other models (n)**. Each
   row shows label, badges (catalogue notice such as **Retiring**, cost
-  multiplier such as **3×** or **0.33×**, **App default**, **Current**, **Online**
+  multiplier such as **3×** or **0.33×**, **Starting model**, **Current**, **Online**
   or **On this device**), a pin toggle and a details chevron;
-- a footer with **Use app defaults for this session**, **Refresh** and **AI service
+- a footer with **Use current new-chat settings**, **Refresh** and **AI service
   settings**.
 
 Groups whose service is unavailable show the reason and recovery, never
@@ -763,22 +763,25 @@ headings. Typing goes to search; Up/Down move; Enter applies; Right or the
 chevron opens details; Escape closes without effect. A polite live region
 announces the applied tuple or the failure reason.
 
-**Shared control.** Settings > Models > **Default model** uses one inline
-picker for cached services. A global **Pinned** section comes first, with
-service identity on each row and no duplicate below. Only nonempty service
-lists expand. The Models overview shows enabled, connected services and
-recovery for the saved default. GitHub Copilot, Claude, Codex and Ollama
+**Shared control.** Settings > Models > **For new chats** uses an inline
+provider selector, then a picker scoped to its confirmed provider. Switching
+providers restores each provider's own model, options and **Pinned** rows.
+The old **Default model** name and `settings.models.default-model` resolve to
+the new group; public setting IDs are unchanged. Chat lists all eligible
+models across providers, not only pins or the provider selected in Settings.
+The Models overview shows enabled, connected services and
+recovery for the saved default. GitHub Copilot, Claude and Ollama
 remain discoverable as subsections even when unused. Each service shows its
-own setup, availability, models and applicable limits; Codex explains its
-unavailability rather than offering a check or sign-in. Settings rows are flat and
+own setup, availability, models and applicable limits. Settings rows are flat and
 borderless, with a compact pin icon in a keyboard-accessible target at least
 24 pixels square. These styles do not change the chat picker.
 
 Browsing, search, pinning and cached publication never select a service or
-save model settings. An actual model activation prepares one exact
-service/model/options choice; missing required options stay inline with no
-write until complete. One audited commit saves the service and tuple, and
-**Current default** follows confirmed readback. Unavailable saved choices stay
+save model settings. An explicit provider selection saves just that selection.
+Only a model from that provider can change its tuple; missing required options
+stay inline with no model write until complete. **For new chats** follows
+confirmed readback. Existing chats keep their starting choices until an explicit
+reset; opening a chat never picks the first available model. Unavailable saved choices stay
 visible. Canonical field review, reset and suggestion routes are unchanged.
 The separate new-session mode dropdown prepares its local static choices
 while Models is shown; it grants no model, account or processing authority.

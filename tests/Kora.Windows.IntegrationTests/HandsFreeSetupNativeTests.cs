@@ -32,8 +32,10 @@ public sealed class HandsFreeSetupNativeTests
                 ControlAutomationPeer.CreatePeerForElement(toggle)!.GetName().Should().Be("Listen for Kora");
                 toggle.IsChecked.Should().BeFalse();
                 toggle.IsEnabled.Should().BeFalse("this fixture's speech input runtime offers no wake profile");
-                native.Main.WakeWordStatus.Should().Be("Not available right now.");
-                native.Main.WakeWordDescription.Should().Contain("downloads about").And.Contain("stays on this PC");
+                native.Main.WakeWordStatus.Should().Contain("cannot confirm that its wake speech data is ready")
+                    .And.Contain("open Readiness").And.Contain("Push-to-talk remains available");
+                native.Main.WakeWordDescription.Should().Contain("may download about").And.Contain("stays on this PC")
+                    .And.Contain("Permission alone does not start automatic listening");
                 window.GetVisualDescendants().OfType<Kora.Controls.SettingActionsButton>()
                     .Should().ContainSingle(cog => cog.SettingName == "Listen for Kora");
                 window.GetVisualDescendants().OfType<Button>()

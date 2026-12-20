@@ -302,7 +302,7 @@ public sealed partial class MainViewModelTests
         if (change is "profile")
         {
             await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
-            f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Codex);
+            f.ViewModel.SelectedProviderServiceChoice = f.ViewModel.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Claude);
             await f.ViewModel.SaveProviderServiceCommand.ExecuteAsync();
         }
         if (change is "input") { f.ViewModel.CommandText = "Kora, Read this exact source"; }

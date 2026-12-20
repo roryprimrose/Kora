@@ -1,12 +1,9 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
-using Kora.Windows.Storage;
 
 using Microsoft.Extensions.Logging;
 
@@ -16,8 +13,6 @@ namespace Kora.Windows.Dependencies;
 public sealed partial class WindowsOllamaRuntimeObservation(ILogger<WindowsOllamaRuntimeObservation> logger)
     : IWindowsOllamaRuntimeObservation
 {
-    private const long MaximumExecutableBytes = 268435456;
-
     public ProviderAccountId ObserveAccount()
     {
         using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
@@ -25,58 +20,22 @@ public sealed partial class WindowsOllamaRuntimeObservation(ILogger<WindowsOllam
         return new("windows." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sid))));
     }
 
-    public async Task<WindowsOllamaRuntimeIdentity?> FindAsync(CancellationToken cancellationToken)
+    public Task<WindowsOllamaRuntimeIdentity?> FindAsync(CancellationToken cancellationToken) =>
+        ObserveProcessAsync(null, cancellationToken);
+
+    public async Task<bool> IsCurrentAsync(WindowsOllamaRuntimeIdentity runtime, CancellationToken cancellationToken)
     {
-        string digest;
-        try
-        {
-            var path = WindowsOllamaSetupService.InstalledExecutablePath;
-            RestrictedStorageDirectory.RejectReparseAncestors(path);
-            await using var executable = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
-                4096, FileOptions.Asynchronous);
-            if (executable.Length is <= 0 or > MaximumExecutableBytes)
-            { throw new InvalidDataException("The installed runtime executable exceeds its size bound."); }
-            digest = Convert.ToHexString(await SHA256.HashDataAsync(executable, cancellationToken).ConfigureAwait(false));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            ObservationUnavailable(logger, "executable-unavailable");
-            return null;
-        }
-        var processes = Process.GetProcessesByName("ollama");
-        try
-        {
-            WindowsOllamaRuntimeIdentity? selected = null;
-            foreach (var process in processes)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    if (process.HasExited || !string.Equals(process.MainModule?.FileName,
-                        WindowsOllamaSetupService.InstalledExecutablePath, StringComparison.OrdinalIgnoreCase))
-                    { continue; }
-                    var runtime = new WindowsOllamaRuntimeIdentity(process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()),
-                        WindowsOllamaSetupService.InstalledExecutablePath, digest);
-                    if (!await WindowsOllamaToolProcessObservation.IsCurrentAsync(runtime, cancellationToken).ConfigureAwait(false))
-                    { continue; }
-                    if (selected is not null)
-                    {
-                        ObservationUnavailable(logger, "ambiguous-process");
-                        return null;
-                    }
-                    selected = runtime;
-                }
-                catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-                { ObservationUnavailable(logger, "process-inaccessible"); }
-            }
-            if (selected is null) { ObservationUnavailable(logger, "runtime-not-running"); }
-            return selected;
-        }
-        finally { foreach (var process in processes) { process.Dispose(); } }
+        ArgumentNullException.ThrowIfNull(runtime);
+        return await ObserveProcessAsync(runtime, cancellationToken).ConfigureAwait(false) is not null;
     }
 
-    public Task<bool> IsCurrentAsync(WindowsOllamaRuntimeIdentity runtime, CancellationToken cancellationToken) =>
-        WindowsOllamaToolProcessObservation.IsCurrentAsync(runtime, cancellationToken);
+    private async Task<WindowsOllamaRuntimeIdentity?> ObserveProcessAsync(WindowsOllamaRuntimeIdentity? expected,
+        CancellationToken cancellationToken)
+    {
+        var result = await WindowsOllamaToolProcessObservation.ObserveAsync(expected, cancellationToken).ConfigureAwait(false);
+        if (result.Identity is null) { ProcessVerificationFailed(logger, result.Stage, result.NativeError); }
+        return result.Identity;
+    }
 
     public async Task<WindowsOllamaRuntimeMetadata?> ReadAsync(WindowsOllamaRuntimeIdentity runtime, CancellationToken cancellationToken)
     {
@@ -95,10 +54,10 @@ public sealed partial class WindowsOllamaRuntimeObservation(ILogger<WindowsOllam
         }
     }
 
-    private static async Task<byte[]> SendAsync(HttpClient client, WindowsOllamaRuntimeIdentity runtime, string path,
+    private async Task<byte[]> SendAsync(HttpClient client, WindowsOllamaRuntimeIdentity runtime, string path,
         CancellationToken token)
     {
-        if (!await WindowsOllamaToolProcessObservation.IsCurrentAsync(runtime, token).ConfigureAwait(false))
+        if (!await IsCurrentAsync(runtime, token).ConfigureAwait(false))
         { throw new InvalidDataException("The local runtime changed before its metadata was read."); }
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(WindowsOllamaToolTransport.Endpoint, path));
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);

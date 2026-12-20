@@ -149,7 +149,7 @@ Existing command-owned IDs are reused where they identify a complete row, such
 as individual caption options, devices, diagnostic retention, call feedback
 and execution limits. A command input ID need not be a public UI row ID.
 `settings.appearance.presence.show` identifies the Show presence option. Exact
-typed and voice commands, model suggestions and Debug presentation overrides
+typed and voice commands, model suggestions and Debug presentation arguments
 use the same renamed IDs; no old ID grants access to these operations.
 
 Each setting-specific cog appends **Copy Setting ID** to its existing menu.
@@ -863,7 +863,7 @@ Full R04/R10/D-009, installed/native, acoustic and forensic acceptance remain op
 
 ### Delivered R10 Durable Provider Mode Preference - 2026-10-09
 
-Native **Settings > Models > Default model** offers the new-session mode dropdown and Refresh using host-held choices; exact typed/current-name activated input uses `list provider settings`, `get`/`status settings.providers.default-mode`, `set settings.providers.default-mode to LocalOnly|LocalFirst|HostedPreferred` and `reset settings.providers.default-mode` ([native workflow](../src/Kora.Application/ViewModels/MainViewModel.ProviderModeConfiguration.cs), [parser](../src/Kora.Application/Configuration/ProviderModeCommand.cs)).
+Native **Settings > Models > For new chats** offers the new-session mode dropdown and Refresh using host-held choices; exact typed/current-name activated input uses `list provider settings`, `get`/`status settings.providers.default-mode`, `set settings.providers.default-mode to LocalOnly|LocalFirst|HostedPreferred` and `reset settings.providers.default-mode` ([native workflow](../src/Kora.Application/ViewModels/MainViewModel.ProviderModeConfiguration.cs), [parser](../src/Kora.Application/Configuration/ProviderModeCommand.cs)).
 
 Only the device-local initial provider mode is delivered. Unsaved/default/reset means **LocalOnly**. Discovery reports schema, enum choices/default, device scope, revision, saved/default/unavailable provenance, desired mode, timing, reset effect and recovery; it does not claim an effective provider or available hosted adapter ([result contract](../src/Kora.Application/Configuration/ProviderModeCommandResult.cs)).
 
@@ -1090,13 +1090,13 @@ Other voice/audio/call/manual state, grants, models, retention, dependencies and
 startup are not registered. No model tools or broader execution authority
 are exposed by the appearance slice.
 
-### Debug-only process-local UI overrides
+### Debug-only UI settings at startup
 
 Approved supporting outcome: reliably inspect the existing conversation and
-readable-result UI during local development. A Copilot session launches its
-owned Debug build with `--settings.appearance.response-window.always-show=true`,
-then activates Computer Use and inspects the Chat window without racing inactivity
-auto-hide or permanently changing device-local settings. Startup/presentation
+readable-result UI during local development. An authorized normal Debug launch
+with `--settings.appearance.response-window.always-show=true` saves the choice
+so a desktop tool can later launch without arguments and inspect Chat without
+racing inactivity auto-hide. Startup/presentation
 is host-owned, not an extension tool or a model-issued configuration grant.
 
 The CLI shape is `--{setting_id}=value`, with multiple independent arguments
@@ -1110,31 +1110,33 @@ retain their normal parsing and range rules. Escape hiding accepts `never`,
 `chat-window`, `workbench`, and `both` (default Never). Duplicate IDs, malformed values,
 unknown IDs in the presentation namespaces and attempts in Release fail
 explicitly before owner acquisition and host startup.
-Only `--appearance.` and `--response-window.` arguments are routed as UI overrides;
-unrelated options, including other `--name=value` arguments, retain their order
-and remain available to other CLI handlers. `--` ends override parsing, preserving
-subsequent operands. Other startup arguments retain their semantics; standalone
-exit/recovery commands cannot be combined with overrides.
+Use only `--settings.appearance.` IDs, alone or with `--manual-startup`.
+Old `--appearance.` and `--response-window.` IDs are rejected. Without settings,
+other arguments retain their order. `--` ends parsing, preserving subsequent
+operands. Exit and recovery remain standalone commands.
 
-The Debug [preference overlay](../src/Kora/DebugAppearancePreferences.cs) applies
-before consumers initialize and remains effective across reloads. It reads and
-validates saved state; it does not conceal malformed or unavailable preferences.
-It never saves CLI values. Save/reset attempts for overridden appearance fields
-fail visibly through existing configuration handling. Other edits persist
-normally; response-window tuple writes retain the underlying saved/default
-overridden fields while updating only non-overridden fields and position.
-Restart without the argument restores saved behavior, with no cleanup write.
+The [desktop owner](../src/Kora/Program.cs) saves supplied settings before UI
+initialization through the audited appearance service and response-window writer.
+The unlocked owner must remain eligible through commit. Existing preferences
+are validated, including reader confirmation state. The supplied response-window
+fields merge in one write, preserving position and unspecified fields. Each
+preference file is atomic, not the batch: an unconfirmed save stops startup
+and directs the user to inspect saved values without replay. There is no
+overlay; Settings edits and resets work immediately. These local inputs grant
+no authority beyond the [existing data-flow boundaries](Security_Data_Flows.md).
 
-`settings.appearance.response-window.always-show=true` also requests normal guarded Chat window presentation
-after startup, including when background startup hid it. It disables only idle
-auto-hide, not explicit Hide/Close, privacy, ownership or output policy; it does
+Saved **Always show** requests guarded Chat presentation during
+[normal Debug startup](../src/Kora/ManualStartupPresentationController.cs),
+including when background startup hid it. A selected Chat or Workbench startup
+view retains its own presentation. The setting prevents idle auto-hide, not
+explicit Hide/Close, privacy, call, ownership or output policy; it does
 not keep the separate particle presence visible. It neither creates authority
 nor changes voice/listening consent, provider admission, grants, retention,
 startup registration or native review. A secondary launch cannot modify the
-existing owner's overrides. This is independent of Debug XAML hot reload and
+existing owner's settings. This is independent of Debug XAML hot reload and
 does not qualify live-reloaded functional behavior.
 
-Use the [contributor launch examples](../CONTRIBUTING.md#temporary-debug-ui-setting-overrides)
+Use the [contributor launch examples](../CONTRIBUTING.md#saving-debug-ui-settings-at-startup)
 and [Copilot UI iteration skill](../.github/skills/kora-ui-iterate/SKILL.md).
 
 ### Appearance persistence and proposals
@@ -1922,7 +1924,7 @@ No socket-close or physical provider-stop claim is added, and provider qualifica
 | Local model execution | On; device-local; disabling cancels active local inference while deterministic built-ins remain available | "Disable local models" |
 | Hosted model execution | Off until explicitly enabled; still requires at least one independently qualified configured service and signed-in account | "Enable hosted models" |
 | Processing mode | Selected explicitly in setup; local-only or remote-enabled | "Use local-only processing" |
-| Desired app provider service | Local if supported Ollama installation is observed; otherwise Unset. Explicit Local/Copilot/Claude/Codex selection is retained, without authentication or fallback | `set settings.providers.default-service to Claude` |
+| Desired app provider service | Local if supported Ollama installation is observed; otherwise Unset. Explicit Local/Copilot/Claude selection is retained, without authentication or fallback | `set settings.providers.default-service to Claude` |
 | App profile model | Exact current service/account model; production catalogue unavailable | `set settings.providers.model to <id> for <account> at <revision>`, then confirm the complete tuple |
 | App profile reasoning | Exact saved-model option or advertised provider-managed value | `set settings.providers.reasoning to <id> for <account> at <revision>`, then confirm |
 | App profile context | Exact saved-model budget/preset or advertised provider-managed value | `set settings.providers.context to <id> for <account> at <revision>`, then confirm |
@@ -1942,7 +1944,7 @@ unavailable; Kora never fabricates a generic value or silently clamps one.
 The proposed session integration and Providers settings page use one shared revisioned
 draft/save workflow. They show **App default**, **This session**, and the
 resulting effective profile separately. Voice uses the same catalogue and
-workflow. An unscoped directive such as "Use Codex with low reasoning" defaults
+workflow. An unscoped directive such as "Use Claude with low reasoning" defaults
 to the addressed session; Kora commits that override before admitting any
 remaining action in the same command. "For this request only" selects one-turn
 scope, while "make this my app default" explicitly selects application scope.
@@ -1968,7 +1970,7 @@ It never writes app/session defaults or supplies credentials, provider qualifica
 
 The [bounded canonical provider increment](Model_Providers_Memory_And_Knowledge.md#delivered-bounded-app-provider-profile-configuration) is app-scope only. Native Providers, typed and activated commands share original-user audited atomic save/readback/confirmation. `settings.providers.default-mode` remains LocalOnly by default/reset and is not changed by desired-service selection.
 
-`settings.providers.default-service` supports explicit Unset/Local/Copilot/Claude/Codex and installation-based reset. `settings.providers.profile` saves complete exact model/reasoning/context IDs for the chosen service, bound to one opaque host account and catalogue revision; reset removes that service's tuple only. All other service tuples survive switching/reset.
+`settings.providers.default-service` supports explicit Unset/Local/Copilot/Claude and installation-based reset. `settings.providers.profile` saves complete exact model/reasoning/context IDs for the chosen service, bound to one opaque host account and catalogue revision; reset removes that service's tuple only. All other service tuples survive switching/reset. Legacy Codex service selections remain readable but unavailable, never silently replaced. Copilot model names are independent of the service ID.
 
 Native Settings combines service and model selection in one all-provider
 browser. Pins from every service appear once at the top; each provider section
@@ -1991,7 +1993,11 @@ The [provider settings tools and refresh contract](Internal_Model_Tools.md#provi
 
 Model lists load independently of Settings and chat menus and refresh every
 15 minutes through one explicitly started host-owned service. Opening a menu
-reads shared cached metadata without fetching or waiting for refresh. Existing
+reads shared cached metadata without fetching or waiting for refresh. Entering
+an enabled service's own Models subsection requests a missing list through that
+worker, using existing sign-in where required, without changing defaults or
+granting permissions. Repeated display of the same page is not a new request.
+The provider's check result remains distinct from account and installation status. Existing
 rows and selections remain visible; a failed check is shown separately from a
 still-valid previous list. Private/account loss, expiry and model off switches
 remain fail-closed. This changes no saved preferences, permissions or per-send

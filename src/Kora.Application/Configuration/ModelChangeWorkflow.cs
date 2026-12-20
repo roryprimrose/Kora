@@ -20,8 +20,6 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
     private const string Unchanged = " Nothing was changed.";
     private const string ListChanged = "That model changed since the list was read. Say the model name again." + Unchanged;
     internal static readonly TimeSpan ListLifetime = TimeSpan.FromMinutes(2);
-    private static readonly ProviderService[] Services =
-        [ProviderService.Local, ProviderService.Copilot, ProviderService.Claude, ProviderService.Codex];
     private Pending? pending;
     private Listing? listing;
 
@@ -267,7 +265,7 @@ public sealed class ModelChangeWorkflow(SessionProviderProfileConfigurationServi
     /// </summary>
     private (SessionProviderProposal? Proposal, ModelChangeOutcome? Outcome) PlanModel(SessionProviderDraft draft, ModelChangeCommand command)
     {
-        var candidates = Services.Where(service => ProviderProfileRules.Explain(service, null, draft.Observation, draft.ObservedAt)
+        var candidates = ProviderProfileRules.ActiveServices.Where(service => ProviderProfileRules.Explain(service, null, draft.Observation, draft.ObservedAt)
             == ProviderSelectionAvailability.NoSavedChoice).SelectMany(service => draft.Observation.For(service).Models
                 .Select(model => new Candidate(service, model))).ToArray();
         var named = ProviderSpokenNames.MatchModels(command.Name!, candidates.Select(candidate => candidate.Model));

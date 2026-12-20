@@ -20,6 +20,16 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
     public ProviderProfileConfigurationServiceTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
 
+    [Fact]
+    public async Task RetiredServiceRefreshFailsBeforeObservingTheProvider()
+    {
+        await using var f = new ProviderProfileConfigurationFixture();
+        await f.Service.Invoking(service => service.RefreshAsync(RequestOrigin.LocalUi, static () => true, f.Token, ProviderService.Codex))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*no longer supported*");
+        f.Catalogue.Calls.Should().Be(0);
+        f.Preferences.Writes.Should().Be(0);
+    }
+
     [Theory]
     [InlineData("displayed-app")]
     [InlineData("saved-app")]
@@ -387,7 +397,7 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         f.Service.Get().AuthenticationAvailable.Should().BeFalse();
         f.Service.Get().ExecutionEnabled.Should().BeFalse();
         f.Service.Get().Installation.Should().Be(installation);
-        f.Service.Choices.Select(choice => choice.Label).Should().Equal("Not selected", "On-device (Ollama)", "GitHub Copilot", "Claude", "Codex");
+        f.Service.Choices.Select(choice => choice.Label).Should().Equal("Not selected", "On-device (Ollama)", "GitHub Copilot", "Claude");
         f.Service.Models.Should().BeEmpty();
         f.Preferences.Writes.Should().Be(0);
         f.Audit.Hosts.Should().OnlyContain(host => host != null);
@@ -398,7 +408,6 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
     [InlineData(ProviderService.Local)]
     [InlineData(ProviderService.Copilot)]
     [InlineData(ProviderService.Claude)]
-    [InlineData(ProviderService.Codex)]
     public async Task ExplicitServicePersistsWithoutAuthenticationOrFallback(ProviderService desired)
     {
         await using var f = new ProviderProfileConfigurationFixture();
@@ -421,7 +430,6 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
     [InlineData(ProviderService.Local)]
     [InlineData(ProviderService.Copilot)]
     [InlineData(ProviderService.Claude)]
-    [InlineData(ProviderService.Codex)]
     public async Task CompleteCatalogueBackedTuplePreservesIndependentServiceSelectionsAndReset(ProviderService desired)
     {
         await using var f = new ProviderProfileConfigurationFixture();
@@ -438,7 +446,7 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         f.Service.Get().Effective.Should().Be(saved);
         f.Service.Get().ExecutionEnabled.Should().BeFalse();
         await f.Refresh();
-        var other = desired == ProviderService.Codex ? ProviderService.Claude : ProviderService.Codex;
+        var other = desired == ProviderService.Claude ? ProviderService.Copilot : ProviderService.Claude;
         await f.Select(other);
         await f.Refresh();
         await f.Apply(f.TupleChoice());
@@ -646,7 +654,7 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         f.Preferences.Value = new(ProviderService.Claude, []);
         f.Catalogue.Status = ProviderCatalogueStatus.AuthenticationRequired;
         await f.Refresh();
-        f.Service.Get().Status.Should().Contain("Sign in to the selected service under Accounts")
+        f.Service.Get().Status.Should().Contain("Sign in to the selected service under Settings, Models.")
             .And.Contain("Sign-in does not approve a request");
         f.Service.Models.Should().BeEmpty();
         f.Catalogue.Status = ProviderCatalogueStatus.Current;
@@ -791,7 +799,7 @@ public sealed class ProviderProfileConfigurationServiceTests : IDisposable
         await using var f = new ProviderProfileConfigurationFixture();
         await f.Refresh();
         var original = f.Service.Choices[3];
-        for (var index = 0; index < 59; index++) { f.Service.CreateResetChoice(tupleOnly: false); }
+        for (var index = f.Service.Choices.Count; index < 64; index++) { f.Service.CreateResetChoice(tupleOnly: false); }
         FluentActions.Invoking(() => f.Service.CreateResetChoice(tupleOnly: false)).Should().Throw<InvalidOperationException>();
         (await f.Apply(original)).Should().BeTrue();
         f.Preferences.Value!.Service.Should().Be(ProviderService.Claude);

@@ -87,8 +87,8 @@ provider/physical qualification. See the [complete interaction](../docs/reviewed
 and [shared host route](../src/Kora.Application/Hosting/SessionConversationService.History.cs).
 
 Kora's provider contract admits qualified local inference through Ollama and
-independently qualified hosted inference through GitHub Copilot, Anthropic
-Claude, and OpenAI Codex. It does not require every user or session to use local and hosted
+independently qualified hosted inference through GitHub Copilot and Anthropic
+Claude. It does not require every user or session to use local and hosted
 inference, or to configure every hosted service.
 
 These are approved provider identities, not a claim that every adapter is
@@ -103,7 +103,7 @@ Provider choice is explicit and host-owned:
 |---|---|---|
 | Local only | Qualified Ollama model | Prohibited |
 | Local first | Qualified Ollama model | Kora may offer an exact, reviewed handoff; the user decides |
-| Hosted preferred | Qualified configured Copilot, Claude, or Codex destination | Used for admitted turns under the configured remote-processing policy |
+| Hosted preferred | Qualified configured Copilot or Claude destination | Used for admitted turns under the configured remote-processing policy |
 
 **Local first** is the recommended default after both providers are qualified.
 **Local only** remains a complete supported mode rather than a degraded
@@ -115,8 +115,8 @@ race them, or switch midway through a request. A local-to-hosted transition is
 a new admitted turn with a new context envelope, destination decision, and
 visible provenance.
 
-Provider selection never changes tool authority. Ollama, Copilot, Claude, and
-Codex receive the same admitted tool descriptions and return proposals through
+Provider selection never changes tool authority. Ollama, Copilot and Claude
+receive the same admitted tool descriptions and return proposals through
 the same host authorization, approval, execution, result-sanitization, audit,
 cancellation, and session-ownership boundaries. A service's native agent,
 tool, memory, workspace, shell, file, connector, or subagent features remain
@@ -158,7 +158,7 @@ The [explicit Claude clarification operation](Interaction_And_Sessions.md#explic
 Only its dedicated mode supports clarification; canonical original-user answers are lower-trust data and every continuation Count Tokens/Messages POST is admitted automatically against current authority ([adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs)).
 Copilot/Codex clarification remains unavailable ([availability](Runtime_Provider_Feasibility.md#native-claude-messages-profile---2026-10-24)).
 
-Kora treats **Copilot**, **Claude**, and **Codex** as distinct hosted services,
+Kora treats **Copilot** and **Claude** as distinct hosted services,
 not as interchangeable names for a model. Each requires its own adapter,
 authentication/account state, terms and usage boundary, capability catalogue,
 qualification evidence, and availability. Enabling or signing in to one never
@@ -168,7 +168,7 @@ The application-level hosted profile contains:
 
 | Field | Meaning |
 |---|---|
-| Hosted service | Stable service ID: `copilot`, `claude`, or `codex` |
+| Hosted service | Active service ID: `copilot` or `claude` |
 | Model | Exact provider model ID from that service's current admitted catalogue |
 | Reasoning level | Exact provider-defined reasoning/effort option for that model, when selectable |
 | Context size | Exact provider-supported context-budget option for that model, when selectable |
@@ -218,9 +218,13 @@ explicit selection; it does not
 substitute a nearby model, reasoning level, context size, service, or local
 provider.
 
-Providers and session model menus read one shared process-local metadata snapshot.
-Opening a page or menu never fetches models, starts a refresh or joins background
-catalogue work. Initial loading runs asynchronously independently of the menus;
+The Models overview and session model menus read one shared process-local
+metadata snapshot without fetching. Entering a specific service's Models
+subsection requests missing metadata through the same owner, reusing current
+results and pending or in-flight checks. This requires the enabled service,
+private presentation and, for supported online services, its saved sign-in.
+Search matches, layout updates and model picker menus are not service-page
+entry. Initial loading runs asynchronously independently of the menus;
 the host-owned `IHostedService` then refreshes eligible services every 15 minutes
 with `PeriodicTimer` and `TimeProvider`. The desktop explicitly starts it after
 ownership is bound and stops it before service disposal; registration alone is
@@ -241,13 +245,20 @@ or disabled metadata cannot supply selection authority. Historical rows are
 display-only and private closure clears them. Manual Refresh joins the same
 serialized owner rather than creating competing discovery.
 
+The service row shows checking and terminal results independently of the
+app default. A saved sign-in is not proof that enumeration succeeded. A
+positive Ollama installation probe checks the local version and tags including
+the pinned digest, not the process identity and current receipt required for
+model selection. An unverified list is neither an empty list nor evidence that
+Ollama stopped. No installation observation grants runtime authority.
+
 When an actual current chat composer becomes visible and usable, it reads cached models
 asynchronously without delaying window presentation. If neither its session nor
 its selected application service has a model choice, it saves an eligible initial
 choice for that session only through the audited native session writer. It first
 uses an allowed saved service default; otherwise it uses the first eligible exact
 model ID in ordinal order, with advertised default options or deterministic exact
-options. An unset service considers Local, Copilot, Claude and Codex in that order;
+options. An unset service considers Local, Copilot and Claude in that order;
 an existing selected service is retained. Model off switches and the session's
 on-device-only policy still apply. Existing valid or unavailable explicit choices
 are never replaced, and application defaults are never rewritten. Selection
@@ -279,7 +290,7 @@ authentication, permission, egress or session authority.
 The initial desired application service is **Local if a supported Ollama installation is observed; otherwise Unset**. Unknown installation is Unset, never Copilot or another hosted service.
 This is independent of the unchanged **LocalOnly** safety-mode default. Installation does not establish runtime/model readiness, generation consent, account identity or egress authorization.
 
-The delivered application default is `settings.providers.default-service`: Unset, Local, Copilot, Claude or Codex. Each service retains a complete desired model/reasoning/context tuple. The aggregate `settings.providers.profile` route saves or resets that tuple atomically. Exact `settings.providers.model`, `.reasoning` and `.context` edits review a complete resulting tuple before separate confirmation.
+The delivered application default is `settings.providers.default-service`: Unset, Local, Copilot or Claude. Each service retains a complete desired model/reasoning/context tuple. The aggregate `settings.providers.profile` route saves or resets that tuple atomically. Exact `settings.providers.model`, `.reasoning` and `.context` edits review a complete resulting tuple before separate confirmation.
 
 The broader hosted-field catalogue remains the proposed logical layout:
 
@@ -327,7 +338,9 @@ Field edits preserve the desired default service, all other service tuples and s
 
 The [portable immutable catalogue](../src/Kora.Core/Providers/ProviderCapabilityCatalogue.cs) contains typed opaque IDs, exact model-specific reasoning/context choices, explicitly advertised provider-managed values, account/catalogue revisions and validity.
 Models may also carry a display-only provider notice (bounded inert text, at most 1,024 UTF-8 bytes) and a non-negative billing multiplier (at most 1,000). Neither confers selection authority or participates in tuple resolution.
-Bounds are four services, 64 models/service, 16 choices/control, 64 outstanding host previews, 128-character ASCII IDs, 256-byte inert labels, 8,192-byte preferences and complete 64 KiB discovery output. Oversized output fails, never truncates; preview capacity requires explicit refresh without eviction.
+Three services are offered. The fourth observation slot and existing Codex identifiers remain reserved for compatibility; they cannot authorize a model, trigger discovery or replace a saved choice. A model advertised by Copilot remains a Copilot model regardless of its label.
+
+Bounds are 64 models/service, 16 choices/control, 64 outstanding host previews, 128-character ASCII IDs, 256-byte inert labels, 8,192-byte preferences and complete 64 KiB discovery output. Oversized output fails, never truncates; preview capacity requires explicit refresh without eviction.
 
 The [production catalogue](../src/Kora/HostedProviderCatalogue.cs) composes independently admitted Ollama, Copilot and Claude observations and honestly supplies **no models** for unavailable services. Copilot (GitHub device flow) and Claude (stored API key) use native sign-in saved in Windows Credential Manager. Credentials are entered only in native UI; selection never authenticates, discovers ambient credentials or grants inference/egress authority. Codex has no enabled catalogue adapter.
 
@@ -367,18 +380,18 @@ harness or require more trials for rejected local-inference candidates.
 
 **Sessions > Selected-session provider overrides** and [exact typed/current-name activated syntax](../src/Kora.Application/Configuration/SessionProviderProfileCommand.cs) use [one original-user review service](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.cs). Native review and separate confirmation name the immutable session ID, current generation/policy revision, saved sparse fields, proposed fields and current account/catalogue provenance.
 
-Each field defaults to **Inherit app**. Explicit service selection may remain desired/unresolved; model/reasoning/context selections require exact current advertised objects and their service/account/catalogue/model binding. Effective resolution first chooses the session service or app service, then that service's app tuple and sparse fields. Cross-service/account/revision/model-dependent choices fail closed; missing effective fields never substitute another tuple.
+Each unset session field uses the defaults captured for that chat, not current Settings. Explicit service selection may remain desired/unresolved; model/reasoning/context selections require exact current advertised objects and their service/account/catalogue/model binding. Effective resolution first chooses the session service or captured selected service, then that service's captured tuple and sparse fields. Cross-service/account/revision/model-dependent choices fail closed; missing effective fields never substitute another tuple.
 
 Single-field model/reasoning/context review derives a complete candidate from the current resolved effective tuple, retaining both other exact choices. Native dependent pickers use the effective model, independently of the complete-profile recovery draft. The short exact setter supplies only the addressed field ID, exact session, account and catalogue revision; separate confirmation reviews old/new whole effective tuples and saved/proposed sparse policy.
 
-Only the addressed field becomes explicit; all other null/explicit values and service remain unchanged. Incompatible models, unresolved effective tuples or rebinding previous explicit dependents require reset or complete-profile review, never first/default choices or silent clearing. The sparse result must resolve to the reviewed candidate. Retained null fields continue to inherit later app edits rather than freezing preview values.
+Only the addressed field becomes explicit; all other null/explicit values and service remain unchanged. Incompatible models, unresolved effective tuples or rebinding previous explicit dependents require reset or complete-profile review, never first/default choices or silent clearing. The sparse result must resolve to the reviewed candidate against the same captured defaults.
 
-Individual reset clears only that field; **Use app defaults for this session** reviews clearing all four. Session writes never change app preferences. App edits affect inherited fields on later turns without rewriting session records. No exact/selected eligible session means select one, not an app fallback. Existing `settings.providers.*` routes stay explicitly app-only.
+Individual reset clears only that field back to the chat's captured defaults. A whole-chat reset clears all four and deliberately captures the current confirmed **For new chats** choices once. Session writes never change app preferences, and later Settings edits apply only when creating a new chat. No exact/selected eligible session means select one, not an app fallback. Existing `settings.providers.*` routes stay explicitly app-only.
 
 [Interaction schema 9](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ProviderProfiles.cs) stores bounded canonical schema-1 sparse policy in the existing private consolidated SQLite authority, with original-user intent, host-issued revision, exact generation, typed requested/terminal audit, save/readback and terminal control receipt.
 The requested receipt precedes a provisional held save. Exact readback precedes atomic publication of policy authority, terminal audit and successful control receipt. Unresolved requested/save outcomes hold the old/new desired policy across restart; cancellation after known completed COMMIT never claims rollback.
 
-Legacy sessions have no policy row and inherit; malformed/unknown/partial/oversized or missing audited rows do not inherit. Migration 8→9 validates old authority and preserves immutable history/source bytes and audit digests. Disposition inventories and hashes the policy row; disposition and retention deletion remove session overrides from owned SQLite cells/journal, never app preferences or independent sessions.
+Schema 26 captures the original confirmed app preferences for retained legacy sessions before exposing any preference writer, preserving existing sparse policy bytes and audit digests. A sparse service override uses its actual provider's prior tuple. A captured unset service or missing tuple stays unset or missing; malformed/unconfirmed preferences cannot seed a snapshot. Creation stores confirmed defaults in the same transaction as the new chat. Disposition and retention delete captured defaults and overrides with the session, not app preferences or other sessions.
 
 Native selection epochs, original activated input/call/privacy/private ownership, generation/policy/app revision and catalogue/account drift invalidate confirmation. Unknown storage/audit/receipt outcomes remain unavailable with explicit inspection/repair guidance, not retry/reset, rollback or substitution claims. Passive displayed drafts do not supply policy/dispatch authority.
 
@@ -471,18 +484,17 @@ app default**. A command that does not address an existing eligible session
 cannot silently fall back to application scope; Kora asks the user to select or
 create a session.
 
-An inherited model/reasoning/context value always comes from the effective
-service. Changing only the session service therefore uses that service's saved
-application tuple unless the session also overrides dependent fields. Invalid
+An unspecified model/reasoning/context value always comes from the captured
+tuple for the effective service. Changing only the session service uses that
+service's captured tuple unless the session overrides dependent fields. Invalid
 cross-service combinations are rejected; IDs and labels from one catalogue
 cannot be reinterpreted in another.
 
-**Use app defaults for this session** clears the complete session override.
-Clearing one field restores inheritance only for that field. Session overrides
-are durable session policy, visible in session details, included in session
-retention/deletion, and never promoted back to application defaults implicitly.
-Application-setting changes affect inherited fields on later turns but do not
-rewrite session records.
+A whole-chat reset applies the current confirmed defaults once. Clearing one
+field restores that field from the chat's captured defaults. Session choices are
+durable, included in session retention/deletion, and never promoted back to
+application defaults implicitly. Application-setting changes do not rewrite or
+change the effective choice of an existing chat.
 
 Turn admission captures one immutable effective profile and catalogue revision.
 Changing application defaults or session overrides never mutates, retries,
@@ -507,7 +519,7 @@ activated-voice operations. Examples include:
 - "Which models can I use with Copilot?"
 - "Use `<advertised model label>` with high reasoning and the 128K context."
 - "For this request only, use `<advertised model label>`."
-- "For this session, use Codex."
+- "Use Copilot for this session."
 - "Use the app model for this session, but set reasoning to low."
 - "Use app defaults for this session."
 - "What model is this session using?"
@@ -634,7 +646,7 @@ option, service or local provider.
 | Chosen model changed: its advertised options or admission limits differ from when it was saved | "Claude changed that model's options or limits" | Choose again; the old choice stays visible |
 | Binding changed: different account, or a schema-1 choice's catalogue revision changed | "Your Claude account or model list changed" | Choose again; the old choice stays visible |
 | Local runtime not running, not admitted or not qualified | Existing local runtime status | Existing local runtime recovery |
-| Service has no adapter (Codex) | "Codex isn't available in Kora yet" | Choose another service |
+| Saved service is no longer supported | "Your saved service is no longer supported." | Choose an available model explicitly |
 | Hosted use blocked by on-device-only mode | "This session uses on-device models only" | Choose an on-device model, or change the mode in Settings and start a new session |
 | Saved state unknown, held or malformed | Existing inspection state | Existing inspect/repair recovery |
 
@@ -905,10 +917,11 @@ adapter changes catalogue membership:
   an oversized result still fails rather than truncating. This follows per-model
   binding, because under the whole-revision rule it would invalidate every
   saved Claude tuple once.
-- **Copilot.** The catalogue already lists every policy-enabled model, and
+- **Copilot.** The [authenticated catalogue](Runtime_Provider_Feasibility.md)
+  and each fresh turn require a positive context limit. An SDK model with no
+  applicable policy is eligible; a supplied policy must explicitly enable it.
   GitHub's retirement advisories arrive in the SDK warning and informational
-  messages that become `Notice`. No membership change is needed; the picker
-  shows that notice text.
+  messages that become `Notice`. The picker shows that notice text.
 - **Ollama.** Local models have no provider lifecycle. A model becomes
   unavailable when it is removed or loses admission, which the unavailable
   reasons above already cover.

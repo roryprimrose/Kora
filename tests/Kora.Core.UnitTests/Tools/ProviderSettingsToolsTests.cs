@@ -49,6 +49,8 @@ public sealed class ProviderSettingsToolsTests
     [InlineData(ProviderSettingsTools.Models, """{"service":"claude"}""")]
     [InlineData(ProviderSettingsTools.Models, """{"service":"1"}""")]
     [InlineData(ProviderSettingsTools.Models, """{"service":"Other"}""")]
+    [InlineData(ProviderSettingsTools.Models, """{"service":"Codex"}""")]
+    [InlineData(ProviderSettingsTools.Propose, """{"service":"Codex"}""")]
     [InlineData(ProviderSettingsTools.Models, """{"service":"999"}""")]
     [InlineData(ProviderSettingsTools.Models, """{"service":"Unset"}""")]
     [InlineData(ProviderSettingsTools.Models, """{"service":1}""")]
@@ -117,7 +119,7 @@ public sealed class ProviderSettingsToolsTests
         ProviderSettingsResult[] results =
         [
             new(Settings: new(new(ProviderService.Local, [tuple]), true, tuple, LocalProviderInstallation.Installed,
-                Enum.GetValues<ProviderService>().Where(service => service != ProviderService.Unset).Select(service => state with { Service = service }).ToArray())),
+                [state, state with { Service = ProviderService.Copilot }, state with { Service = ProviderService.Claude }])),
             new(Models: new(state, [new(tuple.Model, "Exact")], null)),
             new(Model: new(state, model)),
             new(Service: state),
@@ -148,8 +150,9 @@ public sealed class ProviderSettingsToolsTests
         })
         { ProviderSettingsTools.Matches(Reply(new(Service: invalid)), ProviderSettingsTools.Refresh, input).Should().BeFalse(); }
         var snapshot = results[0].Settings!;
-        foreach (var services in new[] { snapshot.Services.Take(3).ToArray(),
-            Enumerable.Repeat(state, 4).ToArray(), snapshot.Services.Select(service => service with { ModelCount = -1 }).ToArray() })
+        foreach (var services in new[] { snapshot.Services.Take(2).ToArray(),
+            snapshot.Services.Take(2).Append(state with { Service = ProviderService.Codex }).ToArray(),
+            Enumerable.Repeat(state, 3).ToArray(), snapshot.Services.Select(service => service with { ModelCount = -1 }).ToArray() })
         { ProviderSettingsTools.Matches(Reply(new(Settings: snapshot with { Services = services })), ProviderSettingsTools.Get).Should().BeFalse(); }
 
         foreach (var page in new[]
@@ -243,6 +246,7 @@ public sealed class ProviderSettingsToolsTests
     [InlineData(ProviderSettingsTools.SessionPropose, """{"model":"exact","account":"opaque","binding":1}""")]
     [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","sessionId":"00000000-0000-0000-0000-000000000001"}""")]
     [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","reasoning":"high"}""")]
+    [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Codex"}""")]
     [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","binding":1}""")]
     [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact"}""")]
     [InlineData(ProviderSettingsTools.SessionPropose, """{"service":"Claude","model":"exact","account":"opaque"}""")]
@@ -352,7 +356,7 @@ public sealed class ProviderSettingsToolsTests
         properties.EnumerateObject().Select(field => field.Name).Should()
             .Equal("service", "model", "reasoning", "context", "account", "binding", "reset");
         properties.GetProperty("service").GetProperty("enum").EnumerateArray().Select(value => value.GetString())
-            .Should().Equal("Local", "Copilot", "Claude", "Codex");
+            .Should().Equal("Local", "Copilot", "Claude");
         properties.GetProperty("binding").GetProperty("minimum").GetInt32().Should().Be(1);
         properties.GetProperty("reset").GetProperty("const").GetBoolean().Should().BeTrue();
         ModelToolProtocol.GetTools(ModelToolMode.ProviderSettings).Select(tool => tool.Id).Should()

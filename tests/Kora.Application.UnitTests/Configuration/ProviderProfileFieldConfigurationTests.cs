@@ -191,7 +191,7 @@ public sealed class ProviderProfileFieldConfigurationTests : IDisposable
         f.Catalogue.FieldCatalogue = true;
         f.Preferences.Value = new(ProviderService.Local, [BaseTuple()]);
         await f.Refresh();
-        for (var index = 0; index < 59; index++) { f.Service.CreateFieldChoice(ProviderProfileField.Model, new("compatible-model")); }
+        for (var index = f.Service.Choices.Count; index < 64; index++) { f.Service.CreateFieldChoice(ProviderProfileField.Model, new("compatible-model")); }
         FluentActions.Invoking(() => f.Service.CreateFieldChoice(ProviderProfileField.Model, new("compatible-model"))).Should().Throw<InvalidOperationException>();
         f.Preferences.Writes.Should().Be(0);
     }

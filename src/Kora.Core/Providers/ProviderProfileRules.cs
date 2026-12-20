@@ -8,6 +8,12 @@ public static class ProviderProfileRules
     public const int MaximumNoticeBytes = 1024;
     public const int MaximumCostMultiplier = 1000;
 
+    // Enum values outlive selectable providers in saved settings, pins and catalogue observations.
+    public static IReadOnlyList<ProviderService> ActiveServices { get; } =
+        Array.AsReadOnly<ProviderService>([ProviderService.Local, ProviderService.Copilot, ProviderService.Claude]);
+    public static IReadOnlyList<ProviderService> ServiceChoices { get; } =
+        Array.AsReadOnly<ProviderService>([ProviderService.Unset, .. ActiveServices]);
+
     public static ProviderService InitialService(LocalProviderInstallation installation) =>
         installation == LocalProviderInstallation.Installed ? ProviderService.Local : ProviderService.Unset;
 
@@ -187,6 +193,7 @@ public static class ProviderProfileRules
         if (tuple is not null && tuple.Service != service)
         { throw new InvalidDataException("A provider choice can only be explained for its own service."); }
         if (service == ProviderService.Unset) { return ProviderSelectionAvailability.ServiceUnset; }
+        if (service == ProviderService.Codex) { return ProviderSelectionAvailability.ServiceUnavailable; }
         if (service == ProviderService.Local && observation.Installation != LocalProviderInstallation.Installed)
         { return ProviderSelectionAvailability.LocalNotInstalled; }
         var catalogue = observation.For(service);

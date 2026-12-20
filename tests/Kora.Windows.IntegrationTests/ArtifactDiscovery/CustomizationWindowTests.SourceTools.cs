@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -270,7 +271,8 @@ public sealed partial class CustomizationWindowTests
             view.IsPowerShellWarningVisible.Should().BeTrue();
             await ActivateEditor(window);
             var readinessLink = window.GetVisualDescendants().OfType<HyperlinkButton>()
-                .Single(link => Equals(link.Content, "Open Readiness"));
+                .Single(link => AutomationProperties.GetName(link) is "Open Readiness");
+            readinessLink.Content.Should().BeOfType<TextBlock>().Which.Text.Should().Be("Open Readiness");
             readinessLink.IsEnabled.Should().BeTrue();
             var feedback = readinessLink.Parent.Should().BeOfType<FeedbackActionsView>().Subject;
             readinessLink.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

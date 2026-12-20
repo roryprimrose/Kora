@@ -44,7 +44,7 @@ public sealed partial class ModelTurnHost
                 activity.Complete(ToActivityOutcome(unavailable.Outcome));
                 return new(unavailable);
             }
-            var resolved = await providerProfileConfiguration!.ResolveTurnAsync(Live, sessionProfile.Desired, token,
+            var resolved = await providerProfileConfiguration!.ResolveTurnAsync(Live, sessionProfile, token,
                 handoff?.Target.Profile.Service, localRequest).ConfigureAwait(false);
             var mode = ((Configuration.ISessionProviderModeSource)this).Observe(policy.Session, sessionProfile.HostedProcessing);
             ModelTurnAdmission admission;
@@ -61,6 +61,7 @@ public sealed partial class ModelTurnHost
                     && (handoff is null || !ReferenceEquals(handoff.Context, context) || !handoff.Target.Current()
                         || handoff.Target.Profile != resolved.Tuple || handoff.Target.Selection != resolved.Selection
                         || handoff.Target.Session.Revision != sessionProfile.Revision
+                        || handoff.Target.Session.Baseline != sessionProfile.Baseline
                         || handoff.Target.Session.Session != sessionProfile.Session
                         || !string.Equals(handoff.Target.Session.Desired.Serialize(), sessionProfile.Desired.Serialize(), StringComparison.Ordinal)))
                 {
@@ -89,6 +90,7 @@ public sealed partial class ModelTurnHost
                 : await sessionProfiles.ReadProviderProfile(current.Request.SessionId, token).ConfigureAwait(false);
             if (admission.Turn is not null && (!Live() || !resolved.Current() || token.IsCancellationRequested
                 || verified!.Held || verified.Session != sessionProfile.Session || verified.Revision != sessionProfile.Revision
+                || verified.Baseline != sessionProfile.Baseline
                 || !IsCurrentPolicy(policy) || verified.HostedProcessing != sessionProfile.HostedProcessing
                 || !string.Equals(verified.Desired.Serialize(), sessionProfile.Desired.Serialize(), StringComparison.Ordinal)))
             {

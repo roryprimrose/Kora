@@ -7,6 +7,7 @@ using Kora.Windows.Storage;
 using Kora.Application.Dependencies;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Kora;
 
@@ -14,6 +15,8 @@ internal static class ProviderProfileComposition
 {
     internal static void Configure(IServiceCollection services)
     {
+        services.TryAddSingleton<IProviderProfilePreferences>(provider =>
+            new LocalProviderProfilePreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton(provider => new ProviderProfileConfigurationService(provider.GetRequiredService<IProviderProfilePreferences>(),
             provider.GetRequiredService<IProviderCapabilityCatalogue>(), provider.GetRequiredService<Kora.Application.Voice.AudioControlAdmission>(),
             provider.GetRequiredService<Kora.Core.Auditing.ISecurityAuditLog>(), provider.GetRequiredService<TimeProvider>(),
@@ -50,8 +53,6 @@ internal static class ProviderProfileComposition
         services.AddSingleton<CopilotModelProviderFactory>();
         services.AddSingleton<OllamaModelProviderFactory>();
         services.AddSingleton<ILocalProviderInstallationObservation, WindowsOllamaInstallationObservation>();
-        services.AddSingleton<IProviderProfilePreferences>(provider =>
-            new LocalProviderProfilePreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<IPinnedModelPreferences>(provider =>
             new LocalPinnedModelPreferences(provider.GetRequiredService<IPreferenceStore>()));
         services.AddSingleton<PinnedModelService>();

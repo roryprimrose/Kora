@@ -114,7 +114,7 @@ internal sealed partial class ClaudeAccountWindowController : IDisposable
                 if (live())
                 {
                     statusFeedback.SetStatusFeedback(status,
-                        "Signed in to Claude. Choose a Claude model under Default model.",
+                        "Signed in to Claude. Choose Claude under For new chats or pick a Claude model in a chat.",
                         [new(ResponseActionKind.OpenSettings, "Open Models", "settings.providers")], live);
                 }
             }

@@ -10,7 +10,7 @@ public sealed class LocalInferenceDependencyProbe(HttpClient client) : ISetupDep
 {
     public string TaskId => "local.inference";
 
-    public string TaskName => "Local model inference (Ollama)";
+    public string TaskName => "Ollama installation";
 
     private static readonly Uri VersionEndpoint = new("http://127.0.0.1:11434/api/version");
     private static readonly Uri ModelsEndpoint = new("http://127.0.0.1:11434/api/tags");
@@ -74,13 +74,13 @@ public sealed class LocalInferenceDependencyProbe(HttpClient client) : ISetupDep
                 }
 
                 return Status(DependencyReadiness.Ready,
-                    $"Ollama is running and {WindowsOllamaSetupService.Model} is installed, so on-device answers are available. Built-in commands work without it.");
+                    $"Ollama responded and {WindowsOllamaSetupService.Model} is installed. Ready means the installation check passed. Models > Ollama separately checks which models Kora can use.");
             }
 
             return Status(DependencyReadiness.NeedsConfiguration,
                 list.GetArrayLength() == 0
-                    ? $"Ollama {versionValue.GetString()} is responding locally, but the selected {WindowsOllamaSetupService.Model} model is missing."
-                    : $"Ollama {versionValue.GetString()} and {list.GetArrayLength()} other model(s) were detected. The selected {WindowsOllamaSetupService.Model} model is missing.");
+                    ? $"Ollama {versionValue.GetString()} responded but listed no installed models."
+                    : $"Ollama {versionValue.GetString()} listed {list.GetArrayLength()} other model(s), but not {WindowsOllamaSetupService.Model}. Check Models > Ollama for your choices.");
         }
         catch (HttpRequestException exception) when (exception.InnerException is SocketException
         { SocketErrorCode: SocketError.ConnectionRefused })
@@ -102,6 +102,6 @@ public sealed class LocalInferenceDependencyProbe(HttpClient client) : ISetupDep
         }
     }
 
-    private static DependencyStatus Status(DependencyReadiness readiness, string detail) =>
-        new("local.inference", "Local model inference (Ollama)", readiness, detail);
+    private DependencyStatus Status(DependencyReadiness readiness, string detail) =>
+        new(TaskId, TaskName, readiness, detail);
 }

@@ -47,7 +47,9 @@ public sealed class LocalInferenceDependencyProbeTests
         var status = await probe.ProbeAsync(TestContext.Current.CancellationToken);
 
         status.Readiness.Should().Be(DependencyReadiness.Ready);
-        status.Detail.Should().Contain("installed");
+        status.Name.Should().Be("Ollama installation");
+        status.Detail.Should().Contain("installed").And.Contain("installation check").And.Contain("Models > Ollama")
+            .And.NotContain("answers are available");
         paths.Should().Equal("/api/version", "/api/tags");
     }
 

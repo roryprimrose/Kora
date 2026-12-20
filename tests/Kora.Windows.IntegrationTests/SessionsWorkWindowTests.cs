@@ -65,7 +65,6 @@ public sealed class SessionsWorkWindowTests
             changed.IsActive.Should().BeFalse();
             opened.IsVisible.Should().BeTrue("exact-source retirement must not dispose the shared composer owner");
             opened.DataContext.Should().BeSameAs(viewer);
-            viewer.CanRead.Should().BeTrue("fresh admitted inspection remains available after exact-source retirement");
             source().Should().Be(!matching);
             if (matching)
             {
@@ -89,6 +88,8 @@ public sealed class SessionsWorkWindowTests
                 viewer.Sessions.Should().BeEmpty("list metadata is revoked without retargeting unrelated work");
                 viewer.Status.Should().Contain("A session changed");
             }
+            await viewer.JoinForegroundOperationAsync(TimeSpan.FromSeconds(10));
+            viewer.CanRead.Should().BeTrue("fresh admitted inspection remains available after exact-source retirement");
             controller.Open();
             opened.Should().BeSameAs(originalWindow);
             opened.DataContext.Should().BeSameAs(viewer);

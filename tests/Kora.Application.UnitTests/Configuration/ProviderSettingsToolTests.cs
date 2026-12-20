@@ -29,7 +29,8 @@ public sealed class ProviderSettingsToolTests : IDisposable
         var settings = await Invoke(f, ProviderSettingsTools.Get, "{}");
         settings.ProviderSettings!.Settings!.Desired.Service.Should().Be(ProviderService.Local);
         settings.ProviderSettings.Settings.IsSaved.Should().BeFalse();
-        settings.ProviderSettings.Settings.Services.Should().HaveCount(4);
+        settings.ProviderSettings.Settings.Services.Select(item => item.Service).Should()
+            .Equal(ProviderService.Local, ProviderService.Copilot, ProviderService.Claude);
         var models = await Invoke(f, ProviderSettingsTools.Models, """{"service":"Claude","offset":0,"count":1}""");
         models.ProviderSettings!.Models!.Records.Should().ContainSingle().Which.Id.Value.Should().Be("exact-model");
         models.ProviderSettings.Models.NextOffset.Should().BeNull();

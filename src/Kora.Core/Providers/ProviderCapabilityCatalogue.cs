@@ -24,5 +24,6 @@ public sealed class ProviderCapabilityCatalogue
     public DateTimeOffset ObservedAt { get; }
     public DateTimeOffset ValidUntil { get; }
     public IReadOnlyList<ProviderCatalogueModel> Models { get; }
-    public bool IsCurrent(DateTimeOffset now) => Status == ProviderCatalogueStatus.Current && ObservedAt <= now && now < ValidUntil;
+    public bool IsCurrent(DateTimeOffset now) => ProviderProfileRules.ActiveServices.Contains(Service)
+        && Status == ProviderCatalogueStatus.Current && ObservedAt <= now && now < ValidUntil;
 }

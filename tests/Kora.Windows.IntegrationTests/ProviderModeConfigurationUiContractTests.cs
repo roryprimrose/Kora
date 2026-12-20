@@ -130,7 +130,7 @@ public sealed class ProviderModeConfigurationUiContractTests
         public void ConfirmWrite() => Unconfirmed = false;
     }
     [Fact]
-    public void NativeProviderModeUsesHostChoicesAndExplicitInspectSaveReset()
+    public void NativeProviderModeUsesHostChoicesWithInlineSaveAndRefreshWithoutASecondResetAction()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
@@ -142,11 +142,9 @@ public sealed class ProviderModeConfigurationUiContractTests
         selector.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderMode}");
         selector.Attributes().Single(attribute => string.Equals(attribute.Name.LocalName, "SettingApply.Command", StringComparison.Ordinal))
             .Value.Should().Be("{Binding SaveProviderModeCommand}");
-        foreach (var command in new[] { "RefreshProviderModeCommand", "ResetProviderModeCommand" })
-        {
-            controls.Single(control => string.Equals(control.Attribute("Command")?.Value, "{Binding " + command + "}", StringComparison.Ordinal))
-                .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderMode}");
-        }
+        controls.Single(control => control.Attribute("Command")?.Value is "{Binding RefreshProviderModeCommand}")
+            .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanChangeProviderMode}");
+        controls.Select(control => control.Attribute("Command")?.Value).Should().NotContain("{Binding ResetProviderModeCommand}");
         controls.Any(control => string.Equals(control.Attribute("Text")?.Value, "{Binding ProviderModeConfigurationStatus}", StringComparison.Ordinal)).Should().BeTrue();
     }
 }

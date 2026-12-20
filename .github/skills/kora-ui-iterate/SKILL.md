@@ -96,23 +96,21 @@ Resolve this executable to an absolute path under the owning checkout and
 launch it through the approved desktop tool:
 
 ```text
-src\Kora\bin\Debug\net11.0-windows10.0.19041.0\Kora.exe --settings.appearance.response-window.always-show=true
+src\Kora\bin\Debug\net11.0-windows10.0.19041.0\Kora.exe
 ```
 
-Pass the override through the desktop tool's launch-arguments API, not as part
-of the executable path. It makes the chat visible after startup and keeps it
-visible while idle, so the window does not disappear before Computer Use is
-ready. This is a Debug-only, in-memory override, not a saved preference edit.
-Use it on each authorized relaunch, including ordinary Debug functional checks.
-Supply one `--{setting_id}=value` argument per supported presentation setting
-(for example `--settings.appearance.theme-and-reading.theme=dark`); unrelated CLI options remain separate. See the
-[launch contract](../../../CONTRIBUTING.md#temporary-debug-ui-setting-overrides).
-Overridden settings cannot be saved/reset until a restart without their argument.
+Debug settings arguments **save preferences**. Do not use them for setup
+without explicit authorization for that change. If the user wants Chat to
+show on startup and remain visible while idle, one normal Debug owner launch
+with `--settings.appearance.response-window.always-show=true` saves that choice.
+Use a separate arguments field only if the approved tool supports one. Otherwise
+the user can use the [manual launch command](../../../CONTRIBUTING.md#saving-debug-ui-settings-at-startup)
+or choose **Always show** in Settings. Subsequent Debug launches need no
+arguments. The setting can be changed or reset immediately in Settings.
 Explicit hide, privacy, ownership and output policy remain authoritative.
 This neither disables listening nor authorizes voice/model activity, and does
-not pin the separate presence. Do not edit saved visibility settings as setup.
-An already-running instance does not receive new overrides; stop only the
-verified owned instance before relaunch.
+not pin the separate presence. Activating an existing owner does not apply
+arguments. Stop only a verified owned instance with authorization.
 
 Verify the intended process and completed startup (usable window/tray controls),
 then open the requested screen through its existing UI. A process briefly

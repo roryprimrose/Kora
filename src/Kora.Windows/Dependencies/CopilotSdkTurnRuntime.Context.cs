@@ -10,8 +10,7 @@ public sealed partial class CopilotSdkTurnRuntime
     /// still be advertised with the same meaning; another tier or effort is never substituted.
     /// </summary>
     internal static ProviderProfileOption? AdmitModel(Microsoft.Copilot.Rpc.Model? model, ProviderProfileTuple profile) =>
-        model?.Policy?.State != Microsoft.Copilot.Rpc.ModelPolicyState.Enabled
-        || model.Capabilities?.Limits?.MaxContextWindowTokens is not > 0
+        model is null || !CopilotCatalogueModels.IsEligible(model)
         || !string.Equals(profile.Reasoning.Value, "default", StringComparison.Ordinal)
             && model.SupportedReasoningEfforts?.Contains(profile.Reasoning.Value, StringComparer.Ordinal) != true
             ? null : CopilotCatalogueModels.AdvertisedContext(model, profile.Context);

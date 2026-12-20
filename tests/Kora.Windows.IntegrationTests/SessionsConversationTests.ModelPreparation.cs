@@ -134,7 +134,7 @@ public sealed partial class SessionsConversationTests
             var window = new ResponseWindow(native.Main);
             window.AttachSessions(model, owner, static () => { });
             var represented = false;
-            var chosen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             model.PropertyChanged += (_, args) =>
             {
                 if (!represented && args.PropertyName is nameof(SessionsViewModel.Status)
@@ -145,18 +145,18 @@ public sealed partial class SessionsConversationTests
                     window.Hide();
                     window.ShowSessions(expanded: false, activate: false);
                 }
-                if (model.ModelChipLabel.StartsWith("On-device", StringComparison.Ordinal)) { chosen.TrySetResult(); }
+                if (represented && model.ModelChipLabel is "Choose a model") { ready.TrySetResult(); }
             };
             try
             {
                 window.ShowSessions(expanded: false, activate: false);
-                await chosen.Task.WaitAsync(TimeSpan.FromSeconds(10), storage.Token);
+                await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), storage.Token);
                 await window.SessionView.ModelPreparationOperation.WaitAsync(storage.Token);
 
                 represented.Should().BeTrue();
                 window.IsExpanded.Should().BeFalse();
                 (await storage.Store.ReadProviderProfile(storage.Request.SessionId, storage.Token)).Desired.Model
-                    .Should().Be(new ProviderChoiceId("model"));
+                    .Should().BeNull("reopening cannot choose the first available model");
                 preferences.Load()!.For(ProviderService.Local).Should().BeNull();
             }
             finally { owner.Revoke(); }
@@ -227,10 +227,10 @@ public sealed partial class SessionsConversationTests
                 Dispatcher.UIThread.RunJobs();
 
                 window.IsExpanded.Should().BeFalse();
-                model.ModelChipLabel.Should().Be("On-device · Synthetic original model · Synthetic effort",
-                    "the initial collapsed composer must prepare without another user action; status: " + model.Status);
+                model.ModelChipLabel.Should().Be("Choose a model");
+                model.ChatModelGroups.SelectMany(group => group.Rows).Should().Contain(row => row.Enabled && row.Model != null);
                 (await storage.Store.ReadProviderProfile(storage.Request.SessionId, storage.Token)).Desired.Model
-                    .Should().Be(new ProviderChoiceId("model"));
+                    .Should().BeNull();
                 preferences.Load()!.For(ProviderService.Local).Should().BeNull();
                 adapter.Calls.Should().Be(0);
                 var settledObservations = catalogue.Observations;
@@ -247,7 +247,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("saved")]
     [InlineData("unavailable")]
     [InlineData("no-models")]
-    public async Task VisibleComposerAutomaticallyChoosesARealSessionModelAndTheNextSendConsumesItOnce(string state)
+    public async Task VisibleComposerKeepsTheStartingChoiceAndRequiresAnExplicitPickWhenMissing(string state)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -265,9 +265,12 @@ public sealed partial class SessionsConversationTests
             var before = preferences.Load()!.Serialize();
             var adapter = new AnswerAdapter();
             var paused = state is "pending-send" ? new PausedInitialCatalogue(storage.Time) : null;
+            var catalogue = new SessionsProviderProfileTests.Catalogue(storage.Time);
+            var target = (await catalogue.ObserveAsync(storage.Token)).For(ProviderService.Local).Models
+                .Single(item => item.Id.Value is "model-next");
             await using var composed = new Composition(storage, adapter: adapter,
                 localRequestCatalogue: state is "no-models" ? new UnavailableProviderCapabilityCatalogue(new Installed(), storage.Time)
-                    : paused is not null ? paused : new SessionsProviderProfileTests.Catalogue(storage.Time));
+                    : paused is not null ? paused : catalogue, localSelection: target.Selection);
             var model = composed.Model;
             model.BindChatCommands(_ => false, _ => throw new InvalidOperationException("No command is expected."), feedbackModel: native.Main);
             await model.RefreshAsync();
@@ -310,19 +313,30 @@ public sealed partial class SessionsConversationTests
                     if (state is "no-models") { model.ModelChipDescription.Should().Contain("no on-device model is ready"); }
                     return;
                 }
-                model.ModelChipLabel.Should().Be("On-device · Synthetic original model · Synthetic effort");
-                model.ModelChipDescription.Should().Contain("set for this session");
-                choice.Desired.Model.Should().Be(new ProviderChoiceId("model"));
-
-                if (pendingSend is null)
+                if (pendingSend is not null)
                 {
-                    model.ComposerBody = "Use this session's selected model";
-                    pendingSend = model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+                    await pendingSend;
+                    model.ComposerBody.Should().Be("Use this session's selected model");
                 }
-                await pendingSend;
+                model.ModelChipLabel.Should().Be("Choose a model");
+                choice.Desired.Model.Should().BeNull();
+                adapter.Calls.Should().Be(0);
+                model.ConversationMessages.Should().BeEmpty();
+                await model.OpenChatModelsAsync();
+                await model.ApplyChatModelAsync(model.ChatModelGroups.Single(group => group.Service == ProviderService.Local)
+                    .Rows.Single(row => row.Model?.Id.Value is "model-next"));
+                model.IsChatModelDetailOpen.Should().BeTrue();
+                model.CanApplyChatDetail.Should().BeFalse("neither option has a single advertised default");
+                model.ChatDetailReasoning = model.ChatDetailReasonings.Single(option => option.Id.Value is "effort");
+                model.ChatDetailContext = model.ChatDetailContexts.Single(option => option.Id.Value is "window");
+                await model.ApplyChatDetailAsync();
+                model.ModelChipLabel.Should().Be("On-device · Synthetic next model · Synthetic effort");
+                model.ModelChipDescription.Should().Contain("set for this session");
+                model.ComposerBody = "Use this session's selected model";
+                await model.SubmitConversationAsync(PromptSubmissionMode.Queue);
 
-                adapter.Calls.Should().Be(1);
-                adapter.Profile!.Model.Should().Be(choice.Desired.Model);
+                adapter.Calls.Should().Be(1, model.Status);
+                adapter.Profile!.Model.Should().Be(new ProviderChoiceId("model-next"));
                 model.ConversationMessages.Should().ContainSingle().Which.HasAssistantResponse.Should().BeTrue();
                 preferences.Load()!.Serialize().Should().Be(before);
             }
@@ -335,7 +349,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("privacy")]
     [InlineData("session")]
     [InlineData("source")]
-    public async Task AutomaticModelSelectionRejectsRetiredPresentationWithoutChangingTheOriginalSession(string boundary)
+    public async Task ModelPreparationRejectsRetiredPresentationWithoutChangingTheOriginalSession(string boundary)
     {
         await HeadlessSession.RunAsync(async () =>
         {

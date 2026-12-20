@@ -213,13 +213,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("select the first session");
             var window = f.Window!;
             var selected = f.Model.SelectedSessionRecord!;
-            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
-            using var evidence = new EvidenceWindowController(f.Native.Main, f.Native.Evidence, f.Native.Access,
-                NullLogger<EvidenceViewModel>.Instance, f.Native.Access);
-            evidence.Bind();
-            evidence.BindWorkbench(() => window, view => window.ShowHostedView(
-                ((EvidenceViewModel)view.DataContext!).IsLogs ? WorkbenchActivity.Logs : WorkbenchActivity.Audit, view));
-            f.Commands.BindManagement(settings, evidenceController: evidence);
+            f.BindHistory(f.Native.Evidence);
             EvidenceView? original = null;
             foreach (var command in EvidenceDetailCommands)
             {
@@ -321,13 +315,14 @@ public sealed partial class AdaptiveInteractionTests
             SeedLog(sink, target.Authority.SessionId, "private selected log body");
             SeedLog(sink, new(Guid.NewGuid()), "other session log body");
             f.Model.ComposerBody = "unsent text stays here";
+            f.BindHistory(f.Native.Evidence);
             await f.RunVoice("show session logs");
-            f.Model.HasEvidenceDetails.Should().BeTrue(f.Model.Status + " / " + f.Native.Main.ResponseBody);
-            f.Window!.SessionView.DetailsVisible.Should().BeTrue();
-            var page = f.Model.LastEvidenceDetail!.Page;
+            var page = f.History;
+            f.Window!.ActiveActivity.Should().Be(WorkbenchActivity.Logs);
+            page.SessionFilter.Should().Be(target.Authority.SessionId.Value.ToString("D"));
             page.Records.Should().Contain(record => string.Equals(record.Text, "private selected log body", StringComparison.Ordinal));
             page.Records.Should().OnlyContain(record => record.Host!.SessionId == target.Authority.SessionId);
-            EvidenceText(f.Window.SessionView).Text.Should().NotContain("other session log body");
+            page.ResultText.Should().NotContain("other session log body");
             speech.Texts.Should().ContainSingle().Which.Should().Be(
                 "Show diagnostic logs for the selected session: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
                 + ". Display only. Log contents will not be spoken.");
@@ -363,16 +358,27 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             await f.Run("select the first session");
             var original = f.Model.SelectedSessionRecord!;
+            f.BindHistory(evidence);
             var operation = f.RunVoice("show session logs");
-            await reader.Started.Task.WaitAsync(f.Native.Token);
-            reader.Request!.Origin.Should().Be(RequestOrigin.ActivatedVoice);
-            if (changeSelection)
+            EvidenceViewModel history;
+            try
             {
-                await f.Model.SelectAsync(f.Model.Sessions.First(row => row.Authority != original.Authority));
+                await Task.WhenAny(reader.Started.Task, operation).WaitAsync(TimeSpan.FromSeconds(15), f.Native.Token);
+                reader.Started.Task.IsCompletedSuccessfully.Should().BeTrue(f.Native.Main.ResponseBody);
+                history = f.History;
+                reader.Request!.Origin.Should().Be(RequestOrigin.ActivatedVoice);
+                if (changeSelection)
+                {
+                    await f.Model.SelectAsync(f.Model.Sessions.First(row => row.Authority != original.Authority));
+                }
+                else { f.Native.Main.CommandText = "replacement private input"; }
+                operation.IsCompleted.Should().BeFalse("withdrawal must join the physical read");
             }
-            else { f.Native.Main.CommandText = "replacement private input"; }
-            reader.Release.SetResult();
-            await operation;
+            finally { reader.Release.TrySetResult(); }
+            await operation.WaitAsync(TimeSpan.FromSeconds(15), f.Native.Token);
+            history.HasPage.Should().BeFalse();
+            history.Records.Should().BeEmpty();
+            history.ResultText.Should().BeEmpty();
             f.Model.EvidenceDetails.Should().BeEmpty();
             f.Window!.SessionView.DetailsVisible.Should().BeFalse();
             f.Admission.Calls.Should().Be(0);
@@ -429,10 +435,11 @@ public sealed partial class AdaptiveInteractionTests
         public async ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
             HostRequest request, DateTimeOffset now, CancellationToken token)
         {
+            var batch = await source.ReadAsync(query, checkpoint, request, now, token);
             Request = request;
             Started.TrySetResult();
-            await Release.Task.WaitAsync(token);
-            return await source.ReadAsync(query, checkpoint, request, now, token);
+            await Release.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            return batch;
         }
     }
 
@@ -485,7 +492,7 @@ public sealed partial class AdaptiveInteractionTests
             Seed(id, "first exact source record");
             // The seed's span arrives later under buffered delivery and would change the snapshot's related segment.
             await f.Native.FlushEvidenceAsync();
-            await f.Run("show session logs");
+            (await f.Model.ReadEvidenceDetailsAsync(EvidenceSource.Log)).Should().BeTrue();
             var snapshot = f.Model.EvidenceDetails.Single();
             snapshot.Page.Records.Should().ContainSingle(record => record.Reference.Id.Value == id);
             var view = f.Window!.SessionView;

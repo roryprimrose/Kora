@@ -7,11 +7,14 @@ using Avalonia.Threading;
 
 using AwesomeAssertions;
 
+using Kora.Application.Configuration;
 using Kora.Application.Visuals;
 using Kora.Core;
+using Kora.Core.Communication;
 using Kora.Core.Configuration;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -20,23 +23,36 @@ public sealed class ResponseEngagementTests
 {
 #if DEBUG
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CliVisibilityOverrideShowsAtStartupAndOutlastsIdleWithoutPreventingExplicitOrPrivacyHide(bool privacy)
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task SavedVisibilityShowsAtStartupAndOutlastsIdleWithoutPreventingExplicitOrPrivacyHide(
+        bool subsequentLaunch, bool privacy)
     {
         await HeadlessSession.RunAsync(async () =>
         {
             var time = new InteractionStorageFixture.Clock { UseFrozenTimers = true };
-            var args = SettingOverrideArguments.Parse(["--settings.appearance.response-window.always-show=true"]);
-            using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), timeProvider: time,
-                appearancePreferencesFactory: args.Apply);
-            await fixture.InitializeAsync();
-            using var controller = new ResponseWindowController(fixture.Main,
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<ResponseWindowController>.Instance);
+            using var fixture = new NativeUxFixtureSession(AppContext.BaseDirectory, timeProvider: time);
+            var preferences = new LocalAppearancePreferences(fixture, NullLogger<LocalAppearancePreferences>.Instance);
+            var args = SettingOverrideArguments.Parse(["--settings.appearance.response-window.always-show=true",
+                "--settings.appearance.theme-and-reading.theme=dark"]);
+            await args.SaveAsync(preferences, new(preferences, fixture.Audit, NullLogger<AppearanceConfigurationService>.Instance),
+                new(fixture.Audit), static () => true);
+            var launch = subsequentLaunch ? SettingOverrideArguments.Parse([]) : args;
+            launch.HasSettings.Should().Be(!subsequentLaunch);
+            await fixture.InitializeAsync(null, callState: new FixtureBoundaries.FixtureCallState(CallState.Clear));
+            fixture.Main.ThemeMode.Should().Be(ApplicationThemeMode.Dark);
+            fixture.Main.IsResponseAlwaysVisible.Should().BeTrue();
+            await using var admission = new LogonStartupAdmission(fixture.Interactions, fixture.Interactions, new(fixture.Tasks));
+            var configuration = new StartupPresentationConfigurationService(new LocalStartupPresentationPreferences(fixture),
+                admission, fixture.Audit, time);
+            using var controller = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
             var window = controller.PrepareWorkbenchOwner();
             try
             {
-                args.ShowStartup(fixture.Main);
+                var startup = new ManualStartupPresentationController(configuration, fixture.Main,
+                    (_, _) => throw new InvalidOperationException("No startup workspace was selected."));
+                window.IsVisible.Should().BeFalse();
+                await startup.ApplyAsync(ManualStartupPresentationController.AppliesToLaunch(launch.RemainingArguments), fixture.Token);
                 window.IsVisible.Should().BeTrue();
                 window.UpdateLayout();
                 HeadlessSession.SetActivation(window, false);
@@ -50,14 +66,19 @@ public sealed class ResponseEngagementTests
                     fixture.Access.SetOpen(false);
                     await fixture.Main.PrivacyClosureTask;
                 }
-                else { window.HideResponse(); }
+                else
+                {
+                    window.HideResponse();
+                    await fixture.Main.ResetResponseAlwaysVisibleCommand.ExecuteAsync();
+                    preferences.LoadResponseWindowSettings()!.AlwaysShow.Should().BeFalse();
+                    (await fixture.Main.SetResponseAlwaysVisibleAsync(true)).Should().BeTrue();
+                    preferences.LoadResponseWindowSettings()!.AlwaysShow.Should().BeTrue();
+                }
                 Dispatcher.UIThread.RunJobs();
                 window.IsVisible.Should().BeFalse();
                 fixture.Voice.StartCalls.Should().Be(0);
                 fixture.Main.HasVoiceConsent.Should().BeFalse();
-                new Kora.Application.Configuration.LocalAppearancePreferences(fixture,
-                    Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Configuration.LocalAppearancePreferences>.Instance)
-                    .LoadResponseWindowSettings().Should().BeNull();
+                preferences.LoadResponseWindowSettings()!.AlwaysShow.Should().BeTrue();
             }
             finally { window.Close(); }
         });

@@ -9,11 +9,42 @@ namespace Kora.Application.UnitTests.Configuration;
 public sealed partial class SessionProviderProfileConfigurationTests
 {
     [Fact]
+    public async Task LegacyServiceCanBeReadButCannotBeSelectedCopiedOrAutomaticallyReplaced()
+    {
+        await using var f = new Fixture(current: true);
+        var legacy = SessionProviderOverrides.Parse(new SessionProviderOverrides(ProviderService.Codex).Serialize());
+        f.SourceSnapshot = f.SourceSnapshot with { Desired = legacy };
+        f.Snapshot = f.Snapshot with { Desired = legacy };
+        var draft = await f.Inspect();
+        draft.EffectiveService.Should().Be(ProviderService.Codex);
+        draft.Effective.Should().BeNull();
+        draft.Catalogue.Should().BeNull();
+        f.Service.Invoking(owner => owner.SelectService(draft, ProviderService.Codex)).Should().Throw<InvalidOperationException>();
+        await FluentActions.Awaiting(() => f.Copy()).Should().ThrowAsync<InvalidOperationException>();
+        f.Snapshot.Desired.Should().BeSameAs(legacy);
+        f.Store.Tasks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CopyKeepsTheDestinationBaselineWhenBothChatsHaveCapturedDefaults()
+    {
+        await using var f = new Fixture(current: true);
+        var destination = SessionProviderBaseline.Capture(f.Profiles.Preferences.Value);
+        f.SourceSnapshot = f.SourceSnapshot with { Baseline = SessionProviderBaseline.Capture(null), Desired = new(ProviderService.Local) };
+        f.Snapshot = f.Snapshot with { Baseline = destination };
+        var proposal = await f.Copy();
+        var saved = await f.Service.Confirm(proposal, RequestOrigin.LocalUi, static () => true, f.Token);
+        saved.Baseline.Should().Be(destination);
+        saved.Desired.Serialize().Should().Be(f.SourceSnapshot.Desired.Serialize());
+        f.Profiles.Preferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
     public async Task AnIncompleteCopiedChoiceCannotIgnoreAChangedInstallationObservation()
     {
         await using var f = new Fixture();
         f.Profiles.Preferences.Value = new(ProviderService.Local, []);
-        f.SourceSnapshot = f.SourceSnapshot with { Desired = new(ProviderService.Codex) };
+        f.SourceSnapshot = f.SourceSnapshot with { Desired = new(ProviderService.Copilot) };
         var proposal = await f.Copy();
         f.Profiles.Catalogue.Installation = LocalProviderInstallation.Missing;
         await f.Service.Invoking(owner => owner.Confirm(proposal, RequestOrigin.LocalUi, static () => true, f.Token))
@@ -181,7 +212,7 @@ public sealed partial class SessionProviderProfileConfigurationTests
     public async Task ReentrantRetirementCancellationAndUncertainEffectsNeverClaimCopyOrRetry(string failure)
     {
         await using var f = new Fixture();
-        f.SourceSnapshot = f.SourceSnapshot with { Desired = new(ProviderService.Codex) };
+        f.SourceSnapshot = f.SourceSnapshot with { Desired = new(ProviderService.Copilot) };
         var proposal = await f.Copy();
         using var cancellation = new CancellationTokenSource();
         if (failure is "retire") { f.Profiles.Preferences.AfterRead = () => f.Service.Retire(proposal); }
@@ -206,8 +237,8 @@ public sealed partial class SessionProviderProfileConfigurationTests
         if (failure is "readback") { f.FailReadback = true; }
         await f.Service.Invoking(service => service.Confirm(proposal, RequestOrigin.LocalUi, () => true, cancellation.Token))
             .Should().ThrowAsync<Exception>();
-        f.Snapshot.Desired.Service.Should().Be(failure is "readback" ? ProviderService.Codex : null);
-        f.SourceSnapshot.Desired.Service.Should().Be(ProviderService.Codex);
+        f.Snapshot.Desired.Service.Should().Be(failure is "readback" ? ProviderService.Copilot : null);
+        f.SourceSnapshot.Desired.Service.Should().Be(ProviderService.Copilot);
         f.Profiles.Preferences.AfterRead = null;
         await f.Service.Invoking(service => service.Confirm(proposal, RequestOrigin.LocalUi, () => true, f.Token))
             .Should().ThrowAsync<InvalidOperationException>();

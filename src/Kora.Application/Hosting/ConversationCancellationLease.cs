@@ -22,6 +22,7 @@ internal sealed class ConversationCancellationLease(
     private ConversationCheckIn? checkIn;
     private bool slowOnDevice;
     private bool accepted;
+    private bool resourcesJoined;
     private Task signal = Task.CompletedTask;
     private Task dispatchControl = Task.CompletedTask;
     private readonly TaskCompletionSource<ConversationExecutionStatus> physicalCompletion =
@@ -47,7 +48,11 @@ internal sealed class ConversationCancellationLease(
             physicalCompletion.TrySetException(exception);
             throw;
         }
+        MarkResourcesJoined();
     }
+    /// <summary>Whether this turn's physical resources completed their join; only then can a durable terminal reconcile it.</summary>
+    internal bool ResourcesJoined { get { lock (gate) { return resourcesJoined; } } }
+    internal void MarkResourcesJoined() { lock (gate) { resourcesJoined = true; } }
     internal CancellationToken Token => cancellation.Token;
     internal bool CancellationAccepted { get { lock (gate) { return accepted; } } }
     internal bool CanContinue { get { lock (gate) { return !accepted && admitted(); } } }

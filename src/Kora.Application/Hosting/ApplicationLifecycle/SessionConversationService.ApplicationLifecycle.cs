@@ -27,11 +27,28 @@ public sealed partial class SessionConversationService
         }
     }
 
+    private sealed record UnconfirmedRelease(ConversationCancellationTarget Target, bool ResourcesJoined);
+
     private readonly HashSet<LifecycleSubmission> lifecycleSubmissions = [];
+    private readonly Dictionary<HostRequest, UnconfirmedRelease> unconfirmedReleases = [];
     private ApplicationLifecycleReview? lifecycleReview;
     private bool lifecycleHeld;
+    // Derived from the exact unconfirmed originals plus any release that no single original accounts for.
     private bool lifecycleUnconfirmed;
+    private bool unattributedUnconfirmed;
     private long lifecycleRevision;
+
+    private void RecordUnconfirmedRelease(ConversationCancellationTarget target, bool resourcesJoined)
+    {
+        unconfirmedReleases[target.Request] = new(target, resourcesJoined);
+        lifecycleUnconfirmed = true;
+    }
+
+    private void RecordUnattributedUnconfirmed()
+    {
+        unattributedUnconfirmed = true;
+        lifecycleUnconfirmed = true;
+    }
 
     private void ExpireLifecycleBarrier()
     {
@@ -65,12 +82,19 @@ public sealed partial class SessionConversationService
             || operation == ApplicationLifecycleOperation.Exit && origin == RequestOrigin.LocalUi
                 && access.CanReviewApplicationExit && (review is null || review.Work.IsEmpty))
             && access.ControlRevision == control && time.GetUtcNow() < expires;
+        await ReconcileUnconfirmedReleasesAsync(SourceCurrent, token).ConfigureAwait(false);
         lock (cancellationGate)
         {
             ExpireLifecycleBarrier();
-            if (!SourceCurrent() || lifecycleHeld || pendingClosed || lifecycleUnconfirmed || titleCommits.Count != 0
-                || conversationLanes.Values.Any(item => item.PendingClearHeld))
-            { throw new InvalidOperationException("Application work review is unavailable or earlier work has unconfirmed release. No work was stopped."); }
+            var refusal = !SourceCurrent() ? ApplicationLifecycleRefusal.SourceNotCurrent
+                : lifecycleHeld ? ApplicationLifecycleRefusal.ReviewActive
+                : pendingClosed ? ApplicationLifecycleRefusal.ConversationsClosed
+                : lifecycleUnconfirmed ? ApplicationLifecycleRefusal.UnconfirmedEarlierWork
+                : titleCommits.Count != 0 ? ApplicationLifecycleRefusal.TitleCommitRunning
+                : conversationLanes.Values.Any(item => item.PendingClearHeld) ? ApplicationLifecycleRefusal.ClearHeld
+                : (ApplicationLifecycleRefusal?)null;
+            if (refusal is { } refused)
+            { throw Refuse(refused, "Application work review is unavailable or earlier work has unconfirmed release. No work was stopped."); }
             var running = runningConversations.Values.Select(item => item.Status).ToImmutableArray();
             var pending = conversationLanes.Select(item => Snapshot(item.Key, item.Value)).ToImmutableArray();
             var entries = conversationLanes.Values.SelectMany(item => item.Entries).ToArray();
@@ -80,7 +104,7 @@ public sealed partial class SessionConversationService
                 || item.Phase == ConversationPendingPhase.Dispatching
                     && !running.Any(value => value.Target.Request == item.Retained.Message.Request))
                 || represented != lifecycleSubmissions.Count)
-            { throw new InvalidOperationException("A submission is still being admitted or completing. Wait for its exact acceptance/completion and review again."); }
+            { throw Refuse(ApplicationLifecycleRefusal.SubmissionNotSettled, "A submission is still being admitted or completing. Wait for its exact acceptance/completion and review again."); }
             var work = entries.Select(item => new ApplicationLifecycleWork(item.Target, item.Retained!.Message.Request,
                 running.FirstOrDefault(value => value.Target.Request == item.Retained.Message.Request)?.Phase, item.Phase,
                 item.Retained.Message.Body))
@@ -90,7 +114,7 @@ public sealed partial class SessionConversationService
                         item.Target.Request, item.Phase, null, lifecycleSubmissions.Single(entry =>
                             entry.Target.Authority.SessionId == item.Target.Request.SessionId).Description))).ToImmutableArray();
             if (!access.CanControl && !work.IsEmpty)
-            { throw new InvalidOperationException("Submitted work requires its original private review. No work was stopped."); }
+            { throw Refuse(ApplicationLifecycleRefusal.PrivateReviewRequired, "Submitted work requires its original private review. No work was stopped."); }
             lifecycleHeld = true;
             review = lifecycleReview = new(operation, origin, control, lifecycleRevision, expires, SourceCurrent,
                 work, running, pending, ReleaseApplicationLifecycle);
@@ -105,6 +129,62 @@ public sealed partial class SessionConversationService
         {
             review.Dispose();
             throw;
+        }
+    }
+
+    private ApplicationLifecycleRefusedException Refuse(ApplicationLifecycleRefusal reason, string message)
+    {
+        LifecycleReviewRefused(logger, reason);
+        return new(reason, message);
+    }
+
+    // Only a physically joined original whose exact terminal is durably current leaves the unconfirmed set. Nothing is retried.
+    private async Task ReconcileUnconfirmedReleasesAsync(Func<bool> sourceCurrent, CancellationToken token)
+    {
+        UnconfirmedRelease[] candidates;
+        lock (cancellationGate)
+        {
+            if (unattributedUnconfirmed || !access.CanControl || !sourceCurrent()) { return; }
+            candidates = unconfirmedReleases.Values.Where(item => item.ResourcesJoined).ToArray();
+        }
+        foreach (var candidate in candidates)
+        {
+            if (!await IsDurablyTerminalAsync(candidate.Target, token).ConfigureAwait(false)) { continue; }
+            lock (cancellationGate)
+            {
+                // The readback is accepted only under the same private control and source that admitted it.
+                if (!access.CanControl || !sourceCurrent()) { continue; }
+                unconfirmedReleases.Remove(candidate.Target.Request);
+                lifecycleUnconfirmed = unattributedUnconfirmed | unconfirmedReleases.Count != 0;
+                UnconfirmedReleaseReconciled(logger, unconfirmedReleases.Count);
+            }
+        }
+    }
+
+    private async Task<bool> IsDurablyTerminalAsync(ConversationCancellationTarget target, CancellationToken token)
+    {
+        var request = target.Request;
+        try
+        {
+            var metadata = await store.ReadMetadataAsync(request.SessionId, token).ConfigureAwait(false);
+            var observed = await store.ReadTaskAsync(request.SessionId, request.TaskId, token).ConfigureAwait(false);
+            var message = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, token).ConfigureAwait(false);
+            var fenced = await store.ReadTaskAsync(request.SessionId, request.TaskId, token).ConfigureAwait(false);
+            var current = await store.ReadMetadataAsync(request.SessionId, token).ConfigureAwait(false);
+            message.Validate();
+            return metadata is { Authority.IsActive: true } && current == metadata
+                && metadata.Authority.Generation == target.Generation
+                && observed is { CurrentSource: true } && observed == fenced && observed.Generation == target.Generation
+                && observed.Task.Request == request && observed.Task.IsTerminal
+                && observed.Task.Revision.Value > target.TaskRevision.Value
+                && message.Request == request && message.Generation == target.Generation && message.Outcome is not null
+                && message.Revision == observed.Task.Revision.Value
+                && message.ExpectedTaskState == observed.Task.State;
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
+        {
+            Failure(logger, exception.GetType().Name);
+            return false;
         }
     }
 
@@ -229,7 +309,10 @@ public sealed partial class SessionConversationService
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                lock (cancellationGate) { lifecycleUnconfirmed = true; }
+                if (!await UnconfirmedReleaseAttributedAsync(signals, pending).ConfigureAwait(false))
+                {
+                    lock (cancellationGate) { RecordUnattributedUnconfirmed(); }
+                }
                 if (stopFailure is not null) { throw new AggregateException(stopFailure, exception); }
                 throw;
             }
@@ -270,6 +353,24 @@ public sealed partial class SessionConversationService
             RequireLifecycleCurrent(review, exactWork: false);
             review.Joined = true;
         }
+    }
+
+    // Every unconfirmed running original records its own release. A failed signal, worker or other pending outcome stays unattributed.
+    private async Task<bool> UnconfirmedReleaseAttributedAsync(List<Task> signals, PendingConversation[] pending)
+    {
+        var attributed = signals.TrueForAll(item => item.IsCompletedSuccessfully);
+        foreach (var entry in pending)
+        {
+#pragma warning disable VSTHRD003 // The captured worker has joined; this reads its exact host-owned terminal result.
+            var terminal = await entry.Completed.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+            lock (cancellationGate)
+            {
+                attributed &= entry.Worker.IsCompletedSuccessfully & (terminal is { Failure: null, Receipt: not null }
+                    | unconfirmedReleases.ContainsKey(entry.Retained!.Message.Request));
+            }
+        }
+        return attributed;
     }
 
     private void ReleaseApplicationLifecycle(ApplicationLifecycleReview review)

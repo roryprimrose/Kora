@@ -221,6 +221,31 @@ public sealed partial class MainViewModelTests
         f.WindowActions.Should().NotContain(WindowAction.Close);
     }
 
+    [Theory]
+    [InlineData(ApplicationLifecycleRefusal.SourceNotCurrent, nameof(ExitReason.SubmittedWorkSourceNotCurrent))]
+    [InlineData(ApplicationLifecycleRefusal.ReviewActive, nameof(ExitReason.SubmittedWorkReviewActive))]
+    [InlineData(ApplicationLifecycleRefusal.ConversationsClosed, nameof(ExitReason.SubmittedWorkClosed))]
+    [InlineData(ApplicationLifecycleRefusal.UnconfirmedEarlierWork, nameof(ExitReason.SubmittedWorkUnconfirmed))]
+    [InlineData(ApplicationLifecycleRefusal.TitleCommitRunning, nameof(ExitReason.SubmittedWorkTitleCommit))]
+    [InlineData(ApplicationLifecycleRefusal.ClearHeld, nameof(ExitReason.SubmittedWorkClearHeld))]
+    [InlineData(ApplicationLifecycleRefusal.SubmissionNotSettled, nameof(ExitReason.SubmittedWorkNotSettled))]
+    [InlineData(ApplicationLifecycleRefusal.PrivateReviewRequired, nameof(ExitReason.SubmittedWorkPrivateReview))]
+    public async Task ExitDiagnosticsNamesTheClosedSubmittedWorkRefusalWithoutChangingTheUserMessage(
+        ApplicationLifecycleRefusal refusal, string reason)
+    {
+        const string privateContent = "private-refusal-detail";
+        var (f, log) = await ExitEvidenceFixtureAsync();
+        f.ViewModel.BindSubmittedWorkShutdown((_, _, _) => throw new ApplicationLifecycleRefusedException(refusal, privateContent));
+
+        await f.ViewModel.ExitAsync();
+
+        AssertExitEvidence(log, ExitPhase.SubmittedWorkPreparation, Enum.Parse<ExitReason>(reason),
+            ExitOutcome.Failed, nameof(ApplicationLifecycleRefusedException));
+        log.Entries.Single(entry => entry.Event.Id == 125).Fields.Values.Should().NotContain(privateContent);
+        f.ViewModel.TrayInputStatus.Should().NotContain(privateContent);
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+    }
+
     private static async Task<(Fixture Fixture, QueuePreparationLog Log)> ExitEvidenceFixtureAsync()
     {
         var log = new QueuePreparationLog();

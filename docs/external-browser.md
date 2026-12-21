@@ -1,4 +1,4 @@
-# Open an admitted web result in your browser
+# Open a web result in your browser
 
 After explicitly retrieving a web page, choose **Open in external browser** beside
 the exact web-result details action. This is not a link embedded in Markdown or
@@ -45,9 +45,7 @@ Say **Kora, review external browser** when exactly one admitted web result or
 one rendered final-answer external link is current. Kora shows the separate
 review without taking focus and reads the complete ASCII HTTPS URL, host and
 external-browser privacy disclosure, including that it opens outside Kora and
-cannot be stopped by Kora. A shortened destination is never a spoken review
-([voice route](../src/Kora.Application/ViewModels/MainViewModel.ExternalBrowserVoice.cs),
-[readback](../src/Kora.Application/Network/ExternalBrowser/ExternalBrowserReview.cs)).
+cannot be stopped by Kora. A shortened destination is never a spoken review.
 
 After playback finishes, use a separate activated utterance:
 **Kora, confirm external browser** opens that exact destination once;
@@ -56,10 +54,8 @@ automatically. If speech output/privacy policy forbids the complete readback,
 or a protected call is active, the spoken route is refused. Missing or multiple
 targets, stale source/review, changed ownership, expiry or network admission
 cannot be resolved by guessing; review again after resolving the condition.
-The host records voice confirmations as voice, never as native clicks
-([admission and one-shot confirmation](../src/Kora.Application/Network/ExternalBrowser/ExternalBrowserWorkflow.cs)).
+The host records voice confirmations as voice, never as native clicks.
 
 Generated content and model tools still cannot open a browser. Final-answer
 links need the same fresh host-owned user operation and separate confirmation;
-reading or rendering their text does not activate them
-([final source admission](../src/Kora.Application/Presentation/FinalDocumentSource.cs)).
+reading or rendering their text does not activate them.

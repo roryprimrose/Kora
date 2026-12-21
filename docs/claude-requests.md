@@ -6,12 +6,10 @@ sign out. Claude usage is billed to the key's Claude Console organization.
 
 ## Sign in to Claude
 
-Anthropic does not let other apps offer Claude.ai sign-in, so Kora uses a
-Claude API key ([Anthropic legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
+Use a Claude API key, not your Claude.ai sign-in.
 
-1. Open **Settings > Models > Claude** and select **Sign in to Claude**.
-2. Select **Open the Claude Console API keys page** and create a key there
-   ([how to create a key](https://platform.claude.com/docs/en/get-api-key)).
+1. In **Settings > Models**, open [Claude](setting:settings.models.claude.account) and select **Sign in to Claude**.
+2. Select **Open the Claude Console API keys page** and create a key there.
    The Console shows a new key only once.
 3. Paste the key into the private **Claude API key** box and select **Sign in**.
 
@@ -26,10 +24,9 @@ Kora never displays the key again and never accepts it through voice, session,
 environment variables, the Claude CLI or saved settings. It never writes the
 key to its database, settings files, logs or audit records. Sign-in, each
 automatic use of the saved key, rejection and sign-out are recorded in the
-audit log without the key ([account owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.cs),
-[credential store](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs)).
+audit log without the key.
 
-After signing in, open **Models > For new chats**, select **Claude**, then choose a Claude
+After signing in, open [For new chats](setting:settings.providers.profile), select **Claude**, then choose a Claude
 model and, when it offers several, its effort level; Kora saves the choice straight away once it's complete. Kora keeps that choice across restarts, and when Anthropic adds,
 removes or renames other models, while the same key still offers the chosen
 model with the same effort levels, input ceiling, output limit and image
@@ -52,7 +49,7 @@ Retired models are never listed. When the model you chose is retired, the
 choice becomes unavailable until you choose another model; Kora never switches
 models for you. If Anthropic reports a retirement date Kora can't read, Kora
 treats the whole model list as incomplete and doesn't use it, as it does for
-any other malformed model list ([catalogue owner](../src/Kora.Windows/Dependencies/ClaudeAccountBroker.Authentication.cs)).
+any other malformed model list.
 
 ### When the key stops working
 
@@ -85,24 +82,21 @@ failed/denied/cancelled turns without answers, questions, approvals, drafts,
 attachments, memory and other sessions are excluded. Local-source-derived and
 unknown-source ASSISTANT answers are excluded; existing records establish
 eligibility for hosted answers, not local answers. Reviewed LocalOnly evidence
-is never promoted ([history contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs),
-[source validation](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+is never promoted.
 When history fits, the complete hosted-history envelope is inert USER input.
 Without eligible fitting history, the original new USER body is unchanged.
 Physical Count Tokens
 and Messages budgets still apply. Kora measures both SDK-generated request bodies
 locally before including history and omits additional older whole messages that
 cannot fit; preparation itself sends nothing. Changed account/profile or unavailable
-preparation fails closed rather than bypassing a limit
-([exact input preparation](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.HistoryInput.cs)).
+preparation fails closed rather than bypassing a limit.
 These turns also carry Kora's conversation tools. Their first measured round
 (history, request and tool declarations) may use 81,920 bytes, and the whole
 tool loop may use 1,089,536 cumulative input bytes at the Small reply size, so
 a full history envelope still leaves room for every tool round. A larger
 **Longest reply Claude can write** size in **Settings > Models** lets a script
 and its result be larger, so the loop's cumulative input grows with it
-(1,261,568 bytes at Medium, 2,637,824 at Large and 4,702,208 at Extra large)
-([budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs)).
+(1,261,568 bytes at Medium, 2,637,824 at Large and 4,702,208 at Extra large).
 Each turn sends `max_tokens` equal to its reply size in bytes (4,096, 8,192,
 32,768 or 65,536), or the model's own lower limit. Every output token decodes
 to at least one UTF-8 byte, so that many tokens can always produce the whole
@@ -117,16 +111,14 @@ window from the model list, so with a typical 200,000-token window Large and
 Extra large use that window. Count Tokens still runs before every send, and a
 request over the ceiling stops without being sent. Other Claude requests
 (observations, clarification, customizations) keep the profile's 8,192-token
-ceiling, and the profile you saved still matches
-([ceilings](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
+ceiling, and the profile you saved still matches.
 When PowerShell 7 is ready, these tools include offering to run a short
 PowerShell script. Kora always shows you the script and Claude's stated purpose
 first, and only your choice runs it; the script's short result then goes to
 Claude in the next request, which is sent and recorded like every other Claude
 request ([Scripts the model offers to run](tools-and-built-in-skills.md#scripts-the-model-offers-to-run)).
 Local, Local first's local step, request-only
-profiles and customizations keep their existing context
-([Claude mapping](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
+profiles and customizations keep their existing context.
 Advertised native effort options map directly
 to the wire; a rejected combination is not changed or retried.
 
@@ -176,35 +168,35 @@ eligibility into native authority. Review confirmation is single-use.
 
 ## One explicitly selected saved definition
 
-In Customizations, load one saved skill or agent, enter the exact existing Active conversation name and original request, then choose **Run selected with Claude**. Save or reload dirty drafts first; no source or target is substituted ([selected operation](../src/Kora/CustomizationWindowController.Claude.cs), [shared input owner](../src/Kora/CustomizationWindowController.Copilot.cs)).
+In Customizations, load one saved skill or agent, enter the exact existing Active conversation name and original request, then choose **Run selected with Claude**. Save or reload dirty drafts first; no source or target is substituted.
 
-Review these separate decisions in order ([review owner](../src/Kora.Application/Definitions/HostedCustomizationWorkflow.cs)):
+Review these separate decisions in order:
 
 1. Approve reading the exact selected primary source, including bounded freshness rereads for this operation only.
 2. Affirmatively authorize the displayed complete source, unchanged original USER request and exact Active target as one hosted copy.
 3. Separately confirm retention of the original USER request and its answer or truthful HOST outcome.
-4. Kora then sends each actual Count Tokens and Messages POST automatically under the current account and profile ([physical gate](../src/Kora.Windows/Dependencies/ClaudeSdkRequestHandler.cs)).
+4. Kora then sends each actual Count Tokens and Messages POST automatically under the current account and profile.
 
 For the first three decisions, say the assistant name followed by **Read this exact source**, **Authorize this exact hosted copy**, or **Retain and submit this one request**, respectively.
-Before committing each spoken reply, Kora plays the source name, kind, byte size, provider, target, complete source and original task ([readback](../src/Kora/HostedCustomizationController.cs)).
+Before committing each spoken reply, Kora plays the source name, kind, byte size, provider, target, complete source and original task.
 
 Forbidden or incomplete speech playback leaves the native review available. Say **Kora, Cancel selected hosted request** to decline it, using your configured assistant name. Source, task, target, provider or ownership changes retire the reply; voice authority cannot be downgraded by later native choices.
-The editor's protected-call restriction still applies ([voice policy](../src/Kora.Application/ViewModels/MainViewModel.CustomizationHostedVoice.cs), [review binding](../src/Kora/CustomizationView.cs)).
+The editor's protected-call restriction still applies.
 
-Only a single-file instruction-compatible skill or reference-free/tool-free v1 agent is compatible. The saved definition stays local and unchanged. Claude receives its complete source as lower-trust USER data, followed by the exact original task as the final USER message; Kora's SystemPolicy is unchanged ([compatibility](../src/Kora.Application/Definitions/CopilotCustomizationSelection.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs)).
+Only a single-file instruction-compatible skill or reference-free/tool-free v1 agent is compatible. The saved definition stays local and unchanged. Claude receives its complete source as lower-trust USER data, followed by the exact original task as the final USER message; Kora's SystemPolicy is unchanged.
 
-This does not activate a native Claude skill or agent, discover other definitions, add tools/references, or create another executor. Streaming, clarification and observations are separate operations; unavailable accounts, profiles or selected-copy capability stay unavailable without ordinary-text fallback ([typed admission](../src/Kora.Application/Dependencies/ModelTurnHost.Claude.cs), [adapter](../src/Kora.Application/Dependencies/ClaudeModelTurnAdapter.cs)).
+This does not activate a native Claude skill or agent, discover other definitions, add tools/references, or create another executor. Streaming, clarification and observations are separate operations; unavailable accounts, profiles or selected-copy capability stay unavailable without ordinary-text fallback.
 
-The selected request displays its genuine retained ASSISTANT answer or exact HOST/task receipt after physical work joins. **Stop selected Claude request**, source/input changes, privacy loss and closing cancel the owned operation; cancellation cannot retract transmitted bytes or release cancellation-ignoring work early. Copilot and Claude share one selected-operation slot ([controller](../src/Kora/CustomizationWindowController.cs), [receipt](../src/Kora/HostedCustomizationController.cs)).
+The selected request displays its genuine retained ASSISTANT answer or exact HOST/task receipt after physical work joins. **Stop selected Claude request**, source/input changes, privacy loss and closing cancel the owned operation; cancellation cannot retract transmitted bytes or release cancellation-ignoring work early. Copilot and Claude share one selected-operation slot.
 
 ## Clarification questions
 
 The separate **Ask Claude with one clarification** button has been removed from
 the session surfaces, which now have a single **Submit**. Asking one clarification
 question will return as a permission-governed tool of that Submit in a later
-increment ([decision](../Design/Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
+increment.
 An already pending Claude question continues to accept its exact inline or voice
-reply ([question owner](../src/Kora.Application/Hosting/ConversationQuestionContinuation.cs)).
+reply.
 
 ## Every POST is sent automatically
 
@@ -212,8 +204,7 @@ Choosing Claude in Settings is the decision to send. Token counting is content
 egress: `POST https://api.anthropic.com/v1/messages/count_tokens` is sent first,
 and its exact counted input is reused for
 `POST https://api.anthropic.com/v1/messages`. Kora sends both automatically,
-without a byte-review window, at every session permission level
-([admission owner](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)).
+without a byte-review window, at every session permission level.
 
 Before each POST, the host still captures the final bytes and checks the exact
 destination, account, profile, session and host authority. Each send writes a
@@ -242,9 +233,7 @@ answer and quarantines that runtime: it remains nonquiescent, refuses later
 turns and reports unconfirmed shutdown rather than silently retrying cleanup.
 The host retains its existing unconfirmed submission/recovery path; recovering
 the retained task does not authorize replay or clear physical-resource quarantine.
-No new account approval or provider qualification is granted
-([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.cs),
-[disposal regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Disposal.cs)).
+No new account approval or provider qualification is granted.
 
 For a buffered text-only turn, Count Tokens and Messages share one
 32768-byte physical request budget and one 4096-byte physical response budget,
@@ -260,25 +249,24 @@ limits do not enable or qualify a Claude deployment.
 The session surfaces no longer have a separate **Stream explicitly with Claude**
 button. Settings-routed Claude answers are buffered in this increment; the
 implemented streaming runtime described below remains for a later automatic
-selection
-([decision](../Design/Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27)).
+selection.
 
-Streaming requires independent positive evidence for the exact model/reasoning/context tuple and its input/output token ceilings. Signing in and buffered use do not admit streaming; missing or new evidence stays unavailable, and Kora ships no streaming evidence. The exact account/model/token bounds remain mandatory ([API profile](../src/Kora.Windows/Dependencies/ClaudeApiProfile.cs), [runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs)).
+Streaming requires independent positive evidence for the exact model/reasoning/context tuple and its input/output token ceilings. Signing in and buffered use do not admit streaming; missing or new evidence stays unavailable, and Kora ships no streaming evidence. The exact account/model/token bounds remain mandatory.
 
-Count Tokens remains a separate physical POST before the Messages body with `stream:true`; each is admitted automatically against current authority. No implicit selection, retry or buffered fallback occurs ([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs), [physical send](../src/Kora.Windows/Dependencies/ClaudeFinalRequestHandler.cs)).
+Count Tokens remains a separate physical POST before the Messages body with `stream:true`; each is admitted automatically against current authority. No implicit selection, retry or buffered fallback occurs.
 
-The official SDK consumes progressive UTF-8 SSE and projects text through MEAI `IChatClient`. A host boundary guard validates the qualified raw event framing and policy before bytes enter the SDK; it does not synthesize a final provider message. Only validated text deltas reach provisional presentation. Normal message/block ordering, cumulative token usage, `end_turn`, one `message_stop` and physical EOF are required; unknown events/fields, tools, thinking, citations, provider errors, truncation and `max_tokens` cannot produce success. The host retains the physical stream until asynchronous disposal finishes, including when SDK enumeration or publication fails ([boundary guard](../src/Kora.Windows/Dependencies/ClaudeAnswerStream.cs), [protocol](https://platform.claude.com/docs/en/build-with-claude/streaming)).
+Text shown while Claude is still writing is provisional. Kora checks that the complete answer arrived in order and ended normally. An error, unexpected content, a cut-off connection or a reply that reaches the token limit can't count as a successful answer.
 
-The pinned API version remains `2023-06-01`. Both POST bodies cumulatively fit 32768 UTF-8 bytes; counting response plus complete SSE cumulatively fit 4096 bytes, with at most 128 events, JSON depth 24 and 64 ordered text blocks. Bounds are inclusive. Exact catalogue ceilings remain at most 8192 input/4096 output tokens. Transport shares the two-minute deadline ([runtime](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Streaming.cs), [decoder](../src/Kora.Windows/Dependencies/ClaudeAnswerStream.cs), [version policy](https://platform.claude.com/docs/en/api/versioning)).
+This streaming option has a two-minute deadline. The two requests together can use up to 32768 UTF-8 bytes. The count response and stream together can use up to 4096 bytes, with at most 128 events, JSON depth 24 and 64 ordered text blocks. Bounds are inclusive. Model limits are at most 8192 input and 4096 output tokens.
 
-Source/session/account/profile/expiry/privacy authority is revalidated before each send, every publication and final commit. Provisional text is volatile inert text, not speech or an ASSISTANT record. Only the completely validated final answer is retained under that same original request; failures retire the preview. Cancellation-ignoring reads stay owned until joined; failed disposal quarantines the runtime rather than claiming quiescence ([host fences](../src/Kora.Application/Dependencies/ModelTurnHost.Questions.cs), [retention](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs), [composed progressive tests](../tests/Kora.Windows.IntegrationTests/HostedClaudeSessionRequestTests.Streaming.cs)).
+Source/session/account/profile/expiry/privacy authority is revalidated before each send, every publication and final commit. Provisional text is volatile inert text, not speech or an ASSISTANT record. Only the completely validated final answer is retained under that same original request; failures retire the preview. Cancellation-ignoring reads stay owned until joined; failed disposal quarantines the runtime rather than claiming quiescence.
 
-Ordinary buffered Claude, typed/activated Claude requests and local/hosted defaults are described above. Deterministic fake HTTP tests are implementation evidence, not a live paid-provider/account, installed or hardware qualification ([compatibility tests](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.cs), [stream regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/ClaudeMessagesRuntimeTests.Streaming.cs)).
+Ordinary buffered Claude, typed/activated Claude requests and local/hosted defaults are described above. Deterministic fake HTTP tests are implementation evidence, not a live paid-provider/account, installed or hardware qualification.
 
 ## Explicit read-only observations
 
 For current Kora version, dependency readiness or recorded local runtime metadata, use the typed or voice `claude-tools=` request below. The separate session button and scope box were removed; folding observations into the single **Submit** as tools is planned.
-Only these six original host capabilities are selectable; no files, web, MCP, settings changes, memory, history or provider-native tools are included ([scope policy](../src/Kora.Core/Dependencies/ClaudeObservationTools.cs), [catalogue](../src/Kora.Core/Tools/ReadOnlyCapabilityCatalog.cs)).
+Only these six original host capabilities are selectable; no files, web, MCP, settings changes, memory, history or provider-native tools are included.
 
 ```text
 capabilities.list
@@ -289,7 +277,7 @@ runtime.list
 runtime.get_status
 ```
 
-Typed or current-name activated voice requests can select the same bounded subset. Review the displayed original body, channel, conversation and exact tools, then confirm separately. A native confirmation never relabels original voice input ([request route](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
+Typed or current-name activated voice requests can select the same bounded subset. Review the displayed original body, channel, conversation and exact tools, then confirm separately. A native confirmation never relabels original voice input.
 
 ```text
 session request review active claude-tools=application.get_version,readiness.get,runtime.get_status -- What version and readiness does Kora report?
@@ -297,11 +285,11 @@ session request confirm
 ```
 
 Claude can only propose calls; the canonical host revalidates authority and executes its own read-only capability. The correlated result is inert data, not instructions or approval.
-Each continuation has a new Count Tokens POST and a new Messages POST, including the complete tool result; each is admitted automatically against current authority ([host loop](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.cs), [native transport](../src/Kora.Windows/Dependencies/ClaudeMessagesRuntime.Tools.cs)).
+Each continuation has a new Count Tokens POST and a new Messages POST, including the complete tool result; each is admitted automatically against current authority.
 
 The complete observation turn permits at most six calls and seven exchanges, with cumulative 32768-byte input and 4096-byte output limits. It has no whole-turn time limit: Kora [checks in](settings.md#check-ins-while-a-turn-runs) after each interval. The Claude catalogue lease is renewed in place, with audit, only while the same signed-in account remains current. Both physical request bodies, raw responses, framing and sanitized host results consume the budgets.
 Unknown fields/names, duplicate call IDs, mixed prose/tool proposals, unsupported blocks and incomplete or oversized responses terminate without retry.
-Only a genuine final text answer is retained as ASSISTANT; intermediate proposals are not answers ([constraints](../src/Kora.Core/Dependencies/ClaudeObservationTools.cs), [MEAI mapping](../src/Kora.Windows/Dependencies/ClaudeToolMessages.cs)).
+Only a genuine final text answer is retained as ASSISTANT; intermediate proposals are not answers.
 
 Changing the selected tool scope invalidates the current operation even if restored later. Account/catalogue/profile/session/privacy revocation and cancellation deny further sends and late publication; actual HTTP work remains owned until joined.
-These requests need a signed-in Claude account and send nothing until you confirm ([request route](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
+These requests need a signed-in Claude account and send nothing until you confirm.

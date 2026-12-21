@@ -1,4 +1,4 @@
-# Explicit Copilot session requests
+# Use Copilot for one request
 
 These requests need a signed-in GitHub Copilot account and a verified installed
 runtime; see [Sign in with GitHub](copilot-requests.md#sign-in-with-github). They
@@ -13,7 +13,7 @@ Copilot stays unavailable unless the host has a current authorized Copilot
 account/profile, permitted provider mode and ready runtime. Choosing this command
 does not set up an account, enable voice or change those settings.
 
-Copilot credential entry uses its own private supporting tab in the Workbench, never the session composer. Passwords remain masked and memory-only; hiding the tab clears input without pretending an ignoring authentication call has joined ([account owner](../src/Kora/CopilotAccountWindowController.cs), [hosted regressions](../tests/Kora.Windows.IntegrationTests/AccountWorkbenchTests.cs)).
+Sign in through [GitHub Copilot](setting:settings.models.github-copilot.account). Never enter a password or sign-in code in a conversation.
 
 ## Review the original request
 
@@ -50,8 +50,7 @@ explicit Copilot operation. Choosing a hosted service is the disclosure decision
 Kora sends each physical request automatically, without a byte-review window,
 at every session permission level. Each send is still bound to the current
 account, model, session and host authority, and is recorded in the security
-audit. Stale or changed authority, privacy loss or cancellation stops the send
-([admission owner](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)).
+audit. Stale or changed authority, privacy loss or cancellation stops the send.
 
 Inspect the original request's HOST/task outcome. Only a genuine bounded
 successful answer becomes an ASSISTANT response on that same request. Denial,
@@ -70,8 +69,7 @@ In **Sessions > Selected-session provider overrides > This request only**, refre
 providers, choose **Copilot** or **Claude**, then explicitly select the advertised
 model, reasoning and context values. Review the exact conversation, unchanged
 input, complete account-bound profile, original channel and expiry before
-confirming once. Changing the service clears its choices and review
-([shared picker](../src/Kora/SessionsViewModel.LocalRequestProfile.cs)).
+confirming once. Changing the service clears its choices and review.
 
 The equivalent exact typed/current-name activated command is:
 
@@ -80,20 +78,18 @@ session request once <session-id> <generation> <metadata-revision> <copilot|clau
 ```
 
 Use the existing separate `session request confirm` or `session request cancel`.
-Omitting the service in `once` retains its existing **Local** meaning
-([command syntax](../src/Kora.Core/Commands/SessionCommand.Request.cs)).
+Omitting the service in `once` retains its existing **Local** meaning.
 
 This affects only that exact request: app defaults and session overrides stay
 unchanged, and the next request uses normal inheritance. Hosted physical sends
 are automatic, as described above. Existing credentials,
 model approval, privacy, voice/call admission and provider mode remain mandatory;
-the picker cannot make an unavailable account or provider ready
-([request admission](../src/Kora.Application/Dependencies/ModelTurnHost.LocalRequestProfile.cs)).
+the picker cannot make an unavailable account or provider ready.
 
 Unavailable catalogues offer no models. A stale, denied or deleted profile, failed
 send or cancellation yields no substitute answer or automatic retry. This
 tool-free hosted operation does not carry local instructions or earlier history
-to another provider ([hosted submission](../src/Kora.Application/Hosting/SessionConversationService.LocalRequestProfile.cs)).
+to another provider.
 
 ## Review a verified local Unavailable result
 

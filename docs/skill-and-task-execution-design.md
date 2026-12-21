@@ -1,228 +1,64 @@
-# Skill and task execution design
+# What a skill can run
 
-**Fixed execution requires admission:** the [fixed bundled implementation](../src/Kora/BundledFixedActionController.cs) can run after the exact installed protected runtime is **Prepared** through [Runtime setup](tools-and-built-in-skills.md#prepare-an-existing-bundled-runtime), using the [contained AppContainer profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs).
-Installing PowerShell, inspecting a package or selecting its instructions does not enable execution. General user-program/script execution remains deferred.
+Reading a skill, saving it or turning it on doesn't give it permission to act. Check what the skill will do, which files it uses and how long your permission will last. Cancel if you don't recognise the action or the source.
 
-Retired named model-action preferences confer no authority and are never imported into the [fixed package gate](../src/Kora.Application/Skills/BundledFixedActionInvocation.cs).
-Voluntary lock/shutdown/restart use that gate without a legacy native fallback. See
-[current skills](tools-and-built-in-skills.md#13-built-in-skills) and
-[approval settings](settings.md#approvals).
-
-This is background reading, not a setup checklist or instructions for enabling
-scripts. For features you can use now, follow [Tools and built-in skills](tools-and-built-in-skills.md).
-The shared Markdown-reference review described below already exists; it is
-separate from script execution and still needs an available local model.
-The linked design documents own technical contracts and qualification.
+To get started, [run a built-in skill](tools-and-built-in-skills.md#run-a-built-in-skill) or [create your own guidance](owned-skill-authoring.md). If a script stopped, [check the message Kora showed](troubleshooting.md#a-script-didnt-run-or-stopped).
 
 ## Built-in commands and the trusted host
 
-A command identifies intent, a host action performs a typed operation, a tool
-exposes an admitted model contract, and a skill describes a reusable outcome
-over those operations. Selecting/enabling a skill is not an execution grant.
-
-The trusted C# host owns identity, routing, validation, review, approval, audit,
-hashing, cancellation and process/resource supervision. Essential stop/cancel/
-exit controls remain available without PowerShell or inference.
-Fixed lock/shutdown/restart requests use the same execution gate. Model Lock
-proposals enter that same exact host-owned grant workflow, without legacy
-named-action approval; model power suggestions remain inspection-only.
-No model suggestion grants execution.
-
-See [interaction and implementation rules](../Design/Commands_Tools_And_Skills.md)
-and [canonical tools](../Design/Internal_Model_Tools.md).
+Built-in commands such as `help` work without AI or PowerShell. A model can suggest an action, but that suggestion isn't permission. Answering a question to clarify your request isn't approval either.
 
 ### Script-preserving fixed-action bridge
 
-The approved [D-013 design](../Design/Decision_Register.md#2026-10-28-accepted-script-preserving-host-bridge) retains actual reviewed PowerShell execution in a separate contained worker.
-The [worker implementation](../src/Kora.Windows/Skills/WindowsBundledScriptWorker.cs) supplies separate original entry/helper blocks in memory, not writable extraction or silent native substitution. The exact **Prepared** protected runtime is eligible for the ordinary [contained AppContainer profile](../src/Kora.Windows/Skills/RuntimeSetup/ContainedBundledWorkerProfile.cs); preparation alone grants no package or effect authority.
+**Lock the machine**, **Shut down the computer** and **Restart the computer** use built-in scripts. Check [PowerShell for built-in skills](tools-and-built-in-skills.md#powershell-for-built-in-skills) first. The protected copy must be **Prepared**. Installing PowerShell alone isn't enough. If the copy is missing, changed or not ready, Kora won't use another way to run the action.
 
-The worker can request only an independently authorized existing fixed lock/shutdown/restart effect. Kora checks the exact package and invocation, current grant, mandatory confirmation/authentication, privacy and ownership, audit and required resource joins.
-A script message or successful exit is not proof that Windows completed the effect; the host reports the actual observed or unconfirmed outcome.
+1. Check the action and the complete set of files in the review. A package is the skill and the files it uses. Opening the files doesn't approve them.
+2. If Kora asks for permission, choose [how long it lasts](#execution-grants) or cancel. For a spoken review, wait for the full readback before saying `approve once`, `approve for session`, `approve always` or `deny`. Use the on-screen controls if the review can't be read aloud. [Spoken approvals during calls](session-permission-levels.md#spoken-approvals-during-calls) have extra restrictions.
+3. For shutdown or restart, save work in other apps first. Check the affected work in Kora. Choose **Confirm shutdown** or **Confirm computer restart** separately using the original request channel. You can cancel during the 30-second countdown. Cancelling before Kora sends the request stops it from asking Windows to turn off or restart.
 
-The [package permission review](../src/Kora/NativeQuestionHost.BundledControl.cs) offers Once, This session and Always, or cancellation without a grant. Spoken approve once / for session / always / deny uses those same scopes after package, fixed-action and manifest/entry/helper identity readback through speech/privacy policy. A forbidden readback refuses the spoken route; native controls remain available.
+Locking the PC doesn't use the power countdown. A model can suggest a lock for review. A model suggestion to shut down or restart only opens the files for inspection.
 
-The [readback](../src/Kora.Application/Interaction/SpokenApprovalReadback.cs) binds the complete declared-file identity summary to the exact card. Currentness and protected-call policy still apply, and audit records the actual answer channel. Package grants do not supply separate computer-power consent or qualify the contained runtime.
-An unaddressed request creates a fresh neutral control session. **Run in last reviewed control session** explicitly addresses the previous binding; the [controller](../src/Kora/BundledFixedActionController.cs) revalidates it instead of automatically recreating retired authority.
-The [power owner](../src/Kora/ApplicationLifecycle/ApplicationLifecycleController.cs) requires separate original-channel confirmation, a 30-second visible cancellable countdown, physically joined resources and current one-use authority. Model power suggestions only open source inspection; they do not start this workflow. Lock does not acquire power authority or require that separate countdown.
+Kora checks earlier permission again if you choose **Run in last reviewed control session**. Without a specified session, Kora starts a separate one for the action. It doesn't reuse expired permission.
 
-For **Shut down the computer** or **Restart the computer**, the exact package
-grant is not the separate **Confirm shutdown** or **Confirm computer restart**
-decision. The affected-work review and unsent-input/editor guards remain
-independent; cancelling power consent sends no Windows power request. A graceful
-request never promises to save other applications' documents or force them
-closed. Windows acceptance is not proof that shutdown or restart completed.
-A missing, changed or unprepared installed runtime remains unavailable; there is
-no native fallback or user setting to bypass runtime validation
-([runtime gate](../src/Kora.Windows/Skills/RuntimeSetup/WindowsBundledRuntimeSetup.cs)).
-
-Bundled, Kora-owned and user/profile content obey the same host governance, but source discovery/enablement does not admit executable code. Skills and agents can propose only admitted operations; approving one does not blanket-approve its calls or other packages sharing a helper.
-Model-generated scripts remain proposals, not executable authority. General executable imports remain separately deferred under [R27](../Design/Implementation_Roadmap.md#optional-and-deferred-work).
-
-## App -> model -> app interaction
-
-Some bounded read-only model/tool workflows already exist, subject to model
-availability. The fixed script workflow follows the same separation; general
-user-program execution remains deferred:
-
-```text
-User request -> admitted capabilities/context -> model proposal
-Host validation and exact admission -> observed structured result
-Approved result -> model continuation -> host visual/speech presentation
-```
-
-The model cannot choose arbitrary executable text, targets, policy, grants or
-destinations. Sending instructions/results to a remote model needs separate
-egress admission. Clarification is not approval, and rejecting a proposal
-performs no effect.
-See [the full interaction contract](../Design/Commands_Tools_And_Skills.md#app---model---app-interaction).
+Windows may accept a power request without completing it. Kora can't promise to save other apps' documents or force them closed. A script finishing doesn't prove that Windows completed the action.
 
 ## Script review and versioning
 
-Review must show the exact task, permitted invocation, original entry/helper
-bytes, individual hashes, complete script-set/definition identity, tracked
-dependencies and disclosed discovery gaps. Opening source tabs does not approve
-execution. The review and execution snapshots must be identical.
+Check the task, the script and all the helper files shown in the review. Kora checks that the files it runs match the ones you reviewed. A checksum identifies the contents of a file; it doesn't prove the file is safe.
 
-Changed verified resources retire old proposals and require fresh admission.
-A native effect also needs a version-bound implementation, not just an unchanged
-action name. See [immutable script admission](../Design/Built_In_Skills.md#script-admission-and-execution).
+Changes to a shared helper invalidate permissions for every skill that depends on it. Restoring an older copy doesn't restore those permissions. Review the changed version before allowing it again.
+
+For scripts suggested by a model, see [Scripts and their permissions](tools-and-built-in-skills.md#scripts-and-their-permissions). Permission for a built-in skill doesn't cover other scripts or programs.
 
 ## Skill management
 
-Bundled manifests/instructions/fixtures/scripts are immutable application
-resources. Profile definitions remain separately source-qualified and untrusted;
-user authoring is declarative, not permission to install arbitrary executables.
-Save, enablement and execution each have distinct decisions.
+Use [Customizations](customizations.md) to inspect a skill. Built-in files are read-only. Saving your own guidance doesn't install a program. Enabling a skill and running it are separate choices.
 
 ### Local Markdown-reference skills
 
-For supported single-file instruction-only shared skills and native owned instruction-only packages, the [readable-name invocation operation](commands-tasks.md#invoke-an-instruction-only-skill-by-readable-name) uses explicit native inspection, immutable source choices and the existing canonical reviewed local-model workflows.
-Names grant no authority; reference/tool/executable routes remain separate ([host](../src/Kora/NamedSkillInvocationController.cs)).
+Some shared skills use up to four extra text files written in Markdown. For a skill without extra files, you can [use its name](commands-tasks.md#invoke-an-instruction-only-skill-by-readable-name).
 
-A registered shared-profile skill can explicitly declare up to four local
-Markdown references using the [v2 format](../Design/Skill_Storage.md#explicit-local-markdown-references-v2).
-Listing a source does not read their contents or authorize use. Review the
-displayed declaration, then choose **Authorize only the exact declared local
-Markdown reads**. With a pending declaration, original typed
-`shared skill review invocation` (or current-name activated voice) confirms
-only those displayed local reads, not invocation.
+1. Check the list of files. Choose **Authorize only the exact declared local Markdown reads** to let Kora read those files, not run the skill. With that list waiting for review, `shared skill review invocation` also confirms only the reads.
+2. Review the whole skill and each extra file. Use `shared skill enable` for the reviewed version. This lasts for one request on this PC and expires after two minutes.
+3. Use `shared skill targets` to list active conversations and `shared skill target <conversation ID>` to choose one. Enter `shared skill request <original text>`.
+4. Use `shared skill review invocation` to check the complete request. Only then use `shared skill confirm invocation` to send it. The conversation keeps your request and the answer or status. Kora doesn't repeat the request automatically.
 
-Review the complete primary and reference contents, then separately enable
-the revision, select an existing Active conversation, supply the original
-request, review the invocation, and confirm. The existing `shared skill enable`,
-`shared skill targets`, `shared skill target <conversation ID>`,
-`shared skill request <original text>`, `shared skill review invocation` and
-`shared skill confirm invocation` commands use the same review as native UI.
-Enablement is memory-only, expires in two minutes and permits one local-only,
-zero-tool request. Changed files, withdrawal, closed review or lost private
-admission require a fresh review. The answer or truthful terminal is retained
-with the unchanged request; no automatic replay occurs.
+This use allows one on-device answer, no tools and no online service. Kora waits for the complete answer rather than showing partial text. A changed file, closed review, withdrawn permission or lost private access requires a new review. Cancelling prevents late answers from appearing, even if the model takes time to stop.
 
-Standalone owned and shared instruction-only use runs through the existing
-[local MAF/MEAI runtime](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.AgentFramework.cs).
-The complete review includes host-owned limits: no tools or calls, one model
-round, the full 32768-byte serialized input limit and at most 15 seconds (or
-earlier source expiry). Shared review labels these limits separately from the
-unchanged source; agent-reference guidance keeps its separate source-only
-display and profile-owned budgets
-([review](../src/Kora.Application/Skills/SharedSkillUseReview.cs),
-[agent review](../src/Kora.Application/Agents/AgentSkillReferenceReview.cs)).
-
-This bounded mode buffers one final answer rather than displaying provisional
-streaming text. Cancellation keeps ownership until the actual model operation
-joins, and withdrawn source, target or private admission cannot publish a late
-answer. An unqualified local runtime remains unavailable; there is no hosted
-fallback, automatic installation or replay
-([runtime](../src/Kora.Application/Dependencies/BoundedModelTurnAdapter.AgentFramework.cs),
-[reviewed workflow](../src/Kora.Application/Skills/SharedSkillInvocationWorkflow.cs)).
-
-References must remain inside the selected package and be nonempty strict
-UTF-8, at most 16 KiB each and 64 KiB including the primary. Missing, changed,
-undeclared, nested or executable references are unavailable, not partially
-loaded. The existing stricter complete-model-context limit also applies.
-No scripts, tools, hosted disclosure, persistent enablement or installation
-are authorized. Ordinary single-file skills and the separate reviewed
-one-tool route retain their existing rules.
-
-See [source storage](../Design/Skill_Storage.md),
-[authoring](../Design/Skill_Authoring.md) and
-[bundled package implementation](../src/Kora.Definitions/README.md).
-
-### Combined script identity
-
-Fixed script approval binds the complete exact script set, including
-helpers, and the definition that describes it. A checksum identifies those
-bytes; it does not prove that the program is safe. Changing a shared helper
-invalidates every approval depending on it, not unrelated packages.
-The [technical encoding](../Design/Built_In_Skills.md#deterministic-script-set-hash)
-is contributor reference, not something users must calculate.
-
-### Future folder-based dependency discovery
-
-Future executable imports require bounded reviewed source scopes, immutable
-snapshots and best-effort direct/transitive tracking. Computed/unresolved paths
-are disclosed gaps, not proof of an empty or complete dependency set.
-Missing/unverifiable required files block dispatch.
-
-The granting user accepts responsibility within the admitted scope; that does
-not waive containment/privacy/resource checks.
-See [best-effort dependency policy](../Design/Built_In_Skills.md#best-effort-transitive-dependency-tracking).
+For this format, each extra file must be a nonempty UTF-8 file inside the package, at most 16 KiB. The complete package must fit 64 KiB. Kora won't load only part of a package or follow nested, undeclared or executable references. The complete model input must also fit 32,768 bytes. The request has at most 15 seconds, less if the review expires sooner.
 
 ## Execution grants
 
-Exact grants bind operation, invocation, content/definition/resource/runtime
-identities and applicable scope:
+When Kora offers a choice, select the shortest permission that meets your needs:
 
-- Once - One exact invocation
-- Session - That operation within its bound Active Kora work session
-- Always / Perpetual - Independently retained until explicit removal/edit or revocation; no time/retention/eviction expiry
+- **Once** allows this exact action once.
+- **This session** covers the same action in the named active session.
+- **Always** continues until you remove or change it or Kora revokes it. It doesn't expire when the session ends.
 
-Changed observed approved skill/script/definition content permanently revokes
-affected authorization; restoring old bytes cannot restore it. Retain the old
-record/reason and obtain a new exact approval. Missing or unverifiable resources
-remain blocked. History is not live grant authority.
-
-Restoring an older standalone application is not an approved way to reuse a
-permission after its executable changes. A name/path/publisher/interpreter alone
-never approves arbitrary arguments, privileges, working directories or network.
-
-See [grant scope and inheritance](../Design/Security_Data_Flows.md#grant-types-and-inheritance)
-and [standalone lock session binding](../Design/Built_In_Skills.md#standalone-lock-work-session-binding).
+You can [inspect saved permissions](settings.md#permission-grants). An earlier record doesn't prove the permission still applies. A program's name or location alone doesn't permit different commands, privileges or network access.
 
 ## Task execution gate
 
-The host must revalidate current identities, immutable bytes, permission,
-privacy/ownership and required audit immediately before dispatch, not merely at
-load/review time. Prevent swaps between verification and launch. Bundled scripts
-use verified embedded snapshots, not writable extraction; if a safe mechanism
-is unavailable, execution stays unavailable.
+Before starting, Kora checks the reviewed files, permissions, privacy, access to the current Windows session and its ability to record the action. If it can't verify a required safeguard, the action stays unavailable. A [session permission level](session-permission-levels.md) can't bypass these checks or turn on a missing script runner.
 
-PowerShell is **not a security sandbox**. Hashes and best-effort dependency
-tracking do not prove what code/children/network paths will run. Enforce the
-qualified OS/resource boundary separately. Cancellation/process exit is not
-rollback or effect certainty; Unknown never authorizes automatic write retry.
-
-The existing [session permission levels](session-permission-levels.md) use exact
-grants first, then the selected review level without creating grants or bypassing
-mandatory controls. **Model review** still asks you because its reviewer is
-unavailable. Spoken-call approvals default Off and cannot replace native-only
-transmission consent. Neither setting enables a script runner.
-
-### Windows worker feasibility and next steps
-
-Installing PowerShell does not isolate a script from your files, accounts or
-network. The future runner needs its own verified Windows security boundary.
-A timeout cannot prove that a network request was blocked. See
-[containment requirements](../Design/Security_Data_Flows.md#windows-containment-continuation-gates)
-for contributor details; no experiment enables production script execution.
-
-## Required verification before enabling execution
-
-Execution must remain unavailable until Kora can verify the exact reviewed
-operation, detect changed resources, enforce permissions and privacy, supervise
-its Windows security boundary, and report actual completion or uncertainty.
-User consent alone cannot replace these safeguards. Cancellation is not rollback.
-
-The [acceptance criteria](../Design/Acceptance_Criteria.md) and
-[validation register](../Design/Deferred_Validation.md) contain contributor
-requirements, not additional steps an ordinary user can take to enable scripts.
+PowerShell by itself doesn't isolate scripts from your files, accounts or network. A timeout doesn't prove that nothing was sent. Stopping work can't undo changes already made. If a result is **Unknown** or **Unconfirmed**, check the original conversation and the affected app before doing anything again.

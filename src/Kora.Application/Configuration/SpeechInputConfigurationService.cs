@@ -55,7 +55,8 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
             : [SpeechInputResidency.CaptureLifetime];
 
     private string? UnavailableReason(SpeechInputSelection selection) =>
-        runtime.GetUnavailableReason(selection, names?.Get().Name ?? string.Empty);
+        selection.Provider == SpeechInputProvider.OnDevice ? SpeechInputProfileCatalogue.OnDeviceUnavailableReason
+            : runtime.GetUnavailableReason(selection, names?.Get().Name ?? string.Empty);
 
     public SpeechInputConfigurationService(ISpeechInputPreferences preferences, ISpeechInputProfileRuntime runtime,
         AudioControlAdmission admission, ISecurityAuditLog auditLog, ILogger<SpeechInputConfigurationService> logger)
@@ -189,6 +190,12 @@ public sealed partial class SpeechInputConfigurationService : IAsyncDisposable
                     {
                         failureBoundary = SelectionFailureBoundary.None;
                         return nextGeneration;
+                    }
+                    if (selection.Provider == SpeechInputProvider.OnDevice)
+                    {
+                        failureBoundary = SelectionFailureBoundary.Availability;
+                        rejection = SelectionRejection.ProfileUnavailable;
+                        throw new InvalidOperationException(SpeechInputProfileCatalogue.OnDeviceUnavailableReason);
                     }
                     if (review is not null)
                     {

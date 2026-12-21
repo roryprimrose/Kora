@@ -116,6 +116,7 @@ public sealed partial class MainViewModel
         ResetTrailingSilenceCommand = CreateSettingCommand(() => ResetVoiceTimingAsync(VoiceCaptureTiming.TrailingSilenceId));
         ResetMaximumCaptureCommand = CreateSettingCommand(() => ResetVoiceTimingAsync(VoiceCaptureTiming.MaximumCaptureId));
         ApplySpeechInputCommand = CreateSettingCommand(ApplySpeechInputAsync);
+        ApplySpeechInputProviderCommand = CreateSettingCommand(ApplySpeechInputProviderAsync);
         InitializeWakeWord();
         InitializeSettingResets();
         InitializeResponseChoices();

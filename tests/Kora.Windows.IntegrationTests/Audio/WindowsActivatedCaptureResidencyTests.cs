@@ -19,6 +19,19 @@ public sealed class WindowsActivatedCaptureResidencyTests(ITestOutputHelper outp
     private static readonly MicrophoneDevice Microphone = new("mic", "Fixture microphone");
     private static readonly SpeechInputSelection KeepLoaded = SpeechInputSelection.Default with { Residency = SpeechInputResidency.KeepLoaded };
 
+    [Fact]
+    public async Task OnDeviceProfileNeverCreatesWindowsRecognizerOrOpensMicrophone()
+    {
+        var native = new Native();
+        var factory = new WindowsActivatedCaptureFactory(native);
+        using var stream = new BlockingAudioStream();
+        await FluentActions.Awaiting(() => Open(factory, stream, new(1, SpeechInputProfileCatalogue.OnDeviceSelection)))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage(SpeechInputProfileCatalogue.OnDeviceUnavailableReason);
+        native.Engines.Should().BeEmpty();
+        native.Microphones.Should().BeEmpty();
+        stream.BufferedBytes.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(SpeechInputResidency.KeepLoaded, 1)]
     [InlineData(SpeechInputResidency.CaptureLifetime, 2)]

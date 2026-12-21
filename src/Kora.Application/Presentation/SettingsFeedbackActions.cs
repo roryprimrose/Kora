@@ -5,6 +5,17 @@ namespace Kora.Application.Presentation;
 public sealed class SettingsFeedbackActions
 {
     private readonly Func<bool> sourceCurrent;
+    private readonly ResponseAction? decline;
+
+    internal static SettingsFeedbackActions FirstLaunch(Func<bool> sourceCurrent) => new(sourceCurrent);
+
+    private SettingsFeedbackActions(Func<bool> sourceCurrent)
+    {
+        this.sourceCurrent = sourceCurrent;
+        decline = new(ResponseActionKind.ContinueWithoutVoice, "Continue without voice");
+        Actions = [decline, new(ResponseActionKind.OpenSettings, "Review listening permission",
+            "settings.speech-audio.input.listening-permission")];
+    }
 
     public SettingsFeedbackActions(IReadOnlyList<ResponseAction> actions, Func<bool> sourceCurrent)
     {
@@ -25,6 +36,12 @@ public sealed class SettingsFeedbackActions
 
     public IReadOnlyList<ResponseAction> Actions { get; }
     public bool IsCurrent => sourceCurrent();
+
+    internal Task ExecuteNativeAsync(MainViewModel model, ResponseAction action, Func<bool> nativeCurrent,
+        Action navigating, CancellationToken token) =>
+        decline is not null && ReferenceEquals(decline, action) && ReferenceEquals(this, model.ResponseFeedback)
+            ? model.ContinueWithoutVoiceAsync(this, action, nativeCurrent, token)
+            : ExecuteAsync(model, action, nativeCurrent, navigating, token);
 
     public Task ExecuteAsync(MainViewModel model, ResponseAction action, CancellationToken token = default) =>
         ExecuteAsync(model, action, static () => true, token);

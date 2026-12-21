@@ -433,7 +433,7 @@ public sealed partial class MainViewModelTests
         var presenter = new SettingsNavigationFake();
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         var feedback = f.ViewModel.ResponseFeedback!;
-        var action = feedback.Actions.Single();
+        var action = feedback.Actions.Single(item => item.Kind == ResponseActionKind.OpenSettings);
 
         await HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
             () => feedback.ExecuteAsync(f.ViewModel, action));

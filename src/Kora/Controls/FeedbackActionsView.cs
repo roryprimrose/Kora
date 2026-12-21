@@ -296,7 +296,12 @@ public sealed class FeedbackActionsView : WrapPanel, IDisposable
             try
             {
                 if (!Current() || native is null) { throw new InvalidOperationException("The visible Settings feedback binding changed."); }
-                await feedback.ExecuteAsync(model, action, Current, native.BeginNavigation, attempt.Cancellation.Token);
+                if (ReferenceEquals(feedback, model.ResponseFeedback) && TopLevel.GetTopLevel(this) is ResponseWindow response
+                    && response.FindControl<TextBlock>("ResponseBodyText")?.Parent is { } body && ReferenceEquals(Parent, body))
+                {
+                    await feedback.ExecuteNativeAsync(model, action, Current, native.BeginNavigation, attempt.Cancellation.Token);
+                }
+                else { await feedback.ExecuteAsync(model, action, Current, native.BeginNavigation, attempt.Cancellation.Token); }
             }
             catch (OperationCanceledException) when (attempt.Cancellation.IsCancellationRequested) { throw; }
             catch (Exception exception) when (exception is not OutOfMemoryException)

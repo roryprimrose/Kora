@@ -822,10 +822,11 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.ResponseTitle.Should().Be("Hi Rory, I'm Kora.");
         fixture.ViewModel.ResponseBody.Should().Contain("review listening permission");
         fixture.ViewModel.ResponseBody.Should().Contain("microphone stays off");
-        fixture.ViewModel.ResponseBody.Should().Contain("keep typing");
+        fixture.ViewModel.ResponseBody.Should().StartWith("Type a question or command").And.Contain(fixture.ViewModel.LocalStorageDisclosure);
         fixture.ViewModel.NeedsVoiceConsent.Should().BeTrue();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        var responseAction = fixture.ViewModel.ResponseActions.Should().ContainSingle().Which;
+        fixture.ViewModel.ResponseActions.Select(item => item.Label).Should().Equal("Continue without voice", "Review listening permission");
+        var responseAction = fixture.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings);
         responseAction.Kind.Should().Be(ResponseActionKind.OpenSettings);
         responseAction.Label.Should().Be("Review listening permission");
         responseAction.SettingsPath.Should().Be("settings.speech-audio.input.listening-permission");
@@ -844,7 +845,7 @@ public sealed partial class MainViewModelTests : IDisposable
 
         await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => fixture.ViewModel.ExecuteResponseActionAsync(responseAction));
 
-        fixture.ViewModel.ResponseActions.Should().ContainSingle().Which.Should().BeSameAs(responseAction);
+        fixture.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings).Should().BeSameAs(responseAction);
         fixture.ViewModel.HasResponseActions.Should().BeTrue();
         presenter.Filters.Should().Equal("settings.speech-audio.input.listening-permission");
         settingsRequests.Should().Be(0);
@@ -869,8 +870,8 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.ResponseTitle.Should().Be("Hi, I'm Kora.");
         fixture.ViewModel.ResponseBody.Should().Contain("Allow access in Windows microphone privacy settings");
         fixture.ViewModel.ResponseBody.Should().Contain("review listening permission");
-        fixture.ViewModel.ResponseActions.Should().ContainSingle()
-            .Which.Kind.Should().Be(ResponseActionKind.OpenSettings);
+        fixture.ViewModel.ResponseActions.Select(item => item.Kind).Should().Equal(
+            ResponseActionKind.ContinueWithoutVoice, ResponseActionKind.OpenSettings);
     }
 
     [Theory]
@@ -897,12 +898,12 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.ResponseTitle.Should().Be("Hi, I'm Kora.");
         fixture.ViewModel.ResponseBody.Should().Contain(expectedGuidance);
         fixture.ViewModel.ResponseBody.Should().Contain("review listening permission");
-        fixture.ViewModel.ResponseBody.Should().Contain("keep typing");
+        fixture.ViewModel.ResponseBody.Should().StartWith("Type a question or command");
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
         fixture.TextToSpeech.SpokenText.Should().BeNull();
-        fixture.ViewModel.ResponseActions.Should().ContainSingle()
-            .Which.Kind.Should().Be(ResponseActionKind.OpenSettings);
+        fixture.ViewModel.ResponseActions.Select(item => item.Kind).Should().Equal(
+            ResponseActionKind.ContinueWithoutVoice, ResponseActionKind.OpenSettings);
     }
 
     [Fact]
@@ -915,14 +916,14 @@ public sealed partial class MainViewModelTests : IDisposable
         var presenter = new SettingsNavigationFake();
         fixture.ViewModel.BindSettingsSectionNavigation(presenter);
         await fixture.ViewModel.InitializeAsync();
-        var action = fixture.ViewModel.ResponseActions.Should().ContainSingle().Which;
+        var action = fixture.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings);
 
         await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => fixture.ViewModel.ExecuteResponseActionAsync(action));
         await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => fixture.ViewModel.ExecuteResponseActionAsync(action));
 
         settingsRequests.Should().Be(0);
         presenter.Filters.Should().Equal("settings.speech-audio.input.listening-permission", "settings.speech-audio.input.listening-permission");
-        fixture.ViewModel.ResponseActions.Should().ContainSingle().Which.Should().BeSameAs(action);
+        fixture.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings).Should().BeSameAs(action);
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
     }
@@ -935,7 +936,7 @@ public sealed partial class MainViewModelTests : IDisposable
         var settingsRequests = 0;
         fixture.ViewModel.SettingsRequested += (_, _) => settingsRequests++;
         await fixture.ViewModel.InitializeAsync();
-        var action = fixture.ViewModel.ResponseActions.Should().ContainSingle().Which;
+        var action = fixture.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings);
 
         fixture.ViewModel.HideApplication();
         await fixture.ViewModel.ExecuteResponseActionAsync(action);

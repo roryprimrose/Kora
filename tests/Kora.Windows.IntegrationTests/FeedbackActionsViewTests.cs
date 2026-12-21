@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application;
+using Kora.Application.Configuration;
 using Kora.Application.Hosting;
 using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
@@ -24,6 +25,62 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class FeedbackActionsViewTests
 {
+    [Theory]
+    [InlineData(Key.Space, PhysicalKey.Space, " ")]
+    [InlineData(Key.Enter, PhysicalKey.Enter, "\r")]
+    public async Task First_launch_decline_is_a_native_greeting_action_not_a_reusable_link(Key key, PhysicalKey physical, string text)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            await fixture.InitializeAsync(null, firstLaunch: true);
+            var consent = new LocalVoiceConsentPreferences(fixture, NullLogger<LocalVoiceConsentPreferences>.Instance);
+            consent.Load().Should().BeNull();
+            var frame = fixture.Main.ResponseFeedback!;
+            var detached = new FeedbackActionsView { Model = fixture.Main, Feedback = frame };
+            var other = new Window { Content = detached };
+            try
+            {
+                other.Show();
+                HeadlessSession.SetActivation(other, true);
+                other.UpdateLayout();
+                detached.Children.OfType<HyperlinkButton>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await detached.WhenIdleAsync();
+                consent.Load().Should().BeNull("another surface cannot reuse the greeting to decline");
+            }
+            finally { other.Close(); }
+            var window = new ResponseWindow(fixture.Main, null, null);
+            try
+            {
+                window.ShowResponse();
+                HeadlessSession.SetActivation(window, true);
+                window.UpdateLayout();
+                using (window.CaptureRenderedFrame()) { }
+                frame.IsCurrent.Should().BeTrue();
+                fixture.Main.NeedsVoiceConsent.Should().BeTrue();
+                fixture.Main.IsProtectedCall.Should().BeFalse();
+                var feedback = window.GetVisualDescendants().OfType<FeedbackActionsView>()
+                    .Single(view => ReferenceEquals(view.Feedback, frame));
+                var links = feedback.Children.OfType<HyperlinkButton>().ToArray();
+                feedback.Parent.Should().BeSameAs(window.FindControl<TextBlock>("ResponseBodyText")!.Parent);
+                links.Select(AutomationProperties.GetName).Should().Equal("Continue without voice", "Review listening permission");
+                links[0].IsEffectivelyEnabled.Should().BeTrue();
+                links[0].Focus().Should().BeTrue();
+                var clicks = 0;
+                links[0].Click += (_, _) => clicks++;
+                window.KeyPress(key, RawInputModifiers.None, physical, text);
+                window.KeyRelease(key, RawInputModifiers.None, physical, text);
+                clicks.Should().Be(1);
+                await feedback.WhenIdleAsync();
+                consent.Load().Should().BeFalse(fixture.Main.ResponseTitle + " / " + fixture.Main.Transcript);
+                fixture.Main.HasResponseActions.Should().BeFalse();
+                fixture.Main.HasVoiceConsent.Should().BeFalse();
+                fixture.Voice.StartCalls.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(320, false)]
     [InlineData(640, true)]

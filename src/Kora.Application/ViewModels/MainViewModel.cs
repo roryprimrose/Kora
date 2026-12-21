@@ -1999,11 +1999,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 { ApplicationLog.Error(logger, exception, "Reading communication activity selection"); }
             }
-            var isFirstLaunch = false;
             try
             {
                 voiceConsent = voiceConsentPreferences.Load();
-                isFirstLaunch = voiceConsent is null;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -2066,19 +2064,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
                 await StartListeningAsync(announceReadiness: false);
             }
-            else if (!HasVoiceConsent && CanRevealPrivatePresentation
+            else if (NeedsVoiceConsent && CanRevealPrivatePresentation
                 && startupRevision.Owner == Interlocked.Read(ref voiceOwnershipBindingRevision))
             {
-                if (isFirstLaunch)
-                {
-                    ShowFirstLaunchGreeting();
-                }
-                else
-                {
-                    ShowInformation("Voice consent is required.",
-                        "Listening permission is required to use voice. Review listening permission, or keep using typed commands.",
-                        actions: [new(ResponseActionKind.OpenSettings, "Review listening permission", "settings.speech-audio.input.listening-permission")]);
-                }
+                ShowFirstLaunchGreeting();
             }
         }
         finally
@@ -2094,18 +2083,53 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         var title = string.IsNullOrWhiteSpace(addressName)
             ? $"Hi, I'm {AssistantName}."
             : $"Hi {addressName}, I'm {AssistantName}.";
-        var body = EffectiveMicrophone is null
-            ? "To talk with me, connect a microphone and review listening permission. You can keep typing commands without voice."
+        var voice = EffectiveMicrophone is null
+            ? "For voice, connect a microphone and review listening permission."
             : IsMicrophoneAccessDenied
-                ? "Windows blocks microphone access. Allow access in Windows microphone privacy settings, then review listening permission. "
-                    + "The microphone stays off until you use Push to talk. You can keep typing without voice."
+                ? "Windows blocks microphone access. Allow access in Windows microphone privacy settings, then review listening permission."
                 : MicrophoneAccessStatus.State == MicrophoneAccessState.Unknown
-                    ? "Windows microphone access has not been confirmed. Check Windows microphone privacy settings, then review listening permission. "
-                        + "The microphone stays off until you use Push to talk. You can keep typing without voice."
-                    : "To talk with me, review listening permission. The microphone stays off until you use Push to talk. You can keep typing without voice.";
+                    ? "Windows microphone access has not been confirmed. Check Windows microphone privacy settings, then review listening permission."
+                    : "For voice, review listening permission.";
+        var body = "Type a question or command to get started. Choose Continue without voice to keep the microphone off on future starts. "
+            + voice + " The microphone stays off unless you allow listening and use push-to-talk or turn on automatic listening.";
+        var owner = Interlocked.Read(ref voiceOwnershipBindingRevision);
+        var consent = Interlocked.Read(ref consentRevision);
         PresentResponse(AssistantState.Information, title, body + Environment.NewLine + Environment.NewLine + LocalStorageDisclosure,
-            actions: [new(ResponseActionKind.OpenSettings, "Review listening permission",
-                "settings.speech-audio.input.listening-permission")]);
+            firstLaunch: true, actionsCurrent: () => owner == Interlocked.Read(ref voiceOwnershipBindingRevision)
+                && consent == Interlocked.Read(ref consentRevision));
+    }
+
+    internal async Task ContinueWithoutVoiceAsync(SettingsFeedbackActions greeting, ResponseAction action,
+        Func<bool> nativeCurrent, CancellationToken token)
+    {
+        bool Current() => HostActivity.Current?.Request is { Origin: RequestOrigin.LocalUi, InvocationId: null }
+            && !token.IsCancellationRequested && nativeCurrent() && CanUseSettingsFeedback && voiceOwnershipEligible()
+            && ReferenceEquals(ResponseFeedback, greeting) && greeting.IsCurrent
+            && action.Kind == ResponseActionKind.ContinueWithoutVoice && ReferenceEquals(ResponseActions[0], action)
+            && NeedsVoiceConsent && consentPersistence.IsCompleted;
+        if (!Current()) { return; }
+        bool? saved;
+        try { saved = await Task.Run(voiceConsentPreferences.Load, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ApplicationLog.Error(logger, exception, "Checking listening permission before continuing without voice");
+            if (Current())
+            {
+                ShowFailure("Listening permission could not be checked.",
+                    "Nothing was saved. Review listening permission in Settings before using voice.",
+                    [new(ResponseActionKind.OpenSettings, "Review listening permission", "settings.speech-audio.input.listening-permission")]);
+            }
+            return;
+        }
+        if (!Current()) { return; }
+        if (saved is not null)
+        {
+            ShowInformation("Listening permission has changed.", "Review listening permission in Settings. Nothing was changed by this request.",
+                actions: [new(ResponseActionKind.OpenSettings, "Review listening permission", "settings.speech-audio.input.listening-permission")]);
+            return;
+        }
+        await SetVoiceConsentAsync(false);
     }
 
     public Task ExecuteResponseActionAsync(ResponseAction action)
@@ -2866,6 +2890,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         var ownsResponse = voiceSetupResponseRevision == Interlocked.Read(ref webResponseRevision);
         if (currentOnly && !ownsResponse) { return; }
         var selectedOutputMuted = EffectiveOutputDevice?.IsMuted == true;
+        if (isInitializing && voiceConsent == false && !selectedOutputMuted && EffectiveOutputDevice is not null
+            && Voices.Count > 0 && speechConfiguration.Get().Recovery is null)
+        { return; }
         var completeDeviceLists = microphoneCount > 0 && Voices.Count > 0 && outputDeviceCount > 0;
         var selectedOutputUnavailable = completeDeviceLists && EffectiveOutputDevice is null;
         var selectedInputUnavailable = completeDeviceLists && EffectiveMicrophone is null;
@@ -5745,7 +5772,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Action? sourceAssigned = null,
         FinalizedModelAnswer? modelAnswer = null,
         IReadOnlyList<ResponseAction>? actions = null,
-        Func<bool>? actionsCurrent = null)
+        Func<bool>? actionsCurrent = null,
+        bool firstLaunch = false)
     {
         var preparedActions = actions is null ? null : SettingsFeedbackActions.CopyValidatedActions(actions);
         var replyBody = body;
@@ -5768,9 +5796,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             { body += "\n\n" + AnswerPresentation.Offer; }
         }
         ResponseBody = body;
-        if (preparedActions is { Count: > 0 })
+        if (firstLaunch || preparedActions is { Count: > 0 })
         {
-            PublishResponseActions(preparedActions, actionsCurrent);
+            PublishResponseActions(preparedActions ?? [], actionsCurrent, firstLaunch);
         }
         CaptureChatCommandReply(responseState, title, replyBody, preparedActions);
         forceVisualResponse = ShouldForceVisualResponse(
@@ -5799,16 +5827,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
     }
 
-    private void PublishResponseActions(IReadOnlyList<ResponseAction> actions, Func<bool>? originalSourceCurrent = null)
+    private void PublishResponseActions(IReadOnlyList<ResponseAction> actions, Func<bool>? originalSourceCurrent = null,
+        bool firstLaunch = false)
     {
-        var published = SettingsFeedbackActions.CopyValidatedActions(actions);
         var current = CaptureSettingsFeedbackSource();
         var revision = Interlocked.Read(ref webResponseRevision);
         responseActionsCurrent = () => current() && revision == Interlocked.Read(ref webResponseRevision)
             && (originalSourceCurrent?.Invoke() ?? true);
         var sourceCurrent = responseActionsCurrent;
-        var feedback = new SettingsFeedbackActions(published, () => sourceCurrent() && ReferenceEquals(ResponseActions, published));
-        ResponseActions = published;
+        SettingsFeedbackActions? feedback = null;
+        bool Current() => sourceCurrent() && ReferenceEquals(ResponseFeedback, feedback);
+        feedback = firstLaunch ? SettingsFeedbackActions.FirstLaunch(Current) : new SettingsFeedbackActions(actions, Current);
+        ResponseActions = feedback.Actions;
         ResponseFeedback = feedback;
         OnPropertyChanged(nameof(ResponseActions));
         OnPropertyChanged(nameof(ResponseFeedback));

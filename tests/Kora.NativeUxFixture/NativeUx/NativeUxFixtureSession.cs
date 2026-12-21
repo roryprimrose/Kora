@@ -196,7 +196,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         bool enableOutputChoices = false,
         ConversationalReplyConfigurationService? conversationalReplies = null,
         InCallFeedbackConfigurationService? inCallFeedbackConfiguration = null,
-        ProviderModeConfigurationService? providerModeConfiguration = null)
+        ProviderModeConfigurationService? providerModeConfiguration = null, bool firstLaunch = false)
     {
         using var setup = BeginPhase(NativeFixturePhase.Setup);
         await setup.RunAsync(() => InitializeCoreAsync(webPageGet, webSummary, callState, dispatcher,
@@ -204,7 +204,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             speechSetupComparison, logonStartupConfiguration, detailPresentationConfiguration, startupPresentationConfiguration,
             voiceRecognition, speechInputConfiguration, foregroundPtt, voiceCaptureTimingConfiguration, quietHoursConfiguration,
             audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices,
-            conversationalReplies, inCallFeedbackConfiguration, providerModeConfiguration));
+            conversationalReplies, inCallFeedbackConfiguration, providerModeConfiguration, firstLaunch));
     }
 
     private async Task InitializeCoreAsync(Kora.Tools.Network.WebPageGet? webPageGet,
@@ -228,7 +228,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         bool enableOutputChoices,
         ConversationalReplyConfigurationService? conversationalReplies,
         InCallFeedbackConfigurationService? inCallFeedbackConfiguration,
-        ProviderModeConfigurationService? providerModeConfiguration)
+        ProviderModeConfigurationService? providerModeConfiguration, bool firstLaunch)
     {
         if (initialized) { throw new InvalidOperationException("A fixture session may be initialized only once."); }
         using (var context = BeginPhase(NativeFixturePhase.Context))
@@ -241,7 +241,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         }
         using var startup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Desktop, HostOperation.Startup);
         var consent = new LocalVoiceConsentPreferences(this, NullLogger<LocalVoiceConsentPreferences>.Instance);
-        consent.Save(false);
+        if (!firstLaunch) { consent.Save(false); }
         var models = new LocalModelExecutionPreferences(this);
         models.Save(new(false, false));
         IAppearancePreferences appearances = new LocalAppearancePreferences(
@@ -333,6 +333,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         Main.BindClipboardOwnershipGate(static () => false);
         Main.BindVoiceRoutingConfiguration(new(new LocalVoiceRoutingPreferences(this),
             new AudioControlAdmission(Interactions, Interactions, new(Tasks)), Audit));
+        if (firstLaunch) { Main.BindVoiceOwnershipGate(() => Access.Open); }
         await Main.InitializeAsync();
         for (var index = 0; index < 2; index++)
         {

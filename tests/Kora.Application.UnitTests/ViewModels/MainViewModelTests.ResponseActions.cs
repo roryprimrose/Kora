@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -214,16 +215,16 @@ public sealed partial class MainViewModelTests
         f.Voice.Microphones = [new Kora.Core.Voice.MicrophoneDevice("0", "Headset")];
         f.Voice.DefaultMicrophoneId = "0";
         await f.ViewModel.InitializeAsync();
-        var action = f.ViewModel.ResponseActions.Single();
+        var action = f.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings);
         var frame = f.ViewModel.ResponseFeedback!;
-        frame.Actions.Should().ContainSingle().Which.Should().BeSameAs(action);
+        frame.Actions.Single(item => item.Kind == ResponseActionKind.OpenSettings).Should().BeSameAs(action);
         var presenter = new SettingsNavigationFake();
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         if (string.Equals(retirement, "rename", StringComparison.Ordinal))
         {
             f.NamePreferences.Name = "Nova";
             await f.ViewModel.DetectMicrophonesAsync();
-            f.ViewModel.ResponseActions.Should().ContainSingle().Which.Should().BeSameAs(action);
+            f.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings).Should().BeSameAs(action);
         }
         else if (string.Equals(retirement, "replace", StringComparison.Ordinal)) { await f.RunAsync("stop speaking"); }
         else { f.ViewModel.HideApplication(); }
@@ -279,12 +280,117 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
 
         f.ViewModel.ResponseTitle.Should().Be("Hi, I'm Nova.");
-        f.ViewModel.ResponseActions.Should().ContainSingle().Which.SettingsPath.Should()
+        f.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings).SettingsPath.Should()
             .Be("settings.speech-audio.input.listening-permission");
         f.ViewModel.HasVoiceConsent.Should().BeFalse();
         f.ViewModel.IsVoiceEnabled.Should().BeFalse();
         f.ViewModel.IsListening.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
         f.TextToSpeech.SpeakCalls.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("current")]
+    [InlineData("granted")]
+    [InlineData("changed")]
+    [InlineData("replaced")]
+    [InlineData("copy")]
+    [InlineData("foreign")]
+    [InlineData("native")]
+    [InlineData("retired-after-read")]
+    [InlineData("owner")]
+    [InlineData("rebind")]
+    [InlineData("locked")]
+    [InlineData("voice")]
+    [InlineData("system")]
+    [InlineData("invocation")]
+    [InlineData("cancelled")]
+    [InlineData("read-failure")]
+    [InlineData("save-failure")]
+    public async Task Only_the_current_native_greeting_can_decline_initial_listening_once(string scenario)
+    {
+        var f = new Fixture();
+        var main = f.ViewModel;
+        f.VoiceConsent.Consent = null;
+        await main.InitializeAsync();
+        var frame = main.ResponseFeedback!;
+        var decline = frame.Actions.Single(action => action.Kind == ResponseActionKind.ContinueWithoutVoice);
+        var writes = 0;
+        f.VoiceConsent.BeforeSave = _ => writes++;
+        if (scenario is "granted") { await main.SetVoiceConsentAsync(true); }
+        if (scenario is "changed") { f.VoiceConsent.Consent = true; }
+        if (scenario is "replaced") { main.ReportHostInteractionFailure("Replaced"); }
+        if (scenario is "copy") { decline = decline with { }; }
+        if (scenario is "foreign") { frame = SettingsFeedbackActions.FirstLaunch(static () => true); decline = frame.Actions[0]; }
+        if (scenario is "owner" or "rebind") { main.BindVoiceOwnershipGate(() => scenario is not "owner"); }
+        if (scenario is "locked") { f.Session.IsUnlocked = false; }
+        if (scenario is "read-failure") { f.VoiceConsent.Failure = new IOException(); }
+        if (scenario is "save-failure") { f.VoiceConsent.BeforeSave = _ => { writes++; throw new IOException(); }; }
+        var origin = scenario switch
+        {
+            "voice" => RequestOrigin.ActivatedVoice,
+            "system" => RequestOrigin.HostSystem,
+            _ => RequestOrigin.LocalUi,
+        };
+        var root = HostRequest.Create(origin);
+        var request = scenario is "invocation"
+            ? new HostRequest(root.RequestId, root.SessionId, root.TaskId, origin, new(Guid.NewGuid())) : root;
+        using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        var observations = 0;
+        bool NativeCurrent() => scenario is not "native" && (scenario is not "retired-after-read" || ++observations == 1);
+        Task Click() => frame.ExecuteNativeAsync(main, decline, NativeCurrent,
+            static () => throw new InvalidOperationException("Declining must not navigate."), new CancellationToken(scenario is "cancelled"));
+        await Click();
+        await Click();
+        writes.Should().Be(scenario is "current" or "save-failure" or "granted" ? 1 : 0);
+        f.VoiceConsent.Consent.Should().Be(scenario is "current" ? false : scenario is "granted" or "changed" ? true : null);
+        main.HasVoiceConsent.Should().Be(scenario is "granted");
+        f.Voice.StartCalls.Should().Be(0);
+        f.TextToSpeech.SpeakCalls.Should().Be(0);
+        if (scenario is "read-failure" or "save-failure")
+        {
+            main.ResponseBody.Should().Contain(scenario is "read-failure" ? "Nothing was saved" : "could not be confirmed");
+            main.ResponseActions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.speech-audio.input.listening-permission");
+        }
+        if (scenario is "current")
+        {
+            var restart = new Fixture();
+            await using var restarted = restart.ViewModel;
+            restart.VoiceConsent.Consent = f.VoiceConsent.Consent;
+            await restarted.InitializeAsync();
+            restarted.NeedsVoiceConsent.Should().BeFalse();
+            restarted.ResponseTitle.Should().BeEmpty();
+            restarted.ResponseActions.Should().BeEmpty();
+            restart.Voice.StartCalls.Should().Be(0);
+        }
+        if (scenario is "save-failure")
+        {
+            await ((Func<Task>)(async () => await main.DisposeAsync())).Should().ThrowAsync<IOException>();
+        }
+        else { await main.DisposeAsync(); }
+    }
+
+    [Fact]
+    public async Task Greeting_decline_cannot_be_replayed_through_public_feedback_or_help_navigation()
+    {
+        var f = new Fixture();
+        await using var main = f.ViewModel;
+        f.VoiceConsent.Consent = null;
+        await main.InitializeAsync();
+        var frame = main.ResponseFeedback!;
+        var decline = frame.Actions[0];
+        FluentActions.Invoking(() => new SettingsFeedbackActions([decline], static () => true)).Should().Throw<ArgumentException>();
+        var help = new SettingsFeedbackActions([frame.Actions[1]], static () => true);
+        await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+        {
+            await main.ExecuteResponseActionAsync(decline);
+            await frame.ExecuteAsync(main, decline);
+            await frame.ExecuteAsync(main, decline, static () => true);
+            await frame.ExecuteAsync(main, decline, static () => true, static () => { });
+            await help.ExecuteNativeAsync(main, decline, static () => true, static () => { }, TestContext.Current.CancellationToken);
+        });
+        f.VoiceConsent.Consent.Should().BeNull();
+        main.NeedsVoiceConsent.Should().BeTrue();
+        f.Voice.StartCalls.Should().Be(0);
     }
 }

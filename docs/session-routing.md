@@ -1,22 +1,24 @@
-# Review a request destination
+# Choose where a request goes
+
+Check the conversation name before sending. You can [change a suggested destination](#choose-acknowledge-correct-submit) or [ask the conversation you're looking at](#deliberately-ask-the-foreground-conversation). To change future suggestions, open [Suggest where voice requests go](setting:settings.speech-audio.input.routing-advice).
 
 ## Reopen after desktop privacy loss
 
-After lock or desktop-owner loss, return to the unlocked session and explicitly choose **Sessions**, **Show Kora** or **Settings**. Private windows stay retired until their owned shutdown has completed successfully and current desktop ownership is available. A gesture made while retirement is pending is not queued; choose again after recovery ([private recovery](../src/Kora.Application/ViewModels/MainViewModel.PrivatePresentation.cs)).
+After lock or desktop-owner loss, return to the unlocked session and explicitly choose **Sessions**, **Show Kora** or **Settings**. Private windows stay retired until their owned shutdown has completed successfully and current desktop ownership is available. A gesture made while retirement is pending is not queued; choose again after recovery.
 
-In reopened Sessions, select the conversation and explicitly read its conversation or open its result again. Unlock does not restore a private page, confirmation, or unsent input, and never submits it. Retained conversation history and legacy read-only input recovery keep their separate existing policies ([native transition evidence](../tests/Kora.Windows.IntegrationTests/DesktopLockRecoveryTests.cs)).
+In reopened Sessions, select the conversation and explicitly read its conversation or open its result again. Unlock does not restore a private page, confirmation, or unsent input, and never submits it. Retained conversation history and legacy read-only input recovery keep their separate existing policies.
 
 ## Deliberately ask the foreground conversation
 
-Use `ask this conversation <original body>` while one visible, eligible Active conversation presenter is foreground. For voice, prefix it with your current assistant name, such as `Nova, ask this conversation ...`. This is an explicit original request, not automatic relatedness or a selection routing lock ([grammar](../src/Kora.Core/Commands/SessionCommand.Request.cs)).
+Use `ask this conversation <original body>` while one visible, eligible Active conversation presenter is foreground. For voice, prefix it with your current assistant name, such as `Nova, ask this conversation ...`. This is an explicit original request, not automatic relatedness or a selection routing lock.
 
-Review the readable conversation name, complete unchanged body, original channel, local-only provider and expiry in **Review original request**. Then choose **Confirm original request once**, or type/say `session request confirm` separately. **Cancel original request** or `session request cancel` discards the memory-only review. It expires after 60 seconds ([review service](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
+Review the readable conversation name, complete unchanged body, original channel, local-only provider and expiry in **Review original request**. Then choose **Confirm original request once**, or type/say `session request confirm` separately. **Cancel original request** or `session request cancel` discards the memory-only review. It expires after 60 seconds.
 
-Confirmation retains the original USER message in that exact session and consumes the canonical local conversation host. Only its genuine successful answer is retained as ASSISTANT; an unavailable local provider produces a truthful HOST outcome, never Copilot/Claude fallback. Native confirmation of a voice request preserves its original voice channel ([canonical submission](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+Confirmation retains the original USER message in that exact session and consumes the canonical local conversation host. Only its genuine successful answer is retained as ASSISTANT; an unavailable local provider produces a truthful HOST outcome, never Copilot/Claude fallback. Native confirmation of a voice request preserves its original voice channel.
 
-The body starts after the single space following `ask this conversation`. Subsequent case, spaces, Unicode and line breaks are unchanged within existing text/credential bounds. Words such as `shutdown` in this body are user content, not another static command. No earlier history, memory or instruction source is authorized, and neither this session's unsent buffer nor another session's input is submitted or overwritten ([request regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ForegroundRequests.cs)).
+The body starts after the single space following `ask this conversation`. Subsequent case, spaces, Unicode and line breaks are unchanged within existing text/credential bounds. Words such as `shutdown` in this body are user content, not another static command. No earlier history, memory or instruction source is authorized, and neither this session's unsent buffer nor another session's input is submitted or overwritten.
 
-Missing, competing, hidden, Done, read-only or stale presenters refuse without choosing another target or creating a session. A captured voice-originated review survives unrelated focus and app switches; typed reviews remain focus-bound. Changed selection, target metadata, session generation, control, privacy, lock or original voice/call/name admission requires a fresh review; returning to the old view cannot revive it. Keyboard activation and readable automation values use the same native confirmation path ([presenter owner](../src/Kora/SessionsPresentationOwner.Foreground.cs), [headless evidence](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ForegroundRequests.cs)).
+Missing, competing, hidden, Done, read-only or stale presenters refuse without choosing another target or creating a session. A captured voice-originated review survives unrelated focus and app switches; typed reviews remain focus-bound. Changed selection, target metadata, session generation, control, privacy, lock or original voice/call/name admission requires a fresh review; returning to the old view cannot revive it. Keyboard activation and readable automation values use the same native confirmation path.
 
 Auxiliary session views without an original-request review panel retain their existing conversation controls. Opening, hiding or closing such a view does not confirm a request or create a conversation message.
 
@@ -46,9 +48,7 @@ unchanged; there is no provider fallback or automatic retry.
 
 Inferred, last-selected, missing and New destinations never skip destination
 review or send. Typed/native requests and request-only provider, retry and
-task-output reviews are unchanged
-([readback host](../src/Kora.Application/ViewModels/MainViewModel.ApproveAllReadback.cs),
-[atomic retention](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Conversation.cs)).
+task-output reviews are unchanged.
 
 ## Optional spoken send or cancel
 
@@ -57,8 +57,7 @@ default and also controls eligible clarification replies. An explicit saved
 **Off** from either former reply setting is preserved; never-set choices become
 **On**. Turning it **Off** disables these automatic reply windows, not explicit
 push-to-talk or native controls. This device-local preference does not grant
-microphone consent, enable listening or authorize a hosted transfer
-([preference owner](../src/Kora.Application/Configuration/SpokenSendReplyConfigurationService.cs)).
+microphone consent, enable listening or authorize a hosted transfer.
 
 When enabled, a voice-originated foreground or named-conversation request
 review, or an acknowledged routing destination, reads back
@@ -67,16 +66,11 @@ one bounded reply open. Say exactly **send** or **cancel**, without an activatio
 name. **send** uses the existing confirmation path and preserves the original
 voice channel. **cancel**, a mismatch, no-speech timeout, changed target or lost
 privacy/call/ownership admission submits nothing. Capture release is joined
-before confirmation. The existing 60-second review expiry is not renewed
-([exact reply](../src/Kora.Application/Hosting/SessionRequestVoiceReply.cs),
-[capture owner](../src/Kora.Application/Hosting/SessionRouting/SessionRoutingVoiceReply.cs)).
+before confirmation. The existing 60-second review expiry is not renewed.
 
 Native confirmation/cancellation and destination correction remain available.
 Typed/native-originated reviews never open this automatic reply. Authentication,
-provider readiness and separate native approval of each hosted physical send
-remain independent. Task-output and Details-offer questions are unchanged
-([host admission](../src/Kora.Application/ViewModels/MainViewModel.Sessions.cs),
-[native regressions](../tests/Kora.Windows.IntegrationTests/SessionRoutingTests.SpokenSend.cs)).
+service availability and [online sending rules](hosted-requests.md#hosted-sends-are-automatic) still apply. Task-output and Details-offer questions are unchanged.
 
 ## Choose a profile for this request only
 
@@ -85,7 +79,7 @@ message. Under **AI service for this session**, use **Refresh**, then
 the **This request only** controls to choose **Local**, **Copilot** or **Claude**
 and every advertised model,
 reasoning and context value. These controls are separate from durable session
-override controls ([shared picker](../src/Kora/SessionsViewModel.LocalRequestProfile.cs)).
+override controls.
 
 Choose **Review this request only**, inspect the complete destination, profile
 and unchanged input, then **Send this request**. **Cancel** sends
@@ -103,14 +97,11 @@ For activated voice, prefix it with the current assistant name. Confirm separate
 with `session request confirm`, or discard with `session request cancel`.
 The original channel and exact body are preserved. Omitted service means **Local**;
 its existing instruction-scope review still applies. Hosted requests remain
-tool-free and require [separate native approval of each physical send](hosted-requests.md#separately-approve-each-physical-send);
-request confirmation alone grants no hosted transfer, authentication, history or
-memory ([host consumer](../src/Kora.Application/Dependencies/ModelTurnHost.LocalRequestProfile.cs)).
+tool-free. If you choose Copilot, [Kora sends the confirmed request automatically](hosted-requests.md#hosted-sends-are-automatic). Confirmation doesn't sign you in or add history or memories.
 
 Production profiles remain unavailable without their exact independent
 qualification. Empty advertised choices mean unavailable, not a default model.
-There is no installation, download, automatic switch, hosted fallback or retry
-([request admission](../src/Kora.Application/Dependencies/ModelTurnHost.LocalRequestProfile.cs)).
+There is no installation, download, automatic switch, hosted fallback or retry.
 
 ## Untargeted requests
 
@@ -125,7 +116,7 @@ and **Submit original request to acknowledged destination** are required unless
 the exact original foreground session qualifies for Approve all readback above;
 correction to another presented Active session or New remains available. A changed or
 retired target resource invalidates the original review without substitution.
-This preserves the foreground-as-proposal decision ([D2a](../Design/Decision_Register.md#voice-to-action-interaction---2026-11-27)).
+This preserves the foreground-as-proposal decision.
 
 When no Kora session is foreground, an activated-voice request uses **Local voice
 destination advice** in Settings instead of per-request advice consent. This
@@ -138,7 +129,7 @@ also says whether the request is a self-contained one-off question.
 
 Without a clear match, **Where voice requests go** in Settings uses how long
 the last selected Active session has been idle, measured from its last meaningful
-activity ([decision](../Design/Decision_Register.md#voice-destination-recency-and-one-off-routing---2026-11-29)):
+activity:
 
 - Less than **Continue the last session for** (default 30 minutes) - Advice unsure, unavailable, failed or Off: Last selected session. Advice finds the request unrelated: Last selected session
 - Between the two times - Advice unsure, unavailable, failed or Off: Last selected session. Advice finds the request unrelated: **New**
@@ -164,13 +155,13 @@ No proposal skips acknowledgment or send, including in Approve all sessions.
 Correcting to another Active session or New is still possible. Only the original
 foreground or explicitly named destination can qualify for Approve all readback.
 
-Advice and destination acknowledgment use supporting tabs in the same Workbench, not additional application windows ([advice view](../src/Kora/SessionRouting/SessionRoutingAdviceView.cs), [destination view](../src/Kora/SessionRouting/SessionRoutingView.cs)).
+Advice and destination acknowledgment use supporting tabs in the same Workbench, not additional application windows.
 Voice-originated reviews are shown without activating their window or moving keyboard focus.
 Unrelated focus/app switches do not cancel a review or its wake evidence; clicking
 the review activates its window normally. Target/session/metadata changes, privacy,
 lock, ownership, call/owner binding, name/profile changes, expiry and cancellation
 still retire it. Typed/LocalUi activation remains unchanged.
-Changing or hiding that review retires its consent/acknowledgment; returning cannot submit an old choice. Original typed/voice channel and unchanged input stay bound through separate acknowledgment and submission ([hosted operations and withdrawal](../tests/Kora.Windows.IntegrationTests/SessionRoutingTests.Workbench.cs)).
+Changing or hiding that review retires its consent/acknowledgment; returning cannot submit an old choice. Original typed/voice channel and unchanged input stay bound through separate acknowledgment and submission.
 
 Exact conversation composers and `session request review "<name>" -- <body>`
 keep their existing exact-session route. **Open new request** still opens the
@@ -180,8 +171,8 @@ A denied or ambiguous editor route is never retried as a general request.
 
 ## Choose, acknowledge, correct, submit
 
-- For typed requests, review the complete unchanged request, original channel and bounded Active conversation names before any adviser receives them. **Allow this LOCAL advice once** permits only one tools-free local relatedness inference over that exact metadata snapshot. Voice requests use the standing preference described above. Neither form of consent authorizes submission, sources, history or an answering provider ([advice admission](../src/Kora.Application/Hosting/SessionRouting/SessionRoutingService.cs)).
-- **Choose destination without advice** skips inference and opens the existing destination review. Choose New or use **Correct destination** for an exact Active conversation. **Cancel request** or Escape sends nothing to an adviser and submits nothing. Changed input, privacy, metadata, session generation or the 60-second disclosure lifetime invalidates this decision ([native disclosure](../src/Kora/SessionRouting/SessionRoutingAdviceView.cs)).
+- For typed requests, review the complete unchanged request, original channel and bounded Active conversation names before any adviser receives them. **Allow this LOCAL advice once** permits only one tools-free local relatedness inference over that exact metadata snapshot. Voice requests use the standing preference described above. Neither form of consent authorizes submission, sources, history or an answering provider.
+- **Choose destination without advice** skips inference and opens the existing destination review. Choose New or use **Correct destination** for an exact Active conversation. **Cancel request** or Escape sends nothing to an adviser and submits nothing. Changed input, privacy, metadata, session generation or the 60-second disclosure lifetime invalidates this decision.
 - After that separate decision, **Review request destination** shows any advice.
   An admitted, qualified local provider may propose one related Active conversation
   or several exact candidates. The choice always includes **New conversation (fresh session)**.
@@ -201,15 +192,14 @@ A denied or ambiguous editor route is never retried as a general request.
   once. New creates a fresh empty conversation first; the original request is then
   submitted through the ordinary conversation host. These are separate audited
   operations, not an atomic rollback. An unavailable answering provider remains
-  truthfully unavailable, not a fabricated answer. Normal model/provider/source admission remains separate; advice consent cannot be reused for it ([canonical submission](../src/Kora.Application/Hosting/SessionConversationService.cs)).
+  truthfully unavailable, not a fabricated answer. Normal model/provider/source admission remains separate; advice consent cannot be reused for it.
 - A New conversation is named when it is created. The same local relatedness
   inference also proposes a short title for the request. When no inference runs
   (advice declined, foreground voice, unavailable or failed matching) or the title
   is unusable, Kora uses the first line of the original request instead, bounded to
   60 characters. The acknowledgment shows that name before submission. The title is
   inert content: it never selects a destination and never renames an existing
-  conversation ([name rule](../src/Kora.Core/Hosting/SessionName.cs),
-  [review](../src/Kora.Application/Hosting/SessionRouting/SessionRoutingReview.cs)).
+  conversation.
 - **Cancel** or Escape submits nothing. Reviews expire after 60 seconds. Changed
   input authority, privacy, permissions or destination metadata require a fresh
   request; they never silently select another destination.

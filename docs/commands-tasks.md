@@ -1,4 +1,4 @@
-# Information, system, model and skill task commands
+# System, model and skill commands
 
 These commands follow the rules in [Voice and typed commands](commands.md): type them without the assistant name, or hold **Push to talk** and say them after your configured name. Phrases are exact; a similar sentence may not match.
 
@@ -96,7 +96,7 @@ check-in, or more than one, the reply is refused and every turn keeps running.
 - **stop listening**
 - **disable listening**
 
-The current assistant-name prefix is optional for typed/already activated input. These exact phrases reserve a privacy-reducing stop before pending answers/approvals and use the same action as native/tray Disable listening ([stop action](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs)).
+The current assistant-name prefix is optional for typed/already activated input. These exact phrases reserve a privacy-reducing stop before pending answers/approvals and use the same action as native/tray Disable listening.
 Native release is awaited; uncertain release is explicit. No task is cancelled or decision approved. Saved consent is retained. A new deliberate PTT gesture can capture one command after confirmed release and current gates; native Enable listening restores readiness separately ([stop semantics and evidence](voice-and-audio.md#exact-stop-listening)).
 
 ## Windows session task
@@ -173,7 +173,7 @@ Once it is prepared, the boundary requires a package grant, separate original-ch
 Use the **Permissions** view in the main window for
 [exact operation grants](settings.md#permission-grants). The legacy named-action
 list/edit commands and model grant-change flow are retired; they confer no
-authority ([command catalogue](../src/Kora.Core/Commands/BuiltInCommandCatalog.cs)).
+authority.
 
 ## Model execution settings
 
@@ -249,18 +249,17 @@ Filters/search/page changes are in-memory and preserve the open original/draft. 
 
 ### Explicitly select a saved revision
 
-Enabled native owned-v2 prompts open the private required-input form through exact typed/current-name activated selection. Values use the displayed fields or **Speak input**, never inline commands. The open form accepts `prompt form preview`, `prompt form target <exact Active session name>`, `prompt form review`, then separately `prompt form confirm` or `prompt form cancel` ([grammar](../src/Kora.Core/Commands/PromptFormVoiceCommand.cs)).
+Enabled native owned-v2 prompts open the private required-input form through exact typed/current-name activated selection. Values use the displayed fields or **Speak input**, never inline commands. The open form accepts `prompt form preview`, `prompt form target <exact Active session name>`, `prompt form review`, then separately `prompt form confirm` or `prompt form cancel`.
 
-Use the current assistant-name prefix for activated voice, for example `Kora, prompt form target Research`. Names match exactly, including case and punctuation; missing or duplicate Active names refuse without fallback. Voice preview/review reads the complete expanded USER request through the speech/privacy policy; forbidden or incomplete playback refuses the spoken route. Review includes the exact target, expansion digest and retention warning. Command confirmation must use the same channel within 60 seconds; native controls remain available ([controller](../src/Kora/PromptParameterController.cs)).
+Use the current assistant-name prefix for activated voice, for example `Kora, prompt form target Research`. Names match exactly, including case and punctuation; missing or duplicate Active names refuse without fallback. Voice preview/review reads the complete expanded USER request through the speech/privacy policy; forbidden or incomplete playback refuses the spoken route. Review includes the exact target, expansion digest and retention warning. Command confirmation must use the same channel within 60 seconds; native controls remain available.
 
-Preview alone submits nothing. Confirmation repeats the existing source/target freshness checks, retains only the expanded USER body and preserves ActivatedVoice in conversation/audit; it grants no model/tool qualification or authentication. Protected calls refuse this route. See [explicit prompt submission](instruction-editor.md#submit-an-expanded-request-to-one-exact-session) and [submission owner](../src/Kora.Application/Definitions/PromptConversationSubmission.cs).
+Preview alone submits nothing. On confirmation, Kora checks the source and conversation again, keeps only the expanded USER message and records the original voice channel (ActivatedVoice). This doesn't enable a model, grant tool access or sign you in. You can't use this route during a protected call. See [how to send the expanded prompt](instruction-editor.md#submit-an-expanded-request-to-one-exact-session).
 
 Prompt-template artifacts retain their existing required-input and exact-session
 review workflow. Selecting a non-prompt artifact, including `/lock`, `/restart`,
 `/shutdown`, instruction or agent entries, immediately reports **Model request
 unavailable. Nothing was sent.** Selection never starts legacy inference,
-source preparation or action approval
-([selection guards](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+source preparation or action approval.
 
 **Type a slash command**
 
@@ -284,8 +283,8 @@ requests.
 **Where disk artifacts are loaded from**
 
 Open **Customizations** from the window's left rail and choose a type to see every item Kora found, grouped under **Built-in**, **Kora** and **User** with each item's location. Each item has a switch: when it's on, Kora uses the item whenever you ask for it; turning it off stops Kora using it and keeps its files. If an item's file changes outside Kora, the list shows **Changed outside Kora** under its name. Items that can't be used show the reason and have no switch. A location Kora can't read, such as a folder that belongs to another Windows account, appears as one unavailable item and doesn't hide the other locations. Under **Locations**, choose **Add directory** to pick a folder in the standard Windows folder picker (or **Add file** to pick an MCP `.json` file). Point at a row to show its icons: the pencil picks a replacement, and remove stops Kora looking in that location without deleting its files. Paths are never typed, so only existing locations can be chosen ([Customizations](customizations.md#browse-by-type-and-source)).
-The initial list includes Kora's roaming `Skills`, `Instructions`, `Prompts` and `Agents` folders, personal `.copilot/skills` and `.agents/skills`, and the supported VS Code and VS Code Insiders prompt/profile locations. Editor profile roots retain their bounded two-level search; other added instruction, prompt and agent folders are not recursive ([default locations](../src/Kora.Core/Configuration/ArtifactDirectorySettings.cs), [discovery](../src/Kora.Windows/ArtifactDiscovery/WindowsDiskArtifactDiscovery.cs)).
-The complete list is bounded to 32 directories per kind, including defaults; MCP retains its separate 16-file limit. Existing saved additions are combined with defaults without writing until you change a setting. Removed defaults remain removed after restart, including an empty list. Embedded definitions are not directory entries and remain available ([preferences](../src/Kora.Application/Configuration/LocalArtifactDirectoryPreferences.cs)).
+The initial list includes Kora's roaming `Skills`, `Instructions`, `Prompts` and `Agents` folders, personal `.copilot/skills` and `.agents/skills`, and the supported VS Code and VS Code Insiders prompt/profile locations. Editor profile roots retain their bounded two-level search; other added instruction, prompt and agent folders are not recursive.
+The complete list is bounded to 32 directories per kind, including defaults; MCP retains its separate 16-file limit. Existing saved additions are combined with defaults without writing until you change a setting. Removed defaults remain removed after restart, including an empty list. Embedded definitions are not directory entries and remain available.
 These settings are separate from the read-only shared skill source
 registrations below; registering a shared source does not add it to the model
 artifact catalogue.
@@ -303,15 +302,13 @@ New/changed managed revisions require separate current-run exact review and nati
 freshness before explicit selection; old bytes do not restore withdrawn use.
 Managed prompts are literal saved user-request content, not system guidance.
 No restart is needed. Discovery of an agent artifact neither starts an autonomous
-runtime nor restores the retired non-prompt model selection route
-([host guards](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+runtime nor restores the retired non-prompt model selection route.
 
-Removing a directory immediately retires disk catalogue entries while the remaining sources reload. If that reload fails, removed content is not kept available through the historical catalogue. Saving a Kora-owned copy does not re-add a removed discovery location. Re-add a removed directory before recovering any interrupted definition transaction there ([reload handling](../src/Kora/ArtifactCatalogueReloadService.cs), [transaction recovery admission](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.Transactions.cs)).
+Removing a directory immediately retires disk catalogue entries while the remaining sources reload. If that reload fails, removed content is not kept available through the historical catalogue. Saving a Kora-owned copy does not re-add a removed discovery location. Re-add a removed directory before recovering any interrupted definition transaction there.
 
 Changed prompt-template sources retain their existing current-revision review.
 The retired non-prompt proposal route creates no named action grants; exact
-skill/task invocation remains separately admitted
-([fixed package gate](../src/Kora/BundledFixedActionController.cs)).
+skill/task invocation remains separately admitted.
 
 **MCP server configuration files**
 
@@ -346,8 +343,7 @@ With that exact conversation in the foreground and explicit choices already
 made, typed or activated-voice `use selected mcp tool <task>` retains its legacy
 separately reviewed local-only operation. `stop mcp` requests cancellation of
 that explicit operation; ordinary Submit uses the running-conversation controls.
-Commands never choose a default server, account or session
-([legacy owner](../src/Kora.Application/Hosting/SessionConversationService.Mcp.cs)).
+Commands never choose a default server, account or session.
 
 The shipped HTTPS account/transport broker remains **unavailable until
 qualified**. There is no anonymous or ambient-credential fallback or default
@@ -359,11 +355,11 @@ profiles; app inclusion still does not connect or authorize execution
 
 In **Customizations > Skills**, type in the filter to find built-in, Kora and profile skills by name or source.
 
-In **Shared skills**, first explicitly **Show contents**, then use **Search** with **All / Instruction-compatible / Instruction-incompatible**. Matching covers admitted declared name, metadata-qualified source ID/name/version identity when the name is valid, and valid declared description, across at most 32 snapshots from that exact source. Missing metadata is not guessed; files/roots, path-fallback IDs, SKILL.md bodies, manifests and helpers are not searched ([query policy](../src/Kora.Application/Skills/SkillCatalogueSearch.cs)).
+In **Shared skills**, first explicitly **Show contents**, then use **Search** with **All / Instruction-compatible / Instruction-incompatible**. Matching covers admitted declared name, metadata-qualified source ID/name/version identity when the name is valid, and valid declared description, across at most 32 snapshots from that exact source. Missing metadata is not guessed; files/roots, path-fallback IDs, SKILL.md bodies, manifests and helpers are not searched.
 
-Queries are literal ordinal-ignore-case substrings: spaces are significant, with no trimming, wildcards, ranges or Unicode normalization. The bound is 256 UTF-16 units / 512 strict UTF-8 bytes; malformed Unicode, controls, directional/format characters and line/paragraph separators are explicitly rejected. Rejection empties results/selection rather than falling back to All. Typing or changing the filter only edits the draft; click Search to apply it. **Clear** restores empty/All without opening another result ([shared query validation](../src/Kora.Core/Context/LiteralMetadataQuery.cs), [native search](../src/Kora/SharedSkillSourcesView.axaml.cs)).
+Queries are literal ordinal-ignore-case substrings: spaces are significant, with no trimming, wildcards, ranges or Unicode normalization. The bound is 256 UTF-16 units / 512 strict UTF-8 bytes; malformed Unicode, controls, directional/format characters and line/paragraph separators are explicitly rejected. Rejection empties results/selection rather than falling back to All. Typing or changing the filter only edits the draft; click Search to apply it. **Clear** restores empty/All without opening another result.
 
-All includes incompatible/unavailable rows. Shared compatibility is structural instruction-only, not harmlessness, trust, runtime qualification or invocation availability. Search/filter never performs a read, recheck, registration change or withdrawal. An exact surviving selection can remain open; exclusion clears private source/identity panes with an explanation and requires explicit result selection. Initial open/list still selects the first package; refresh/source replacement/withdrawal/failure/privacy/ownership/call change/close clears navigation and retires late callbacks. Queries are not saved or indexed, and no model/tool/typed/voice search route is added ([controllers](../src/Kora/SharedSkillSourcesWindowController.cs), [native behavior tests](../tests/Kora.Windows.IntegrationTests/SkillMetadataSearchWindowTests.cs)).
+All includes incompatible/unavailable rows. Shared compatibility is structural instruction-only, not harmlessness, trust, runtime qualification or invocation availability. Search/filter never performs a read, recheck, registration change or withdrawal. An exact surviving selection can remain open; exclusion clears private source/identity panes with an explanation and requires explicit result selection. Initial open/list still selects the first package; refresh/source replacement/withdrawal/failure/privacy/ownership/call change/close clears navigation and retires late callbacks. Queries are not saved or indexed, and no model/tool/typed/voice search route is added.
 
 ### Inspect shared profile skills locally
 
@@ -421,8 +417,7 @@ folder afresh to obtain a new source ID if you want to grant local reading again
 
 Registration and inspection alone grant no invocation, egress, approval or bundled trust.
 Kora never writes the shared source, fetches references, installs dependencies or executes its scripts.
-This is not a harmlessness or complete dependency-inventory certification
-([inspection contract](../src/Kora.Core/Skills/SharedSkillSnapshot.cs)).
+This is not a harmlessness or complete dependency-inventory certification.
 
 ### Reviewed instruction-only shared skill invocation
 
@@ -442,13 +437,12 @@ and result-use approvals remain mandatory.
 
 The separate `owned skill workflow` family supports the [complete native ordered observation operation](owned-skill-authoring.md#author-and-run-an-ordered-host-observation-workflow): `create <id> <version>`, literal `name:`, `description:`, `definition:`, `validate`, `save`, `list`, `reopen <id> <version>`, `targets`, `next-targets`, `target <session-id>`, and literal `request:`.
 Then use `review <id> <version>`, separately `enable`, explicitly `invoke`, independent `approve-step`/`deny-step` while an exact native step review is pending, `status`, `cancel`, or `close`.
-Native Save still has two distinct confirmations. Only the six original read-only observations are admitted, without a model, implicit steps, scripts, external effects or partial success ([exact command grammar](../src/Kora.Application/Skills/ObservationWorkflowCommand.cs)).
+Native Save still has two distinct confirmations. Only the six original read-only observations are admitted, without a model, implicit steps, scripts, external effects or partial success.
 
 For a compatible single-file skill with no declared tools, select **Review using this instruction**.
 Review its complete inert instructions, source and version, then separately choose **Enable exact reviewed revision**.
 Refresh and explicitly select one existing Active conversation, enter your original request, choose **Review exact invocation** and confirm the exact skill/request/target.
-Only a retained answer or a truthful unavailable/failure/cancelled outcome completes use
-([native controller](../src/Kora/SharedSkillInvocationController.cs), [workflow](../src/Kora.Application/Skills/SharedSkillInvocationWorkflow.cs)).
+Only a retained answer or a truthful unavailable/failure/cancelled outcome completes use.
 
 Typed and current-name activated voice can perform the same review, enablement and confirmation:
 
@@ -466,50 +460,48 @@ Kora, shared skill close
 Use **shared skill next targets** for the next bounded metadata page.
 The exact case-sensitive skill name resolves only within the explicitly listed native source; use `name from source <displayed source ID>` when source qualification is needed.
 No fuzzy match, model selection, reserved alias registration or implicit conversation creation is admitted.
-Initial root registration and discovery remain native-only
-([command parser](../src/Kora.Application/Skills/SharedSkillInvocationCommand.cs), [source selection](../src/Kora/SharedSkillSourcesView.Invocation.cs)).
+Initial root registration and discovery remain native-only.
 
 Enablement is memory-only, exact-revision, single-use and expires after two minutes.
 Close, privacy/control/call/ownership changes, changed registration or stale source revoke the review; restored old bytes do not revive an observed revoked review.
 The complete serialized context must fit the existing 32768-byte envelope; nothing is truncated.
 The unchanged original request is retained separately from typed untrusted local-only skill evidence; all tools and hosted fallback are denied.
-Unqualified local providers truthfully report unavailable, without installation, network fallback or replay
-([review lifetime](../src/Kora.Application/Skills/SharedSkillUseReview.cs), [workflow](../src/Kora.Application/Skills/SharedSkillInvocationWorkflow.cs), [host regression tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.SharedSkills.cs)).
+Unqualified local providers truthfully report unavailable, without installation, network fallback or replay.
 
 ### Invoke an instruction-only skill by readable name
 
-Enter `use skill <exact declared readable name>`, optionally prefixed with the current assistant name when typing. Activated voice requires the current-name prefix, for example `Kora, use skill concise-review`. This reserved namespace does not fall through to built-in actions, another source or a model when lookup fails ([parser](../src/Kora.Application/Skills/NamedSkillCommand.cs)).
+Enter `use skill <exact declared readable name>`, optionally prefixed with the current assistant name when typing. Activated voice requires the current-name prefix, for example `Kora, use skill concise-review`. This reserved namespace does not fall through to built-in actions, another source or a model when lookup fails.
 
 [Customization metadata discovery](tools-and-built-in-skills.md) remains a separate reviewed operation. Command-like text in a skill name or discovery request does not invoke the other operation or enable a skill. Both routes refuse to replace a pending question or approval; the original question remains visible.
 
-The named-use supporting tab in the Workbench initially reads no files and does not open another Kora window ([view](../src/Kora/NamedSkillInvocationView.cs)). Choose **Inspect saved and registered skill files locally (read consent)** to explicitly inspect the bounded owned inventory and every already registered shared source using their existing readers.
-This reads complete package files, not reference bodies or unrelated context. Initial shared-root registration remains a separate native operation ([inspection](../src/Kora.Application/Skills/NamedSkillCatalogue.cs)).
+The named-use supporting tab in the Workbench initially reads no files and does not open another Kora window. Choose **Inspect saved and registered skill files locally (read consent)** to explicitly inspect the bounded owned inventory and every already registered shared source using their existing readers.
+This reads complete package files, not reference bodies or unrelated context. Initial shared-root registration remains a separate native operation.
 
 Every exact-name match appears as a numbered source-qualified choice, including unavailable kinds or excluded sources. No row is selected automatically, even for a unique match. Choose the readable row and **Review exactly the selected source choice**, or enter `skill choice <displayed number>`.
-A number is bound internally to the exact choice set captured when that input arrived; replacement inspection cannot retarget queued input ([choice binding](../src/Kora/NamedSkillInvocationController.cs)).
+A number is bound internally to the exact choice set captured when that input arrived; replacement inspection cannot retarget queued input.
 
 Names are case-sensitive ordinal text, at most 128 UTF-16 units, without trimming, fuzzy matching or Unicode normalization. Invalid Unicode, control/format characters and line separators are rejected. Owned versions and shared sources never shadow one another.
-Tool skills, scripts, executable/native bundled skills and Markdown-reference skills remain on their existing separate routes; selecting an unavailable row never falls back ([candidates](../src/Kora.Application/Skills/NamedSkillCandidates.cs)).
+Tool skills, scripts, executable/native bundled skills and Markdown-reference skills remain on their existing separate routes; selecting an unavailable row never falls back.
 
 After source selection, review the instructions and use **Enable exact reviewed revision once** or `skill enable`. Use `skill targets` to list existing Active conversations, `skill next targets` for the next page, and `skill target <displayed number>` to choose one. The number refers only to the current page.
 Enter the unchanged original user task in the field or with `skill request <task>`. Choose **Review exact invocation** or `skill review invocation`, inspect the preview, then separately choose **Confirm exact invocation once** or say `skill confirm invocation`.
-Task text is never parsed as another command. A raw source GUID, session GUID or path is not required ([complete controller](../src/Kora/NamedSkillInvocationController.cs)).
+Task text is never parsed as another command. A raw source GUID, session GUID or path is not required.
 
 Spoken commands require the current assistant name. Kora reads back the skill, source, exact revision and conversation name before a separate spoken confirmation. The task and guidance stay on screen and are never spoken. A generic 'yes' does not confirm. If speech is unavailable or forbidden, review and confirm on screen. Spoken skill changes during calls also require **Allow spoken approvals during calls**.
 Each admitted capture for this exact open window renews its two-minute idle lifetime. An unrelated or empty capture, a changed source, privacy or owner change, or closing the window retires it. Choices and canonical source reviews retain their separate one-use expiry.
 The original typed/voice channel survives: voice commands keep their voice origin, native clicks remain local UI, and the task keeps the channel in which it was entered. Source identity/bytes, read consent, app inclusion, ownership, privacy, call policy and exact Active target remain mandatory.
-Changes require fresh inspection/review, never latest-name retargeting ([owned binding](../src/Kora.Application/Skills/NamedSkillChoice.cs)).
+Changes require fresh inspection/review, never latest-name retargeting.
 
 Only a genuine retained canonical local-model answer or truthful typed unavailable/failure/cancellation terminal completes use. Lookup/inspection errors invalidate the whole lookup rather than reporting successful empty results; a valid no-match lookup explicitly clarifies.
-**Stop, join and close named skill use** or `skill close` cancels and joins actual work. No automatic enablement, grants, hosted fallback or live-provider qualification is added ([native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.NamedSkills.cs)).
+**Stop, join and close named skill use** or `skill close` cancels and joins actual work. No automatic enablement, grants, hosted fallback or live-provider qualification is added.
 
-Hiding/minimizing the workbench or leaving this review clears its source/confirmation body and retires an unconfirmed choice. Inspect and review again after returning. An already separately confirmed invocation remains owned through physical completion; its actual retained answer stays in the exact original conversation and is not republished into the restored old review. Hiding is not Stop ([hosted regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.NamedSkillWorkbench.cs)).
+Hiding/minimizing the workbench or leaving this review clears its source/confirmation body and retires an unconfirmed choice. Inspect and review again after returning. An already separately confirmed invocation remains owned through physical completion; its actual retained answer stays in the exact original conversation and is not republished into the restored old review. Hiding is not Stop.
 
 ### Reviewed one-tool shared skill invocation
 
-This is a separate operation from instruction-only use. It supports a registered, single-file declarative `SKILL.md` that declares only `allowed-tools: network.get_web_page`. Scripts, additional files, unresolved references and other tool declarations remain unavailable. Kora does not supply a new bundled page skill; choose and review your own compatible source explicitly ([host workflow](../src/Kora.Application/Skills/ReviewedToolSkillInvocationWorkflow.cs)).
+This is a separate operation from instruction-only use. It supports a registered, single-file declarative `SKILL.md` that declares only `allowed-tools: network.get_web_page`. Scripts, additional files, unresolved references and other tool declarations remain unavailable. Kora does not supply a new bundled page skill; choose and review your own compatible source explicitly.
 
-In the shared-source inspector, select **Review using this with one tool**. Refresh existing Active conversations and select exactly one target. Enter the unchanged original request, the first explicit public page URL and optionally a distinct second URL. Choose **Review exact target and tool revision**, inspect the finite sources and budgets, separately enable that revision, then **Review exact invocation** and confirm. Loading instructions or enabling a revision is not page permission ([review controller](../src/Kora/SharedSkillInvocationController.ToolSkills.cs)).
+In the shared-source inspector, select **Review using this with one tool**. Refresh existing Active conversations and select exactly one target. Enter the unchanged original request, the first explicit public page URL and optionally a distinct second URL. Choose **Review exact target and tool revision**, inspect the finite sources and budgets, separately enable that revision, then **Review exact invocation** and confirm. Loading instructions or enabling a revision is not page permission.
 
 Typed input and current-name activated voice use the distinct `tool skill` commands:
 
@@ -527,13 +519,13 @@ Kora, tool skill confirm invocation
 Kora, tool skill close
 ```
 
-Omit the second-address command for existing one-source use; **tool skill clear second address** removes it. Use **tool skill next targets** for the next metadata page. Typed/current-name activated voice share the exact route; changing input, either URL, target or channel requires fresh review and enablement. Registration and source discovery remain native-only ([routing](../src/Kora.Application/Skills/SharedSkillInvocationCommand.cs), [input revocation](../src/Kora/SharedSkillInvocationController.cs)).
+Omit the second-address command for existing one-source use; **tool skill clear second address** removes it. Use **tool skill next targets** for the next metadata page. Typed/current-name activated voice share the exact route; changing input, either URL, target or channel requires fresh review and enablement. Registration and source discovery remain native-only.
 
-The host admits one call per explicit destination, at most two calls and three serial model rounds. Each call needs a current exact-destination permission grant. A matching This session/Always grant is reused; otherwise review and approve Once, This session or Always, or cancel in the native approval window. A skill or model cannot approve it. Both actual inert page observations are required before a two-source comparison can succeed in the original conversation ([finite scope](../src/Kora.Core/Network/LocalWebPageScope.cs), [canonical action reuse](../src/Kora.Application/Network/LocalWebPageWorkflow.cs)).
+The host admits one call per explicit destination, at most two calls and three serial model rounds. Each call needs a current exact-destination permission grant. A matching This session/Always grant is reused; otherwise review and approve Once, This session or Always, or cancel in the native approval window. A skill or model cannot approve it. Both actual inert page observations are required before a two-source comparison can succeed in the original conversation.
 
-The preview shows inclusive cumulative input/output UTF-8 byte limits, the per-page inert result limit and the 15-second turn deadline. There are no extra destinations, third calls or hidden retries. Missing/failed sources produce no comparison answer; expired or revoked terminal authority can leave the exact retained request unconfirmed for inspection. **Stop and close reviewed use** cancels and joins actual owned work; cancellation requested is not immediate resource completion ([retained consumer](../src/Kora.Application/Hosting/SessionConversationService.ToolSkills.cs), [lifecycle](../src/Kora/SharedSkillInvocationController.cs)).
+The preview shows inclusive cumulative input/output UTF-8 byte limits, the per-page inert result limit and the 15-second turn deadline. There are no extra destinations, third calls or hidden retries. Missing/failed sources produce no comparison answer; expired or revoked terminal authority can leave the exact retained request unconfirmed for inspection. **Stop and close reviewed use** cancels and joins actual owned work; cancellation requested is not immediate resource completion.
 
-The exact source/revision/digest, original channel, target and enablement must stay current. The review expires after two minutes and is single-use; privacy, ownership, source or target changes revoke it. The existing model byte limits and 15-second turn deadline apply. No script, MCP, agent or hosted disclosure is admitted. An unqualified local model remains explicitly unavailable; no automatic fallback or replay is attempted ([retention boundary](../src/Kora.Application/Hosting/SessionConversationService.ToolSkills.cs)).
+The exact source/revision/digest, original channel, target and enablement must stay current. The review expires after two minutes and is single-use; privacy, ownership, source or target changes revoke it. The existing model byte limits and 15-second turn deadline apply. No script, MCP, agent or hosted disclosure is admitted. An unqualified local model remains explicitly unavailable; no automatic fallback or replay is attempted.
 
 **What “run” means**
 

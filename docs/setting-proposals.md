@@ -1,4 +1,4 @@
-# Review a registered setting suggestion
+# Review a suggested setting change
 
 Ask for a suggested change to an existing supported Kora preference in an
 Active conversation. An admitted model's answer is **inert text**, never a
@@ -11,7 +11,7 @@ do not require you to remember these names.
 ## One answer, independently reviewed members
 
 The original successful retained answer may contain one existing suggestion, or **2-8 canonical commands**, each on its own LF-delimited line, with **at most 3072 UTF-16 characters** in the complete answer. Every setting ID must be known and unique, including Set versus Reset of the same ID.
-No blank lines, trailing newline, CRLF, numbering, code fences, commentary or partial parsing is admitted ([whole-answer parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestionCollection.cs)).
+No blank lines, trailing newline, CRLF, numbering, code fences, commentary or partial parsing is admitted.
 
 For example, the complete inert answer can be:
 
@@ -22,21 +22,21 @@ set settings.speech-audio.output.playback-volume to 0
 ```
 
 In the original Active conversation, choose **Inspect setting suggestions...**. Both native conversation sizes show the complete original answer and an initially unselected member list. Choose exactly one ID, then **Review this setting change**.
-Read its authoritative current/proposed/default values, saved/default provenance, scope and effects. Review saves nothing; **Apply setting change** is a separate original-user action ([native workflow](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs)).
+Read its authoritative current/proposed/default values, saved/default provenance, scope and effects. Review saves nothing; **Apply setting change** is a separate original-user action.
 
 That selection consumes the collection chooser. To consider another member, deliberately inspect the same original answer again, choose that member, review fresh authoritative values and separately confirm. Nothing selects or applies the next member.
-A confirmation never covers all members, creates model authority, or establishes a cross-store transaction. Earlier confirmed effects remain; there is no batch retry or rollback ([native effect regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SettingSuggestionCollection.cs)).
+A confirmation never covers all members, creates model authority, or establishes a cross-store transaction. Earlier confirmed effects remain; there is no batch retry or rollback.
 
-Existing single-command and Undo behavior remains independent. The exact per-setting commands below can select one supported member of a fully validated collection; older family phrases keep their single-answer restrictions ([command owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs)).
+Existing single-command and Undo behavior remains independent. The exact per-setting commands below can select one supported member of a fully validated collection; older family phrases keep their single-answer restrictions.
 Native review controls retain their original source restrictions: clicking a voice-originated answer does not relabel its source.
-Session/generation/source/page, private control, host ownership, call policy, preference revision, expiry and cancellation checks remain in the existing per-setting owners ([review owners](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs), [deadline owner](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineSuggestionReview.cs)).
+Session/generation/source/page, private control, host ownership, call policy, preference revision, expiry and cancellation checks remain in the existing per-setting owners.
 
 An unconfirmed persistence/audit/readback outcome may have written the chosen value. The chooser and confirmation are retired; inspect Settings and audit receipts before any fresh deliberate review.
-There is no automatic continuation, retry, rollback, provider trial or new profile enablement ([recovery regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SettingSuggestionCollection.cs)).
+There is no automatic continuation, retry, rollback, provider trial or new profile enablement.
 
 ## Supported members
 
-The review channels below follow the [closed registry](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs) and its [review command owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs).
+Use the setting ID below for an exact command. Each entry lists the accepted values and where you can review the change.
 
 - `settings.appearance.theme-and-reading.theme` - Suggested value: `system`, `light`, `dark`. Review channel: Native or exact typed/current-name voice review
 - `settings.appearance.theme-and-reading.reader-text-scale` - Suggested value: Integer 75-200 percent. Review channel: Native or exact typed/current-name voice review; preserve the reviewed channel
@@ -67,9 +67,9 @@ The review channels below follow the [closed registry](../src/Kora.Core/Configur
 ### Exact per-setting commands
 
 For appearance members, detail presentation, quiet hours, capture timings and the ordinary-turn check-in interval, use `review setting suggestion <exact ID>`, then separately `confirm setting change <exact ID>` or `cancel setting review <exact ID>`.
-For example, **"Kora, review setting suggestion settings.appearance.theme-and-reading.theme"**, then **"Kora, confirm setting change settings.appearance.theme-and-reading.theme"** selects and confirms only that member of the host-pinned successful Active-session answer ([grammar](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestionCommand.cs)).
+For example, **"Kora, review setting suggestion settings.appearance.theme-and-reading.theme"**, then **"Kora, confirm setting change settings.appearance.theme-and-reading.theme"** selects and confirms only that member of the host-pinned successful Active-session answer.
 
-Voice requires existing consent/readiness, the current name, a clear call state and complete current/proposed/default/scope readback through the speech/privacy policy. Unavailable playback refuses review or confirmation; a later input cannot silently change the reviewed channel. Source, setting, privacy, owner, consent, name or call changes require a fresh review. These commands use the same per-setting writers, never a generic model setter or an approval for all ([review and effects](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs)).
+Voice requires existing consent/readiness, the current name, a clear call state and complete current/proposed/default/scope readback through the speech/privacy policy. Unavailable playback refuses review or confirmation; a later input cannot silently change the reviewed channel. Source, setting, privacy, owner, consent, name or call changes require a fresh review. These commands use the same per-setting writers, never a generic model setter or an approval for all.
 
 For example, the complete answer may be `set settings.appearance.theme-and-reading.theme to dark`,
 `set settings.appearance.theme-and-reading.reduced-motion to true`, `set settings.appearance.presence.movement-speed to 50`,
@@ -104,14 +104,14 @@ canonical decimal integers or lowercase `true`/`false`, with no surrounding text
 Response-timeout suggestions use the same canonical lowercase syntax, for example `set settings.appearance.response-window.response-timeout to 15`. This is the response-window inactivity hide delay, not a provider/request deadline ([existing preference](settings-appearance-and-voice.md#independent-visibility-timeouts)).
 Native renderer selection is not an admitted model suggestion.
 For detail presentation, a single-command answer or collection member must be exactly `set settings.responses.presentation.detail-presentation to Offer`, `set settings.responses.presentation.detail-presentation to LinkOnly`, `set settings.responses.presentation.detail-presentation to OpenAutomatically`, or `reset settings.responses.presentation.detail-presentation`.
-Aliases, different case, numeric values, surrounding text and batch application are rejected ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
+Aliases, different case, numeric values, surrounding text and batch application are rejected.
 Choose **Inspect setting suggestions...** on that exact successful answer in the original Active conversation.
 Review shows the actual saved value (or unsaved Offer default), exact proposed choice and future-only shared device-local scope; it changes nothing.
 Separately confirm in the same current native surface within 60 seconds. The existing Details owner performs validation, audited atomic persistence and confirmed readback.
-Reset explicitly saves the owner's Offer default, not file deletion ([review adapter](../src/Kora.Application/Configuration/DetailPresentationSuggestionReview.cs), [native owner](../src/Kora.Application/Configuration/DetailPresentationConfigurationService.cs)).
+Reset explicitly saves the owner's Offer default, not file deletion.
 No answer opens, replays or gains publication authority from the suggestion, Review or retained history.
 Source/page replacement, hide/reopen, changed preference revision, privacy, ownership or call admission requires a fresh review; uncertain saves require explicit Settings/audit inspection, not retry or rollback.
-The existing native/exact typed/current-name activated Details commands retain their independent channel policy; the per-setting suggestion commands add separate reviewed confirmation, not model execution or confirmed-value inspection ([suggestion route](../src/Kora.Application/Configuration/DetailPresentationSuggestionReview.cs)).
+The existing native/exact typed/current-name activated Details commands retain their independent channel policy; the per-setting suggestion commands add separate reviewed confirmation, not model execution or confirmed-value inspection.
 During a protected call, a fresh native appearance review and separate local
 confirmation remain available under the table's existing channel restrictions.
 They never clear call protection or enable speech. A changed call observation,
@@ -134,36 +134,36 @@ Visual notices, ordinary requested answers, listening, consent, in-flight answer
 and call/privacy protections do not change; suppressed completions never replay.
 Hide/reopen, source replacement, cancellation, expiry or changed host authority
 requires a fresh review. Unconfirmed saves remain unavailable, not successful.
-Native Cancel remains available while quiet-hours source validation is awaiting completion; it retires that review or confirmation without requesting a new write. It does not undo an already persisted write ([review owner](../src/Kora/RegisteredSettings/SessionsViewModel.QuietHoursSuggestions.cs)).
+Native Cancel remains available while quiet-hours source validation is awaiting completion; it retires that review or confirmation without requesting a new write. It does not undo an already persisted write.
 
 For capture timing, a single-command answer or selected collection member may be `set settings.speech-audio.input.trailing-silence to 2.5000001`, `set settings.speech-audio.input.maximum-capture to 40`, or `reset settings.speech-audio.input.maximum-capture`.
 Seconds use a canonical dot decimal with at most seven fractional digits; no exponent, suffix, padding, redundant zeros, rounding or batch application is accepted.
 Review reads the authoritative current timing service and shows all four old/new/default values and saved/default provenance. Maximum capture supports only 10-60 seconds and reset restores 60, without changing independent review/permission lifetimes or the hard resource envelope.
-Separate native or exact per-setting command confirmation saves only the selected field's change, preserving companions ([timing review](../src/Kora.Application/Configuration/VoiceCaptureTimingSuggestionReview.cs)).
+Separate native or exact per-setting command confirmation saves only the selected field's change, preserving companions.
 Timing and appearance use distinct review owners; an appearance review cannot accept a timing Reset.
 The save affects future eligible captures only; it never replaces an in-flight snapshot, opens a microphone, selects a provider or grants consent.
 An unavailable timing service blocks review. No model result can confirm or apply a preference.
 
 For an [installed voice](voice-and-audio.md#review-an-installed-voice-suggestion), supply its exact qualified ID in your request. A single-command answer or selected collection member must be `set settings.speech-audio.output.voice to <provider / voice ID>`.
-Kora validates that exact installed pair privately; the model cannot enumerate choices, select a provider alone, download assets or invent an available voice ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
+Kora validates that exact installed pair privately; the model cannot enumerate choices, select a provider alone, download assets or invent an available voice.
 
 ## Propose one Reset
 
 A single-command answer or selected collection member may instead be exactly `reset <exact ID>` for one setting in the table except `settings.speech-audio.output.voice`, for example `reset settings.speech-audio.output.playback-volume`.
-Installed voice remains Set-only and requires an exact installed pair. No value, model-supplied default, aliases, commentary or batch application is accepted ([parser](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)).
+Installed voice remains Set-only and requires an exact installed pair. No value, model-supplied default, aliases, commentary or batch application is accepted.
 
 Use the same separate review and confirmation below. Review resolves the default through the host, shows current and proposed values/provenance and preserves the exact source and original channel. Reset does not mean every owner removes its saved preference:
 
-- Appearance saves the option's default as a **saved** value when changed. If it already equals the default, Reset is unchanged and preserves its existing saved/default provenance; other appearance options are unchanged ([owner](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs)).
-- Response-timeout Reset follows those same appearance-owner semantics with the authoritative 5-second default. It retains its existing native/typed/activated-voice review, 60-second expiry and original-channel call/privacy checks; other appearance members additionally support the exact per-setting commands above ([review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs)).
-- A summary cap saves the complete pair with that cap reset and the known companion unchanged. An unreadable companion blocks review; it is never defaulted ([owner](../src/Kora.Application/Configuration/SpeechConfigurationService.cs)).
-- A capture timing Reset saves the complete timing tuple with only that field restored to its default and both known companions unchanged; it does not remove the saved tuple ([owner](../src/Kora.Application/Configuration/VoiceCaptureTimingConfigurationService.cs)).
-- Volume and Windows rate remove their saved preference and use the authoritative **unsaved default** ([volume](../src/Kora.Application/Configuration/PlaybackVolumeConfigurationService.cs), [rate](../src/Kora.Application/Configuration/WindowsSpeechRateConfigurationService.cs)).
-- Response mode saves **Hybrid**, matching native Reset; it does not remove the preference or change session/task/call overrides ([native route](../src/Kora.Application/ViewModels/MainViewModel.ResponseModeConfiguration.cs)).
-- Detail presentation explicitly saves **Offer**, matching native Reset, after separate native confirmation. It does not open or replay any retained answer ([review owner](../src/Kora.Application/Configuration/DetailPresentationSuggestionReview.cs)).
+- Appearance saves the option's default as a **saved** value when changed. If it already equals the default, Reset is unchanged and preserves its existing saved/default provenance; other appearance options are unchanged.
+- Response-timeout Reset follows those same appearance-owner semantics with the authoritative 5-second default. It retains its existing native/typed/activated-voice review, 60-second expiry and original-channel call/privacy checks; other appearance members additionally support the exact per-setting commands above.
+- A summary cap saves the complete pair with that cap reset and the known companion unchanged. An unreadable companion blocks review; it is never defaulted.
+- A capture timing Reset saves the complete timing tuple with only that field restored to its default and both known companions unchanged; it does not remove the saved tuple.
+- Volume and Windows rate remove their saved preference and use the authoritative **unsaved default**.
+- Response mode saves **Hybrid**, matching native Reset; it does not remove the preference or change session/task/call overrides.
+- Detail presentation explicitly saves **Offer**, matching native Reset, after separate native confirmation. It does not open or replay any retained answer.
 
 Cancel requests no write. Reset grants no model undo authority and adds no settings, provider/device, consent, grant, retention or speech operation.
-Existing review-channel restrictions and uncertain-write recovery remain unchanged ([review owners](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs), [volume review](../src/Kora.Application/Configuration/PlaybackVolumeSuggestionReview.cs)).
+Existing review-channel restrictions and uncertain-write recovery remain unchanged.
 
 ## Review, confirm or cancel
 
@@ -180,11 +180,11 @@ Existing review-channel restrictions and uncertain-write recovery remain unchang
    Windows rate shows provider/support, saved/default provenance and desired/effective
    native units (-10 through 10, normal 0), not percentages or a universal speed scale.
    It uses the same guarded, validated writer as Settings > Speech & audio.
-   Capture timing likewise uses its existing timing writer, requires separate current native or exact per-setting confirmation, and expires after 60 seconds ([timing owner](../src/Kora.Application/Configuration/VoiceCaptureTimingSuggestionReview.cs)).
+   Capture timing likewise uses its existing timing writer, requires separate current native or exact per-setting confirmation, and expires after 60 seconds.
    Cancel remains available while its source check or confirmation is awaiting. Late completions cannot revive the cancelled review.
    A write already started is joined, not rolled back; an unconfirmed save requires Settings and audit inspection, never automatic retry.
    Only the already available Windows provider/adapter can apply; Kokoro is unchanged.
-   Installed voice review shows both current/proposed provider and voice, the current effective voice, saved/default provenance and the retained-answer/installed-catalogue binding. Confirmation saves the pair atomically, then checks exact persisted/current readback ([review owner](../src/Kora.Application/Configuration/InstalledSpeechVoiceSuggestionReview.cs)).
+   Installed voice review shows both current/proposed provider and voice, the current effective voice, saved/default provenance and the retained-answer/installed-catalogue binding. Confirmation saves the pair atomically, then checks exact persisted/current readback.
    Presence changes affect the existing display and animation immediately after a
    confirmed save. Disabling presence hides it; speech scaling only changes its
    animation, never speech permission, synthesis or playback.
@@ -214,8 +214,8 @@ cannot silently select a newer answer. Speech, volume and response-mode reviews 
 60 seconds, including Windows rate, response timeout and installed voice. Closing or losing private control retires the review.
 
 **Cancel setting review** remains available while review or confirmation is checking its source. Cancellation retires that exact review, including work that has not returned yet; a late result cannot restore confirmation or authorize a new write. Wait for the operation to finish, then explicitly review the retained answer again and confirm its fresh current/proposed values.
-This also applies to the installed provider/voice pair and capture timing review in both conversation windows; a fresh confirmation still requires the exact installed catalogue or complete timing tuple and persisted/current readback ([shared review owner](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs), [timing review](../src/Kora/RegisteredSettings/SessionsViewModel.VoiceCaptureTimingSuggestions.cs)).
-Cancellation is not rollback: if persistence has already started, inspect Settings and the exact audit receipts before a fresh review. Unconfirmed saves are never automatically retried ([shared review owner](../src/Kora/RegisteredSettings/SessionsViewModel.RegisteredSettings.cs)).
+This also applies to the installed provider/voice pair and capture timing review in both conversation windows; a fresh confirmation still requires the exact installed catalogue or complete timing tuple and persisted/current readback.
+Cancellation is not rollback: if persistence has already started, inspect Settings and the exact audit receipts before a fresh review. Unconfirmed saves are never automatically retried.
 
 ## Activated voice and mandatory exceptions
 
@@ -231,8 +231,8 @@ never a guessed latest answer. No new static setting aliases are added; these
 review commands do not execute model text as a direct setting command.
 Windows rate uses **review rate suggestion**, **confirm rate change**, and
 **cancel rate review** against that same exact successful-submission pin.
-Response timeout uses **review response timeout suggestion**, **confirm response timeout change**, and **cancel response timeout review**, using the same exact retained answer and existing validated, audited appearance writer ([shared review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs), [command route](../src/Kora.Application/ViewModels/MainViewModel.ResponseTimeoutSuggestions.cs)).
-Installed voice uses **review installed voice suggestion**, **confirm installed voice change**, and **cancel installed voice review**, with the same original-source and channel restrictions ([commands](../src/Kora.Application/Configuration/InstalledSpeechVoiceSuggestionCommand.cs)).
+Response timeout uses **review response timeout suggestion**, **confirm response timeout change**, and **cancel response timeout review**, using the same exact retained answer and existing validated, audited appearance writer.
+Installed voice uses **review installed voice suggestion**, **confirm installed voice change**, and **cancel installed voice review**, with the same original-source and channel restrictions.
 
 Original voice provenance survives later typed/native confirmation; a protected
 or unknown call cannot be laundered into local UI authority. Other appearance settings stay under their existing authoritative owners: default native review still requires an original local UI request; the [exact per-setting commands](#exact-per-setting-commands) additionally provide reviewed typed/current-name voice routes without relabelling. Authentication, secure
@@ -241,14 +241,14 @@ A generic "yes", the model's answer or the original request cannot confirm.
 
 ## Recovery and availability
 
-After a confirmed registered change, [Undo the last settings change](settings.md#undo-the-last-registered-settings-change) offers one exact run-only preference restoration through separate review and confirmation. A model suggestion cannot invent the prior value or create undo authority; the host receipt and current authoritative writer decide eligibility ([undo owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+After a confirmed registered change, [Undo the last settings change](settings.md#undo-the-last-registered-settings-change) offers one exact run-only preference restoration through separate review and confirmation. A model suggestion cannot invent the prior value or create undo authority; the host receipt and current authoritative writer decide eligibility.
 Windows rate and installed voice are not added to that undo subset; direct Reset remains available
 through its existing admitted controls.
-Response timeout supports the same separate native/typed/activated-voice undo review and confirmation. Undo restores one compatible saved value or the unsaved default, with no redo or provider effect ([undo writer](../src/Kora.Application/Configuration/RegisteredSettings/AppearanceConfigurationService.Undo.cs)).
+Response timeout supports the same separate native/typed/activated-voice undo review and confirmation. Undo restores one compatible saved value or the unsaved default, with no redo or provider effect.
 
-Review and cancellation never invoke a model or replay an answer. Voice review speaks only the exact preference readback through the existing speech/privacy policy ([readback helper](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingSuggestions.cs)). Confirmed speech changes apply to the **next** eligible ordinary speech,
+Review and cancellation never invoke a model or replay an answer. Voice review speaks only the exact preference readback through the existing speech/privacy policy. Confirmed speech changes apply to the **next** eligible ordinary speech,
 not truncation or regeneration of the current answer. No system/device/call
-volume, microphone, consent, grant or unrelated preference is changed. Only `settings.speech-audio.output.voice` changes the provider together with its exact installed voice ([atomic writer](../src/Kora.Application/Configuration/SpeechConfigurationService.cs)).
+volume, microphone, consent, grant or unrelated preference is changed. Only `settings.speech-audio.output.voice` changes the provider together with its exact installed voice.
 Windows rate applies only to future eligible Windows synthesis. It never switches
 provider, sets system speech speed, qualifies an adapter or claims acoustic results.
 

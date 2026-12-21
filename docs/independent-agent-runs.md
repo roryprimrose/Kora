@@ -1,8 +1,6 @@
 # Independent local agent runs
 
-**Execution is unavailable in this build:** no local model is approved, and
-overlapping local execution is also unavailable by default. Opening two run
-panels does not start two agents.
+Running two local agents at the same time is unavailable by default. Opening two panels doesn't start two agents. Each task needs a [suitable on-device model](settings.md#models) and its own review.
 
 Open **Independent agents** by typing `independent agents`, or say the same
 command with the current assistant name. This operation uses at most two
@@ -11,8 +9,7 @@ create sessions, delegate work, chain agents, or run multiple tasks within one
 conversation.
 
 Both run panels share one supporting tab in the Workbench, not another
-Kora window ([view](../src/Kora/AgentRunSetView.cs),
-[composition](../src/Kora/App.AgentRunSet.cs)).
+Kora window.
 
 ## Review and confirm each run separately
 
@@ -45,7 +42,7 @@ fallback or automatic retry occurs.
 
 Each admitted run keeps its own volatile agent session and serial bounded
 continuation. Changing the execution library does not approve a model or
-increase concurrent capacity ([execution contract](../Design/Local_Inference.md)).
+increase concurrent capacity.
 
 An allocated tab or an invocation request is not proof of provider execution.
 Status reports the actual retained outcome or an unavailable, resource-blocked,
@@ -67,14 +64,13 @@ finishes; its late answer cannot restore publication authority.
 Explicit **independent agents close**, privacy/call/ownership closure and application exit revoke
 both runs and join all actual resources. A cancellation request is not proof of
 successful resource release. Closure failures are reported, not treated as
-successful cancellation ([owner](../src/Kora/AgentRunSetController.cs)).
+successful cancellation.
 
 Hiding/minimizing the workbench or leaving this supporting review clears both
 displayed reviews and confirmation controls. Unconfirmed reviews retire; already
 confirmed runs continue to own their admitted work independently. Their late answers
 stay only in their distinct original conversations, not in restored old panels.
-Hiding is not Stop, and returning does not renew either review
-([hosted lifetime tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.AgentRunSetWorkbench.cs)).
+Hiding is not Stop, and returning does not renew either review.
 
 Run entries and unsent input are volatile. Explicitly closing this operation clears their private
 presentation buffers; it does not autosave tasks or create restart recovery.

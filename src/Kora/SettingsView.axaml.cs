@@ -318,6 +318,8 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
 
     public void ShowVoiceRecovery() => settingsTabs.RevealSetting("settings.speech-audio.input.device");
 
+    internal bool HasSetting(string id) => settingsTabs.SettingIds.Contains(id, StringComparer.Ordinal);
+
     public void ShowFilter(string query)
     {
         settingsTabs.ShowFilter(query);

@@ -3,8 +3,7 @@
 Kora can send your conversation to GitHub Copilot models using your own GitHub
 Copilot plan. When Settings select Copilot, the ordinary session **Submit** sends the
 message to it. Local-only source workflows and the Local only provider mode are
-unchanged. There is no automatic hosted fallback. Deterministic tests are
-implementation evidence, not production runtime qualification.
+unchanged. Kora doesn't switch to Copilot automatically if another service fails.
 
 ## Install the GitHub Copilot CLI
 
@@ -24,22 +23,20 @@ Kora looks only in the two places winget installs it
 (`%LocalAppData%\GitHubCopilotCLI\copilot.exe`, then the winget portable package
 folder). It never searches PATH, uses environment overrides or asks you for a
 path. Kora runs the CLI only when it is signed by **GitHub, Inc.** and is
-version **1.0.114** or later in 1.x, matching the pinned
-[Copilot SDK](../Directory.Packages.props) (`Microsoft.Copilot.SDK` **2.0.1**),
+version **1.0.114** or later in 1.x,
 and checks both again after installing or updating. A CLI that isn't signed by
 GitHub, or isn't a 1.x release, is never run, even to update it; reinstall it with
 `winget install GitHub.Copilot`. Discovery reads the file and its signature
-without running it ([runtime locator](../src/Kora.Windows/Dependencies/CopilotRuntimeLocator.cs),
-[setup](../src/Kora.Windows/Dependencies/CopilotCliSetupService.cs)). Installing or
+without running it. Installing or
 updating doesn't sign in or send anything.
 
 ## Sign in with GitHub
 
-Open **Settings > Models > GitHub Copilot** to see which account is signed in.
+Open [GitHub Copilot](setting:settings.models.github-copilot.account) in **Settings > Models** to see which account is signed in.
 
 1. Select **Sign in with GitHub** (it appears once the GitHub Copilot CLI is verified).
 2. Below the button, Kora gets a short code from GitHub, shows it, copies it to
-   your clipboard and opens https://github.com/login/device in your browser. If the
+   your clipboard and opens `https://github.com/login/device` in your browser. If the
    browser doesn't open or the copy fails, use **Open GitHub** or **Copy code**, or
    select the code.
 3. Paste the code on the GitHub page and approve Kora. You can see what Kora asks
@@ -50,8 +47,7 @@ Open **Settings > Models > GitHub Copilot** to see which account is signed in.
    conversation content during sign-in. Enterprise Managed User accounts
    (logins like `name_shortcode`) are supported.
 
-Kora uses its own registered GitHub App and the GitHub device flow
-([GitHub device flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)).
+Kora uses its own GitHub sign-in.
 It never pastes tokens, reuses VS Code, `gh`, Copilot CLI or environment sign-in,
 or asks for a client secret. When sign-in succeeds, Kora saves the GitHub
 sign-in in Windows Credential Manager for your Windows account and shows
@@ -120,28 +116,20 @@ HOST statuses, failed/denied/cancelled turns without answers, questions, approva
 drafts, attachments, memory and other sessions are excluded. Local-source-derived
 and unknown-source ASSISTANT answers are excluded: existing records establish
 eligibility for hosted answers, not for local answers. Reviewed LocalOnly evidence
-is never promoted ([hosted history contract](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs),
-[source validation](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+is never promoted.
 Local, Local first's local step, request-only profiles and customization routes
 keep their existing context. Native Copilot tools, MCP, skills and agents are not
 enabled by this operation.
 
-The [portable Copilot bridge](../src/Kora.Application/Dependencies/CopilotModelTurnAdapter.cs) accepts only an exact versioned conversation context through an [owned tool transport](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs), reusing the shared bounded host loop and original-user clarification owner. A missing transport is explicitly unavailable, never a tool-free fallback.
+For an ordinary conversation, Kora checks your current Copilot sign-in before using tools. If the account is missing, expired or doesn't match, or the required tool is unavailable, Kora won't silently retry without it. Each send is recorded in the security log. Size limits and [permissions](session-permission-levels.md) still apply.
 
-Copilot conversation tools are available to exact current signed-in profiles under [D13](../Design/Decision_Register.md#signed-in-copilot-conversation-tool-admission---2026-12-05-d13).
-The [native runtime bridge](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements the held tool transport; availability does not claim pinned-runtime tool-loop control, denied-tool zero effects or first-round measurement evidence.
-The [provisional Copilot tool-loop budget](../src/Kora.Core/Dependencies/ModelToolProtocol.InputBudget.cs) remains unmeasured. Existing permissions, approvals, byte bounds and per-round transmission audits still apply.
+Web pages, conversation details and [MCP tools](mcp-transport.md#mcp-through-ordinary-submit) require their own permission controls. For MCP, selecting the source, approving the action and sharing the result with Copilot are separate decisions.
 
-The [Settings route](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) and exact-provider retry admit buffered tool turns through the [composed exact signed-in profile admission](../src/Kora/ProviderProfileComposition.cs).
-Its [read-only gate](../src/Kora.Application/Dependencies/SignedInCopilotConversationToolAdmission.cs) never signs in, reads saved credentials, refreshes, sends provider requests or enables a profile.
-Unsigned, expired, held, foreign and ambiguous profiles are not admitted; separate tool-free routes keep streaming. A rejected tool-enabled turn is not retried through a legacy runtime.
-Behind that admission, [version-3 resource constraints](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs) include web-page, session-metadata and governed MCP tools only when their permission presenters are available, with the matching [resource policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs). MCP keeps its exact source selection, operation approval and separate selected-provider result-use consent ([MCP guide](mcp-transport.md#mcp-through-ordinary-submit)).
-
-The [explicit reviewed Copilot session request](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) still constructs a separate tool-free context. It does not borrow the conversation catalogue. [Session model tools](../src/Kora.Application/Dependencies/ModelTurnHost.cs) remain Ollama-only.
+[Choosing Copilot for one request](hosted-requests.md) doesn't give that request access to conversation tools. Session model tools remain Ollama-only.
 
 ## One selected skill or custom agent
 
-The separate [Customizations operation](../src/Kora/CustomizationWindowController.Copilot.cs) can submit one compatible saved source with a new Copilot request. It does not activate that source globally or change any local-only invocation.
+The separate Customizations operation can submit one compatible saved source with a new Copilot request. It does not activate that source globally or change any local-only invocation.
 
 1. In **Customizations**, select the saved skill or agent. Save or reload any unsaved source draft first.
 2. Enter the exact name of an existing Active conversation in the selected Copilot target field, and enter the unchanged original task in the request field.
@@ -151,24 +139,23 @@ The separate [Customizations operation](../src/Kora/CustomizationWindowControlle
 6. Kora then sends each physical request automatically under the current account and profile. Source consent and retention confirmation remain separate decisions.
 
 For steps 3-5, you can instead say the assistant name followed by the exact bold decision above. Kora reads the source name, kind, byte size, provider, target, complete source and original task before committing that one decision.
-If speech output or privacy policy forbids playback, the spoken decision is refused and the native review remains available ([voice owner](../src/Kora.Application/ViewModels/MainViewModel.CustomizationHostedVoice.cs)).
+If speech output or privacy policy forbids playback, the spoken decision is refused and the native review remains available.
 
 Say **Kora, Cancel selected hosted request** to decline the current review, replacing Kora with your configured assistant name. Each reply is bound to the current source, task, target, provider and owning host; changes during playback prevent commitment.
-Voice authority is retained through later native choices, and the editor's protected-call restriction still applies ([review binding](../src/Kora/CustomizationView.cs), [lifetime owner](../src/Kora/CustomizationWindowController.Copilot.cs)).
+Voice authority is retained through later native choices, and the editor's protected-call restriction still applies.
 
-The [compatibility reader](../src/Kora.Application/Definitions/CopilotCustomizationSelection.cs) currently accepts one bounded UTF-8 file without a BOM: an instruction-only `SKILL.md` with only name/version/description metadata, or a reference-free, tool-free native v1 agent. Companions, scripts, references, tools, MCP, hooks, imports, model/reasoning overrides and unsupported metadata are refused rather than omitted.
+The compatibility reader currently accepts one bounded UTF-8 file without a BOM: an instruction-only `SKILL.md` with only name/version/description metadata, or a reference-free, tool-free native v1 agent. Companions, scripts, references, tools, MCP, hooks, imports, model/reasoning overrides and unsupported metadata are refused rather than omitted.
 
-The [native runtime](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Customizations.cs) selects exactly one custom agent. For a skill, a fixed tool-free host agent preloads only the selected ephemeral provider skill; it does not paste the source into the ordinary user request or enable the native skill tool. No filesystem discovery, inferred agents or continuing selection is enabled.
+The native runtime selects exactly one custom agent. For a skill, a fixed tool-free host agent preloads only the selected ephemeral provider skill; it does not paste the source into the ordinary user request or enable the native skill tool. No filesystem discovery, inferred agents or continuing selection is enabled.
 
-Choose **Stop selected Copilot request** to request cancellation. [Ownership remains held](../src/Kora.Application/Definitions/CopilotCustomizationWorkflow.cs) until source work, provider callbacks and sends physically join. Cancellation does not claim rollback. Source replacement/removal/disable, changed target, privacy or expired authority prevents further admitted work; inspect the exact conversation after an unconfirmed outcome rather than automatically retrying.
+Choose **Stop selected Copilot request** to request cancellation. Ownership remains held until source work, provider callbacks and sends physically join. Cancellation does not claim rollback. Source replacement/removal/disable, changed target, privacy or expired authority prevents further admitted work; inspect the exact conversation after an unconfirmed outcome rather than automatically retrying.
 
 This operation retains the existing [lifetime and qualification limits](#lifetime-privacy-and-limitations). Deterministic native-seam tests do not qualify an installed runtime, account or model.
 
 ## Lifetime, privacy and limitations
 
 - **Saved sign-in:** GitHub issues an access token that lasts eight hours and a
-  refresh token that lasts six months
-  ([GitHub token refresh](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)).
+  refresh token that lasts six months.
   Kora saves both only in Windows Credential Manager, never in its database,
   settings, logs or audit records, and refreshes the access token automatically
   when less than 30 minutes remain. Sign-in, each refresh and each use are
@@ -180,7 +167,7 @@ This operation retains the existing [lifetime and qualification limits](#lifetim
   tries again later. Nothing falls back to another service.
 - **Sign out:** Selecting **Sign out** immediately removes the sign-in from this PC
   and stops Copilot in every session. To also revoke Kora's access on GitHub, visit
-  [GitHub app authorizations](https://github.com/settings/apps/authorizations).
+  `https://github.com/settings/apps/authorizations`.
 - **Models:** Kora lists models that GitHub offers your account with a valid
   context limit. If GitHub supplies a policy for a model, it must explicitly
   allow that model. Kora checks again before use and never substitutes a

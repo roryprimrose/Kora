@@ -1,4 +1,4 @@
-# Offline code highlighting
+# Code colours
 
 Code blocks can have local syntax colors to make them easier to read. The
 language and result label distinguish colored code from plain-text fallback.

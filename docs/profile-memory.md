@@ -1,12 +1,10 @@
-# Device-profile memory
+# Memories on this PC
 
 Device-profile memory is optional, explicit local application data for later
 conversations on the same Windows profile. It is not model learning, automatic
 recall, a provider memory feature or a settings file.
 
-You can create, inspect, edit and forget memories without AI. **Using them for
-an AI answer is unavailable in this build**. Saving a memory does not make
-Kora recall it automatically or enable a model.
+You can create, inspect, edit and forget memories without AI. Saving a memory doesn't automatically include it in an answer or enable a model. [Review what to include](reviewed-context.md) before sending a question.
 
 ## Create, review and admit
 
@@ -32,7 +30,7 @@ choosing a permitted label is not proof that a value contains no secrets.
 
 ## Keep one reviewed Session memory for later sessions
 
-The [native copy review](../src/Kora/MemoryProfile/SessionsViewModel.SessionMemoryCopy.cs) completes a separate scope-change operation, not a move or automatic promotion:
+The native copy review completes a separate scope-change operation, not a move or automatic promotion:
 
 1. Select the original **Active** conversation. Leave **Device profile** unchecked, explicitly **List**, select ONE enabled admitted Session memory, and **View memory**.
 2. Select **Keep for all sessions on this Windows account**. Read the complete current source value, original classification and lineage, and the independent scope/lifetime disclosure.
@@ -51,18 +49,18 @@ ancestor visibility loss does not renew that handoff; the actual outcome remains
 readable in the adjacent status without moving your current focus. Focus does not
 accept, save, list or inspect a different memory; readback still requires step 6.
 
-The [source-bound service](../src/Kora.Application/Memory/DeviceProfile/MemoryManagementService.SessionCopy.cs) re-reads the exact original before proposing, reviewing and admitting; the [canonical transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Memory.cs) compares it again at the actual destination operation.
+The source-bound service re-reads the exact original before proposing, reviewing and admitting; the canonical transaction compares it again at the actual destination operation.
 Changed, edited, disabled, forgotten, deleted or replaced sources cannot authorize the pending copy. Selection/scope changes, privacy/control loss, cancellation, restart and the sixty-second review expiry retire pending work. Start a fresh review rather than retrying a held result.
 
 Proposing, accepting, rejecting or admitting a copy retires open Session and Device-profile memory-use reviews. Replacement use reviews stay closed until the actual source and transaction work joins, including cancellation or failure.
-A new complete memory-use review and separate confirmation are required afterwards; inspecting the source alone does not change it or retire unrelated use consent ([shared boundary](../src/Kora.Application/Memory/ModelProposals/MemoryManagementService.ModelProposals.cs)).
+A new complete memory-use review and separate confirmation are required afterwards; inspecting the source alone does not change it or retire unrelated use consent.
 
 The original Session memory is unchanged. No grant, receipt, review or retention deadline is copied. Once independently admitted, the new Device-profile memory follows its own lifetime: forgetting the original or deleting its session does **not** delete the profile copy. Disable or forget the new record separately.
 Nothing automatically reads a model, recalls memory, sends content or activates a tool. Model Session proposals cannot copy or promote a memory.
 
 ### Copy by typed command or activated voice
 
-The [selected-memory command route](../src/Kora.Application/ViewModels/MainViewModel.MemoryProfileCopyVoice.cs) uses the same source-bound sixty-second copy review:
+The selected-memory command route uses the same source-bound sixty-second copy review:
 
 1. Select ONE Active conversation in Sessions. Request `memory list selected`, then `memory inspect <number>` for one enabled admitted Session memory. Inspection is private visual output; its value is never spoken.
 2. Request `memory keep <number> for device profile <class>`, explicitly choosing `ResponsePreference`, `WorkflowPreference`, `ExplicitFact` or `Decision`. It requires that exact row to have been inspected in the same unchanged list; no classification is inherited.
@@ -77,9 +75,7 @@ protected call; forbidden readback refuses the route. Each voice stage retains
 its voice origin and needs a fresh confirmation. The single review expires
 sixty seconds after opening, not sixty seconds per stage. Changing the selected
 conversation, numbered list, source or private control retires pending work;
-start a fresh list and inspection
-([selected snapshot owner](../src/Kora.Application/ViewModels/MainViewModel.MemorySelectedVoice.cs),
-[copy review](../src/Kora.Application/Memory/DeviceProfile/SessionMemoryCopyReview.cs)).
+start a fresh list and inspection.
 
 ## Explicitly use in a later conversation
 

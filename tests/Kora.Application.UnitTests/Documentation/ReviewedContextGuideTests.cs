@@ -11,7 +11,7 @@ public sealed class ReviewedContextGuideTests
     {
         var page = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(item => string.Equals(item.Id, "reviewed-context", StringComparison.Ordinal));
-        page.Title.Should().Be("Review history, an instruction and session memories for one answer");
+        page.Title.Should().Be("Choose what to include in an answer");
         page.Markdown.Should().Contain("Confirm ONE local-only tool-free answer")
             .And.Contain("32768 UTF-8").And.Contain("16 evidence items")
             .And.Contain("single-use").And.Contain("two minutes").And.Contain("quiescent")

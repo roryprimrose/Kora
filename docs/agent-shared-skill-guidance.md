@@ -1,10 +1,6 @@
-# Use a shared skill as guidance for one local agent task
+# Give a shared skill to an agent
 
-**Answer generation is unavailable in this build.** No local model is approved
-for release use. The review controls below do not change that.
-
-This advanced workflow uses a skill's written guidance to help an agent answer
-one task. It does not run the skill as a program or start another agent.
+Use a [shared skill](customizations.md) to guide an agent on one task. Kora doesn't run the skill as a program or start another agent. Reviewing it doesn't turn on an unavailable model.
 
 An existing user-owned agent profile in format 3 can reference one exact skill
 from an already registered shared source. Kora runs **one tool-free local agent
@@ -62,18 +58,15 @@ latest-version substitution, scripts, nested agents, MCP or tool execution are
 supported. Format 1 and format 2 retain their existing semantics.
 
 The skill must use the compatible `skill-md-instructions-v2` finite declared
-Markdown format, with a pinned registered package identity. Existing
-[skill storage](../Design/Skill_Storage.md) and
-[definition review and approval](../Design/Definition_Management.md) contracts
-remain authoritative. The complete profile plus skill closure must fit 64 KiB;
+Markdown format. You must review the exact registered version before use.
+The complete profile and skill files together must fit 64 KiB;
 the stricter complete serialized model input and profile budgets also apply,
 including metadata. All profile, primary and reference evidence is separate,
 inert and LocalOnly. Retained text is not new authority.
 
 The agent session receives only this already-consented evidence through the
 existing bounded local transport. It does not discover more skill files,
-execute scripts or grant additional tools
-([execution contract](../Design/Local_Inference.md)).
+execute scripts or grant additional tools.
 
 ## Retirement and unavailable states
 

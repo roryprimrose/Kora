@@ -187,11 +187,11 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
         target.ShowPresence(admitted);
     }
 
-    private SettingsView OpenWindow(Func<bool> admitted)
+    internal bool HasSetting(string id) => !disposed && viewModel.CanRevealPrivatePresentation
+        && GetOrCreateView().HasSetting(id);
+
+    private SettingsView GetOrCreateView()
     {
-        if (disposed || !viewModel.CanRevealPrivatePresentation || !admitted())
-        { throw new InvalidOperationException("The native Settings host is unavailable."); }
-        DesktopLog.Information(logger, "Settings window was requested");
         if (view is null)
         {
             if (getWorkbench is not null)
@@ -206,7 +206,15 @@ public sealed class SettingsWindowController : IDisposable, ISettingsSectionNavi
                 ConfigureView(view);
             }
         }
-        var target = view;
+        return view;
+    }
+
+    private SettingsView OpenWindow(Func<bool> admitted)
+    {
+        if (disposed || !viewModel.CanRevealPrivatePresentation || !admitted())
+        { throw new InvalidOperationException("The native Settings host is unavailable."); }
+        DesktopLog.Information(logger, "Settings window was requested");
+        var target = GetOrCreateView();
         var boundRevision = Volatile.Read(ref nativeVisibilityRevision);
         if (!admitted()) { throw new InvalidOperationException("Settings navigation was revoked before showing."); }
         if (presentWorkbench is not null)

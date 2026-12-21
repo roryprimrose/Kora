@@ -85,8 +85,11 @@ public sealed class SettingsCopyIdTests
             {
                 window.Show();
                 var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
-                var ids = browser.SettingIds.ToArray();
-                ids.Should().OnlyHaveUniqueItems();
+                var ids = browser.Items.SelectMany(page => page.GetLogicalDescendants().OfType<Control>())
+                    .Select(SettingsSearch.GetId).Where(id => id.Length > 0).ToArray();
+                ids.Select(id => id.ToUpperInvariant()).Should().OnlyHaveUniqueItems(
+                    "each declared row must have a distinct ID before the case-insensitive search index is built");
+                browser.SettingIds.Should().BeEquivalentTo(ids);
                 ids.Should().Contain(
                 [
                     "settings.appearance.presence.show", "settings.speech-audio.input.automatic-listening",

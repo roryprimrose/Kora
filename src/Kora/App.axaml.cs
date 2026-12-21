@@ -149,7 +149,7 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<IUserDocumentationProvider>(),
                 viewModel,
                 Services.GetRequiredService<ILogger<DocumentationWindowController>>(),
-                detailWindow);
+                detailWindow, settingsWindow);
             responseWindow = new ResponseWindowController(
                 viewModel,
                 Services.GetRequiredService<ILogger<ResponseWindowController>>(), detailWindow,

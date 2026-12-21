@@ -35,6 +35,7 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
     internal readonly TextBox NameInput = new();
     internal readonly TextBox DescriptionInput = new();
     internal readonly TextBox Definition = new() { AcceptsReturn = true, MinHeight = 120, MaxHeight = 300, TextWrapping = TextWrapping.Wrap };
+    internal readonly Expander Authoring = new() { Header = "Create or edit a workflow (advanced)" };
     internal readonly ComboBox Saved = new();
     internal readonly ComboBox Targets = new();
     internal readonly TextBox Request = new() { AcceptsReturn = true, MinHeight = 60, MaxHeight = 160, TextWrapping = TextWrapping.Wrap };
@@ -66,36 +67,42 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
         var panel = new StackPanel { Margin = new(12), Spacing = 6 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Native-only, one to six explicitly ordered original host observations. No model, scripts, network, probes or settings writes. Save remains disabled; separately review source, original request and Active target, Enable, then Invoke. Each step needs independent approval. Results remain in this private workbench view, not conversation history.",
+            Text = "A workflow reads up to six recorded facts about Kora in order. It doesn't run AI, scripts, network requests or new checks, or change settings. "
+                + "Choose List to see saved workflows. Review one for an open conversation, then choose Enable and Invoke. Approve each step separately. Results appear only here, not in conversation history.",
             TextWrapping = TextWrapping.Wrap,
         });
+        Buttons(panel, "List", "Reopen");
+        Add(panel, "Saved workflows (off until you enable one)", Saved);
+        var editor = new StackPanel { Spacing = 6 };
+        Authoring.Content = editor;
+        panel.Children.Add(Authoring);
+        Buttons(editor, "Create");
         foreach (var field in new[] { ("Skill ID", IdInput), ("New version", VersionInput), ("Name", NameInput),
             ("Description", DescriptionInput), ("Complete JSON workflow declaration", Definition) })
         {
-            Add(field.Item1, field.Item2);
+            Add(editor, field.Item1, field.Item2);
             field.Item2.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) { DraftChanged?.Invoke(); } };
         }
-        Buttons("Create", "Validate", "Save", "List", "Reopen");
-        Add("Saved disabled versions", Saved);
-        Buttons("Targets", "Next targets");
-        Add("Exact Active target", Targets);
-        Add("Unchanged original request", Request);
+        Buttons(editor, "Validate", "Save");
+        Buttons(panel, "Targets", "Next targets");
+        Add(panel, "Open conversation", Targets);
+        Add(panel, "Original request", Request);
         Request.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) { InvocationChanged?.Invoke(); } };
         Targets.SelectionChanged += (_, _) => InvocationChanged?.Invoke();
         Saved.SelectionChanged += (_, _) => InvocationChanged?.Invoke();
-        Buttons("Review", "Enable", "Invoke", "Status", "Cancel", "Close");
-        Add("Exact source, request, target and execution bounds", ReviewText);
-        Add("Complete source-labelled result (no partial success)", Result);
+        Buttons(panel, "Review", "Enable", "Invoke", "Status", "Cancel", "Close");
         panel.Children.Add(Status);
+        Add(panel, "Workflow, request, conversation and limits", ReviewText);
+        Add(panel, "Results from all approved steps", Result);
         Content = new ScrollViewer { Content = panel };
 
-        void Add(string name, Control control)
+        static void Add(Panel parent, string name, Control control)
         {
-            panel.Children.Add(new TextBlock { Text = name });
+            parent.Children.Add(new TextBlock { Text = name });
             AutomationProperties.SetName(control, name);
-            panel.Children.Add(control);
+            parent.Children.Add(control);
         }
-        void Buttons(params string[] actions)
+        void Buttons(Panel parent, params string[] actions)
         {
             var row = new WrapPanel { Orientation = Orientation.Horizontal };
             foreach (var action in actions)
@@ -104,7 +111,7 @@ internal sealed class ObservationWorkflowView : UserControl, IOwnedSkillSaveRevi
                 button.Click += async (_, _) => await run(action.ToLowerInvariant().Replace(' ', '-'));
                 row.Children.Add(button);
             }
-            panel.Children.Add(row);
+            parent.Children.Add(row);
         }
     }
 

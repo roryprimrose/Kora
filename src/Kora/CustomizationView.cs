@@ -672,7 +672,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         CancelReview();
         ClearEditorTools();
         Editor.Text = string.Empty; Request.Text = string.Empty; CopilotTarget.Text = string.Empty; NewName.Text = string.Empty; RequiredPromptInputs.Text = string.Empty;
-        McpUrl.Text = string.Empty; McpHttpType.IsChecked = false;
+        McpUrl.Text = string.Empty;
         FileName.Text = string.Empty; Search.Text = string.Empty;
         Details.Text = string.Empty; Status.Text = string.Empty; VoiceContext.Text = string.Empty; FilterSummary.Text = string.Empty;
         Files.ItemsSource = null; catalogue.Children.Clear(); SelectedSource = null;

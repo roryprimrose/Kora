@@ -7,7 +7,6 @@ namespace Kora;
 
 internal sealed partial class CustomizationWindowController
 {
-    private static readonly JsonSerializerOptions McpEntryJson = new() { WriteIndented = true };
     private async Task<bool> ConsentMcpRead(CustomizationSource selected, Func<bool> current,
         Action<Kora.Application.Definitions.IInstructionMutationReview.Answer?> admittedAnswer, CancellationToken token)
     {
@@ -16,15 +15,12 @@ internal sealed partial class CustomizationWindowController
             window!.Status.Text = "Personal and additional MCP files remain metadata-only here. No endpoint, launch configuration or credentials were disclosed. Add one explicit Kora HTTPS entry instead.";
             return false;
         }
-        var decision = ItemDecision("Review private MCP source read",
-            "Read only this exact selected entry into native HTTPS fields. Other entries stay undisclosed and unchanged. "
-            + "Only url and optional type http are editable. Additional root fields and unsupported or sensitive selected-entry fields fail closed. "
-            + "No model disclosure, source inclusion, connection, account, discovery, tool or grant is approved.", current);
+        const string disclosure = "Show the HTTPS address for this entry so you can edit it. Other entries stay private and unchanged. "
+            + "Kora won't open a file with extra top-level fields or an entry with unsupported or sensitive fields. "
+            + "This doesn't share data with AI, turn on the server, connect, use an account, discover or run tools, or grant permission.";
+        var decision = ItemDecision("Review private MCP source read", disclosure, current);
         var choice = await window!.Review("Review private MCP source read",
-            selected.Name + "\n" + selected.Id + "\n" + selected.Location
-            + "\nRead only this exact selected entry into native HTTPS fields. Other entries stay undisclosed and unchanged."
-            + "\nOnly url and optional type http are editable. Additional root fields and unsupported or sensitive selected-entry fields fail closed."
-            + "\nNo model disclosure, source inclusion, connection, account, discovery, tool or grant is approved.",
+            selected.Name + "\n" + selected.Id + "\n" + selected.Location + "\n" + disclosure,
             decision, token, "Show selected HTTPS entry", "Cancel");
         RequireCurrent(current, token);
         if (choice is not "Show selected HTTPS entry")
@@ -37,25 +33,31 @@ internal sealed partial class CustomizationWindowController
     {
         if (window is null || source?.Kind != CustomizationKind.McpServer) { return; }
         var file = draft.SingleOrDefault();
-        if (file is null) { window.McpUrl.Text = string.Empty; window.McpHttpType.IsChecked = false; return; }
+        if (file is null) { window.McpUrl.Text = string.Empty; return; }
         using var document = JsonDocument.Parse(file.Text, new JsonDocumentOptions
         { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 16 });
         window.McpUrl.Text = document.RootElement.GetProperty("url").GetString();
-        window.McpHttpType.IsChecked = document.RootElement.TryGetProperty("type", out _);
     }
 
     private void FlushMcpFields()
     {
         if (draft.Count != 1) { return; }
-        using var document = JsonDocument.Parse(draft[0].Text, new JsonDocumentOptions
+        var bytes = draft[0].CopyBytes();
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions
         { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 16 });
         var url = window!.McpUrl.Text ?? string.Empty;
-        var explicitType = window.McpHttpType.IsChecked == true;
-        if (string.Equals(url, document.RootElement.GetProperty("url").GetString(), StringComparison.Ordinal)
-            && explicitType == document.RootElement.TryGetProperty("type", out _)) { return; }
-        var values = new Dictionary<string, string>(StringComparer.Ordinal) { ["url"] = url };
-        if (explicitType) { values.Add("type", "http"); }
-        draft = [new(source!.PrimaryFile, JsonSerializer.SerializeToUtf8Bytes(values, McpEntryJson))];
+        while (reader.Read())
+        {
+            if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != 1 || !reader.ValueTextEquals("url"u8)) { continue; }
+            if (!reader.Read() || reader.TokenType != JsonTokenType.String) { break; }
+            if (reader.ValueTextEquals(url)) { return; }
+            // Replace only the address token, preserving JSONC comments, formatting and the optional transport field.
+            var start = checked((int)reader.TokenStartIndex);
+            var end = checked((int)reader.BytesConsumed);
+            draft[0] = new(draft[0].Name, [.. bytes.AsSpan(0, start), .. JsonSerializer.SerializeToUtf8Bytes(url), .. bytes.AsSpan(end)]);
+            return;
+        }
+        throw new InvalidDataException("The selected MCP entry has no editable HTTPS address.");
     }
 
     private string McpReviewText()

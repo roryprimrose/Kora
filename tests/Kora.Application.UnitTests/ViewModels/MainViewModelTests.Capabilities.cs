@@ -13,7 +13,6 @@ public sealed partial class MainViewModelTests
     [InlineData("Kora, runtime.list", "local.inference")]
     [InlineData("show local runtime status", "NotObserved")]
     [InlineData("show dependency readiness", "kora.storage")]
-    [InlineData("show registry version", "1.2.3")]
     [InlineData("describe capability application.get_version", "application.get_version")]
     [InlineData("capabilities.get computer.lock", "unknown-capability")]
     [InlineData("capabilities.get", "invalid-id-input")]
@@ -27,6 +26,22 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().Contain(expected);
 
         fixture.Session.LockCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Registry_version_reads_the_running_version_without_creating_a_durable_version_task()
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        var records = fixture.HostStore.Records.Count;
+        await fixture.RunAsync("Kora, show registry version");
+        fixture.ViewModel.ResponseTitle.Should().Be("Kora version");
+        fixture.ViewModel.ResponseBody.Should().StartWith("1.2.3").And.Contain("Deployment: Not observed").And.NotContain("{");
+
+        fixture.ViewModel.CommandText = "application.get_version";
+        await fixture.ViewModel.RunTypedCommand.ExecuteAsync();
+        using var result = System.Text.Json.JsonDocument.Parse(fixture.ViewModel.ResponseBody);
+        result.RootElement.GetProperty("version").GetProperty("version").GetString().Should().Be("1.2.3");
+        fixture.HostStore.Records.Should().HaveCount(records);
     }
 
     [Fact]

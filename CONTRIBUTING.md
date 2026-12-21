@@ -897,6 +897,17 @@ Retain dated source/test/trial receipts in evidence or the
 failed/blocked observations, transfer old approvals or relabel old bytes as
 current qualification.
 
+### Guide links
+
+In `docs/*.md`, use `[Getting started](getting-started.md)`, `[Start here](#start-here)`
+or `[Appearance](settings-appearance-and-voice.md#appearance)`. Match the embedded
+filename and the GitHub-style heading ID exactly. Use a short, descriptive label.
+For one setting, use **Copy Setting ID** from its cog menu, for example
+`[Always show](setting:settings.appearance.response-window.always-show)`.
+This filters Settings to that row without changing its value. Don't link to a
+group, command, source file, website or external resource. Use ordinary paragraph
+wrapping, not hard breaks to fit a particular window width.
+
 ### Guide pictures
 
 Embedded guides may show bundled pictures from `docs/images` on a line of their

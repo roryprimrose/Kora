@@ -1,219 +1,83 @@
 # Getting started
 
-You can use Kora without an AI account or a microphone. Type **Kora, help**
-(using your assistant name) in the session, then configure voice only if you want it.
+Open a conversation, type `help` and choose **Send**. You can also type `open settings`. These commands work without a microphone, an AI account or an internet connection.
 
-**AI answers come from the on-device Ollama model or an online service you sign in to.**
-Install Ollama and a model from **Settings > Readiness**, then choose which
-installed model answers under **Settings > Models** or in a session's model picker. Every on-device answer is
-labelled "Answered by the on-device model; check important facts." Built-in
-commands, speech, local previews and manual editors work without a model.
+To do more, [choose how to get answers](#choose-how-to-get-answers), [enable listening](#enable-listening) or [test a voice](#preview-speech).
 
 ## Requirements
 
 - Windows 10 build 19041 or later. Windows 11 is recommended.
-- An English Windows speech-recognition language for voice commands.
-- An installed Windows text-to-speech voice, or the optional downloaded Kokoro
-  provider, for spoken responses.
-- A microphone for voice activation.
-- An active Windows audio output for speech.
+- For voice commands: a microphone and English speech recognition in Windows.
+- For spoken responses: speakers or headphones and a Windows text-to-speech voice or the optional Kokoro download.
 
-Typed commands and visual responses remain available when microphone or speech
-components are unavailable.
+You can keep typing and reading responses on screen if voice isn't available.
 
 ## During installation
 
-**Prepare speech data for Kora (recommended)** is optional and selected by
-default. It downloads about 12 MB from GitHub after you choose **Install** or
-**Repair**, then stores and checks it privately for your Windows user. Intact
-data is reused without downloading it again. Clear the option to skip it;
-**Check dependencies again** keeps your choice. If you skip it or preparation
-fails, Kora remains installed and you can prepare the data later with
-**Listen for "Kora"** in **Settings > Speech & audio**. Preparing data does not
-grant microphone permission or turn on automatic listening.
+**Prepare speech data for Kora (recommended)** is optional and selected by default. Choosing **Install** or **Repair** downloads about 12 MB from GitHub for your Windows user. Kora checks and reuses existing data when it can. **Check dependencies again** keeps your choice.
+
+Clear the option to skip the download. If you skip it or the download fails, you can prepare the data later with [Listen for "Kora"](setting:settings.speech-audio.input.automatic-listening). Preparing the data doesn't grant microphone access or start listening.
 
 ## First launch
 
-Kora performs a readiness check and discovers:
+Kora greets you on screen. If available, it uses the name from your Windows profile or account. That lookup stays on this PC. Kora doesn't speak or open the microphone before you give permission.
 
-- active Windows microphones;
-- the Windows multimedia-default microphone;
-- available speech providers and voices;
-- active Windows audio outputs;
-- the Windows multimedia-default audio output;
-- local application-data storage;
-- built-in local SQLite storage (the bundled engine and Kora database are
-  initialized and checked on each startup; there is no separate SQLite install);
-- PowerShell 7 (`pwsh.exe`) in a supported installation location, verified in
-  a no-profile process;
-- a loopback Ollama endpoint and its model catalogue; and
-- available Windows speech dependencies.
+Kora checks storage, sound devices, speech, PowerShell and the on-device AI service. If **Settings > Readiness** opens, read the status beside each item. Type `what do you have left to do` or `what are you currently working on` to check later.
 
-The Readiness tab shows each requirement once, with its current status. The built-in
-**what are you currently working on** and **what do you have left to do**
-commands report blockers without requiring a language model. Kora initializes
-its own SQLite schema automatically, but preserves an existing database if an
-integrity check fails. SQLite is part of Kora rather than an optional setup
-choice. If its packaged native component cannot load, the installation is
-reported as broken; Kora does not download SQLite or use an arbitrary
-machine-installed copy. If local inference is not ready at startup, Kora opens
-Settings on the Readiness tab so you can inspect the problem and decide whether
-to run setup. Ollama is never installed
-automatically: on the Readiness tab, open the on-device AI model's settings menu (the
-cog) and select **Install**, read the download and machine changes, and select **Install and verify** to approve the pinned
-Ollama 0.35.1 per-user install and qwen3:1.7b model (about 1.36 GB).
-Kora reuses healthy components and checks the expected model files. Passing
-setup is not permission or release approval to generate answers: this build
-still reports model use as **Unavailable**. See [Models](settings.md#models).
-Exact built-in commands take precedence and need no model. Windows lock,
-shutdown and restart open package inspection but cannot execute in this build;
-their separate script runtime is not approved for use.
+- To use commands, [start typing](#use-typed-commands). You don't have to finish AI or voice setup first.
+- To speak, choose **Review voice settings** and [enable listening](#enable-listening). Windows microphone access and Kora's listening permission are separate.
+- For a storage error, [check the recovery steps](troubleshooting.md#private-durable-storage-cannot-reopen-after-interruption). Kora includes its database software. Don't install a separate copy or delete your data.
+- For built-in skills, [check PowerShell setup](tools-and-built-in-skills.md#powershell-for-built-in-skills). If PowerShell 7 is missing, open its cog menu in **Settings > Readiness**, select **Install** and review the installation for your Windows account. Kora verifies PowerShell 7.4 or later. Setup doesn't approve or run a skill.
 
-PowerShell 7 is a separate required setup task for script-backed
-actions. Kora checks it on startup and refresh, including after a previously
-working installation disappears or fails. If missing or unhealthy, open
-**Settings > Readiness**, open PowerShell 7's settings menu (the cog), select
-**Install** and approve the
-per-user `Microsoft.PowerShell` installation through winget. Kora reuses a
-healthy PowerShell 7.4-or-newer runtime without installing anything, and
-verifies the executable after setup. This never approves or runs a skill
-script. PowerShell readiness does not block exact built-in commands.
-The [tools guide](tools-and-built-in-skills.md) explains what works now; the
-[skill and task execution design](skill-and-task-execution-design.md)
-explains the unavailable script runtime, not an extra requirement for ordinary use.
+## Choose how to get answers
 
-The initial microphone and speaker setting is **System**. System is not a saved
-endpoint snapshot. It follows later Windows default-device changes, including
-changes during active capture or playback.
+For questions beyond the built-in commands, choose an AI service in [For new chats](setting:settings.providers.profile). To change just one conversation, use [that session's model picker](sessions-window.md#choose-this-sessions-model).
 
-First launch requires explicit saved voice consent before voice can be enabled.
-Kora greets you using the current Windows profile's local display name when it
-is available. This lookup stays on the device and falls back to the local
-account name; if neither yields a usable name, the greeting remains generic.
-The greeting is visual because Kora does not speak or open the microphone
-before consent. It distinguishes Kora's voice-consent choice from Windows
-microphone access and explains either gate when attention is required. Response
-actions appear as links below the message. Select **Review voice settings** to
-open **Settings > Speech & audio** directly; Kora does not open Settings until
-you choose that action.
-With saved consent, safe startup arms push-to-talk even if
-local inference or PowerShell setup still needs attention. It listens for
-"Kora" only if you turned on the [wake word](voice-and-audio.md#wake-word). If no usable
-microphone or recognizer is available, Kora remains visual and reports what
-needs attention.
+**On this PC:** Kora needs Ollama running and the model you choose installed.
 
-On first launch, if the optional Kokoro speech provider is available but not
-installed, Kora asks whether you want to review it in Settings. Declining
-does not add a setup task or start a download. Kora asks again only if a
-previously selected provider later becomes unavailable; after you respond,
-it waits until that provider has recovered and is lost again before repeating
-the recovery prompt. The Windows speech provider remains the default.
+1. In **Settings > Readiness**, open the cog menu for the on-device AI model and select **Install**.
+2. Review the download and changes to your PC. Choose **Install and verify** to install Ollama and the suggested model for your Windows account. Kora reuses working components. It doesn't install Ollama automatically.
+3. Check [Ollama](setting:settings.models.ollama.models) and choose an installed model. If it isn't listed, use **Refresh Ollama models**. See [model setup problems](troubleshooting.md#local-storage-or-model-setup-needs-attention) if the check fails.
+
+Kora labels these answers "Answered by the on-device model; check important facts."
+
+**Online:** [Sign in to GitHub Copilot](copilot-requests.md#sign-in-with-github) or [set up Claude](claude-requests.md#sign-in-to-claude), then choose a model. Choosing an online service allows Kora to send requests to it automatically. Check [what goes online](settings.md#models) before sending private information. Kora doesn't switch to an online service if a local answer fails.
 
 ## After an interrupted run
 
-If Kora closed unexpectedly, for example after a crash or power loss, it starts
-normally the next time you open it. You don't need to do anything.
-
-Kora doesn't repeat or resume anything that was in progress when it closed, and
-doesn't report that work as finished. It notes the interruption in its audit
-log. If a setup step was interrupted, run it again from Settings when you need it.
+Open Kora again. It records interrupted work without repeating it or claiming it finished. Check the original conversation before repeating any action. If Kora won't start, [check for another copy or an unfinished installation](troubleshooting.md#another-instance-or-an-unclean-exit-blocks-startup).
 
 ## Enable listening
 
-1. Confirm the microphone shown in Settings.
-2. Review and grant ongoing voice consent, or continue without voice.
-3. Enter commands in the response window, not Settings. When the response
-   window offers its **Push to talk** microphone control, hold it, say a
-   supported phrase such as **"Kora, what can you do?"**, then release to finish.
-4. Select **Disable listening** when you want to release the microphone.
-5. Select **Enable listening** to re-arm push-to-talk after a recovery hold.
+1. Open [Microphone](setting:settings.speech-audio.input.device). Choose **System** to follow the Windows default, or select a specific microphone.
+2. Check [Listening permission](setting:settings.speech-audio.input.listening-permission). If you want to use voice, grant Windows access and choose **Allow listening on this device**.
+3. In the Chat window, hold **Push to talk**, say **"Kora, what can you do?"**, then release. If you renamed Kora, use your [Assistant name](setting:settings.speech-audio.input.name).
+4. To release the microphone, choose **Disable listening**. To use it again, choose **Enable listening**. Changing the microphone alone won't turn listening back on.
 
-Selecting or refreshing a microphone after manual disablement does not reopen
-capture by itself.
+With saved consent, Kora can prepare push-to-talk at startup. It waits for you to say "Kora" only if you turn on the [wake word](voice-and-audio.md#wake-word). If it doesn't hear you, [check microphone access and the selected device](troubleshooting.md#kora-cannot-hear-commands).
 
 ## Use typed commands
 
-The session's message box accepts the same exact phrases as voice when you start
-with your assistant name:
+1. [Open or start a conversation](sessions-window.md#expand-and-collapse-the-interaction-window).
+2. Type an exact [command](commands.md), such as `help` or `Kora, help`.
+3. Choose **Send**, or press Enter if [Enter sends the message](setting:settings.speech-audio.input.enter-submits) is on. The reply stays in the conversation.
 
-1. Type a supported command after the assistant name, such as **Kora, help**.
-2. Press Enter or select **Send**.
-3. Read Kora's reply, which is kept in the session.
+An exact built-in command can run even without `/` or the assistant name. Other messages go to the selected model. If no model is available, check [Models](settings.md#models).
 
-Typed commands are useful when the microphone, speech recognizer, or listening
-permission is unavailable. Text that does not start with the assistant name or
-`/` is sent to the conversation as a message.
-
-Use [Commands](commands.md) for accepted phrases. An unmatched question such as
-**"why is the sky blue?"** does not currently receive an AI answer, and Kora
-never silently switches to a cloud service. [Model settings](settings.md#models)
-explain the difference between installation, permission and availability.
-
-To keep work in a named conversation, open [Sessions](sessions-window.md#expand-and-collapse-the-interaction-window)
-and pick or start a session. With the current unavailable provider, a message's
-outcome is a Kora status, not an
-AI reply. Unsent text is kept per conversation and saved when you exit, so it is
-back when you next open that conversation. Forced termination or privacy clearing
-can still lose it.
+When you close a conversation or exit Kora normally, Kora saves unsent text privately for that conversation. Opening it again restores the text without sending it. A forced exit or privacy clearing can still remove it.
 
 ## Preview speech
 
-1. Choose **Windows** or **Kokoro** as the speech provider.
-2. If Kokoro is not installed, select **Download** and wait for preparation.
-3. Choose a voice.
-4. Choose **System** or a specific audio output.
-5. Select **Preview**.
-6. Select **Stop** if needed.
+1. In **Settings > Speech & audio**, choose **Windows** or **Kokoro**. Windows is the default. If you choose Kokoro and it's missing, select **Download** and wait for setup. Declining an offer to review Kokoro doesn't start a download.
+2. Choose a [Speech voice](setting:settings.speech-audio.output.voice) and an [Audio output](setting:settings.speech-audio.output.device). **System** follows the Windows default, even if it changes during playback.
+3. Select **Preview**. Select **Stop** to end playback.
 
-No ambient recognition runs during preview. Kora forces visual text when
-preview or response playback cannot be delivered.
+Kora doesn't listen during the preview. If you can't hear it, [check the voice, speaker and volume](troubleshooting.md#kora-does-not-speak).
 
 ## Keep Kora available
 
-Kora starts with its transparent presence hidden after successful voice
-readiness and keeps its native controls available in the background. The presence and compact
-session appear only during interaction or when Kora has information to
-provide. Closing Settings, Documentation, or the chat window leaves Kora
-running. Use the tray icon to show Kora again. Choose **Exit Kora** from the
-tray to stop the application and release audio resources.
+Closing a window leaves Kora running. Use the [tray icon](windows-and-tray.md#tray-icon) to show it again. Choose **Exit Kora** from the tray to quit and release audio devices.
 
-Drag the response title area to place it where you want it. In Settings > Appearance,
-**Response visibility** chooses **Always show** or **Hide when idle**, with the
-response timeout underneath (default 5 seconds). **Keep responses on top** defaults
-to **Chat window only**; Presence timeout remains separate (default 10 seconds)
-([settings](settings-appearance-and-voice.md#response-window)).
-Idle or listening presence hides automatically without asking when no prompt
-needs attention; active work, speech, and required attention keep it visible.
+Drag the Chat window's title area to move it. Set [Response visibility](setting:settings.appearance.response-window.always-show) to **Always show** or **Hide when idle**. [Hide responses after](setting:settings.appearance.response-window.response-timeout) defaults to 5 seconds. [Keep responses on top](setting:settings.appearance.response-window.topmost) defaults to **Chat window only**.
 
-The presence lets mouse events pass through to the window underneath by default.
-To move it, **hold Ctrl, then left-click and drag the visible presence**.
-Release the mouse button and Ctrl when finished. Its position is retained
-across restarts while the selected display remains connected.
-
-## Obtain source tools without installing
-
-**Optional, for people building Kora from source.** Skip this section when using
-an existing installation. This is not an in-app installer or updater.
-
-From a separately reviewed checkout, use
-[Resolve-SourceTools.ps1](../eng/Resolve-SourceTools.ps1) with PowerShell 7 and
-GitHub CLI:
-
-```powershell
-.\eng\Resolve-SourceTools.ps1                          # Metadata-only stable selection
-.\eng\Resolve-SourceTools.ps1 -Channel preview         # Explicit published-prerelease opt-in
-.\eng\Resolve-SourceTools.ps1 -Channel preview `
-    -Revision '<reviewed-full-lowercase-40-character-commit>' `
-    -Action Acquire -OutputDirectory 'C:\KoraToolReview\candidate-01'
-```
-
-Replace the placeholder with the exact reviewed commit. Acquisition verifies
-the downloaded files against that source and does not execute them. Missing
-published candidates fail rather than using a newer development branch.
-Review the acquired code and its dependencies before choosing
-`-Action Build -TrustBuildCode`; building needs Git and the source-pinned .NET SDK.
-Checksums do not independently prove who published a file.
-
-See the [complete build interface and trust limits](../Design/Distribution_And_Updates.md#immutable-tool-acquisition-and-channel-resolution).
-This route builds and stages files only; it does not install, activate, elevate
-or launch Kora.
+Kora's moving dots are called the [presence](presence-states.md). Hold Ctrl and drag the dots with the left mouse button to move them. Kora remembers their position while the display stays connected. [Presence timeout](setting:settings.appearance.presence.presence-timeout) defaults to 10 seconds. The dots stay visible during work, speech and requests that need your attention.

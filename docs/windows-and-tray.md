@@ -9,30 +9,23 @@ exit. Closing a window usually leaves the app running.
 [work needing attention](#questions-and-permission-requests-in-other-sessions), or
 [file previews](#native-local-file-inspection).
 
-The expanded conversation and compact conversation share the selected
-session's unsent text. Selecting a conversation does not read it, submit text
-or approve work. **AI answers are unavailable in this build**; submitting an
-accepted session message records your words and Kora's reported outcome,
-not a fabricated model reply.
+The Chat window and expanded conversation share the same unsent text. Each conversation keeps its own message. Closing a conversation or exiting Kora normally saves that text in [private storage](data-storage.md). Opening it again doesn't send anything or approve work.
 
-**Product realignment:** conversation input is moving from saved-draft document management to per-conversation in-memory unsent text. The saved-draft catalogue/comparison and engineering-heavy normal workspace controls below describe current implementations approved for retirement or simplification, not the target workflow.
-Existing saved content remains governed by retention and private recovery. See the [approved scope](../Design/MVP_Scope.md#approved-retirement-and-simplification).
+To keep the Chat window visible while idle, set [Response visibility](setting:settings.appearance.response-window.always-show) to **Always show**.
 
 ### Review an unsent message before sending
 
 In Session management or the Chat window, choose **Review unsent message once**.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
-Review and cancellation do not save or submit the input; ordinary direct Send remains available ([interaction contract](../Design/Interaction_And_Sessions.md#conversation-input-realignment)).
+Review and cancellation do not save or submit the input; ordinary direct Send remains available.
 
 Switching conversations preserves their independent unsent text but retires the review. Editing input, replacing a review, expiry or privacy/ownership loss requires a fresh review; returning to the same conversation does not restore approval.
 You can cancel while review preparation is waiting. After confirmation, inspect the reported original HOST outcome or actual retained answer; unavailability is not an answer, and uncertainty is not permission to retry automatically.
-No disk autosave or new retention is introduced ([source and review owner](../src/Kora/SessionsViewModel.ComposerRequest.cs)).
+Kora doesn't save every keystroke.
 
 ## Native app provider field review
 
-**Settings > Models** retains the complete app tuple workflow and adds individual exact model/reasoning/context review. Inspect current catalogue, select the service, review one field, inspect the whole resulting tuple/account/revision/provenance, then confirm or cancel separately. Individual edits retain the app default, other service tuples and session overrides.
-
-Reasoning/context pickers use the saved model. Model review retains both dependent IDs only if supported; missing, stale or incompatible complete bases require the existing full draft/save. No defaults or individual resets are invented. Current production catalogues have no models; these field controls are unavailable. [Settings and recovery](settings.md#app-default-service-and-desired-profiles) describe the exact boundaries.
+Open [For new chats](setting:settings.providers.profile) to choose a service, model, thinking level and conversation size. Existing chats keep their own choices. If a saved choice isn't offered, [check the available models and options](settings.md#app-default-service-and-desired-profiles).
 
 ## Customizations
 
@@ -92,19 +85,19 @@ Reading work does not select a conversation or allow work to run. If Kora can't
 read work, it says so rather than showing an empty list. Choose **Refresh** in
 the selected session to read its work again. Existing readers keep their
 complete-record limits, omitted results and page continuation; removing the
-panel does not remove these safeguards ([work observation contract](../Design/UI_Workspace_And_Windows.md#delivered-bounded-passive-all-work--attention-overview---2026-10-11)).
+panel does not remove these safeguards.
 
 ## Search session metadata in Session management
 
 Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
 Names remain labels, never action authority.
-Name availability and stored lifecycle remain useful filters; generation, name-revision and Unicode-name-length bounds are no longer browsing controls ([query policy](../src/Kora.Core/Storage/SessionListSearch.cs), [native controls](../src/Kora/SessionsWindow.axaml)).
+Name availability and stored lifecycle remain useful filters; generation, name-revision and Unicode-name-length bounds are no longer browsing controls.
 
-Browse requires empty query text. Name queries reuse authoritative name validation; substring/whole-name matching is literal ordinal and case-sensitive. ExactId requires the complete canonical nonempty session GUID. Duplicate names remain independent sessions, while invalid or missing exact sources never fall back to an inventory ([query policy](../src/Kora.Core/Storage/SessionListSearch.cs)).
+Browse requires empty query text. Name queries reuse authoritative name validation; substring/whole-name matching is literal ordinal and case-sensitive. ExactId requires the complete canonical nonempty session GUID. Duplicate names remain independent sessions, while invalid or missing exact sources never fall back to an inventory.
 
 Search and Next retain bounded scanning and complete output, including empty nonmatching pages with continuation.
 **Source**, **NameAscending** and **NameDescending** order only a loaded search page, with unnamed rows last for name ordering.
-Query/source/private changes retire stale results; all internal ID, generation, name and metadata-revision validation remains ([search service](../src/Kora.Application/Hosting/SessionWorkspaceService.ListSearch.cs), [page ordering](../src/Kora.Core/Storage/SessionListPageOrdering.cs)).
+Query/source/private changes retire stale results; all internal ID, generation, name and metadata-revision validation remains.
 
 ## Native local file inspection
 
@@ -126,10 +119,10 @@ Use native **Refresh this file preview** / **Refresh this folder preview**, or e
 There is no automatic refresh, watcher, recursion, registry, durable attachment, knowledge/persistent-index/reasoning authority. Same privacy/ownership/call/control/lifetime and native release fences apply; unverified release blocks clean handoff/exit until recovery.
 See [commands and limits](commands-records-and-devices.md#explicit-local-file-preview).
 
-Original typed/current-name ACTIVATED `prepare file search for "<query>"` / `prepare folder search for "<query>"` may pre-populate this same exact preview's lexical query. **PREPARED / REVIEW NEEDED** is not a search result: review the exact source and click **Search selected immutable revision locally** separately ([native preparation](../src/Kora/LocalFilePreviewView.PreparedSearch.cs)).
+Original typed/current-name ACTIVATED `prepare file search for "<query>"` / `prepare folder search for "<query>"` may pre-populate this same exact preview's lexical query. **PREPARED / REVIEW NEEDED** is not a search result: review the exact source and click **Search selected immutable revision locally** separately.
 
 Quoted literals use doubled quotes, keep exact case/punctuation/Unicode/interior spaces, and reuse the existing bounded lexical validation. Preparation performs no metadata/content read, refresh, search, clipboard, model, attachment, retention or consent operation.
-Missing/wrong-kind/stale/closed previews or changed admission refuse rather than choosing another source; retained attachments and Literal Find are not targets ([host handoff](../src/Kora.Application/ViewModels/MainViewModel.PreparedLocalSearch.cs)).
+Missing/wrong-kind/stale/closed previews or changed admission refuse rather than choosing another source; retained attachments and Literal Find are not targets.
 
 ### Wrap admitted original text
 
@@ -191,11 +184,11 @@ Retained Find validates the exact private historical Session/storage source afte
 
 ### Activated voice for focused Literal Find
 
-Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, a complete Evidence page, the New request draft, an owned instruction buffer or one comparison pane. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name ([grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs)).
+Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, a complete Evidence page, the New request draft, an owned instruction buffer or one comparison pane. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name.
 
-The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model ([native regression cases](../tests/Kora.Windows.IntegrationTests/DetailLiteralFindWindowTests.cs)).
+The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model.
 
-Readback describes the operation and focused-surface scope, never the literal or match. If speech/privacy/call/ownership admission is unavailable, focus or source changes during readback, or the target is missing or ambiguous, Find is refused without dispatching another request. The literal never enters session history, displayed transcripts, logs, audit payloads, model requests or speech; only content-free voice-channel audit outcomes are retained ([host](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+Readback describes the operation and focused-surface scope, never the literal or match. If speech/privacy/call/ownership admission is unavailable, focus or source changes during readback, or the target is missing or ambiguous, Find is refused without dispatching another request. The literal never enters session history, displayed transcripts, logs, audit payloads, model requests or speech; only content-free voice-channel audit outcomes are retained.
 
 ### Opt-in Markdown search in an exact file view
 
@@ -209,7 +202,7 @@ Changing query/mode or **Cancel local search and clear citations** clears result
 
 Unchanged limits: 256 UTF-16 characters / 512 UTF-8 query bytes, 32 unique terms / 64 characters per term; 2,048-character / 128-line chunks; eight citations / 16 KiB combined UTF-8 excerpts **once for a whole folder**. No overlap/duplicate-count inflation or new read/retention/egress permission is added.
 
-See the [precise supported subset, unsupported formats and maintained evidence](../Design/File_And_Folder_Ingestion.md#delivered-opt-in-markdown-structure-aware-retrieval---2026-10-11). Model grounding, managed knowledge, OCR/vector retrieval and installed/accessibility acceptance remain unavailable or separately gated.
+Previewing a file doesn't add it to [Knowledge sources](knowledge-sources.md) or send its contents to a model.
 
 ### Show an exact cited source span
 
@@ -219,7 +212,7 @@ The action uses only this current successful search generation and exact source/
 
 Search completion does not move focus. Query/mode changes, Cancel search, another citation selection, source refresh/replacement/removal, privacy/lifecycle changes and closing the view clear the target and prevent late old callbacks from revealing content. If the exact source is unavailable, inspect the current source and search again; no newer body or cached fallback is substituted.
 
-The span is non-selectable plain text, without clipboard-copy shortcuts. Heading context describes an authored label, not executable navigation; a structural fragment is still a bounded fragment, not an intact section. Full CommonMark/rendering, managed sources, AI grounding and installed accessibility qualification remain separate. See [exact navigation scope and evidence](../Design/File_And_Folder_Ingestion.md#delivered-passive-exact-citation-to-source-navigation---2026-10-11).
+The preview shows plain text that you can't select or copy. A heading tells you where the passage came from. It isn't a link, and the passage may show only part of the section.
 
 ## Kora's presence
 
@@ -255,7 +248,7 @@ the presence's visibility.
 
 While idle or listening without a prompt needing attention, presence hides
 automatically after **10 seconds** without Kora interaction. It does not ask
-before hiding. Change **Presence timeout** in the **Presence** group under **Settings > Appearance** to any value from 1 to 60 seconds ([settings layout](../src/Kora/SettingsWindow.axaml)). New interaction
+before hiding. Change **Presence timeout** in the **Presence** group under **Settings > Appearance** to any value from 1 to 60 seconds. New interaction
 restarts the timer, including Ctrl-dragging the presence.
 Active work, speech, approvals, questions, recovery actions, grant editing,
 and unacknowledged failures keep presence visible. After these finish, the
@@ -266,7 +259,7 @@ chat window near the presence, with the message on its status line above the
 message box and a **Dismiss** action. Drag its title area to reposition it.
 Kora remembers the position when it is still on a connected display.
 
-In the **Appearance** group under **Settings > Appearance**, configure ([settings layout](../src/Kora/SettingsWindow.axaml)):
+In the **Appearance** group under **Settings > Appearance**, configure:
 
 - **Always show** - keep the current response visible until dismissed;
 - **Stay on top** - keep the response above other windows; enabled by default;
@@ -304,34 +297,34 @@ restore Source order; existing lifetime and private-admission checks remain.
 
 ### Find within selected displayed metadata
 
-Read a catalogue page and select a row. Use **Private one-line Find** in its details pane: **Find first** (Enter), **Find next** (F3), **Find previous** (Shift+F3). Only that frozen displayed text is searched: exact case/spaces, no overlap or wrap, explicit invalid input ([state](../src/Kora.Application/Presentation/AdmittedMetadataFindState.cs)).
+Read a catalogue page and select a row. Use **Private one-line Find** in its details pane: **Find first** (Enter), **Find next** (F3), **Find previous** (Shift+F3). Only that frozen displayed text is searched: exact case/spaces, no overlap or wrap, explicit invalid input.
 
-Status gives UTF-16 start/end-exclusive coordinates and a focusable inert exact match span. At a boundary the span hides; reverse using the last cursor without wrapping. **Clear Find**, or Escape here, clears query/match/status without closing or reading ([controls](../src/Kora/AttachmentCatalogueView.axaml), [gestures](../src/Kora/AttachmentCatalogueView.axaml.cs)).
+Status gives UTF-16 start/end-exclusive coordinates and a focusable inert exact match span. At a boundary the span hides; reverse using the last cursor without wrapping. **Clear Find**, or Escape here, clears query/match/status without closing or reading.
 
-The same four spoken Find commands described under **All work** also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused ([catalogue binding](../src/Kora/AttachmentCatalogueView.axaml.cs)).
-They also work in the shared-skill inspector's focused identity Find pane, excluding skill bodies and uninspected files ([identity binding](../src/Kora/Controls/IdentityMetadataFindPane.axaml.cs)).
+The same four spoken Find commands described under **All work** also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused.
+They also work in the shared-skill inspector's focused identity Find pane, excluding skill bodies and uninspected files.
 
-Voice uses the existing speech/privacy, microphone-consent, ownership and protected-call checks. Its readback never speaks the literal or matches, and the typed voice audit contains no query/source content. Queries remain only in the current private Find state, not session history ([voice admission and audit](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+Voice uses the existing speech/privacy, microphone-consent, ownership and protected-call checks. Its readback never speaks the literal or matches, and the typed voice audit contains no query/source content. Queries remain only in the current private Find state, not session history.
 
-Find cannot change filters/selection, open/resume a session, read files/bodies/paths or copy/paste/export metadata. Hidden and tombstone-suppressed metadata are excluded. Selection/filter/page/refresh/operation/cancellation, privacy/control/source revocation and close erase old Find state; each row needs a new Find ([lifecycle](../src/Kora/AttachmentCatalogueViewModel.cs)).
+Find cannot change filters/selection, open/resume a session, read files/bodies/paths or copy/paste/export metadata. Hidden and tombstone-suppressed metadata are excluded. Selection/filter/page/refresh/operation/cancellation, privacy/control/source revocation and close erase old Find state; each row needs a new Find.
 
 ### Catalogue reading and filters
 
 Open **Retained session attachments**, then explicitly **Search**.
 Browse or prepare one canonical exact session ID; opening and typing perform no read.
-The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return ([catalogue view](../src/Kora/AttachmentCatalogueView.axaml.cs)).
-Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available ([native catalogue](../src/Kora/AttachmentCatalogueView.axaml), [query contract](../src/Kora.Core/Storage/SessionAttachmentQuery.cs)).
+The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return.
+Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available.
 
 Generation/revision, authority/profile/source correlation, digest, observation-time and file-reference query fields are retired.
 Selected details still display admitted source/provenance/integrity metadata; ordinary loaded-page size ordering and literal Find remain.
-Displayed metadata is not a body-integrity receipt or execution authority ([presentation](../src/Kora/AttachmentCatalogueViewModel.cs)).
+Displayed metadata is not a body-integrity receipt or execution authority.
 
-Each bounded page validates authoritative storage and retained row shape before applying ordinary filters. Signed continuations bind the exact query, viewer, source and authority; retired cursor versions are rejected rather than broadened. An empty page with Next does not mean no retained copy exists ([store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AttachmentCatalogue.cs)).
+Each bounded page validates authoritative storage and retained row shape before applying ordinary filters. Signed continuations bind the exact query, viewer, source and authority; retired cursor versions are rejected rather than broadened. An empty page with Next does not mean no retained copy exists.
 
 Select a confirmed row and explicitly **Open attachment in its session**.
 The existing private inspection re-resolves the exact source and validates bytes, digest and provenance.
 Held, removed, stale or unavailable sources never become a different file or a successful fallback.
-Browsing does not resume a Done session or add model context/consent ([catalogue service](../src/Kora.Application/Hosting/SessionAttachmentCatalogueService.cs)).
+Browsing does not resume a Done session or add model context/consent.
 
 ## Tray icon
 
@@ -388,12 +381,12 @@ The right-click menu contains:
   - **Diagnostics** (read-only)
 - **Exit Kora**
 
-These ten root rows are separated into navigation, input, settings/help and exit groups. Show/Exit and the tooltip use the configured assistant name ([tray implementation](../src/Kora/SystemTrayController.cs)).
-Kora Customizations sits immediately below Sessions and opens the existing shared management window. Tray command labels have no trailing ellipses ([menu construction](../src/Kora/SystemTrayController.cs), [customization workflow](customizations.md)).
-Show Kora is bold as the default action for both single- and double-click. Settings opens only through its explicit menu entry or existing commands ([default-action styling and click routing](../src/Kora/SystemTrayController.cs)).
+These ten root rows are separated into navigation, input, settings/help and exit groups. Show/Exit and the tooltip use the configured assistant name.
+Kora Customizations sits immediately below Sessions and opens the existing shared management window. Tray command labels have no trailing ellipses ([customization workflow](customizations.md)).
+Show Kora is bold as the default action for both single- and double-click. Settings opens only through its explicit menu entry or existing commands.
 There is no Stop speaking entry. Use the existing [speech controls or exact command](commands-tasks.md#stop-speech-playback) instead.
 
-Specialist links live in their owning screens: **Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources; the **Permissions** view opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue ([Settings](../src/Kora/SettingsWindow.axaml), [Sessions](../src/Kora/SessionsWindow.axaml)).
+Specialist links live in their owning screens: **Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources; the **Permissions** view opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue.
 Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands-records-and-devices.md#explicit-local-clipboard-preview), not tray shortcuts.
 
 For manual call protection use **Settings > Calls** from the tray. The
@@ -413,7 +406,7 @@ Unknown/stale/error state stays explicit. [Command bounds and exclusions](comman
 apply; this is not a general notification broker or installed acceptance.
 
 The separate activated-voice **maintenance open**, **maintenance refresh**, public-check on/off, channel and interval commands read back one exact action and require a separate **maintenance confirm** within 60 seconds.
-Open names the version, canonical URL and external browser; checks name the network destination. Speech/privacy refusal, changed ownership, target or call admission leaves the action unavailable; native controls remain available ([voice maintenance](../src/Kora.Application/Maintenance/MaintenanceCommands.cs)).
+Open names the version, canonical URL and external browser; checks name the network destination. Speech/privacy refusal, changed ownership, target or call admission leaves the action unavailable; native controls remain available.
 
 Selection does not release a privacy/manual-disable recovery hold. Tray clicks
 never implicitly activate capture. Windows privacy events hide sensitive
@@ -468,11 +461,11 @@ and readiness only, not held PTT or command capture. Use the response window's
 push-to-talk control when offered. These actions do not cancel tasks or approve work.
 No microphone test or ambient wake is provided by this recovery slice.
 
-Exact typed/current-name activated `stop listening` and `disable listening` use this same native/tray [Disable action](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs), not Stop speaking or Cancel task.
-Acceptance closes input admission; native release is awaited and unconfirmed release remains explicit. Repeated Disable never toggles back to Enable ([shared stop action](../src/Kora.Application/Voice/ListeningStopAction.cs)).
+Exact typed/current-name activated `stop listening` and `disable listening` use this same native/tray Disable action, not Stop speaking or Cancel task.
+Acceptance closes input admission; native release is awaited and unconfirmed release remains explicit. Repeated Disable never toggles back to Enable.
 
 After manual Disable, queued PTT/transcription, device/default refresh and unlock recovery cannot automatically reopen input. Saved consent and device preferences remain unchanged ([voice stop and recovery](voice-and-audio.md#exact-stop-listening)).
-A new deliberate **Push to talk** can capture one command after confirmed release and current gates; native **Enable listening** restores readiness separately. Choosing a microphone in Settings alone does neither ([deterministic tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ListeningStop.cs)).
+A new deliberate **Push to talk** can capture one command after confirmed release and current gates; native **Enable listening** restores readiness separately. Choosing a microphone in Settings alone does neither.
 
 ## Passive document details
 
@@ -541,27 +534,26 @@ screen-reader or OS-session acceptance is claimed by fixture tests.
 
 Select a session or enter its canonical exact ID, then explicitly **Load history**.
 Next continues the bounded original snapshot; later appends require a fresh read.
-Select a receipt and **Open record details** to freshly resolve its exact retained provenance into the passive native viewer ([history workflow](../src/Kora/SessionsViewModel.cs), [details](../src/Kora.Application/Hosting/SessionWorkspaceService.cs)).
+Select a receipt and **Open record details** to freshly resolve its exact retained provenance into the passive native viewer.
 
 **Search history** accepts lexical words and optional receipt kind, task state, decision, question status and answer-channel choices, each with explicit **Any**.
-Predicates AND-compose; editing retires results without reading. Enter searches, Next continues, Cancel suppresses pending results, and Clear/Escape clears query, predicates and results ([search presentation](../src/Kora/SessionsViewModel.Search.cs)).
-Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired. Ordinary receipt states are passive search choices, not current task, answer or approval authority ([validated predicates](../src/Kora.Core/Storage/SessionHistoryMetadataFilter.cs)).
+Predicates AND-compose; editing retires results without reading. Enter searches, Next continues, Cancel suppresses pending results, and Clear/Escape clears query, predicates and results.
+Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired. Ordinary receipt states are passive search choices, not current task, answer or approval authority.
 
-History remains passive: no question answer, approval, replay, task execution, activity renewal or implicit source repair. Unavailable/redacted citations remain explicit; privacy/source/lifetime changes fence late content. Internal exact receipt identity and snapshot validation remains authoritative ([history service](../src/Kora.Application/Hosting/SessionWorkspaceService.Search.cs)).
+History remains passive: no question answer, approval, replay, task execution, activity renewal or implicit source repair. Unavailable/redacted citations remain explicit; privacy/source/lifetime changes fence late content. Internal exact receipt identity and snapshot validation remains authoritative.
 
 Existing queued records remain inspectable and cancellable under their current exact-source policy.
-There is no normal enqueue, dispatch, reorder or expired replacement route; retained deadlines and Unknown quarantine are not rewritten or treated as success ([queue grammar](../src/Kora.Core/Commands/SessionCommand.Queue.cs), [admission boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Commands.cs)).
+There is no normal enqueue, dispatch, reorder or expired replacement route; retained deadlines and Unknown quarantine are not rewritten or treated as success.
 
 ### Logical session disposition
 
 For a conversation with running work, **Review stop and delete** offers **Stop this conversation's running work, then delete this conversation** as one separately confirmed operation. Review itself stops nothing and preserves input.
 Read the conversation name, exact unsent/pending input and retained-data disclosure, then explicitly choose **Confirm stop and delete** or **Cancel deletion**.
-The review is scrollable and keyboard-focusable; neither opening it nor pressing a navigation control confirms deletion ([native controls](../src/Kora/SessionsWindow.axaml), [presentation owner](../src/Kora/SessionsViewModel.StopAndDelete.cs)).
+The review is scrollable and keyboard-focusable; neither opening it nor pressing a navigation control confirms deletion.
 
 After confirmation, Kora waits for the exact owned provider/tool resources, not merely a cancelled token or terminal task label. New work, metadata/generation/source or private-control changes invalidate deletion.
 Cancel deletion while joining prevents delayed deletion but does not abandon an accepted stop's resource ownership. **Work stopped; not deleted** is a partial outcome, not rollback: obtain fresh review before deletion.
-Unconfirmed deletion receipts require inspection, not automatic retry. Only confirmed deletion discards the reviewed conversation's input; other memory buffers, independent audit/diagnostics, Perpetual grants and external copies keep their existing rules
-([coordinator](../src/Kora.Application/Hosting/SessionConversationService.StopAndDelete.cs), [disposition scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.StopAndDelete.cs)).
+Unconfirmed deletion receipts require inspection, not automatic retry. Only confirmed deletion discards the reviewed conversation's input; other memory buffers, independent audit/diagnostics, Perpetual grants and external copies keep their existing rules.
 
 For explicit removal from the live workspace, select the exact existing ID and
 choose **Preview removal**. Review the displayed ID, name (only a
@@ -570,14 +562,14 @@ Nothing changes during preview. **Confirm removal** is a separate
 deliberate action using that single-use host-held preview. There is no
 typed `session delete`, model, name-based or automatic deletion route.
 
-Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
-The equivalent `review session stop-and-delete ...` / `confirm session stop-and-delete ...` pair addresses the already-selected exact running conversation. GUID forms never follow newer observed revisions ([native route](../src/Kora/SessionsViewModel.StopAndDelete.cs)).
+Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview.
+The equivalent `review session stop-and-delete ...` / `confirm session stop-and-delete ...` pair addresses the already-selected exact running conversation. GUID forms never follow newer observed revisions.
 
-For either pair, replace the three identity/revision arguments with `selected` to use the conversation currently selected in Sessions. Voice reads its name before acting; confirmation still requires the exact same ID, generation and metadata revision as the open review. No selection, a selection change, window close or model replacement refuses the captured target; names are never matched ([selected target](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedTarget.cs), [routing](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
+For either pair, replace the three identity/revision arguments with `selected` to use the conversation currently selected in Sessions. Voice reads its name before acting; confirmation still requires the exact same ID, generation and metadata revision as the open review. No selection, a selection change, window close or model replacement refuses the captured target; names are never matched.
 
-Voice confirmation reads the conversation name, every inventory count and logical scope/exclusions through the existing speech/privacy policy; stop-and-delete also reads the exact unsent input and stop/join effect. If readback is forbidden or incomplete, nothing is confirmed by voice. Protected calls refuse; private/native owner, source, selection, consent and name are revalidated before mutation. The actual original voice channel is retained in typed audit without session content; native controls remain available and unchanged ([command contract](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs), [native presenter](../src/Kora/SessionsWindowController.cs)).
+Voice confirmation reads the conversation name, every inventory count and logical scope/exclusions through the existing speech/privacy policy; stop-and-delete also reads the exact unsent input and stop/join effect. If readback is forbidden or incomplete, nothing is confirmed by voice. Protected calls refuse; private/native owner, source, selection, consent and name are revalidated before mutation. The actual original voice channel is retained in typed audit without session content; native controls remain available and unchanged.
 
-Both launch paths show questions, scoped grants, observations, waits, durable attachments, provider overrides, submitted conversation messages and legacy saved conversation drafts, plus retained-data/exclusion disclosure. Opening the review preserves unsent input without a Save decision; only confirmed disposition retires affected memory ([presentation](../src/Kora/SessionsViewModel.cs), [scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs)).
+Both launch paths show questions, scoped grants, observations, waits, durable attachments, provider overrides, submitted conversation messages and legacy saved conversation drafts, plus retained-data/exclusion disclosure. Opening the review preserves unsent input without a Save decision; only confirmed disposition retires affected memory.
 
 Confirmation removes only this session's live name/metadata, questions
 (including drafts/answers), host observations, admitted wait bindings and
@@ -595,7 +587,7 @@ preview after resolving the blocker.
 authority audit provenance, independent diagnostics, Perpetual provenance,
 inert legacy migration storage, SQLite journals/free pages and copied databases
 remain outside the specifically inventoried owned SQLite cells and committed journal scope. Submitted conversation bodies, saved drafts and session provider overrides are inventoried; general managed session artifacts, source
-snapshots/indexes/caches and managed-backup deletion are not delivered ([authoritative scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs)). Local
+snapshots/indexes/caches and managed-backup deletion are not delivered. Local
 disposition cannot erase user exports or provider copies. No inactivity timer,
 automatic purge or session retention setting is added.
 
@@ -614,31 +606,31 @@ and require explicit generation/metadata revisions for mutations. Structured
 results are observations rather than runtime progress or conversation history.
 Protected-call voice mutations remain unavailable; session questions and exact
 approvals retain their original decision targets. Legacy fallback questions and
-named model-action approvals are retired ([host routing](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+named model-action approvals are retired.
 
 ### Use clipboard as an ordinary clarification answer
 
-For an ordinary free-text conversation clarification, deliberately choose **Use clipboard as my answer** in that exact question window. Allow or deny the existing clipboard-read permission review; opening a question or choosing the shortcut does not grant permission ([question controls](../src/Kora/QuestionWindow.axaml)).
+For an ordinary free-text conversation clarification, deliberately choose **Use clipboard as my answer** in that exact question window. Allow or deny the existing clipboard-read permission review; opening a question or choosing the shortcut does not grant permission.
 
 In that read-permission question, **Why is this allowed / why does it need approval?** shows only the pending policy snapshot.
 Choose **Back to approval** before the separate exact-record review and approval. Neither policy control reads the clipboard, accepts an answer draft or submits the original clarification.
 
 Review the **complete captured text** and its snapshot provenance. Choose **Accept reviewed text as draft**, then separately **Submit answer**. If a manual draft already exists, first acknowledge replacing that displayed draft.
-Accepting never submits, approves an action or sends anything to a model; normal task and transmission reviews remain independent ([workflow](../src/Kora/QuestionClipboardAnswer.cs)).
+Accepting never submits, approves an action or sends anything to a model; normal task and transmission reviews remain independent.
 
-The source must wholly fit the displayed question bound (currently 500 characters for conversation clarification) and normal Unicode/credential rules. Invalid or overlong text is rejected, not shortened. Changing the system clipboard after capture cannot replace the reviewed text or trigger a reread ([regressions](../tests/Kora.Windows.IntegrationTests/QuestionClipboardAnswerTests.cs)).
+The source must wholly fit the displayed question bound (currently 500 characters for conversation clarification) and normal Unicode/credential rules. Invalid or overlong text is rejected, not shortened. Changing the system clipboard after capture cannot replace the reviewed text or trigger a reread.
 
 **Cancel clipboard answer** preserves the prior manual draft and leaves the question unanswered. Manual typing retires the capture without overwriting the new typing.
 You can select and replace text in the answer field before or after accepting the snapshot. The exact edit, caret and normal Undo/Redo remain intact; the clipboard review clears, leaving an ordinary unsubmitted manual answer. Over-limit edits remain fully visible with an **Invalid answer** warning and disabled Save/Submit controls. Separately choose **Submit answer** to record a valid edited answer.
 If a new edit arrives while clipboard acceptance or cancellation is updating the window, its own validation status remains visible; an older clipboard status cannot replace its **Invalid answer** warning.
-Permission loss, expiry, stale/replaced question or unavailable private presentation refuses the candidate; start a fresh deliberate review. Clipboard drafts cannot use **Save draft** before submission ([native answer state](../src/Kora/NativeQuestionViewModel.cs)).
+Permission loss, expiry, stale/replaced question or unavailable private presentation refuses the candidate; start a fresh deliberate review. Clipboard drafts cannot use **Save draft** before submission.
 
-This shortcut is unavailable for choices, approvals, authentication, permission, consent and security questions. It is not clipboard explanation, source grounding, polling, automatic paste/answer or a new clipboard archive. Existing manual OS paste and source-copy restrictions are unchanged ([scope](../Design/Interaction_Fallback.md#delivered-ordinary-clarification-clipboard-answer)).
+This shortcut is unavailable for choices, approvals, authentication, permission, consent and security questions. It is not clipboard explanation, source grounding, polling, automatic paste/answer or a new clipboard archive. Existing manual OS paste and source-copy restrictions are unchanged.
 
 ### Local clipboard preview
 
-The exact snapshot is shown in a supporting tab of the Workbench. Its source, Find, wrapping, local explanation and same-snapshot question controls share that owner; displaying the tab does not grant use permission ([clipboard view](../src/Kora/ClipboardPreviewView.cs)).
-Leaving, hiding or minimizing retires the volatile snapshot and its review; returning does not recapture or replay clipboard text. Exact clipboard permission questions remain inline under the real owner ([hosted regression](../tests/Kora.Windows.IntegrationTests/ClipboardLiteralFindWindowTests.cs)).
+The exact snapshot is shown in a supporting tab of the Workbench. Its source, Find, wrapping, local explanation and same-snapshot question controls share that owner; displaying the tab does not grant use permission.
+Leaving, hiding or minimizing retires the volatile snapshot and its review; returning does not recapture or replay clipboard text. Exact clipboard permission questions remain inline under the real owner.
 
 The separate [clipboard preview](commands-records-and-devices.md#explicit-local-clipboard-preview)
 uses inert native plain text, not Markdown/HTML parsing or the document viewer's
@@ -675,15 +667,12 @@ open preview to fill the same full native review. The question and source are
 not spoken or logged. **Kora, clipboard question review** reads only the exact
 capture identity, LocalOnly destination and one-use/privacy scope; inspect the
 full native text, then separately say **Kora, clipboard question confirm**.
-**Kora, clipboard question cancel** retires the question and joins owned work
-([voice route](../src/Kora.Application/ViewModels/MainViewModel.Clipboard.cs),
-[shared native controls](../src/Kora/ClipboardPreviewView.Question.cs)).
+**Kora, clipboard question cancel** retires the question and joins owned work.
 
 Forbidden or unavailable speech refuses the spoken confirmation route. Source,
 question, ownership, privacy and protected-call checks remain current through
 confirmation; the separate clipboard tool permission and original expiry still
-apply. No hosted send, automatic recapture or spoken answer is introduced
-([clipboard workflow](../src/Kora.Application/Context/ClipboardExplanationWorkflow.cs)).
+apply. No hosted send, automatic recapture or spoken answer is introduced.
 
 **Wrap snapshot text** soft-wraps only the original source body to the available
 width. It starts unchecked (the existing unwrapped view); uncheck it to scroll
@@ -694,13 +683,12 @@ revocation, privacy/ownership/call loss, close and disposal clear it. It never
 rereads or writes the clipboard, inserts newlines, parses text, grants model use,
 renews snapshot lifetime or saves a preference.
 
-Enter an unchanged one-line query and choose **Find first** (or Enter in the query). **Find next** (F3) starts at the selected span's exclusive end; **Find previous** (Shift+F3) returns to the preceding span in that same forward nonoverlapping sequence ([clipboard Find policy](../src/Kora.Core/Context/ClipboardLiteralFind.cs)).
+Enter an unchanged one-line query and choose **Find first** (or Enter in the query). **Find next** (F3) starts at the selected span's exclusive end; **Find previous** (Shift+F3) returns to the preceding span in that same forward nonoverlapping sequence.
 Ctrl+F focuses the query without retargeting questions or voice. Case/spaces/punctuation remain exact; limits are 256 UTF-16 characters / 512 strict UTF-8 bytes, with visible rejection rather than truncation.
-Explicit Find reports the complete `n matches; match k/n` count for this snapshot, with one inert exact span and original end-exclusive UTF-16 offsets. There is no wrap: a boundary hides the span but retains the ordinal for reversal. Zero matches clears selection; rejected queries are not zero ([Find implementation](../src/Kora/ClipboardPreviewView.Find.cs)).
-Editing immediately clears count, ordinal and match without I/O. **Clear Find** also releases the query/cursor, not the snapshot or Windows clipboard. Count grants no source, disclosure or model permission ([clipboard boundary](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07)).
-Reader text scaling applies to the snapshot body and exact span without changing query text, offsets or focus; query/status controls remain unscaled ([headless scaling contract](../tests/Kora.Windows.IntegrationTests/NativeReaderTextScaleTests.cs)).
+Explicit Find reports the complete `n matches; match k/n` count for this snapshot, with one inert exact span and original end-exclusive UTF-16 offsets. There is no wrap: a boundary hides the span but retains the ordinal for reversal. Zero matches clears selection; rejected queries are not zero.
+Editing immediately clears count, ordinal and match without I/O. **Clear Find** also releases the query/cursor, not the snapshot or Windows clipboard. Count grants no source, disclosure or model permission.
+Reader text scaling applies to the snapshot body and exact span without changing query text, offsets or focus; query/status controls remain unscaled.
 Cut/copy/paste/context routes are blocked, including query shortcuts. Private/owner/call loss, replacement, revoke, close and disposal clear volatile state and fence callbacks. Find never rereads the clipboard or invokes reuse/revoke, inference, persistence, history, activity renewal or a new timer.
-See the [canonical contract and automated evidence](../Design/Security_Data_Flows.md#delivered-r07-local-clipboard-preview---2026-10-07); installed-native accessibility/privacy qualification remains separate.
 
 ### Return to an open question window
 
@@ -734,10 +722,10 @@ history/sync. No page can initiate copy, fetch images, follow external links,
 approve an operation or capture model context.
 
 With one Details surface focused, say the configured assistant name followed by **copy details all**, **copy details source**, or **copy details selection**. Selection copy requires a nonempty selection in Continuous text or Exact source.
-Kora reviews the representation, character count, whether sanitized formatting is included, and that other applications can read the clipboard; it never speaks the copied content ([copy grammar](../src/Kora.Core/Context/DetailCopyVoiceCommand.cs)).
+Kora reviews the representation, character count, whether sanitized formatting is included, and that other applications can read the clipboard; it never speaks the copied content.
 
-After that readback, separately say **confirm details copy** or **cancel details copy** within 60 seconds. Generic **yes** is not confirmation. The existing one-reply microphone preference applies. Changed focus, selection, view, privacy, ownership or call policy retires the review ([voice review](../src/Kora.Application/ViewModels/MainViewModel.DetailCopyVoice.cs)).
-Protected calls require spoken approvals and permitted speech. Current-response and passive retained-conversation Details still grant no clipboard authority ([native copy boundary](../src/Kora/DetailWindowController.cs)).
+After that readback, separately say **confirm details copy** or **cancel details copy** within 60 seconds. Generic **yes** is not confirmation. The existing one-reply microphone preference applies. Changed focus, selection, view, privacy, ownership or call policy retires the review.
+Protected calls require spoken approvals and permitted speech. Current-response and passive retained-conversation Details still grant no clipboard authority.
 
 When the separately qualified pipe-table profile is available, Details exposes
 bounded read-only native tables to accessibility as tables. Use arrow keys for
@@ -749,8 +737,7 @@ The subset permits one header row, at most 32 total rows and 8 columns per table
 128 cells across the document and 2,048 UTF-8 bytes per semantic cell, without
 merged/spanning cells. Unsupported/oversize tables retain labelled complete-source fallback. The profile
 remains unavailable by default; automated tests do not qualify installed
-screen readers, DPI or high contrast
-([supported subset and evidence](../Design/Information_Display.md#document-local-heading-and-final-table-interaction)).
+screen readers, DPI or high contrast.
 
 The native-text-v1 source limit is **256 KiB UTF-8**, with **512 blocks**,
 **4,096 nodes**, **32 nesting levels**, and **8 open viewers**. Unsupported

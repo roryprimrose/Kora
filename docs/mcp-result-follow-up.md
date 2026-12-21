@@ -1,11 +1,11 @@
-# Ask about one MCP observation
+# Ask about an MCP tool result
 
 An **observation** is the result of a read-only external tool call. This review
 lets you ask about that result without calling the tool again.
 **Answering is unavailable in this build**: MCP account access, the separate
 source-use check and an approved local model are not available.
 
-This old-observation workflow is separate from [MCP through ordinary Submit](mcp-transport.md#mcp-through-ordinary-submit), which obtains a fresh independently governed result for the original Settings-selected turn. That route does not promote or reuse this retained LocalOnly observation ([fresh owner](../src/Kora.Application/Mcp/ConversationMcpTool.cs)).
+This old-observation workflow is separate from [MCP through ordinary Submit](mcp-transport.md#mcp-through-ordinary-submit), which obtains a fresh independently governed result for the original Settings-selected turn. That route does not promote or reuse this retained LocalOnly observation.
 
 After a successful reviewed, host-mapped read-only MCP operation, expand
 **Ask a new question about this exact MCP observation** immediately below its

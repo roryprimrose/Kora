@@ -1082,6 +1082,18 @@ Semantic expansion is UTF-8-budgeted while building, including repeated
 reference-link destinations, before any control or joined projection is
 published.
 
+### Embedded Help navigation
+
+Only the [Help reader](../src/Kora/DocumentationView.axaml.cs) turns parsed
+[guide links](../CONTRIBUTING.md#guide-links) into inline navigation. Targets are
+exact embedded pages, their GitHub-style heading IDs or individual current
+Settings rows. The user must activate a link in the visible guide. Settings
+navigation checks the host's current row index and uses the existing local
+Settings review and privacy checks. It changes only the filter, not preferences
+or permissions. No file, process or external URL opens. The original semantic
+projection, source fallback, Details, grant reviews and chat do not inherit
+Help actions.
+
 ### Document-local heading and final-table interaction
 
 Scoped Markdown **Details** preserves the same complete source and semantic

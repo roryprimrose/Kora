@@ -1,4 +1,4 @@
-# Passive Markdown strikethrough
+# Crossed-out text
 
 Strikethrough is display-only wording, for example wording an answer describes as
 removed or superseded. It is not a diff, completed task, approval, permission,

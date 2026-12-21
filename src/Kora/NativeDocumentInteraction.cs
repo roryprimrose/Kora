@@ -151,7 +151,7 @@ internal sealed class NativeDocumentInteraction(Func<bool> canRead, Action<strin
             : "Document heading focus unavailable; focus was not moved.");
     }
 
-    private static string? DecodeFragment(string destination)
+    internal static string? DecodeFragment(string destination)
     {
         if (destination.Length < 2 || destination[0] != '#') { return null; }
         var decoded = new StringBuilder();

@@ -1,4 +1,4 @@
-# Ask about one diagnostic page
+# Ask about a diagnostic page
 
 AI analysis requires both source-use policy admission and a qualified local
 model. If either is unavailable or refuses the request, no answer is claimed.
@@ -67,8 +67,7 @@ diagnostic and audit retention remain independent.
 
 If cancellation reports a notification failure, the review and displayed citations
 are still cleared. The original request remains owned until its work has actually
-joined; do not retry it while cancellation is pending
-([retirement behavior](../src/Kora/EvidenceViewModel.EvidenceAnswers.cs)).
+joined; do not retry it while cancellation is pending.
 
 Only complete, unexpired ordinary SQLite Log pages qualify. Empty pages report
 NoEvidence. Partial, omitted, expired, file, audit and mixed-source pages are

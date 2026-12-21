@@ -1,4 +1,4 @@
-# Apply an instruction to this Active session
+# Use an instruction in a session
 
 Use this when you want the same reviewed guidance on later ordinary local
 requests in one conversation. For just one request, use
@@ -9,7 +9,7 @@ In **Sessions**, select the exact **Active** session by its readable name.
 Choose **Apply or stop an instruction for this Active session**, refresh enabled
 owned instructions and select one. Selection does not read, enable or apply it.
 
-The controls open in a supporting tab of the same Workbench, not another window ([scope view](../src/Kora/SessionInstructionScopeView.cs)).
+The controls open in a supporting tab of the same Workbench, not another window.
 
 Choose **Review complete source**. Inspect the complete pinned source, target
 session, ordinary local scope and lifetime. Instruction text is lower-trust
@@ -42,10 +42,10 @@ controls. Review, confirmation, Stop and refresh cannot silently target the new
 selection. Hide the scope tab, select the intended Active conversation and
 reopen its instruction controls. Rejected controls do not read a source, apply
 guidance or stop either conversation's existing scope. Confirmed applicability
-stays with its original conversation until separately stopped or revoked ([session isolation](../src/Kora/SessionInstructionScopeController.cs)).
+stays with its original conversation until separately stopped or revoked.
 
 Hiding/minimizing the workbench, hiding the scope tab or switching to another supporting review discards pending source review and confirmation.
-A cancellation-ignoring source read remains owned until it finishes and cannot publish late source or apply guidance. Reopening creates fresh controls, without reading or applying the source ([hosted regressions](../tests/Kora.Windows.IntegrationTests/SessionInstructionScopeWorkbenchTests.cs)).
+A cancellation-ignoring source read remains owned until it finishes and cannot publish late source or apply guidance. Reopening creates fresh controls, without reading or applying the source.
 
 ## Typed and activated voice commands
 
@@ -64,7 +64,7 @@ are rejected, not substituted. For voice, prefix each command with your current
 assistant name, for example `Kora, session instruction apply "example"`.
 Stale queued voice, changed targets and expired reviews require a fresh review.
 No spoken GUID, revision or digest is required. Review content stays in the
-private scope tab for inspection; it does not grant model authority ([shared command owner](../src/Kora.Application/Hosting/SessionInstructionScopeCommandService.cs)).
+private scope tab for inspection; it does not grant model authority.
 
 ## Boundaries and recovery
 

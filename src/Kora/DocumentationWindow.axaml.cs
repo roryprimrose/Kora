@@ -17,11 +17,11 @@ public sealed partial class DocumentationWindow : Window
         App.Services.GetRequiredService<MainViewModel>()) { }
 
     public DocumentationWindow(IUserDocumentationProvider documentation, MainViewModel viewModel,
-        DetailWindowController? details = null)
+        DetailWindowController? details = null, SettingsWindowController? settings = null)
     {
         AvaloniaXamlLoader.Load(this);
         DataContext = viewModel;
-        View = new(documentation, viewModel, this, details);
+        View = new(documentation, viewModel, this, details, settings);
         Content = View;
         View.TitleChanged += OnTitleChanged;
         Closed += (_, _) =>

@@ -407,29 +407,37 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "privacy-safety-and-logs",
             "skill-and-task-execution-design",
             "troubleshooting",
-            "session-instructions",
             "evidence-answers",
-            "agent-profile-authoring",
-            "claude-requests",
-            "conversation-notices",
-            "owned-skill-authoring",
-            "profile-memory",
-            "session-dictation",
-            "hosted-requests",
             "folder-answers",
+            "mcp-result-follow-up",
+            "agent-results",
+            "reviewed-context",
+            "session-routing",
+            "claude-requests",
+            "code-highlighting",
             "mcp-transport",
+            "conversation-notices",
+            "agent-profile-authoring",
+            "owned-skill-authoring",
+            "markdown-strikethrough",
+            "session-dictation",
+            "copilot-requests",
+            "agent-shared-skill-guidance",
             "independent-agent-runs",
             "knowledge-sources",
-            "code-highlighting",
+            "profile-memory",
             "external-browser",
-            "markdown-strikethrough",
+            "presence-accessibility",
+            "presence-states",
             "diagrams",
-            "setting-proposals",
-            "session-routing",
-            "reviewed-context",
-            "model-session-discovery",
+            "problem-reports",
             "model-memory-proposals",
-            "agent-shared-skill-guidance");
+            "setting-proposals",
+            "screen-capture",
+            "waiting-questions",
+            "model-session-discovery",
+            "session-instructions",
+            "hosted-requests");
         AssertInventoryMatchesManifest(first, ReadRawGuideManifest());
         first.Should().OnlyContain(page =>
             !string.IsNullOrWhiteSpace(page.Title)
@@ -461,7 +469,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var page = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "tools-and-built-in-skills", StringComparison.Ordinal));
 
-        page.Title.Should().Be("Tools and built-in skills: current and planned");
+        page.Title.Should().Be("Tools and built-in skills");
         page.Markdown.Should().Contain("**In ordinary builds, the fixed bundled script executor can run")
             .And.Contain("exact installed protected runtime is Prepared through Runtime setup")
             .And.Contain("direct and model-proposed Lock share exact package review and grants")

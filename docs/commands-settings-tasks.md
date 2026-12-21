@@ -1,4 +1,4 @@
-# Settings and guidance task commands
+# Commands for settings and guidance
 
 These commands follow the rules in [Voice and typed commands](commands.md): type them without the assistant name, or hold **Push to talk** and say them after your configured name. Phrases are exact; a similar sentence may not match.
 
@@ -29,7 +29,7 @@ exposure, arbitrary JSON patch or configuration-file editing authority.
 
 ### Natural exact app theme and native reader text scale
 
-Original typed input also accepts these whole-utterance commands; voice requires the **current configured assistant-name prefix**, for example **"Kora, use dark mode"** ([parser](../src/Kora.Application/Configuration/NaturalAppearanceCommand.cs)):
+Original typed input also accepts these whole-utterance commands; voice requires the **current configured assistant-name prefix**, for example **"Kora, use dark mode"**:
 
 - **use dark mode**
 - **use light mode**
@@ -45,17 +45,15 @@ Original typed input also accepts these whole-utterance commands; voice requires
 
 Reader scale is inclusive 75–200 percent; reset restores 100. An increase from 150 by 25 percentage points requests 175, not 187.5.
 Relative resolution reads fresh confirmed state at execution, uses checked arithmetic and the registry's validation, then submits the existing revision-bound proposal.
-A concurrent revision refuses instead of overwriting or recalculating ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [proposal](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs)).
+A concurrent revision refuses instead of overwriting or recalculating.
 
 Capitalization and outer whitespace are ignored. Number words, signs, decimals, vague pronouns, selected-window inference, extra clauses and substring commands are not accepted as changes.
-Invalid results clarify without clamping. Missing/corrupt/unconfirmed evidence is never guessed; an absent preference uses only the service-confirmed declared default
-([parser](../src/Kora.Application/Configuration/NaturalAppearanceCommand.cs), [confirmed state](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs)).
+Invalid results clarify without clamping. Missing/corrupt/unconfirmed evidence is never guessed; an absent preference uses only the service-confirmed declared default.
 
 These aliases use the same admitted service, atomic preference/audit path and live notifications as exact IDs and native controls.
-They change only Kora's app theme, bounded native reader content typography or presence particle-motion preference: no OS/global UI scale, new content access, permission, speech/caption enablement or model-derived authority
-([executor](../src/Kora.Application/ViewModels/MainViewModel.Appearance.cs), [reader scope](../Design/Information_Display.md#bounded-native-reader-text-scale)).
+They change only Kora's app theme, bounded native reader content typography or presence particle-motion preference: no OS/global UI scale, new content access, permission, speech/caption enablement or model-derived authority.
 
-**Use reduced motion** sets `settings.appearance.theme-and-reading.reduced-motion` to true; **follow system motion** sets it to false. False/reset follows Windows and cannot enable motion against a Windows reduced-motion request. Both use the same validated, audited preference as the native checkbox. Exact **get/status/set/reset settings.appearance.theme-and-reading.reduced-motion** and its spoken target **appearance reduced motion** also work ([registry](../src/Kora.Core/Configuration/AppearanceOptionRegistry.cs), [precedence](../src/Kora.Core/Configuration/ReducedMotionSettings.cs)).
+**Use reduced motion** sets `settings.appearance.theme-and-reading.reduced-motion` to true; **follow system motion** sets it to false. False/reset follows Windows and cannot enable motion against a Windows reduced-motion request. Both use the same validated, audited preference as the native checkbox. Exact **get/status/set/reset settings.appearance.theme-and-reading.reduced-motion** and its spoken target **appearance reduced motion** also work.
 
 ### Inspect or change an exact output choice
 
@@ -85,9 +83,9 @@ ownership/privacy changes and failed evidence require explicit refresh/recovery.
 - **speak quieter**
 
 Canonical integer 0-100 (no signs, padding, fractions, percent suffix or leading zeros); default/reset 100. Zero prevents synthesis and retains full visual output. Changes never alter global/call volume, test audio, reopen capture or replay output.
-The exact aliases move the freshly admitted desired volume by **up to 10 percentage points** ([domain step](../src/Kora.Core/Configuration/PlaybackVolume.cs#L21)).
-A final shorter step explicitly reports `saved-upper-boundary` (100) or `saved-lower-boundary` (0); already at that bound reports `unchanged-upper-boundary` or `unchanged-lower-boundary` without writing or auditing a successful change ([shared action](../src/Kora.Application/Configuration/PlaybackVolumeConfigurationService.cs#L86)).
-The complete result includes `adjustment.previousPercent` and `adjustment.currentPercent` alongside exact desired/effective percent and saved source: for example, 95 becomes 100, not 105; 5 becomes 0, not -5. [Boundary-result tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.RelativeAudio.cs) check both old/new values and the unchanged follow-up.
+The exact aliases move the freshly admitted desired volume by **up to 10 percentage points**.
+A final shorter step explicitly reports `saved-upper-boundary` (100) or `saved-lower-boundary` (0); already at that bound reports `unchanged-upper-boundary` or `unchanged-lower-boundary` without writing or auditing a successful change.
+The result shows the previous and current percentages (`adjustment.previousPercent` and `adjustment.currentPercent`). Volume stops at 100 and 0: for example, 95 becomes 100, not 105; 5 becomes 0, not -5.
 Current-name activated input is supported; protected/Unknown original-voice
 writes refuse. Input is at most 1,024 UTF-8 bytes including the prefix and
 rejects controls; complete result at most 64 KiB.
@@ -126,9 +124,9 @@ Canonical integer **-10..10**, normal/default/reset **0**. Negative nonzero
 signs only; no plus, negative zero, padding, fractions or suffix. Windows
 provider-native rate, not percentage or words/minute.
 **Kokoro is unsupported and unchanged**; no provider switch, trial or replay.
-The exact aliases move the freshly admitted desired Windows rate by **1 native unit** ([domain step](../src/Kora.Core/Configuration/WindowsSpeechRate.cs#L21)).
-The complete relative result includes `adjustment.previousNativeRate` and `adjustment.currentNativeRate`; no-op and denied results disclose the actual unchanged value, not an uncommitted target ([result](../src/Kora.Application/Configuration/WindowsSpeechRateState.cs)).
-Reaching -10/10 explicitly reports `saved-lower-boundary`/`saved-upper-boundary`; already at that bound reports `unchanged-lower-boundary`/`unchanged-upper-boundary`, with no write or successful-change audit ([shared action](../src/Kora.Application/Configuration/WindowsSpeechRateConfigurationService.cs#L118)).
+The exact aliases move the freshly admitted desired Windows rate by **1 native unit**.
+The complete relative result includes `adjustment.previousNativeRate` and `adjustment.currentNativeRate`; no-op and denied results disclose the actual unchanged value, not an uncommitted target.
+Reaching -10/10 explicitly reports `saved-lower-boundary`/`saved-upper-boundary`; already at that bound reports `unchanged-lower-boundary`/`unchanged-upper-boundary`, with no write or successful-change audit.
 Current-name activated input is supported; protected/Unknown original-voice
 writes refuse. Input is at most 1,024 UTF-8 bytes including the prefix and
 rejects controls; complete result at most 64 KiB.
@@ -153,20 +151,20 @@ See [controls and option-specific recovery](settings-appearance-and-voice.md#win
 - **keep response window on top** / **stop keeping response window on top**
 
 These are complete exact utterances, optionally prefixed with the current assistant name: **"Kora, keep responses visible"**. Canonical targets also accept the exact spoken names **response window always show** and **response window topmost**.
-Visibility accepts **true** or **false**. Topmost accepts **never**, **compact**, **expanded** or **always**, with **true**/**false** retained as **always**/**never** aliases. Escape hiding accepts **never** (default), **chat-window**, **workbench**, or **both**, with the spoken target **escape hides kora**. It only controls otherwise unhandled Escape; a dropdown's local Escape still closes only the dropdown. Relative/fuzzy targets, implicit selected windows and compound instructions are rejected ([grammar](../src/Kora.Application/Configuration/ResponseWindowCommand.cs)).
+Visibility accepts **true** or **false**. Topmost accepts **never**, **compact**, **expanded** or **always**, with **true**/**false** retained as **always**/**never** aliases. Escape hiding accepts **never** (default), **chat-window**, **workbench**, or **both**, with the spoken target **escape hides kora**. It only controls otherwise unhandled Escape; a dropdown's local Escape still closes only the dropdown. Relative/fuzzy targets, implicit selected windows and compound instructions are rejected.
 
 Results appear in the transcript without speech, reopening a response, replacing a pending question/approval or sending text to a model. Malformed reserved commands clarify before question/approval/model routing.
-Changes require the owning unlocked host and no pending question/approval or competing preference write ([dispatcher](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
+Changes require the owning unlocked host and no pending question/approval or competing preference write.
 
-Only Kora's addressed device-local preference changes. Reset restores **AlwaysShow=false** or **Topmost=CompactOnly**, preserving the companion, saved position and response timeout. AlwaysShow prevents inactivity hiding of an already admitted response; it cannot reveal dismissed, private, revoked or retired content ([workflow](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs)).
-Topmost is not a Windows-wide setting or foreground/activation authority ([native window](../src/Kora/ResponseWindow.axaml.cs), [defaults](../src/Kora.Core/Configuration/ResponseWindowSettings.cs)).
+Only Kora's addressed device-local preference changes. Reset restores **AlwaysShow=false** or **Topmost=CompactOnly**, preserving the companion, saved position and response timeout. AlwaysShow prevents inactivity hiding of an already admitted response; it cannot reveal dismissed, private, revoked or retired content.
+Topmost is not a Windows-wide setting or foreground/activation authority.
 
 Missing preference files use declared defaults without claiming a save. Malformed, externally changed or uncertain saved evidence is explicitly unavailable: inspect the saved state and audit receipts before repair/restart and initiate a fresh request.
-No automatic rewrite, default-save, rollback or retry is claimed ([confirmation and commands](../src/Kora.Application/ViewModels/MainViewModel.ResponseWindowCommands.cs), [audited writer](../src/Kora.Application/ViewModels/MainViewModel.Preferences.cs)).
+No automatic rewrite, default-save, rollback or retry is claimed.
 
 ### Review one retained response-timeout suggestion
 
-Use `review response timeout suggestion` to review the exact host-pinned successful answer, then separately `confirm response timeout change` or `cancel response timeout review`. Activated voice requires the current assistant-name prefix. Both conversation windows also offer **Review setting suggestion...** on the exact retained answer ([shared route](../src/Kora.Application/ViewModels/MainViewModel.ResponseTimeoutSuggestions.cs)).
+Use `review response timeout suggestion` to review the exact host-pinned successful answer, then separately `confirm response timeout change` or `cancel response timeout review`. Activated voice requires the current assistant-name prefix. Both conversation windows also offer **Review setting suggestion...** on the exact retained answer.
 
 The answer must be one exact `set settings.appearance.response-window.response-timeout to <integer>` using canonical digits, 1-60 seconds. It changes only the existing response-window inactivity hide delay, not provider deadlines or Always show. Review saves nothing; original-channel call policy, source, preference, privacy and host checks remain required through commit ([review and recovery](settings.md#review-a-response-timeout-suggestion)).
 
@@ -191,7 +189,7 @@ The exact per-setting route above also provides typed/voice review and separate 
 
 ### Detail presentation preference
 
-These exact commands share the native reviewed preference workflow. Prefix activated voice with the current assistant name. Set/reset stage a review only; confirmation is separate ([parser](../src/Kora.Application/Configuration/DetailPresentationCommand.cs), [interaction](../src/Kora.Application/ViewModels/MainViewModel.DetailPresentation.cs)).
+These exact commands share the native reviewed preference workflow. Prefix activated voice with the current assistant name. Set/reset stage a review only; confirmation is separate.
 
 ```text
 get settings.responses.presentation.detail-presentation
@@ -207,13 +205,13 @@ confirm detail presentation change
 cancel detail presentation change
 ```
 
-Offer remains the default; reset saves Offer. LinkOnly suppresses cues on future publications. OpenAutomatically opts into nonactivating foreground automatic opening, with no new question or background/history replay ([shared policy](../src/Kora.Application/Configuration/DetailPresentationConfigurationService.cs), [bounded native admission](../src/Kora/ResponseWindowController.AutomaticDetails.cs)).
+Offer remains the default; reset saves Offer. LinkOnly suppresses cues on future publications. OpenAutomatically opts into nonactivating foreground automatic opening, with no new question or background/history replay.
 
-**Open details**, `open current response details` and selected-session detail commands retain their existing source/privacy admission. One-off acceptance or decline never saves a preference; protected-call voice writes remain denied ([manual route](../src/Kora.Application/ViewModels/MainViewModel.CurrentResponse.cs), [detailed boundaries](settings-appearance-and-voice.md#detailed-result-offers)).
+**Open details**, `open current response details` and selected-session detail commands retain their existing source/privacy admission. One-off acceptance or decline never saves a preference; protected-call voice writes remain denied ([detailed boundaries](settings-appearance-and-voice.md#detailed-result-offers)).
 
 #### Future final-answer Markdown display default
 
-These exact original typed commands share **Settings > Responses > Future final-answer Markdown Details**. Activated voice requires the current assistant-name prefix. Set and reset prepare an exact review; Save is separate ([parser](../src/Kora.Application/Configuration/MarkdownDisplayCommand.cs), [reviewed writer](../src/Kora.Application/Configuration/MarkdownDisplayConfigurationService.cs)).
+These exact original typed commands share **Settings > Responses > Future final-answer Markdown Details**. Activated voice requires the current assistant-name prefix. Set and reset prepare an exact review; Save is separate.
 
 ```text
 get settings.responses.presentation.markdown-display
@@ -249,11 +247,10 @@ Natural exact aliases use the same SET operation, not a toggle or playback comma
 
 Aliases are case-insensitive with an optional current assistant-name prefix, but no extra words, punctuation or internal whitespace repair. Reserved malformed variants clarify locally; they never answer a pending decision or reach the model. **be quiet** and **stop speaking** remain stop-playback commands; **mute** is not a response-mode alias.
 These aliases do not claim the separate `speak louder`, `speak quieter`, `speak faster` or `speak slower` controls.
-See the [exact parser and conflict tests](../tests/Kora.Application.UnitTests/Configuration/ResponseModeCommandTests.cs).
 
 Exact case-insensitive Hybrid / VoiceOnly / VisualOnly; default/reset Hybrid. Save changes only the device default, not queue/task overrides or mandatory call/privacy/full-visual recovery. No autoplay, replay or capture.
 Mode changes affect future eligible responses only: no sample speech, provider/output-device change or global/call volume change. VoiceOnly never overrides call/privacy suppression, speech caps or required visual recovery, and does not establish speaker identity.
-Native selection, enum syntax and aliases retain the same fresh choice/revision, original-origin admission, audit and atomic save/readback. Results disclose desired/effective/outcome; stale or unconfirmed state refuses rather than reporting success ([route and refusal tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.NaturalResponseMode.cs)).
+Native selection, enum syntax and aliases retain the same fresh choice/revision, original-origin admission, audit and atomic save/readback. Results disclose desired/effective/outcome; stale or unconfirmed state refuses rather than reporting success.
 Current-name activated input is supported; protected/Unknown original-voice
 writes refuse. Input is at most 1,024 UTF-8 bytes including the prefix and
 rejects controls; complete result at most 64 KiB.
@@ -303,11 +300,11 @@ See [the shared native controls](settings-appearance-and-voice.md#speech-provide
 - **reset settings.speech-audio.output.summary-sentences**
 - **reset settings.speech-audio.output.summary-words**
 
-Natural aliases are exact whole utterances. Typed input accepts an optional current-name prefix; activated voice requires it ([dispatch](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+Natural aliases are exact whole utterances. Typed input accepts an optional current-name prefix; activated voice requires it.
 
-Use canonical decimal integers, without signs, leading zeroes, fractions or word numerals; no relative "be brief" interpretation is added. Malformed reserved aliases clarify locally ([parser](../src/Kora.Application/Configuration/SpeechCommand.cs)).
+Use canonical decimal integers, without signs, leading zeroes, fractions or word numerals; no relative "be brief" interpretation is added. Malformed reserved aliases clarify locally.
 
-These commands change future ordinary-speech admission budgets, not the current answer or an instruction to speak now. Pending questions/approvals remain untouched; finish or cancel them first. Discovery and acknowledgements remain visual, with no new speech, regeneration or replay ([shared dispatch](../src/Kora.Application/ViewModels/MainViewModel.SpeechConfiguration.cs)).
+These commands change future ordinary-speech admission budgets, not the current answer or an instruction to speak now. Pending questions/approvals remain untouched; finish or cancel them first. Discovery and acknowledgements remain visual, with no new speech, regeneration or replay.
 
 The exact spoken names **speech summary sentences** and **speech summary words**
 also work, with the configured-name prefix for activated voice.
@@ -349,14 +346,14 @@ See [the full review and recovery rules](settings-appearance-and-voice.md#review
 The complete model answer may be exactly `reset <exact registered ID>`, for example `reset settings.speech-audio.output.playback-volume`.
 It remains inert: choose **Review setting suggestion...**, inspect the host-resolved current/default outcome and scope, then separately **Apply setting change** or **Cancel setting review** ([Reset contract](setting-proposals.md#propose-one-reset)).
 
-Existing speech-limit, volume, Windows-rate and response-mode review/confirm/cancel commands also handle Reset from their exact retained source. The exact per-setting commands above additionally handle supported appearance, detail, quiet-hours, capture and check-in Reset suggestions ([review owner](../src/Kora.Application/ViewModels/MainViewModel.VoiceCaptureTimingSuggestions.cs)).
+Existing speech-limit, volume, Windows-rate and response-mode review/confirm/cancel commands also handle Reset from their exact retained source. The exact per-setting commands above additionally handle supported appearance, detail, quiet-hours, capture and check-in Reset suggestions.
 No model-supplied default, generic setting write, batch, channel override or model undo authority is admitted ([channel and recovery rules](setting-proposals.md#activated-voice-and-mandatory-exceptions)).
 
 #### Reviewed manual startup and microphone commands
 
-Use `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, then separately `confirm manual startup change` or `cancel manual startup review`. Voice requires the current name and complete policy readback; only future supported manual-launch presentation changes, not a launch, focus, conversation read or listening permission ([startup owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+Use `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, then separately `confirm manual startup change` or `cancel manual startup review`. Voice requires the current name and complete policy readback; only future supported manual-launch presentation changes, not a launch, focus, conversation read or listening permission.
 
-With existing microphone consent and permitted capture, use `microphone status`, `review microphone selection <exact listed device ID>`, `review microphone consent` or `review listening recovery`. State changes need a separate `confirm microphone change`; `cancel microphone review` changes nothing. First or withdrawn consent still requires the native click. Voice cannot grant missing consent or start capture after withdrawal; changing the device saves only its preference and keeps capture held. A listening-stop hold has no acoustic command channel: use the typed recovery review while capture is closed ([microphone owner](../src/Kora.Application/ViewModels/MainViewModel.MicrophoneVoice.cs), [consent boundary](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs)).
+With existing microphone consent and permitted capture, use `microphone status`, `review microphone selection <exact listed device ID>`, `review microphone consent` or `review listening recovery`. State changes need a separate `confirm microphone change`; `cancel microphone review` changes nothing. First or withdrawn consent still requires the native click. Voice cannot grant missing consent or start capture after withdrawal; changing the device saves only its preference and keeps capture held. A listening-stop hold has no acoustic command channel: use the typed recovery review while capture is closed.
 
 ### Open settings
 - **open settings**

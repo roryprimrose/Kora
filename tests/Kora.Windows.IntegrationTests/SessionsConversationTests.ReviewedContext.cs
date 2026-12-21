@@ -160,13 +160,9 @@ public sealed partial class SessionsConversationTests
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
             var model = composition.Model;
-            var parent = new SessionsWindow(model);
-            parent.Show();
-            ReviewedContextWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((candidate, _) =>
-            {
-                if (candidate is ReviewedContextWindow mixed) { window = mixed; }
-            });
+            await using var hosted = await OpenHostedActionAsync(model);
+            var extraWindows = 0;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ReviewedContextWindow>((_, _) => extraWindows++);
             try
             {
                 await PrepareMemoryContext(model);
@@ -175,9 +171,9 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 var previous = model.ConversationMessages.Single();
                 model.ComposerBody = "  New unchanged mixed request.\r\n  ";
-                parent.FindControl<Button>("OpenMixedContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                window.Should().NotBeNull();
-                var native = window!;
+                await ChooseChatSource(hosted.Chat, "OpenMixedContext");
+                var native = hosted.Review<ReviewedContextView>();
+                extraWindows.Should().Be(0);
                 var history = native.FindControl<ListBox>("MixedHistory")!;
                 foreach (var row in model.MixedHistoryChoices.Reverse()) { history.SelectedItems!.Add(row); }
                 native.FindControl<ListBox>("MixedMemories")!.SelectedItems!.Add(model.MixedMemoryChoices.Single());
@@ -220,7 +216,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("scoped_grants").Should().Be(0);
                 f.Count("host_questions").Should().Be(0);
             }
-            finally { window?.Close(); parent.ClosePrivate(); }
+            finally { hosted.Window.Hide(); }
             model.MixedBody.Should().BeEmpty();
             model.MixedOutcome.Should().BeEmpty();
         });

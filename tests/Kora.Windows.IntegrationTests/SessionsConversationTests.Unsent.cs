@@ -10,8 +10,10 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
-    [Fact]
-    public async Task PassiveWorkLifecycleRefreshRetiresAllNativeComposerControlsWithoutLosingSessionInput()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PassiveWorkLifecycleRefreshRetiresAllNativeComposerControlsWithoutLosingSessionInput(bool expanded)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -24,34 +26,21 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
-            var compact = new CompactSessionWindow(model, owner);
-            var interaction = new SessionInteractionView { DataContext = model };
-            var expanded = new Window { Content = interaction };
-            workspace.Show();
-            compact.Show();
-            expanded.Show();
+            await using var hosted = await OpenHostedActionAsync(model, expanded);
+            var interaction = hosted.Chat;
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
                 const string body = "  exact unsent e\u0301\r\noriginal topic  ";
-                workspace.FindControl<TextBox>("ConversationComposer")!.Text = body;
-                var composers = new[]
-                {
-                    workspace.FindControl<TextBox>("ConversationComposer")!,
-                    compact.FindControl<TextBox>("ConversationComposer")!,
-                    interaction.FindControl<TextBox>("SessionComposer")!
-                };
-                var submits = new[]
-                {
-                    workspace.FindControl<Button>("SubmitConversation")!,
-                    compact.FindControl<Button>("SubmitConversation")!,
-                    interaction.FindControl<Button>("SubmitMessage")!
-                };
-                composers.Should().OnlyContain(field => field.IsEnabled && field.Text == body);
-                submits.Should().OnlyContain(button => button.IsEnabled);
+                hosted.Window.IsExpanded.Should().Be(expanded);
+                var composer = interaction.FindControl<TextBox>("SessionComposer")!;
+                var submit = interaction.FindControl<Button>("SubmitMessage")!;
+                composer.Text = body;
+                composer.IsEnabled.Should().BeTrue();
+                composer.Text.Should().Be(body);
+                model.ComposerBody.Should().Be(body);
+                submit.IsEnabled.Should().BeTrue();
 
                 await composed.Workspace.ChangeLifecycleAsync(original, new(1), false, Kora.Core.Hosting.RequestOrigin.LocalUi, f.Token);
                 var audit = WindowsSqliteConversationTests.AuditText(f);
@@ -59,8 +48,9 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshWorkAsync();
                 model.SelectedSessionRecord!.Authority.IsActive.Should().BeFalse();
                 model.CanCompose.Should().BeFalse();
-                composers.Should().OnlyContain(field => !field.IsEnabled && field.Text == body);
-                submits.Should().OnlyContain(button => !button.IsEnabled);
+                composer.IsEnabled.Should().BeFalse();
+                composer.Text.Should().Be(body);
+                submit.IsEnabled.Should().BeFalse();
                 model.ConversationStatus.Should().Contain("Your unsent message is kept");
                 interaction.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(model.ConversationStatus);
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
@@ -72,33 +62,36 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshWorkAsync();
                 model.SelectedSessionRecord!.Authority.IsActive.Should().BeTrue();
                 model.CanCompose.Should().BeFalse("an observed Active generation does not renew the original composer source");
-                composers.Should().OnlyContain(field => !field.IsEnabled && field.Text == body);
-                submits.Should().OnlyContain(button => !button.IsEnabled);
+                composer.IsEnabled.Should().BeFalse();
+                composer.Text.Should().Be(body);
+                submit.IsEnabled.Should().BeFalse();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original));
-                compact.FindControl<TextBox>("ConversationComposer")!.Text = "independent other topic";
+                composer.Text = "independent other topic";
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
                 model.ComposerBody.Should().Be(body);
                 model.CanCompose.Should().BeFalse();
                 await model.ReadConversationAsync();
-                composers.Should().OnlyContain(field => field.IsEnabled && field.Text == body);
-                submits.Should().OnlyContain(button => button.IsEnabled);
+                composer.IsEnabled.Should().BeTrue();
+                composer.Text.Should().Be(body);
+                submit.IsEnabled.Should().BeTrue();
 
-                Click(compact, "SubmitConversation");
-                await compact.ConversationOperation;
+                ClickHostedAction(interaction, "SubmitMessage");
+                await interaction.Operation;
                 model.ComposerBody.Should().BeEmpty();
                 model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
                 interaction.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(model.ConversationStatus);
                 (await f.Store.ReadConversationPageAsync(original, null, 25, f.Token)).Messages.Single().Body.Should().Be(body);
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original));
-                composers.Should().OnlyContain(field => field.Text == "independent other topic");
+                composer.Text.Should().Be("independent other topic");
                 f.Count("conversation_drafts").Should().Be(0);
                 f.Count("host_questions").Should().Be(0);
                 f.Count("scoped_grants").Should().Be(0);
-                owner.Revoke();
-                composers.Should().OnlyContain(field => !field.IsEnabled && string.IsNullOrEmpty(field.Text));
+                hosted.Revoke();
+                composer.IsEnabled.Should().BeFalse();
+                composer.Text.Should().BeNullOrEmpty();
             }
-            finally { expanded.Close(); owner.Revoke(); }
+            finally { hosted.Revoke(); }
         });
     }
 
@@ -116,9 +109,8 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
+            var window = hosted.Window;
             try
             {
                 await model.RefreshAsync();
@@ -129,13 +121,13 @@ public sealed partial class SessionsConversationTests
                 model.HasUnsentMessages.Should().BeTrue();
                 model.DecideComposerDraft = () => throw new InvalidOperationException("Saved text needs no discard review.");
                 window.Close();
-                await owner.CloseOperation;
+                await hosted.CloseOperation;
                 window.IsVisible.Should().BeFalse("the saved text needs no further review");
                 (await f.Store.ReadConversationDraftAsync(original, f.Token)).Draft.Body.Should().Be("unsent in another topic");
                 f.Count("conversation_drafts").Should().Be(1);
                 f.Count("conversation_messages").Should().Be(0);
             }
-            finally { owner.Revoke(); }
+            finally { hosted.Revoke(); }
         });
     }
 

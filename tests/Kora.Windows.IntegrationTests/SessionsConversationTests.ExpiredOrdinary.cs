@@ -39,8 +39,8 @@ public sealed partial class SessionsConversationTests
             var held = await composed.Conversation.ReadPendingConversationAsync(target, () => true, f.Token);
             await composed.Conversation.ResumePendingConversationAsync(target, held.Revision, () => true, f.Token);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
+            var chat = hosted.Chat;
             var inputRevision = 0;
             model.CaptureFreshOrdinaryInput = () =>
             {
@@ -60,8 +60,7 @@ public sealed partial class SessionsConversationTests
                 var messages = f.Count("conversation_messages");
                 var tasks = f.Count("host_tasks");
                 var audits = f.Count("security_audit_events");
-                Click("ReviewExpiredOrdinary");
-                await window.ConversationOperation;
+                await ClickMessageAction(chat, "ReviewExpiredOrdinary", model.SelectedAnswerRecord!);
                 model.CanConfirmExpiredOrdinary.Should().BeTrue();
                 f.Count("conversation_messages").Should().Be(messages);
                 f.Count("host_tasks").Should().Be(tasks);
@@ -75,8 +74,8 @@ public sealed partial class SessionsConversationTests
                     { completed.TrySetResult(result); }
                 };
                 var confirmedAt = f.Time.Now;
-                Click("ConfirmExpiredOrdinary");
-                await window.ConversationOperation;
+                ClickHostedAction(chat, "ConfirmExpiredOrdinary");
+                await chat.Operation;
                 var receiptMessage = model.ConversationMessages.Single();
                 acceptedRequest = receiptMessage.Request;
                 receiptMessage.OriginalTextSource.Should().Be(source.Request);
@@ -104,8 +103,9 @@ public sealed partial class SessionsConversationTests
                 }
                 if (fault is "cancel")
                 {
-                    model.SelectedPendingConversation = pending;
-                    await model.CancelPendingConversationAsync();
+                    chat.GetLogicalDescendants().OfType<PendingConversationPanel>().Single()
+                        .FindControl<ListBox>("PendingRequests")!.SelectedItem = pending;
+                    await ClickDispatch("CancelPending");
                     model.CanReleaseConversationDispatch.Should().BeTrue();
                 }
                 await model.RefreshPendingConversationAsync();
@@ -161,13 +161,12 @@ public sealed partial class SessionsConversationTests
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(source.Body).And.NotContain("answer: ");
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); }
+            finally { adapter.ReleaseAll(); }
 
-            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             async Task ClickDispatch(string name)
             {
-                var panel = window.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
-                panel.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var panel = chat.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
+                ClickHostedAction(panel, name);
                 await panel.Operation;
             }
         });
@@ -193,8 +192,7 @@ public sealed partial class SessionsConversationTests
                 done.Generation, true, RequestOrigin.LocalUi, f.Token);
             resumed.Generation.Value.Should().Be(source.Generation.Value + 2);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             model.CaptureFreshOrdinaryInput = () => () => true;
             try
             {
@@ -229,7 +227,7 @@ public sealed partial class SessionsConversationTests
                 observedTask.CurrentSource.Should().BeFalse();
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); }
+            finally { adapter.ReleaseAll(); }
         });
     }
 
@@ -250,34 +248,33 @@ public sealed partial class SessionsConversationTests
             var snapshot = await composed.Conversation.ReadPendingConversationAsync(target, () => true, f.Token);
             await composed.Conversation.ResumePendingConversationAsync(target, snapshot.Revision, () => true, f.Token);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
+            var chat = hosted.Chat;
             model.CaptureFreshOrdinaryInput = () => () => true;
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
-                model.SelectedAnswerRecord = model.ConversationMessages.Single(item => item.Request == source.Request);
+                var displayed = model.ConversationMessages.Single(item => item.Request == source.Request);
                 model.ComposerBody = "unrelated unsent input";
                 var messages = f.Count("conversation_messages");
                 var audits = f.Count("security_audit_events");
-                Click("ReviewExpiredOrdinary");
-                await window.ConversationOperation;
-                var text = window.FindControl<NamedTextBlock>("ExpiredOrdinaryReview")!.Text;
+                await ClickMessageAction(chat, "ReviewExpiredOrdinary", displayed);
+                var text = chat.FindControl<NamedTextBlock>("ExpiredOrdinaryReview")!.Text;
                 text.Should().Contain(source.Body).And.Contain("expired before it ran").And.Contain("new request comes from Chat")
                     .And.Contain("original model and account weren't recorded").And.Contain("current on-device provider: Ollama")
                     .And.Contain("Nothing goes online").And.NotContain(ModelProviderSelection.OllamaCandidate.Model.Value.ToString("D"));
                 f.Count("conversation_messages").Should().Be(messages);
                 f.Count("security_audit_events").Should().Be(audits);
                 adapter.Calls.Should().Be(1);
-                Click("CancelExpiredOrdinary");
+                ClickHostedAction(chat, "CancelExpiredOrdinary");
                 model.CanConfirmExpiredOrdinary.Should().BeFalse();
                 f.Count("conversation_messages").Should().Be(messages);
-                Click("ReviewExpiredOrdinary");
-                await window.ConversationOperation;
-                Click("ConfirmExpiredOrdinary");
-                var operation = window.ConversationOperation;
+                await ClickMessageAction(chat, "ReviewExpiredOrdinary", displayed);
+                var confirm = chat.FindControl<Button>("ConfirmExpiredOrdinary")!;
+                ClickHostedAction(chat, "ConfirmExpiredOrdinary");
+                var operation = chat.Operation;
                 var fresh = await adapter.NextAsync();
                 fresh.Body.Should().Be(source.Body);
                 fresh.Context.GetProperty("Tools").GetArrayLength().Should().Be(0);
@@ -295,8 +292,8 @@ public sealed partial class SessionsConversationTests
                 (await f.Store.ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, f.Token)).Should().Be(source);
                 (await f.Store.ReadTaskAsync(target.Authority.SessionId, source.Request.TaskId, f.Token)).Should().Be(oldTask);
                 model.ComposerBody.Should().Be("unrelated unsent input");
-                Click("ConfirmExpiredOrdinary");
-                await window.ConversationOperation;
+                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await chat.Operation;
                 adapter.Calls.Should().Be(2);
                 f.Count("conversation_messages").Should().Be(messages + 1);
                 f.Count("conversation_drafts").Should().Be(0);
@@ -305,9 +302,7 @@ public sealed partial class SessionsConversationTests
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(source.Body).And.NotContain("answer: ");
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); }
-
-            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            finally { adapter.ReleaseAll(); }
         });
     }
 
@@ -336,8 +331,7 @@ public sealed partial class SessionsConversationTests
             var snapshot = await composed.Conversation.ReadPendingConversationAsync(target, () => true, f.Token);
             await composed.Conversation.ResumePendingConversationAsync(target, snapshot.Revision, () => true, f.Token);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             var inputEpoch = 0;
             model.CaptureFreshOrdinaryInput = () =>
             {
@@ -387,7 +381,7 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().Be("independent unsent");
                 (await f.Store.ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, f.Token)).Should().Be(source);
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); }
+            finally { adapter.ReleaseAll(); }
         });
     }
 

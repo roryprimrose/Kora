@@ -26,8 +26,7 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             var adapter = new PendingTurnAdapter();
             await using var composed = new Composition(f, adapter: adapter);
-            var window = new SessionsWindow(composed.Model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(composed.Model);
             try
             {
                 var model = composed.Model;
@@ -40,7 +39,7 @@ public sealed partial class SessionsConversationTests
                 var c = await composed.Conversation.SubmitQueuedAsync(target, "private pending C", () => true, f.Token);
                 var retention = await f.Store.ReadRetentionAsync(target.Authority.SessionId, f.Token);
                 var resources = composed.Audit.Events.Count(item => item.ActionId is "runtime.resource.acquire");
-                var panel = window.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
+                var panel = hosted.Chat.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
                 await model.RefreshPendingConversationAsync();
                 panel.FindControl<Button>("ReviewPendingClear")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await panel.Operation;
@@ -84,7 +83,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_drafts").Should().Be(0);
                 f.Time.SystemTimersCreated.Should().Be(0);
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); await composed.Conversation.DisposeAsync(); }
+            finally { adapter.ReleaseAll(); }
         });
     }
 
@@ -106,8 +105,7 @@ public sealed partial class SessionsConversationTests
             var other = f.Request.SessionId;
             var adapter = new PendingTurnAdapter();
             await using var composed = new Composition(f, adapter: adapter);
-            var window = new SessionsWindow(composed.Model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(composed.Model);
             try
             {
                 var model = composed.Model;
@@ -139,7 +137,7 @@ public sealed partial class SessionsConversationTests
                     .Should().Be(HostTaskState.DispatchRecorded);
                 var retentionBefore = await f.Store.ReadRetentionAsync(original, f.Token);
                 var runningBefore = await composed.Conversation.ReadRunningConversationAsync(target, () => true, f.Token);
-                var panel = window.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
+                var panel = hosted.Chat.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
                 await model.RefreshPendingConversationAsync();
                 if (manualHold)
                 {
@@ -240,7 +238,7 @@ public sealed partial class SessionsConversationTests
                 adapter.ReleaseAll();
                 (await active.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Succeeded);
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); await composed.Conversation.DisposeAsync(); }
+            finally { adapter.ReleaseAll(); }
         });
     }
 }

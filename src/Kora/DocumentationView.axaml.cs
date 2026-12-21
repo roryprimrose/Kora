@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using System.Text;
 
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 
@@ -25,6 +27,9 @@ public sealed partial class DocumentationView : UserControl, IDisposable
     private readonly List<(UserDocumentationPage Page, string SearchText)> pageLinks = [];
     private readonly SettingsWindowController? settings;
     private UserDocumentationPage? currentPage;
+    private IReadOnlyList<NativeTextSection> currentSections = [];
+    private string[] searchTerms = [];
+    private ListBoxItem? pressedResult;
     private readonly Window owner;
     private bool disposed;
     internal event EventHandler? TitleChanged;
@@ -72,15 +77,20 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         UpdateTitle();
         RenderPage(documentation.GetStartPage());
         NavigationPanel.SelectionChanged += OnPageSelected;
+        NavigationPanel.AddHandler(KeyDownEvent, OnResultKeyDown, RoutingStrategies.Tunnel);
+        NavigationPanel.AddHandler(PointerPressedEvent, OnResultPressed, RoutingStrategies.Tunnel);
+        NavigationPanel.AddHandler(PointerReleasedEvent, OnResultReleased, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs args)
     {
         var query = DocumentationFilter.Text ?? string.Empty;
+        pressedResult = null;
         ClearDocumentationSearch.IsEnabled = query.Length != 0;
-        var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var matches = terms.Length == 0 ? pages : pageLinks
-            .Where(link => terms.All(term => link.SearchText.Contains(term, StringComparison.OrdinalIgnoreCase)))
+        searchTerms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var matches = searchTerms.Length == 0 ? pages : pageLinks
+            .Where(link => searchTerms.All(term => link.SearchText.Contains(term, StringComparison.OrdinalIgnoreCase)))
             .Select(link => link.Page).ToArray();
         NavigationPanel.ItemsSource = matches;
         NavigationPanel.SelectedItem = currentPage;
@@ -107,6 +117,86 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             return;
         }
         RenderPage(page);
+        if (searchTerms.Length > 0) { ShowSearchMatch(page); }
+    }
+
+    // Activating an already selected result does not raise SelectionChanged.
+    private void OnResultPressed(object? sender, PointerPressedEventArgs args)
+    {
+        pressedResult = searchTerms.Length > 0 && currentPage is not null && ReferenceEquals(currentPage, NavigationPanel.SelectedItem)
+            && args.GetCurrentPoint(NavigationPanel).Properties.IsLeftButtonPressed
+            && NavigationPanel.ContainerFromItem(currentPage) is ListBoxItem row
+            && new Rect(row.Bounds.Size).Contains(args.GetPosition(row)) ? row : null;
+    }
+
+    private void OnResultReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        var row = pressedResult;
+        pressedResult = null;
+        if (args.InitialPressMouseButton == MouseButton.Left && row is { IsEffectivelyVisible: true }
+            && currentPage is { } page && ReferenceEquals(page, NavigationPanel.SelectedItem)
+            && ReferenceEquals(row, NavigationPanel.ContainerFromItem(page))
+            && new Rect(row.Bounds.Size).Contains(args.GetPosition(row)))
+        { ShowSearchMatch(page); }
+    }
+
+    private void OnResultKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (searchTerms.Length == 0 || args.KeyModifiers != KeyModifiers.None || args.Key is not (Key.Enter or Key.Space)
+            || args.Source is not ListBoxItem { DataContext: UserDocumentationPage page }) { return; }
+        args.Handled = true;
+        if (ReferenceEquals(page, NavigationPanel.SelectedItem)) { ShowSearchMatch(page); }
+        else { NavigationPanel.SelectedItem = page; }
+    }
+
+    private void ShowSearchMatch(UserDocumentationPage page)
+    {
+        if (!CanNavigate || !ReferenceEquals(page, currentPage)) { return; }
+        var terms = searchTerms.Where(term => !page.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (terms.Length == 0)
+        {
+            ScrollToHeading(page, null);
+            return;
+        }
+        var best = (Matches: 0, HeadingMatches: 0);
+        TextBlock? target = null;
+        var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        TextBlock? heading = null;
+        var headingMatches = 0;
+        for (var index = 0; index < currentSections.Count; index++)
+        {
+            var section = currentSections[index];
+            var text = ReadableText(section);
+            if (section.HeadingId is not null)
+            {
+                heading = DocumentPanel.Children[index] as TextBlock;
+                matched.Clear();
+            }
+            foreach (var term in terms)
+            {
+                if (text.Contains(term, StringComparison.OrdinalIgnoreCase)) { matched.Add(term); }
+            }
+            if (section.HeadingId is not null) { headingMatches = matched.Count; }
+            if (matched.Count > best.Matches || matched.Count == best.Matches && headingMatches > best.HeadingMatches)
+            {
+                best = (matched.Count, headingMatches);
+                target = heading;
+            }
+        }
+        ScrollToHeading(page, target);
+    }
+
+    private static string ReadableText(NativeTextSection section)
+    {
+        if (section.GuideLinks.Count == 0) { return section.Text; }
+        var text = new StringBuilder();
+        var offset = 0;
+        foreach (var link in section.GuideLinks)
+        {
+            text.Append(section.Text, offset, link.LabelEnd - offset);
+            offset = link.End;
+        }
+        return text.Append(section.Text, offset, section.Text.Length - offset).ToString();
     }
 
     private void RenderPage(UserDocumentationPage page, string? heading = null)
@@ -120,6 +210,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             return;
         }
         currentPage = page;
+        currentSections = result.Sections;
         NavigationPanel.SelectedItem = page;
         GuideStatus.Text = string.Empty;
         DocumentPanel.Children.Clear();
@@ -137,6 +228,11 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             DocumentPanel.Children.Add(control);
         }
 
+        ScrollToHeading(page, headingControl);
+    }
+
+    private void ScrollToHeading(UserDocumentationPage page, Control? headingControl)
+    {
         DocumentScrollViewer.Offset = default;
         if (headingControl is not null)
         {
@@ -250,7 +346,13 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         pageLinks.Clear();
         DocumentPanel.Children.Clear();
         currentPage = null;
+        currentSections = [];
+        searchTerms = [];
         NavigationPanel.SelectionChanged -= OnPageSelected;
+        NavigationPanel.RemoveHandler(KeyDownEvent, OnResultKeyDown);
+        NavigationPanel.RemoveHandler(PointerPressedEvent, OnResultPressed);
+        NavigationPanel.RemoveHandler(PointerReleasedEvent, OnResultReleased);
+        pressedResult = null;
         NavigationPanel.ItemsSource = null;
         GuideStatus.Text = string.Empty;
         DataContext = null;

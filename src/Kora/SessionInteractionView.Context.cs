@@ -12,6 +12,7 @@ internal sealed partial class SessionInteractionView
 
     private void BindContextActions()
     {
+        BindRequestChoices();
         NativeSessionGesture.Bind(ReviewUnsent, () =>
         {
             var current = CaptureChatSource();
@@ -119,6 +120,9 @@ internal sealed partial class SessionInteractionView
                 await model.ReviewFailedRetryAsync(current);
                 if (current() && model.CanConfirmFailedRetry) { FailedRetryReview.BringIntoView(); FailedRetryReview.Focus(); }
                 break;
+            case "TryOnDevice":
+                await OpenRequestModelAsync(model, failed: true);
+                break;
             case "ReviewExpiredOrdinary":
                 if (!model.CanReviewExpiredOrdinary) { model.ReportSessionLifecycleStale(); return; }
                 await model.ReviewExpiredOrdinaryAsync(current);
@@ -193,7 +197,7 @@ internal sealed partial class SessionInteractionView
     private void UpdateChatReviewPresentation()
     {
         var visible = auditPresentation?.IsPresented == true;
-        observedModel?.SetChatNoticeSurfaceOpen(visible && ActivityTab.IsSelected);
+        UpdateReviewSurface(visible && ReadingPanes.IsEffectivelyVisible && ConversationPane.IsEffectivelyVisible);
         if (!visible || !ConversationTab.IsSelected || !ReadingPanes.IsEffectivelyVisible) { RetireChatReviews(); }
     }
 
@@ -231,6 +235,7 @@ internal sealed partial class SessionInteractionView
     {
         var model = chatReviewOwner;
         chatReviewOwner = null;
+        CloseProfileChoice();
         CloseInstruction();
         CloseChatMemory();
         CloseSourceReview();

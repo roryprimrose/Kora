@@ -28,7 +28,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new GateableConversationAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             Task? submission = null;
             Task? confirmation = null;

@@ -38,16 +38,18 @@ public sealed class SessionDispositionReviewControllerTests
             await f.InitializeAsync();
             using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
-            SessionsWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
-            controller.Open();
-            var model = (SessionsViewModel)window!.DataContext!;
+            ChatTestWindow.Bind(controller, f.Main);
+            ResponseWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => window = view);
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)window!.SessionView.DataContext!;
             await model.RefreshAsync();
             var target = model.Sessions.Single(row => row.Authority.SessionId == f.LifecycleTarget!.SessionId);
             await model.SelectAsync(target);
             f.Main.CommandText = "review session disposition selected";
             await f.Main.RunTypedCommand.ExecuteAsync();
             model.CanConfirmDisposition.Should().BeTrue();
+            window.SessionView.FindControl<SessionDeleteQuestion>("DeleteQuestion")!.IsEffectivelyVisible.Should().BeTrue();
             model.SelectedSessionRecord.Should().Be(target);
             (await f.Interactions.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeFalse();
             if (closeOwner) { window.Close(); }
@@ -93,10 +95,11 @@ public sealed class SessionDispositionReviewControllerTests
             using var controller = new SessionsWindowController(host.Main, workspace, host.Evidence, host.Access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation, retentionApply: apply);
             controller.Bind();
-            SessionsWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
-            controller.Open();
-            var model = (SessionsViewModel)window!.DataContext!;
+            ChatTestWindow.Bind(controller, host.Main);
+            ResponseWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => window = view);
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)window!.SessionView.DataContext!;
             model.HistorySessionId = id.Value.ToString("D");
             await model.ReadExactRetentionAsync();
             var metadata = await storage.Store.ReadMetadataAsync(id, storage.Token);
@@ -108,6 +111,7 @@ public sealed class SessionDispositionReviewControllerTests
                 (await controller.ReviewRetentionApplyAsync(command, RequestOrigin.ActivatedVoice,
                     () => true, storage.Token)).Should().BeTrue();
                 model.CanConfirmRetentionApply.Should().BeTrue();
+                window.SessionView.FindControl<Button>("ConfirmRetentionApply")!.IsEffectivelyVisible.Should().BeTrue();
                 var decision = controller.CaptureRetentionApplyConfirmation(command with { Confirm = true })!;
                 decision.Readback.Should().Be(model.RetentionApplyPreview);
                 decision.Readback.Should().Contain(id.Value.ToString("D")).And.Contain(effect.ToString())
@@ -173,6 +177,7 @@ public sealed class SessionDispositionReviewControllerTests
             using var controller = new SessionsWindowController(host.Main, host.Sessions, host.Evidence,
                 host.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
+            ChatTestWindow.Bind(controller, host.Main);
             var target = host.LifecycleTarget!;
             var metadata = await host.Interactions.ReadMetadataAsync(target.SessionId, host.Token);
             var exact = target.SessionId.Value.ToString("D") + " " + target.Generation.Value + " "
@@ -219,9 +224,10 @@ public sealed class SessionDispositionReviewControllerTests
             await f.InitializeAsync();
             using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
-            SessionsWindow? window = null;
+            ChatTestWindow.Bind(controller, f.Main);
+            ResponseWindow? window = null;
             var opens = 0;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => { window = view; opens++; });
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => { window = view; opens++; });
             var target = f.LifecycleTarget!;
             var metadata = await f.Interactions.ReadMetadataAsync(target.SessionId, f.Token);
             var tasks = await f.Interactions.ReadTaskPageAsync(target.SessionId, null, 50, f.Token);
@@ -231,14 +237,15 @@ public sealed class SessionDispositionReviewControllerTests
             await f.Main.RunTypedCommand.ExecuteAsync();
             opens.Should().Be(1);
             window!.IsVisible.Should().BeTrue();
-            var model = (SessionsViewModel)window.DataContext!;
+            var model = (SessionsViewModel)window.SessionView.DataContext!;
             model.SelectedSessionRecord.Should().Be(metadata);
             model.CanConfirmDisposition.Should().BeTrue();
             model.Detail.Should().Contain("not forensic deletion");
             f.Main.ResponseBody.Should().NotContain(metadata.Metadata?.Name.Value ?? "Unnamed")
                 .And.NotContain(target.SessionId.Value.ToString("D"));
             controller.OpenCompact();
-            window.Close();
+            await controller.InteractionOperation;
+            window.IsExpanded.Should().BeFalse();
             model.CanConfirmDisposition.Should().BeFalse("the original review owner is gone even while Compact still exists");
             f.Main.CommandText = "confirm session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
@@ -247,13 +254,14 @@ public sealed class SessionDispositionReviewControllerTests
             (await f.Interactions.ReadMetadataAsync(target.SessionId, f.Token)).Should().Be(metadata);
             f.Main.CommandText = "review session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
-            opens.Should().Be(2);
+            opens.Should().Be(1, "the compact chat expands in its original owner");
+            window.IsExpanded.Should().BeTrue();
             model.CanConfirmDisposition.Should().BeTrue();
             f.Main.CommandText = "confirm session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
             f.Main.ResponseTitle.Should().Be("Session disposition confirmed.");
             (await f.Interactions.ReadHistoryAsync(target.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
-            window!.ClosePrivate();
+            window.Close();
             model.CanConfirmDisposition.Should().BeFalse();
             controller.Dispose();
             var review = () => controller.ReviewDispositionAsync(new(target.SessionId.Value, target.Generation.Value,

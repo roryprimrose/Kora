@@ -170,11 +170,17 @@ public sealed partial class SessionsConversationTests
             await model.SelectAsync(model.Sessions.Single(entry => entry.Authority.SessionId == first.Request.SessionId));
             model.ComposerBody = "independent unsent input";
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             AnswerReviewPanel? panel = null;
             try
             {
+                if (window is ChatTestWindow hosted)
+                {
+                    hosted.Chat.ShowReviewTarget(activity: true);
+                    hosted.FindControl<Button>("ReviewAnswers")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await hosted.Chat.Operation;
+                }
                 var currentPanel = window.GetVisualDescendants().OfType<AnswerReviewPanel>().Single();
                 panel = currentPanel;
                 var expander = currentPanel.GetVisualDescendants().OfType<Expander>().Single();

@@ -28,7 +28,7 @@ namespace Kora.Windows.IntegrationTests.Voice;
 public sealed class SessionsListSearchTests
 {
     [Fact]
-    public Task FocusedManagementListVoiceUsesTheVisibleSearchWithoutSpeakingItsContent() =>
+    public Task FocusedSessionListVoiceUsesTheVisibleSearchWithoutSpeakingItsContent() =>
         HeadlessSession.RunAsync(async () =>
         {
             var speech = new ExternalBrowserTests.BrowserSpeech();
@@ -38,12 +38,13 @@ public sealed class SessionsListSearchTests
             await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
             await native.Sessions.CreateAsync(new("Private list needle"), RequestOrigin.LocalUi, TestContext.Current.CancellationToken);
             var model = new SessionsViewModel(native.Sessions, native.Evidence, native.Access, NullLogger<SessionsViewModel>.Instance);
-            var window = new SessionsWindow(model);
-            ((SessionsManagementView)window.Content!).BindListSearchVoice(native.Main);
+            var window = new ChatTestWindow(model);
+            window.Chat.BindListSearchVoice(native.Main, window);
             var field = window.FindControl<TextBox>("ListQuery")!;
             try
             {
                 window.Show();
+                window.ShowNameSearch();
                 HeadlessSession.SetActivation(window, true);
                 model.ListQuery = "Private list needle";
                 field.Focus().Should().BeTrue();
@@ -80,6 +81,7 @@ public sealed class SessionsListSearchTests
                 NullLogger<SessionsViewModel>.Instance, conversation: service);
             var view = new SessionInteractionView { DataContext = model };
             var window = new Window { Content = view, Width = 1200, Height = 900 };
+            view.BindListSearchVoice(native.Main, window);
             try
             {
                 window.Show();

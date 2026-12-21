@@ -23,8 +23,8 @@ internal sealed partial class SessionsViewModel
         ? DescribeRetentionApplication(review)
         : "Apply your current retention settings to this conversation now. Preview first, then confirm.";
 
-    public Task ReviewRetentionApplyAsync() => RunAsync(() =>
-        PrepareRetentionApplyAsync(RequestOrigin.LocalUi, static () => true, lifetime.Token), activitySession: retentionSubject);
+    public Task ReviewRetentionApplyAsync(Func<bool>? presented = null) => RunAsync(() =>
+        PrepareRetentionApplyAsync(RequestOrigin.LocalUi, presented ?? (static () => true), lifetime.Token), activitySession: retentionSubject);
 
     internal async Task<bool> ReviewRetentionApplyCommandAsync(SessionDispositionReviewCommand command,
         RequestOrigin origin, Func<bool> admitted, CancellationToken token)
@@ -118,7 +118,7 @@ internal sealed partial class SessionsViewModel
     public Task ConfirmRetentionApplyAsync() => RunAsync(async () =>
     {
         var review = applyRetentionReview ?? throw new InvalidOperationException("Preview one exact retention application first.");
-        await ConfirmRetentionApplyCoreAsync(review, static () => true, lifetime.Token);
+        await ConfirmRetentionApplyCoreAsync(review, applyRetentionAdmission, lifetime.Token);
     }, activitySession: retentionSubject, origin: applyRetentionOrigin);
 
     private async Task ConfirmRetentionApplyCoreAsync(SessionRetentionApplyReview review,

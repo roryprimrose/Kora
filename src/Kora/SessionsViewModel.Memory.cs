@@ -1,4 +1,5 @@
 using System.Text;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
@@ -212,6 +213,10 @@ internal sealed partial class SessionsViewModel
     public string MemoryDetail => MemorySourceCurrent ? memoryDetail : string.Empty;
     public string InspectedMemoryText => MemorySourceCurrent && inspectedMemory?.Candidate?.Value is { } value
         ? value : string.Empty;
+    public string ChatMemoryReadback => MemorySourceCurrent && inspectedMemory is { Candidate: { } candidate } record
+        ? $"{(deviceProfileMemory ? "This Windows account" : "This conversation")} · {candidate.ContentClass} · {record.Retention}\n"
+            + $"{LocalTimeDisplay.Format(record.CreatedAt)}\n{candidate.Value}"
+        : ChatMemoryStatus;
     public bool CanAskAboutMemory => CanCompose && CanDisableMemory && inspectedMemory?.Candidate is not null;
     public IReadOnlyList<MemorySummary> ChatMemoryRows => [.. MemoryRecords.Where(row => row.Retention != MemoryRetentionState.Forgotten)];
     public string ChatMemoryStatus => MemorySourceCurrent ? chatMemoryStatus : string.Empty;
@@ -293,6 +298,13 @@ internal sealed partial class SessionsViewModel
         return RunMemoryAsync(MemoryCommandOperation.Forget, presented: presented);
     }
 
+    internal Task DisableChatMemoryAsync(Func<bool> presented)
+    {
+        if (!presented() || !CanDisableMemory || inspectedMemory?.Candidate is null)
+        { ReportNavigationStatus("This memory changed. Open Memories and check it again."); return Task.CompletedTask; }
+        return RunMemoryAsync(MemoryCommandOperation.Disable, presented: presented);
+    }
+
     internal void CloseChatMemories()
     {
         ClearMemories();
@@ -344,7 +356,7 @@ internal sealed partial class SessionsViewModel
         var result = await (profileScope
             ? management.ExecuteDeviceProfileAsync(command, origin, Eligible, lifetime.Token)
             : management.ExecuteAsync(command, origin, Eligible, lifetime.Token,
-                operation == MemoryCommandOperation.Forget && presented is not null ? inspectedMemory : null));
+                operation is MemoryCommandOperation.Forget or MemoryCommandOperation.Disable && presented is not null ? inspectedMemory : null));
         if (closed || selectionEpoch != epoch || memoryEpoch != targetEpoch || selected?.Authority != authority
             || !access.CanControl || access.ControlRevision != control)
         {
@@ -397,6 +409,8 @@ internal sealed partial class SessionsViewModel
                 MemoryCommandOperation.List => ChatMemoryRows.Count == 0
                     ? "No memories are saved here." : "Choose a memory to read it. Nothing is sent to a model.",
                 MemoryCommandOperation.Inspect when result.Inspected?.Candidate is not null => string.Empty,
+                MemoryCommandOperation.Disable when result.Outcome is nameof(MemoryOutcome.Succeeded) => profileScope
+                    ? "Memory turned off for this Windows account. It remains saved." : "Memory turned off for this conversation. It remains saved.",
                 MemoryCommandOperation.Forget when result.Outcome is nameof(MemoryOutcome.Succeeded) => "Memory forgotten.",
                 _ => "This memory couldn't be confirmed. Open Memories again to check its current state.",
             };
@@ -437,6 +451,7 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(SelectedMemory));
             OnPropertyChanged(nameof(MemoryDetail));
             OnPropertyChanged(nameof(ChatMemoryStatus));
+            OnPropertyChanged(nameof(ChatMemoryReadback));
             OnPropertyChanged(nameof(ChatMemoryRows));
             OnPropertyChanged(nameof(InspectedMemoryText));
             OnPropertyChanged(nameof(CanAskAboutMemory));

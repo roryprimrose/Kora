@@ -36,7 +36,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new GateableConversationAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             Task? submission = null;
             try
@@ -51,8 +51,8 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = reviewedInput;
                 if (nativeSubmission)
                 {
-                    window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    submission = window.ConversationOperation;
+                    window.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    submission = window.Chat.Operation;
                 }
                 else
                 {
@@ -72,6 +72,8 @@ public sealed partial class SessionsConversationTests
                     await WhenModelAsync(model, () => model.CanCompose && !model.ComposerDirty);
                     reviewedInput = string.Empty;
                 }
+                window.Chat.ShowReviewTarget(activity: true);
+                window.UpdateLayout();
                 var review = window.FindControl<Button>("ReviewStopAndDelete")!;
                 AutomationProperties.GetName(review).Should().Contain("selected conversation");
                 if (nativeSubmission)
@@ -81,7 +83,7 @@ public sealed partial class SessionsConversationTests
                     window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
                 }
                 else { review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
-                await window.StopAndDeleteOperation;
+                await window.Chat.Operation;
                 model.StopAndDeleteStatus.Should().Contain("This is review only. Cancel is the default. Separately choose Confirm stop and delete to proceed.");
                 model.StopAndDeleteStatus.Should().Contain(SessionDispositionPreview.Scope)
                     .And.Contain("owned SQLite cells/free pages").And.Contain("verified empty before completion");
@@ -105,12 +107,12 @@ public sealed partial class SessionsConversationTests
                 {
                     confirmation.Focus().Should().BeTrue();
                     window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
-                    operation = window.StopAndDeleteOperation;
+                    operation = window.Chat.Operation;
                 }
                 else
                 {
                     confirmation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    operation = window.StopAndDeleteOperation;
+                    operation = window.Chat.Operation;
                 }
                 operation.IsCompleted.Should().BeFalse();
                 (await f.Store.ReadMetadataAsync(original, f.Token)).Should().Be(target);
@@ -184,7 +186,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new GateableConversationAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -260,7 +262,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new GateableConversationAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -335,7 +337,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new GateableConversationAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {

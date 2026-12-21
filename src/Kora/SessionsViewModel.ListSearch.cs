@@ -24,6 +24,7 @@ internal sealed partial class SessionsViewModel
 
     public IReadOnlyList<SessionListSearchKind> ListSearchKinds { get; } = Enum.GetValues<SessionListSearchKind>();
     public IReadOnlyList<SessionNameAvailability> ListNameAvailabilities { get; } = Enum.GetValues<SessionNameAvailability>();
+    public bool BrowseSessionNames => listSearchKind == SessionListSearchKind.Browse;
     public SessionNameAvailability ListNameAvailability
     {
         get => listNameAvailability;
@@ -57,6 +58,7 @@ internal sealed partial class SessionsViewModel
             if (!CanEditListSearch || !Enum.IsDefined(value)) { return; }
             InvalidateListSearch();
             listSearchKind = value;
+            if (!BrowseSessionNames && sidebarSessionList) { listNameAvailability = SessionNameAvailability.Any; }
             status = ListQueryHint;
             Notify();
         }
@@ -288,6 +290,7 @@ internal sealed partial class SessionsViewModel
         NotifyListPageOrder();
         OnPropertyChanged(nameof(ListQuery));
         OnPropertyChanged(nameof(ListSearchKind));
+        OnPropertyChanged(nameof(BrowseSessionNames));
         OnPropertyChanged(nameof(ListNameAvailability));
         OnPropertyChanged(nameof(CanEditListSearch));
         OnPropertyChanged(nameof(CanSearchList));

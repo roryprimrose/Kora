@@ -36,8 +36,8 @@ public sealed partial class LocalEventBrokerWindowTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var row = viewer.LocalEvents.Single();
@@ -428,13 +428,12 @@ public sealed partial class LocalEventBrokerWindowTests
         viewer.Close();
     }
 
-    private static void AssertEventActionsDisabled(SessionsViewModel viewer, SessionsWindow window)
+    private static void AssertEventActionsDisabled(SessionsViewModel viewer, ChatTestWindow window)
     {
         viewer.SelectedLocalEvent.Should().BeNull();
         viewer.CanControlLocalEvent.Should().BeFalse();
-        foreach (var name in new[] { "ReviewLocalEvent", "DismissLocalEvent", "DeferLocalEvent" })
-        {
-            window.FindControl<Button>(name)!.IsEnabled.Should().BeFalse();
-        }
+        window.FindControl<ListBox>("ActivityNotices")!.SelectedItem.Should().BeNull();
+        viewer.CanReadExactNoticeResult.Should().BeFalse();
+        viewer.CanAnswerConversationNotice.Should().BeFalse();
     }
 }

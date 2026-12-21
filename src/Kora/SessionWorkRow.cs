@@ -22,6 +22,7 @@ internal sealed class SessionWorkRow(SessionQueueObservation? queue, HostTaskObs
         }
         var identity = Identity;
         var state = State;
+        var summary = Summary;
         var revisions = Revisions;
         var deadline = Deadline;
         Queue = observation.Queue;
@@ -29,6 +30,7 @@ internal sealed class SessionWorkRow(SessionQueueObservation? queue, HostTaskObs
         ObservedAt = observation.ObservedAt;
         if (!string.Equals(identity, Identity, StringComparison.Ordinal)) { OnPropertyChanged(nameof(Identity)); }
         if (!string.Equals(state, State, StringComparison.Ordinal)) { OnPropertyChanged(nameof(State)); }
+        if (!string.Equals(summary, Summary, StringComparison.Ordinal)) { OnPropertyChanged(nameof(Summary)); }
         if (!string.Equals(revisions, Revisions, StringComparison.Ordinal)) { OnPropertyChanged(nameof(Revisions)); }
         if (!string.Equals(deadline, Deadline, StringComparison.Ordinal)) { OnPropertyChanged(nameof(Deadline)); }
     }
@@ -36,6 +38,19 @@ internal sealed class SessionWorkRow(SessionQueueObservation? queue, HostTaskObs
     public override string ToString() => State + " | " + Identity + " | " + Revisions + " | " + Deadline;
 
     public Guid TaskId => Queue?.Entry.Request.TaskId.Value ?? Task!.Task.Request.TaskId.Value;
+    public string Summary => Queue is { } queue
+        ? SessionQueueReadProfiles.Describe(queue.Entry.ReadProfile, queue.Entry.Target)
+            + " · " + queue.Entry.State + " · Expires " + LocalTimeDisplay.Format(queue.Entry.ExpiresAt)
+        : Task is { CurrentSource: true, Task.State: HostTaskState.IntentRecorded, Question.Status: QuestionStatus.Pending }
+            ? Task.Question.ExpiresAt <= ObservedAt ? "The question expired before the request started."
+                : "Waiting for your answer until " + LocalTimeDisplay.Format(Task.Question.ExpiresAt)
+            : Task!.Task.State switch
+            {
+                HostTaskState.Unknown => "Outcome uncertain. Check the conversation before sending again.",
+                HostTaskState.DispatchRecorded => "Request sent. No final result recorded yet.",
+                HostTaskState.IntentRecorded => "Request received. No start recorded yet.",
+                _ => Task.Task.State.ToString(),
+            };
     public string Identity => "Task " + TaskId.ToString("D") + " | request "
         + (Queue?.Entry.Request.RequestId.Value ?? Task!.Task.Request.RequestId.Value).ToString("D");
     public string State => Queue is { } queue

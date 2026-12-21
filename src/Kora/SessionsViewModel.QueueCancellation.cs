@@ -73,9 +73,25 @@ internal sealed partial class SessionsViewModel
         NotifyPendingCancellation();
     }
 
-    public Task ReviewPendingCancellationAsync()
+    internal Func<Task> CaptureQueueDecision(bool confirm)
     {
+        var expected = queueCancelReview;
+        return () => expected is null || !ReferenceEquals(queueCancelReview, expected) ? Task.CompletedTask
+            : confirm ? ConfirmPendingCancellationAsync() : DiscardPendingCancellationAsync();
+    }
+
+    internal void RetireQueueReview()
+    {
+        pendingCancellationEpoch++;
+        pendingCancellationSelection = [];
+        queueCancelReview = null;
         queueCancellationAdmission = static () => true;
+        NotifyPendingCancellation();
+    }
+
+    public Task ReviewPendingCancellationAsync(Func<bool>? presented = null)
+    {
+        queueCancellationAdmission = presented ?? (static () => true);
         return RunAsync(() => ReviewPendingCancellationCoreAsync(lifetime.Token), dispatchControl: true);
     }
 

@@ -103,6 +103,70 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
+    public async Task ChatMemoryActionsKeepApprovalSeparateAndNeverCarryASelectionAcrossScopes()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await using var composition = new Composition(f, memoryContext: true);
+            var model = composition.Model;
+            await PrepareMemoryContext(model);
+            var window = new ChatTestWindow(model);
+            window.Show();
+            try
+            {
+                await ChooseChatSource(window.Chat, "ShowMemories");
+                var panel = (ChatMemoryView)window.Chat.FindControl<ContentControl>("ChatMemoryHost")!.Content!;
+                async Task Choose(string name)
+                {
+                    window.UpdateLayout();
+                    var button = panel.GetVisualDescendants().OfType<Button>().Single(b => string.Equals(b.Name, name, StringComparison.Ordinal));
+                    button.IsEffectivelyVisible.Should().BeTrue(name);
+                    button.IsEffectivelyEnabled.Should().BeTrue(name);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await panel.Operation;
+                }
+                await Choose("ReadMemory");
+                await Choose("KeepSessionMemory");
+                model.ChatMemoryCopyReview.Should().Contain(model.InspectedMemoryText).And.NotContain(model.SelectedMemory!.Id.ToString("D"));
+                model.SessionMemoryCopyClass.Should().BeNull();
+                panel.FindControl<ComboBox>("SessionMemoryCopyClass")!.SelectedItem = MemoryContentClass.Decision;
+                await Choose("ProposeSessionMemoryCopy");
+                await Choose("AcceptSessionMemoryCopy");
+                f.Count("reviewed_memory").Should().Be(1);
+                await Choose("AdmitSessionMemoryCopy");
+                f.Count("reviewed_memory").Should().Be(2);
+                await Choose("SelectMemories");
+                var list = panel.FindControl<ListBox>("MemoryBatchRecords")!;
+                list.SelectedItems!.Count.Should().Be(0);
+                list.SelectedIndex = 0;
+                await Choose("ReviewMemoryBatch");
+                model.ChatBatchReadback.Should().Contain("private reviewed session decision");
+                await Choose("AccountMemories");
+                model.ChatBatchReadback.Should().BeEmpty();
+                model.CanConfirmMemoryBatch.Should().BeFalse();
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Enabled);
+                await Choose("ReadMemory");
+                await Choose("DisableMemory");
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Disabled);
+                model.ChatMemoryReadback.Should().NotContain("private reviewed session decision");
+                await Choose("SessionMemories");
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Enabled);
+                await Choose("SelectMemories");
+                list.SelectedItems!.Count.Should().Be(0);
+                list.SelectedIndex = 0;
+                await Choose("ReviewMemoryBatch");
+                await Choose("ConfirmMemoryBatch");
+                model.ChatBatchReadback.Should().Contain("Turned off").And.NotContain("private reviewed session decision");
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Disabled);
+            }
+            finally { window.ClosePrivate(); }
+        });
+    }
+
+    [Fact]
     public async Task ChatFailureOffersANewAttemptButNotExpiredTextOrAnImplicitSend()
     {
         await HeadlessSession.RunAsync(async () =>

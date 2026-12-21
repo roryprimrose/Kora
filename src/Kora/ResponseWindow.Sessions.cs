@@ -42,6 +42,7 @@ public sealed partial class ResponseWindow
     internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
     {
         SessionWorkspace.DataContext = model;
+        SessionWorkspace.BindListSearchVoice(viewModel, this);
         BindSessionQuestions(model);
         model.BindPendingRequestCapture(session =>
         {
@@ -75,6 +76,13 @@ public sealed partial class ResponseWindow
 
     internal void ShowSessions(bool expanded, bool activate = true, bool preservePresentation = false) =>
         ShowWorkbench(expanded, activate, preservePresentation, present: null);
+
+    internal void ShowSessionReview(bool activity)
+    {
+        // An addressed command must never open (or create) the most recent chat as a side effect.
+        ShowWorkbench(true, activate: true, preservePresentation: false,
+            present: () => SessionWorkspace.ShowReviewTarget(activity), openChat: false);
+    }
 
     internal async Task StartNewSessionAsync()
     {

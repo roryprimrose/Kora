@@ -12,6 +12,7 @@ internal sealed partial class SessionInteractionView
 
     private void BindContextActions()
     {
+        BindRequestChoices();
         NativeSessionGesture.Bind(ReviewUnsent, () =>
         {
             var current = CaptureChatSource();
@@ -118,6 +119,9 @@ internal sealed partial class SessionInteractionView
             case "ReviewFailedRetry":
                 await model.ReviewFailedRetryAsync(current);
                 if (current() && model.CanConfirmFailedRetry) { FailedRetryReview.BringIntoView(); FailedRetryReview.Focus(); }
+                break;
+            case "TryOnDevice":
+                await OpenRequestModelAsync(model, failed: true);
                 break;
             case "ReviewExpiredOrdinary":
                 if (!model.CanReviewExpiredOrdinary) { model.ReportSessionLifecycleStale(); return; }
@@ -231,6 +235,7 @@ internal sealed partial class SessionInteractionView
     {
         var model = chatReviewOwner;
         chatReviewOwner = null;
+        CloseProfileChoice();
         CloseInstruction();
         CloseChatMemory();
         CloseSourceReview();

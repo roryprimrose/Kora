@@ -167,10 +167,11 @@ public sealed partial class SessionsConversationTests
             using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, details: details, conversation: composed.Conversation);
             controller.Bind();
-            SessionsWindow? surface = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((window, _) => surface = window);
-            controller.Open();
-            var model = (SessionsViewModel)surface!.DataContext!;
+            ChatTestWindow.Bind(controller, main);
+            ResponseWindow? surface = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((window, _) => surface = window);
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)surface!.SessionView.DataContext!;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
             await model.ReadConversationAsync();
@@ -199,7 +200,7 @@ public sealed partial class SessionsConversationTests
             speech.Texts.Should().NotContain(text => text.Contains("private original request", StringComparison.Ordinal));
             adapter.Calls.Should().Be(1);
             details.ClearForPrivacy();
-            surface.ClosePrivate();
+            surface.Close();
             await main.ExitAsync();
         });
     }

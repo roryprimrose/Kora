@@ -26,8 +26,8 @@ public sealed partial class SessionsConversationTests
             await using var composition = new Composition(f, adapter: adapter);
             var model = composition.Model;
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
+            if (window is ChatTestWindow chat) { chat.ShowActivity(); } else { window.Show(); }
             try
             {
                 await model.RefreshAsync();

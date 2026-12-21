@@ -238,7 +238,7 @@ internal sealed partial class SessionInteractionView : UserControl
             { answerModel.SelectedAnswerRecord = answerSource; }
             else if (args.Source is Button { Name: "ReviewRegisteredSettingSuggestion", DataContext: ConversationMessage })
             { chatReviewOwner = observedModel; }
-            else if (args.Source is Button { Name: "ReviewFailedRetry" or "ReviewExpiredOrdinary" or "ReadSelectedAnswer"
+            else if (args.Source is Button { Name: "ReviewFailedRetry" or "ReviewExpiredOrdinary" or "ReadSelectedAnswer" or "TryOnDevice"
                     or "ReviewModelHistoryContext", DataContext: ConversationMessage messageSource } choice)
             {
                 args.Handled = true;
@@ -879,6 +879,7 @@ internal sealed partial class SessionInteractionView : UserControl
         Justification = "Avalonia event requires void; the model operation reports its own failures.")]
     private async void OnModelMenuOpened(object? sender, EventArgs args)
     {
+        CloseProfileChoice();
         ChatModelSearchBox.Focus();
         await Run(model => model.OpenChatModelsAsync());
     }

@@ -398,6 +398,9 @@
           <Button Name="ReviewFailedRetry" Content="Try this request again..."
               IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=failed}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
+          <Button Name="TryOnDevice" Content="Try a different on-device model..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=failed}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanInspectProviders}" />
           <Button Name="ReviewExpiredOrdinary" Content="Send expired text as a new request..."
               IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=expired}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
@@ -917,6 +920,7 @@
                 IsEnabled="{Binding CanConfirmStopAndDelete}" />
           </WrapPanel>
           <StackPanel x:Name="ActivityReviews" IsVisible="{Binding #ActivityTab.IsSelected}" Spacing="4">
+            <local:SessionMetricsPanel IsVisible="{Binding #WorkResults.IsVisible}" />
             <local:AnswerReviewPanel x:Name="AnswerReviews" IsVisible="False" />
             <TextBlock Text="{Binding RemainingWorkStatus}" TextWrapping="Wrap"
                 IsVisible="{Binding RemainingWorkStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -988,6 +992,41 @@
                 IsVisible="{Binding McpResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
           <ContentControl x:Name="ChatMemoryHost" IsVisible="False" />
+          <StackPanel x:Name="RequestModelPanel" IsVisible="False" Spacing="4">
+            <TextBlock x:Name="RequestModelTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <WrapPanel>
+              <ComboBox x:Name="RequestProfileService" ItemsSource="{Binding RequestProfileServices}"
+                  SelectedItem="{Binding RequestProfileService, Mode=TwoWay}" AutomationProperties.Name="Service for this message" />
+              <ComboBox ItemsSource="{Binding LocalRequestModels}" SelectedItem="{Binding LocalRequestModel, Mode=TwoWay}"
+                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Model" AutomationProperties.Name="Model for this message" />
+              <ComboBox ItemsSource="{Binding LocalRequestReasonings}" SelectedItem="{Binding LocalRequestReasoning, Mode=TwoWay}"
+                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Effort" AutomationProperties.Name="Effort for this message" />
+              <ComboBox ItemsSource="{Binding LocalRequestContexts}" SelectedItem="{Binding LocalRequestContext, Mode=TwoWay}"
+                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Context size" AutomationProperties.Name="Context size for this message" />
+            </WrapPanel>
+            <TextBlock Text="{Binding LocalRequestProfileText}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="ReviewLocalRequestProfile" Content="Review message" IsEnabled="{Binding CanReviewLocalRequestProfile}" />
+              <Button x:Name="ReviewFailedLocalProfile" Content="Review new attempt" IsEnabled="{Binding CanReviewFailedLocalProfile}" />
+              <Button x:Name="ConfirmLocalRequestProfile" Content="Send this request" IsVisible="{Binding CanConfirmLocalRequestProfile}" />
+              <Button x:Name="CancelLocalRequestProfile" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel x:Name="CopyProfilePanel" IsVisible="False" Spacing="4">
+            <TextBlock Text="Copy model choices from another conversation" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ComboBox ItemsSource="{Binding ProviderCopySources}" SelectedItem="{Binding ProviderCopySource, Mode=TwoWay}"
+                AutomationProperties.Name="Explicit exact source for model choices; the open conversation is the destination">
+              <ComboBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation', FallbackValue='Unnamed conversation'}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding ChatCopyReview}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="ReviewProviderCopy" Content="Review copy" IsEnabled="{Binding CanReviewProviderCopy}" />
+              <Button x:Name="ConfirmProviders" Content="Copy choices" IsEnabled="{Binding CanConfirmProviders}" />
+              <Button x:Name="CancelProviders" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
           <StackPanel x:Name="InstructionPanel" IsVisible="False" Spacing="4">
             <TextBlock Text="Use one instruction with this message" FontWeight="SemiBold" />
             <ComboBox x:Name="InstructionSelection" ItemsSource="{Binding InstructionChoices}"
@@ -1167,6 +1206,8 @@
                                 AutomationProperties.HelpText="Apply the current For new chats choices to this chat once. Later changes won’t affect it." />
                         <Button x:Name="ChatModelRefresh" Content="Refresh" Click="OnChatModelRefresh"
                             AutomationProperties.Name="Refresh models without changing this session" />
+                        <Button x:Name="UseModelOnce" Content="For this message only..." IsVisible="{Binding CanReviewComposerRequest}" />
+                        <Button x:Name="CopyModel" Content="Copy from another chat..." IsEnabled="{Binding CanCompose}" />
                         <Button x:Name="ChatModelResetPins" Content="Reset pinned models" Click="OnChatModelResetPins"
                             IsVisible="{Binding CanResetChatPins}" AutomationProperties.Name="Reset pinned models: clears only an unreadable pinned list; no model choice changes" />
                       </WrapPanel>

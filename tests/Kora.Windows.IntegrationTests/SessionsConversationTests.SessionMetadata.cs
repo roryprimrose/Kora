@@ -240,7 +240,7 @@ public sealed partial class SessionsConversationTests
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
             var caller = model.SelectedSessionRecord!;
-            var controls = new SessionsWindow(model);
+            var controls = new ChatTestWindow(model);
             var shared = new SessionInteractionView { DataContext = model };
             var sharedWindow = new Window { Content = shared };
             controls.Show();

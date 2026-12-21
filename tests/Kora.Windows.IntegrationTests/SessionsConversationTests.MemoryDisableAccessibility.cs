@@ -3,11 +3,9 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Core.Memory;
@@ -49,47 +47,37 @@ public sealed partial class SessionsConversationTests
                 var created = model.SelectedMemory.CreatedAt;
                 var session = model.SelectedSessionRecord!.Authority.SessionId;
                 var retention = await f.Store.ReadRetentionAsync(session, f.Token);
-                model.DeviceProfileMemory = false;
-                var window = new SessionsWindow(model) { Width = 900, Height = 700 };
-                window.Show();
-                try
+                await using (var hosted = new HostedMemoryFixture())
                 {
-                    var tab = window.GetLogicalDescendants().OfType<TabItem>().Single(item => Equals(item.Header, "Memories"));
-                    tab.GetLogicalAncestors().OfType<TabControl>().First().SelectedItem = tab;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var scope = tab.GetLogicalDescendants().OfType<CheckBox>().Single(control =>
-                        AutomationProperties.GetName(control)?.StartsWith("Choose Device-profile memory", StringComparison.Ordinal) == true);
-                    scope.Focus().Should().BeTrue();
+                    await hosted.OpenMemoryChatAsync(model);
+                    var panel = await hosted.OpenSavedMemoryPanelAsync();
+                    var window = hosted.Shell;
                     if (profile)
                     {
-                        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
-                        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                        await hosted.PressHostedMemoryAsync(panel, "AccountMemories");
                     }
                     model.DeviceProfileMemory.Should().Be(profile);
-                    await Press("ListMemories");
-                    var clear = window.FindControl<Button>("ClearMemoryFilters")!;
-                    clear.BringIntoView();
-                    clear.Focus().Should().BeTrue();
-                    window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
-                    window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
-                    window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
-                    model.SelectedMemory!.Id.Should().Be(id);
-                    model.CanDisableMemory.Should().BeFalse("selection alone must not admit a mutation");
-                    await Press("InspectMemory");
-                    var reader = window.FindControl<TextBox>("MemoryDetailReader");
+                    var source = model.MemoryRecords.Single();
+                    source.Id.Should().Be(id);
+                    model.SelectedMemory.Should().BeNull();
+                    model.InspectedMemoryText.Should().BeEmpty();
+                    model.CanDisableMemory.Should().BeFalse("metadata alone must not admit a mutation");
+                    await hosted.PressHostedMemoryAsync(panel, "ReadMemory", source);
+                    var reader = panel.FindControl<TextBox>("MemoryValue");
                     reader.Should().NotBeNull("the complete inspection needs a keyboard-readable native value control");
                     reader!.IsFocused.Should().BeTrue("inspection must hand off to content, never to an affirmative action");
                     reader.IsReadOnly.Should().BeTrue();
                     reader.IsUndoEnabled.Should().BeFalse();
                     reader.CaretIndex.Should().Be(0);
-                    AutomationProperties.GetName(reader).Should().Contain("Exact memory");
+                    AutomationProperties.GetName(reader).Should().NotBeNullOrWhiteSpace();
                     var peer = ControlAutomationPeer.CreatePeerForElement(reader)!;
                     peer.GetAutomationControlType().Should().Be(AutomationControlType.Edit);
                     var accessible = peer.GetProvider<IValueProvider>()!;
                     accessible.IsReadOnly.Should().BeTrue();
-                    accessible.Value.Should().Be(model.MemoryDetail);
-                    using (var inspection = JsonDocument.Parse(accessible.Value))
+                    accessible.Value.Should().Be(reader.Text).And.Contain(value).And.Contain("ResponsePreference")
+                        .And.ContainEquivalentOf(profile ? "This Windows account" : "This conversation")
+                        .And.NotContain(id.ToString("D"));
+                    using (var inspection = JsonDocument.Parse(model.MemoryDetail))
                     {
                         var exact = inspection.RootElement.GetProperty("inspected");
                         exact.GetProperty("candidate").GetProperty("value").GetString().Should().Be(value);
@@ -98,20 +86,22 @@ public sealed partial class SessionsConversationTests
                     }
                     window.KeyPress(Key.End, RawInputModifiers.Control, PhysicalKey.End, null);
                     window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
-                    model.SelectedMemory.Revision.Should().Be(enabledRevision);
+                    model.SelectedMemory!.Revision.Should().Be(enabledRevision);
                     model.SelectedMemory.Retention.Should().Be(MemoryRetentionState.Enabled);
-                    var disable = window.FindControl<Button>("DisableMemory")!;
-                    window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
-                    window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
-                    disable.IsFocused.Should().BeTrue("the deliberate disable action remains reachable from complete inspection");
+                    var disable = hosted.FindHostedMemoryButton(panel, "DisableMemory");
+                    for (var index = 0; index < 5 && !disable.IsFocused; index++)
+                    {
+                        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                    }
+                    disable.IsFocused.Should().BeTrue("the separate action is reachable by Tab from the readback");
                     window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
-                    await window.MemoryOperation;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                    await panel.Operation;
+                    hosted.LayoutMemoryShell();
                     reader.IsFocused.Should().BeTrue();
                     reader.CaretIndex.Should().Be(0);
-                    accessible.Value.Should().Be(model.MemoryDetail).And.NotContain(value);
-                    using (var result = JsonDocument.Parse(accessible.Value))
+                    accessible.Value.Should().Be(reader.Text).And.Contain("Memory turned off").And.Contain("It remains saved")
+                        .And.NotContain(value);
+                    using (var result = JsonDocument.Parse(model.MemoryDetail))
                     {
                         result.RootElement.GetProperty("outcome").GetString().Should().Be("Succeeded");
                         var exact = result.RootElement.GetProperty("memories")[0];
@@ -131,20 +121,7 @@ public sealed partial class SessionsConversationTests
                     f.Count("scoped_grants").Should().Be(0);
                     adapter.Calls.Should().Be(0);
                     (await f.Tasks.ReadIncompleteAsync(100, f.Token)).Should().BeEmpty();
-
-                    async Task Press(string name)
-                    {
-                        var button = window.FindControl<Button>(name)!;
-                        button.IsEnabled.Should().BeTrue(model.Status);
-                        button.BringIntoView();
-                        button.Focus().Should().BeTrue();
-                        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
-                        await window.MemoryOperation;
-                        window.UpdateLayout();
-                        Dispatcher.UIThread.RunJobs();
-                    }
                 }
-                finally { window.ClosePrivate(); }
             }
             f.Reopen();
             await f.Store.InitializeAsync(f.Token);
@@ -196,19 +173,17 @@ public sealed partial class SessionsConversationTests
             await model.InspectMemoryAsync();
             await model.ReviewMemoryAsync(true);
             await model.AdmitMemoryAsync();
-            if (disable) { await model.InspectMemoryAsync(); }
-            var original = model.SelectedMemory!;
-            var window = new SessionsWindow(model);
-            window.Show();
-            try
+            await using (var hosted = new HostedMemoryFixture())
             {
-                var tab = window.GetLogicalDescendants().OfType<TabItem>().Single(item => Equals(item.Header, "Memories"));
-                var tabs = tab.GetLogicalAncestors().OfType<TabControl>().First();
-                tabs.SelectedItem = tab;
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                var reader = window.FindControl<TextBox>("MemoryDetailReader")!;
-                var sentinel = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
+                await hosted.OpenMemoryChatAsync(model);
+                var panel = await hosted.OpenSavedMemoryPanelAsync();
+                var original = model.MemoryRecords.Single();
+                if (disable) { await hosted.PressHostedMemoryAsync(panel, "ReadMemory", original); }
+                var window = hosted.Shell;
+                var tabs = hosted.Chat.FindControl<TabControl>("ConversationTabs")!;
+                var tab = hosted.Chat.FindControl<TabItem>("ConversationTab")!;
+                var reader = panel.FindControl<TextBox>("MemoryValue")!;
+                var sentinel = hosted.Chat.FindControl<ToggleButton>("ChatMenuButton")!;
                 var observed = false;
                 reader.AddHandler(Control.RequestBringIntoViewEvent, (_, _) =>
                 {
@@ -226,13 +201,14 @@ public sealed partial class SessionsConversationTests
                             composition.Access.ControlRevision++;
                             break;
                         case "tab":
-                            tabs.SelectedItem = tabs.Items.OfType<TabItem>().First(item => !ReferenceEquals(item, tab));
-                            window.UpdateLayout();
+                            tabs.SelectedItem = hosted.Chat.FindControl<TabItem>("ActivityTab");
+                            hosted.LayoutMemoryShell();
                             tabs.SelectedItem = tab;
-                            window.UpdateLayout();
+                            hosted.LayoutMemoryShell();
                             break;
                         case "parent":
-                            var parent = reader.GetVisualAncestors().OfType<ScrollViewer>().First();
+                            var parent = panel.GetVisualAncestors().OfType<ContentControl>().First(control =>
+                                string.Equals(control.Name, "ChatMemoryHost", StringComparison.Ordinal));
                             parent.IsVisible = false;
                             parent.IsVisible = true;
                             break;
@@ -249,13 +225,7 @@ public sealed partial class SessionsConversationTests
                     }
                     sentinel.Focus().Should().BeTrue();
                 });
-                var button = window.FindControl<Button>(disable ? "DisableMemory" : "InspectMemory")!;
-                button.BringIntoView();
-                button.Focus().Should().BeTrue();
-                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
-                await window.MemoryOperation;
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
+                await hosted.PressHostedMemoryAsync(panel, disable ? "DisableMemory" : "ReadMemory", disable ? null : original);
                 observed.Should().BeTrue("the real native result scroll must exercise the final presentation fence");
                 reader.IsFocused.Should().BeFalse("returning to the same surface cannot renew retired focus");
                 sentinel.IsFocused.Should().BeTrue();
@@ -269,7 +239,6 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_messages").Should().Be(0);
                 f.Count("scoped_grants").Should().Be(0);
             }
-            finally { window.ClosePrivate(); }
         });
     }
 }

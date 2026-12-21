@@ -2,8 +2,6 @@
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
-using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using AwesomeAssertions;
 using Kora.Core.Memory;
 using Kora.Windows.IntegrationTests.Audio;
@@ -106,22 +104,21 @@ public sealed partial class SessionsMemoryFilterTests
         {
             await using var f = await Fixture.Create();
             for (var index = 0; index < 3; index++) { await f.CreateMemory("enabled"); }
-            await f.Model.ListMemoriesAsync();
-            var window = new SessionsWindow(f.Model);
-            window.Show();
-            try
+            await using (var hosted = new HostedMemoryFixture())
             {
-                var tabs = window.GetLogicalDescendants().OfType<TabControl>().Single();
-                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab =>
-                    string.Equals(tab.Header?.ToString(), "Memories", StringComparison.Ordinal));
-                window.Activate();
-                var list = window.FindControl<ListBox>("MemoryBatchRecords")!;
-                var review = window.FindControl<Button>("ReviewMemoryBatch")!;
-                var confirm = window.FindControl<Button>("ConfirmMemoryBatch")!;
-                var cancel = window.FindControl<Button>("CancelMemoryBatch")!;
-                var detail = window.FindControl<TextBox>("MemoryBatchDetail")!;
+                await hosted.OpenMemoryChatAsync(f.Model);
+                var panel = await hosted.OpenSavedMemoryPanelAsync();
+                await hosted.PressHostedMemoryAsync(panel, "SelectMemories");
+                var window = hosted.Shell;
+                var list = panel.FindControl<ListBox>("MemoryBatchRecords")!;
+                var review = panel.FindControl<Button>("ReviewMemoryBatch")!;
+                var confirm = panel.FindControl<Button>("ConfirmMemoryBatch")!;
+                var cancel = panel.FindControl<Button>("CancelMemoryBatch")!;
+                var detail = panel.FindControl<TextBox>("MemoryBatchDetail")!;
                 list.SelectionMode.Should().Be(SelectionMode.Multiple);
+                f.Model.MemoryBatchSelection.Should().BeEmpty();
                 detail.IsReadOnly.Should().BeTrue();
+                detail.IsUndoEnabled.Should().BeFalse();
                 detail.AcceptsReturn.Should().BeTrue();
                 foreach (var control in new Control[] { list, review, confirm, cancel, detail })
                 {
@@ -138,25 +135,36 @@ public sealed partial class SessionsMemoryFilterTests
                 f.Model.MemoryBatchSelection.Should().HaveCount(2);
                 f.Store.Calls.Should().Be(calls);
                 confirm.IsEnabled.Should().BeFalse();
-                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.MemoryBatchOperation;
-                detail.Text.Should().Contain("Check these 2 memories before you disable them.").And.Contain("private exact value").And.Contain("Decision");
+                var selected = f.Model.MemoryBatchSelection.ToArray();
+                await hosted.PressHostedMemoryAsync(panel, "ReviewMemoryBatch");
+                confirm.Content.Should().Be("Turn off selected memories");
+                detail.IsFocused.Should().BeTrue();
+                detail.Text.Should().Contain("2 memories").And.Contain("private exact value").And.Contain("Decision");
+                foreach (var row in selected)
+                {
+                    f.Model.MemoryBatchDetail.Should().Contain(row.Id.ToString("D"));
+                    detail.Text.Should().NotContain(row.Id.ToString("D")).And.NotContain(row.Scope.Identity.ToString("D"));
+                }
                 confirm.IsEnabled.Should().BeTrue();
-                first.Focus().Should().BeTrue();
+                f.Model.MemoryRecords.Should().OnlyContain(row => row.Retention == MemoryRetentionState.Enabled);
                 window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                hosted.LayoutMemoryShell();
                 confirm.IsEnabled.Should().BeFalse();
-                detail.Text.Should().BeEmpty();
+                detail.Text.Should().BeNullOrEmpty();
+                list.IsEffectivelyVisible.Should().BeFalse();
                 list.SelectedItems!.Count.Should().Be(0);
+                await hosted.PressHostedMemoryAsync(panel, "SelectMemories");
                 list.SelectedIndex = 1;
-                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.MemoryBatchOperation;
-                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.MemoryBatchOperation;
-                detail.Text.Should().Contain("Succeeded").And.NotContain("private exact value");
-                f.Model.MemoryRecords.Count(row => row.Retention == MemoryRetentionState.Disabled).Should().Be(1);
+                var exact = f.Model.MemoryBatchSelection.Single();
+                await hosted.PressHostedMemoryAsync(panel, "ReviewMemoryBatch");
+                await hosted.PressHostedMemoryAsync(panel, "ConfirmMemoryBatch");
+                detail.Text.Should().ContainEquivalentOf("turned off").And.NotContain("private exact value")
+                    .And.NotContain(exact.Id.ToString("D"));
+                f.Model.MemoryBatchDetail.Should().Contain("Succeeded").And.Contain(exact.Id.ToString("D"));
+                f.Model.MemoryRecords.Should().ContainSingle(row => row.Retention == MemoryRetentionState.Disabled)
+                    .Which.Id.Should().Be(exact.Id);
                 confirm.IsEnabled.Should().BeFalse();
             }
-            finally { window.ClosePrivate(); }
         });
     }
 }

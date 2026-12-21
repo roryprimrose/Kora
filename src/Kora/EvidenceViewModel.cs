@@ -1,5 +1,3 @@
-using System.Text;
-
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
@@ -26,7 +24,6 @@ internal sealed partial class EvidenceViewModel(
     private EvidenceRecord? selected;
     private EvidenceRecord? inspectedRequest;
     private string status = EvidencePage.StorageDisclosure;
-    private string resultText = string.Empty;
     private bool busy;
     private int activeReads;
     private bool closed;
@@ -101,6 +98,7 @@ internal sealed partial class EvidenceViewModel(
         : inspectedRequest is not null ? RequestSummary
         : Records.Count == 0 ? string.Empty : "Select a record for details.";
     public bool HasPage => page is not null;
+    internal EvidencePageStatus? LoadedPageStatus => page?.Status;
     public bool HasSelection => selected is not null;
     public EvidenceRecord? SelectedRecord => selected;
     public AuditRecordDetails? SelectedAudit => selected?.Audit is not null ? AuditRecordDetails.Create(selected) : null;
@@ -108,7 +106,6 @@ internal sealed partial class EvidenceViewModel(
     public bool ShowSelectionExplanation => !HasAuditSelection;
     public bool HasDiagnosticSelection => selected is { Audit: null };
     public string SelectionReferences => selected is { Audit: null } record ? ActivityDisplay.References(record) : string.Empty;
-    public string ResultText => resultText;
     public IReadOnlyList<EvidenceRecord> Records => page?.Records ?? [];
     public IReadOnlyList<EvidenceSegment> Segments => selected?.RelatedSegments ?? [];
     public bool IsSearching { get; private set; }
@@ -127,6 +124,14 @@ internal sealed partial class EvidenceViewModel(
 
     internal bool IsVoiceLogPage(HostId<SessionIdentity> session) => currentQuery?.Source == EvidenceSource.Log
         && currentQuery.SessionId == session && voiceLogSelection?.Invoke() == true;
+
+    internal Func<bool> CaptureVoicePage()
+    {
+        var original = page;
+        var revision = filterRevision;
+        return () => original is not null && ReferenceEquals(page, original) && revision == filterRevision
+            && CanQuery && ScopeCurrent();
+    }
 
     internal async Task<bool> ReadLogAsync(bool next, HostId<SessionIdentity> session,
         Func<bool> admitted, Func<bool> selectionCurrent)
@@ -301,7 +306,7 @@ internal sealed partial class EvidenceViewModel(
             { throw new InvalidOperationException("Evidence inspection is denied by host ownership, original input or privacy."); }
             if (link is not null && selected is not null && page is not null && currentQuery is not null)
             {
-                results ??= new(currentQuery, page, selected, status, resultText, firstPage);
+                results ??= new(currentQuery, page, selected, status, firstPage);
                 linkedView = link;
                 relationship = ActivityDisplay.Relationship(link.Value, selected);
             }
@@ -313,7 +318,7 @@ internal sealed partial class EvidenceViewModel(
             stage = SearchStage.Display;
             cancellation.Token.ThrowIfCancellationRequested();
             pendingResults = page is not null && currentQuery is not null
-                ? new(currentQuery, page, selected, status, resultText, firstPage) : null;
+                ? new(currentQuery, page, selected, status, firstPage) : null;
             ClearPage("Searching saved activity on this device.", preserveIssue: issueRead);
             IsSearching = true;
             Notify();
@@ -329,7 +334,6 @@ internal sealed partial class EvidenceViewModel(
             inspectedRequest = requestSubject;
             selected = linkedView == LinkedView.Trace ? result.Records.FirstOrDefault(IsStartingRecord)
                 ?? (result.Records.Count == 0 ? null : result.Records[0]) : null;
-            resultText = Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(result));
             var sourceFailed = HasUnavailableSource(result, target.Source);
             status = $"{result.Status}: {result.Records.Count} records. "
                 + (sourceFailed
@@ -430,7 +434,6 @@ internal sealed partial class EvidenceViewModel(
         SessionFilter = string.Empty;
         TaskFilter = string.Empty;
         TraceFilter = string.Empty;
-        SpanFilter = string.Empty;
         ClearAdvancedFilters();
         Notify();
     }
@@ -467,13 +470,11 @@ internal sealed partial class EvidenceViewModel(
         }
         IsSearching = false;
         problemReportRevision++;
-        RetireExport();
         page = null;
         firstPage = false;
         selected = null;
         inspectedRequest = null;
         currentQuery = null;
-        resultText = string.Empty;
         status = message;
     }
 
@@ -487,7 +488,6 @@ internal sealed partial class EvidenceViewModel(
         OnPropertyChanged(nameof(SelectionDetails));
         OnPropertyChanged(nameof(HasPage));
         OnPropertyChanged(nameof(HasSelection));
-        OnPropertyChanged(nameof(ResultText));
         OnPropertyChanged(nameof(Records));
         OnPropertyChanged(nameof(SelectedRecord));
         OnPropertyChanged(nameof(SelectedAudit));
@@ -507,7 +507,6 @@ internal sealed partial class EvidenceViewModel(
         OnPropertyChanged(nameof(CanSwitchIssue));
         OnPropertyChanged(nameof(IssueSwitchLabel));
         OnPropertyChanged(nameof(IssueScopeDescription));
-        OnPropertyChanged(nameof(CanExportPage));
     }
 
     internal bool EnsurePresentationAdmission()

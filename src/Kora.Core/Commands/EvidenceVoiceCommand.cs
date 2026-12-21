@@ -2,7 +2,7 @@ using Kora.Core.Artifacts;
 
 namespace Kora.Core.Commands;
 
-public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Operation, string? Question, bool IsActivated)
+public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Operation, bool IsActivated)
 {
     private const string QuestionPrefix = "evidence question";
     private const string SearchPhrase = "search evidence log";
@@ -17,7 +17,7 @@ public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Ope
     public static IReadOnlyList<string> FixedPhrases { get; } = Array.AsReadOnly(
         new[] { SearchPhrase, NextPhrase, AuditPhrase, AuditNextPhrase });
 
-    public enum OperationKind { Invalid, Search, Next, Question, Confirm, Cancel, RequestAudit, RequestAuditNext }
+    public enum OperationKind { Invalid, Search, Next, RequestAudit = 6, RequestAuditNext }
     public override string ToString() => nameof(EvidenceVoiceCommand);
 
     public static EvidenceVoiceCommand? Parse(string input, string assistantName)
@@ -36,7 +36,6 @@ public sealed record EvidenceVoiceCommand(EvidenceVoiceCommand.OperationKind Ope
         if (operation == OperationKind.Invalid
             && !Reserved.Any(reserved => text.StartsWith(reserved, StringComparison.OrdinalIgnoreCase)))
         { return null; }
-        return new(input.Any(char.IsControl) ? OperationKind.Invalid : operation,
-            null, activated);
+        return new(input.Any(char.IsControl) ? OperationKind.Invalid : operation, activated);
     }
 }

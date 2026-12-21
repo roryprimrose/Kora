@@ -325,7 +325,7 @@ public sealed partial class AdaptiveInteractionTests
             page.Records.Should().Contain(record => string.Equals(record.Text, "private selected log body", StringComparison.Ordinal));
             page.Records.Should().OnlyContain(record => record.Host!.SessionId == target.Authority.SessionId);
             page.Records.Should().NotContain(record => string.Equals(record.Text, "other session log body", StringComparison.Ordinal));
-            page.ResultText.Should().NotContain("other session log body");
+            System.Text.Json.JsonSerializer.Serialize(page.Records).Should().NotContain("other session log body");
             speech.Texts.Should().ContainSingle().Which.Should().Be(
                 "Show diagnostic logs for the selected session: " + (target.Metadata?.Name.Value ?? "Unnamed conversation")
                 + ". Display only. Log contents will not be spoken.");
@@ -382,7 +382,7 @@ public sealed partial class AdaptiveInteractionTests
             await operation.WaitAsync(TimeSpan.FromSeconds(15), f.Native.Token);
             history.HasPage.Should().BeFalse();
             history.Records.Should().BeEmpty();
-            history.ResultText.Should().BeEmpty();
+            history.LoadedPageStatus.Should().BeNull();
             f.Model.EvidenceDetails.Should().BeEmpty();
             f.Window!.SessionView.DetailsVisible.Should().BeFalse();
             f.Admission.Calls.Should().Be(0);

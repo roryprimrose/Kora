@@ -101,7 +101,7 @@ public sealed class WindowsDailyEvidenceReaderTests
         allowed = false;
         await viewer.SearchAsync();
         viewer.Records.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.Close();
     }
 

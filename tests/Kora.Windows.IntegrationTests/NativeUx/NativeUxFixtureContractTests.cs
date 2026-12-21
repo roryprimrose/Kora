@@ -161,7 +161,7 @@ public sealed partial class NativeUxFixtureContractTests
             try
             {
                 var segments = evidence.Segments;
-                var result = evidence.ResultText;
+                var result = (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(evidence.Records));
                 segments.Should().HaveCount(12).And.OnlyContain(segment => segment.Record == null);
                 var records = evidence.Records;
                 var list = evidenceWindow.FindControl<ListBox>("Records")!;
@@ -177,7 +177,7 @@ public sealed partial class NativeUxFixtureContractTests
                 ScrollToEnd(list);
                 evidence.Segments.Should().BeSameAs(segments);
                 evidence.Records.Should().BeSameAs(records);
-                evidence.ResultText.Should().Be(result);
+                (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(evidence.Records)).Should().Be(result);
                 list.SelectedItem.Should().BeSameAs(selected);
             }
             finally { evidenceWindow.Close(); }
@@ -640,12 +640,12 @@ public sealed partial class NativeUxFixtureContractTests
                     .GetProvider<Avalonia.Automation.Provider.IScrollProvider>()!;
                 provider.VerticallyScrollable.Should().BeTrue();
                 var page = evidence.Records;
-                var details = evidence.ResultText;
+                var details = (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(page));
                 provider.SetScrollPercent(-1, 100);
                 records.UpdateLayout();
                 provider.VerticalScrollPercent.Should().BeApproximately(100, 0.01);
                 evidence.Records.Should().BeSameAs(page);
-                evidence.ResultText.Should().Be(details);
+                (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(evidence.Records)).Should().Be(details);
                 evidence.Segments.Should().BeEmpty("scrolling cannot select or navigate a trace segment");
             }
             finally { evidenceWindow.Close(); }

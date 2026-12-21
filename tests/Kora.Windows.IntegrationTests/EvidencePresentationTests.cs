@@ -797,7 +797,7 @@ public sealed partial class EvidencePresentationTests
                 foreach (var name in RetiredControls)
                 { window.FindControl<Control>(name).Should().BeNull(); }
                 window.GetVisualDescendants().OfType<TextBlock>().Should()
-                    .NotContain(block => string.Equals(block.Text, viewer.ResultText, StringComparison.Ordinal));
+                    .NotContain(block => block.Text != null && block.Text.Contains("\"Records\":[", StringComparison.Ordinal));
                 if (source == EvidenceSource.AuthorityAudit)
                 { list.ContainerFromItem(viewer.Records.Single())!.GetVisualDescendants().OfType<Expander>().Should().BeEmpty(); }
                 else { viewer.SelectionDetails.Should().Contain("Synthetic record"); }

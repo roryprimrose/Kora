@@ -92,7 +92,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         await viewer.SearchAsync();
         viewer.Status.Should().Contain("failed");
         reader.Queries.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.Close();
     }
 
@@ -126,7 +126,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         await viewer.SearchAsync();
         viewer.Records.Should().HaveCount(source == EvidenceSource.CombinedLog ? 2 : 1)
             .And.OnlyContain(record => record.EventName == "Event.Name" && record.ExceptionType == "System.IOException");
-        viewer.ResultText.Should().NotContain("ExceptionMessage").And.NotContain("StackTrace");
+        System.Text.Json.JsonSerializer.Serialize(viewer.Records).Should().NotContain("ExceptionMessage").And.NotContain("StackTrace");
         viewer.EventNameFilter = "event.name";
         await viewer.SearchAsync();
         viewer.Records.Should().BeEmpty();
@@ -200,37 +200,25 @@ public sealed partial class EvidenceAdvancedFilterTests
             sink.WriteActivity(new(new(Guid.NewGuid()), trace, owner, Edge, Edge, outcome,
                 [new(new string('c', 32), new string('d', 16))]));
         }
-        var viewer = Viewer(new WindowsSqliteEvidenceReader(sink));
-        viewer.Source = source;
-        viewer.TraceFilter = trace.TraceId;
-        viewer.SpanFilter = trace.SpanId;
-        viewer.ParentSpanFilter = trace.ParentSpanId!;
-        viewer.ParentKind = EvidenceViewModel.TraceParentKindChoices[2];
-        viewer.SessionFilter = owner.SessionId.Value.ToString("D");
-        viewer.TaskFilter = owner.TaskId.Value.ToString("D");
-        viewer.RequestFilter = owner.RequestId.Value.ToString("D");
-        viewer.FromFilter = Edge.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-        viewer.UntilFilter = viewer.FromFilter;
-        viewer.CategoryFilter = trace.Source;
-        viewer.SafeText = trace.Name;
-        viewer.ContentAvailability = EvidenceContentAvailability.Present;
-        foreach (var choice in EvidenceViewModel.OutcomeChoices)
+        var reader = new WindowsSqliteEvidenceReader(sink);
+        var query = new EvidenceQuery
         {
-            viewer.Outcome = choice;
-            await viewer.SearchAsync();
-            viewer.Records.Should().HaveCount((choice.Value is null ? 4 : 1) * (source == EvidenceSource.All ? 2 : 1))
+            Source = source, TraceId = trace.TraceId, SpanId = trace.SpanId, ParentSpanId = trace.ParentSpanId,
+            TraceParentKind = TraceParentKind.ObservedChild, SessionId = owner.SessionId, TaskId = owner.TaskId,
+            RequestId = owner.RequestId, FromUtc = Edge, UntilUtc = Edge, Category = trace.Source, Text = trace.Name,
+            ContentAvailability = EvidenceContentAvailability.Present,
+        };
+        foreach (var outcome in Enum.GetValues<HostOperationOutcome>().Cast<HostOperationOutcome?>().Prepend(null))
+        {
+            var page = await ReadPageAsync(reader, query with { Outcome = outcome });
+            page.Records.Should().HaveCount((outcome is null ? 4 : 1) * (source == EvidenceSource.All ? 2 : 1))
                 .And.OnlyContain(record => string.Equals(record.Trace!.ParentSpanId, trace.ParentSpanId, StringComparison.Ordinal)
-                    && !record.ContentOmitted && (choice.Value == null || record.Outcome == choice.Value));
-            viewer.ContentAvailability = EvidenceContentAvailability.Omitted;
-            await viewer.SearchAsync();
-            viewer.Records.Should().BeEmpty();
-            viewer.Status.Should().StartWith("MissingOrRemoved");
-            viewer.ContentAvailability = EvidenceContentAvailability.Present;
+                    && !record.ContentOmitted && (outcome == null || record.Outcome == outcome));
+            var omitted = await ReadPageAsync(reader, query with { Outcome = outcome, ContentAvailability = EvidenceContentAvailability.Omitted });
+            omitted.Records.Should().BeEmpty();
+            omitted.Status.Should().Be(EvidencePageStatus.MissingOrRemoved);
         }
-        viewer.ParentSpanFilter = trace.SpanId;
-        await viewer.SearchAsync();
-        viewer.Records.Should().BeEmpty();
-        viewer.Close();
+        (await ReadPageAsync(reader, query with { ParentSpanId = trace.SpanId })).Records.Should().BeEmpty();
     }
 
     [Theory]
@@ -254,36 +242,26 @@ public sealed partial class EvidenceAdvancedFilterTests
             foreach (var envelope in envelopes) { sink.WriteDiagnostic(envelope); }
         }
         WindowsDailyEvidenceReaderTests.Write(fixture, "kora-20261010.log", envelopes);
-        var viewer = Viewer(new WindowsEvidenceReader(new(sink), new(fixture)));
-        viewer.Source = source;
-        viewer.ParentSpanFilter = envelopes[0].Trace!.ParentSpanId!;
-        viewer.ContentAvailability = EvidenceContentAvailability.Present;
-        await viewer.SearchAsync();
-        viewer.Records.Should().HaveCount(source == EvidenceSource.CombinedLog ? 4 : 2)
-            .And.OnlyContain(record => record.Outcome == null && !record.ContentOmitted);
-        foreach (var choice in EvidenceViewModel.OutcomeChoices.Skip(1))
+        var reader = new WindowsEvidenceReader(new(sink), new(fixture));
+        var query = new EvidenceQuery
         {
-            viewer.Outcome = choice;
-            await viewer.SearchAsync();
-            viewer.Records.Should().BeEmpty();
-            viewer.Status.Should().StartWith("Available");
+            Source = source, ParentSpanId = envelopes[0].Trace!.ParentSpanId,
+            ContentAvailability = EvidenceContentAvailability.Present,
+        };
+        (await ReadPageAsync(reader, query)).Records.Should().HaveCount(source == EvidenceSource.CombinedLog ? 4 : 2)
+            .And.OnlyContain(record => record.Outcome == null && !record.ContentOmitted);
+        foreach (var outcome in Enum.GetValues<HostOperationOutcome>())
+        {
+            var page = await ReadPageAsync(reader, query with { Outcome = outcome });
+            page.Records.Should().BeEmpty();
+            page.Status.Should().Be(EvidencePageStatus.Available);
         }
-        viewer.ClearAdvancedFilters();
-        await viewer.SearchAsync();
-        viewer.Records.Should().NotBeEmpty();
-        viewer.ContentAvailability = EvidenceContentAvailability.Omitted;
-        await viewer.SearchAsync();
-        viewer.Records.Should().BeEmpty();
-        viewer.Close();
+        (await ReadPageAsync(reader, new() { Source = source })).Records.Should().NotBeEmpty();
+        (await ReadPageAsync(reader, new() { Source = source, ContentAvailability = EvidenceContentAvailability.Omitted }))
+            .Records.Should().BeEmpty();
     }
 
     [Theory]
-    [InlineData("parent", "success")]
-    [InlineData("parent", "failure")]
-    [InlineData("parent", "cancel")]
-    [InlineData("outcome", "success")]
-    [InlineData("outcome", "failure")]
-    [InlineData("outcome", "cancel")]
     [InlineData("content", "success")]
     [InlineData("content", "failure")]
     [InlineData("content", "cancel")]
@@ -299,49 +277,22 @@ public sealed partial class EvidenceAdvancedFilterTests
     [InlineData("untilSequence", "success")]
     [InlineData("untilSequence", "failure")]
     [InlineData("untilSequence", "cancel")]
-    [InlineData("traceSource", "success")]
-    [InlineData("traceSource", "failure")]
-    [InlineData("traceSource", "cancel")]
-    [InlineData("traceVersion", "success")]
-    [InlineData("traceVersion", "failure")]
-    [InlineData("traceVersion", "cancel")]
-    [InlineData("versionAvailability", "success")]
-    [InlineData("versionAvailability", "failure")]
-    [InlineData("versionAvailability", "cancel")]
-    [InlineData("activityName", "success")]
-    [InlineData("activityName", "failure")]
-    [InlineData("activityName", "cancel")]
-    [InlineData("activityKind", "success")]
-    [InlineData("activityKind", "failure")]
-    [InlineData("activityKind", "cancel")]
-    [InlineData("traceFlags", "success")]
-    [InlineData("traceFlags", "failure")]
-    [InlineData("traceFlags", "cancel")]
     public async Task EveryMetadataEditCancelsAndRetiresContinuationAndLateCallbacks(string field, string completion)
     {
         using var listener = WindowsDailyEvidenceReaderTests.Listen();
         var reader = new CapturingReader();
         var viewer = Viewer(reader);
-        if (field is "traceVersion") { viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Exact; viewer.TraceSourceVersionFilter = "1"; }
         await viewer.SearchAsync();
         viewer.Select(viewer.Records[0]);
         reader.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = viewer.NextAsync();
         switch (field)
         {
-            case "parent": viewer.ParentSpanFilter = "0123456789abcdef"; break;
-            case "outcome": viewer.Outcome = EvidenceViewModel.OutcomeChoices[1]; break;
             case "content": viewer.ContentAvailability = EvidenceContentAvailability.Omitted; break;
             case "event": viewer.EventNameFilter = "Event.Name"; break;
             case "exception": viewer.ExceptionTypeFilter = "System.IOException"; break;
             case "fromSequence": viewer.FromAuditSequenceFilter = "1"; break;
             case "untilSequence": viewer.UntilAuditSequenceFilter = "9223372036854775807"; break;
-            case "traceSource": viewer.TraceSourceFilter = "Kora.Core"; break;
-            case "traceVersion": viewer.TraceSourceVersionFilter = "2"; break;
-            case "versionAvailability": viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Absent; break;
-            case "activityName": viewer.ActivityNameFilter = "request"; break;
-            case "activityKind": viewer.ActivityKind = EvidenceViewModel.ActivityKindChoices[1]; break;
-            case "traceFlags": viewer.TraceFlags = EvidenceViewModel.TraceFlagsChoices[1]; break;
         }
         reader.Token.IsCancellationRequested.Should().BeTrue();
         reader.Queries.Should().HaveCount(2);
@@ -351,41 +302,23 @@ public sealed partial class EvidenceAdvancedFilterTests
         viewer.Status.Should().StartWith("Filters changed");
         viewer.Records.Should().BeEmpty();
         viewer.Segments.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.CanNext.Should().BeFalse();
         viewer.CanReadTrace.Should().BeFalse();
         reader.Held = null;
         await viewer.SearchAsync();
         reader.Checkpoints[^1].Should().BeNull();
-        reader.Queries[^1].ParentSpanId.Should().Be(field is "parent" ? "0123456789abcdef" : null);
-        reader.Queries[^1].Outcome.Should().Be(field is "outcome" ? HostOperationOutcome.Completed : null);
         reader.Queries[^1].ContentAvailability.Should().Be(field is "content"
             ? EvidenceContentAvailability.Omitted : EvidenceContentAvailability.Any);
         reader.Queries[^1].EventName.Should().Be(field is "event" ? "Event.Name" : null);
         reader.Queries[^1].ExceptionType.Should().Be(field is "exception" ? "System.IOException" : null);
         reader.Queries[^1].FromAuditSequence.Should().Be(field is "fromSequence" ? 1 : null);
         reader.Queries[^1].UntilAuditSequence.Should().Be(field is "untilSequence" ? long.MaxValue : null);
-        reader.Queries[^1].TraceSource.Should().Be(field is "traceSource" ? "Kora.Core" : null);
-        reader.Queries[^1].TraceSourceVersion.Should().Be(field is "traceVersion" ? "2" : null);
-        reader.Queries[^1].TraceSourceVersionAvailability.Should().Be(field is "traceVersion"
-            ? TraceSourceVersionAvailability.Exact : field is "versionAvailability"
-                ? TraceSourceVersionAvailability.Absent : TraceSourceVersionAvailability.Any);
-        reader.Queries[^1].ActivityName.Should().Be(field is "activityName" ? "request" : null);
-        reader.Queries[^1].ActivityKind.Should().Be(field is "activityKind" ? ActivityKind.Internal : null);
-        reader.Queries[^1].TraceFlags.Should().Be(field is "traceFlags" ? ActivityTraceFlags.None : null);
         viewer.Close();
-        viewer.ParentSpanFilter.Should().BeEmpty();
-        viewer.Outcome.Should().Be(EvidenceViewModel.OutcomeChoices[0]);
         viewer.ContentAvailability.Should().Be(EvidenceContentAvailability.Any);
         viewer.EventNameFilter.Should().BeEmpty();
         viewer.ExceptionTypeFilter.Should().BeEmpty();
         viewer.FromAuditSequenceFilter.Should().BeEmpty();
         viewer.UntilAuditSequenceFilter.Should().BeEmpty();
-        viewer.TraceSourceFilter.Should().BeEmpty();
-        viewer.TraceSourceVersionFilter.Should().BeEmpty();
-        viewer.TraceVersionAvailability.Should().Be(TraceSourceVersionAvailability.Any);
-        viewer.ActivityNameFilter.Should().BeEmpty();
-        viewer.ActivityKind.Should().Be(EvidenceViewModel.ActivityKindChoices[0]);
-        viewer.TraceFlags.Should().Be(EvidenceViewModel.TraceFlagsChoices[0]);
     }
 }

@@ -3,7 +3,6 @@ using Avalonia.Controls;
 
 using Kora.Application.Diagnostics;
 using Kora.Application.Presentation;
-using static Kora.Application.Presentation.IPickerOpenerTarget;
 using Kora.Application.ViewModels;
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
@@ -19,7 +18,7 @@ internal sealed class EvidenceWindowController(
     ILogger<EvidenceViewModel> logger, ISessionWorkspaceAccess workspaceAccess,
     TimeProvider? time = null,
     GitHubIssueReportWorkflow? problemReports = null, Kora.Core.Hosting.IApplicationInfo? applicationInfo = null,
-    EvidencePageExportWindowController? exports = null, Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null,
+    Kora.Core.Presentation.IMotionPreferenceSource? motionSource = null,
     Kora.Application.Hosting.SessionWorkspaceService? sessions = null) : IDisposable
 {
     private EvidenceWindow? window;
@@ -30,31 +29,20 @@ internal sealed class EvidenceWindowController(
     private bool disposed;
     private long windowRevision;
     internal SettingsFeedbackActions? OpenFailureFeedback { get; private set; }
-    private readonly List<Task> exportOperations = [];
     private readonly List<Task> retiredViewOperations = [];
     internal Task OpeningOperation => view?.RefreshOperation ?? Task.CompletedTask;
-
-    internal void BindExports(EvidenceViewModel model)
-    {
-        if (exports is not null)
-        {
-            model.BindExport(exports, exportOperations.Add, operation => exportOperations.Remove(operation));
-        }
-    }
 
     internal async Task PrepareShutdownAsync()
     {
         CloseView();
-        await Task.WhenAll(exportOperations);
         await Task.WhenAll(retiredViewOperations);
-        exportOperations.RemoveAll(operation => operation.IsCompleted);
         retiredViewOperations.RemoveAll(operation => operation.IsCompleted);
     }
 
     internal Func<bool> CaptureShutdownEligibility()
     {
         var revision = windowRevision;
-        return () => view is null && revision == windowRevision && exportOperations.All(operation => operation.IsCompleted);
+        return () => view is null && revision == windowRevision && retiredViewOperations.All(operation => operation.IsCompleted);
     }
 
     internal void BindWorkbench(Func<Window> owner, Action<EvidenceView> present)
@@ -122,35 +110,6 @@ internal sealed class EvidenceWindowController(
         return true;
     }
 
-    internal PickerOpenerTarget? CaptureExportPicker()
-    {
-        var original = view;
-        var owner = viewOwner;
-        var model = original?.DataContext as EvidenceViewModel;
-        var pageCurrent = model?.CaptureExportEligibility();
-        var revision = windowRevision;
-        var native = original?.CapturePresentation();
-        bool Current() => !disposed && exports is not null && owner is not null && model is not null
-            && native?.Invoke() == true && ReferenceEquals(original, view) && revision == windowRevision
-            && ReferenceEquals(original?.DataContext, model) && pageCurrent?.Invoke() == true
-            && access.CanInspect && main.CanRevealPrivatePresentation;
-        return Current() ? new("Open the save dialog for the currently displayed permitted evidence page. "
-            + "Choose a new file using native controls, then review the separate export disclosure. No evidence or destination will be spoken.",
-            Current, async (admitted, presented, selectionAdmitted, token) =>
-            {
-                if (!Current() || !admitted()) { throw new InvalidOperationException("The original evidence page is stale."); }
-                owner!.Activate();
-                var selecting = exports!.SelectAsync(owner, token);
-                presented();
-                var path = await selecting;
-                token.ThrowIfCancellationRequested();
-                if (path is null) { return; }
-                if (!await selectionAdmitted()) { throw new InvalidOperationException("The evidence picker opener did not complete."); }
-                if (!Current() || !admitted()) { throw new InvalidOperationException("The original evidence page changed during selection."); }
-                await model!.ExportPageAsync(owner, path, admitted);
-            }) : null;
-    }
-
     private string? Open(Func<bool> admitted, EvidenceSource initialSource = EvidenceSource.AuthorityAudit)
     {
         OpenFailureFeedback = null;
@@ -164,7 +123,6 @@ internal sealed class EvidenceWindowController(
             model = new EvidenceViewModel(query, () => !disposed && access.CanInspect && main.CanRevealPrivatePresentation
                 && view?.IsNativePresented == true && model is not null && view.IsBoundTo(model), logger, time, initialSource,
                 () => workspaceAccess.ControlRevision);
-            BindExports(model);
             if (sessions is not null) { model.BindScopes(sessions); }
             if (problemReports is not null && applicationInfo is not null)
             {
@@ -277,10 +235,9 @@ internal sealed class EvidenceWindowController(
             && ReferenceEquals(view, target) && ReferenceEquals(target.DataContext, model);
         var read = await model.ReadLogAsync(request.Command.Operation == Kora.Core.Commands.EvidenceVoiceCommand.OperationKind.Next,
             request.Conversation.Target.Authority.SessionId, Presented, request.Conversation.IsCurrent);
-        var filters = model.FilterRevision;
-        var page = model.ResultText;
+        var pageCurrent = model.CaptureVoicePage();
         return read && request.TryBindPage(model.Records.Count, model.CanNext,
-            () => Presented() && filters == model.FilterRevision && ReferenceEquals(page, model.ResultText));
+            () => Presented() && pageCurrent());
     }
 
     private void ReportOpenFailure(string detail, DiagnosticIssueContext? issue = null, bool offerRecovery = true)

@@ -1,7 +1,6 @@
 using System.Text;
 using Kora.Application.Hosting.McpResultFollowUp;
 using Kora.Core.Context;
-using Kora.Core.Context.EvidenceAnswers;
 using Kora.Core.Hosting;
 using Kora.Core.Network;
 using Kora.Core.Presentation;
@@ -9,8 +8,7 @@ using Kora.Core.Presentation;
 namespace Kora.Application.Context;
 
 /// <summary>Shared host risk policy; callers retain independent consent, live authority and resource ownership.</summary>
-public sealed class LocalSourceUsePolicy : ILocalFileModelUsePolicy, IWebResultModelUsePolicy,
-    IEvidenceAnswerSourceUsePolicy, IMcpResultSourceUse
+public sealed class LocalSourceUsePolicy : ILocalFileModelUsePolicy, IWebResultModelUsePolicy, IMcpResultSourceUse
 {
     public static LocalSourceUsePolicy Instance { get; } = new();
 
@@ -57,17 +55,6 @@ public sealed class LocalSourceUsePolicy : ILocalFileModelUsePolicy, IWebResultM
             LocalSourceRiskOutcome.AdmittedPrivateLocalOnly => WebResultModelUseDecision.Allowed,
             LocalSourceRiskOutcome.DetectedRisk => WebResultModelUseDecision.Denied,
             _ => WebResultModelUseDecision.Unavailable,
-        });
-    }
-
-    public Task<EvidenceSourceUseDecision> AdmitAsync(EvidenceAnswerReview review, CancellationToken token)
-    {
-        ArgumentNullException.ThrowIfNull(review);
-        return Task.FromResult(LocalSourceRiskPolicy.Evaluate([review.Page, review.Question], token) switch
-        {
-            LocalSourceRiskOutcome.AdmittedPrivateLocalOnly => EvidenceSourceUseDecision.Allowed,
-            LocalSourceRiskOutcome.DetectedRisk => EvidenceSourceUseDecision.Denied,
-            _ => EvidenceSourceUseDecision.Unavailable,
         });
     }
 

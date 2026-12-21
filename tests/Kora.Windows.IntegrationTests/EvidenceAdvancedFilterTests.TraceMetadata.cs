@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 
 using AwesomeAssertions;
 
+using Kora.Application.Diagnostics;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Windows.IntegrationTests.Audio;
@@ -14,21 +15,11 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class EvidenceAdvancedFilterTests
 {
-    [Fact]
-    public async Task EveryOfferedTraceFlagsChoiceReachesTheReaderWithoutExpandingAdmission()
+    private static async Task<EvidencePage> ReadPageAsync(IEvidenceReader reader, EvidenceQuery query)
     {
-        using var listener = WindowsDailyEvidenceReaderTests.Listen();
-        var reader = new CapturingReader();
-        var viewer = Viewer(reader);
-        var count = 0;
-        foreach (var choice in EvidenceViewModel.TraceFlagsChoices)
-        {
-            viewer.TraceFlags = choice;
-            await viewer.SearchAsync();
-            reader.Queries.Should().HaveCount(++count);
-            reader.Queries[^1].TraceFlags.Should().Be(choice.Value);
-        }
-        viewer.Close();
+        using var inspection = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Evidence);
+        return await WindowsDailyEvidenceReaderTests.Service(reader).QueryAsync(query, null, TestContext.Current.CancellationToken);
     }
 
     [Theory]
@@ -66,118 +57,17 @@ public sealed partial class EvidenceAdvancedFilterTests
             }
         }
         WindowsDailyEvidenceReaderTests.Write(fixture, "kora-20261010.log", envelopes);
-        var viewer = Viewer(new WindowsEvidenceReader(new(sink), new(fixture)));
-        viewer.Source = source;
-        foreach (var choice in EvidenceViewModel.TraceParentKindChoices)
+        var reader = new WindowsEvidenceReader(new(sink), new(fixture));
+        foreach (var kind in Enum.GetValues<TraceParentKind>())
         {
-            viewer.ParentKind = choice;
-            await viewer.SearchAsync();
+            var query = new EvidenceQuery { Source = source, TraceParentKind = kind };
+            var page = await ReadPageAsync(reader, query);
             var copies = source == EvidenceSource.CombinedLog ? 2 : 1;
-            viewer.Records.Should().HaveCount((choice.Value == TraceParentKind.Any ? 3 : 1) * copies);
-            viewer.Records.Should().OnlyContain(record => choice.Value == TraceParentKind.Any
-                || record.Trace != null && (choice.Value == TraceParentKind.ObservedRoot) == (record.Trace.ParentSpanId == null));
-            viewer.ParentSpanFilter = parentId;
-            await viewer.SearchAsync();
-            viewer.Records.Should().HaveCount(choice.Value == TraceParentKind.ObservedRoot ? 0 : copies);
-            viewer.ParentSpanFilter = "";
-        }
-        viewer.Close();
-    }
-
-    [Theory]
-    [InlineData(TraceParentKind.ObservedRoot)]
-    [InlineData(TraceParentKind.ObservedChild)]
-    public async Task ParentKindEditsRetireInFlightContinuationWithoutReadingOrPublishingLateResults(TraceParentKind kind)
-    {
-        using var listener = WindowsDailyEvidenceReaderTests.Listen();
-        var reader = new CapturingReader();
-        var viewer = Viewer(reader);
-        await viewer.SearchAsync();
-        viewer.Select(viewer.Records[0]);
-        reader.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = viewer.NextAsync();
-        viewer.ParentKind = EvidenceViewModel.TraceParentKindChoices.Single(choice => choice.Value == kind);
-        reader.Token.IsCancellationRequested.Should().BeTrue();
-        reader.Queries.Should().HaveCount(2);
-        viewer.Records.Should().BeEmpty();
-        viewer.Segments.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
-        viewer.CanNext.Should().BeFalse();
-        viewer.CanReadTrace.Should().BeFalse();
-        reader.Held.SetResult(Batch());
-        await pending;
-        viewer.Records.Should().BeEmpty();
-        viewer.Status.Should().StartWith("Filters changed");
-        reader.Held = null;
-        await viewer.SearchAsync();
-        reader.Queries[^1].TraceParentKind.Should().Be(kind);
-        reader.Checkpoints[^1].Should().BeNull();
-        await viewer.NextAsync();
-        reader.Queries[^1].Should().BeSameAs(reader.Queries[^2]);
-        viewer.ClearAdvancedFilters();
-        viewer.ParentKind.Value.Should().Be(TraceParentKind.Any);
-        viewer.Records.Should().BeEmpty();
-        viewer.CanNext.Should().BeFalse();
-        viewer.Close();
-    }
-
-    [Fact]
-    public async Task InvalidNativeParentKindFailsBeforeAnyRead()
-    {
-        using var listener = WindowsDailyEvidenceReaderTests.Listen();
-        var reader = new CapturingReader();
-        var viewer = Viewer(reader);
-        viewer.ParentKind = new((TraceParentKind)99, "Invalid");
-        await viewer.SearchAsync();
-        reader.Queries.Should().BeEmpty();
-        viewer.Status.Should().Contain("failed");
-        viewer.Close();
-    }
-
-    [Theory]
-    [InlineData(" ")]
-    [InlineData(" x")]
-    [InlineData("x ")]
-    [InlineData("x\n")]
-    public async Task InvalidNativeTraceTextNeverReadsOrFallsBackToAny(string text)
-    {
-        using var listener = WindowsDailyEvidenceReaderTests.Listen();
-        var reader = new CapturingReader();
-        var viewer = Viewer(reader);
-        viewer.TraceSourceFilter = text;
-        await viewer.SearchAsync();
-        viewer.Status.Should().Contain("failed");
-        viewer.TraceSourceFilter = "";
-        viewer.ActivityNameFilter = text;
-        await viewer.SearchAsync();
-        viewer.Status.Should().Contain("failed");
-        viewer.ActivityNameFilter = "";
-        viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Exact;
-        viewer.TraceSourceVersionFilter = text;
-        await viewer.SearchAsync();
-        viewer.Status.Should().Contain("failed");
-        viewer.TraceSourceVersionFilter = "";
-        await viewer.SearchAsync();
-        viewer.Status.Should().Contain("failed");
-        viewer.TraceSourceVersionFilter = "1";
-        foreach (var choice in new[] { TraceSourceVersionAvailability.Any, TraceSourceVersionAvailability.Absent, TraceSourceVersionAvailability.Present })
-        {
-            viewer.TraceVersionAvailability = choice;
-            await viewer.SearchAsync();
-            viewer.Status.Should().Contain("failed");
-        }
-        reader.Queries.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
-        viewer.Close();
-    }
-
-    [Fact]
-    public async Task NativeTraceMetadataRejectsMalformedUnicodeAndOverLimitTextWithoutReading()
-    {
-        // Construct malformed Unicode inside the test; runner argument transport normalizes isolated surrogates.
-        foreach (var text in new[] { new string('\ud800', 1), new string('x', 129) })
-        {
-            await InvalidNativeTraceTextNeverReadsOrFallsBackToAny(text);
+            page.Records.Should().HaveCount((kind == TraceParentKind.Any ? 3 : 1) * copies);
+            page.Records.Should().OnlyContain(record => kind == TraceParentKind.Any
+                || record.Trace != null && (kind == TraceParentKind.ObservedRoot) == (record.Trace.ParentSpanId == null));
+            var exact = await ReadPageAsync(reader, query with { ParentSpanId = parentId });
+            exact.Records.Should().HaveCount(kind == TraceParentKind.ObservedRoot ? 0 : copies);
         }
     }
 
@@ -197,29 +87,30 @@ public sealed partial class EvidenceAdvancedFilterTests
             sink.WriteActivity(new(new(Guid.NewGuid()), trace with { SourceVersion = version, Kind = kind, Flags = flags },
                 owner, Edge, Edge, HostOperationOutcome.Completed, []));
         }
-        var viewer = Viewer(new WindowsSqliteEvidenceReader(sink));
-        viewer.Source = EvidenceSource.Span;
-        viewer.TraceSourceFilter = trace.Source;
-        viewer.ActivityNameFilter = trace.Name;
-        viewer.ActivityKind = EvidenceViewModel.ActivityKindChoices.Single(choice => choice.Value == trace.Kind);
-        viewer.TraceFlags = EvidenceViewModel.TraceFlagsChoices.Single(choice => choice.Value == trace.Flags);
+        var reader = new WindowsSqliteEvidenceReader(sink);
+        var query = new EvidenceQuery
+        {
+            Source = EvidenceSource.Span, TraceSource = trace.Source, ActivityName = trace.Name,
+            ActivityKind = trace.Kind, TraceFlags = trace.Flags,
+        };
         foreach (var availability in Enum.GetValues<TraceSourceVersionAvailability>())
         {
-            viewer.TraceVersionAvailability = availability;
-            viewer.TraceSourceVersionFilter = availability == TraceSourceVersionAvailability.Exact ? "1" : "";
-            await viewer.SearchAsync();
-            viewer.Records.Should().HaveCount(availability == TraceSourceVersionAvailability.Any ? 3
+            var page = await ReadPageAsync(reader, query with
+            {
+                TraceSourceVersionAvailability = availability,
+                TraceSourceVersion = availability == TraceSourceVersionAvailability.Exact ? "1" : null,
+            });
+            page.Records.Should().HaveCount(availability == TraceSourceVersionAvailability.Any ? 3
                 : availability == TraceSourceVersionAvailability.Present ? 2 : 1);
-            viewer.Records.Should().OnlyContain(record => record.Trace!.Kind == trace.Kind && record.Trace.Flags == trace.Flags);
-            viewer.ResultText.Should().NotContain("Baggage").And.NotContain("Tags").And.NotContain("Credentials");
+            page.Records.Should().OnlyContain(record => record.Trace!.Kind == trace.Kind && record.Trace.Flags == trace.Flags);
+            Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(page)).Should().NotContain("Baggage").And.NotContain("Tags").And.NotContain("Credentials");
         }
-        viewer.TraceSourceVersionFilter = "01";
-        await viewer.SearchAsync();
-        viewer.Records.Should().BeEmpty();
-        viewer.ClearAdvancedFilters();
-        await viewer.SearchAsync();
-        viewer.Records.Should().HaveCount(30);
-        viewer.Close();
+        var different = await ReadPageAsync(reader, query with
+        {
+            TraceSourceVersionAvailability = TraceSourceVersionAvailability.Exact, TraceSourceVersion = "01",
+        });
+        different.Records.Should().BeEmpty();
+        (await ReadPageAsync(reader, new() { Source = EvidenceSource.Span })).Records.Should().HaveCount(30);
     }
 
     [Theory]
@@ -240,20 +131,17 @@ public sealed partial class EvidenceAdvancedFilterTests
             sink.WriteDiagnostic(envelope);
         }
         WindowsDailyEvidenceReaderTests.Write(fixture, "kora-20261010.log", [envelope]);
-        var viewer = Viewer(new WindowsEvidenceReader(new(sink), new(fixture)));
-        viewer.Source = source;
-        viewer.TraceSourceFilter = envelope.Trace!.Source;
-        viewer.TraceSourceVersionFilter = envelope.Trace.SourceVersion!;
-        viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Exact;
-        viewer.ActivityNameFilter = envelope.Trace.Name;
-        viewer.ActivityKind = EvidenceViewModel.ActivityKindChoices.Single(choice => choice.Value == envelope.Trace.Kind);
-        viewer.TraceFlags = EvidenceViewModel.TraceFlagsChoices.Single(choice => choice.Value == envelope.Trace.Flags);
-        await viewer.SearchAsync();
-        viewer.Records.Should().HaveCount(source == EvidenceSource.CombinedLog ? 2 : 1);
-        viewer.TraceSourceFilter = envelope.Trace.Source.ToLowerInvariant();
-        await viewer.SearchAsync();
-        viewer.Records.Should().BeEmpty();
-        viewer.Close();
+        var reader = new WindowsEvidenceReader(new(sink), new(fixture));
+        var trace = envelope.Trace!;
+        var query = new EvidenceQuery
+        {
+            Source = source, TraceSource = trace.Source, TraceSourceVersion = trace.SourceVersion,
+            TraceSourceVersionAvailability = TraceSourceVersionAvailability.Exact,
+            ActivityName = trace.Name, ActivityKind = trace.Kind, TraceFlags = trace.Flags, SpanId = trace.SpanId,
+        };
+        (await ReadPageAsync(reader, query)).Records.Should().HaveCount(source == EvidenceSource.CombinedLog ? 2 : 1);
+        (await ReadPageAsync(reader, query with { TraceSource = trace.Source.ToLowerInvariant() })).Records.Should().BeEmpty();
+        (await ReadPageAsync(reader, query with { SpanId = new string('f', 16) })).Records.Should().BeEmpty();
     }
 
     [Theory]
@@ -280,14 +168,12 @@ public sealed partial class EvidenceAdvancedFilterTests
         outer["Properties"]!["EvidenceEnvelope"] = payload.ToJsonString();
         await File.WriteAllTextAsync(Path.Combine(fixture.LocalRoot, "Logs", "kora-20261010.log"),
             outer.ToJsonString() + "\n", new UTF8Encoding(false), TestContext.Current.CancellationToken);
-        var viewer = Viewer(new WindowsDailyEvidenceReader(fixture));
-        viewer.ParentKind = EvidenceViewModel.TraceParentKindChoices[2];
-        viewer.Source = EvidenceSource.DailyLog;
-        viewer.TraceSourceFilter = "nonmatching";
-        await viewer.SearchAsync();
-        viewer.Status.Should().StartWith("Corrupt");
-        viewer.Records.Should().BeEmpty();
-        viewer.CanNext.Should().BeFalse();
-        viewer.Close();
+        var page = await ReadPageAsync(new WindowsDailyEvidenceReader(fixture), new()
+        {
+            Source = EvidenceSource.DailyLog, TraceParentKind = TraceParentKind.ObservedChild, TraceSource = "nonmatching",
+        });
+        page.Status.Should().Be(EvidencePageStatus.Corrupt);
+        page.Records.Should().BeEmpty();
+        page.Cursor.Should().BeNull();
     }
 }

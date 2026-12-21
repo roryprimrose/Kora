@@ -375,7 +375,7 @@ public sealed partial class App : Avalonia.Application
             sessionsWindow.ConversationQuestions = questionWindow;
             sessionsWindow.OpenNewRequest = newRequestWindow.Open;
             sessionsWindow.OpenRetainedAttachments = attachmentCatalogue.Open;
-            sessionsWindow.OpenPermissionGrants = (target, admitted) => exactGrants?.Open(target, admitted);
+            sessionsWindow.OpenPermissionGrants = (target, name, admitted) => exactGrants?.Open(target, admitted, name);
             sessionsWindow.SynchronizePermissionGrants = () => exactGrants?.SynchronizeSessionAdmission();
             sessionsWindow.ReviewOriginalMessageReuse = newRequestWindow.ReviewOriginalReuseAsync;
             workspaceSurfaceCommands = new(viewModel,

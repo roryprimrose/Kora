@@ -9,6 +9,8 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Network;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Kora.Application.UnitTests.Interaction;
 
 public sealed partial class ExactGrantsViewModelTests
@@ -51,7 +53,7 @@ public sealed partial class ExactGrantsViewModelTests
     {
         HostId<SessionIdentity>? session = sessionView ? new(Guid.NewGuid()) : null;
         await using var f = new Fixture(managementView: true, managementSession: session);
-        f.State.PermissionContext.Should().Contain(sessionView ? session!.Value.Value.ToString("D") : "Always grants and device-wide");
+        f.State.PermissionContext.Should().Be(sessionView ? "Only in Unnamed conversation" : "Across conversations on this device");
         f.State.CanFilterStoredStatus.Should().BeFalse();
         await f.State.RefreshAsync(f.Token);
         f.Store.LastQuery.Should().Be(new ExactGrantQuery(status: OperationGrantStatus.Active,
@@ -76,34 +78,26 @@ public sealed partial class ExactGrantsViewModelTests
     }
 
     [Fact]
-    public async Task SharedInventoryGroupsRecordedTargetMetadataWithoutReadsWritesOrGlobalReordering()
+    public async Task SharedInventoryListsRecordedTargetsFlatWithoutReadsWritesOrReordering()
     {
         var preferences = new UriPreferences { Settings = PreapprovedUriSettings.Create(["https://example.com/*"]) };
         var audit = new UriAudit();
         await using var f = new Fixture(uris: new PreapprovedUriConfigurationService(preferences, audit));
         var builtin = Target(f.Preview, PermissionGrantArtifactKind.Tool, CustomizationScope.BuiltIn);
-        var secondBuiltin = Target(f.Preview, PermissionGrantArtifactKind.Tool, CustomizationScope.BuiltIn);
         var skill = Target(f.Preview, PermissionGrantArtifactKind.Skill, CustomizationScope.Kora);
         var prompt = Target(f.Preview, PermissionGrantArtifactKind.Prompt, CustomizationScope.User);
-        f.Store.Additional = [prompt, builtin, skill, secondBuiltin];
+        f.Store.Additional = [prompt, builtin, skill];
         f.Store.Next = new("store", 1, new string('a', 64), Guid.NewGuid());
         await f.State.RefreshAsync(f.Token);
         var source = f.State.Records;
         var reads = f.Store.Pages;
-        f.State.Grouping.Should().Be("None");
-        f.State.PermissionRows.Should().HaveCount(6).And.OnlyContain(row => !row.HasGroupHeading);
-        f.State.PermissionRows[0].Grant.Target.Should().BeNull();
-        f.State.PermissionRows[0].Grant.ArtifactType.Should().Be("Unknown");
-        f.State.Grouping = "Artefact type";
-        f.State.PermissionRows.Where(row => row.HasGroupHeading).Select(row => row.GroupHeading)
-            .Should().Equal("Prompt (1)", "Skill (1)", "Tool (2)", "URI pattern (1)", "Unknown (1)");
-        f.State.Grouping = "Artefact scope";
-        f.State.PermissionRows.Where(row => row.HasGroupHeading).Select(row => row.GroupHeading)
-            .Should().Equal("Built-in (2)", "Kora (1)", "Unknown (2)", "User (1)");
-        f.State.Grouping = "Artefact scope";
-        f.State.Grouping = "None";
-        f.State.PermissionRows.OfType<PermissionGrantRow>().Select(row => row.Grant.Name)
+        f.State.PermissionRows.Should().HaveCount(5).And.OnlyContain(row => !row.HasScopeHeading);
+        f.State.PermissionRows[0].Name.Should().Be("Recorded target unavailable");
+        f.State.PermissionRows.Select(row => row.Grant.Name)
             .Should().Equal(source.Select(item => item.Grant.Id.Value.ToString("D")).Append("https://example.com/*"));
+        var website = f.State.PermissionRows[^1];
+        website.Kind.Should().Be("Website rule");
+        website.Limits.Should().Contain("Reading a page needs separate permission");
         f.State.Records.Should().Equal(source);
         f.Store.Pages.Should().Be(reads);
         f.Store.Revokes.Should().Be(0);
@@ -112,24 +106,15 @@ public sealed partial class ExactGrantsViewModelTests
         await f.State.NextAsync(f.Token);
         f.Store.LastCursor.Should().BeSameAs(f.Store.Next);
         f.State.Dispose();
-        f.State.CanGroup.Should().BeFalse();
         f.State.PermissionRows.Should().BeEmpty();
-        f.State.Invoking(state => state.Grouping = "Artefact type").Should().Throw<ObjectDisposedException>();
     }
 
     [Fact]
-    public async Task RegroupingRetiresSingleAndBatchAuthorityAndRejectsForeignRows()
+    public async Task RefreshRetiresSelectionAndRejectsForeignRows()
     {
         await using var f = new Fixture();
-        await f.InspectAsync();
-        f.State.Reviewed = true;
-        f.State.Grouping = "Artefact type";
-        f.State.Selected.Should().BeNull();
-        f.State.SelectedPermission.Should().BeNull();
-        f.State.Reviewed.Should().BeFalse();
-        f.State.CanRevoke.Should().BeFalse();
+        await f.State.RefreshAsync(f.Token);
         var row = f.State.PermissionRows.Single();
-        f.State.UriInspection.Should().Contain("Select a URI rule");
         f.State.SelectedPermission = row;
         f.State.SelectedPermission = row;
         f.State.SelectedPermission = null;
@@ -137,34 +122,17 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.SetPermissionSelection([row]);
         await f.State.PreviewBatchAsync(f.Token);
         f.State.BatchReviewed = true;
-        f.State.Grouping = "Artefact scope";
+        await f.State.RefreshAsync(f.Token);
+        f.State.SelectedPermission.Should().BeNull();
         f.State.CanRevokeBatch.Should().BeFalse();
-        f.State.BatchReviewed.Should().BeFalse();
-        f.State.HistoryRows.Should().BeEmpty();
+        f.State.CanRevoke.Should().BeFalse();
         f.Store.Revokes.Should().Be(0);
         f.State.Invoking(state => state.SelectedPermission = row).Should().Throw<InvalidOperationException>();
         f.State.Invoking(state => state.SetPermissionSelection([row])).Should().Throw<InvalidOperationException>();
         var current = f.State.PermissionRows.Single();
         f.State.Invoking(state => state.SetPermissionSelection([current, current])).Should().Throw<InvalidOperationException>();
-        f.State.Invoking(state => state.Grouping = "unsupported").Should().Throw<ArgumentException>();
         f.State.ReportFailure(new IOException("private"));
         f.State.PermissionRows.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task BusyGroupingCannotRetargetAnInFlightInventoryAndEmptyPagesRemainGroupable()
-    {
-        await using var f = new Fixture();
-        var pending = new TaskCompletionSource<ExactGrantPage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        f.Store.PendingPage = pending.Task;
-        var read = f.State.RefreshAsync(f.Token);
-        f.State.CanGroup.Should().BeFalse();
-        f.State.Invoking(state => state.Grouping = "Artefact type").Should().Throw<InvalidOperationException>();
-        pending.SetResult(new([], null));
-        await read;
-        f.State.Grouping = "Artefact type";
-        f.State.PermissionRows.Should().BeEmpty();
-        f.State.Grouping = "None";
     }
 
     [Fact]
@@ -188,7 +156,6 @@ public sealed partial class ExactGrantsViewModelTests
         var uriRow = f.State.PermissionRows.Single(row => row.Grant is UriPermissionGrant);
         f.State.SelectedPermission = uriRow;
         f.State.SetPermissionSelection([uriRow]);
-        f.State.UriInspection.Should().Contain("https://example.com/*").And.Contain("Unknown");
         f.State.CanRemoveUriRule.Should().BeTrue();
         f.State.InspectCommand.CanExecute(null).Should().BeFalse();
         f.State.PreviewBatchCommand.CanExecute(null).Should().BeFalse();
@@ -198,6 +165,9 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.CanRemoveUriRule.Should().BeFalse();
         f.State.PreviewBatchCommand.CanExecute(null).Should().BeFalse();
         f.State.SetPermissionSelection([uriRow]);
+        await f.State.ReviewRowRemovalAsync(uriRow, f.Token);
+        f.State.UriRemovalReview.Should().Contain("https://example.com/*").And.Contain("Page permissions and running work are unchanged.");
+        preferences.Saves.Should().Be(1);
         await f.State.RemoveUriRuleCommand.ExecuteAsync();
         policy.IsPreapproved(new("https://example.com/page")).Should().BeFalse();
         f.State.PermissionRows.Should().ContainSingle();
@@ -207,6 +177,68 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.PermissionRows.Should().BeEmpty();
         f.State.UriPatternInput.Should().BeEmpty();
         f.State.CanChangeUriRules.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WebsiteRuleRemovalRequiresFreshReviewAndRetiresOnCancelOrSelectionChange()
+    {
+        var preferences = new UriPreferences { Settings = PreapprovedUriSettings.Create(["https://example.com/*"]) };
+        var audit = new UriAudit();
+        await using var f = new Fixture(uris: new PreapprovedUriConfigurationService(preferences, audit));
+        await f.State.RefreshAsync(f.Token);
+        var row = f.State.PermissionRows.Single(item => item.Grant is UriPermissionGrant);
+        f.State.SelectedPermission = row;
+        var confirm = () => f.State.RemoveUriRuleAsync(f.Token);
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        await f.State.ReviewRowRemovalAsync(row, f.Token);
+        f.State.CanConfirmUriRemoval.Should().BeTrue();
+        await f.State.CancelRemovalCommand.ExecuteAsync();
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        await f.State.ReviewRowRemovalAsync(row, f.Token);
+        f.State.SelectedPermission = f.State.PermissionRows.Single(item => item.Grant is ExactOperationPermissionGrant);
+        f.State.UriRemovalReview.Should().BeEmpty();
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        preferences.Saves.Should().Be(0);
+        audit.Events.Should().BeEmpty();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RowRemovalRejectsChangedExactGrantAndCannotConfirmIt()
+    {
+        await using var f = new Fixture();
+        await f.State.RefreshAsync(f.Token);
+        var row = f.State.PermissionRows.Single();
+        f.State.SelectedPermission = row;
+        f.Store.Current = f.Preview with { Grant = f.Preview.Grant.Revoke("changed") };
+        await f.State.ReviewRowRemovalAsync(row, f.Token);
+        f.State.Message.Should().Contain("changed or is no longer available");
+        f.State.HasInspection.Should().BeFalse();
+        f.State.CanRevoke.Should().BeFalse();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SessionInventoryShowsItsSavedPermissionsBeforeDevicePermissionsWithoutReorderingStorePage()
+    {
+        await using var f = new Fixture();
+        var target = f.Preview.Grant.ApprovedProposal.Request.SessionId;
+        using var state = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => true,
+            NullLogger<ExactGrantsViewModel>.Instance, managementView: true, managementSession: target,
+            managementSessionName: "Project notes");
+        var session = f.Preview with
+        {
+            Grant = f.Preview.Grant with { Id = new(Guid.NewGuid()), Scope = OperationGrantScope.Session },
+        };
+        f.Store.Additional = [session];
+        await state.RefreshAsync(f.Token);
+        state.Records.Should().Equal(f.Preview, session);
+        state.PermissionRows.Select(row => row.ScopeHeading)
+            .Should().Equal("Only in Project notes", "Across conversations on this device");
+        state.PermissionRows.Select(row => row.Limits).Should().Equal("This conversation", "Always");
+        state.PermissionRows.Should().OnlyContain(row => string.Equals(row.Name, "Recorded target unavailable", StringComparison.Ordinal));
+        f.Store.Pages.Should().Be(1);
+        f.Store.Revokes.Should().Be(0);
     }
 
     [Theory]

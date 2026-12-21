@@ -120,6 +120,8 @@ internal sealed partial class SessionInteractionView : UserControl
         };
         ReadSessionLogs.Click += async (_, _) => await Run(model => model.ReadEvidenceDetailsAsync(EvidenceSource.Log));
         ReadSessionAudit.Click += async (_, _) => await Run(model => model.ReadEvidenceDetailsAsync(EvidenceSource.AuthorityAudit));
+        NativeSessionGesture.Bind(CheckWork, CaptureWorkCheck);
+        NativeSessionGesture.Bind(CheckUncertainWork, CaptureWorkCheck);
         ReadActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync());
         NextActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync(next: true));
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
@@ -626,6 +628,18 @@ internal sealed partial class SessionInteractionView : UserControl
         HideDetails();
         DetailsContent.Content = choices;
         RevealDetails();
+    }
+
+    private Func<Task> CaptureWorkCheck()
+    {
+        var model = observedModel;
+        var presentation = auditPresentation?.Capture();
+        var selection = model?.CaptureNavigationEligibility();
+        var revision = ConversationPresentationRevision;
+        bool Current() => ReferenceEquals(observedModel, model) && presentation?.Invoke() == true
+            && selection?.Invoke() == true && revision == ConversationPresentationRevision;
+        return () => Operation = model is not null && Current()
+            ? model.CheckConversationWorkAsync(Current) : Task.CompletedTask;
     }
 
     private Task Run(Func<SessionsViewModel, Task> operation) =>

@@ -1,3 +1,6 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+
 using AwesomeAssertions;
 
 using Kora.Application.Hosting;
@@ -13,6 +16,91 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public async Task ActivityChecksEmptyChatWithoutInferringThatAllRequestsStoppedOrReleasingAHiddenHold()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new PendingTurnAdapter();
+            await using var composed = new Composition(f, adapter: adapter);
+            var model = composed.Model;
+            await model.RefreshAsync();
+            var target = model.Sessions.Single();
+            var snapshot = await composed.Conversation.ReadPendingConversationAsync(target, () => true, f.Token);
+            await composed.Conversation.SetManualDispatchHoldAsync(snapshot.DispatchControl!,
+                ConversationDispatchHoldReason.OriginalUser, () => true, f.Token);
+            await model.SelectAsync(target);
+            model.ComposerBody = "unsent";
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1000, Height = 800 };
+            window.Show();
+            try
+            {
+                var audit = composed.Audit.Events.Count;
+                view.FindControl<TabControl>("ConversationTabs")!.SelectedIndex = 1;
+                window.UpdateLayout();
+                var check = view.FindControl<Button>("CheckWork")!;
+                check.IsEffectivelyVisible.Should().BeTrue();
+                check.IsEnabled.Should().BeTrue();
+                model.PendingConversationTurns.Should().BeEmpty();
+                model.CanReleaseConversationDispatch.Should().BeFalse();
+                check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await view.Operation;
+                var result = view.FindControl<TextBlock>("WorkCheckResult")!;
+                result.IsEffectivelyVisible.Should().BeTrue();
+                result.Text.Should().Contain("No running reply").And.Contain("No messages waiting")
+                    .And.Contain("doesn't confirm").And.Contain("Read activity");
+                model.CanReleaseConversationDispatch.Should().BeTrue();
+                model.ComposerBody.Should().Be("unsent");
+                composed.Audit.Events.Count.Should().Be(audit);
+                adapter.Calls.Should().Be(0);
+            }
+            finally { window.Close(); model.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task ReturningFromActivityRetiresAnInFlightWorkCheckWithoutChangingTheChat()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var reader = new RunningInspectionStore(f.Store);
+            await using var composed = new Composition(f, conversationControlStore: reader);
+            var model = composed.Model;
+            await model.RefreshAsync();
+            var target = model.Sessions.Single();
+            await model.SelectAsync(target);
+            model.ComposerBody = "unchanged";
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1000, Height = 800 };
+            window.Show();
+            try
+            {
+                var tabs = view.FindControl<TabControl>("ConversationTabs")!;
+                tabs.SelectedIndex = 1;
+                reader.HoldNextRead = true;
+                view.FindControl<Button>("CheckWork")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var check = view.Operation;
+                await reader.Started.Task.WaitAsync(f.Token);
+                tabs.SelectedIndex = 0;
+                tabs.SelectedIndex = 1;
+                reader.Release.SetResult(target);
+                await check;
+                model.ConversationWorkCheck.Should().BeEmpty();
+                model.SelectedSessionRecord.Should().Be(target);
+                model.ComposerBody.Should().Be("unchanged");
+                model.CanHoldConversationDispatch.Should().BeFalse();
+            }
+            finally { reader.Release.TrySetResult(target); window.Close(); model.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

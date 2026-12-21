@@ -708,6 +708,8 @@
               <Button Grid.Column="1" x:Name="BackToChat" Content="Back to conversation" Click="OnBackToChat" />
             </Grid>
             <WrapPanel Grid.Row="1">
+              <Button x:Name="CheckWork" Content="Check work" IsEnabled="{Binding CanCheckConversationWork}"
+                  AutomationProperties.Name="Check running and waiting requests in this conversation" />
               <Button x:Name="ReadActivity" Content="Read activity" IsEnabled="{Binding CanHistory}" />
               <Button x:Name="NextActivity" Content="More activity" IsEnabled="{Binding CanNextHistory}" />
             </WrapPanel>
@@ -744,11 +746,16 @@
           <local:ComposerRequestReviewPanel x:Name="ComposerReview" ShowReviewEntry="False" />
           <local:TaskResponseOutputPanel IsVisible="{Binding CanConfirmTaskOutput}" />
           <local:TurnCheckInPanel IsVisible="{Binding HasTurnCheckIn}" />
-          <local:PendingConversationPanel IsVisible="{Binding PendingConversationTurns, Converter={StaticResource NonEmpty}}" />
           <TextBlock Text="{Binding RunningConversationSummary}" Classes="muted status"
               IsVisible="{Binding ShowsRunningConversationStatus}"
               AutomationProperties.Name="Reply progress"
               AutomationProperties.HelpText="{Binding RunningConversationStatus}" />
+          <Button x:Name="CheckUncertainWork" Content="Check work" HorizontalAlignment="Left"
+              IsVisible="{Binding NeedsConversationWorkCheck}" IsEnabled="{Binding CanCheckConversationWork}" />
+          <controls:NamedTextBlock x:Name="WorkCheckResult" Text="{Binding ConversationWorkCheck}" TextWrapping="Wrap"
+              IsVisible="{Binding ConversationWorkCheck, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+              AutomationProperties.LiveSetting="Polite" />
+          <local:PendingConversationPanel IsVisible="{Binding ShowsPendingConversation}" />
           <Border x:Name="ConversationStatusLine" IsVisible="{Binding ShowsConversationStatus}"
               Classes.failure="{Binding IsConversationStatusFailure}" Padding="10,6" CornerRadius="6"
               Background="{DynamicResource KoraSurfaceAltBrush}">

@@ -14,6 +14,60 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Fact]
+    public async Task ChatKeepsBothRecoveryChoicesAfterCancellingTheLastWaitingMessage()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            f.Time.UseFrozenTimers = true;
+            var adapter = new PendingTurnAdapter();
+            await using var composed = new Composition(f, adapter: adapter);
+            var model = composed.Model;
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1000, Height = 800 };
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                await model.RefreshPendingConversationAsync();
+                await model.HoldConversationDispatchAsync();
+                var queued = await composed.Conversation.SubmitQueuedAsync(model.SelectedSessionRecord!,
+                    "never dispatched", () => true, f.Token);
+                await model.RefreshPendingConversationAsync();
+                model.SelectedPendingConversation = model.PendingConversationTurns.Single();
+                model.ComposerBody = "keep this draft";
+                var panel = view.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
+                async Task Choose(string name)
+                {
+                    var button = panel.FindControl<Button>(name)!;
+                    button.IsEffectivelyVisible.Should().BeTrue(name);
+                    button.IsEnabled.Should().BeTrue(name);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await panel.Operation;
+                }
+                await Choose("CancelPending");
+                (await queued.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Cancelled);
+                await WhenModelAsync(model, () => model.PendingConversationTurns.Count == 0 && model.CanResumePendingConversation);
+                panel.FindControl<Button>("CancelPending")!.IsVisible.Should().BeFalse();
+                await Choose("ResumePending");
+                var resumed = await composed.Conversation.ReadPendingConversationAsync(model.SelectedSessionRecord!, () => true, f.Token);
+                resumed.Paused.Should().BeFalse(model.ConversationStatus);
+                resumed.ManualHoldReason.Should().Be(ConversationDispatchHoldReason.OriginalUser);
+                await WhenModelAsync(model, () => !model.CanResumePendingConversation && model.CanReleaseConversationDispatch);
+                model.CanReleaseConversationDispatch.Should().BeTrue();
+                await Choose("ReleaseDispatch");
+                panel.IsVisible.Should().BeFalse();
+                model.ComposerBody.Should().Be("keep this draft");
+                adapter.Calls.Should().Be(0);
+            }
+            finally { adapter.ReleaseAll(); window.Close(); model.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task NativeManualDispatchHoldPreservesRunningWorkAndInputThenReleasesOnlyTheAddressedConversation()
     {
         await HeadlessSession.RunAsync(async () =>

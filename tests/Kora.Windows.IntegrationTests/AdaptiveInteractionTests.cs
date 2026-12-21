@@ -326,6 +326,7 @@ public sealed partial class AdaptiveInteractionTests
         internal DetailWindowController Details => details!;
         internal WorkspaceSurfaceCommandController Commands => commands!;
         private TaskCompletionSource? navigationStarted;
+        private readonly HashSet<SessionsViewModel> presentedModels = new(ReferenceEqualityComparer.Instance);
         internal SessionsViewModel Model => (SessionsViewModel)Window!.SessionView.DataContext!;
         internal SessionWorkspaceEntry Conversation { get; private set; } = null!;
         internal SessionWorkspaceEntry? Done { get; private set; }
@@ -354,6 +355,7 @@ public sealed partial class AdaptiveInteractionTests
                 screenshots: screenshots ? new SessionScreenshotReader(Native.Interactions) : null);
             Sessions.CreateInteraction = (model, owner) =>
             {
+                presentedModels.Add(model);
                 Owner = owner;
                 return Window = responses.PrepareSessions(model, owner, Sessions.Open);
             };
@@ -432,9 +434,30 @@ public sealed partial class AdaptiveInteractionTests
             history?.Dispose();
             settings?.Dispose();
             Sessions?.Dispose();
+            foreach (var model in presentedModels) { CloseAndJoinStoreWork(model); }
             responses?.Dispose();
             details?.Dispose();
             Native.Dispose();
+        }
+
+        // The controller drops presented models without closing them, so their list reloads and close saves can
+        // still hold the interaction store when the native fixture deletes it. Callers dispose synchronously on the
+        // UI thread and the join resumes there, so run dispatcher jobs instead of blocking.
+        private static void CloseAndJoinStoreWork(SessionsViewModel model)
+        {
+            model.Close();
+            var join = model.JoinStoreWorkAsync();
+            var deadline = Environment.TickCount64 + 30_000;
+            while (!join.IsCompleted)
+            {
+                if (Environment.TickCount64 > deadline)
+                { throw new TimeoutException("Presented sessions store work did not finish before fixture disposal."); }
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(1);
+            }
+#pragma warning disable VSTHRD002 // The join already completed; this only observes its outcome.
+            join.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         }
     }
 

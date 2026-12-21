@@ -15,6 +15,81 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Theory]
+    [InlineData("wake")]
+    [InlineData("unsupported-windows")]
+    [InlineData("on-device")]
+    [InlineData("unowned")]
+    [InlineData("invalid")]
+    public async Task ProviderChoiceUsesTheExistingReviewedTupleAndDoesNotSilentlyRecover(string initial)
+    {
+        var saved = initial switch
+        {
+            "wake" => SpeechInputProfileCatalogue.NativeWakeSelection,
+            "unsupported-windows" => SpeechInputSelection.Default with { Resource = SpeechInputResource.Gpu },
+            "invalid" => SpeechInputSelection.Default with { ProfileId = "unknown" },
+            _ => SpeechInputProfileCatalogue.OnDeviceSelection,
+        };
+        var fixture = new Fixture(enableSpeechInput: true, initialSpeechInput: saved);
+        await using var configuration = fixture.InputConfiguration!;
+        await using var admission = fixture.OutputAdmission;
+        await fixture.ViewModel.InitializeAsync();
+        var model = fixture.ViewModel;
+        if (initial is "on-device" or "unowned" or "invalid") { model.SelectedSpeechInputProviderChoice.Should().BeNull(); }
+        if (initial is "unowned") { model.BindSpeechInputNativeLifetime(static () => false); }
+        model.SelectedSpeechInputProviderChoice = model.SpeechInputProviderChoices.Single(choice => choice.IsSelectable);
+        await model.ApplySpeechInputProviderCommand.ExecuteAsync();
+        if (initial is "unsupported-windows" or "on-device")
+        {
+            fixture.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
+            configuration.Get().Effective!.Selection.Should().Be(SpeechInputSelection.Default);
+            fixture.InputRuntime.ProfileGeneration.Number.Should().Be(1);
+        }
+        else
+        {
+            fixture.InputPreferences.Value.Should().Be(saved);
+            fixture.InputRuntime.ProfileGeneration.Number.Should().Be(0);
+        }
+        model.HasSpeechInputReview.Should().BeFalse();
+        fixture.Voice.StartCalls.Should().Be(0);
+        model.Dispose();
+    }
+
+    [Fact]
+    public async Task ProviderPickerCannotSelectPlaceholderOrRewriteWindowsSelection()
+    {
+        var fixture = new Fixture(enableSpeechInput: true);
+        await using var configuration = fixture.InputConfiguration!;
+        await using var admission = fixture.OutputAdmission;
+        await fixture.ViewModel.InitializeAsync();
+        var model = fixture.ViewModel;
+        var windows = model.SpeechInputProviderChoices.Single(choice => choice.Provider == SpeechInputProvider.WindowsSystemSpeech);
+        var local = model.SpeechInputProviderChoices.Single(choice => choice.Provider == SpeechInputProvider.OnDevice);
+        model.SelectedSpeechInputProviderChoice.Should().Be(windows);
+        windows.IsSelectable.Should().BeTrue();
+        local.IsSelectable.Should().BeFalse();
+        local.ToString().Should().Contain("unavailable");
+        local.UnavailableReason.Should().Be(model.SpeechInputProviderUnavailableReason);
+        model.SelectedSpeechInputProviderChoice = local;
+        model.SelectedSpeechInputProviderChoice.Should().Be(windows);
+        model.SelectedSpeechInputProviderChoice = null;
+        await model.ApplySpeechInputProviderCommand.ExecuteAsync();
+        model.SelectedSpeechInputProviderChoice = windows;
+        model.SelectedSpeechInputProviderChoice.Should().Be(windows);
+        await model.ApplySpeechInputProviderCommand.ExecuteAsync();
+        fixture.InputPreferences.Value.Should().BeNull();
+        fixture.InputRuntime.ProfileGeneration.Selection.Should().Be(SpeechInputSelection.Default);
+        model.HasSpeechInputReview.Should().BeFalse();
+        fixture.Voice.StartCalls.Should().Be(0);
+
+        model.Invoking(value => value.SelectedSpeechInputProviderChoice =
+            new(SpeechInputProvider.OnDevice, "Forged available provider")).Should().Throw<ArgumentOutOfRangeException>();
+        await fixture.RunAsync("set settings.speech-audio.input.components to on-device-transcription-v1 Cpu CaptureLifetime");
+        fixture.InputPreferences.Value.Should().BeNull();
+        model.SpeechInputStatus.Should().Contain("Using Windows activated commands.");
+        model.Dispose();
+    }
+
+    [Theory]
     [InlineData("unbound")]
     [InlineData("owner")]
     [InlineData("pending")]
@@ -47,6 +122,11 @@ public sealed partial class MainViewModelTests
     public async Task MissingOrUnreadableNameAuthorityDoesNotOfferAnotherWakeProfile()
     {
         var unbound = new Fixture();
+        unbound.ViewModel.SelectedSpeechInputProviderChoice!.Provider.Should().Be(SpeechInputProvider.WindowsSystemSpeech);
+        unbound.ViewModel.SelectedSpeechInputProviderChoice = unbound.ViewModel.SpeechInputProviderChoices.Single(choice => choice.IsSelectable);
+        await unbound.ViewModel.ApplySpeechInputProviderCommand.ExecuteAsync();
+        unbound.InputPreferences.Value.Should().BeNull();
+        unbound.ViewModel.CanChangeSpeechInputNative.Should().BeFalse();
         unbound.ViewModel.SpeechInputProfiles.Should().Equal(SpeechInputProfileCatalogue.Profiles);
         unbound.ViewModel.SpeechInputResources.Should().Equal(SpeechInputResource.WindowsManaged);
         unbound.ViewModel.SpeechInputResidencies.Should().Equal(SpeechInputResidency.CaptureLifetime);
@@ -151,7 +231,8 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.SelectedSpeechInputProfile = null;
         fixture.ViewModel.SelectedSpeechInputProfile.Should().BeNull();
-        fixture.ViewModel.SelectedSpeechInputProfile = fixture.ViewModel.SpeechInputProfiles.Single();
+        fixture.ViewModel.SelectedSpeechInputProfile = fixture.ViewModel.SpeechInputProfiles.Single(profile =>
+            profile.Id is SpeechInputProfileCatalogue.WindowsProfileId);
         fixture.ViewModel.SpeechInputResources.Should().Equal(SpeechInputResource.WindowsManaged);
         fixture.ViewModel.SpeechInputResidencies.Should().Equal(SpeechInputResidency.CaptureLifetime);
         if (kind is "write") { fixture.InputPreferences.WriteFailure = new IOException("preference inaccessible"); }

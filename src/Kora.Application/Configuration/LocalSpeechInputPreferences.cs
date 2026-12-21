@@ -43,6 +43,10 @@ public sealed class LocalSpeechInputPreferences : ISpeechInputPreferences
     public void Save(SpeechInputSelection selection)
     {
         selection.Validate();
+        if (selection.Provider == SpeechInputProvider.OnDevice)
+        {
+            throw new InvalidOperationException(SpeechInputProfileCatalogue.OnDeviceUnavailableReason);
+        }
         store.WriteText(FileName, string.Join('\n', "1", selection.ProfileId, selection.Resource.ToString(), selection.Residency.ToString()));
     }
 }

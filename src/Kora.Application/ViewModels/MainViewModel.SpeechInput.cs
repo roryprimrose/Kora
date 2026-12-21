@@ -1,6 +1,7 @@
 ﻿using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
+using Kora.Application.Presentation;
 using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
@@ -20,6 +21,47 @@ public sealed partial class MainViewModel
     private sealed record PendingSpeechInputReview(SpeechInputProfileReview Review, TaskCompletionSource<bool> Completion, Func<bool> Eligible);
     private PendingSpeechInputReview? pendingSpeechInputReview;
     private Task speechInputOperation = Task.CompletedTask;
+    private SpeechInputProviderChoice? pendingSpeechInputProvider;
+
+    public IReadOnlyList<SpeechInputProviderChoice> SpeechInputProviderChoices { get; } =
+    [
+        new(SpeechInputProvider.WindowsSystemSpeech, "Windows speech recognition"),
+        new(SpeechInputProvider.OnDevice, "On-device transcription (unavailable)", SpeechInputProfileCatalogue.OnDeviceUnavailableReason),
+    ];
+    public string SpeechInputProviderUnavailableReason => SpeechInputProfileCatalogue.OnDeviceUnavailableReason;
+    public SpeechInputProviderChoice? SelectedSpeechInputProviderChoice
+    {
+        get => pendingSpeechInputProvider ?? SpeechInputProviderChoices.SingleOrDefault(choice =>
+            choice.IsSelectable && choice.Provider == (speechInputConfiguration is { } service
+                ? service.Get().Desired?.Provider : SpeechInputSelection.Default.Provider));
+        set
+        {
+            if (value is null) { return; }
+            if (!SpeechInputProviderChoices.Contains(value)) { throw new ArgumentOutOfRangeException(nameof(value)); }
+            if (value.IsSelectable) { pendingSpeechInputProvider = value; }
+            OnPropertyChanged();
+        }
+    }
+    public AsyncCommand ApplySpeechInputProviderCommand { get; private set; } = null!;
+
+    private async Task ApplySpeechInputProviderAsync()
+    {
+        if (pendingSpeechInputProvider is not { IsSelectable: true }) { return; }
+        try
+        {
+            var current = speechInputConfiguration?.Get().Desired;
+            // The Windows provider also transcribes post-wake commands; selecting it must not turn wake off.
+            var selection = current?.Identity == SpeechInputProfileIdentity.NativeWake ? current : SpeechInputSelection.Default;
+            if (selection == current) { return; }
+            await ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set, selection), SecurityAuditInitiator.LocalUser);
+            if (HasSpeechInputReview) { await ConfirmSpeechInputCommand.ExecuteAsync(); }
+        }
+        finally
+        {
+            pendingSpeechInputProvider = null;
+            OnPropertyChanged(nameof(SelectedSpeechInputProviderChoice));
+        }
+    }
 
     public IReadOnlyList<SpeechInputProfile> SpeechInputProfiles => speechInputConfiguration?.GetProfiles() ?? SpeechInputProfileCatalogue.Profiles;
     public IReadOnlyList<SpeechInputResource> SpeechInputResources =>
@@ -221,6 +263,7 @@ public sealed partial class MainViewModel
         {
             speechInputActive = false;
             OnPropertyChanged(nameof(SpeechInputStatus));
+            OnPropertyChanged(nameof(SelectedSpeechInputProviderChoice));
             OnPropertyChanged(nameof(CanChangeSpeechInputNative));
             NotifyWakeWord();
         }

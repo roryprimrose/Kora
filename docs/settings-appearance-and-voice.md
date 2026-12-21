@@ -2,6 +2,18 @@
 
 These settings are part of [All settings](settings.md). Opening a page or editing a field does not itself approve a download, an action or sending information to an AI service.
 
+## Speech-to-text provider
+
+In **Speech & audio > Input**, **Speech-to-text provider** chooses what turns
+your speech into text. **Windows speech recognition** is the default and the
+only available choice. This does not change **Listen for "Kora"** or grant
+microphone permission.
+
+**On-device transcription (unavailable)** cannot be selected in this build
+because it has no supported engine or model. Choose Windows speech recognition
+or type instead. There is nothing to install from this setting. Kora never
+switches providers automatically or sends failed audio through another provider.
+
 ## Local speech text
 
 Speech text is **Off** by default. In response settings select **Inspect speech

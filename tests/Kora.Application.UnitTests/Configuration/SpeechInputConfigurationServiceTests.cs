@@ -35,6 +35,47 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
     public SpeechInputConfigurationServiceTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnavailableOnDeviceProviderCannotReviewRetireSaveOrReplaceWindows(bool withReview)
+    {
+        await using var fixture = new Fixture();
+        var original = fixture.Service.Get();
+        var reviews = 0;
+        await FluentActions.Awaiting(() => fixture.Service.SelectAsync(SpeechInputProfileCatalogue.OnDeviceSelection,
+            original.Revision, fixture.Policy.Current.Revision, RequestOrigin.LocalUi, SecurityAuditInitiator.LocalUser,
+            fixture.Policy, () => true, TestContext.Current.CancellationToken, withReview ? (_, _) =>
+            {
+                reviews++;
+                return Task.FromResult(true);
+            } : null)).Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage(SpeechInputProfileCatalogue.OnDeviceUnavailableReason);
+        reviews.Should().Be(0);
+        fixture.Runtime.Retirements.Should().Be(0);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Preferences.Pending.Should().BeFalse();
+        fixture.Runtime.ActiveLease.Should().BeFalse();
+        fixture.Service.Get().Should().Be(original);
+        fixture.Service.Get().Effective!.Selection.Should().Be(SpeechInputSelection.Default);
+        fixture.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed);
+    }
+
+    [Fact]
+    public async Task SavedOnDeviceIntentRemainsUnavailableWithoutDefaultSubstitution()
+    {
+        await using var fixture = new Fixture(startup: "on-device");
+        var state = fixture.Service.Get();
+        state.Saved.Should().Be(SpeechInputProfileCatalogue.OnDeviceSelection);
+        state.Desired.Should().Be(SpeechInputProfileCatalogue.OnDeviceSelection);
+        state.Effective.Should().BeNull();
+        state.UnavailableReason.Should().Be(SpeechInputProfileCatalogue.OnDeviceUnavailableReason);
+        fixture.Runtime.ProfileGeneration.Selection.Should().Be(SpeechInputProfileCatalogue.OnDeviceSelection);
+        fixture.Runtime.IsProfileAvailable.Should().BeFalse();
+        fixture.Runtime.Retirements.Should().Be(0);
+        fixture.Preferences.Writes.Should().Be(0);
+    }
+
     [Fact]
     public async Task UnboundProfileInspectionRemainsDefaultAndNativeSyntaxDoesNotConferQualification()
     {
@@ -1032,6 +1073,7 @@ public sealed class SpeechInputConfigurationServiceTests : IDisposable
             Runtime.KeepLoadedQualified = keepLoadedQualified;
             Preferences.Invalid = invalidStartup;
             if (startup is "saved") { Preferences.Value = SpeechInputSelection.Default; }
+            if (startup is "on-device") { Preferences.Value = SpeechInputProfileCatalogue.OnDeviceSelection; }
             if (startup is "unavailable") { Preferences.Value = SpeechInputSelection.Default with { Residency = SpeechInputResidency.KeepLoaded }; }
             if (startup is "malformed") { Preferences.Value = SpeechInputSelection.Default with { ProfileId = "unknown" }; }
             if (startup is "access") { Preferences.ReadFailure = new UnauthorizedAccessException(); }

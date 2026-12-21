@@ -23,11 +23,14 @@ public sealed class StartupPresentationTests
     }
 
     [Theory]
-    [InlineData(StartupPresentation.Workspace)]
-    [InlineData(StartupPresentation.Compact)]
-    [InlineData(StartupPresentation.Tray)]
-    [InlineData(null)]
-    public async Task SettingsChoiceIsSavedAndConsumedByNextOwnedManualLifetimeWithoutSourceReads(StartupPresentation? choice)
+    [InlineData(StartupPresentation.Workspace, false)]
+    [InlineData(StartupPresentation.Workspace, true)]
+    [InlineData(StartupPresentation.Compact, false)]
+    [InlineData(StartupPresentation.Compact, true)]
+    [InlineData(StartupPresentation.Tray, true)]
+    [InlineData(null, true)]
+    public async Task SettingsChoiceIsSavedAndConsumedByNextOwnedManualLifetimeWithoutSourceReads(
+        StartupPresentation? choice, bool previouslyExpanded)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -73,7 +76,10 @@ public sealed class StartupPresentationTests
             await next.InitializeAsync(null, callState: new Call());
             var reconstructed = new StartupPresentationConfigurationService(new LocalStartupPresentationPreferences(original),
                 admission, original.Audit, TimeProvider.System);
-            using var responses = new ResponseWindowController(next.Main, NullLogger<ResponseWindowController>.Instance);
+            var placement = new LocalWorkbenchPlacementPreferences(original);
+            placement.Save(new(null, null, false, previouslyExpanded));
+            using var responses = new ResponseWindowController(next.Main, NullLogger<ResponseWindowController>.Instance,
+                placementPreferences: new LocalWorkbenchPlacementPreferences(original));
             using var sessions = new SessionsWindowController(next.Main, next.Sessions, next.Evidence, next.Access,
                 NullLogger<SessionsViewModel>.Instance);
             sessions.Bind();
@@ -91,7 +97,8 @@ public sealed class StartupPresentationTests
             if (choice is StartupPresentation.Workspace or StartupPresentation.Compact)
             {
                 workspace!.IsVisible.Should().BeTrue();
-                workspace.IsExpanded.Should().Be(choice is StartupPresentation.Workspace);
+                await workspace.PlacementOperation;
+                workspace.IsExpanded.Should().Be(choice is StartupPresentation.Workspace || previouslyExpanded);
                 workspace.ShowActivated.Should().BeFalse();
                 state!.SelectedSessionRecord.Should().BeNull();
                 state.Sessions.Should().BeEmpty();

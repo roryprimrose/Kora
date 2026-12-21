@@ -111,7 +111,7 @@ public sealed partial class ResponseWindow
         if (activate) { Activate(); }
     }
 
-    private void SetExpanded(bool expanded, bool preservePresentation = false)
+    private void SetExpanded(bool expanded, bool preservePresentation = false, bool restorePlacement = false)
     {
         var wasExpanded = IsExpanded;
         var targetBounds = expanded ? expandedBounds : compactBounds;
@@ -123,6 +123,7 @@ public sealed partial class ResponseWindow
             CompactLayoutStatus.Text = "This display cannot fit the minimum 320 by 300 work area. Current response controls remain available; no safe expanded work area is available at this size.";
             return;
         }
+        presentationModeSelected = true;
         CompactLayoutStatus.Text = string.Empty;
         if (!preservePresentation) { ClearHostedView(); }
         ResponseViewport.HorizontalScrollBarVisibility = expanded
@@ -135,8 +136,8 @@ public sealed partial class ResponseWindow
         {
             scaleFitRequested = false;
             placementRevision++;
-            CaptureModePlacement();
-            if (WindowState == WindowState.Normal)
+            if (!restorePlacement) { CaptureModePlacement(); }
+            if (!restorePlacement && WindowState == WindowState.Normal)
             {
                 if (IsExpanded) { expandedSize = new(Width, Height); }
                 else { compactSize = new(Width, Height); }
@@ -170,7 +171,7 @@ public sealed partial class ResponseWindow
         SessionWorkspace.UpdateResponsiveLayout();
         UpdateNativeReviewLayout();
         UpdateActivityNavigation();
-        FlushPlacement();
+        if (!restorePlacement) { FlushPlacement(); }
         RestartResponseTimeout();
         if (!expanded || SessionWorkspace.IsVisible) { _ = SessionWorkspace.OpenMostRecentChat(); }
     }

@@ -18,6 +18,8 @@ public sealed partial class ResponseWindow
     private WindowState expandedRestoreState;
     private WindowState stateBeforeMinimize;
     private bool placementLoaded;
+    private bool savedExpanded;
+    private bool presentationModeSelected;
     private volatile bool placementLoading;
     private bool compactPlacementChanged;
     private bool expandedPlacementChanged;
@@ -35,7 +37,8 @@ public sealed partial class ResponseWindow
 
     /// <summary>Gets the placement this window has loaded and since tracked, or <see langword="null"/> if it never loaded.</summary>
     internal WorkbenchPlacement? ConfirmedPlacement => placementLoaded
-        ? new(compactBounds, expandedBounds, expandedRestoreState == WindowState.Maximized)
+        ? new(compactBounds, expandedBounds, expandedRestoreState == WindowState.Maximized,
+            presentationModeSelected ? IsExpanded : savedExpanded)
         : null;
 
     /// <summary>
@@ -49,6 +52,7 @@ public sealed partial class ResponseWindow
         compactBounds = placement.Compact;
         expandedBounds = placement.Expanded;
         expandedRestoreState = placement.ExpandedMaximized ? WindowState.Maximized : WindowState.Normal;
+        savedExpanded = placement.IsExpanded;
         placementLoaded = true;
     }
 
@@ -77,9 +81,16 @@ public sealed partial class ResponseWindow
                     expandedBounds = saved?.Expanded;
                     expandedRestoreState = saved?.ExpandedMaximized == true ? WindowState.Maximized : WindowState.Normal;
                 }
+                savedExpanded = saved?.IsExpanded == true;
                 placementLoaded = true;
-                if (placementRevision == revision && IsVisible && viewModel.CanRevealPrivatePresentation)
-                { ApplyPlacement(IsExpanded); }
+                var restoreBounds = placementRevision == revision;
+                if (IsVisible && viewModel.CanRevealPrivatePresentation)
+                {
+                    if (!presentationModeSelected && savedExpanded)
+                    { SetExpanded(true, preservePresentation: true, restorePlacement: restoreBounds); }
+                    if (restoreBounds) { ApplyPlacement(IsExpanded); }
+                    else { CaptureNormalBounds(); }
+                }
                 else { CaptureNormalBounds(); }
             }, DispatcherPriority.Normal, token);
         }
@@ -185,7 +196,7 @@ public sealed partial class ResponseWindow
         if (placementPreferences is null || !placementLoaded || applyingPlacement) { return; }
         CaptureModePlacement();
         var snapshot = new WorkbenchPlacement(compactBounds, expandedBounds,
-            expandedRestoreState == WindowState.Maximized);
+            expandedRestoreState == WindowState.Maximized, presentationModeSelected ? IsExpanded : savedExpanded);
         var previous = placementWrites;
         placementWrites = SavePlacementAsync(previous, placementPreferences, snapshot);
         PlacementOperation = placementWrites;

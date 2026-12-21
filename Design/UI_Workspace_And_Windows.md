@@ -391,7 +391,12 @@ Settings dropdown uses the shared audited, atomic response-window preference
 path and standard reset/copy-ID cog, with no new button or window.
 
 The shared atomic device-local preference store saves independently observed
-compact/expanded normal rectangles, render scale and expanded maximized state.
+compact/expanded normal rectangles, render scale, expanded maximized state and the
+last compact/expanded mode. Show Kora restores that mode after Close and on the
+first admitted show after restart; it does not change startup visibility or
+privacy/session admission. Explicit Collapse and specialized navigation still
+choose their requested mode. Older placement files retain their geometry and
+start in compact mode until a mode is chosen.
 Minimized or maximized client dimensions do not replace normal restore bounds.
 Restoration revalidates work-area fit without reading session bodies, restarting
 capture, replaying work or restoring approval. Legacy X/Y position remains the

@@ -6,12 +6,14 @@ namespace Kora.Core.UnitTests.Configuration;
 public sealed class WorkbenchPlacementTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Two_mode_geometry_round_trips_without_private_content(bool maximized)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Two_mode_geometry_round_trips_without_private_content(bool maximized, bool expanded)
     {
         var placement = new WorkbenchPlacement(new(-800, -500, 480.5, 360, 1.25),
-            new(120, 30, 1280, 820.5, 2), maximized);
+            new(120, 30, 1280, 820.5, 2), maximized, expanded);
         WorkbenchPlacement.Parse(placement.Serialize()).Should().Be(placement);
     }
 
@@ -19,12 +21,27 @@ public sealed class WorkbenchPlacementTests
     [InlineData("1\n-\n-\nNormal")]
     [InlineData("1\n0|0|480|360|1\n-\nNormal")]
     [InlineData("1\n-\n0|0|1280|820|1\nMaximized")]
-    public void Partial_placement_keeps_unobserved_modes_absent(string text) =>
+    public void Legacy_placement_keeps_geometry_and_defaults_to_compact(string text)
+    {
+        var placement = WorkbenchPlacement.Parse(text);
+        placement.IsExpanded.Should().BeFalse();
+        placement.Serialize().Should().Be("2" + text[1..] + "\nCompact");
+    }
+
+    [Fact]
+    public void Unobserved_mode_bounds_remain_absent()
+    {
+        const string text = "2\n-\n-\nNormal\nExpanded";
         WorkbenchPlacement.Parse(text).Serialize().Should().Be(text);
+    }
 
     [Theory]
     [InlineData("")]
     [InlineData("2\n-\n-\nNormal")]
+    [InlineData("2\n-\n-\nNormal\nUnknown")]
+    [InlineData("2\n-\n-\nMinimized\nExpanded")]
+    [InlineData("3\n-\n-\nNormal\nCompact")]
+    [InlineData("2\n-\n-\nNormal\nCompact\nextra")]
     [InlineData("1\n-\n-\nMinimized")]
     [InlineData("1\n-\n-\nNormal\nextra")]
     [InlineData("1\nbad\n-\nNormal")]

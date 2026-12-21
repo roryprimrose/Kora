@@ -38,7 +38,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         reader.Held.SetResult(Batch());
         await pending;
         viewer.Records.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.CanNext.Should().BeFalse();
         viewer.CanReadTrace.Should().BeFalse();
         var released = () => reader.Token.WaitHandle;

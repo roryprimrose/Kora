@@ -280,7 +280,7 @@ public sealed class EvidenceViewModelTests
         await viewer.SearchAsync();
         viewer.Select(origin);
         var original = viewer.Records;
-        var raw = viewer.ResultText;
+        var state = (viewer.LoadedPageStatus, viewer.Status, viewer.CanNext);
         var pending = viewer.ReadActivityAsync();
         viewer.CanBackToResults.Should().BeTrue();
         viewer.CanCancelSearch.Should().BeTrue();
@@ -289,7 +289,7 @@ public sealed class EvidenceViewModelTests
         reader.LinkedToken.IsCancellationRequested.Should().BeTrue();
         pending.IsCompleted.Should().BeFalse("restoration must not wait for an unresponsive reader");
         viewer.Records.Should().BeSameAs(original);
-        viewer.ResultText.Should().Be(raw);
+        (viewer.LoadedPageStatus, viewer.Status, viewer.CanNext).Should().Be(state);
         viewer.SelectedRecord.Should().BeSameAs(origin);
         viewer.Source.Should().Be(EvidenceSource.AuthorityAudit);
         viewer.IsLinked.Should().BeFalse();
@@ -327,12 +327,12 @@ public sealed class EvidenceViewModelTests
         else { access.CanInspect = false; viewer.CancelSearch(); }
         reader.LinkedToken.IsCancellationRequested.Should().BeTrue();
         viewer.Records.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.SelectedAudit.Should().BeNull();
         reader.Linked.SetResult(Batch(origin));
         await pending;
         viewer.Records.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.SelectedRecord.Should().BeNull();
         viewer.Close();
     }
@@ -521,22 +521,25 @@ public sealed class EvidenceViewModelTests
         viewer.Status.Should().StartWith("Unavailable: 0 records.")
             .And.Contain("could not be read").And.Contain("A complete or empty result is not confirmed")
             .And.Contain("Verify source access").And.Contain("fresh search").And.NotContain("End of this filtered snapshot");
-        viewer.ResultText.Should().Contain("\"Status\":\"Unavailable\"").And.Contain("\"UnavailableSources\":[");
+        viewer.LoadedPageStatus.Should().Be(EvidencePageStatus.Unavailable);
         viewer.Records.Should().BeEmpty();
         viewer.CanNext.Should().BeFalse();
         viewer.CanQuery.Should().BeTrue();
         AssertTerminal(completed, HostOperationOutcome.Failed);
         reader.Queries.Should().ContainSingle();
         reader.Checkpoints.Should().Equal([null]);
-        var unavailableText = viewer.ResultText;
+        var unavailable = viewer.CaptureVoicePage();
         reader.Available = true;
-        viewer.ResultText.Should().Be(unavailableText);
+        unavailable().Should().BeTrue();
+        viewer.LoadedPageStatus.Should().Be(EvidencePageStatus.Unavailable);
         reader.Queries.Should().ContainSingle();
 
         completed.Clear();
         await viewer.SearchAsync();
         viewer.Records.Should().ContainSingle().Which.Should().BeSameAs(reader.Record);
-        viewer.ResultText.Should().Contain(reader.Record.Text!);
+        unavailable().Should().BeFalse();
+        viewer.LoadedPageStatus.Should().Be(EvidencePageStatus.Available);
+        viewer.Records.Single().Text.Should().Be("private-evidence-never-tagged");
         viewer.Status.Should().StartWith("Available: 1 records. End of this filtered snapshot.")
             .And.NotContain("could not be read");
         reader.Queries.Should().HaveCount(2);
@@ -566,13 +569,45 @@ public sealed class EvidenceViewModelTests
         viewer.Status.Should().StartWith("Available: 0 records. End of this filtered snapshot.")
             .And.NotContain("could not be read");
         viewer.Records.Should().BeEmpty();
-        viewer.ResultText.Should().Contain("\"Status\":\"Available\"");
+        viewer.LoadedPageStatus.Should().Be(EvidencePageStatus.Available);
         viewer.CanNext.Should().BeFalse();
         if (source == EvidenceSource.All)
         {
-            viewer.ResultText.Should().Contain("\"UnavailableSources\":[\"Session\",\"Conversation\"]");
+            viewer.Status.Should().Contain("Session/conversation sources are unavailable");
         }
         AssertTerminal(completed, HostOperationOutcome.Completed);
+        viewer.Close();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Identical_empty_pages_do_not_renew_voice_disclosure_after_refresh_or_retirement(bool refresh)
+    {
+        using var listener = Listen();
+        var reader = new RecoverableReader { Available = true, Empty = true };
+        var viewer = new EvidenceViewModel(new(reader, new Access(), TimeProvider.System,
+            NullLogger<DurableEvidenceQuery>.Instance), () => true, NullLogger<EvidenceViewModel>.Instance);
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
+            HostActivityLayer.Application, HostOperation.Request);
+        var session = HostActivity.RequireCurrent().Request.SessionId;
+        (await viewer.ReadLogAsync(false, session, () => true, () => true)).Should().BeTrue();
+        var original = viewer.CaptureVoicePage();
+        original().Should().BeTrue();
+        var revision = viewer.FilterRevision;
+        if (refresh)
+        {
+            await viewer.SearchAsync();
+            viewer.FilterRevision.Should().Be(revision);
+            viewer.LoadedPageStatus.Should().Be(EvidencePageStatus.Available);
+            viewer.Records.Should().BeEmpty();
+        }
+        else
+        {
+            viewer.RetirePresentation();
+            viewer.LoadedPageStatus.Should().BeNull();
+        }
+        original().Should().BeFalse();
         viewer.Close();
     }
 
@@ -638,12 +673,14 @@ public sealed class EvidenceViewModelTests
         var viewer = new EvidenceViewModel(service, () => true, NullLogger<EvidenceViewModel>.Instance)
         {
             Source = EvidenceSource.Span, SessionFilter = request.SessionId.Value.ToString("D"),
-            TaskFilter = request.TaskId.Value.ToString("D"), TraceFilter = trace.TraceId, SpanFilter = trace.SpanId, SafeText = "session.request",
+            TaskFilter = request.TaskId.Value.ToString("D"), TraceFilter = trace.TraceId, SafeText = "session.request",
         };
         await viewer.SearchAsync();
         viewer.Records.Should().ContainSingle();
-        viewer.ResultText.Should().Contain("kora-evidence:span:")
-            .And.Contain("\"Source\":\"Span\"").And.Contain("\"Retention\":\"Present\"");
+        viewer.Records[0].Reference.Citation.Should().StartWith("kora-evidence:span:");
+        viewer.Records[0].Reference.Source.Should().Be(EvidenceSource.Span);
+        viewer.Records[0].Retention.Should().Be(EvidenceSegmentStatus.Present);
+        viewer.Records[0].Trace.Should().Be(trace);
         viewer.Select(viewer.Records[0]);
         viewer.CanReadTrace.Should().BeTrue();
         viewer.Segments.Should().ContainSingle();
@@ -652,7 +689,7 @@ public sealed class EvidenceViewModelTests
         viewer.Select(viewer.Records.First(record => record.Reference.Source == EvidenceSource.Span));
         await viewer.NavigateAsync(viewer.Segments[0]);
         viewer.Status.Should().Contain("failed");
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.Source = EvidenceSource.Conversation;
         await viewer.SearchAsync();
         viewer.Status.Should().StartWith("Unavailable");
@@ -663,7 +700,7 @@ public sealed class EvidenceViewModelTests
         viewer.Close();
         viewer.CanQuery.Should().BeFalse();
         viewer.Records.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.SafeText.Should().BeEmpty();
     }
 
@@ -676,7 +713,7 @@ public sealed class EvidenceViewModelTests
         var service = new DurableEvidenceQuery(reader, access, TimeProvider.System, NullLogger<DurableEvidenceQuery>.Instance);
         var viewer = new EvidenceViewModel(service, () => access.CanInspect, NullLogger<EvidenceViewModel>.Instance);
         viewer.EventIdFilter = "0";
-        viewer.SpanFilter = "0123456789abcdef";
+        viewer.TraceFilter = new string('a', 32);
         viewer.CategoryFilter = "Exact.Category";
         viewer.ActionIdFilter = "Exact Action";
         var pending = viewer.SearchAsync();
@@ -684,7 +721,7 @@ public sealed class EvidenceViewModelTests
         reader.Calls.Should().Be(1);
         viewer.Close();
         viewer.EventIdFilter.Should().BeEmpty();
-        viewer.SpanFilter.Should().BeEmpty();
+        viewer.TraceFilter.Should().BeEmpty();
         viewer.CategoryFilter.Should().BeEmpty();
         viewer.ActionIdFilter.Should().BeEmpty();
         reader.Token.WaitHandle.SafeWaitHandle.IsClosed.Should().BeFalse();
@@ -692,7 +729,7 @@ public sealed class EvidenceViewModelTests
         await pending;
         var retiredToken = () => reader.Token.WaitHandle;
         retiredToken.Should().Throw<ObjectDisposedException>();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.Status.Should().Contain("cancelled");
         var denied = new EvidenceViewModel(service, () => false, NullLogger<EvidenceViewModel>.Instance);
         await denied.SearchAsync();

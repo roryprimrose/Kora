@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -283,9 +282,11 @@ public sealed class EvidenceIssueNavigationTests
                 reader.Requests.Should().OnlyContain(request => request.Origin == RequestOrigin.LocalUi && request.InvocationId == null);
                 reader.Requests.Select(request => request.RequestId).Distinct().Should().HaveCount(3);
                 AssertPageBounds(model);
-                var displayed = model.ResultText;
+                var displayed = model.Records;
+                var pageCurrent = model.CaptureVoicePage();
                 native.Main.CommandText = "Unrelated main notification";
-                model.ResultText.Should().BeSameAs(displayed);
+                model.Records.Should().BeSameAs(displayed);
+                pageCurrent().Should().BeTrue();
                 model.CanSwitchIssue.Should().BeTrue();
                 issue.IsCurrent.Should().BeTrue();
                 held = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -303,7 +304,7 @@ public sealed class EvidenceIssueNavigationTests
                 pending.IsCompleted.Should().BeFalse("target retirement must still join the noncooperative retained-page read");
                 held.SetResult(reader.Page());
                 await pending;
-                model.ResultText.Should().BeEmpty();
+                model.LoadedPageStatus.Should().BeNull();
                 model.Records.Should().BeEmpty();
                 model.HasIssueChoice.Should().BeFalse();
                 model.CanNext.Should().BeFalse();
@@ -444,7 +445,7 @@ public sealed class EvidenceIssueNavigationTests
                     await opening;
                 }
                 model.Records.Should().BeEmpty();
-                model.ResultText.Should().BeEmpty();
+                model.LoadedPageStatus.Should().BeNull();
                 model.HasIssueChoice.Should().BeFalse();
                 model.CanNext.Should().BeFalse();
                 reader.Queries.Should().ContainSingle();
@@ -502,7 +503,8 @@ public sealed class EvidenceIssueNavigationTests
     private static void AssertPageBounds(EvidenceViewModel model)
     {
         model.Records.Count.Should().BeLessThanOrEqualTo(EvidencePage.MaximumRecords);
-        Encoding.UTF8.GetByteCount(model.ResultText).Should().BeLessThanOrEqualTo(EvidencePage.MaximumBytes);
+        model.LoadedPageStatus.Should().NotBeNull();
+        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(model.Records).Length.Should().BeLessThanOrEqualTo(EvidencePage.MaximumBytes);
     }
 
     private static DiagnosticIssueContext CreateIssue(Func<bool> current)

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
@@ -27,16 +26,6 @@ internal sealed partial class EvidenceViewModel
     private string sessionFilter = string.Empty;
     private string taskFilter = string.Empty;
     private string traceFilter = string.Empty;
-    private string spanFilter = string.Empty;
-    private string parentSpanFilter = string.Empty;
-    private TraceParentKindChoice traceParentKind = TraceParentKindChoices[0];
-    private string traceSourceFilter = string.Empty;
-    private string traceSourceVersionFilter = string.Empty;
-    private TraceSourceVersionAvailability traceVersionAvailability;
-    private string activityNameFilter = string.Empty;
-    private ActivityKindChoice activityKind = ActivityKindChoices[0];
-    private TraceFlagsChoice traceFlags = TraceFlagsChoices[0];
-    private OutcomeChoice outcome = OutcomeChoices[0];
     private EvidenceContentAvailability contentAvailability;
     private string requestFilter = string.Empty;
     private string invocationFilter = string.Empty;
@@ -64,31 +53,6 @@ internal sealed partial class EvidenceViewModel
 
     public static IReadOnlyList<EvidenceSeverity> Severities { get; } = Enum.GetValues<EvidenceSeverity>();
     public static IReadOnlyList<SecurityAuditOutcome> AuditOutcomes { get; } = Enum.GetValues<SecurityAuditOutcome>();
-    public sealed record OutcomeChoice(HostOperationOutcome? Value, string Label)
-    {
-        public override string ToString() => Label;
-    }
-    public static IReadOnlyList<OutcomeChoice> OutcomeChoices { get; } =
-        [new(null, "Any"), .. Enum.GetValues<HostOperationOutcome>().Select(value => new OutcomeChoice(value, value.ToString()))];
-    public sealed record ActivityKindChoice(ActivityKind? Value, string Label)
-    {
-        public override string ToString() => Label;
-    }
-    public sealed record TraceFlagsChoice(ActivityTraceFlags? Value, string Label)
-    {
-        public override string ToString() => Label;
-    }
-    public static IReadOnlyList<ActivityKindChoice> ActivityKindChoices { get; } =
-        [new(null, "Any"), .. Enum.GetValues<ActivityKind>().Select(value => new ActivityKindChoice(value, value.ToString()))];
-    public static IReadOnlyList<TraceFlagsChoice> TraceFlagsChoices { get; } =
-        [new(null, "Any"), .. Enum.GetValues<ActivityTraceFlags>().Where(TraceSnapshot.IsValidFlags)
-            .Select(value => new TraceFlagsChoice(value, value.ToString()))];
-    public sealed record TraceParentKindChoice(TraceParentKind Value, string Label)
-    {
-        public override string ToString() => Label;
-    }
-    public static IReadOnlyList<TraceParentKindChoice> TraceParentKindChoices { get; } =
-        [new(TraceParentKind.Any, "Any"), new(TraceParentKind.ObservedRoot, "Root"), new(TraceParentKind.ObservedChild, "Child")];
 
     public EvidenceSource Source
     {
@@ -165,16 +129,6 @@ internal sealed partial class EvidenceViewModel
     }
     public string TaskFilter { get => taskFilter; set => ChangeFilter(ref taskFilter, value); }
     public string TraceFilter { get => traceFilter; set => ChangeFilter(ref traceFilter, value); }
-    public string SpanFilter { get => spanFilter; set => ChangeFilter(ref spanFilter, value); }
-    public string ParentSpanFilter { get => parentSpanFilter; set => ChangeFilter(ref parentSpanFilter, value); }
-    public TraceParentKindChoice ParentKind { get => traceParentKind; set => ChangeFilter(ref traceParentKind, value); }
-    public string TraceSourceFilter { get => traceSourceFilter; set => ChangeFilter(ref traceSourceFilter, value); }
-    public string TraceSourceVersionFilter { get => traceSourceVersionFilter; set => ChangeFilter(ref traceSourceVersionFilter, value); }
-    public TraceSourceVersionAvailability TraceVersionAvailability { get => traceVersionAvailability; set => ChangeFilter(ref traceVersionAvailability, value); }
-    public string ActivityNameFilter { get => activityNameFilter; set => ChangeFilter(ref activityNameFilter, value); }
-    public ActivityKindChoice ActivityKind { get => activityKind; set => ChangeFilter(ref activityKind, value); }
-    public TraceFlagsChoice TraceFlags { get => traceFlags; set => ChangeFilter(ref traceFlags, value); }
-    public OutcomeChoice Outcome { get => outcome; set => ChangeFilter(ref outcome, value); }
     public EvidenceContentAvailability ContentAvailability { get => contentAvailability; set => ChangeFilter(ref contentAvailability, value); }
     public string RequestFilter { get => requestFilter; set => ChangeFilter(ref requestFilter, value); }
     public string InvocationFilter { get => invocationFilter; set => ChangeFilter(ref invocationFilter, value); }
@@ -219,7 +173,6 @@ internal sealed partial class EvidenceViewModel
         SessionFilter = string.Empty;
         TaskFilter = string.Empty;
         TraceFilter = string.Empty;
-        SpanFilter = string.Empty;
         ApplicationOnly = false;
         Period = target == EvidenceSource.AuthorityAudit ? LastDay : LastHour;
         ClearAdvancedFilters();
@@ -230,15 +183,6 @@ internal sealed partial class EvidenceViewModel
 
     public void ClearAdvancedFilters()
     {
-        ParentSpanFilter = string.Empty;
-        ParentKind = TraceParentKindChoices[0];
-        TraceSourceFilter = string.Empty;
-        TraceSourceVersionFilter = string.Empty;
-        TraceVersionAvailability = TraceSourceVersionAvailability.Any;
-        ActivityNameFilter = string.Empty;
-        ActivityKind = ActivityKindChoices[0];
-        TraceFlags = TraceFlagsChoices[0];
-        Outcome = OutcomeChoices[0];
         ContentAvailability = EvidenceContentAvailability.Any;
         RequestFilter = string.Empty;
         InvocationFilter = string.Empty;
@@ -303,10 +247,8 @@ internal sealed partial class EvidenceViewModel
         { return "For deletion dates, use UTC yyyy-MM-ddTHH:mm:ss.fffffff+00:00."; }
         if (target?.FromDueUtc > target?.UntilDueUtc)
         { return "Due bounds must be ordered. Enter the earlier date first."; }
-        if (SpanFilter.Length != 0 && !TraceSnapshot.IsValidW3CId(SpanFilter, 16)
-            || ParentSpanFilter.Length != 0 && !TraceSnapshot.IsValidW3CId(ParentSpanFilter, 16)
-            || TraceFilter.Length != 0 && !TraceSnapshot.IsValidW3CId(TraceFilter, 32))
-        { return "Use lowercase, nonzero hexadecimal trace IDs (32 characters) and span IDs (16)."; }
+        if (TraceFilter.Length != 0 && !TraceSnapshot.IsValidW3CId(TraceFilter, 32))
+        { return "Use a nonzero trace ID with 32 lowercase hexadecimal characters."; }
         return "Verify the ranges and filter values, or use the X in the search box to clear filters.";
     }
 
@@ -357,16 +299,6 @@ internal sealed partial class EvidenceViewModel
         SessionId = Identity<SessionIdentity>(SessionFilter),
         TaskId = Identity<TaskIdentity>(TaskFilter),
         TraceId = string.IsNullOrEmpty(TraceFilter) ? null : TraceFilter,
-        SpanId = string.IsNullOrEmpty(SpanFilter) ? null : SpanFilter,
-        ParentSpanId = string.IsNullOrEmpty(ParentSpanFilter) ? null : ParentSpanFilter,
-        TraceParentKind = ParentKind.Value,
-        TraceSource = ExactText(TraceSourceFilter),
-        TraceSourceVersion = ExactText(TraceSourceVersionFilter),
-        TraceSourceVersionAvailability = TraceVersionAvailability,
-        ActivityName = ExactText(ActivityNameFilter),
-        ActivityKind = ActivityKind.Value,
-        TraceFlags = TraceFlags.Value,
-        Outcome = Outcome.Value,
         ContentAvailability = ContentAvailability,
         RequestId = Identity<RequestIdentity>(RequestFilter),
         InvocationId = Identity<InvocationIdentity>(InvocationFilter),

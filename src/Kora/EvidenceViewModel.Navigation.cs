@@ -5,7 +5,7 @@ namespace Kora;
 internal sealed partial class EvidenceViewModel
 {
     internal enum LinkedView { Request, Diagnostics, Trace, Segment }
-    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord? Selection, string Status, string Text, bool FirstPage);
+    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord? Selection, string Status, bool FirstPage);
 
     // Keep one bounded page, never a stack of earlier pages or any review/approval state.
     private Results? results;
@@ -138,7 +138,6 @@ internal sealed partial class EvidenceViewModel
         currentQuery = original.Query;
         page = original.Page;
         firstPage = original.FirstPage;
-        resultText = original.Text;
         selected = original.Selection;
         Notify();
         return selected;

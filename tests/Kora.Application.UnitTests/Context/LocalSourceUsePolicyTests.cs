@@ -1,9 +1,7 @@
 using System.Text;
 using AwesomeAssertions;
 using Kora.Application.Context;
-using Kora.Application.Diagnostics;
 using Kora.Core.Context;
-using Kora.Core.Context.EvidenceAnswers;
 using Kora.Core.Hosting;
 using Kora.Core.Network;
 using Kora.Core.Presentation;
@@ -108,12 +106,9 @@ public sealed class LocalSourceUsePolicyTests
             .Should().ThrowAsync<OperationCanceledException>();
         await FluentActions.Awaiting(() => Policy.AdmitAsync(Snapshot("ordinary", "https://example.com/"), cancellation.Token))
             .Should().ThrowAsync<OperationCanceledException>();
-        await FluentActions.Awaiting(() => Policy.AdmitAsync(Review(), cancellation.Token))
-            .Should().ThrowAsync<OperationCanceledException>();
         await FluentActions.Awaiting(() => Policy.AdmitAsync(null!, "alpha", search, Token)).Should().ThrowAsync<ArgumentNullException>();
         await FluentActions.Awaiting(() => Policy.AdmitAsync(file, "alpha", null!, Token)).Should().ThrowAsync<ArgumentNullException>();
         await FluentActions.Awaiting(() => Policy.AdmitAsync((WebResultSnapshot)null!, Token)).Should().ThrowAsync<ArgumentNullException>();
-        await FluentActions.Awaiting(() => Policy.AdmitAsync((EvidenceAnswerReview)null!, Token)).Should().ThrowAsync<ArgumentNullException>();
     }
 
     private static WebResultSnapshot Snapshot(string text, string address) =>
@@ -121,14 +116,4 @@ public sealed class LocalSourceUsePolicyTests
             new(address), new(WebPageGetOutcome.Succeeded, "retrieved", new(address), "text/plain", text),
             DateTimeOffset.UnixEpoch).WebResult!;
 
-    internal static EvidenceAnswerReview Review(string body = "private diagnostic body", string question = "What record?")
-    {
-        var record = new Kora.Core.Diagnostics.EvidenceRecord(new(Kora.Core.Diagnostics.EvidenceSource.Log, new(Guid.NewGuid())),
-            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddHours(1), Kora.Core.Diagnostics.EvidenceSegmentStatus.Present,
-            null, null, null, null, "Information", "Example", 1, body,
-            new Dictionary<string, Kora.Core.Diagnostics.EvidenceValue>(StringComparer.Ordinal), null, null, []);
-        return new(Encoding.UTF8.GetString(DurableEvidenceQuery.Serialize(
-            new(Kora.Core.Diagnostics.EvidencePageStatus.Available, [record], null, [], Kora.Core.Diagnostics.EvidencePage.StorageDisclosure))),
-            question, HostRequest.Create(RequestOrigin.LocalUi), DateTimeOffset.UnixEpoch);
-    }
 }

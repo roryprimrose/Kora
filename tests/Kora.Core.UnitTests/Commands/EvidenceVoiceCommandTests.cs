@@ -17,7 +17,6 @@ public sealed class EvidenceVoiceCommandTests
         var command = EvidenceVoiceCommand.Parse("Nova, " + phrase, "Nova")!;
         command.Operation.Should().Be(operation);
         command.IsActivated.Should().BeTrue();
-        command.Question.Should().BeNull();
         command.ToString().Should().Be(nameof(EvidenceVoiceCommand));
         EvidenceVoiceCommand.Parse(phrase, "Nova")!.IsActivated.Should().BeFalse();
     }
@@ -46,7 +45,6 @@ public sealed class EvidenceVoiceCommandTests
     {
         var command = EvidenceVoiceCommand.Parse("Nova, " + phrase, "Nova")!;
         command.Operation.Should().Be(EvidenceVoiceOperation.Invalid);
-        command.Question.Should().BeNull();
         EvidenceVoiceCommand.FixedPhrases.Should().NotContain(alias => phrase.StartsWith(alias, StringComparison.Ordinal));
     }
 

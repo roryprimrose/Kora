@@ -56,7 +56,8 @@ public sealed class DetailLiteralFindWindowTests
             owner.UpdateLayout();
             await model.SearchAsync();
             model.HasPage.Should().BeTrue();
-            var page = model.ResultText;
+            var page = model.Records;
+            var current = model.CaptureVoicePage();
             evidence.FindControl<Expander>("RawData").Should().BeNull();
             owner.UpdateLayout();
             evidence.FindControl<TextBox>("LiteralQuery").Should().BeNull();
@@ -77,7 +78,8 @@ public sealed class DetailLiteralFindWindowTests
             finally { native.Main.PropertyChanged -= Changed; }
             evidence.FindControl<NamedTextBlock>("LiteralMatch").Should().BeNull();
             native.Main.Transcript.Should().Contain("No other request was dispatched");
-            model.ResultText.Should().Be(page);
+            model.Records.Should().BeSameAs(page);
+            current().Should().BeTrue();
             speech.Text.Should().NotContain("Status");
             model.Close();
         }

@@ -303,14 +303,12 @@ public sealed partial class AdaptiveInteractionTests
             window.UpdateLayout();
             view.FindControl<StackPanel>("TechnicalDetails").Should().BeNull();
             view.FindControl<Button>("ExportPage").Should().BeNull();
-            model.CanExportPage.Should().BeFalse();
-            evidence.CaptureExportPicker().Should().BeNull();
             view.FindControl<Expander>("RawData").Should().BeNull();
             view.FindControl<TextBlock>("EvidenceBody").Should().BeNull();
             view.FindControl<TextBox>("LiteralQuery").Should().BeNull();
             view.FindControl<Button>("OpenTools").Should().BeNull();
             view.FindControl<Button>("LeaveTools").Should().BeNull();
-            model.ResultText.Should().NotBeEmpty("the explicit query must publish its actual bounded page outcome");
+            model.LoadedPageStatus.Should().NotBeNull("the explicit query must publish its actual bounded page outcome");
             window.ActiveActivity.Should().Be(WorkbenchActivity.Audit);
             opens.Should().Be(0);
             window.FindControl<Button>("SessionsActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -320,7 +318,7 @@ public sealed partial class AdaptiveInteractionTests
             window.IsExpanded.Should().BeTrue();
             window.PresentedHostedView.Should().BeNull();
             model.Records.Should().BeEmpty();
-            model.ResultText.Should().BeEmpty();
+            model.LoadedPageStatus.Should().BeNull();
             model.CanQuery.Should().BeFalse();
             window.FindControl<Button>("AuditActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await evidence.OpeningOperation;
@@ -332,7 +330,7 @@ public sealed partial class AdaptiveInteractionTests
             opens.Should().Be(0);
             window.ShowSessions(false, activate: false);
             view.FindControl<TextBlock>("EvidenceBody").Should().BeNull();
-            model.ResultText.Should().BeEmpty();
+            model.LoadedPageStatus.Should().BeNull();
             model.Records.Should().BeEmpty();
             model.CanQuery.Should().BeFalse();
             model.Status.Should().Contain("cleared").And.Contain("view");

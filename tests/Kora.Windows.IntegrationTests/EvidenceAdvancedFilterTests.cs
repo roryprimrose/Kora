@@ -20,84 +20,19 @@ public sealed partial class EvidenceAdvancedFilterTests
     private static readonly DateTimeOffset Edge = new(2026, 10, 10, 0, 0, 0, TimeSpan.Zero);
 
     [Theory]
-    [InlineData("")]
-    [InlineData("0123456789abcdef")]
-    [InlineData("0000000000000001")]
-    public async Task NativeSpanUsesEmptyOnlyAnyAndPreservesExactCanonicalInput(string value)
-    {
-        using var listener = WindowsDailyEvidenceReaderTests.Listen();
-        var reader = new CapturingReader();
-        var viewer = Viewer(reader);
-        viewer.SpanFilter = value;
-        await viewer.SearchAsync();
-        reader.Queries.Should().ContainSingle().Which.SpanId.Should().Be(value.Length == 0 ? null : value);
-        viewer.Select(viewer.Records[0]);
-        viewer.SpanFilter = value;
-        viewer.CanNext.Should().BeTrue();
-        viewer.CanReadTrace.Should().BeTrue();
-        reader.Queries.Should().ContainSingle();
-        viewer.SpanFilter = string.Empty;
-        await viewer.SearchAsync();
-        reader.Queries[^1].SpanId.Should().BeNull();
-        reader.Checkpoints[^1].Should().BeNull();
-        viewer.Close();
-    }
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("0123456789abcde")]
-    [InlineData("0123456789abcdef0")]
-    [InlineData("0123456789ABCDEF")]
-    [InlineData("0123456789abcdeg")]
-    [InlineData("0000000000000000")]
-    [InlineData(" 0123456789abcdef")]
-    [InlineData("0123456789abcdef ")]
-    [InlineData("01234567 9abcdef")]
-    [InlineData("                ")]
-    [InlineData("\t")]
-    [InlineData("0123456789abcde\n")]
-    [InlineData("0x23456789abcdef")]
-    [InlineData("0123456789abcde\u00e9")]
-    [InlineData("0123456789abcde\ud800")]
-    public async Task MalformedSpanNeverReadsRepairsOrFallsBackToAny(string value)
-    {
-        using var listener = WindowsDailyEvidenceReaderTests.Listen();
-        var reader = new CapturingReader();
-        var viewer = Viewer(reader);
-        await viewer.SearchAsync();
-        viewer.Select(viewer.Records[0]);
-        viewer.SpanFilter = value;
-        viewer.Records.Should().BeEmpty();
-        viewer.CanNext.Should().BeFalse();
-        viewer.CanReadTrace.Should().BeFalse();
-        await viewer.SearchAsync();
-        reader.Queries.Should().ContainSingle();
-        viewer.SpanFilter.Should().Be(value);
-        viewer.ResultText.Should().BeEmpty();
-        viewer.Status.Should().Contain("failed").And.Contain("span IDs (16)");
-        viewer.SpanFilter = string.Empty;
-        viewer.ParentSpanFilter = value;
-        await viewer.SearchAsync();
-        reader.Queries.Should().ContainSingle();
-        viewer.ParentSpanFilter.Should().Be(value);
-        viewer.Status.Should().Contain("failed");
-        viewer.Close();
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task LateSpanReadFailureCannotRestoreRetiredResultsOrStatus(bool cancelled)
+    public async Task LateTraceReadFailureCannotRestoreRetiredResultsOrStatus(bool cancelled)
     {
         using var listener = WindowsDailyEvidenceReaderTests.Listen();
         var reader = new CapturingReader();
         var viewer = Viewer(reader);
-        viewer.SpanFilter = "0123456789abcdef";
+        viewer.TraceFilter = new string('a', 32);
         await viewer.SearchAsync();
         viewer.Select(viewer.Records[0]);
         reader.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = viewer.NextAsync();
-        viewer.SpanFilter = new string('b', 16);
+        viewer.TraceFilter = new string('b', 32);
         reader.Token.IsCancellationRequested.Should().BeTrue();
         if (cancelled) { reader.Held.SetException(new OperationCanceledException()); }
         else { reader.Held.SetException(new IOException("Retired source failure.")); }
@@ -105,13 +40,13 @@ public sealed partial class EvidenceAdvancedFilterTests
         viewer.Status.Should().StartWith("Filters changed");
         viewer.Records.Should().BeEmpty();
         viewer.Segments.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.CanNext.Should().BeFalse();
         viewer.CanReadTrace.Should().BeFalse();
         reader.Queries.Should().HaveCount(2);
         reader.Held = null;
         await viewer.SearchAsync();
-        reader.Queries[^1].SpanId.Should().Be(new string('b', 16));
+        reader.Queries[^1].TraceId.Should().Be(new string('b', 32));
         reader.Checkpoints[^1].Should().BeNull();
         viewer.Close();
     }
@@ -136,7 +71,6 @@ public sealed partial class EvidenceAdvancedFilterTests
             viewer.SessionFilter = request.SessionId.Value.ToString("D");
             viewer.TaskFilter = request.TaskId.Value.ToString("D");
             viewer.TraceFilter = new string('a', 32);
-            viewer.SpanFilter = "0123456789abcdef";
             viewer.RequestFilter = request.RequestId.Value.ToString("D");
             viewer.InvocationFilter = invocation.ToString("D").ToUpperInvariant();
             viewer.ApprovalFilter = approval.ToString("D");
@@ -157,7 +91,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             query.SessionId.Should().Be(request.SessionId);
             query.TaskId.Should().Be(request.TaskId);
             query.TraceId.Should().Be(viewer.TraceFilter);
-            query.SpanId.Should().Be(viewer.SpanFilter);
+            query.SpanId.Should().BeNull();
             query.RequestId.Should().Be(request.RequestId);
             query.InvocationId.Should().Be(new HostId<InvocationIdentity>(invocation));
             query.ApprovalId.Should().Be(approval);
@@ -186,7 +120,6 @@ public sealed partial class EvidenceAdvancedFilterTests
             viewer.SessionFilter.Should().Be(request.SessionId.Value.ToString("D"));
             reader.Queries.Should().HaveCount(2);
             viewer.TraceFilter.Should().Be(new string('a', 32));
-            viewer.SpanFilter.Should().Be("0123456789abcdef");
             await viewer.SearchAsync();
             var blank = reader.Queries[^1];
             blank.RequestId.Should().BeNull();
@@ -201,12 +134,11 @@ public sealed partial class EvidenceAdvancedFilterTests
             blank.Category.Should().BeNull();
             blank.ActionId.Should().BeNull();
             blank.TraceId.Should().Be(viewer.TraceFilter);
-            blank.SpanId.Should().Be(viewer.SpanFilter);
+            blank.SpanId.Should().BeNull();
             reader.Checkpoints[^1].Should().BeNull();
             viewer.Close();
             viewer.SessionFilter.Should().BeEmpty();
             viewer.TraceFilter.Should().BeEmpty();
-            viewer.SpanFilter.Should().BeEmpty();
             viewer.RequestFilter.Should().BeEmpty();
             viewer.InvocationFilter.Should().BeEmpty();
             viewer.ApprovalFilter.Should().BeEmpty();
@@ -234,7 +166,6 @@ public sealed partial class EvidenceAdvancedFilterTests
     [InlineData(nameof(EvidenceViewModel.SessionFilter))]
     [InlineData(nameof(EvidenceViewModel.TaskFilter))]
     [InlineData(nameof(EvidenceViewModel.TraceFilter))]
-    [InlineData(nameof(EvidenceViewModel.SpanFilter))]
     [InlineData(nameof(EvidenceViewModel.EventIdFilter))]
     [InlineData(nameof(EvidenceViewModel.CategoryFilter))]
     [InlineData(nameof(EvidenceViewModel.ActionIdFilter))]
@@ -249,7 +180,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         Set(viewer, field, Guid.NewGuid().ToString("D"));
         viewer.Records.Should().BeEmpty();
         viewer.Segments.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.CanNext.Should().BeFalse();
         viewer.CanReadTrace.Should().BeFalse();
         reader.Queries.Should().ContainSingle();
@@ -279,7 +210,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             await viewer.SearchAsync();
             reader.Queries.Should().ContainSingle();
             viewer.Status.Should().Contain("failed");
-            viewer.ResultText.Should().BeEmpty();
+            viewer.LoadedPageStatus.Should().BeNull();
             viewer.Close();
         }
     }
@@ -344,7 +275,7 @@ public sealed partial class EvidenceAdvancedFilterTests
     [InlineData(nameof(EvidenceViewModel.EventIdFilter))]
     [InlineData(nameof(EvidenceViewModel.CategoryFilter))]
     [InlineData(nameof(EvidenceViewModel.ActionIdFilter))]
-    [InlineData(nameof(EvidenceViewModel.SpanFilter))]
+    [InlineData(nameof(EvidenceViewModel.TraceFilter))]
     public async Task ChangingFiltersDuringAReadCancelsAndCannotPublishLateContent(string field)
     {
         using var listener = WindowsDailyEvidenceReaderTests.Listen();
@@ -354,7 +285,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         Set(viewer, field, field switch
         {
             nameof(EvidenceViewModel.RequestFilter) => Guid.NewGuid().ToString("D"),
-            nameof(EvidenceViewModel.SpanFilter) => "0123456789abcdef",
+            nameof(EvidenceViewModel.TraceFilter) => new string('b', 32),
             _ => "1",
         });
         reader.Token.IsCancellationRequested.Should().BeTrue();
@@ -362,7 +293,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         await pending;
         viewer.Status.Should().Contain("Filters changed");
         viewer.Records.Should().BeEmpty();
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         var released = () => reader.Token.WaitHandle;
         released.Should().Throw<ObjectDisposedException>();
         reader.Held = null;
@@ -373,18 +304,18 @@ public sealed partial class EvidenceAdvancedFilterTests
 
     [Theory]
     [InlineData(nameof(EvidenceViewModel.ActionIdFilter))]
-    [InlineData(nameof(EvidenceViewModel.SpanFilter))]
+    [InlineData(nameof(EvidenceViewModel.TraceFilter))]
     public async Task LateUnsupportedFailureCannotReplaceTheNewFilterRevision(string field)
     {
         using var listener = WindowsDailyEvidenceReaderTests.Listen();
         var reader = new CapturingReader { Held = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var viewer = Viewer(reader);
         var pending = viewer.SearchAsync();
-        Set(viewer, field, "0123456789abcdef");
+        Set(viewer, field, new string('a', 32));
         reader.Held.SetException(new NotSupportedException("Retired source failure."));
         await pending;
         viewer.Status.Should().StartWith("Filters changed");
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         reader.Queries.Should().ContainSingle();
         viewer.Close();
     }
@@ -492,7 +423,6 @@ public sealed partial class EvidenceAdvancedFilterTests
         viewer.SessionFilter = owner.SessionId.Value.ToString("D");
         viewer.TaskFilter = owner.TaskId.Value.ToString("D");
         viewer.TraceFilter = matching.Trace!.TraceId;
-        viewer.SpanFilter = matching.Trace.SpanId;
         viewer.SafeText = matching.MessageTemplate;
         viewer.EventIdFilter = matching.EventId.ToString(CultureInfo.InvariantCulture);
         viewer.CategoryFilter = matching.Category;
@@ -512,11 +442,10 @@ public sealed partial class EvidenceAdvancedFilterTests
             viewer.Records[0].CommittedUtc.Should().BeNull();
             viewer.Records[0].DailyProvenance.Should().NotBeNull();
         }
-        viewer.SpanFilter = new string('f', 16);
+        viewer.TraceFilter = new string('f', 32);
         await viewer.SearchAsync();
         viewer.Records.Should().BeEmpty();
         viewer.Status.Should().NotContain("failed");
-        viewer.SpanFilter = string.Empty;
         viewer.TraceFilter = string.Empty;
         viewer.SessionFilter = string.Empty;
         viewer.TaskFilter = string.Empty;
@@ -572,8 +501,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         viewer.Records.Should().ContainSingle().Which.Audit.Should().BeEquivalentTo(events[1]);
         var match = viewer.Records[0];
         viewer.CorrelationFilter = events[1].CorrelationId.ToString("D");
-        viewer.SpanFilter = match.Trace!.SpanId;
-        viewer.TraceFilter = match.Trace.TraceId;
+        viewer.TraceFilter = match.Trace!.TraceId;
         viewer.SessionFilter = match.Host!.SessionId.Value.ToString("D");
         viewer.TaskFilter = match.Host.TaskId.Value.ToString("D");
         viewer.RequestFilter = match.Host.RequestId.Value.ToString("D");
@@ -649,7 +577,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         await viewer.SearchAsync();
         reader.Queries.Should().BeEmpty();
         viewer.Status.Should().Contain("standard signed 32-bit event IDs").And.NotContain("FormatException");
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.Close();
     }
 
@@ -674,7 +602,7 @@ public sealed partial class EvidenceAdvancedFilterTests
             await viewer.SearchAsync();
             reader.Queries.Should().BeEmpty();
             viewer.Status.Should().Contain("failed");
-            viewer.ResultText.Should().BeEmpty();
+            viewer.LoadedPageStatus.Should().BeNull();
             viewer.Close();
         }
     }
@@ -696,7 +624,7 @@ public sealed partial class EvidenceAdvancedFilterTests
         await viewer.SearchAsync();
         reader.Queries.Should().ContainSingle();
         viewer.Status.Should().Contain("text must fit its limits").And.NotContain("ArgumentException");
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.Close();
     }
 
@@ -749,7 +677,8 @@ public sealed partial class EvidenceAdvancedFilterTests
             foreach (var envelope in envelopes) { sink.WriteDiagnostic(envelope with { Trace = TraceSnapshot.Capture(producer.Activity) }); }
         }
         WindowsDailyEvidenceReaderTests.Write(fixture, "kora-20261010.log", envelopes);
-        var viewer = Viewer(new WindowsEvidenceReader(new(sink), new(fixture)));
+        var reader = new WindowsEvidenceReader(new(sink), new(fixture));
+        var viewer = Viewer(reader);
         viewer.Source = source;
         viewer.CategoryFilter = "Exact.Category";
         foreach (var envelope in envelopes.Where(envelope => envelope.Category is "Exact.Category"))
@@ -758,7 +687,12 @@ public sealed partial class EvidenceAdvancedFilterTests
             await viewer.SearchAsync();
             viewer.Records.Should().HaveCount(source == EvidenceSource.CombinedLog ? 2 : 1)
                 .And.OnlyContain(record => record.EventId == envelope.EventId && record.Category == envelope.Category);
-            System.Text.Encoding.UTF8.GetByteCount(viewer.ResultText).Should().BeLessThanOrEqualTo(EvidencePage.MaximumBytes);
+            var page = await ReadPageAsync(reader, new()
+            {
+                Source = source, Category = envelope.Category, EventId = envelope.EventId, Order = EvidenceOrder.NewestFirst,
+            });
+            page.Records.Select(record => record.Reference).Should().Equal(viewer.Records.Select(record => record.Reference));
+            DurableEvidenceQuery.Serialize(page).Length.Should().BeLessThanOrEqualTo(EvidencePage.MaximumBytes);
         }
         viewer.CategoryFilter = "exact.category";
         await viewer.SearchAsync();
@@ -782,7 +716,6 @@ public sealed partial class EvidenceAdvancedFilterTests
         });
         var viewer = Viewer(reader);
         viewer.EventIdFilter = "1";
-        viewer.SpanFilter = "0123456789abcdef";
         viewer.CategoryFilter = "test";
         viewer.ActionIdFilter = "exact action";
         viewer.EventNameFilter = "Event.Name";
@@ -845,7 +778,7 @@ public sealed partial class EvidenceAdvancedFilterTests
     }
 
     [WindowsFact]
-    public async Task ExactSpanComposesWithEveryNativeFilterFamilyUsingAnd()
+    public async Task PreparedTraceComposesWithEveryNativeFilterFamilyUsingAnd()
     {
         using var fixture = new OwnedStorageFixture();
         using var listener = WindowsDailyEvidenceReaderTests.Listen();
@@ -875,16 +808,6 @@ public sealed partial class EvidenceAdvancedFilterTests
             () => viewer.SessionFilter = Guid.NewGuid().ToString("D"),
             () => viewer.TaskFilter = Guid.NewGuid().ToString("D"),
             () => viewer.TraceFilter = new string('f', 32),
-            () => viewer.SpanFilter = new string('f', 16),
-            () => viewer.ParentSpanFilter = new string('f', 16),
-            () => viewer.TraceSourceFilter = "kora.application",
-            () => viewer.TraceSourceVersionFilter = "different",
-            () => { viewer.TraceSourceVersionFilter = ""; viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Absent; },
-            () => viewer.ActivityNameFilter = "Different",
-            () => viewer.ActivityKind = EvidenceViewModel.ActivityKindChoices.Single(choice => choice.Value == System.Diagnostics.ActivityKind.Client),
-            () => viewer.TraceFlags = EvidenceViewModel.TraceFlagsChoices.Single(choice =>
-                choice.Value is not null && choice.Value != envelope.Trace!.Flags),
-            () => viewer.Outcome = EvidenceViewModel.OutcomeChoices[1],
             () => viewer.ContentAvailability = EvidenceContentAvailability.Omitted,
             () => viewer.RequestFilter = Guid.NewGuid().ToString("D"),
             () => viewer.InvocationFilter = Guid.NewGuid().ToString("D"),
@@ -909,15 +832,6 @@ public sealed partial class EvidenceAdvancedFilterTests
             viewer.SessionFilter = owner.SessionId.Value.ToString("D");
             viewer.TaskFilter = owner.TaskId.Value.ToString("D");
             viewer.TraceFilter = envelope.Trace!.TraceId;
-            viewer.SpanFilter = envelope.Trace.SpanId;
-            viewer.ParentSpanFilter = envelope.Trace.ParentSpanId!;
-            viewer.TraceSourceFilter = envelope.Trace.Source;
-            viewer.TraceSourceVersionFilter = envelope.Trace.SourceVersion!;
-            viewer.TraceVersionAvailability = TraceSourceVersionAvailability.Exact;
-            viewer.ActivityNameFilter = envelope.Trace.Name;
-            viewer.ActivityKind = EvidenceViewModel.ActivityKindChoices.Single(choice => choice.Value == envelope.Trace.Kind);
-            viewer.TraceFlags = EvidenceViewModel.TraceFlagsChoices.Single(choice => choice.Value == envelope.Trace.Flags);
-            viewer.Outcome = EvidenceViewModel.OutcomeChoices[0];
             viewer.ContentAvailability = EvidenceContentAvailability.Present;
             viewer.RequestFilter = owner.RequestId.Value.ToString("D");
             viewer.InvocationFilter = owner.InvocationId!.Value.Value.ToString("D");
@@ -967,7 +881,6 @@ public sealed partial class EvidenceAdvancedFilterTests
             case nameof(EvidenceViewModel.SessionFilter): viewer.SessionFilter = value; break;
             case nameof(EvidenceViewModel.TaskFilter): viewer.TaskFilter = value; break;
             case nameof(EvidenceViewModel.TraceFilter): viewer.TraceFilter = value; break;
-            case nameof(EvidenceViewModel.SpanFilter): viewer.SpanFilter = value; break;
             case nameof(EvidenceViewModel.EventIdFilter): viewer.EventIdFilter = value; break;
             case nameof(EvidenceViewModel.CategoryFilter): viewer.CategoryFilter = value; break;
             case nameof(EvidenceViewModel.ActionIdFilter): viewer.ActionIdFilter = value; break;

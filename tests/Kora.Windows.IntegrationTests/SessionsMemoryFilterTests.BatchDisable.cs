@@ -109,21 +109,28 @@ public sealed partial class SessionsMemoryFilterTests
                 await hosted.OpenMemoryChatAsync(f.Model);
                 var panel = await hosted.OpenSavedMemoryPanelAsync();
                 await hosted.PressHostedMemoryAsync(panel, "SelectMemories");
+                panel = hosted.CurrentMemoryPanel();
                 var window = hosted.Shell;
                 var list = panel.FindControl<ListBox>("MemoryBatchRecords")!;
                 var review = panel.FindControl<Button>("ReviewMemoryBatch")!;
                 var confirm = panel.FindControl<Button>("ConfirmMemoryBatch")!;
                 var cancel = panel.FindControl<Button>("CancelMemoryBatch")!;
                 var detail = panel.FindControl<TextBox>("MemoryBatchDetail")!;
-                list.SelectionMode.Should().Be(SelectionMode.Multiple);
+                list.SelectionMode.Should().Be(SelectionMode.Multiple | SelectionMode.Toggle, "Space toggles each memory without clearing others");
                 f.Model.MemoryBatchSelection.Should().BeEmpty();
                 detail.IsReadOnly.Should().BeTrue();
                 detail.IsUndoEnabled.Should().BeFalse();
                 detail.AcceptsReturn.Should().BeTrue();
-                foreach (var control in new Control[] { list, review, confirm, cancel, detail })
-                {
-                    Avalonia.Automation.AutomationProperties.GetName(control).Should().NotBeNullOrWhiteSpace();
-                }
+                var names = new Control[] { list, review, confirm, cancel, detail }
+                    .Select(control => Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(control)!.GetName())
+                    .ToArray();
+                names.Should().OnlyHaveUniqueItems("each batch control needs its own accessible name");
+                names.Should().AllSatisfy(name => name.Should().ContainEquivalentOf("memor",
+                    "a screen reader must hear which memory action or result each control is for"));
+                names[0].Should().Be("Memories in this conversation. Use Space to select each one.");
+                names[1].Should().Be("Review selected memories in this conversation");
+                names[3].Should().Be("Cancel changes to selected memories");
+                names[4].Should().Be("Selected memories and categories or individual results");
                 var calls = f.Store.Calls;
                 list.SelectedIndex = 0;
                 list.BringIntoView();
@@ -138,8 +145,9 @@ public sealed partial class SessionsMemoryFilterTests
                 var selected = f.Model.MemoryBatchSelection.ToArray();
                 await hosted.PressHostedMemoryAsync(panel, "ReviewMemoryBatch");
                 confirm.Content.Should().Be("Turn off selected memories");
+                Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(confirm)!.GetName().Should().Be("Turn off selected memories (2)");
                 detail.IsFocused.Should().BeTrue();
-                detail.Text.Should().Contain("2 memories").And.Contain("private exact value").And.Contain("Decision");
+                detail.Text.Should().StartWith("Turn off selected memories (2) in this conversation?").And.Contain("private exact value").And.Contain("Decision");
                 foreach (var row in selected)
                 {
                     f.Model.MemoryBatchDetail.Should().Contain(row.Id.ToString("D"));

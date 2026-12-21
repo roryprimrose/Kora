@@ -4,12 +4,10 @@ using System.Globalization;
 
 using Avalonia;
 using Avalonia.Automation.Peers;
-using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 
@@ -38,9 +36,6 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class SessionsMemoryFilterTests
 {
-    private static readonly string[] RangeControlNames = ["MemoryMinimumRevisionFilter", "MemoryMaximumRevisionFilter",
-        "MemoryCreatedFromFilter", "MemoryCreatedUntilFilter"];
-
     [WindowsFact]
     public async Task EveryTypedStateAndCombinedExactGuidFilterUsesOnlyTheFrozenContentFreeSnapshot()
     {
@@ -465,13 +460,17 @@ public sealed partial class SessionsMemoryFilterTests
                 AssertVisibleInWindow(account, window);
                 f.Store.Calls.Should().Be(calls, "moving focus must not read another scope");
                 await hosted.PressHostedMemoryAsync(panel, "AccountMemories");
+                panel = hosted.CurrentMemoryPanel();
                 f.Model.DeviceProfileMemory.Should().BeTrue();
                 f.Model.MemoryRecords.Should().BeEmpty();
                 f.Model.InspectedMemoryText.Should().BeEmpty();
-                hosted.FindHostedMemoryButton(panel, "SelectMemories").IsEffectivelyVisible.Should().BeFalse();
+                hosted.FindHostedMemoryButton(panel, "SelectMemories").IsEffectivelyVisible
+                    .Should().BeFalse("several memories can be selected only in this conversation");
                 await hosted.PressHostedMemoryAsync(panel, "SessionMemories");
+                panel = hosted.CurrentMemoryPanel();
                 f.Model.DeviceProfileMemory.Should().BeFalse();
                 f.Model.MemoryRecords.Should().Equal(row);
+                hosted.FindHostedMemoryButton(panel, "SelectMemories").IsEffectivelyVisible.Should().BeTrue();
 
                 tabs.SelectedItem = activity;
                 hosted.LayoutMemoryShell();
@@ -581,249 +580,140 @@ public sealed partial class SessionsMemoryFilterTests
             await f.Model.RefreshWorkAsync();
             await f.CreateMemory("proposed");
             await f.Model.ListMemoriesAsync();
+            var row = f.Model.MemoryRecords.Single();
+
+            // The technical filter and order controls are retired from the UI; their typed contract stays in the session model.
+            f.Model.MemoryOrders.Select(option => option.ToString()).Should().Equal("Source order (default)", "Created oldest",
+                "Created newest", "Revision lowest", "Revision highest");
+            f.Model.MemoryOrderChoice.Should().BeSameAs(f.Model.MemoryOrders[0]);
+            f.Model.MemoryScopeFilters[0].Value.Should().BeNull();
+            f.Model.MemoryScopeFilters[0].ToString().Should().Be("Any");
+            f.Model.MemoryReviewFilters[0].ToString().Should().Be("Any");
+            f.Model.MemoryRetentionFilters[0].ToString().Should().Be("Any");
+            f.Model.MemoryScopeChoice.Should().BeSameAs(f.Model.MemoryScopeFilters[0]);
+            f.Model.MemoryReviewChoice.Should().BeSameAs(f.Model.MemoryReviewFilters[0]);
+            f.Model.MemoryRetentionChoice.Should().BeSameAs(f.Model.MemoryRetentionFilters[0]);
+            var calls = f.Store.Calls;
+            var choices = new (Action Change, Action Restore)[]
+            {
+                (() => f.Model.MemoryOrderChoice = f.Model.MemoryOrders[1], () => f.Model.MemoryOrderChoice = f.Model.MemoryOrders[0]),
+                (() => f.Model.MemoryScopeChoice = f.Model.MemoryScopeFilters[1], () => f.Model.MemoryScopeChoice = f.Model.MemoryScopeFilters[0]),
+                (() => f.Model.MemoryReviewChoice = f.Model.MemoryReviewFilters[1], () => f.Model.MemoryReviewChoice = f.Model.MemoryReviewFilters[0]),
+                (() => f.Model.MemoryRetentionChoice = f.Model.MemoryRetentionFilters[1],
+                    () => f.Model.MemoryRetentionChoice = f.Model.MemoryRetentionFilters[0]),
+            };
+            foreach (var (change, restore) in choices)
+            {
+                f.Model.SelectMemory(row);
+                await f.Model.InspectMemoryAsync();
+                f.Model.MemoryDraft = "unsubmitted replacement";
+                calls = f.Store.Calls;
+                change();
+                AssertRetired(f.Model);
+                restore();
+                f.Model.MemoryOrder.Should().Be(MemorySnapshotOrder.Source);
+                f.Model.MemoryRecords.Should().Equal(row);
+                AssertRetired(f.Model);
+                f.Store.Calls.Should().Be(calls, "editing a filter only reads the frozen snapshot");
+            }
+            f.Model.MemoryScopeIdentityFilter = row.Scope.Identity.ToString("D").ToUpperInvariant();
+            f.Model.MemoryRecords.Should().Equal(row);
+            f.Model.MemoryScopeIdentityFilter = "invalid";
+            f.Model.MemoryRecords.Should().BeEmpty();
+            f.Model.MemoryScopeIdentityFilter = string.Empty;
+            f.Model.MemoryRecords.Should().Equal(row);
+            var ranges = new (Func<string> Read, Action<string> Write, string Value)[]
+            {
+                (() => f.Model.MemoryMinimumRevisionFilter, value => f.Model.MemoryMinimumRevisionFilter = value,
+                    row.Revision.ToString(CultureInfo.InvariantCulture)),
+                (() => f.Model.MemoryMaximumRevisionFilter, value => f.Model.MemoryMaximumRevisionFilter = value,
+                    row.Revision.ToString(CultureInfo.InvariantCulture)),
+                (() => f.Model.MemoryCreatedFromFilter, value => f.Model.MemoryCreatedFromFilter = value,
+                    row.CreatedAt.ToString("O", CultureInfo.InvariantCulture)),
+                (() => f.Model.MemoryCreatedUntilFilter, value => f.Model.MemoryCreatedUntilFilter = value,
+                    row.CreatedAt.ToString("O", CultureInfo.InvariantCulture)),
+            };
+            foreach (var (read, write, value) in ranges)
+            {
+                write(value);
+                read().Should().Be(value);
+                f.Model.MemoryRecords.Should().ContainSingle();
+                write("invalid");
+                f.Model.MemoryRecords.Should().BeEmpty();
+                write(string.Empty);
+                AssertEmptyRanges(f.Model);
+                f.Model.MemoryRecords.Should().ContainSingle();
+            }
+            f.Model.MemoryScopeFilter = MemoryScopeKind.Unknown;
+            f.Model.MemoryRecords.Should().BeEmpty();
+            f.Model.MemoryScopeFilter = null;
+            f.Model.MemoryIdFilter = row.Id.ToString("D");
+            f.Model.MemoryRecords.Should().Equal(row);
+            f.Model.MemoryScopeFilter = MemoryScopeKind.Project;
+            f.Model.MemoryRecords.Should().BeEmpty();
+            f.Model.MemoryReviewFilter = MemoryReviewState.Reviewed;
+            f.Model.MemoryRetentionFilter = MemoryRetentionState.Enabled;
+            f.Model.MemoryOrder = MemorySnapshotOrder.CreatedNewest;
+            f.Model.MemoryScopeIdentityFilter = "invalid";
+            f.Model.MemoryMinimumRevisionFilter = "invalid";
+            f.Model.ClearMemoryFilters();
+            f.Model.MemoryIdFilter.Should().BeEmpty();
+            f.Model.MemoryScopeFilter.Should().BeNull();
+            f.Model.MemoryReviewFilter.Should().BeNull();
+            f.Model.MemoryRetentionFilter.Should().BeNull();
+            f.Model.MemoryOrder.Should().Be(MemorySnapshotOrder.Source);
+            AssertEmptyRanges(f.Model);
+            f.Model.MemoryRecords.Should().Equal(row);
+            f.Store.Calls.Should().Be(calls);
+
+            // Retained work actions now live in hosted Chat Activity and stay keyboard reachable at narrow and normal sizes.
             await using var hosted = new HostedMemoryFixture();
             await hosted.OpenMemoryChatAsync(f.Model);
             var window = hosted.Shell;
-            window.Width = window.MinWidth;
-            window.Height = window.MinHeight;
-            hosted.LayoutMemoryShell();
-            var view = hosted.OpenHostedManagementFromChat();
+            var chat = hosted.Chat;
+            var tabs = chat.FindControl<TabControl>("ConversationTabs")!;
+            foreach (var size in new[] { new Size(640, 620), new Size(900, 700), new Size(1180, 900) })
             {
-                var tabs = view.GetLogicalDescendants().OfType<TabControl>().Single();
-                var memoryTab = tabs.Items.OfType<TabItem>().Single(tab =>
-                    string.Equals(tab.Header?.ToString(), "Memories", StringComparison.Ordinal));
-                tabs.SelectedItem = memoryTab;
-                window.Activate();
-                window.UpdateLayout();
-                AssertVisibleInWindow(memoryTab, window);
-                var id = view.FindControl<TextBox>("MemoryIdFilter")!;
-                var scopeIdentity = view.FindControl<TextBox>("MemoryScopeIdentityFilter")!;
-                var review = view.FindControl<ComboBox>("MemoryReviewFilter")!;
-                var scope = view.FindControl<ComboBox>("MemoryScopeFilter")!;
-                var retention = view.FindControl<ComboBox>("MemoryRetentionFilter")!;
-                var order = view.FindControl<ComboBox>("MemoryOrder")!;
-                var clear = view.FindControl<Button>("ClearMemoryFilters")!;
-                order.BringIntoView();
-                window.UpdateLayout();
-                order.IsEnabled.Should().BeTrue();
-                order.IsEffectivelyVisible.Should().BeTrue();
-                order.Bounds.Width.Should().BeGreaterThan(0).And.BeLessThan(window.ClientSize.Width);
-                var position = order.TranslatePoint(default, window)!.Value;
-                var workPane = view.FindControl<ScrollViewer>("SelectedSessionWorkPane")!;
-                var memoryPane = order.GetVisualAncestors().OfType<ScrollViewer>().First();
-                position.X.Should().BeGreaterThanOrEqualTo(0);
-                position.Y.Should().BeGreaterThanOrEqualTo(0);
-                (position.X + order.Bounds.Width).Should().BeLessThanOrEqualTo(window.ClientSize.Width);
-                (position.Y + order.Bounds.Height).Should().BeLessThanOrEqualTo(window.ClientSize.Height,
-                    "work pane origin {0}, bounds {1}, viewport {2}, offset {3}; memory pane origin {4}, bounds {5}, viewport {6}, offset {7}, extent {8}; order position {9}",
-                    workPane.TranslatePoint(default, window), workPane.Bounds, workPane.Viewport, workPane.Offset,
-                    memoryPane.TranslatePoint(default, window), memoryPane.Bounds, memoryPane.Viewport, memoryPane.Offset,
-                    memoryPane.Extent, position);
-                AssertInsideWorkViewport(order, workPane);
-                order.SelectedIndex.Should().Be(0);
-                order.SelectionBoxItem!.ToString().Should().Be("Source order (default)");
-                ControlAutomationPeer.CreatePeerForElement(order)!.GetName().Should()
-                    .Contain("Source order default").And.Contain("metadata only").And.Contain("not freshness or authority");
-                ControlAutomationPeer.CreatePeerForElement(order)!.GetProvider<ISelectionProvider>()!
-                    .GetSelection().Should().ContainSingle();
-                var rangeFields = RangeControlNames
-                    .Select(name => view.FindControl<TextBox>(name)!).ToArray();
-                foreach (var range in rangeFields)
+                window.Width = size.Width;
+                window.Height = size.Height;
+                hosted.LayoutMemoryShell();
+                chat.ShowReviewTarget(activity: true);
+                chat.ShowRequests();
+                hosted.LayoutMemoryShell();
+                tabs.SelectedItem.Should().BeSameAs(chat.FindControl<TabItem>("ActivityTab"));
+                var actions = chat.FindControl<Grid>("WorkResults")!.GetLogicalDescendants().OfType<WrapPanel>().Single();
+                var buttons = actions.GetLogicalDescendants().OfType<Button>().ToArray();
+                buttons.Select(button => button.Name).Should().Equal("ReadQueue", "AnswerRemainingWork", "InspectWork",
+                    "CancelQueueEntry", "RemoveQueueEntry");
+                var remaining = buttons[1];
+                remaining.IsEnabled.Should().Be(f.Model.CanAnswerRemainingWork);
+                ControlAutomationPeer.CreatePeerForElement(remaining)!.GetName().Should()
+                    .Contain("remaining work in the selected conversation").And.Contain("without changing it");
+                ControlAutomationPeer.CreatePeerForElement(buttons[4])!.GetName().Should()
+                    .Contain("Remove only the exact selected pending queue ID").And.Contain("history stays available");
+                buttons[3].IsVisible.Should().Be(f.Model.CanCancelWork);
+                buttons[4].IsVisible.Should().Be(f.Model.CanRemoveQueueEntry);
+                var enabled = buttons.Where(button => button.IsEffectivelyVisible && button.IsEffectivelyEnabled).ToArray();
+                enabled.Should().NotBeEmpty();
+                enabled[0].Focus().Should().BeTrue();
+                AssertVisibleInWindow(enabled[0], window);
+                foreach (var button in enabled.Skip(1))
                 {
-                    range.IsEnabled.Should().BeTrue();
-                    range.Focus().Should().BeTrue();
-                    window.UpdateLayout();
-                    AssertInsideWorkViewport(range, workPane);
-                    ControlAutomationPeer.CreatePeerForElement(range)!.GetName().Should()
-                        .Contain("inclusive").And.Contain("Any").And.Contain("metadata only");
-                }
-                id.Focus().Should().BeTrue();
-                window.UpdateLayout();
-                AssertInsideWorkViewport(id, workPane);
-                scope.SelectedIndex.Should().Be(0);
-                scope.SelectedItem.Should().BeSameAs(f.Model.MemoryScopeFilters[0]);
-                scope.SelectionBoxItem!.ToString().Should().Be("Any");
-                review.SelectedIndex.Should().Be(0);
-                retention.SelectedIndex.Should().Be(0);
-                ControlAutomationPeer.CreatePeerForElement(scope)!.GetName().Should()
-                    .Contain("Scope").And.Contain("Any").And.Contain("not permission");
-                var scopeSelection = ControlAutomationPeer.CreatePeerForElement(scope)!.GetProvider<ISelectionProvider>()!;
-                scopeSelection.Should().NotBeNull();
-                scopeSelection.GetSelection().Should().ContainSingle();
-                ControlAutomationPeer.CreatePeerForElement(id)!.GetName().Should().Contain("metadata only");
-                scopeIdentity.IsEnabled.Should().BeTrue();
-                scopeIdentity.Focus().Should().BeTrue();
-                ControlAutomationPeer.CreatePeerForElement(scopeIdentity)!.GetName().Should()
-                    .Contain("scope identity").And.Contain("canonical D").And.Contain("Any")
-                    .And.Contain("snapshot metadata only").And.Contain("not permission, ownership or scope authority");
-                ControlAutomationPeer.CreatePeerForElement(review)!.GetName().Should().Contain("Review").And.Contain("Any");
-                ControlAutomationPeer.CreatePeerForElement(retention)!.GetName().Should().Contain("Retention").And.Contain("Any");
-                ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Contain("retire selection");
-                review.Focus().Should().BeTrue();
-                scope.Focus().Should().BeTrue();
-                retention.Focus().Should().BeTrue();
-                clear.Focus().Should().BeTrue();
-                id.Focus().Should().BeTrue();
-                var calls = f.Store.Calls;
-                var row = f.Model.MemoryRecords.Single();
-                foreach (var choice in new[] { order, scope, review, retention })
-                {
-                    f.Model.SelectMemory(row);
-                    await f.Model.InspectMemoryAsync();
-                    f.Model.MemoryDraft = "unsubmitted replacement";
-                    calls = f.Store.Calls;
-                    choice.Focus().Should().BeTrue();
-                    window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
-                    AssertRetired(f.Model);
-                    if (choice == order) { f.Model.MemoryOrder.Should().Be(MemorySnapshotOrder.CreatedOldest); }
-                    choice.IsDropDownOpen = true;
-                    window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-                    choice.IsDropDownOpen.Should().BeFalse();
-                    choice.IsFocused.Should().BeTrue();
-                    f.Model.MemoryOrder.Should().Be(MemorySnapshotOrder.Source);
-                    order.SelectedIndex.Should().Be(0);
-                    f.Model.MemoryRecords.Should().Equal(row);
-                    AssertRetired(f.Model);
-                    f.Store.Calls.Should().Be(calls);
-                }
-                scopeIdentity.Focus().Should().BeTrue();
-                scopeIdentity.Text = row.Scope.Identity.ToString("D").ToUpperInvariant();
-                f.Model.MemoryScopeIdentityFilter.Should().Be(scopeIdentity.Text);
-                f.Model.MemoryRecords.Should().Equal(row);
-                scopeIdentity.Text = "invalid";
-                f.Model.MemoryRecords.Should().BeEmpty();
-                scopeIdentity.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
-                scopeIdentity.IsFocused.Should().BeTrue();
-                scopeIdentity.Text.Should().BeEmpty();
-                f.Model.MemoryRecords.Should().Equal(row);
-                string[] values = [row.Revision.ToString(CultureInfo.InvariantCulture),
-                    row.Revision.ToString(CultureInfo.InvariantCulture),
-                    row.CreatedAt.ToString("O", CultureInfo.InvariantCulture), row.CreatedAt.ToString("O", CultureInfo.InvariantCulture)];
-                for (var index = 0; index < rangeFields.Length; index++)
-                {
-                    var range = rangeFields[index];
-                    range.Focus().Should().BeTrue();
-                    range.Text = values[index];
-                    f.Model.MemoryRecords.Should().ContainSingle();
-                    range.Text = "invalid";
-                    f.Model.MemoryRecords.Should().BeEmpty();
-                    range.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
-                    range.IsFocused.Should().BeTrue();
-                    rangeFields.Should().OnlyContain(field => field.Text == string.Empty);
-                    AssertEmptyRanges(f.Model);
-                    f.Model.MemoryRecords.Should().ContainSingle();
-                }
-                scope.Focus().Should().BeTrue();
-                window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
-                f.Model.MemoryScopeFilter.Should().Be(MemoryScopeKind.Unknown);
-                f.Model.MemoryRecords.Should().BeEmpty();
-                window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
-                f.Model.MemoryScopeFilter.Should().BeNull();
-                id.Text = f.Model.MemoryRecords.Single().Id.ToString("D");
-                f.Model.MemoryIdFilter.Should().Be(id.Text);
-                scope.SelectedIndex = 4;
-                f.Model.MemoryScopeFilter.Should().Be(MemoryScopeKind.Project);
-                f.Model.MemoryRecords.Should().BeEmpty();
-                review.SelectedIndex = 2;
-                f.Model.MemoryReviewFilter.Should().Be(MemoryReviewState.Reviewed);
-                f.Model.MemoryRecords.Should().BeEmpty();
-                retention.SelectedIndex = 2;
-                f.Model.MemoryRetentionFilter.Should().Be(MemoryRetentionState.Enabled);
-                scopeIdentity.Text = "invalid";
-                clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                id.IsFocused.Should().BeTrue();
-                id.Text.Should().BeEmpty();
-                scopeIdentity.Text.Should().BeEmpty();
-                f.Model.MemoryReviewFilter.Should().BeNull();
-                f.Model.MemoryScopeFilter.Should().BeNull();
-                scope.SelectedIndex.Should().Be(0);
-                f.Model.MemoryRetentionFilter.Should().BeNull();
-                review.SelectedIndex.Should().Be(0);
-                retention.SelectedIndex.Should().Be(0);
-                id.Text = "invalid";
-                id.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
-                id.Text.Should().BeEmpty();
-                f.Model.MemoryRecords.Should().ContainSingle();
-                f.Store.Calls.Should().Be(calls);
-                foreach (var size in new[] { new Size(900, 700), new Size(1180, 900) })
-                {
-                    window.Width = size.Width;
-                    window.Height = size.Height;
-                    window.UpdateLayout();
-                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                    window.UpdateLayout();
-                    AssertVisibleInWindow(memoryTab, window);
-                    foreach (var control in new Control[] { order, clear })
-                    {
-                        control.Focus().Should().BeTrue();
-                        AssertVisibleInWindow(control, window);
-                    }
-                    var pane = view.FindControl<ScrollViewer>("SelectedSessionWorkPane")!;
-                    pane.Viewport.Height.Should().BeGreaterThan(0);
-                    pane.Extent.Height.Should().BeGreaterThanOrEqualTo(960).And.BeLessThan(double.PositiveInfinity);
-                    pane.Viewport.Width.Should().BeLessThanOrEqualTo(window.ClientSize.Width);
-                    tabs.Bounds.Height.Should().BeGreaterThan(0);
-                    var actions = view.FindControl<WrapPanel>("SessionWorkActions")!;
-                    actions.Bounds.Width.Should().BeLessThanOrEqualTo(pane.Viewport.Width);
-                    var buttons = actions.GetLogicalDescendants().OfType<Button>().ToArray();
-                    buttons.Select(button => button.Name).Should().Equal("AnswerRemainingWork", "ReadQueue", "InspectWork", "CancelQueueEntry",
-                        "RemoveQueueEntry", "ClearQueue");
-                    var remaining = buttons[0];
-                    remaining.IsEnabled.Should().Be(f.Model.CanAnswerRemainingWork);
-                    ControlAutomationPeer.CreatePeerForElement(remaining)!.GetName().Should()
-                        .Contain("exact selected conversation").And.Contain("without stopping or resuming");
-                    foreach (var button in buttons)
-                    {
-                        if (button.IsEnabled) { button.Focus().Should().BeTrue(); }
-                        AssertVisibleInWindow(button, window);
-                    }
-                    var enabled = buttons.Where(button => button.IsEnabled).ToArray();
-                    enabled.Should().NotBeEmpty();
-                    enabled[0].Focus().Should().BeTrue();
-                    foreach (var button in enabled.Skip(1))
-                    {
-                        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
-                        button.IsFocused.Should().BeTrue();
-                        window.UpdateLayout();
-                        AssertVisibleInWindow(button, window);
-                    }
-                    var questions = view.GetLogicalDescendants().OfType<ItemsControl>().Single(control =>
-                        Avalonia.Automation.AutomationProperties.GetName(control)
-                            ?.StartsWith("Pending questions remain visible", StringComparison.Ordinal) == true);
-                    f.Model.PendingQuestions.Should().NotBeEmpty();
-                    var questionFields = questions.GetVisualDescendants().OfType<TextBlock>().ToArray();
-                    questionFields.Should().NotBeEmpty();
-                    foreach (var field in questionFields) { AssertVisibleInWindow(field, window); }
-                    var nested = questions.GetVisualAncestors().OfType<ScrollViewer>().Skip(1).First();
-                    nested.Extent.Height.Should().BeGreaterThan(nested.Viewport.Height);
-                    var offset = nested.Offset.Y;
-                    var wheelPoint = questionFields[^1].TranslatePoint(new Rect(questionFields[^1].Bounds.Size).Center, window)!.Value;
-                    window.MouseWheel(wheelPoint, new Vector(0, 1), RawInputModifiers.None);
-                    window.UpdateLayout();
-                    nested.Offset.Y.Should().BeLessThan(offset);
-                    AssertVisibleInWindow(questionFields[^1], window);
-                    AssertVisibleInWindow(memoryTab, window);
-                    order.Focus().Should().BeTrue();
-                    AssertVisibleInWindow(order, window);
                     window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
-                    window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
-                    order.IsFocused.Should().BeTrue();
-                    f.Store.Calls.Should().Be(calls);
+                    button.IsFocused.Should().BeTrue();
+                    AssertVisibleInWindow(button, window);
                 }
+                window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+                if (enabled.Length > 1) { enabled[^2].IsFocused.Should().BeTrue(); }
+                var back = chat.FindControl<Button>("BackToChat")!;
+                AssertVisibleInWindow(back, window);
+                back.Focus().Should().BeTrue();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                hosted.LayoutMemoryShell();
+                tabs.SelectedItem.Should().BeSameAs(chat.FindControl<TabItem>("ConversationTab"));
+                f.Store.Calls.Should().Be(calls, "moving through work actions does not read memories");
             }
         });
-    }
-
-    private static void AssertInsideWorkViewport(Control control, ScrollViewer workPane)
-    {
-        if (workPane.Presenter is not ScrollContentPresenter presenter)
-        { throw new InvalidOperationException("The native work viewport presenter is unavailable."); }
-        var location = control.TranslatePoint(default, presenter)
-            ?? throw new InvalidOperationException("The control is outside the native work viewport.");
-        location.X.Should().BeGreaterThanOrEqualTo(0);
-        location.Y.Should().BeGreaterThanOrEqualTo(0);
-        (location.X + control.Bounds.Width).Should().BeLessThanOrEqualTo(presenter.Viewport.Width);
-        (location.Y + control.Bounds.Height).Should().BeLessThanOrEqualTo(presenter.Viewport.Height);
     }
     private static void AssertRetired(SessionsViewModel model, bool emptyDetail = true)
     {

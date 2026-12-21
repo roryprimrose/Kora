@@ -470,18 +470,29 @@ public sealed partial class SessionsConversationTests
                 var sentinel = hosted.Chat.FindControl<ToggleButton>("ChatMenuButton")!;
                 sentinel.Focus().Should().BeTrue();
                 var callbackObserved = false;
+                var retirementAccepted = false;
                 if (change is "callback")
                 {
                     var destination = panel.FindControl<TextBox>(stage == 3 ? "SessionMemoryCopyStatus" : "SessionMemoryCopyReview")!;
+                    // Simulates a selection change landing during production's scroll request; production must re-check its source and decline focus.
                     destination.AddHandler(Control.RequestBringIntoViewEvent, (_, _) =>
                     {
+                        if (callbackObserved) { return; }
                         callbackObserved = true;
+                        var before = model.SelectedMemory;
                         model.SelectMemory(null);
+                        retirementAccepted = before is not null && model.SelectedMemory is null
+                            && string.IsNullOrEmpty(model.SessionMemoryCopyDescription) && !model.CanAdmitSessionMemoryCopy;
                     });
                 }
                 release.Set();
                 await pending;
                 hosted.LayoutMemoryShell();
+                if (change is "callback")
+                {
+                    callbackObserved.Should().BeTrue("production must request bring-into-view before it focuses the readback");
+                    retirementAccepted.Should().BeTrue("precondition: the source change injected during that request must take effect");
+                }
                 sentinel.IsFocused.Should().BeTrue("returning to the presenter cannot renew a late focus handoff");
                 model.ComposerBody.Should().Be("Independent unsent input");
                 var detached = change is "tab" or "hide";
@@ -491,7 +502,6 @@ public sealed partial class SessionsConversationTests
                 f.Count("scoped_grants").Should().Be(0);
                 if (change is "callback")
                 {
-                    callbackObserved.Should().BeTrue("the real presentation callback must retire the selected source");
                     model.SelectedMemory.Should().BeNull();
                     model.SessionMemoryCopyDescription.Should().BeEmpty();
                     model.CanAdmitSessionMemoryCopy.Should().BeFalse();

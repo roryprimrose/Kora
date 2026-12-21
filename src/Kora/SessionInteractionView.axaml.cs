@@ -137,7 +137,7 @@ internal sealed partial class SessionInteractionView : UserControl
         NativeSessionGesture.Bind(AttachFile, () => CaptureAttachmentAction(AttachFile, model => model.OpenAttachment(attach: true)));
         NativeSessionGesture.Bind(InspectAttachment, () => CaptureAttachmentAction(InspectAttachment, model => model.OpenAttachment(attach: false)));
         NativeSessionGesture.Bind(AnswerAttachment, () => CaptureAttachmentAction(AnswerAttachment, model => model.OpenAttachmentAnswerAsync()));
-        ReadActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync());
+        ReadActivity.Click += async (_, _) => { ShowRecordedActivity(); await Run(model => model.ReadHistoryAsync()); };
         NextActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync(next: true));
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
         SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync());
@@ -725,8 +725,12 @@ internal sealed partial class SessionInteractionView : UserControl
         var revision = ConversationPresentationRevision;
         bool Current() => ReferenceEquals(observedModel, model) && presentation?.Invoke() == true
             && selection?.Invoke() == true && revision == ConversationPresentationRevision;
-        return () => Operation = model is not null && Current()
-            ? model.CheckConversationWorkAsync(Current) : Task.CompletedTask;
+        return () =>
+        {
+            if (model is null || !Current()) { return Task.CompletedTask; }
+            if (ActivityTab.IsSelected) { ShowRequests(); }
+            return Operation = model.CheckConversationWorkAsync(Current);
+        };
     }
 
     private Task Run(Func<SessionsViewModel, Task> operation) =>

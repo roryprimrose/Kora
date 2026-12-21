@@ -42,6 +42,7 @@ public sealed partial class ResponseWindow
     internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
     {
         SessionWorkspace.DataContext = model;
+        SessionWorkspace.BindListSearchVoice(viewModel, this);
         BindSessionQuestions(model);
         model.BindPendingRequestCapture(session =>
         {

@@ -140,18 +140,19 @@ internal sealed partial class SessionsViewModel
     public sealed record ChatNotice(LocalEventView Source)
     {
         public bool HasQuestion => Source.Event.Source == LocalEventSource.ConversationQuestion;
-        public bool HasAnswer => Source.Event.Type == LocalEventType.Completed;
+        public bool HasAnswer => Source.Event.Source == LocalEventSource.ConversationTask && Source.Event.Type == LocalEventType.Completed;
         public string Summary => Source.Event.Type switch
         {
             LocalEventType.Completed => "Your answer is ready.",
             LocalEventType.Failed => "This request didn't produce an answer. Choose Read activity to check what happened.",
             LocalEventType.Unknown => "The outcome is uncertain. Choose Check work before sending again.",
-            _ => "A question is waiting for you. Opening it doesn't answer it.",
+            _ => HasQuestion ? "A question is waiting for you. Opening it doesn't answer it."
+                : "A request is waiting for your answer. Check the original question in Chat.",
         };
     }
 
     public IReadOnlyList<ChatNotice> ChatNotices => !chatNoticesOpen ? [] :
-        [.. LocalEvents.Where(row => row.Event.Source is LocalEventSource.ConversationTask or LocalEventSource.ConversationQuestion
+        [.. LocalEvents.Where(row => row.Event.Source is LocalEventSource.ConversationTask or LocalEventSource.ConversationQuestion or LocalEventSource.LocalVersionQuestion
             && row.Reason is LocalEventReason.Eligible or LocalEventReason.PresentedNoReplay)
             .Select(row => new ChatNotice(row))];
     public string RoutineNoticeChoice => localEvents?.RoutineQuiet.Enabled == true

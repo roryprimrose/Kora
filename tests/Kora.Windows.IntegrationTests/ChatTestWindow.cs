@@ -24,6 +24,21 @@ internal sealed class ChatTestWindow : Window
 
     internal void ClosePrivate() => presentation.Revoke();
 
+    internal void ShowActivity(bool requests = true)
+    {
+        Show();
+        Chat.ShowReviewTarget(activity: true);
+        if (requests) { Chat.ShowRequests(); }
+        UpdateLayout();
+    }
+
+    internal void ShowNameSearch()
+    {
+        Chat.FindControl<CheckBox>("SearchSessionNames")!.IsChecked = true;
+        Chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
+        UpdateLayout();
+    }
+
     internal static void Bind(SessionsWindowController controller, MainViewModel main) =>
         controller.CreateInteraction = (model, owner) =>
         {

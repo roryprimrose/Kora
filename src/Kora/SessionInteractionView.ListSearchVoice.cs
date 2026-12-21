@@ -7,15 +7,15 @@ using Kora.Core.Commands;
 
 namespace Kora;
 
-internal sealed partial class SessionsManagementView
+internal sealed partial class SessionInteractionView
 {
     private long listSearchVoiceFocusRevision;
 
-    internal void BindListSearchVoice(MainViewModel host)
+    internal void BindListSearchVoice(MainViewModel host, Window owner)
     {
         AddHandler(LostFocusEvent, OnListSearchVoiceFocusLost);
-        lifetime.ActivationChanged += OnListSearchVoiceActivationChanged;
-        Closed += OnListSearchVoiceClosed;
+        owner.Deactivated += OnListSearchVoiceActivationChanged;
+        owner.Closed += OnListSearchVoiceClosed;
         host.BindSessionMetadataSearchVoice(this, new SessionMetadataSearchVoiceTarget(
             ListSearchVoiceFocused,
             () =>
@@ -23,7 +23,7 @@ internal sealed partial class SessionsManagementView
                 var model = (SessionsViewModel)DataContext!;
                 var source = model.CaptureListSearchVoiceAdmission();
                 var focus = listSearchVoiceFocusRevision;
-                var presentation = CapturePresentation();
+                var presentation = auditPresentation?.Capture() ?? (static () => false);
                 return () => ListSearchVoiceFocused() && ReferenceEquals(DataContext, model)
                     && focus == listSearchVoiceFocusRevision && presentation() && source();
             },
@@ -31,24 +31,24 @@ internal sealed partial class SessionsManagementView
             {
                 var model = (SessionsViewModel)DataContext!;
                 var focus = listSearchVoiceFocusRevision;
-                var presentation = CapturePresentation();
+                var presentation = auditPresentation?.Capture() ?? (static () => false);
                 return model.ApplyListSearchVoiceAsync(action, false, origin,
                     () => admitted() && ReferenceEquals(DataContext, model)
                         && focus == listSearchVoiceFocusRevision && presentation());
-            }, SessionMetadataSearchVoiceCommand.Surface.SessionList, "session-management-list", "Session management list",
-            action => ((SessionsViewModel)DataContext!).ListSearchVoiceReadback(action, "Session management list"),
+            }, SessionMetadataSearchVoiceCommand.Surface.SessionList, "session-list", "Session list",
+            action => ((SessionsViewModel)DataContext!).ListSearchVoiceReadback(action, "Session list"),
             action => ((SessionsViewModel)DataContext!).ListSearchVoiceUnavailableReason(action, false)));
 
         void OnListSearchVoiceClosed(object? sender, EventArgs args)
         {
             host.UnbindSessionMetadataSearchVoice(this);
             RemoveHandler(LostFocusEvent, OnListSearchVoiceFocusLost);
-            lifetime.ActivationChanged -= OnListSearchVoiceActivationChanged;
-            Closed -= OnListSearchVoiceClosed;
+            owner.Deactivated -= OnListSearchVoiceActivationChanged;
+            owner.Closed -= OnListSearchVoiceClosed;
         }
     }
 
-    private bool ListSearchVoiceFocused() => !disposed && DataContext is SessionsViewModel && IsEffectivelyVisible
+    private bool ListSearchVoiceFocused() => DataContext is SessionsViewModel && IsEffectivelyVisible
         && ListQuery.IsEffectivelyVisible
         && (ListQuery.IsKeyboardFocusWithin || ListSearchKind.IsKeyboardFocusWithin || ListNameAvailability.IsKeyboardFocusWithin
             || SearchList.IsKeyboardFocusWithin || NextListSearch.IsKeyboardFocusWithin

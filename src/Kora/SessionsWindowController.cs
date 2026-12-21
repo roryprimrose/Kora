@@ -495,7 +495,6 @@ internal sealed partial class SessionsWindowController(
             if (managementView is null)
             {
                 var opened = new SessionsManagementView(model!, presentation!, primary);
-                opened.BindListSearchVoice(main);
                 managementView = opened;
                 managementOwner = primary;
                 opened.NewRequestRequested += (_, _) => OpenNewRequest?.Invoke();
@@ -521,7 +520,6 @@ internal sealed partial class SessionsWindowController(
         {
             EnsurePresentation();
             var opened = new SessionsWindow(model!, presentation);
-            ((SessionsManagementView)opened.Content!).BindListSearchVoice(main);
             opened.NewRequestRequested += (_, _) => OpenNewRequest?.Invoke();
             opened.CompactConversationRequested += (_, _) => OpenCompact();
             opened.FindControl<Button>("RetainedAttachments")!.IsVisible = OpenRetainedAttachments is not null;

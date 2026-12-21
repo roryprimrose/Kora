@@ -144,7 +144,12 @@ internal sealed partial class SessionsWindowController(
             owner.Revoke();
             throw new InvalidOperationException("Startup workspace admission changed before native publication.");
         }
-        surface.ShowSessions(expanded, activate: false);
+        if (expanded) { surface.ShowSessions(true, activate: false); }
+        else
+        {
+            surface.ShowActivated = false;
+            surface.ShowResponse();
+        }
         if (!admitted() || !access.CanInspect || !surface.IsVisible)
         {
             owner.Revoke();

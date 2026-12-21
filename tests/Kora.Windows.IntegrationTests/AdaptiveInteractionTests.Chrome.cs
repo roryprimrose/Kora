@@ -754,7 +754,141 @@ public sealed partial class AdaptiveInteractionTests
         });
     }
 
-    private sealed class DelayedPlacement : IWorkbenchPlacementPreferences, IDisposable
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Generic_show_restores_last_chat_mode_after_close_or_restart(bool restart, bool expanded)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var saved = new MemoryPlacement();
+            using var responses = new ResponseWindowController(f.Native.Main,
+                NullLogger<ResponseWindowController>.Instance, null, saved);
+            var first = responses.PrepareWorkbenchOwner();
+            first.ShowResponse();
+            await first.PlacementOperation;
+            first.ShowSessions(true, activate: false);
+            if (!expanded)
+            { first.FindControl<Button>("CollapseWorkbench")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+            first.Close();
+            await responses.PlacementOperation;
+
+            using var restarted = restart ? new ResponseWindowController(f.Native.Main,
+                NullLogger<ResponseWindowController>.Instance, null, saved) : null;
+            if (restart) { responses.Dispose(); }
+            var owner = restarted ?? responses;
+            var restored = owner.PrepareWorkbenchOwner();
+            restored.Should().NotBeSameAs(first);
+            restored.IsVisible.Should().BeFalse("restoring mode does not admit startup visibility");
+            try
+            {
+                f.Native.Main.ShowApplication();
+                await restored.PlacementOperation;
+                restored.IsVisible.Should().BeTrue();
+                restored.IsExpanded.Should().Be(expanded);
+                restored.FindControl<Button>("CollapseWorkbench")!.IsVisible.Should().Be(expanded);
+                restored.HideResponse();
+                f.Native.Main.ShowApplication();
+                restored.IsExpanded.Should().Be(expanded);
+                f.Native.Voice.StartCalls.Should().Be(0);
+                f.Admission.Calls.Should().Be(0);
+            }
+            finally
+            {
+                restored.Close();
+                await owner.PlacementOperation;
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Explicit_mode_choice_wins_over_delayed_saved_mode(bool expanded)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            using var preferences = new DelayedPlacement(!expanded);
+            var window = new ResponseWindow(f.Native.Main, null, null,
+                _ => (new PixelRect(0, 0, 1920, 1080), 1), preferences);
+            try
+            {
+                window.ShowResponse();
+                await preferences.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                window.ShowSessions(expanded, activate: false);
+                preferences.Release();
+                await window.PlacementOperation;
+                window.IsExpanded.Should().Be(expanded);
+                window.HideResponse();
+                await window.PlacementOperation;
+                preferences.Saved!.IsExpanded.Should().Be(expanded);
+                f.Native.Voice.StartCalls.Should().Be(0);
+                f.Admission.Calls.Should().Be(0);
+            }
+            finally
+            {
+                preferences.Release();
+                window.Close();
+                await window.PlacementOperation;
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delayed_mode_restore_never_reopens_a_hidden_or_private_window(bool privacy)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            using var preferences = new DelayedPlacement(expanded: true);
+            var window = new ResponseWindow(f.Native.Main, null, null,
+                _ => (new PixelRect(0, 0, 1920, 1080), 1), preferences);
+            try
+            {
+                window.ShowResponse();
+                await preferences.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                if (privacy) { f.Native.Access.SetLocked(); }
+                window.HideResponse();
+                preferences.Release();
+                await window.PlacementOperation;
+                window.IsVisible.Should().BeFalse();
+                window.IsExpanded.Should().BeFalse();
+                preferences.Saved.Should().BeNull();
+                if (privacy)
+                {
+                    window.ShowResponse();
+                    window.IsVisible.Should().BeFalse();
+                    await f.Native.Main.PrivacyClosureTask;
+                    f.Native.Access.SetOpen(true);
+                    Dispatcher.UIThread.RunJobs();
+                    window.IsVisible.Should().BeFalse("unlock must not replay a held show");
+                    f.Native.Main.ShowApplication();
+                }
+                window.ShowResponse();
+                window.IsVisible.Should().BeTrue();
+                window.IsExpanded.Should().BeTrue();
+                f.Native.Voice.StartCalls.Should().Be(0);
+                f.Admission.Calls.Should().Be(0);
+            }
+            finally
+            {
+                preferences.Release();
+                window.Close();
+                await window.PlacementOperation;
+            }
+        });
+    }
+
+    private sealed class DelayedPlacement(bool expanded = false) : IWorkbenchPlacementPreferences, IDisposable
     {
         private readonly ManualResetEventSlim release = new(false);
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -766,7 +900,7 @@ public sealed partial class AdaptiveInteractionTests
         {
             Started.TrySetResult();
             release.Wait();
-            return new(new(10, 10, 480, 570, 1), new(20, 20, 1120, 820, 1), false);
+            return new(new(10, 10, 480, 570, 1), new(20, 20, 1120, 820, 1), false, expanded);
         }
 
         public void Save(WorkbenchPlacement placement) => Saved = placement;

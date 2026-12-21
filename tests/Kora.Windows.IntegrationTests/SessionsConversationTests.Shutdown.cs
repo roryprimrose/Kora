@@ -171,7 +171,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, conversationReader: reader);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
+            var window = new ChatTestWindow(model, owner);
             window.Show();
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -338,7 +338,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, owner);
+            var sessions = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             using var composer = composed.NewComposer();
             var request = new NewRequestWindow(new(composer), () => Task.CompletedTask, _ => { });

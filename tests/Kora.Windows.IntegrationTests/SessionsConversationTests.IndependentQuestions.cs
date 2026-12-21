@@ -269,7 +269,7 @@ public sealed partial class SessionsConversationTests
             host.BindPrivateRevision(static () => 1);
             var model = composed.Model;
             var presentation = new SessionsPresentationOwner(model);
-            var workspace = compact || primary ? null : new SessionsWindow(model, presentation);
+            var workspace = compact || primary ? null : new ChatTestWindow(model, presentation);
             var compactWindow = compact && !primary ? new CompactSessionWindow(model, presentation) : null;
             var interaction = primary ? new SessionInteractionView { DataContext = model } : null;
             Window owner = workspace ?? (Window?)compactWindow ?? new Window { Content = interaction };
@@ -302,12 +302,12 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "Original request requiring an exact answer";
                 if (ordinary)
                 {
-                    var surface = (Control?)interaction ?? owner;
+                    var surface = (Control?)interaction ?? (Control?)workspace?.Chat ?? owner;
                     surface.FindControl<Button>("SubmitConversationWithClarification").Should().BeNull();
                     surface.FindControl<Button>("SubmitReadOnlyWithClarification").Should().BeNull();
-                    surface.FindControl<Button>(primary ? "SubmitMessage" : "SubmitConversation")!
+                    surface.FindControl<Button>(compactWindow is null ? "SubmitMessage" : "SubmitConversation")!
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    operation = workspace?.ConversationOperation ?? compactWindow?.ConversationOperation ?? interaction!.Operation;
+                    operation = workspace?.Chat.Operation ?? compactWindow?.ConversationOperation ?? interaction!.Operation;
                 }
                 else
                 {

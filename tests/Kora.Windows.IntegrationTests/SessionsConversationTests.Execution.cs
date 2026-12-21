@@ -245,7 +245,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new AnswerAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -253,8 +253,8 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "What version did this host actually report?";
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                window.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await window.Chat.Operation;
                 adapter.Calls.Should().Be(1);
                 adapter.ToolCalls.Should().Be(1);
                 var message = model.ConversationMessages.Single();

@@ -36,7 +36,7 @@ public sealed partial class SessionsConversationTests
             var model = composed.Model;
             Window window = surface switch
             {
-                "sessions" => new SessionsWindow(model),
+                "sessions" => new ChatTestWindow(model),
                 "compact" => new CompactSessionWindow(model, new(model)),
                 _ => new Window { Content = new SessionInteractionView { DataContext = model }, Width = 1000, Height = 800 },
             };

@@ -265,8 +265,9 @@ public sealed partial class SessionsConversationTests
                 Click("ReviewExpiredOrdinary");
                 await window.ConversationOperation;
                 var text = window.FindControl<NamedTextBlock>("ExpiredOrdinaryReview")!.Text;
-                text.Should().Contain(source.Body).And.Contain("before dispatch").And.Contain("NEW initiator: LocalUi")
-                    .And.Contain("unknown (not inferred)").And.Contain("CURRENT provider");
+                text.Should().Contain(source.Body).And.Contain("expired before it ran").And.Contain("new request comes from Chat")
+                    .And.Contain("original model and account weren't recorded").And.Contain("current on-device provider: Ollama")
+                    .And.Contain("Nothing goes online").And.NotContain(ModelProviderSelection.OllamaCandidate.Model.Value.ToString("D"));
                 f.Count("conversation_messages").Should().Be(messages);
                 f.Count("security_audit_events").Should().Be(audits);
                 adapter.Calls.Should().Be(1);

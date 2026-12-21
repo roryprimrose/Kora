@@ -151,7 +151,6 @@ public sealed partial class LocalEventBrokerWindowTests
                 viewer.LocalEvents.Should().ContainSingle().Which.Event.Category.Should().Be(LocalEventCategory.Attention);
                 viewer.PendingQuestions.Single().Key.Should().Be(question.Key);
                 await viewer.ClearRoutineQuietAsync();
-                await viewer.ResetRoutineQuietAsync();
                 broker.RoutineQuiet.Enabled.Should().BeFalse();
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(refresh);
                 viewer.LocalEvents.Single().Reason.Should().Be(LocalEventReason.PresentedNoReplay);
@@ -214,7 +213,7 @@ public sealed partial class LocalEventBrokerWindowTests
                 quietButton.IsEnabled.Should().BeTrue();
                 ControlAutomationPeer.CreatePeerForElement(quietButton)!.GetName().Should().Contain("Kora restarts");
                 window.FindControl<Button>("ClearRoutineQuiet")!.IsEnabled.Should().BeTrue();
-                window.FindControl<Button>("ResetRoutineQuiet")!.IsEnabled.Should().BeTrue();
+                window.FindControl<Button>("ResetRoutineQuiet").Should().BeNull();
                 using (var nonUser = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
                     HostActivityLayer.Application, HostOperation.Request))
                 {
@@ -244,7 +243,7 @@ public sealed partial class LocalEventBrokerWindowTests
                 viewer.WorkRecords.Should().Contain(row => row.Queue!.Entry.State == SessionQueueState.Pending);
                 await viewer.ClearRoutineQuietAsync();
                 viewer.LocalEvents.Should().ContainSingle().Which.Reason.Should().Be(LocalEventReason.RoutineSuppressedNoReplay);
-                await viewer.ResetRoutineQuietAsync();
+                broker.RoutineQuiet.Enabled.Should().BeFalse();
                 var shownRevision = broker.RoutineQuiet.Revision;
                 window.Hide();
                 viewer.CanChangeRoutineQuiet.Should().BeFalse();

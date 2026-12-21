@@ -104,7 +104,7 @@ public sealed partial class SessionLifecycleSidebarTests
             tick.IsPressed.Should().BeTrue();
             f.Window.MouseUp(point, MouseButton.Left);
             await f.Settle();
-            f.Model.Status.Should().Contain("unsent").And.Contain("Session management");
+            f.Model.Status.Should().Contain("unsent").And.Contain("Discard unsent message");
             f.Model.SelectedSessionRecord.Should().Be(f.Other);
             f.Model.ComposerBody.Should().Be("other unsent");
             (await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Target.Authority);

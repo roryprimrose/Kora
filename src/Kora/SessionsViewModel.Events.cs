@@ -21,6 +21,8 @@ internal sealed partial class SessionsViewModel
     private long eventChoiceEpoch;
     private bool changingRoutineQuiet;
     private volatile bool routineSurfaceOpen;
+    private bool managementNoticesOpen;
+    private bool chatNoticesOpen;
     private long routineSurfaceRevision;
     private string eventUnavailable = "Notices aren't available right now.";
     private bool EventSourceCurrent => !closed && access.CanInspect && access.CanControl
@@ -115,12 +117,46 @@ internal sealed partial class SessionsViewModel
 
     internal void SetRoutineQuietSurfaceOpen(bool visible)
     {
+        managementNoticesOpen = visible;
+        UpdateNoticeSurface();
+    }
+
+    internal void SetChatNoticeSurfaceOpen(bool visible)
+    {
+        chatNoticesOpen = visible;
+        UpdateNoticeSurface();
+    }
+
+    private void UpdateNoticeSurface()
+    {
+        var visible = managementNoticesOpen || chatNoticesOpen;
         if (closed || routineSurfaceOpen == visible) { return; }
         routineSurfaceOpen = visible;
         Interlocked.Increment(ref routineSurfaceRevision);
         if (!visible) { ClearLocalEvents(); }
         else { NotifyLocalEvents(); }
     }
+
+    public sealed record ChatNotice(LocalEventView Source)
+    {
+        public bool HasQuestion => Source.Event.Source == LocalEventSource.ConversationQuestion;
+        public bool HasAnswer => Source.Event.Type == LocalEventType.Completed;
+        public string Summary => Source.Event.Type switch
+        {
+            LocalEventType.Completed => "Your answer is ready.",
+            LocalEventType.Failed => "This request didn't produce an answer. Choose Read activity to check what happened.",
+            LocalEventType.Unknown => "The outcome is uncertain. Choose Check work before sending again.",
+            _ => "A question is waiting for you. Opening it doesn't answer it.",
+        };
+    }
+
+    public IReadOnlyList<ChatNotice> ChatNotices => !chatNoticesOpen ? [] :
+        [.. LocalEvents.Where(row => row.Event.Source is LocalEventSource.ConversationTask or LocalEventSource.ConversationQuestion
+            && row.Reason is LocalEventReason.Eligible or LocalEventReason.PresentedNoReplay)
+            .Select(row => new ChatNotice(row))];
+    public string RoutineNoticeChoice => localEvents?.RoutineQuiet.Enabled == true
+        ? "Unmute routine notices" : "Mute routine notices until exit";
+    internal Task ToggleRoutineNoticesAsync() => ChangeRoutineQuietAsync(localEvents?.RoutineQuiet.Enabled != true);
     public string LocalEventStatus => EventSourceCurrent && eventSnapshot is { } snapshot
         ? (snapshot.Omitted == 0 && snapshot.RoutineSuppressed == 0 ? string.Empty
             : "Notices not shown: " + snapshot.Omitted.ToString(CultureInfo.InvariantCulture) + ", including "
@@ -194,7 +230,6 @@ internal sealed partial class SessionsViewModel
 
     public Task QuietRoutineNoticesAsync() => ChangeRoutineQuietAsync(true);
     public Task ClearRoutineQuietAsync() => ChangeRoutineQuietAsync(false);
-    public Task ResetRoutineQuietAsync() => ChangeRoutineQuietAsync(false);
 
     private Task ChangeRoutineQuietAsync(bool enabled)
     {
@@ -281,6 +316,8 @@ internal sealed partial class SessionsViewModel
         try
         {
             OnPropertyChanged(nameof(LocalEvents));
+            OnPropertyChanged(nameof(ChatNotices));
+            OnPropertyChanged(nameof(RoutineNoticeChoice));
             OnPropertyChanged(nameof(SelectedLocalEvent));
             OnPropertyChanged(nameof(LocalEventStatus));
             OnPropertyChanged(nameof(LocalEventCategoryFilter));

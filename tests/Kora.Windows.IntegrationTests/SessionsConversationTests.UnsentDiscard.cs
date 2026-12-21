@@ -10,6 +10,8 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Theory]
+    [InlineData("chat", true)]
+    [InlineData("chat", false)]
     [InlineData("sessions", true)]
     [InlineData("compact", true)]
     [InlineData("all", true)]
@@ -36,6 +38,7 @@ public sealed partial class SessionsConversationTests
             var owner = new SessionsPresentationOwner(model);
             Window window = surface switch
             {
+                "chat" => new Window { Content = new SessionInteractionView { DataContext = model }, Width = 1000, Height = 800 },
                 "compact" => new CompactSessionWindow(model, owner),
                 _ => new SessionsWindow(model, owner)
             };
@@ -48,7 +51,8 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
                 await model.ReadConversationAsync();
                 model.ComposerBody.Should().Be(body, "opening the conversation restores its saved unsent text");
-                await model.ReviewComposerRequestAsync();
+                if (window.Content is SessionInteractionView reviewChat) { await ChooseChatSource(reviewChat, "ReviewUnsent"); }
+                else { await model.ReviewComposerRequestAsync(); }
                 model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
                 var confirmOldReview = model.CaptureComposerRequestDecision(true);
                 var reopenOldReview = model.CaptureComposerRequestReview();
@@ -63,6 +67,10 @@ public sealed partial class SessionsConversationTests
                 if (surface is "all")
                 {
                     (await model.ConfirmUnsentDiscardAsync(all: true)).Should().Be(discard);
+                }
+                else if (window.Content is SessionInteractionView chat)
+                {
+                    await ChooseChatSource(chat, "DiscardComposer");
                 }
                 else
                 {

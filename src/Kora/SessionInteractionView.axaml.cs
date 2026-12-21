@@ -96,16 +96,21 @@ internal sealed partial class SessionInteractionView : UserControl
                 presentation.PresentationChanged += (_, _) =>
                 {
                     if (!presentation.IsPresented) { RetireSessionSwitcher(); AttachmentMenu.IsOpen = false; }
+                    UpdateChatReviewPresentation();
                 };
+                UpdateChatReviewPresentation();
             }
         };
         BindChatModelPreparation();
         BindSessionGroups();
         BindSessionLifecycle();
-        ConversationTabs.SelectionChanged += (_, _) =>
+        BindContextActions();
+        ConversationTabs.SelectionChanged += (_, args) =>
         {
+            if (!ReferenceEquals(args.Source, ConversationTabs)) { return; }
             Interlocked.Increment(ref conversationPresentationRevision);
             replyPresentation.Retire();
+            UpdateChatReviewPresentation();
             conversationReader.Suspend();
             ScheduleChatModelPreparation();
         };
@@ -197,6 +202,7 @@ internal sealed partial class SessionInteractionView : UserControl
             HideDetails();
             auditPresentation?.Dispose();
             auditPresentation = null;
+            UpdateChatReviewPresentation();
         };
         DataContextChanged += (_, _) => ObserveModel();
 #pragma warning disable MA0147 // Avalonia routed-event boundary; failures use logged model recovery.
@@ -217,7 +223,20 @@ internal sealed partial class SessionInteractionView : UserControl
     {
         try
         {
-            if (args.Source is Button { Name: "RetryConversationMessage", DataContext: ConversationMessage retry })
+            if (args.Source is Button { DataContext: SessionsViewModel.ChatNotice notice } noticeChoice)
+            {
+                args.Handled = true;
+                await Run(model => OpenNoticeAsync(model, notice, noticeChoice));
+            }
+            else if (args.Source is Button { Name: "ReviewRegisteredSettingSuggestion", DataContext: ConversationMessage })
+            { chatReviewOwner = observedModel; }
+            else if (args.Source is Button { Name: "ReviewFailedRetry" or "ReviewExpiredOrdinary" or "ReadSelectedAnswer"
+                    or "ReviewModelHistoryContext", DataContext: ConversationMessage messageSource } choice)
+            {
+                args.Handled = true;
+                await Run(model => ReviewMessageAsync(model, messageSource, choice));
+            }
+            else if (args.Source is Button { Name: "RetryConversationMessage", DataContext: ConversationMessage retry })
             {
                 args.Handled = true;
                 var native = replyPresentation.Capture();
@@ -293,6 +312,8 @@ internal sealed partial class SessionInteractionView : UserControl
     private void ObserveModel()
     {
         RetireSessionSwitcher();
+        RetireChatReviews();
+        observedModel?.SetChatNoticeSurfaceOpen(false);
         if (observedModel is not null)
         {
             observedModel.PropertyChanged -= OnModelChanged;
@@ -305,6 +326,7 @@ internal sealed partial class SessionInteractionView : UserControl
         conversationReader.Bind(observedModel);
         selectedSession = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (observedModel is not null) { observedModel.PropertyChanged += OnModelChanged; }
+        UpdateChatReviewPresentation();
         UpdateSidebarListMode();
         UpdateSessionGroups();
         ScheduleChatModelPreparation();
@@ -323,6 +345,7 @@ internal sealed partial class SessionInteractionView : UserControl
         conversationReader.Refresh();
         UpdateNewMessagesLink();
         var current = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
+        if (current != selectedSession || observedModel?.CanPresentDetails == false) { RetireChatReviews(); }
         if (current != selectedSession || observedModel?.CanPresentDetails == false || evidenceAdmission?.Invoke() == false
             || screenshotAdmission?.Invoke() == false
             || observedModel?.IsNoticeResult(activeDetails?.Content) == true

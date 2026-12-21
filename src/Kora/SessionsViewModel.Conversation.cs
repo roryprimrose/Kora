@@ -266,12 +266,12 @@ internal sealed partial class SessionsViewModel
         && !conversationHeld && !conversationSourceHeld;
     public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
         && (!assistantReply || ReplySourceCurrent);
-    public async Task DiscardComposerBufferAsync()
+    public async Task DiscardComposerBufferAsync(Func<bool>? presented = null)
     {
         if (!CanReadConversation) { return; }
         try
         {
-            if (!await ConfirmUnsentDiscardAsync(all: false)) { return; }
+            if (!await ConfirmUnsentDiscardAsync(all: false, presented)) { return; }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

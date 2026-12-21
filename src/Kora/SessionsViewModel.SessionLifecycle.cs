@@ -40,7 +40,7 @@ internal sealed partial class SessionsViewModel
         var session = target.Authority.SessionId;
         if (HasUnsentRetentionInput(session))
         {
-            ReportNavigationStatus("Open this session to check its unsent message. To remove it, choose Discard this unsent message in Session management.");
+            ReportNavigationStatus("Open this session to check its unsent message. To remove it, choose Discard unsent message in More session actions.");
             return;
         }
         var original = selected;
@@ -74,14 +74,14 @@ internal sealed partial class SessionsViewModel
         if (!work.PendingQuestions.IsEmpty)
         { return "This session has a pending question. Open the session and answer or cancel the question first."; }
         if (work.Tasks.Any(task => !task.Task.IsTerminal) || work.PendingCount != 0)
-        { return "This session has unfinished work. Wait for it to finish or check the work in Session management."; }
+        { return "This session has unfinished work. Open it and choose Activity > Check work."; }
         // Some Unknown tasks have since been settled. Only the store can distinguish those from a live hold.
         if (work.OmittedTasks != 0 || work.Tasks.Any(task => task.Task.State == HostTaskState.Unknown))
         {
             var observation = await service.ReadRetentionAsync(session, lifetime.Token);
             if (!admitted() || observation.Generation != target.Authority.Generation) { return StaleSessionAction; }
             if (observation.WorkHoldObserved)
-            { return "Work in this session is unfinished or its outcome is uncertain. Check the work in Session management before changing the session."; }
+            { return "Work in this session is unfinished or its outcome is uncertain. Open it and choose Activity > Check work before changing the session."; }
         }
         return null;
     }

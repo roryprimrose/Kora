@@ -318,6 +318,7 @@
       </Grid>
     </DataTemplate>
     <local:ObservationChoicesConverter x:Key="ObservationChoices" />
+    <local:ChatMessageActionConverter x:Key="MessageAction" />
     <local:KoraEntriesAfterConverter x:Key="KoraEntriesAfter" />
     <local:ScreenshotThumbnailsConverter x:Key="ScreenshotThumbnails" />
     <DataTemplate x:Key="KoraEntry">
@@ -390,8 +391,14 @@
             TextWrapping="Wrap" Classes="muted" FontSize="12" />
         <local:ClarificationExchangeView Workspace="{Binding $parent[UserControl].DataContext}" />
         <WrapPanel Classes="message-actions">
-          <Button Name="RetryConversationMessage" Content="_Retry"
-              IsVisible="{Binding Outcome, Converter={x:Static ObjectConverters.IsNotNull}}"
+          <Button Name="ReviewFailedRetry" Content="Try this request again..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=failed}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
+          <Button Name="ReviewExpiredOrdinary" Content="Send expired text as a new request..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=expired}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
+          <Button Name="RetryConversationMessage" Content="_Retry from here..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=branch}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewNativeRetry}"
               AutomationProperties.Name="Review retrying this message with the current model and earlier conversation" />
           <Button Name="ReplyToAssistantAnswer" Content="_Reply" IsVisible="{Binding HasAssistantResponse}"
@@ -400,6 +407,14 @@
           <Button Name="OpenAssistantConversationDetail" Content="Full answer" IsVisible="{Binding HasAssistantResponse}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanOpenConversationDetails}"
               AutomationProperties.Name="Open full detailed answer" />
+          <Button Name="ReadSelectedAnswer" Content="Read aloud" IsVisible="{Binding HasAssistantResponse}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanReadConversation}" />
+          <Button Name="ReviewRegisteredSettingSuggestion" Content="Review setting change..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=setting}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewRegisteredSettingSuggestion}" />
+          <Button Name="ReviewModelHistoryContext" Content="Choose earlier messages..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=history}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
           <Button Name="ReviewModelMemoryProposal" Content="Remember..." IsVisible="{Binding HasAssistantResponse}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewModelMemoryProposal}"
               AutomationProperties.Name="Explicitly inspect this actual retained answer; separate acceptance and session-only memory admission" />
@@ -597,6 +612,15 @@
                 <Button x:Name="ChatMarkSessionDone" Content="Mark session done" IsEnabled="{Binding CanDone}" />
                 <Button x:Name="ChatResumeSession" Content="Restore session" IsEnabled="{Binding CanResume}" />
                 <Button x:Name="ChatDeleteSession" Content="Delete session..." IsEnabled="{Binding CanPreviewDisposition}" />
+                <Button x:Name="ReviewUnsent" Content="Review unsent message once..." IsVisible="{Binding CanReviewComposerRequest}" />
+                <Button x:Name="DiscardComposer" Content="Discard unsent message..." IsVisible="{Binding ComposerDirty}"
+                    IsEnabled="{Binding CanReadConversation}" />
+                <Button x:Name="ShowMemories" Content="Memories..." IsEnabled="{Binding CanReadMemories}" />
+                <Button x:Name="SessionInstructionScopes" Content="Instructions for this conversation..." IsEnabled="{Binding CanCompose}" />
+                <Button x:Name="UseInstruction" Content="Use an instruction once..." IsVisible="{Binding ComposerDirty}"
+                    IsEnabled="{Binding CanRefreshInstructions}" />
+                <Button x:Name="ReviewHistoryContext" Content="Use earlier messages..." IsEnabled="{Binding CanOpenHistoryContext}" />
+                <Button x:Name="OpenMixedContext" Content="Combine messages, instructions and memories..." IsEnabled="{Binding CanOpenMixedContext}" />
                 <Separator />
                 <Button x:Name="ShowActivity" Content="Activity" Click="OnShowActivity"
                     AutomationProperties.Name="Show retained activity for this session" />
@@ -723,8 +747,31 @@
                   AutomationProperties.Name="Check running and waiting requests in this conversation" />
               <Button x:Name="ReadActivity" Content="Read activity" IsEnabled="{Binding CanHistory}" />
               <Button x:Name="NextActivity" Content="More activity" IsEnabled="{Binding CanNextHistory}" />
+              <Button x:Name="ToggleRoutineNotices" Content="{Binding RoutineNoticeChoice}" IsVisible="{Binding CanChangeRoutineQuiet}"
+                  ToolTip.Tip="{Binding RoutineQuietStatus}" />
             </WrapPanel>
-            <controls:ScrollableListBox Grid.Row="2" x:Name="ActivityList" ItemsSource="{Binding HistoryRecords}"
+            <Grid Grid.Row="2" RowDefinitions="Auto,*">
+              <ScrollViewer MaxHeight="150" IsVisible="{Binding ChatNotices, Converter={StaticResource NonEmpty}}">
+                <ItemsControl x:Name="ActivityNotices" ItemsSource="{Binding ChatNotices}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                        <WrapPanel>
+                          <TextBlock Text="{Binding Source.Event.ObservedAt, Converter={x:Static controls:LocalTimeConverter.Instance}}" Classes="muted" />
+                          <TextBlock Text="{Binding Source.Event.ExpiresAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat=' · Expires {0}'}"
+                              IsVisible="{Binding HasQuestion}" Classes="muted" />
+                          <Button Name="OpenNoticeQuestion" Content="Open question" IsVisible="{Binding HasQuestion}" />
+                          <Button Name="OpenNoticeResult" Content="Read answer" IsVisible="{Binding HasAnswer}" />
+                          <Button Name="LaterNotice" Content="Remind me in 15 minutes" />
+                          <Button Name="DismissNotice" Content="Dismiss notice" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            <controls:ScrollableListBox Grid.Row="1" x:Name="ActivityList" ItemsSource="{Binding HistoryRecords}"
                 SelectedItem="{Binding SelectedHistoryRecord, Mode=OneWay}"
                 AutomationProperties.Name="Inert retained activity for the selected session; never grants or answers"
                 AutomationProperties.HelpText="A record of questions, answers, work and decisions in this session. Past records are read-only; you can't approve anything here.">
@@ -742,6 +789,7 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </controls:ScrollableListBox>
+            </Grid>
             <Button Grid.Row="3" x:Name="ActivityDetails" Content="Selected activity details"
                 IsEnabled="{Binding CanOpenHistoryDetail}" HorizontalAlignment="Left" />
           </Grid>
@@ -757,12 +805,65 @@
           <local:ComposerRequestReviewPanel x:Name="ComposerReview" ShowReviewEntry="False" />
           <local:TaskResponseOutputPanel IsVisible="{Binding CanConfirmTaskOutput}" />
           <local:TurnCheckInPanel IsVisible="{Binding HasTurnCheckIn}" />
+          <ContentControl x:Name="ChatMemoryHost" IsVisible="False" />
+          <StackPanel x:Name="InstructionPanel" IsVisible="False" Spacing="4">
+            <TextBlock Text="Use one instruction with this message" FontWeight="SemiBold" />
+            <ComboBox x:Name="InstructionSelection" ItemsSource="{Binding InstructionChoices}"
+                SelectedItem="{Binding InstructionChoice, Mode=TwoWay}" IsEnabled="{Binding CanRefreshInstructions}"
+                AutomationProperties.Name="Instruction for this message">
+              <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding InstructionReviewText}" IsVisible="{Binding CanSubmitInstruction}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="ReviewInstruction" Content="Review instruction and message" IsVisible="{Binding !CanSubmitInstruction}" IsEnabled="{Binding CanReviewInstruction}" />
+              <Button x:Name="SubmitInstruction" Content="Send on this device" IsVisible="{Binding CanSubmitInstruction}" />
+              <Button x:Name="ClearInstruction" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding CanConfirmFailedRetry}" Spacing="4">
+            <TextBlock x:Name="FailedRetryReview" Text="{Binding FailedRetryReviewText}" TextWrapping="Wrap" Focusable="True" />
+            <WrapPanel>
+              <Button x:Name="ConfirmFailedRetry" Content="Try again" IsEnabled="{Binding CanConfirmFailedRetry}" />
+              <Button x:Name="CancelFailedRetry" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding CanConfirmExpiredOrdinary}" Spacing="4">
+            <controls:NamedTextBlock x:Name="ExpiredOrdinaryReview" Text="{Binding ExpiredOrdinaryReviewText}" TextWrapping="Wrap" Focusable="True" />
+            <WrapPanel>
+              <Button x:Name="ConfirmExpiredOrdinary" Content="Send as new request on this device" IsEnabled="{Binding CanConfirmExpiredOrdinary}" />
+              <Button x:Name="CancelExpiredOrdinary" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding CanCancelRegisteredSettingSuggestion}" Spacing="4">
+            <StackPanel IsVisible="{Binding HasRegisteredSettingCollection}">
+              <TextBlock Text="Choose one change to review. Each change needs your approval." TextWrapping="Wrap" />
+              <TextBox x:Name="RegisteredSettingCollectionReadback" Text="{Binding RegisteredSettingCollectionText, Mode=OneWay}"
+                  IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Suggested changes" />
+              <ComboBox x:Name="RegisteredSettingCollectionChoice" ItemsSource="{Binding RegisteredSettingCollectionMembers}"
+                  SelectedItem="{Binding SelectedRegisteredSettingMember}" AutomationProperties.Name="Setting to review">
+                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Descriptor.Description}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Name="ReviewSelectedRegisteredSetting" Content="Review this change" IsEnabled="{Binding CanReviewSelectedRegisteredSetting}" />
+            </StackPanel>
+            <TextBlock x:Name="RegisteredSettingReviewReadback" Text="{Binding RegisteredSettingSuggestionDescription}"
+                TextWrapping="Wrap" Focusable="True" AutomationProperties.Name="Current and proposed values" />
+            <WrapPanel>
+              <Button Name="ConfirmRegisteredSettingSuggestion" Content="Apply setting change" IsVisible="{Binding CanConfirmRegisteredSettingSuggestion}" />
+              <Button Name="CancelRegisteredSettingSuggestion" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <Button x:Name="CancelAnswerRead" Content="Stop reading" IsVisible="{Binding CanCancelAnswerRead}" />
+          <TextBlock Text="{Binding AnswerReadStatus}" IsVisible="{Binding HasAnswerReadFeedback}" TextWrapping="Wrap" />
+          <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding AnswerReadStatusFeedback}" />
           <TextBlock Text="{Binding RunningConversationSummary}" Classes="muted status"
               IsVisible="{Binding ShowsRunningConversationStatus}"
               AutomationProperties.Name="Reply progress"
               AutomationProperties.HelpText="{Binding RunningConversationStatus}" />
-          <Button x:Name="CheckUncertainWork" Content="Check work" HorizontalAlignment="Left"
-              IsVisible="{Binding NeedsConversationWorkCheck}" IsEnabled="{Binding CanCheckConversationWork}" />
+          <WrapPanel IsVisible="{Binding NeedsConversationWorkCheck}">
+            <Button x:Name="CheckUncertainWork" Content="Check work" IsEnabled="{Binding CanCheckConversationWork}" />
+            <Button x:Name="ReloadOriginalMessages" Content="Reload messages" IsEnabled="{Binding CanReadConversation}"
+                AutomationProperties.HelpText="Check the original conversation without sending or retrying any message." />
+          </WrapPanel>
           <controls:NamedTextBlock x:Name="WorkCheckResult" Text="{Binding ConversationWorkCheck}" TextWrapping="Wrap"
               IsVisible="{Binding ConversationWorkCheck, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
               AutomationProperties.LiveSetting="Polite" />

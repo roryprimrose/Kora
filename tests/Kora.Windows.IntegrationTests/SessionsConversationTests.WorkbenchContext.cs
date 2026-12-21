@@ -45,15 +45,13 @@ public sealed partial class SessionsConversationTests
             var window = new ResponseWindow(native.Main);
             var presentation = new SessionsPresentationOwner(model);
             window.AttachSessions(model, presentation, static () => { });
-            using var management = new SessionsManagementView(model, presentation, window);
-            window.ShowHostedView(WorkbenchActivity.SessionManagement, management);
+            window.ShowSessions(expanded: true);
             Dispatcher.UIThread.RunJobs();
             var extraWindows = 0;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<ConversationHistoryWindow>((_, _) => extraWindows++);
             try
             {
-                management.FindControl<Button>("ReviewHistoryContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await management.HistoryContextOperation;
+                await ChooseChatSource(window.SessionView, "ReviewHistoryContext");
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var host = window.FindControl<ContentControl>("NativeReviewContent")!;
@@ -132,15 +130,13 @@ public sealed partial class SessionsConversationTests
             var window = new ResponseWindow(native.Main);
             var presentation = new SessionsPresentationOwner(model);
             window.AttachSessions(model, presentation, static () => { });
-            using var management = new SessionsManagementView(model, presentation, window);
-            window.ShowHostedView(WorkbenchActivity.SessionManagement, management);
+            window.ShowSessions(expanded: true);
             Dispatcher.UIThread.RunJobs();
             var extraWindows = 0;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<ReviewedContextWindow>((_, _) => extraWindows++);
             try
             {
-                management.FindControl<Button>("OpenMixedContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await management.MixedContextOperation;
+                await ChooseChatSource(window.SessionView, "OpenMixedContext");
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var view = window.FindControl<ContentControl>("NativeReviewContent")!
@@ -201,19 +197,16 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             await model.ReadConversationAsync();
             model.ComposerBody = "unrelated unsent input";
-            model.SelectedAnswerRecord = model.ConversationMessages[^1];
             var window = new ResponseWindow(native.Main);
             var presentation = new SessionsPresentationOwner(model);
             window.AttachSessions(model, presentation, static () => { });
-            using var management = new SessionsManagementView(model, presentation, window);
-            window.ShowHostedView(WorkbenchActivity.SessionManagement, management);
+            window.ShowSessions(expanded: true);
             Dispatcher.UIThread.RunJobs();
             var extraWindows = 0;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<ModelHistoryContextWindow>((_, _) => extraWindows++);
             try
             {
-                management.FindControl<Button>("ReviewModelHistoryContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await management.ModelHistoryContextOperation;
+                await ClickMessageAction(window.SessionView, "ReviewModelHistoryContext", model.ConversationMessages[^1]);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var view = window.FindControl<ContentControl>("NativeReviewContent")!

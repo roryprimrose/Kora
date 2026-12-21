@@ -1,0 +1,49 @@
+<UserControl x:Class="Kora.ChatMemoryView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Kora.Controls">
+  <StackPanel Spacing="6">
+    <WrapPanel>
+      <Button x:Name="SessionMemories" Content="This conversation" IsEnabled="{Binding CanReadMemories}" />
+      <Button x:Name="AccountMemories" Content="This Windows account" IsEnabled="{Binding CanReadMemories}" />
+      <Button x:Name="CloseMemories" Content="Close memories" />
+    </WrapPanel>
+    <TextBlock x:Name="MemoryScope" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding ChatMemoryStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+    <ItemsControl x:Name="SavedMemories" ItemsSource="{Binding ChatMemoryRows}" IsEnabled="{Binding CanReadMemories}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Button Name="ReadMemory" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnReadMemory">
+            <WrapPanel>
+              <TextBlock Text="{Binding CreatedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='View memory from {0}'}" />
+              <TextBlock Text="{Binding Retention, StringFormat=' · {0}'}" />
+            </WrapPanel>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <StackPanel IsVisible="{Binding InspectedMemoryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Spacing="6">
+      <TextBlock x:Name="MemoryValue" Text="{Binding InspectedMemoryText}" TextWrapping="Wrap" Focusable="True"
+          AutomationProperties.Name="Selected memory" />
+      <Button x:Name="Forget" Content="Forget this memory..." IsEnabled="{Binding CanEditMemory}" />
+      <StackPanel x:Name="ForgetReview" IsVisible="False">
+        <TextBlock Text="This permanently removes the selected memory from Kora, not any messages or other copies. You can't undo this."
+            TextWrapping="Wrap" Focusable="True" x:Name="ForgetWarning" />
+        <WrapPanel>
+          <Button x:Name="Keep" Content="Cancel" />
+          <Button x:Name="ConfirmForget" Content="Forget memory" IsEnabled="{Binding CanEditMemory}" />
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel x:Name="Question" IsVisible="{Binding CanAskAboutMemory}" Spacing="4">
+        <TextBox Text="{Binding MemoryContextRequest, Mode=TwoWay}" PlaceholderText="Ask about this memory"
+            AutomationProperties.Name="Question about this memory only" AcceptsReturn="True" TextWrapping="Wrap" />
+        <Button x:Name="ReviewQuestion" Content="Review question and memory" IsEnabled="{Binding CanReviewMemoryContext}" />
+        <TextBlock x:Name="ReviewText" Text="{Binding ChatMemoryReview}" TextWrapping="Wrap" Focusable="True" />
+        <WrapPanel IsVisible="{Binding CanConfirmMemoryContext}">
+          <Button x:Name="ConfirmQuestion" Content="Get answer on this device" />
+          <Button x:Name="CancelQuestion" Content="Cancel" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

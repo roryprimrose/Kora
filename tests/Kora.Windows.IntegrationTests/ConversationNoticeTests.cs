@@ -1,7 +1,9 @@
 using System.Text.Json;
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -169,6 +171,54 @@ public sealed partial class ConversationNoticeTests
         await f.Storage.Store.InitializeAsync(f.Token);
         var restarted = await f.Storage.Store.ReadWorkAsync(request.SessionId, f.Access.ControlRevision, new(), f.Token);
         restarted.Tasks.Single(item => item.Task.Request == request).ConversationNotice.Should().BeNull();
+    }
+
+    [WindowsFact]
+    public async Task ChatActivityOpensOnlyTheOriginalQuestionAndLeavesItPending()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var request = await f.Submit(null);
+            var question = await f.Clarify(request);
+            await using var broker = f.Broker();
+            var model = f.Viewer(broker);
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            var focused = new OriginalQuestionFocus();
+            model.ConversationNoticeQuestion = notice => notice.SubjectId == question.Key.QuestionId.Value
+                && notice.SourceRevision == question.Key.Revision.Value ? focused : null;
+            var chat = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = chat, Width = 1050, Height = 780 };
+            window.Show();
+            try
+            {
+                chat.FindControl<TabControl>("ConversationTabs")!.SelectedIndex = 1;
+                await model.RefreshWorkAsync();
+                window.UpdateLayout();
+                var open = chat.GetVisualDescendants().OfType<Button>().Single(button => button.Name is "OpenNoticeQuestion");
+                open.IsEffectivelyVisible.Should().BeTrue();
+                focused.Count.Should().Be(0);
+                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await chat.Operation;
+                focused.Count.Should().Be(1, model.Status);
+                (await f.Storage.Store.ReadQuestionsAsync(request.SessionId, f.Token)).Single().Status.Should().Be(QuestionStatus.Pending);
+                model.PendingQuestions.Single().Key.Should().Be(question.Key);
+            }
+            finally { window.Close(); model.Close(); }
+        });
+    }
+
+    private sealed class OriginalQuestionFocus : Kora.Application.Presentation.IPendingQuestionFocus
+    {
+        internal int Count { get; private set; }
+        public Task<bool> FocusAsync(Func<bool> isAdmitted)
+        {
+            if (!isAdmitted()) { return Task.FromResult(false); }
+            Count++;
+            return Task.FromResult(true);
+        }
     }
 
     [WindowsFact]

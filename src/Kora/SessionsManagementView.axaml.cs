@@ -253,7 +253,6 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         DeferLocalEvent.Click += async (_, _) => await model.DeferLocalEventAsync();
         QuietRoutineNotices.Click += async (_, _) => await model.QuietRoutineNoticesAsync();
         ClearRoutineQuiet.Click += async (_, _) => await model.ClearRoutineQuietAsync();
-        ResetRoutineQuiet.Click += async (_, _) => await model.ResetRoutineQuietAsync();
         EnableCompletionNotices.Click += async (_, _) => await model.EnableCompletionNoticesAsync();
         DisableCompletionNotices.Click += async (_, _) => await model.DisableCompletionNoticesAsync();
         Evidence.Click += async (_, _) => await model.ReadEvidenceAsync();

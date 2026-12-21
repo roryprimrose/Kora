@@ -210,6 +210,12 @@ internal sealed partial class SessionsViewModel
     }
     public MemorySummary? SelectedMemory => MemorySourceCurrent ? selectedMemory : null;
     public string MemoryDetail => MemorySourceCurrent ? memoryDetail : string.Empty;
+    public string InspectedMemoryText => MemorySourceCurrent && inspectedMemory?.Candidate?.Value is { } value
+        ? value : string.Empty;
+    public bool CanAskAboutMemory => CanCompose && CanDisableMemory && inspectedMemory?.Candidate is not null;
+    public IReadOnlyList<MemorySummary> ChatMemoryRows => [.. MemoryRecords.Where(row => row.Retention != MemoryRetentionState.Forgotten)];
+    public string ChatMemoryStatus => MemorySourceCurrent ? chatMemoryStatus : string.Empty;
+    private string chatMemoryStatus = string.Empty;
     public string MemoryDraft
     {
         get => MemorySourceCurrent ? memoryDraft : string.Empty;
@@ -264,6 +270,35 @@ internal sealed partial class SessionsViewModel
     public Task DisableMemoryAsync() => RunMemoryAsync(MemoryCommandOperation.Disable);
     public Task ForgetMemoryAsync() => RunMemoryAsync(MemoryCommandOperation.Forget);
 
+    internal Task ReadChatMemoriesAsync(bool device, Func<bool> presented)
+    {
+        if (!CanReadMemories || !presented()) { return Task.CompletedTask; }
+        DeviceProfileMemory = device;
+        ClearMemories();
+        return RunMemoryAsync(MemoryCommandOperation.List, presented: presented);
+    }
+
+    internal Task InspectChatMemoryAsync(MemorySummary row, Func<bool> presented)
+    {
+        if (!presented() || !CanReadMemories || !MemoryRecords.Any(item => ReferenceEquals(item, row)))
+        { ReportNavigationStatus("The memory list changed. Open Memories again to check it."); return Task.CompletedTask; }
+        SelectMemory(row);
+        return RunMemoryAsync(MemoryCommandOperation.Inspect, presented: presented);
+    }
+
+    internal Task ForgetChatMemoryAsync(Func<bool> presented)
+    {
+        if (!presented() || !CanEditMemory || inspectedMemory?.Candidate is null)
+        { ReportNavigationStatus("This memory changed. Open Memories and check it again."); return Task.CompletedTask; }
+        return RunMemoryAsync(MemoryCommandOperation.Forget, presented: presented);
+    }
+
+    internal void CloseChatMemories()
+    {
+        ClearMemories();
+        NotifyMemories();
+    }
+
     internal Func<bool> CaptureMemoryPresentation()
     {
         var epoch = memoryEpoch;
@@ -280,7 +315,7 @@ internal sealed partial class SessionsViewModel
     }
 
     private Task RunMemoryAsync(MemoryCommandOperation operation, bool accept = false,
-        RequestOrigin origin = RequestOrigin.LocalUi) => RunAsync(async () =>
+        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? presented = null) => RunAsync(async () =>
     {
         RetireMemoryBatch();
         var subject = RequireSelected().Authority.SessionId;
@@ -303,12 +338,13 @@ internal sealed partial class SessionsViewModel
         var command = new MemoryCommand(operation, subject.Value, target?.Id, target?.Revision ?? 0, accept,
             operation is MemoryCommandOperation.Edit or MemoryCommandOperation.Propose ? new(memoryClass, memoryDraft) : null);
         var management = memories ?? throw new InvalidOperationException("Memory management is unavailable.");
-        bool Eligible() => !closed && access.CanControl && access.ControlRevision == control
+        bool Eligible() => !closed && access.CanControl && access.ControlRevision == control && presented?.Invoke() != false
             && deviceProfileMemory == profileScope && selectionEpoch == epoch
             && memoryEpoch == targetEpoch && selected?.Authority == authority;
         var result = await (profileScope
             ? management.ExecuteDeviceProfileAsync(command, origin, Eligible, lifetime.Token)
-            : management.ExecuteAsync(command, origin, Eligible, lifetime.Token));
+            : management.ExecuteAsync(command, origin, Eligible, lifetime.Token,
+                operation == MemoryCommandOperation.Forget && presented is not null ? inspectedMemory : null));
         if (closed || selectionEpoch != epoch || memoryEpoch != targetEpoch || selected?.Authority != authority
             || !access.CanControl || access.ControlRevision != control)
         {
@@ -354,11 +390,25 @@ internal sealed partial class SessionsViewModel
             }
         }
         memoryDetail = Encoding.UTF8.GetString(MemoryCommandResult.Serialize(result));
+        if (presented is not null)
+        {
+            chatMemoryStatus = operation switch
+            {
+                MemoryCommandOperation.List => ChatMemoryRows.Count == 0
+                    ? "No memories are saved here." : "Choose a memory to read it. Nothing is sent to a model.",
+                MemoryCommandOperation.Inspect when result.Inspected?.Candidate is not null => string.Empty,
+                MemoryCommandOperation.Forget when result.Outcome is nameof(MemoryOutcome.Succeeded) => "Memory forgotten.",
+                _ => "This memory couldn't be confirmed. Open Memories again to check its current state.",
+            };
+            status = string.Empty;
+            return;
+        }
         status = "Memory: " + result.Outcome + ". Check a memory before you save or use it.";
     }, origin: origin);
 
     private void ClearMemories()
     {
+        chatMemoryStatus = string.Empty;
         ClearMemoryContext();
         memoryRows = [];
         visibleMemoryRows = [];
@@ -386,6 +436,10 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(MemoryRecords));
             OnPropertyChanged(nameof(SelectedMemory));
             OnPropertyChanged(nameof(MemoryDetail));
+            OnPropertyChanged(nameof(ChatMemoryStatus));
+            OnPropertyChanged(nameof(ChatMemoryRows));
+            OnPropertyChanged(nameof(InspectedMemoryText));
+            OnPropertyChanged(nameof(CanAskAboutMemory));
             OnPropertyChanged(nameof(MemoryDraft));
             OnPropertyChanged(nameof(MemoryClass));
             OnPropertyChanged(nameof(CanReadMemories));

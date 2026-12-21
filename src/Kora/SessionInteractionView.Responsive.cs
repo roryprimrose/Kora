@@ -42,7 +42,6 @@ internal sealed partial class SessionInteractionView
         ShowActivity.IsVisible = !compactPresentation;
         ReadSessionLogs.IsVisible = !compactPresentation;
         ReadSessionAudit.IsVisible = !compactPresentation;
-        // The chat menu holds only the expanded-workbench activity and evidence views.
         ChatMenuButton.IsVisible = !compactPresentation;
         if (narrow && sidebar)
         {

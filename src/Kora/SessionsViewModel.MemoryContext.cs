@@ -33,6 +33,26 @@ internal sealed partial class SessionsViewModel
         && !string.IsNullOrWhiteSpace(memoryContextRequest);
     public bool CanConfirmMemoryContext => CanCompose && MemorySourceCurrent && memoryContextReview?.Current == true;
     public bool CanCancelMemoryContext => memoryContextReview is not null || memoryContextSelection.Length > 0;
+    public string ChatMemoryReview => MemorySourceCurrent && memoryContextReview is { Current: true } review
+        && review.Records is [{ Candidate: { } candidate }]
+        ? $"Use this {candidate.ContentClass} memory from "
+            + (deviceProfileMemory ? "this Windows account" : "this conversation")
+            + " for one answer on this device, without tools or other sources. Your question and the result stay in this conversation."
+            + "\n\nMemory:\n" + candidate.Value + "\n\nQuestion:\n" + review.UserRequest
+        : string.Empty;
+
+    internal void RetireChatMemoryAnswer()
+    {
+        RetireMemoryContext(clearSelection: false);
+        NotifyMemoryContext();
+    }
+
+    internal Func<Task> CaptureChatMemoryAnswer()
+    {
+        var expected = memoryContextReview;
+        return () => ReferenceEquals(expected, memoryContextReview) && CanConfirmMemoryContext
+            ? ConfirmMemoryContextAsync() : Task.CompletedTask;
+    }
     public string MemoryContextDetail
     {
         get
@@ -127,7 +147,7 @@ internal sealed partial class SessionsViewModel
     private void NotifyMemoryContext()
     {
         foreach (var name in new[] { nameof(MemoryContextSelection), nameof(MemoryContextRequest),
-            nameof(MemoryContextDetail), nameof(MemoryContextOutcome), nameof(CanReviewMemoryContext),
+            nameof(MemoryContextDetail), nameof(ChatMemoryReview), nameof(MemoryContextOutcome), nameof(CanReviewMemoryContext),
             nameof(CanConfirmMemoryContext), nameof(CanCancelMemoryContext) })
         { OnPropertyChanged(name); }
     }

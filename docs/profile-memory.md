@@ -80,7 +80,7 @@ start a fresh list and inspection.
 ## Explicitly use in a later conversation
 
 1. Select another **Active** conversation on this same Windows profile.
-2. In **Memories**, check **Device profile** and explicitly **List**.
+2. Open **More session actions > Memories...**, choose **Device profile** and select **List**.
    Listing returns metadata, not values.
 3. Select one to sixteen enabled, admitted memories in the optional
    memory-assisted conversation list. Enter the exact question.

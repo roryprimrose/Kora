@@ -71,8 +71,8 @@ Open **Models > GitHub Copilot** to check automatically when the list is
 missing and online models are allowed. The sign-in status and the result of
 the list check are separate. To check again, use **Refresh GitHub Copilot
 models** in the actions menu (the gear icon on the right).
-Choose **GitHub Copilot**, then a model; Kora saves it straight away. Enable
-**Allow online models** and choose the **Hosted preferred** provider mode; Local
+Choose a GitHub Copilot model in [For new chats](setting:settings.providers.profile) and complete any options. Enable
+**Allow online models** under **Models > All chats** and choose the **Hosted preferred** provider mode; Local
 only starts new sessions on-device, and Local first uses Copilot through a
 handoff after the local model is unavailable unless you explicitly review a
 different processing choice for that chat. In **Sessions**, select a

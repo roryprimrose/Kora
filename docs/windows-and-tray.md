@@ -15,7 +15,7 @@ To keep the Chat window visible while idle, set [Response visibility](setting:se
 
 ### Review an unsent message before sending
 
-In Session management or the Chat window, choose **Review unsent message once**.
+In Chat, open **More session actions** and choose **Review unsent message once...**.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
 Review and cancellation do not save or submit the input; ordinary direct Send remains available.
 
@@ -310,7 +310,7 @@ Find cannot change filters/selection, open/resume a session, read files/bodies/p
 
 ### Catalogue reading and filters
 
-Open **Retained session attachments**, then explicitly **Search**.
+In Chat, choose **Attachments > Find attachments across sessions...**, then **Search**. Expand **More filters and sorting** to see the active filters. Hiding them doesn't turn them off. A prepared exact session ID opens these controls automatically.
 Browse or prepare one canonical exact session ID; opening and typing perform no read.
 The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return.
 Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available.
@@ -328,7 +328,7 @@ Browsing does not resume a Done session or add model context/consent.
 
 ## Tray icon
 
-The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permissions...** in a selected session additionally includes only that session's grants. **Show history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
+Open **Permissions** to [review saved permissions](settings.md#permission-grants) on this device. To include permissions for a specific conversation, open **Permissions...** from that session's menu.
 
 **Help > Diagnostics** opens **Audit**, initially reading the last 24 hours of committed interaction audits.
 The separate **Logs** workbench destination initially reads the last hour at Information or above.
@@ -353,7 +353,7 @@ The right-click menu contains:
 - Read-only generic **input status** (no endpoint ID/name or transcript in the tooltip)
 - **Show Kora**
 - **Work in progress**
-- **New request** (a separate fresh-session composer)
+- **New session** (starts one fresh conversation in Chat)
 - **Sessions**
 - **Kora Customizations** (skills, instructions, agents, MCP servers and prompts)
 - **Disable listening** (close input for this run, not Stop speaking)
@@ -368,7 +368,7 @@ Kora Customizations sits immediately below Sessions and opens the existing share
 Show Kora is bold as the default action for both single- and double-click. Settings opens only through its explicit menu entry or existing commands.
 There is no Stop speaking entry. Use the existing [speech controls or exact command](commands-tasks.md#stop-speech-playback) instead.
 
-Specialist links live in their owning screens: **Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources; the **Permissions** view opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue.
+**Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources. In Chat, choose **Attachments > Find attachments across sessions...** and then **Search** to [find a saved attachment](#retained-session-attachments-metadata-only). The search shows file information, not file contents.
 Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands-records-and-devices.md#explicit-local-clipboard-preview), not tray shortcuts.
 
 For manual call protection use **Settings > Calls** from the tray. The
@@ -685,10 +685,12 @@ explicit controls.
 
 ### Find a Help page
 
-In the workbench, choose **Help** to open **Documentation**. Type in **Search help pages**
-to filter the links by page title or text. The page you're reading stays open until you
-choose another link. Read the selected page in Documentation without leaving Help.
-Choose **Clear documentation search** to show all pages again.
+In the workbench, choose **Help** to open **Documentation**. Type in **Search help pages**.
+The list shows pages with all your search words in the title or text. Typing doesn't move the page you're reading.
+
+Choose a result, even the current page, to jump to the best matching section. A title-only match opens at the top. **Clear documentation search** shows all pages and puts the cursor back in the search box without moving your place in the guide.
+
+Follow a topic link to read another page or section in Help. A setting link opens Settings filtered to that setting. It doesn't change the setting.
 
 ### Read a document in Details
 

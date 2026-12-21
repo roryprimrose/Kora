@@ -68,7 +68,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .SettingsGuide();
         guide.Should().Contain("settings.responses.presentation.speech-text-word-emphasis")
             .And.Contain("**Word emphasis is unavailable in this build:**")
-            .And.Contain("actual saved/effective preference")
+            .And.Contain("**Clear saved word emphasis**")
+            .And.Contain("**Show spoken words**")
+            .And.NotContain("**Caption word emphasis**")
+            .And.NotContain("`set settings.responses.presentation.speech-text-word-emphasis to true`")
             .And.Contain("never estimates timings")
             .And.Contain("never replaces your keyboard/pointer selection")
             .And.Contain("**PREVIOUS SPEECH** has no active word");
@@ -180,7 +183,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("**Voice & audio**")
             .And.Contain("**Help**")
             .And.Contain("**Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources")
-            .And.Contain("**Sessions > Retained attachments...**")
+            .And.Contain("**New session**")
+            .And.Contain("**Attachments > Find attachments across sessions...**")
+            .And.NotContain("**Sessions > Retained attachments...**")
             .And.NotContain("Question diagnostics")
             .And.NotContain("**Tray > Compact selected-session conversation**")
             .And.NotContain("**Tray > Preview file")
@@ -193,7 +198,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("**Speech & audio settings...**")
             .And.NotContain("**Evidence & diagnostics...**");
         var settings = pages.SettingsGuide();
-        settings.Should().Contain("Open the **Permissions** view from the main window's side bar")
+        settings.Should().Contain("Open **Permissions** in the sidebar")
+            .And.Contain("**Include used and removed permissions**")
+            .And.Contain("**Manage website rules**")
+            .And.NotContain("**Group permissions by**")
             .And.NotContain("**Settings > Approvals")
             .And.NotContain("double-clicking the tray icon")
             .And.NotContain("bold **Settings...**");
@@ -823,6 +831,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
         var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal));
         windows.Markdown.Should().Contain("**Search help pages**").And.Contain("**Clear documentation search**")
+            .And.Contain("best matching section").And.Contain("title-only match")
             .And.NotContain("**Open details**");
         windows.Markdown.Should().Contain("**256 KiB UTF-8**");
         windows.Markdown.Should().Contain("**512 blocks**");
@@ -834,8 +843,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
         windows.Markdown.Should().Contain("Privacy closure clears and closes details");
         windows.Markdown.Should().Contain("assistive-technology trials remain pending");
         var responses = pages.Single(page => string.Equals(page.Id, "responses-and-calls", StringComparison.Ordinal));
-        responses.Markdown.Should().Contain("not yet general compact");
-        responses.Markdown.Should().Contain("Model prose cannot open/focus");
+        responses.Markdown.Should().Contain("**Full answer**").And.Contain("**Details**")
+            .And.Contain("can't open the reader or move keyboard focus")
+            .And.NotContain("Documentation for an exact embedded page");
         responses.Markdown.Should().Contain("default **5 seconds**");
     }
 

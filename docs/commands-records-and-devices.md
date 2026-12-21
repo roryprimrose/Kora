@@ -33,7 +33,7 @@ Exception content, stack traces and paths are not spoken, transcribed or audited
 
 ## Attach one text file to an exact Session
 
-For a content-free overview, use **Sessions > Retained attachments... > Search / refresh metadata**. Default Browse or volatile ExactId observes retained slots, never original paths or bodies.
+In Chat, choose **Attachments > Find attachments across sessions...** and then **Search**. This lists file information, not original paths or contents. **More filters and sorting** starts closed unless you prepared an exact ID.
 [Catalogue query rules and exact navigation](windows-and-tray.md#retained-session-attachments-metadata-only) cover canonical IDs, explicit Enter/Clear/Next, bounded empty pages and separate full-byte inspection. No typed/voice/model search or capture command is added.
 
 Exact typed or current-name activated `prepare attachment catalogue <session-id>`
@@ -591,7 +591,7 @@ invoke a model, install anything, or refresh probes:
 
 - **list capabilities** / **capabilities.list** - Six admitted read-only descriptors with schema version, typed input/output shape, read-only effect, caller lanes, availability and limits
 - **describe capability** followed by a canonical ID / **capabilities.get** followed by that ID - The single admitted descriptor; unknown IDs are denied
-- **show registry version** / **application.get_version** - Actual running version; deployment information is explicitly not observed by the current provider
+- **show registry version** / **application.get_version** - Shows the running Kora version and deployment information separately. A version number alone doesn't tell you how Kora was installed.
 - **show dependency readiness** / **readiness.get** - Recorded dependency observations and timestamps; unobserved dependencies are explicit
 - **list runtimes** / **runtime.list** - The existing local inference adapter's recorded status, not a catalogue of planned providers
 - **show local runtime status** / **runtime.get_status** - The same `local.inference` observation; tool-loop qualification remains false
@@ -621,7 +621,7 @@ Use `get settings.speech-audio.input.components` or `status settings.speech-audi
 
 Two tuples are confirmable: `windows-activated-v1 WindowsManaged CaptureLifetime` and, once its speech data is downloaded and the assistant name is Kora, the wake word `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime`. Old unsupported intent is not silently replaced. Confirmation joins owned runtime retirement before cutover, without enabling listening, downloading or opening capture ([wake word](voice-and-audio.md#wake-word)).
 
-`compare speech input` opens the distinct local setup-comparison review; `test speech comparison` explicitly confirms its disclosed microphone use, and `cancel speech comparison` cancels/joins and discards results. Calibration phrases never enter these command routes. Production comparison capabilities are currently unavailable; no installed profile is assumed qualified ([interaction, safety and limits](voice-and-audio.md#local-speech-setup-comparison)).
+There are no supported [speech setup comparisons](voice-and-audio.md#local-speech-setup-comparison) in this build. Use the microphone test to check your input instead.
 
 ## Exact input-device preference
 

@@ -370,6 +370,8 @@ continue to use the same host workspace service and guarded storage transaction.
 - **exit the application**
 - **quit the application**
 
+If Kora can't confirm that earlier work has stopped safely, it stays open. Check the original conversation's **Activity > Check work**. A later exit review can clear the warning only after the work releases its resources and Kora verifies the saved result for that same request. It won't rerun the request or assume a missing result means success.
+
 ### Restart the Kora application
 - **restart Kora**
 - **restart your application**

@@ -54,7 +54,9 @@ Rename does not run a model/tool, register or enable a definition, import execut
 ## Author and run an ordered host observation workflow
 
 Use the **Kora-owned observation workflow** view in the Workbench, typed commands below, or the same commands with the current assistant-name voice prefix.
-This native v4 package declares actual ordered actions, not executable guidance inferred from model text.
+To use a saved workflow, choose **List**, select a version and an open conversation, enter the request and choose **Review**. Check the steps before enabling it for one use. Each step still needs your approval. A workflow reads up to six recorded facts in order; it doesn't run AI, scripts or new checks.
+
+To create a version, expand **Create or edit a workflow (advanced)**. Saving leaves it turned off and doesn't run it. Editing an existing workflow creates a new version without overwriting the original.
 
 1. `owned skill workflow create inspection 1.0.0` opens a volatile draft. Set `owned skill workflow name: Inspect host readiness` and `owned skill workflow description: Read the version and recorded local runtime`.
 2. Enter this complete literal definition in the native JSON field, or after `owned skill workflow definition: `:

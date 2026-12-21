@@ -24,7 +24,7 @@ Names must be unique (ignoring capitals), and you can have up to 16 sources. Sou
 
 ## Lower the next capture limits for one source
 
-Choose **Reload list** and select one source. **Show limits** shows the limits its next refresh will use, and the limits used for its current copy.
+Choose **Reload list**, select one source and choose **Show limits**. Compare the limits used for the current copy with those for the next refresh. Changing the limits won't change the saved copy until you refresh the source.
 
 Enter three whole numbers: the most files, the most bytes per file and the most bytes in total. They can't be higher than **32 / 262144 / 1048576**. The byte limits are separate, so a small total can limit a file more than its per-file limit.
 

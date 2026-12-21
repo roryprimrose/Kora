@@ -123,13 +123,7 @@ Required questions/options and exact security-sensitive readback keep their
 existing mandatory bounds and privacy gates, not ordinary-summary truncation.
 See [the exact counting contract](settings-appearance-and-voice.md#spoken-summary-limits).
 
-The independently stored **Old muted-speaker setting (no longer used)** remains
-outside the delivered mode registry. Its default and storage are unchanged;
-it cannot suppress mandatory complete visual recovery for missing, muted,
-zero-volume, unavailable or failed output. The original response remains available,
-not just a warning. A later eligible response uses the freshly resolved output;
-unmuting or changing configuration never replays retired speech. This applies
-to **System** and a selected speaker. See [the existing fallback boundary](settings-appearance-and-voice.md#muted-speaker-fallback).
+If Kora can't play speech because the speaker is muted, silent or unavailable, the complete response stays on screen. Unmuting the speaker doesn't replay it. See [Muted speaker fallback](settings-appearance-and-voice.md#muted-speaker-fallback).
 
 ## Brief answers and full details
 
@@ -542,11 +536,10 @@ as opening the relevant Settings tab. They are separate from question choices
 and approval controls, disappear when the response is dismissed or replaced,
 and keep the response visible until selected or dismissed.
 
-The bounded passive **Open details** viewer is currently available from
-Documentation for an exact embedded page. It is not yet general compact
-response routing or durable response history. Model prose cannot open/focus
-that viewer, and viewer close does not cancel or approve the current request.
-See [passive document details](windows-and-tray.md#passive-document-details).
+In Chat, choose **Full answer** when offered to read the response in **Details**.
+Closing the reader doesn't cancel or approve the request. Text in a model's
+answer can't open the reader or move keyboard focus. [Help pages](windows-and-tray.md#find-a-help-page)
+open in Documentation itself. See [passive document details](windows-and-tray.md#passive-document-details).
 
 ## Forced visual output
 

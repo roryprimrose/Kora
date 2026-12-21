@@ -4,7 +4,7 @@ To try voice: choose a [microphone](#microphone-selection), review
 [voice consent](#voice-consent-and-explicit-push-to-talk), then hold **Push to talk**,
 say **Kora, help** (using your configured name) and release. In the Response
 window, you can instead tap to start, speak, then pause or press again to finish.
-Typing remains available without voice consent.
+Typing remains available without voice consent. Choose **Continue without voice** to save that decision for future starts. Dismissing the prompt doesn't save a decision. To enable voice later, [review microphone access](#voice-consent-and-explicit-push-to-talk).
 
 For output, choose a [speech provider](#speech-providers), a
 [voice](#speech-voice-selection) and a [speaker](#audio-output-selection).
@@ -227,23 +227,7 @@ Inspect preference and audit evidence before explicit repair/restart; do not rem
 
 ## Local speech setup comparison
 
-In **Settings > Speech & audio > Local speech setup comparison**, edit the expected phrase, select **Start comparison**, and read the exact installed profiles and microphone-use disclosure. **Test with microphone** explicitly starts two short inert captures per reviewed profile, at most two profiles and ten seconds per capture.
-
-Review names the microphone. Wait through **Opening** until **Speak now** identifies the current profile and first/repeat capture, then say the reviewed phrase. The ready indication comes from actual native recording start, not a startup estimate.
-
-The result shows expected and final text, case-insensitive exact correctness or mismatch, and measured open-to-start time. First/repeat trials are not proof of cold/warm caches; cold/warm startup, end-of-speech-to-final delay and resource use stay **unknown** when the native seam cannot measure them. This is setup support, not release qualification.
-
-**Cancel and discard** cancels and joins owned capture cleanup. Closing Settings or a privacy change clears visible text; raw buffers are discarded after each joined capture. Edits and changed source/profile/device/owner/call admission invalidate the review. No phrase is executed, used as source context, sent to a model, archived or learned. Prior listening, consent, settings and selected profile remain unchanged.
-
-Test phrases cannot confirm a prepared [ordinary-conversation maximum change](settings.md#independent-ordinary-conversations). That setting still requires its own separate confirmation.
-
-Equivalent exact typed or already activated commands are `compare speech input`, `test speech comparison` and `cancel speech comparison`, with the current assistant-name prefix for activated voice. The first opens the same native review; the second explicitly confirms microphone use. During a comparison all other voice capture is excluded, so use native or typed cancellation, not a calibration phrase.
-
-Shared appearance, speech, playback and response settings changes, including confirmed settings undo, discard the comparison and cancel active captures without reopening listening or replaying results. Capture ownership remains held until cleanup joins.
-
-If native recorder release or disposal fails or is itself cancelled, the comparison reports failed/unconfirmed cleanup, not a joined cancellation. No results are retained and further capture remains unavailable; fresh review does not clear that resource hold.
-
-**Currently unavailable:** there are no supported setups to compare. Opening the review doesn't turn on the microphone, download anything or change your setup. Installing Windows speech recognition or switching profiles won't enable this comparison.
+Kora doesn't show a comparison control when there are no supported setups to compare. Installing Windows speech recognition won't enable it. To check whether Kora can hear you, [choose a microphone](#microphone-selection) and use the microphone test instead.
 
 ## Microphone selection
 
